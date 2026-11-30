@@ -3,6 +3,9 @@ import { getSupabaseCredentials, resolveAdminAccessHttp } from "@/lib/gaming/pre
 
 // Answers per caller and per call: never cached, never shared.
 export const dynamic = "force-dynamic";
+// Needed besides `dynamic`: in this Next version the Supabase reads behind a GET-only route (identity, profile, classes) are
+// otherwise kept in the Data Cache, and a revoked, granted or signed-out caller goes on getting the old answer.
+export const fetchCache = "force-no-store";
 
 const NO_STORE = { "Cache-Control": "no-store" };
 
