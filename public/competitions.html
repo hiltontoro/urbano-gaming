@@ -325,17 +325,46 @@ function teamName(teams, teamId) {
 function currentMemberId() {
   return UrbanoAuth.getState().then((state) => (state && state.status === "authenticated" && typeof state.gamingMemberId === "string" ? state.gamingMemberId : null));
 }
-function mountTeamEntries(parent, competition, before) {
+function mountTeamEntries(parent, competition, before, registration) {
   if (typeof CompetitionsEntries !== "object") return;
   const host = document.createElement("div");
   host.id = "team-entries-host";
   parent.insertBefore(host, before || null);
-  CompetitionsEntries.mountMember({ host, fetch: authedFetch, memberId: currentMemberId, competition,
-    joinCode: currentJoinCode, joinLink: buildTeamJoinLink, copy: copyTextSafely, onJoinClose: closeJoinLink });
+  CompetitionsEntries.mountMember(Object.assign({ host, fetch: authedFetch, memberId: currentMemberId, competition,
+    joinCode: currentJoinCode, joinLink: buildTeamJoinLink, copy: copyTextSafely, onJoinClose: closeJoinLink }, registration || {}));
+}
+
+/**
+ * UG-CR-GATE-CFM-017 — which registration flow THIS competition uses and, for lifetime team entries, the stage the server says it is in. Every addressed competition is asked,
+ * whatever its lifecycle state: nothing in the lifecycle selects a flow. A failed, malformed or overdue answer is null, and null grants neither flow's controls. These two
+ * functions are kept identical on both Competitions pages.
+ */
+let REGISTRATION_READ_TIMEOUT_MS = 15000;
+const ENTRY_STAGES = ["NOT_OPEN", "OPEN", "AWAITING_FREEZE", "FROZEN", "CLOSED"];
+const STAGE_LABEL = { NOT_OPEN: "Not yet open", OPEN: "Open for team entries", AWAITING_FREEZE: "Registration closed", FROZEN: "Entries frozen", CLOSED: "Registration closed" };
+
+function parseRegistrationState(res, competitionId) {
+  const s = res && res.status === 200 && res.json && typeof res.json === "object" ? res.json.registrationState : null;
+  if (!s || typeof s !== "object" || typeof s.competitionId !== "string" || s.competitionId.toLowerCase() !== String(competitionId).toLowerCase()) return null;
+  if (s.flow === "V1") return s.phase === null && s.frozenAt === null ? { flow: "V1", phase: null, frozenAt: null } : null;
+  if (s.flow !== "LIFETIME" || ENTRY_STAGES.indexOf(s.phase) === -1) return null;
+  const dated = typeof s.frozenAt === "string" && !Number.isNaN(Date.parse(s.frozenAt));
+  if (s.phase === "FROZEN" ? !dated : s.frozenAt !== null) return null;
+  return { flow: "LIFETIME", phase: s.phase, frozenAt: s.frozenAt };
+}
+
+function readRegistrationState(competitionId) {
+  let timer;
+  const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(null), REGISTRATION_READ_TIMEOUT_MS); });
+  const read = authedFetch(`/api/gaming/competitions/${encodeURIComponent(competitionId)}/lifetime-entry-flow`, { cache: "no-store" })
+    .then((res) => parseRegistrationState(res, competitionId));
+  return Promise.race([read, limit]).catch(() => null).finally(() => clearTimeout(timer));
 }
 
 async function renderCompetitionList() {
+  const generation = renderGeneration; // the render this list is for
   const res = await authedFetch("/api/gaming/competitions");
+  if (generation !== renderGeneration) return null;
   // A 503 (or any other non-200 — UG-CR-GATE-036) must never be mistaken
   // for a genuine, successful empty catalog: this branch is checked
   // BEFORE reading .competitions, so a database-not-ready guard response
@@ -402,8 +431,27 @@ function describeRegistrationStatus(r) {
   return "Registration is open until " + when + ".";
 }
 
+/** With no confirmed flow the registration card says only what is true of either: the date, as the server gave it, and whether it has passed. */
+function describeRegistrationDates(r) {
+  const when = r.deadlineLocal.replace("T", " ") + " (" + r.timeZone + ")";
+  return r.frozen || r.deadlinePassed || !r.acceptingNewWrites ? "Registration closed on " + when + "." : "Registration is open until " + when + ".";
+}
+
+/** What a lifetime competition's registration card says at each stage; the date, when the view carries a valid one, is the server's own. */
+function describeEntryStage(stage, r) {
+  const when = r ? r.deadlineLocal.replace("T", " ") + " (" + r.timeZone + ")" : "";
+  if (stage === "OPEN") return when ? "Registration is open until " + when + "." : "Registration is open.";
+  if (stage === "AWAITING_FREEZE") return (when ? "Registration closed on " + when + "." : "Registration has closed.") + " The entries are not frozen yet.";
+  if (stage === "FROZEN") return "Registration is closed and the entries are frozen.";
+  if (stage === "NOT_OPEN") return "Registration is not open yet.";
+  return "Registration is closed for this competition.";
+}
+
 async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
+  const generation = renderGeneration; // the render this detail is for: renderApp calls it in the very turn it confirmed it is still the latest
   const res = await authedFetch(`/api/gaming/competitions/${competitionId}`);
+  // UG-CR-GATE-CFM-017: an answer that arrives after another view or session took over changes nothing — not the page, not the address, not what is mounted.
+  if (generation !== renderGeneration) return null;
   if (res.status !== 200) {
     // A malformed, expired, or otherwise unresolvable intent (including
     // one that resolved to a real id this viewer can no longer access)
@@ -427,6 +475,10 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   } = view;
   const authState = await UrbanoAuth.getState();
   const myGamingMemberId = authState.gamingMemberId;
+  const registrationState = await readRegistrationState(competitionId);
+  if (generation !== renderGeneration) return null;
+  const usesEntries = !!registrationState && registrationState.flow === "LIFETIME";
+  const usesV1 = !!registrationState && registrationState.flow === "V1";
 
   // Reflect the server-CONFIRMED competition's own public_code (never the
   // real id) back into the URL, so a reload/bookmark/share of this exact
@@ -449,20 +501,25 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     ${competition.cancelledReason ? `<p class="msg error cancelled-reason"></p>` : ""}
   </div>`);
   headerCard.querySelector(".competition-title").textContent = competition.name;
+  const statePill = headerCard.querySelector(".status-pill");
+  const showStage = (stage) => { if (competition.state !== "CANCELLED_WITHOUT_CHAMPION") statePill.textContent = STAGE_LABEL[stage]; };
+  if (usesEntries) showStage(registrationState.phase);
   if (competition.cancelledReason) headerCard.querySelector(".cancelled-reason").textContent = competition.cancelledReason;
   wrap.appendChild(headerCard);
 
   // --- Tournament plan change (UG-CR-GATE-SSS-014) — contextual to THIS one addressed competition. The card is asked for only when the server's view of this competition
-  // carries the exact captain signal, and it is built only after the amendment status has been read and judged; see mountPlanChangeCard. There is no card on the list. ---
-  mountPlanChangeCard(competitionId, view, headerCard);
+  // carries the exact captain signal, and it is built only after the amendment status has been read and judged; see mountPlanChangeCard. There is no card on the list.
+  // It concerns the frozen V1 tournament, so it also waits for the explicit V1 answer (UG-CR-GATE-CFM-017). ---
+  if (usesV1) mountPlanChangeCard(competitionId, view, headerCard);
 
   // --- Scorekeeper action (UG-CR-GATE-100) — contextual to THIS one competition. It is offered only when the server, having just loaded
   // this addressed competition for this signed-in member, says they are currently appointed to score at least one of its fixtures
   // (view.myScorekeeperFixtureIds). Anything else — missing, empty, malformed, a non-string entry — offers nothing. The action carries
   // only this competition's opaque public_code; the scoring page resolves it and the server re-confirms the appointment itself before
-  // returning a single fixture. There is no global scorekeeper entry anywhere. ---
+  // returning a single fixture. There is no global scorekeeper entry anywhere. The appointment is its own contract (UG-CR-GATE-CFM-017A): a registration state
+  // that cannot be read takes nothing away; only an explicit lifetime answer, under which no fixture can exist, offers nothing. ---
   const scorekeeperFixtureIds = view.myScorekeeperFixtureIds;
-  if (Array.isArray(scorekeeperFixtureIds) && scorekeeperFixtureIds.length > 0 && scorekeeperFixtureIds.every((id) => typeof id === "string" && id.length > 0)
+  if (!usesEntries && Array.isArray(scorekeeperFixtureIds) && scorekeeperFixtureIds.length > 0 && scorekeeperFixtureIds.every((id) => typeof id === "string" && id.length > 0)
       && CompetitionsIntent.isValidCompetitionCode(competition.publicCode)) {
     const skCard = el(`<div class="card" id="scorekeeper-card">
       <h2>Scorekeeping</h2>
@@ -489,16 +546,62 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     && competition.state === "TEAM_REGISTRATION_OPEN";
   if (!isDraft && competition.state !== "CANCELLED_WITHOUT_CHAMPION") {
     const statusCard = el(`<div class="card" id="registration-status"><h2>Registration</h2><p class="msg registration-line"></p></div>`);
-    statusCard.querySelector(".registration-line").textContent = statusValid
-      ? describeRegistrationStatus(view.registration)
+    statusCard.querySelector(".registration-line").textContent = usesEntries
+      ? describeEntryStage(registrationState.phase, statusValid ? view.registration : null)
+      : statusValid
+      ? (usesV1 ? describeRegistrationStatus(view.registration) : describeRegistrationDates(view.registration))
       : statusPresent ? "Registration status is unavailable right now." : "Registration is closed for this competition.";
     wrap.appendChild(statusCard);
   }
 
-  // UG-CR-GATE-CFM-016: the team surfaces for THIS competition. Mounted before the registration split below so that a member who must still register sees them too.
-  mountTeamEntries(wrap, { competitionId, name: competition.name, registered: !!myRegistration });
+  // UG-CR-GATE-CFM-016 and 017: the lifetime team surface for THIS competition, only when the server says it uses lifetime entries. Mounted before the registration split
+  // below so that a member who must still register sees it too. It re-reads the state after every action; a change of stage updates the labels above, and a change of
+  // flow renders the page again.
+  if (usesEntries) {
+    // UG-CR-GATE-CFM-017A: while the surface asks about the stage again, the registration offered under the previous answer is withheld; only a new answer that still permits it brings it back.
+    const registrationCard = () => { const button = wrap.querySelector("#btn-register"); return button && button.closest(".card"); };
+    const withholdCard = () => { const card = registrationCard(); if (card) card.hidden = true; };
+    // The two labels that name the stage; a cancelled competition keeps its own.
+    const labelRegistration = (pillText, lineText) => {
+      if (competition.state !== "CANCELLED_WITHOUT_CHAMPION") statePill.textContent = pillText;
+      const line = wrap.querySelector(".registration-line");
+      if (line) line.textContent = lineText;
+    };
+    mountTeamEntries(wrap, { competitionId, name: competition.name, registered: !!myRegistration }, null, {
+      state: registrationState,
+      readState: () => {
+        withholdCard();
+        return readRegistrationState(competitionId);
+      },
+      // The surface's own Refresh: in the same turn the card goes and the labels stop naming the previous stage.
+      onRefresh: () => {
+        withholdCard();
+        labelRegistration("Checking registration…", "Checking the registration state…");
+      },
+      // A Refresh that could not be completed brings nothing back (the card stays gone). One that answered has already been shown by onState.
+      onRefreshed: (next) => {
+        if (generation !== renderGeneration || next) return;
+        labelRegistration("Registration not refreshed", "The registration could not be re-read. Use Refresh.");
+      },
+      onState: (next) => {
+        if (generation !== renderGeneration || !next) return;
+        if (next.flow !== "LIFETIME") { renderApp(); return; }
+        showStage(next.phase);
+        const line = wrap.querySelector(".registration-line");
+        if (line) line.textContent = describeEntryStage(next.phase, statusValid ? view.registration : null);
+        // Registration closes with the competition's own: once the stage is no longer open, the card that offered it goes too.
+        const card = registrationCard();
+        if (card) { if (next.phase === "OPEN") card.hidden = false; else card.remove(); }
+      },
+    });
+  } else if (!usesV1) {
+    const unknownCard = el(`<div class="card" id="team-options-unavailable"><p class="msg">Teams and fixtures for this competition could not be loaded, so none are shown.</p><button class="btn-secondary" type="button" id="btn-retry-state">Try again</button></div>`);
+    unknownCard.querySelector("#btn-retry-state").addEventListener("click", () => { renderApp(); });
+    wrap.appendChild(unknownCard);
+  }
 
-  const acceptingRegistration = serverWritesOpen;
+  // A lifetime stage that is no longer open closes registration too, even if the view was read just before the deadline (UG-CR-GATE-CFM-017).
+  const acceptingRegistration = serverWritesOpen && (!usesEntries || registrationState.phase === "OPEN");
   const teamRegistrationOpen = serverWritesOpen;
 
   // --- Registration — a separate, distinct state from team proposal/
@@ -521,6 +624,7 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
         <button class="btn-primary" id="btn-register">Register</button>
         <p class="msg" id="reg-msg" aria-live="polite"></p>
       </div>`);
+      if (usesEntries) regCard.setAttribute("data-flow", "lifetime"); // offered only for the stage the server gave
       regCard.querySelector("#btn-register").addEventListener("click", async () => {
         const isAdultSelfAttested = regCard.querySelector("#reg-adult").checked;
         const r = await authedFetch(`/api/gaming/competitions/${competitionId}/register`, { method: "POST", body: JSON.stringify({ isAdultSelfAttested }) });
@@ -532,96 +636,100 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     return wrap;
   }
 
-  // --- Team proposal / pending / rejected — a separate, distinct state
-  // from confirmed team membership. myTeamProposals never includes an
-  // ACCEPTED row (that becomes myTeamMembership instead, via the SAME
-  // atomic organizer-acceptance call — never a second, separate step). ---
-  const myPendingProposal = myTeamProposals.find((t) => t.status === "PENDING_ORGANIZER_APPROVAL");
-  const myRejectedProposals = myTeamProposals.filter((t) => t.status === "REJECTED");
+  // UG-CR-GATE-CFM-017: every V1 team card below — creating, joining, invitations and a captain's decisions — exists only for a competition the server confirms is V1.
+  // The view lists a lifetime entry among its teams and proposals too; those belong to the lifetime surface above.
+  const v1From = wrap.children.length; // everything appended from here is V1's
+  if (usesV1) {
+    // --- Team proposal / pending / rejected — a separate, distinct state
+    // from confirmed team membership. myTeamProposals never includes an
+    // ACCEPTED row (that becomes myTeamMembership instead, via the SAME
+    // atomic organizer-acceptance call — never a second, separate step). ---
+    const myPendingProposal = myTeamProposals.find((t) => t.status === "PENDING_ORGANIZER_APPROVAL");
+    const myRejectedProposals = myTeamProposals.filter((t) => t.status === "REJECTED");
 
-  if (!myTeamMembership) {
-    for (const rejected of myRejectedProposals) {
-      const rejectedCard = el(`<div class="card">
+    if (!myTeamMembership) {
+      for (const rejected of myRejectedProposals) {
+        const rejectedCard = el(`<div class="card">
         <h2>Your Team Proposal</h2>
         <p class="msg">Your proposed team <strong class="rejected-team-name"></strong> was not accepted.</p>
         ${rejected.rejectionReason ? `<p class="msg error"><span class="rejected-reason-text"></span></p>` : ""}
       </div>`);
-      rejectedCard.querySelector(".rejected-team-name").textContent = rejected.name;
-      if (rejected.rejectionReason) rejectedCard.querySelector(".rejected-reason-text").textContent = "Reason: " + rejected.rejectionReason;
-      wrap.appendChild(rejectedCard);
-    }
+        rejectedCard.querySelector(".rejected-team-name").textContent = rejected.name;
+        if (rejected.rejectionReason) rejectedCard.querySelector(".rejected-reason-text").textContent = "Reason: " + rejected.rejectionReason;
+        wrap.appendChild(rejectedCard);
+      }
 
-    if (myPendingProposal) {
-      const pendingCard = el(`<div class="card"><h2>Your Team Proposal</h2><p class="msg">Your proposed team <strong class="pending-team-name"></strong> is pending the organizer's approval.</p></div>`);
-      pendingCard.querySelector(".pending-team-name").textContent = myPendingProposal.name;
-      wrap.appendChild(pendingCard);
-    } else if (myPendingJoinRequest) {
-      wrap.appendChild(el(`<div class="card"><p class="msg">Your request to join a team is pending the captain's approval.</p></div>`));
-    } else {
-      if (teamRegistrationOpen) {
-        const createCard = el(`<div class="card">
+      if (myPendingProposal) {
+        const pendingCard = el(`<div class="card"><h2>Your Team Proposal</h2><p class="msg">Your proposed team <strong class="pending-team-name"></strong> is pending the organizer's approval.</p></div>`);
+        pendingCard.querySelector(".pending-team-name").textContent = myPendingProposal.name;
+        wrap.appendChild(pendingCard);
+      } else if (myPendingJoinRequest) {
+        wrap.appendChild(el(`<div class="card"><p class="msg">Your request to join a team is pending the captain's approval.</p></div>`));
+      } else {
+        if (teamRegistrationOpen) {
+          const createCard = el(`<div class="card">
           <h2>Create Your Team</h2>
           <p class="msg">Propose a team for this tournament — you'll be its captain once the organizer accepts it.</p>
           <div class="field"><label for="new-team-name">Team name</label><input id="new-team-name" placeholder="Team name" /></div>
           <button class="btn-primary" id="btn-create-team">Propose Team</button>
           <p class="msg" id="create-team-msg" aria-live="polite"></p>
         </div>`);
-        createCard.querySelector("#btn-create-team").addEventListener("click", async () => {
-          const name = createCard.querySelector("#new-team-name").value.trim();
-          if (!name) { setFormMsg(createCard, "#create-team-msg", "A team name is required.", "error"); return; }
-          const r = await authedFetch(`/api/gaming/competitions/${competitionId}/teams/propose`, { method: "POST", body: JSON.stringify({ name }) });
-          if (r.status === 201) renderApp();
-          else setFormMsg(createCard, "#create-team-msg", (r.json && r.json.error) || "Failed to propose team.", "error");
-        });
-        wrap.appendChild(createCard);
-      }
+          createCard.querySelector("#btn-create-team").addEventListener("click", async () => {
+            const name = createCard.querySelector("#new-team-name").value.trim();
+            if (!name) { setFormMsg(createCard, "#create-team-msg", "A team name is required.", "error"); return; }
+            const r = await authedFetch(`/api/gaming/competitions/${competitionId}/teams/propose`, { method: "POST", body: JSON.stringify({ name }) });
+            if (r.status === 201) renderApp();
+            else setFormMsg(createCard, "#create-team-msg", (r.json && r.json.error) || "Failed to propose team.", "error");
+          });
+          wrap.appendChild(createCard);
+        }
 
-      const teamsCard = el(`<div class="card"><h2>${serverWritesOpen ? "Join a Team" : "Teams"}</h2><div class="team-list" id="teams-list"></div><p class="msg" id="join-msg" aria-live="polite"></p></div>`);
-      const list = teamsCard.querySelector("#teams-list");
-      if (teams.length === 0) {
-        list.appendChild(el(`<p class="msg">${serverWritesOpen ? "No accepted teams yet — check back soon, or create your own above." : "No accepted teams."}</p>`));
+        const teamsCard = el(`<div class="card"><h2>${serverWritesOpen ? "Join a Team" : "Teams"}</h2><div class="team-list" id="teams-list"></div><p class="msg" id="join-msg" aria-live="polite"></p></div>`);
+        const list = teamsCard.querySelector("#teams-list");
+        if (teams.length === 0) {
+          list.appendChild(el(`<p class="msg">${serverWritesOpen ? "No accepted teams yet — check back soon, or create your own above." : "No accepted teams."}</p>`));
+        }
+        for (const t of teams) {
+          const row = el(`<div class="team-row"><span class="team-name"></span><button class="btn-secondary" type="button">Request to Join</button></div>`);
+          row.querySelector(".team-name").textContent = t.name;
+          // When the server says registration is closed there is nothing to request: the team is listed by name only, with no control.
+          if (!serverWritesOpen) { row.querySelector("button").remove(); list.appendChild(row); continue; }
+          row.querySelector("button").addEventListener("click", async () => {
+            const r = await authedFetch(`/api/gaming/competitions/${competitionId}/join-requests`, { method: "POST", body: JSON.stringify({ competitionTeamId: t.competitionTeamId }) });
+            if (r.status === 201) renderApp();
+            else setFormMsg(teamsCard, "#join-msg", (r.json && r.json.error) || "Failed to request.", "error");
+          });
+          list.appendChild(row);
+        }
+        wrap.appendChild(teamsCard);
       }
-      for (const t of teams) {
-        const row = el(`<div class="team-row"><span class="team-name"></span><button class="btn-secondary" type="button">Request to Join</button></div>`);
-        row.querySelector(".team-name").textContent = t.name;
-        // When the server says registration is closed there is nothing to request: the team is listed by name only, with no control.
-        if (!serverWritesOpen) { row.querySelector("button").remove(); list.appendChild(row); continue; }
-        row.querySelector("button").addEventListener("click", async () => {
-          const r = await authedFetch(`/api/gaming/competitions/${competitionId}/join-requests`, { method: "POST", body: JSON.stringify({ competitionTeamId: t.competitionTeamId }) });
-          if (r.status === 201) renderApp();
-          else setFormMsg(teamsCard, "#join-msg", (r.json && r.json.error) || "Failed to request.", "error");
-        });
-        list.appendChild(row);
-      }
-      wrap.appendChild(teamsCard);
-    }
-  } else {
-    const myTeam = teams.find((t) => t.competitionTeamId === myTeamMembership.competitionTeamId);
-    const isCaptain = myTeam && myTeam.captainGamingMemberId === myGamingMemberId;
-    const teamCard = el(`<div class="card"><h2>Your Team</h2><p class="msg">You are a member of <strong class="my-team-name"></strong><span class="my-team-captain-suffix"></span></p>
+    } else {
+      const myTeam = teams.find((t) => t.competitionTeamId === myTeamMembership.competitionTeamId);
+      const isCaptain = myTeam && myTeam.captainGamingMemberId === myGamingMemberId;
+      const teamCard = el(`<div class="card"><h2>Your Team</h2><p class="msg">You are a member of <strong class="my-team-name"></strong><span class="my-team-captain-suffix"></span></p>
       <div id="team-members-list"></div>
     </div>`);
-    teamCard.querySelector(".my-team-name").textContent = myTeam ? myTeam.name : "?";
-    teamCard.querySelector(".my-team-captain-suffix").textContent = isCaptain ? " — you are the captain." : ".";
-    const membersList = teamCard.querySelector("#team-members-list");
-    if (myTeamMemberships && myTeamMemberships.length > 0) {
-      membersList.appendChild(el(`<h3>Confirmed Members</h3>`));
-      for (const m of myTeamMemberships) {
-        const memberRow = el(`<div class="record-row"><span class="member-name"></span>${m.gamingMemberId === myTeam.captainGamingMemberId ? '<span class="status-pill gold">Captain</span>' : ""}</div>`);
-        memberRow.querySelector(".member-name").textContent = m.gamingMemberDisplayName || "Member";
-        membersList.appendChild(memberRow);
+      teamCard.querySelector(".my-team-name").textContent = myTeam ? myTeam.name : "?";
+      teamCard.querySelector(".my-team-captain-suffix").textContent = isCaptain ? " — you are the captain." : ".";
+      const membersList = teamCard.querySelector("#team-members-list");
+      if (myTeamMemberships && myTeamMemberships.length > 0) {
+        membersList.appendChild(el(`<h3>Confirmed Members</h3>`));
+        for (const m of myTeamMemberships) {
+          const memberRow = el(`<div class="record-row"><span class="member-name"></span>${m.gamingMemberId === myTeam.captainGamingMemberId ? '<span class="status-pill gold">Captain</span>' : ""}</div>`);
+          memberRow.querySelector(".member-name").textContent = m.gamingMemberDisplayName || "Member";
+          membersList.appendChild(memberRow);
+        }
       }
-    }
-    wrap.appendChild(teamCard);
+      wrap.appendChild(teamCard);
 
-    // --- Invitation — captain (or the organizer, for any accepted team
-    // — accepted decisions §3) only, and only once the team is ACCEPTED
-    // (myTeamMembership existing already guarantees this). Navigation
-    // only, and now carries only opaque public_codes (UG-CR-GATE-081
-    // Phase 3A/3D) — never competitionId/competitionTeamId. ---
-    if (isCaptain && myTeam) {
-      const link = buildInvitationLink(competition.publicCode, myTeam.publicCode);
-      const inviteCard = el(`<div class="card">
+      // --- Invitation — captain (or the organizer, for any accepted team
+      // — accepted decisions §3) only, and only once the team is ACCEPTED
+      // (myTeamMembership existing already guarantees this). Navigation
+      // only, and now carries only opaque public_codes (UG-CR-GATE-081
+      // Phase 3A/3D) — never competitionId/competitionTeamId. ---
+      if (isCaptain && myTeam) {
+        const link = buildInvitationLink(competition.publicCode, myTeam.publicCode);
+        const inviteCard = el(`<div class="card">
         <h2>Invite Teammates</h2>
         <p class="msg"><strong class="invite-team-name"></strong> — ${humanizeState("competition", competition.state)}. Captain: you.</p>
         <p class="msg">Share this link so others can join. <strong>Opening it never adds anyone automatically</strong> — they still create their own URBANO identity, register, and request to join; you (or the organizer) still approve them.</p>
@@ -633,74 +741,78 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
         </div>
         <p class="msg" id="invite-msg" aria-live="polite"></p>
       </div>`);
-      inviteCard.querySelector(".invite-team-name").textContent = myTeam.name;
-      inviteCard.querySelector("#invite-link").textContent = link;
-      inviteCard.querySelector("#btn-copy-invite").addEventListener("click", async () => {
-        const ok = await copyTextSafely(link);
-        setFormMsg(inviteCard, "#invite-msg", ok ? "✓ Link copied — paste it anywhere you'd share it." : "Could not copy automatically — the link above is selected; press Ctrl/Cmd+C.", ok ? "success" : "error");
-        if (!ok) {
-          const sel = window.getSelection();
-          const range = document.createRange();
-          range.selectNodeContents(inviteCard.querySelector("#invite-link"));
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-      });
-      if (typeof navigator.share === "function") {
-        const shareBtn = inviteCard.querySelector("#btn-share-invite");
-        shareBtn.style.display = "";
-        shareBtn.addEventListener("click", async () => {
-          try {
-            await navigator.share({ title: `Join ${myTeam.name} — ${competition.name}`, url: link });
-            setFormMsg(inviteCard, "#invite-msg", "✓ Share sheet opened.", "success");
-          } catch (err) {
-            // A cancelled share sheet is not an error — leave the message untouched.
+        inviteCard.querySelector(".invite-team-name").textContent = myTeam.name;
+        inviteCard.querySelector("#invite-link").textContent = link;
+        inviteCard.querySelector("#btn-copy-invite").addEventListener("click", async () => {
+          const ok = await copyTextSafely(link);
+          setFormMsg(inviteCard, "#invite-msg", ok ? "✓ Link copied — paste it anywhere you'd share it." : "Could not copy automatically — the link above is selected; press Ctrl/Cmd+C.", ok ? "success" : "error");
+          if (!ok) {
+            const sel = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(inviteCard.querySelector("#invite-link"));
+            sel.removeAllRanges();
+            sel.addRange(range);
           }
         });
+        if (typeof navigator.share === "function") {
+          const shareBtn = inviteCard.querySelector("#btn-share-invite");
+          shareBtn.style.display = "";
+          shareBtn.addEventListener("click", async () => {
+            try {
+              await navigator.share({ title: `Join ${myTeam.name} — ${competition.name}`, url: link });
+              setFormMsg(inviteCard, "#invite-msg", "✓ Share sheet opened.", "success");
+            } catch (err) {
+              // A cancelled share sheet is not an error — leave the message untouched.
+            }
+          });
+        }
+        wrap.appendChild(inviteCard);
       }
-      wrap.appendChild(inviteCard);
+    }
+
+    // Pending join requests for any team this viewer captains — shown
+    // independent of the captain's OWN membership status, since a captain
+    // is assigned by the organizer at team-creation time and may not have
+    // joined their own team's roster yet when applicants start arriving.
+    const captainedTeams = teams.filter((t) => t.captainGamingMemberId === myGamingMemberId);
+    for (const capTeam of captainedTeams) {
+      const captainCard = el(`<div class="card"><h2>Pending Join Requests — <span class="captain-team-name"></span></h2><div id="pending-list-${capTeam.competitionTeamId}"><p class="msg">Loading…</p></div></div>`);
+      captainCard.querySelector(".captain-team-name").textContent = capTeam.name;
+      wrap.appendChild(captainCard);
+      authedFetch(`/api/gaming/competitions/teams/${capTeam.competitionTeamId}/join-requests`).then((r) => {
+        const listEl = captainCard.querySelector(`#pending-list-${capTeam.competitionTeamId}`);
+        listEl.innerHTML = "";
+        // Same non-200-first check as renderCompetitionList (UG-CR-GATE-036) —
+        // a 503 must never be mistaken for a genuinely empty pending queue.
+        if (r.status !== 200) {
+          const errP = el(`<p class="msg error"></p>`);
+          errP.textContent = (r.json && r.json.error) || "Failed to load pending join requests.";
+          listEl.appendChild(errP);
+          return;
+        }
+        const pending = (r.json && r.json.joinRequests) || [];
+        if (pending.length === 0) { listEl.appendChild(el(`<p class="msg">No pending requests.</p>`)); return; }
+        for (const jr of pending) {
+          const row = el(`<div class="team-row"><span class="requester-name"></span>
+          <span><button class="btn-secondary" type="button">Approve</button> <button class="btn-secondary" type="button">Reject</button></span></div>`);
+          row.querySelector(".requester-name").textContent = jr.requestingGamingMemberDisplayName || "Member";
+          const [approveBtn, rejectBtn] = row.querySelectorAll("button");
+          approveBtn.addEventListener("click", async () => {
+            await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "APPROVE" }) });
+            renderApp();
+          });
+          rejectBtn.addEventListener("click", async () => {
+            await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "REJECT" }) });
+            renderApp();
+          });
+          listEl.appendChild(row);
+        }
+      });
     }
   }
 
-  // Pending join requests for any team this viewer captains — shown
-  // independent of the captain's OWN membership status, since a captain
-  // is assigned by the organizer at team-creation time and may not have
-  // joined their own team's roster yet when applicants start arriving.
-  const captainedTeams = teams.filter((t) => t.captainGamingMemberId === myGamingMemberId);
-  for (const capTeam of captainedTeams) {
-    const captainCard = el(`<div class="card"><h2>Pending Join Requests — <span class="captain-team-name"></span></h2><div id="pending-list-${capTeam.competitionTeamId}"><p class="msg">Loading…</p></div></div>`);
-    captainCard.querySelector(".captain-team-name").textContent = capTeam.name;
-    wrap.appendChild(captainCard);
-    authedFetch(`/api/gaming/competitions/teams/${capTeam.competitionTeamId}/join-requests`).then((r) => {
-      const listEl = captainCard.querySelector(`#pending-list-${capTeam.competitionTeamId}`);
-      listEl.innerHTML = "";
-      // Same non-200-first check as renderCompetitionList (UG-CR-GATE-036) —
-      // a 503 must never be mistaken for a genuinely empty pending queue.
-      if (r.status !== 200) {
-        const errP = el(`<p class="msg error"></p>`);
-        errP.textContent = (r.json && r.json.error) || "Failed to load pending join requests.";
-        listEl.appendChild(errP);
-        return;
-      }
-      const pending = (r.json && r.json.joinRequests) || [];
-      if (pending.length === 0) { listEl.appendChild(el(`<p class="msg">No pending requests.</p>`)); return; }
-      for (const jr of pending) {
-        const row = el(`<div class="team-row"><span class="requester-name"></span>
-          <span><button class="btn-secondary" type="button">Approve</button> <button class="btn-secondary" type="button">Reject</button></span></div>`);
-        row.querySelector(".requester-name").textContent = jr.requestingGamingMemberDisplayName || "Member";
-        const [approveBtn, rejectBtn] = row.querySelectorAll("button");
-        approveBtn.addEventListener("click", async () => {
-          await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "APPROVE" }) });
-          renderApp();
-        });
-        rejectBtn.addEventListener("click", async () => {
-          await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "REJECT" }) });
-          renderApp();
-        });
-        listEl.appendChild(row);
-      }
-    });
-  }
+  // UG-CR-GATE-CFM-017: fixtures, with their roster, check-in and dispute controls, and the personal record are the V1 tournament's: the same explicit answer or nothing.
+  if (!usesV1) return wrap;
 
   // --- Fixtures ---
   if (fixtures.length > 0) {
@@ -847,6 +959,8 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     wrap.appendChild(recCard);
   }
 
+  // UG-CR-GATE-CFM-017A: marked so that the next render can take it all off the screen while it asks again.
+  for (const node of Array.from(wrap.children).slice(v1From)) node.setAttribute("data-flow", "v1");
   return wrap;
 }
 
@@ -894,6 +1008,8 @@ function startIntentAuthPoll() {
 // own result instead of appending on top of one. Only ever the single
 // latest call's output is ever shown.
 let renderGeneration = 0;
+// UG-CR-GATE-CFM-017: the member whose content is on screen. When the session changes hands, what the previous one showed is removed before anything new is read.
+let shownFor;
 
 /**
  * The unauthenticated invitation landing: a visitor who opened a
@@ -940,14 +1056,26 @@ async function renderInvitationPreview(competitionCode, teamCode) {
   return previewCard;
 }
 
+/** Takes off the screen, in this turn, what the answer on screen offered: the V1 journey and a lifetime competition's registration card (both marked data-flow). */
+function withholdFlowContent() {
+  const offered = content.querySelectorAll("[data-flow]");
+  for (const node of offered) node.hidden = true;
+  if (offered.length > 0 && !document.getElementById("flow-checking")) offered[0].before(el(`<p class="msg" id="flow-checking">Updating this page…</p>`));
+}
+
 async function renderApp() {
   const myGeneration = ++renderGeneration;
   // UG-CR-GATE-SSS-014: any new render (another competition, the list, a session change) removes the captain's plan-change card in this very turn and invalidates its answers.
   removePlanChangeCard();
   // UG-CR-GATE-CFM-016: so are the team surfaces: whatever they held for the previous view or session is removed, forgotten and aborted in this very turn.
   if (typeof CompetitionsEntries === "object") CompetitionsEntries.unmountAll();
+  // UG-CR-GATE-CFM-017A: and what the previous registration answer offered: this render asks the server again, and only its new answer brings anything back.
+  withholdFlowContent();
   const authState = await UrbanoAuth.getState();
   if (myGeneration !== renderGeneration) return;
+  const member = authState.status === "authenticated" ? authState.gamingMemberId : null;
+  if (shownFor !== undefined && member !== shownFor) content.innerHTML = "";
+  shownFor = member;
 
   if (authState.status !== "authenticated") {
     // currentCompetitionCode/currentTeamCode, if present, came only from

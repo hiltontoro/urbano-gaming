@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  API, CID, CODE, OTHER_CID, PAT, SAM, LEE, TEAM_A, TEAM_B, ENTRY_A, CLAIM_1, CLAIM_2, OFFER_1, OFFER_2, HOSTILE, HOSTILE_BREAKOUT, JOIN_CODE, SIGNED_OUT,
+  API, V1_STATE, CID, CODE, OTHER_CID, PAT, SAM, LEE, TEAM_A, TEAM_B, ENTRY_A, CLAIM_1, CLAIM_2, OFFER_1, OFFER_2, HOSTILE, HOSTILE_BREAKOUT, JOIN_CODE, SIGNED_OUT,
   competitionView, defer, ledClaim, ledEntry, memberBase, newWorld, offer, openMemberPage, ownClaim, signedIn, team, transportOf, never,
   type EntriesPage, type EntriesRequest, type World,
 } from "./helpers/competitionEntriesPageHarness";
@@ -109,10 +109,10 @@ describe("the surface exists only after the server has answered, and asks for no
     expect(page.$$(`${REGION} datalist, ${REGION} [list]`)).toHaveLength(0);
     expect(said(page)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     expect(regionOf(page)!.outerHTML).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
-    // the only reads the surface makes are the member's own four — no search, no directory, no lookup of anybody
+    // the only reads the surface makes are the member's own four, plus the page's registration state for the addressed competition (CFM-017) — no search, no directory, no lookup of anybody
     const reads = page.requests.filter((r) => r.url.includes("/lifetime-") || /member|search|lookup|directory|people|player/i.test(r.url));
     expect(reads.map((r) => `${r.method} ${r.url}`).sort()).toEqual([
-      `GET ${API}/lifetime-entries`, `GET ${API}/lifetime-offers`, `GET ${API}/lifetime-roster-claims`, `GET ${API}/lifetime-teams`,
+      `GET ${API}/${CID}/lifetime-entry-flow`, `GET ${API}/lifetime-entries`, `GET ${API}/lifetime-offers`, `GET ${API}/lifetime-roster-claims`, `GET ${API}/lifetime-teams`,
     ]);
     // there is nothing to type a person into: no invite control, no search
     expect((page.$$(`${REGION} button`) as HTMLElement[]).map((b) => (b.textContent ?? "").trim()).join("|")).not.toMatch(/invite (a|another|member|player)|add (a )?(player|member)|search|find (a )?(player|member)/i);
@@ -961,6 +961,7 @@ describe("V1 and the page's existing behaviour are untouched", () => {
       if (/\/teams\/[^/]+\/join-requests$/.test(url)) return { status: 200, json: { joinRequests: [] } };
       return memberBase({ view: options.view })(r) as any;
     });
+    world.registration = V1_STATE;
     if (options.lifetime === "down") for (const name of ["offers", "teams", "ledEntries", "claims"]) world.read[name] = { status: 503, json: { error: "unavailable" } };
     const page = openMemberPage({ auth: signedIn(PAT), transport: transportOf(world), search: options.search ?? "", script: options.script });
     await page.settle(() => !page.text().includes("Loading Competitions"), "the page");
@@ -997,6 +998,7 @@ describe("V1 and the page's existing behaviour are untouched", () => {
 
   it("28. a script that did not load leaves the page working exactly as before: no host, no error, no lifetime request", async () => {
     const world = newWorld(memberBase());
+    world.registration = V1_STATE;
     world.offers = [offer()];
     const page = openMemberPage({ auth: signedIn(PAT), transport: transportOf(world), search: `?c=${CODE}`, script: false });
     await page.settle(() => !!page.$("#registration-status"), "the page");
@@ -1004,6 +1006,7 @@ describe("V1 and the page's existing behaviour are untouched", () => {
     expect(page.$("#team-entries-host")).toBeNull();
     expect(page.requests.filter((r) => LIFETIME_READ.test(r.url))).toEqual([]);
     expect(page.$("#btn-create-team")).not.toBeNull(); // V1's own controls are all there
+    expect(page.requests.filter((r) => r.url === `${API}/${CID}/lifetime-entry-flow`)).toHaveLength(1); // the page asks itself, without the script
     page.close();
   });
 

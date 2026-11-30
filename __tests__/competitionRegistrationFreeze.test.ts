@@ -563,6 +563,9 @@ describe("routes: error mapping, no client time, no caching", () => {
 // The member page
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
+/** CFM-017: the registration-state read both pages make for a competition that could still be either flow. These are V1 competitions. */
+const v1State = (competitionId: string) => ({ status: 200, json: { registrationState: { competitionId, flow: "V1", phase: null, frozenAt: null } } });
+
 describe("the member competition page renders the server's registration status and never decides a write itself", () => {
   const REG = { deadlineUtc: "2026-11-01T00:00:00.000Z", timeZone: "America/Costa_Rica", deadlineLocal: "2026-10-31T18:00", deadlinePassed: false, acceptingNewWrites: true, frozen: false };
   const view = (competition: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
@@ -576,7 +579,11 @@ describe("the member competition page renders the server's registration status a
     const calls: string[] = [];
     const page = await openMemberPage({
       auth, search: `?c=${CODE}`,
-      transport: (r) => { calls.push(`${r.method} ${r.url}`); return r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: COMPETITION_ID } } : r.url === `/api/gaming/competitions/${COMPETITION_ID}` ? { status: 200, json: body } : { status: 404, json: { error: "unexpected" } }; },
+      transport: (r) => {
+        calls.push(`${r.method} ${r.url}`);
+        if (r.url === `/api/gaming/competitions/${COMPETITION_ID}/lifetime-entry-flow`) return v1State(COMPETITION_ID);
+        return r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: COMPETITION_ID } } : r.url === `/api/gaming/competitions/${COMPETITION_ID}` ? { status: 200, json: body } : { status: 404, json: { error: "unexpected" } };
+      },
     });
     await page.settle(() => page.doc.getElementById("content")!.textContent!.length > 0 && !/Loading/i.test(page.doc.getElementById("content")!.textContent!), "the page");
     await new Promise((r) => setTimeout(r, 25));
@@ -841,6 +848,7 @@ describe("the organizer page presents Close Team Registration as the freeze chec
       transport: (r) => {
         if (r.url === ADMIN_SOURCE) return { status: 200, json: { competitions: [{ competitionId: CID, name: "Freeze Cup", state, access: "ORGANIZER" }], operations: { createCompetition: false } } };
         if (r.url === `/api/gaming/competitions/${CID}`) return current() as never;
+        if (r.url === `/api/gaming/competitions/${CID}/lifetime-entry-flow`) return v1State(CID);
         if (r.url === CLOSE && r.method === "POST") return (script.close ?? (() => ({ status: 500, json: { error: "unexpected" } })))(++closeCalls) as never;
         if (r.url === OPEN && r.method === "POST") return (script.open ?? (() => ({ status: 500, json: { error: "unexpected" } })))() as never;
         if (r.url.endsWith("/planning")) return { status: 404, json: { error: "n/a" } };

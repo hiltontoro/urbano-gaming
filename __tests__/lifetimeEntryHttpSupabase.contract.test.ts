@@ -5,6 +5,7 @@ import { loadEnv } from "vite";
 import { Client } from "pg";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 
+import { GET as stateRoute } from "../app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route";
 import { POST as enableRoute } from "../app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/enable/route";
 import { POST as disableRoute } from "../app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/disable/route";
 import { GET as organizerListRoute, POST as enterRoute } from "../app/api/gaming/competitions/[competitionId]/lifetime-entries/route";
@@ -139,6 +140,7 @@ const candidates = (token: Token, c: string, entry: string, x: Extra = {}) => ca
 const decideClaim = (token: Token, c: string, claim: string, decision: unknown, x: Extra = {}) => call("decide claim", decideClaimRoute, "POST", at(c, `lifetime-roster-claims/${claim}/decision`, x), { token, authorization: x.authorization, headers: x.headers, body: { decision }, params: { competitionId: c, claimId: claim } });
 const release = (token: Token, c: string, claim: string, x: Extra = {}) => call("release", releaseRoute, "POST", at(c, `lifetime-roster-claims/${claim}/release`, x), { token, authorization: x.authorization, headers: x.headers, params: { competitionId: c, claimId: claim } });
 const myClaims = (token: Token, x: Extra = {}) => call("player list", playerListRoute, "GET", `${BASE}/lifetime-roster-claims${x.query ?? ""}`, { token, authorization: x.authorization, headers: x.headers });
+const registrationState = (token: Token, c: string) => call("registration state", stateRoute, "GET", at(c, "lifetime-entry-flow"), { token, params: { competitionId: c } });
 // V1
 const v1Register = (token: Token, c: string) => call("v1 register", v1RegisterRoute, "POST", `${BASE}/${c}/register`, { token, body: { isAdultSelfAttested: true }, params: { competitionId: c } });
 const v1ProposeTeam = (token: Token, c: string, name: string) => call("v1 propose team", v1ProposeTeamRoute, "POST", `${BASE}/${c}/teams/propose`, { token, body: { name }, params: { competitionId: c } });
@@ -283,6 +285,10 @@ describe("[1] the connected journey: the flow, the entries, the proposals, each 
     know(competition.organizer, ...A.everyone, ...B.everyone, ...C.everyone);
     const [captainA, subB, captainC] = [await asMember(A.captain), await asMember(B.subCaptain!), await asMember(C.captain)];
 
+    // UG-CR-GATE-CFM-017: before the flow is on, the competition is V1 to everybody
+    const stateAs = async (token: Token, label: string) => expectOk(await registrationState(token, c), 200, label).registrationState;
+    expect(await stateAs(organizer.token, "state before"), "V1").toEqual({ competitionId: c, flow: "V1", phase: null, frozenAt: null });
+
     // --- the organizer enables team entries (the flow is off until then)
     expectRefusal(await enter(captainA.token, c, A.teamId), 409, SAID.notEnabled, "entering before the flow is on");
     expectRefusal(await enableFlow(stranger.token, c), 404, SAID.competition, "a stranger enabling the flow");
@@ -290,6 +296,8 @@ describe("[1] the connected journey: the flow, the entries, the proposals, each 
     const enabled = expectOk(await enableFlow(organizer.token, c), 200, "enable");
     expect(enabled).toEqual({ flow: { competitionId: c, enabledAt: expect.any(String), alreadyEnabled: false } });
     expect(await flowOf(c)).not.toBeNull();
+    expect(await stateAs(organizer.token, "state open")).toEqual({ competitionId: c, flow: "LIFETIME", phase: "OPEN", frozenAt: null });
+    expect(await stateAs(stranger.token, "a stranger's view of the same state")).toEqual(await stateAs(captainA.token, "a leader's view of it"));
     expect(expectOk(await enableFlow(organizer.token, c), 200, "enable again")).toEqual({ flow: { competitionId: c, enabledAt: enabled.flow.enabledAt, alreadyEnabled: true } });
 
     // --- nothing has been entered: every participant's own read is empty
@@ -386,6 +394,7 @@ describe("[1] the connected journey: the flow, the entries, the proposals, each 
 
     // --- the deadline passes; a late entry is refused; a PENDING entry blocks the freeze
     await h.passDeadline(c);
+    expect(await stateAs(captainA.token, "state past the deadline")).toEqual({ competitionId: c, flow: "LIFETIME", phase: "AWAITING_FREEZE", frozenAt: null });
     expectRefusal(await enter(captainA.token, c, A.teamId), 409, SAID.registrationClosed, "entering after the deadline");
     expectRefusal(await freeze(stranger.token, c), 404, SAID.competition, "a stranger freezing");
     expectRefusal(await freeze(organizer.token, c), 409, messageOf("FREEZE_PENDING_ENTRIES"), "freezing with an entry still pending");
@@ -411,6 +420,8 @@ describe("[1] the connected journey: the flow, the entries, the proposals, each 
     const frozen = expectOk(await freeze(organizer.token, c), 200, "freeze");
     expect(frozen).toEqual({ freeze: { competitionId: c, frozenAt: expect.any(String), entryCount: 2, claimCount: 12, alreadyFrozen: false } });
     expect(await freezeOf(c)).toMatchObject({ entry_count: 2, claim_count: 12 });
+    const afterFreeze = await stateAs(stranger.token, "state after the freeze");
+    expect({ ...afterFreeze, frozenAt: Date.parse(afterFreeze.frozenAt) }).toEqual({ competitionId: c, flow: "LIFETIME", phase: "FROZEN", frozenAt: Date.parse(frozen.freeze.frozenAt) });
     expect(expectOk(await freeze(organizer.token, c), 200, "freeze again")).toEqual({ freeze: { ...frozen.freeze, alreadyFrozen: true } });
 
     // --- after the freeze nothing about an entry or a place can change, and the flow cannot be switched off
@@ -871,6 +882,40 @@ describe("[8] UG-CR-GATE-CFM-016A — the roster picker: a current leader of the
     // a withdrawn entry is over
     expectOk(await withdraw(w.subA.token, c, w.entryA), 200, "withdraw");
     await refused("a withdrawn entry", await candidates(w.subA.token, c, w.entryA));
+  });
+});
+
+// =============================================================================================================================================
+describe("[9] UG-CR-GATE-CFM-017 — the registration state of one competition, from its own records", () => {
+  it("a draft, a cancelled and a V1 competition say what they are; an unknown one is the same 404, signed out is a 401 and a closed capability a 503 — and nothing is written", async () => {
+    const draft = await h.setUpCompetition("StateDraft", { open: false });
+    const organizer = await asMember(draft.organizer);
+    know(draft.organizer);
+    const reader = await member("State Reader");
+    const read = async (c: string, label: string) => expectOk(await registrationState(reader.token, c), 200, label).registrationState;
+    expect(await read(draft.competitionId, "draft")).toEqual({ competitionId: draft.competitionId, flow: "LIFETIME", phase: "NOT_OPEN", frozenAt: null });
+
+    const legacy = await h.setUpCompetition("StateV1", { lifetimeFlow: false });
+    know(legacy.organizer);
+    const before = await stateOf(legacy.competitionId);
+    expect(await read(legacy.competitionId, "V1")).toEqual({ competitionId: legacy.competitionId, flow: "V1", phase: null, frozenAt: null });
+    expect(await stateOf(legacy.competitionId), "a read writes nothing").toEqual(before);
+
+    const cancelled = await h.setUpCompetition("StateCancelled");
+    know(cancelled.organizer);
+    // the state alone, as the sibling lifetime contracts cancel (the cancel operation would also leave audit rows this harness does not remove)
+    await rawQuery("update competitions set state = 'CANCELLED_WITHOUT_CHAMPION' where competition_id = $1", [cancelled.competitionId]);
+    expect(await read(cancelled.competitionId, "cancelled")).toEqual({ competitionId: cancelled.competitionId, flow: "LIFETIME", phase: "CLOSED", frozenAt: null });
+
+    expectRefusal(await registrationState(reader.token, randomUUID()), 404, SAID.competition, "an unknown competition");
+    expect((await registrationState("not-a-token", draft.competitionId)).status).toBe(401);
+    process.env.COMPETITIONS_SCHEMA_READY = "false";
+    try {
+      const closed = await registrationState(organizer.token, draft.competitionId);
+      expect([closed.status, closed.json.error]).toEqual([503, UNAVAILABLE_503]);
+    } finally {
+      process.env.COMPETITIONS_SCHEMA_READY = "true";
+    }
   });
 });
 

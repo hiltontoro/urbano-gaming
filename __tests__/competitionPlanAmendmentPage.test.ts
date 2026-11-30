@@ -6,8 +6,7 @@ import {
   openAmendAdminPage, openAmendMemberPage, defer, never, SIGNED_IN, viewBody, statusBody, planningBody, proposal,
   CID, CODE, DIGEST_A, DIGEST_B, ADMIN_SOURCE, VIEW_URL, PLANNING_URL, AMENDMENT_URL, DECISION_URL, WITHDRAW_URL,
   CURRENT_FACTS, PROPOSED_FACTS, TEAM_NAMES,
-  type AmendPage, type AmendReply, type AmendRequest, type Facts,
-} from "./helpers/competitionPlanAmendmentPageHarness";
+  type AmendPage, type AmendReply, type AmendRequest, type Facts, v1RegistrationState } from "./helpers/competitionPlanAmendmentPageHarness";
 
 /**
  * UG-CR-GATE-SSS-014 — the post-freeze plan-amendment surfaces, run whole in jsdom as shipped:
@@ -45,6 +44,8 @@ const BASELINE_ADMIN_READY_CONTROLS = [
 
 interface AdminScenario {
   state?: string;
+  /** UG-CR-GATE-CFM-017: answers GET /lifetime-entry-flow; by default the competition is V1. */
+  registration?: (req: AmendRequest) => Reply;
   signal?: unknown | typeof ABSENT;
   planning?: (req: AmendRequest) => Reply;
   status?: (req: AmendRequest) => Reply;
@@ -62,7 +63,8 @@ function adminTransport(s: AdminScenario) {
     if (r.url === AMENDMENT_URL && r.method === "GET") return (s.status ?? (() => ({ status: 200, json: statusBody({ amendment: null }) })))(r);
     if ((r.url === AMENDMENT_URL || r.url === DECISION_URL || r.url === WITHDRAW_URL) && r.method === "POST") return (s.post ?? (() => ({ status: 500, json: { error: "unexpected write" } })))(r);
     if (r.url.endsWith("/admin-detail")) return { status: 200, json: { fixture: {}, teamARoster: null, teamBRoster: null, checkIns: [], attestations: [], evidence: null, goalEvents: [], assistEvents: [], shootout: null, disputes: [], finalization: null, eligibleMembers: [], displayNames: {} } };
-    return { status: 404, json: { error: "unexpected request" } };
+    if (r.url === `${VIEW_URL}/lifetime-entry-flow` && s.registration) return s.registration(r);
+    return v1RegistrationState(r.url) ?? { status: 404, json: { error: "unexpected request" } };
   };
 }
 
@@ -128,7 +130,7 @@ describe("organizer entry: the section exists only on exact server confirmation"
       auth: SIGNED_IN, search: `?c=${CODE}`,
       transport: (r) => r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: CID } }
         : r.url === `/api/gaming/competitions/${CID}/scorekeeper-administration` ? { status: 200, json: { competition: { name: "Frozen Cup", state: "PUBLISHED" }, fixtures: [{ competitionFixtureId: "fx-1", state: "CHECKIN_OPEN", fixtureRole: "FINAL", scheduledAt: "2026-11-01T10:00:00Z", teamACompetitionTeamId: "t1", teamBCompetitionTeamId: "t2", scorekeeperGamingMemberId: "m-1" }], teams: [{ competitionTeamId: "t1", name: "A" }, { competitionTeamId: "t2", name: "B" }] } }
-        : { status: 404, json: { error: "x" } },
+        : v1RegistrationState(r.url) ?? { status: 404, json: { error: "x" } },
     });
     await sk.settle(() => sk.text().includes("Frozen Cup"), "the scorekeeper view");
     await sk.idle();
@@ -627,6 +629,24 @@ describe("organizer: unsent edits and outcomes that are not known", () => {
     page.close();
   });
 
+  it("while the registration state cannot be read the section is gone and the unsent edits wait; the next explicit V1 answer brings both back (UG-CR-GATE-CFM-017)", async () => {
+    let readable = true;
+    const page = await admin({ registration: () => (readable ? v1RegistrationState(`${VIEW_URL}/lifetime-entry-flow`)! : { status: 500, json: { error: "x" } }) });
+    await openSection(page);
+    page.setValue(page.$("#plan-change-venue-name"), "Typed before the read failed");
+    readable = false;
+    await page.fireAuthChange();
+    await page.settle(() => page.visible(page.$("#flow-note")) && !section(page), "the note, and no section");
+    await page.idle(80);
+    expect(section(page)).toBeNull();
+    readable = true;
+    await page.fireAuthChange();
+    await page.settle(() => !!section(page), "the section again");
+    await page.idle(80);
+    expect(page.$("#plan-change-venue-name").value).toBe("Typed before the read failed");
+    page.close();
+  });
+
   it("a replacement form being edited survives an authorization event the same way, and only for the same pending proposal", async () => {
     const page = await admin({ status: () => ({ status: 200, json: statusBody({ amendment: pending() }) }) });
     await openSection(page);
@@ -699,7 +719,7 @@ function memberTransport(s: MemberScenario) {
     if (r.url === AMENDMENT_URL && r.method === "GET") return (s.status ?? (() => ({ status: 200, json: statusBody({ organizer: false, captain: true, amendment: pending() }) })))(r);
     if (r.url === DECISION_URL && r.method === "POST") return (s.post ?? (() => ({ status: 500, json: { error: "unexpected write" } })))(r);
     if (r.url === "/api/gaming/competitions" && r.method === "GET") return (s.list ?? (() => ({ status: 200, json: { competitions: [] } })))(r);
-    return { status: 404, json: { error: "unexpected request" } };
+    return v1RegistrationState(r.url) ?? { status: 404, json: { error: "unexpected request" } };
   };
 }
 async function member(s: MemberScenario = {}): Promise<AmendPage> {
@@ -1072,13 +1092,14 @@ describe("hostile text, privacy, authority and unchanged pages", () => {
     await loadCompetition(adminPage);
     await adminPage.idle(60);
     expect(adminPage.controls()).toEqual(BASELINE_ADMIN_READY_CONTROLS);
-    expect(adminPage.requests.map(keyOf)).toEqual(["GET /api/gaming/competitions/administration", `GET ${VIEW_URL}`]);
+    // UG-CR-GATE-CFM-017: the one addition is the registration-state read of the addressed competition.
+    expect(adminPage.requests.map(keyOf)).toEqual(["GET /api/gaming/competitions/administration", `GET ${VIEW_URL}`, `GET ${VIEW_URL}/lifetime-entry-flow`]);
     adminPage.close();
     const memberPage = await member({ signal: ABSENT });
     await memberPage.idle(60);
     expect(memberPage.controls()).toEqual([]);
     expect(memberPage.doc.getElementById("content")!.textContent!.replace(/\s+/g, " ").trim()).toBe("← All competitions Frozen Cup Finalizing bracket RegistrationRegistration is closed for this competition.");
-    expect(memberPage.requests.map(keyOf)).toEqual([`GET /api/gaming/competitions/resolve?c=${CODE}`, `GET ${VIEW_URL}`]);
+    expect(memberPage.requests.map(keyOf)).toEqual([`GET /api/gaming/competitions/resolve?c=${CODE}`, `GET ${VIEW_URL}`, `GET ${VIEW_URL}/lifetime-entry-flow`]);
     memberPage.close();
   });
 });

@@ -32,11 +32,17 @@ type Responder = (call: Call) => Reply | undefined;
 
 const SIGNED_IN = { status: "authenticated", email: "a@example.com", gamingMemberId: "m-1", displayName: "Pat Organizer" };
 
+/** UG-CR-GATE-CFM-017: every addressed competition's registration state is read before anything of either flow is drawn. The competitions here are V1. */
+const v1State = (url: string): { status: number; json: unknown } | undefined => {
+  const addressed = /^\/api\/gaming\/competitions\/([^/]+)\/lifetime-entry-flow$/.exec(url);
+  return addressed ? { status: 200, json: { registrationState: { competitionId: addressed[1], flow: "V1", phase: null, frozenAt: null } } } : undefined;
+};
+
 async function loadAdmin(opts: { auth?: unknown; respond: Responder; search?: string }) {
   // The shipped page on the shared harness: its transport may answer synchronously, or never (a silent network).
   const page = await openAdminPage({
     auth: opts.auth ?? SIGNED_IN, search: opts.search,
-    transport: (request) => opts.respond({ url: request.url, method: request.method }) ?? { status: 404, json: { error: "unexpected request" } },
+    transport: (request) => opts.respond({ url: request.url, method: request.method }) ?? v1State(request.url) ?? { status: 404, json: { error: "unexpected request" } },
   });
   const doc = page.doc;
   const settle = page.settle;
@@ -403,7 +409,7 @@ describe("the member competition page: the scorekeeper action, contextual to the
   const transport = (extra: Record<string, unknown>, competition: Record<string, unknown> = {}) => (r: { url: string }) =>
     r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: CID } }
       : r.url === `/api/gaming/competitions/${CID}` ? { status: 200, json: memberView(extra, competition) }
-      : { status: 404, json: { error: "unexpected" } };
+      : v1State(r.url) ?? { status: 404, json: { error: "unexpected" } };
   async function member(extra: Record<string, unknown>, competition: Record<string, unknown> = {}, auth: unknown = SIGNED) {
     const page = await openMemberPage({ auth, search: `?c=${CODE}`, transport: transport(extra, competition) });
     await page.settle(() => page.text().includes((competition.name as string) ?? "Cup") || page.text().includes("Sign in with URBANO"), "the page");
@@ -643,7 +649,7 @@ describe("UG-CR-GATE-100 correction — the nine required cases (page)", () => {
   const memberTransport = (extra: Record<string, unknown>) => (r: { url: string }) =>
     r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: CID } }
       : r.url === `/api/gaming/competitions/${CID}` ? { status: 200, json: memberView(extra) }
-      : { status: 404, json: { error: "unexpected" } };
+      : v1State(r.url) ?? { status: 404, json: { error: "unexpected" } };
 
   it("CASE-6 the addressed competition surface offers the scorekeeper action — only when the server says the caller is appointed to a fixture of it", async () => {
     const appointed = await openMemberPage({ auth: SIGNED, search: `?c=${CODE}`, transport: memberTransport({ myScorekeeperFixtureIds: ["fx-1"] }) });
@@ -766,7 +772,7 @@ describe("UG-CR-GATE-SSS-004 — the draft planning editor (organizer-owned DRAF
         const detail = r.url.match(/^\/api\/gaming\/competitions\/(c-[a-z0-9-]+)$/);
         if (detail) return { status: 200, json: viewFor(detail[1], `Name of ${detail[1]}`, detail[1] === DRAFT_ID ? "DRAFT" : "PUBLISHED") };
         if (r.url.endsWith("/admin-detail")) return { status: 200, json: ADMIN_DETAIL };
-        return { status: 404, json: { error: "unexpected request" } };
+        return v1State(r.url) ?? { status: 404, json: { error: "unexpected request" } };
       },
     });
     await page.settle(() => page.doc.querySelectorAll("#comp-select option").length > 0, "the competition list");
@@ -853,7 +859,7 @@ describe("UG-CR-GATE-SSS-004 — the draft planning editor (organizer-owned DRAF
         if (r.url === SCORER_ROUTE) {
           return { status: 200, json: { competition: { competitionId: CID, name: "Their Cup", state: "DRAFT" }, teams: [], fixtures: [{ competitionFixtureId: "fx-1", fixtureRole: "FINAL", state: "CHECKIN_OPEN", scheduledAt: null, teamACompetitionTeamId: null, teamBCompetitionTeamId: null }] } };
         }
-        return { status: 404, json: { error: "unexpected request" } };
+        return v1State(r.url) ?? { status: 404, json: { error: "unexpected request" } };
       },
     }));
     await scorer.settle(() => scorer.visible(scorer.doc.getElementById("competition-detail")), "the scorekeeper view");

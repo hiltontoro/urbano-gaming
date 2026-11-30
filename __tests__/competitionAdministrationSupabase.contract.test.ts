@@ -32,6 +32,7 @@ import { GET as adminDetailRoute } from "../app/api/gaming/competitions/fixtures
 import { GET as hostStatusRoute } from "../app/api/gaming/host/status/route";
 import { GET as competitionViewRoute } from "../app/api/gaming/competitions/[competitionId]/route";
 import { GET as scorekeeperAdministrationRoute } from "../app/api/gaming/competitions/[competitionId]/scorekeeper-administration/route";
+import { GET as registrationStateRoute } from "../app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route";
 import { GET as resolveRoute } from "../app/api/gaming/competitions/resolve/route";
 import { openAdminPage, openMemberPage, type PageTransport } from "./helpers/competitionAdminPageHarness";
 
@@ -630,6 +631,28 @@ describe("[scorekeeper] GET /api/gaming/competitions/[competitionId]/scorekeeper
 });
 
 describe("[boundaries] discovery is unchanged, the defect is reproducible from the general list, and unauthorized actions stay refused", () => {
+  it("the registration-state read keeps the addressed competition's visibility: a private pilot is unlisted to a stranger, who reads its state exactly as they read its view", async () => {
+    const stranger = await tokenFor(world.plain);
+    const asked = async (competitionId: string, token: string | null) => {
+      const request = (suffix: string) => new Request(`http://localhost/api/gaming/competitions/${competitionId}${suffix}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+      const view = await competitionViewRoute(request(""), { params: { competitionId } });
+      const state = await registrationStateRoute(request("/lifetime-entry-flow"), { params: { competitionId } });
+      return { view: view.status, state: state.status, body: (await state.json()) as Record<string, unknown> };
+    };
+    for (const id of [world.pilotActive.competitionId, world.pilotCancelled.competitionId, world.intB.competitionId]) {
+      const addressed = await asked(id, stranger);
+      expect([addressed.view, addressed.state], id).toEqual([200, 200]);
+      // The flow and its stage, and nothing about who runs it, who is in it or whether it is a pilot.
+      expect(addressed.body, id).toEqual({ registrationState: { competitionId: id, flow: "V1", phase: null, frozenAt: null } });
+    }
+    const unknown = await asked(randomUUID(), stranger);
+    expect([unknown.view, unknown.state]).toEqual([404, 404]);
+    const signedOut = await asked(world.pilotActive.competitionId, null);
+    expect([signedOut.view, signedOut.state]).toEqual([401, 401]);
+    // Reading either by address lists nothing: the pilot is still not discoverable.
+    expect((await generallyListedFor(world.plain)).names).not.toContain(world.pilotActive.name);
+  }, 120000);
+
   it("general member discovery is exactly as before: an open internal competition is listed to every member; a host's private pilot is not", async () => {
     const plain = await generallyListedFor(world.plain);
     expect(plain.status).toBe(200);
@@ -780,6 +803,7 @@ describe("[direct page] what each caller can see and press — the real pages on
       else if ((match = req.url.match(/^\/api\/gaming\/competitions\/([0-9a-f-]{36})\/scorekeeper-administration$/))) res = await scorekeeperAdministrationRoute(request, { params: { competitionId: match[1] } });
       else if ((match = req.url.match(/^\/api\/gaming\/competitions\/fixtures\/([^/]+)\/admin-detail$/))) res = await adminDetailRoute(request, { params: { fixtureId: match[1] } });
       else if ((match = req.url.match(/^\/api\/gaming\/competitions\/([0-9a-f-]{36})$/))) res = await competitionViewRoute(request, { params: { competitionId: match[1] } });
+      else if ((match = req.url.match(/^\/api\/gaming\/competitions\/([0-9a-f-]{36})\/lifetime-entry-flow$/))) res = await registrationStateRoute(request, { params: { competitionId: match[1] } });
       else return { status: 404, json: { error: `unexpected page request ${req.url}` } };
       return { status: res.status, json: await res.json() };
     };

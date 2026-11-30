@@ -15,7 +15,8 @@ import { NextResponse } from "next/server";
  *
  * B1…B13 name the behaviours of the gate: B1 availability first · B2 order · B3 signed out · B4 the actor is the session · B5 the exact body · B6 the addressed ids ·
  * B7 the response is copied field by field · B8 the refusal table · B9 the privacy collapse · B10 raw failures never escape · B11 every response is uncached · B12 the surface is
- * exactly nine POST handlers and four GET · B13 the reads, derived from the verified member alone · B14 an entry or a proposal is only ever reached through ITS competition.
+ * exactly nine POST handlers and five GET · B13 the reads, derived from the verified member alone · B14 an entry or a proposal is only ever reached through ITS competition ·
+ * B15 the registration state of the addressed competition (UG-CR-GATE-CFM-017).
  */
 
 vi.mock("@/lib/gaming/competitions/httpAuth", async () => {
@@ -50,6 +51,7 @@ const lifetime = vi.hoisted(() => ({
     listLiveEntriesOfLedTeams: vi.fn(),
     listOpenClaimsOfMember: vi.fn(),
     listRosterCandidatesForLeader: vi.fn(),
+    getRegistrationFacts: vi.fn(),
   } as Record<string, ReturnType<typeof vi.fn>>,
 }));
 
@@ -970,13 +972,88 @@ describe("UG-CR-GATE-CFM-016A — GET roster-candidates: whom a leader may propo
 });
 
 // =============================================================================================================================================
-describe("B12 — the surface is exactly thirteen handlers: nine POST and four GET", () => {
+describe("B15 — UG-CR-GATE-CFM-017 — GET lifetime-entry-flow: which flow the addressed competition's registration uses, and the lifetime stage it is in", () => {
+  const loadRoute = async () => (await import("../app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route")) as RouteModule & { dynamic?: string };
+  const ask = async (competition: string = COMPETITION, init: { query?: string; headers?: Record<string, string> } = {}) => {
+    const { GET } = await loadRoute();
+    const request = new Request(`${BASE}/${competition}/lifetime-entry-flow${init.query ?? ""}`, { method: "GET", headers: { authorization: "Bearer session-token", ...init.headers } });
+    const response = await GET!(request, { params: { competitionId: competition } });
+    expect(response.headers.get("cache-control"), "uncached").toBe(NO_STORE);
+    return response;
+  };
+  const facts = (over: Record<string, unknown> = {}) => ({
+    competitionId: COMPETITION, competitionState: "TEAM_REGISTRATION_OPEN", teamEntriesEnabled: true, frozenAt: null, deadline: { passed: false, accepting: true }, ...over,
+  });
+  const CASES: Array<[string, Record<string, unknown>, string, string | null, string | null]> = [
+    ["a competition that never enabled team entries is V1, whatever its state", { teamEntriesEnabled: false, deadline: null }, "V1", null, null],
+    ["a cancelled V1 competition is still V1", { teamEntriesEnabled: false, competitionState: "CANCELLED_WITHOUT_CHAMPION", deadline: null }, "V1", null, null],
+    ["a draft: registration has not opened", { competitionState: "DRAFT", deadline: null }, "LIFETIME", "NOT_OPEN", null],
+    ["open and accepting", {}, "LIFETIME", "OPEN", null],
+    ["past the deadline, not frozen", { deadline: { passed: true, accepting: false } }, "LIFETIME", "AWAITING_FREEZE", null],
+    ["a deadline that has passed wins over an accepting flag", { deadline: { passed: true, accepting: true } }, "LIFETIME", "AWAITING_FREEZE", null],
+    ["a recorded freeze, whatever the competition did after it", { frozenAt: AT, competitionState: "CANCELLED_WITHOUT_CHAMPION", deadline: null }, "LIFETIME", "FROZEN", AT],
+    ["cancelled before any freeze", { competitionState: "CANCELLED_WITHOUT_CHAMPION", deadline: null }, "LIFETIME", "CLOSED", null],
+    ["open with no usable plan", { deadline: null }, "LIFETIME", "CLOSED", null],
+    ["open, not passed and not accepting is not guessed open", { deadline: { passed: false, accepting: false } }, "LIFETIME", "CLOSED", null],
+    ["a later state is not guessed open either", { competitionState: "PUBLISHED" }, "LIFETIME", "CLOSED", null],
+  ];
+
+  it.each(CASES)("%s", async (_label, over, flow, phase, frozenAt) => {
+    lifetime.store.getRegistrationFacts.mockResolvedValue({ ...facts(over), organizerGamingMemberId: OTHER, internal: "never shown" });
+    const res = await ask(COMPETITION, { query: `?competitionId=${ELSEWHERE}&gamingMemberId=${OTHER}`, headers: { "x-gaming-member-id": OTHER } });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ registrationState: { competitionId: COMPETITION, flow, phase, frozenAt } });
+    // the path names the competition and nothing names a person: the same answer for every signed-in member
+    expect(lifetime.store.getRegistrationFacts.mock.calls).toEqual([[COMPETITION]]);
+  });
+
+  it("an unknown competition is one 404; a malformed id is a 400 before a repository exists; the guard and authentication come first", async () => {
+    lifetime.store.getRegistrationFacts.mockResolvedValue(null);
+    let res = await ask();
+    expect([res.status, await res.json()]).toEqual([404, { error: SAID.competition }]);
+    lifetime.constructed.length = 0;
+    for (const bad of ["nope", "", "../x"]) {
+      res = await ask(bad);
+      expect([res.status, await res.json()], bad).toEqual([400, { error: messageOf("INPUT_INVALID") }]);
+    }
+    process.env.COMPETITIONS_SCHEMA_READY = "false";
+    expect((await ask()).status).toBe(503);
+    process.env.COMPETITIONS_SCHEMA_READY = "true";
+    vi.mocked(httpAuth.requireGamingMember).mockResolvedValue({ errorResponse: NextResponse.json({ error: UNAUTHENTICATED_401 }, { status: 401 }) });
+    res = await ask();
+    expect([res.status, await res.json()]).toEqual([401, { error: UNAUTHENTICATED_401 }]);
+    expect(lifetime.constructed).toEqual([]);
+  });
+
+  it("whatever fails — a raw error, an unreadable record, records that contradict each other — is the generic 500, never a guessed state", async () => {
+    for (const failure of [new Error('relation "competition_lifetime_flows" does not exist'), new LifetimeTeamError("UNAVAILABLE"), "boom"]) {
+      lifetime.store.getRegistrationFacts.mockRejectedValue(failure);
+      const res = await ask();
+      expect([res.status, await res.json()], String(failure)).toEqual([500, { error: GENERIC_500 }]);
+    }
+    // a freeze of team entries without team entries
+    lifetime.store.getRegistrationFacts.mockResolvedValue(facts({ teamEntriesEnabled: false, frozenAt: AT }));
+    const res = await ask();
+    expect([res.status, await res.json()]).toEqual([500, { error: GENERIC_500 }]);
+  });
+
+  it("the route exports exactly GET, is never prerendered, imports nothing but the adapter", async () => {
+    const route = await loadRoute();
+    expect(Object.keys(route).sort()).toEqual(["GET", "dynamic"]);
+    expect(route.dynamic).toBe("force-dynamic");
+    const source = readFileSync(path.join(ROOT, "app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route.ts"), "utf8");
+    expect([...source.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1])).toEqual(["@/lib/gaming/competitions/lifetimeEntryHttp"]);
+  });
+});
+
+// =============================================================================================================================================
+describe("B12 — the surface is exactly fourteen handlers: nine POST and five GET", () => {
   const code = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
 
-  it("the adapter exports exactly its thirteen handlers and nothing else", () => {
+  it("the adapter exports exactly its fourteen handlers and nothing else", () => {
     expect(Object.keys(adapter).sort()).toEqual([
       "handleDecideEntry", "handleDecideRosterClaim", "handleDisableEntryFlow", "handleEnableEntryFlow", "handleEnterTeam", "handleFreezeEntries", "handleListCompetitionEntries",
-      "handleListMyRosterClaims", "handleListMyTeamEntries", "handleListRosterCandidates", "handleProposeRosterClaims", "handleReleaseRosterClaim", "handleWithdrawEntry",
+      "handleListMyRosterClaims", "handleListMyTeamEntries", "handleListRosterCandidates", "handleProposeRosterClaims", "handleReadRegistrationState", "handleReleaseRosterClaim", "handleWithdrawEntry",
     ]);
   });
 
@@ -993,6 +1070,7 @@ describe("B12 — the surface is exactly thirteen handlers: nine POST and four G
     ["app/api/gaming/competitions/lifetime-entries/route.ts", ["GET", "dynamic"]],
     ["app/api/gaming/competitions/lifetime-roster-claims/route.ts", ["GET", "dynamic"]],
     ["app/api/gaming/competitions/[competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates/route.ts", ["GET", "dynamic"]],
+    ["app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route.ts", ["GET", "dynamic"]],
   ];
 
   it.each(ROUTES)("%s exports exactly %j, imports nothing but the adapter, and the read routes are never prerendered", async (file, exports) => {
@@ -1004,7 +1082,7 @@ describe("B12 — the surface is exactly thirteen handlers: nine POST and four G
     expect(source).not.toMatch(/\.rpc\s*\(|\.from\s*\(|createClient|process\.env|NextResponse|lifetimeTeams|requireGamingMember/);
   });
 
-  it("thirteen handlers in twelve route files — nine POST, four GET", async () => {
+  it("fourteen handlers in thirteen route files — nine POST, five GET", async () => {
     let get = 0;
     let post = 0;
     for (const [file] of ROUTES) {
@@ -1012,7 +1090,7 @@ describe("B12 — the surface is exactly thirteen handlers: nine POST and four G
       if (typeof mod.GET === "function") get += 1;
       if (typeof mod.POST === "function") post += 1;
     }
-    expect([ROUTES.length, get, post]).toEqual([12, 4, 9]);
+    expect([ROUTES.length, get, post]).toEqual([13, 5, 9]);
   });
 
   it("every operation of the table is reached by exactly one route and every route by exactly one operation", () => {

@@ -5,7 +5,7 @@ import { SupabaseLifetimeTeamsRepository } from "./db/supabaseLifetimeTeamsRepos
 import {
   LifetimeTeamError, decideLifetimeEntry, decideRosterClaimIn, disableLifetimeEntryFlow, enableLifetimeEntryFlow, enterLifetimeTeam, freezeLifetimeEntries,
   listLifetimeEntriesForOrganizer, listLifetimeEntriesOfMyTeams, listLifetimeRosterCandidates, listMyOpenRosterClaims, parseClaimBatch, parseClaimDecision, parseEntryDecisionRequest,
-  proposeRosterClaimsIn, releaseRosterClaimIn, requireUuid, withdrawLifetimeEntryIn, type LifetimeProblem,
+  proposeRosterClaimsIn, readCompetitionRegistrationState, releaseRosterClaimIn, requireUuid, withdrawLifetimeEntryIn, type LifetimeProblem,
 } from "./lifetimeTeams";
 import {
   AlreadyCaptainOrMemberError, CompetitionAccessDeniedError, CompetitionCancelledError, CompetitionNotFoundError, CompetitionRegistrationRequiredError, DuplicateTeamNameError,
@@ -15,13 +15,14 @@ import {
 /**
  * UG-CR-GATE-CFM-014 — the ONE bounded HTTP adapter between a competition's lifetime-team entry operations and a route.
  *
- * Nine operations and four reads, and nothing else. The organizer of a competition enables its team-entry flow (or, while nothing has come of it, switches it off again),
+ * Nine operations and five reads, and nothing else. The organizer of a competition enables its team-entry flow (or, while nothing has come of it, switches it off again),
  * decides an entry (approve, reject or remove) and freezes the entries; a leader of a team enters it, withdraws its entry and proposes people for the entry's roster; a person
  * answers a proposal that names them, and the person or a leader releases one. The reads are the organizer's live entries of the competition they run, a leader's live entries of
  * the team they lead, a person's own open proposals, and — for the addressed entry — the members of the team a leader may still propose, by display name (UG-CR-GATE-CFM-016A):
- * each derived from the verified Gaming Member, so that nobody has to be handed an identifier by somebody else. (The teams themselves, their memberships and their seats have
- * adapters of their own; the legacy backfill has none and no route; there is no lookup of an entry, a proposal or a person by identifier, and no directory of people.) Each
- * handler runs the same sequence, in this order and no other:
+ * each derived from the verified Gaming Member, so that nobody has to be handed an identifier by somebody else. The fifth read (UG-CR-GATE-CFM-017) is about the addressed
+ * competition alone: which flow its registration uses and the stage it is in, which any signed-in member may know, as they may read the competition itself. (The teams
+ * themselves, their memberships and their seats have adapters of their own; the legacy backfill has none and no route; there is no lookup of an entry, a proposal or a person
+ * by identifier, and no directory of people.) Each handler runs the same sequence, in this order and no other:
  *
  *   1. the Competitions availability guard (before credentials, authentication, parsing or any repository);
  *   2. the server credentials;
@@ -244,6 +245,20 @@ async function readRun(operation: string, target: Target, request: Request, act:
   } catch (err) {
     return failedRead(operation, err, target);
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// The addressed competition: its registration flow and stage
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+
+/** GET — which flow the addressed competition's registration uses and, for the lifetime flow, its stage (UG-CR-GATE-CFM-017). For any signed-in member; it names nobody. */
+export async function handleReadRegistrationState(request: Request, competitionId: unknown): Promise<Response> {
+  return readRun("read-registration-state", OF_COMPETITION, request, async (credentials) => {
+    const competition = requireUuid(competitionId);
+    const found = await readCompetitionRegistrationState(repositoryFor(credentials), competition);
+    if (found === null) return respond({ error: COMPETITION_NOT_FOUND }, 404);
+    return respond({ registrationState: { competitionId: found.competitionId, flow: found.flow, phase: found.phase, frozenAt: found.frozenAt } }, 200);
+  });
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------

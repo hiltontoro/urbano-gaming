@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  API, CID, CODE, ENTRY_A, ENTRY_B, HOSTILE, HOSTILE_BREAKOUT, ORG, PAT, adminBase, competitionView, defer, newWorld, openAdminPage, organizerEntry, signedIn, transportOf,
+  API, CID, CODE, ENTRY_A, ENTRY_B, HOSTILE, HOSTILE_BREAKOUT, ORG, PAT, V1_STATE, adminBase, competitionView, defer, lifetimeState, newWorld, openAdminPage, organizerEntry, signedIn, transportOf,
   type EntriesPage, type EntriesRequest, type World,
 } from "./helpers/competitionEntriesPageHarness";
 
@@ -67,7 +67,9 @@ describe("the section exists only on the server's word", () => {
     gate.resolve({ status: 200, json: { entries: [] } });
     await page.settle(() => !!page.$(SECTION), "the section");
     expect(said(page)).toContain("There are no entries to decide on.");
-    expect(button(page, "Switch team entries on")).not.toBeNull();
+    // CFM-017: only the switch that matches the server's state is offered
+    expect(button(page, "Switch team entries off")).not.toBeNull();
+    expect(button(page, "Switch team entries on")).toBeNull();
     page.close();
   });
 
@@ -97,6 +99,7 @@ describe("the section exists only on the server's word", () => {
   it("3. a competition that is closed to entries, or already runs the V1 team flow, offers nothing to switch on — unless entries exist", async () => {
     for (const state of ["READY_TO_PUBLISH", "PUBLISHED", "COMPLETE", "CANCELLED_WITHOUT_CHAMPION"]) {
       const world = newWorld();
+      world.registration = V1_STATE;
       world.base = adminBase({ view: competitionView({ state, organizer: true }) });
       const page = openAdminPage({ auth: signedIn(ORG, "Olivia"), transport: transportOf(world) });
       await openCompetition(page);
@@ -106,6 +109,7 @@ describe("the section exists only on the server's word", () => {
       page.close();
     }
     const v1 = newWorld();
+    v1.registration = V1_STATE;
     const v1page = openAdminPage({ auth: signedIn(ORG, "Olivia"), transport: transportOf(Object.assign(v1, { base: adminBase({ view: competitionView({ organizer: true, v1Teams: true }) }) })) });
     await openCompetition(v1page);
     await v1page.settle(() => readsOfEntries(v1page) === 1, "the V1 competition's read");
@@ -117,8 +121,10 @@ describe("the section exists only on the server's word", () => {
     const shown = await organizer(mixed, { v1Teams: true });
     expect(rows(shown)).toHaveLength(2);
     shown.close();
-    const draft = await organizer(newWorld(), { state: "DRAFT" });
-    expect(sectionOf(draft)).not.toBeNull();
+    const drafted = newWorld();
+    drafted.registration = V1_STATE;
+    const draft = await organizer(drafted, { state: "DRAFT" });
+    expect(button(draft, "Switch team entries on")).not.toBeNull();
     draft.close();
   });
 
@@ -140,8 +146,10 @@ describe("the section exists only on the server's word", () => {
 describe("switching team entries on and off", () => {
   it("5. switching on sends the exact request with this session's token and says what the server said; switching off likewise", async () => {
     const world = newWorld();
+    world.registration = V1_STATE;
     const page = await organizer(world);
-    expect(said(page)).toContain("No team has entered yet.");
+    expect(said(page)).toContain("Team entries are switched off for this competition.");
+    expect(button(page, "Switch team entries off")).toBeNull();
     await press(page, button(page, "Switch team entries on"));
     const [on] = writesOf(page);
     expect({ method: on.method, url: on.url, body: on.body, token: on.token(), cache: on.cache, signal: on.hasSignal }).toEqual({
@@ -149,18 +157,19 @@ describe("switching team entries on and off", () => {
     });
     expect(status(page).textContent).toBe("Team entries are switched on. Teams can now enter.");
     expect(said(page)).toContain("Team entries are switched on for this competition.");
+    await press(page, button(page, "Switch team entries off"));
+    expect(writesOf(page)[1].url).toBe(`${API}/${CID}/lifetime-entry-flow/disable`);
+    expect(status(page).textContent).toBe("Team entries are switched off.");
+    expect(said(page)).toContain("Team entries are switched off for this competition.");
     world.write.enable = () => ({ status: 200, json: { flow: { competitionId: CID, enabledAt: "2026-11-24T09:00:00+00:00", alreadyEnabled: true } } });
     await press(page, button(page, "Switch team entries on"));
     expect(status(page).textContent).toBe("Team entries were already switched on.");
-    await press(page, button(page, "Switch team entries off"));
-    expect(writesOf(page)[2].url).toBe(`${API}/${CID}/lifetime-entry-flow/disable`);
-    expect(status(page).textContent).toBe("Team entries are switched off.");
-    expect(said(page)).toContain("Team entries are switched off for this competition.");
     page.close();
   });
 
   it("6. a refusal is shown as the server said it, and nothing is concluded from it", async () => {
     const world = newWorld();
+    world.registration = V1_STATE;
     world.write.enable = () => ({ status: 409, json: { error: "This competition already uses the legacy team flow." } });
     world.write.disable = () => ({ status: 409, json: { error: "Team entries can only be switched off before publication and before anything has been entered, decided or frozen." } });
     const page = await organizer(world);
@@ -168,6 +177,8 @@ describe("switching team entries on and off", () => {
     expect(status(page).textContent).toBe("This competition already uses the legacy team flow.");
     expect(status(page).className).toContain("error");
     expect(said(page)).not.toContain("switched on for this competition");
+    world.registration = lifetimeState("OPEN"); // another session switched them on meanwhile
+    await press(page, button(page, "Refresh"));
     await press(page, button(page, "Switch team entries off"));
     expect(status(page).textContent).toBe("Team entries can only be switched off before publication and before anything has been entered, decided or frozen.");
     page.close();
@@ -291,6 +302,7 @@ describe("freezing registration", () => {
   it("12. freezing needs a second, explicit step; confirming sends the exact request and shows exactly what was recorded", async () => {
     const world = newWorld();
     world.organizerEntries = [TWO()[1]];
+    world.registration = lifetimeState("AWAITING_FREEZE");
     const page = await organizer(world);
     const start = button(page, "Freeze registration")!;
     page.click(start);
@@ -315,6 +327,7 @@ describe("freezing registration", () => {
   it("13. a freeze the server refuses says why, in its own words — a pending entry, the deadline, too few entries, a roster out of range — and changes nothing", async () => {
     const world = newWorld();
     world.organizerEntries = TWO();
+    world.registration = lifetimeState("AWAITING_FREEZE");
     const page = await organizer(world);
     for (const sentence of [
       "Decide every pending entry before freezing the entries.",
@@ -332,7 +345,9 @@ describe("freezing registration", () => {
       expect(status(page).className).toContain("error");
       // what the server holds is shown again: the pending entry is still there, still waiting for the organizer, and may still be decided
       expect(rowOf(page, "Los Halcones").querySelector(".ce-pill")!.textContent).toBe("Waiting for your decision");
-      expect(inRow(rowOf(page, "Los Halcones"), "Approve")).not.toBeNull();
+      // past the deadline it can only be rejected
+      expect(inRow(rowOf(page, "Los Halcones"), "Reject…")).not.toBeNull();
+      expect(inRow(rowOf(page, "Los Halcones"), "Approve")).toBeNull();
       expect(page.$(`${SECTION} .ce-frozen`)).toBeNull();
       expect(button(page, "Freeze registration")).not.toBeNull();
     }
@@ -343,6 +358,7 @@ describe("freezing registration", () => {
     const world = newWorld();
     world.organizerEntries = TWO();
     world.write.freeze = () => ({ status: 200, json: { freeze: { competitionId: CID, frozenAt: "2026-12-05T00:01:00+00:00", entryCount: 1, claimCount: 1, alreadyFrozen: true } } });
+    world.registration = lifetimeState("AWAITING_FREEZE");
     const page = await organizer(world);
     page.click(button(page, "Freeze registration"));
     await press(page, button(page, "Yes, freeze registration"));
@@ -355,6 +371,7 @@ describe("freezing registration", () => {
     const world = newWorld();
     world.organizerEntries = TWO();
     world.write.freeze = () => ({ status: 200, json: { freeze: { competitionId: CID, entryCount: "2" } } });
+    world.registration = lifetimeState("AWAITING_FREEZE");
     const page = await organizer(world);
     page.click(button(page, "Freeze registration"));
     await press(page, button(page, "Yes, freeze registration"));
@@ -423,7 +440,7 @@ describe("the session and organizer denial", () => {
     const host = page.doc.createElement("div");
     page.doc.body.appendChild(host);
     const late = defer<any>();
-    const built = entriesApi.mountOrganizer({ host, v1InUse: false, competition: { competitionId: CID, name: "Pilot Cup", state: "TEAM_REGISTRATION_OPEN" }, memberId: async () => ORG, fetch: () => late.promise }) as Promise<boolean>;
+    const built = entriesApi.mountOrganizer({ host, v1InUse: false, state: lifetimeState("OPEN"), competition: { competitionId: CID, name: "Pilot Cup", state: "TEAM_REGISTRATION_OPEN" }, memberId: async () => ORG, fetch: () => late.promise }) as Promise<boolean>;
     await page.idle(30);
     entriesApi.unmountAll();
     late.resolve({ status: 200, json: { entries: TWO() } });
@@ -469,7 +486,7 @@ describe("the session and organizer denial", () => {
     page.doc.body.appendChild(host);
     const calls: Array<{ path: string; method?: string; aborted: () => boolean }> = [];
     const built = await (page.win as any).CompetitionsEntries.mountOrganizer({
-      host, timeoutMs: 40, v1InUse: false, competition: { competitionId: CID, name: "Pilot Cup", state: "TEAM_REGISTRATION_OPEN" }, memberId: async () => ORG,
+      host, timeoutMs: 40, v1InUse: false, state: lifetimeState("AWAITING_FREEZE"), competition: { competitionId: CID, name: "Pilot Cup", state: "TEAM_REGISTRATION_OPEN" }, memberId: async () => ORG,
       fetch: (path: string, init: any) => {
         calls.push({ path, method: init.method, aborted: () => !!init.signal && init.signal.aborted });
         return init.method === "POST" ? new Promise(() => {}) : Promise.resolve({ status: 200, json: { entries: TWO() } });
@@ -511,6 +528,7 @@ describe("every name and sentence a person or a server supplies is text", () => 
 describe("the organizer page's existing behaviour is untouched", () => {
   async function outside(options: { script: boolean; reads: "empty" | "refused" | "down"; state?: string; v1Teams?: boolean }) {
     const world = newWorld();
+    world.registration = V1_STATE;
     if (options.reads === "refused") world.read.organizerEntries = { status: 404, json: { error: "That competition could not be found." } };
     if (options.reads === "down") world.read.organizerEntries = { status: 503, json: { error: "unavailable" } };
     world.base = adminBase({ view: competitionView({ state: options.state ?? "TEAM_REGISTRATION_OPEN", organizer: true, v1Teams: options.v1Teams }) });
@@ -541,15 +559,23 @@ describe("the organizer page's existing behaviour is untouched", () => {
     });
   }
 
-  it("23. the freeze this section adds is named for what it freezes, apart from the page's own V1 freeze, which keeps its own checklist and words", async () => {
+  it("23. each freeze belongs to its own flow: a V1 competition keeps the page's freeze and gets none from the section; a lifetime one gets the section's and not the page's", async () => {
+    const legacy = newWorld();
+    legacy.registration = V1_STATE;
+    const v1 = await organizer(legacy);
+    expect(v1.visible(v1.$("#btn-close-registration"))).toBe(true);
+    expect((v1.$("#btn-close-registration") as HTMLElement).textContent).toBe("Freeze Registration");
+    expect(v1.visible(v1.$("#freeze-card"))).toBe(true);
+    expect(v1.$(`${SECTION} #entries-freeze`)).toBeNull();
+    v1.close();
     const world = newWorld();
     world.organizerEntries = TWO();
+    world.registration = lifetimeState("AWAITING_FREEZE");
     const page = await organizer(world);
-    expect(page.$("#btn-close-registration")).not.toBeNull(); // V1's own control is still there
-    expect(page.$("#freeze-card")).not.toBeNull();
-    expect((page.$("#btn-close-registration") as HTMLElement).textContent).toBe("Freeze Registration");
+    expect(page.visible(page.$("#btn-close-registration"))).toBe(false);
+    expect(page.visible(page.$("#freeze-card"))).toBe(false);
     expect(page.$(`${SECTION} #entries-freeze h3`)!.textContent).toBe("Freeze registration");
-    expect(sectionOf(page)!.contains(page.$("#btn-close-registration"))).toBe(false);
+    expect(button(page, "Freeze registration")).not.toBeNull();
     page.close();
   });
 });

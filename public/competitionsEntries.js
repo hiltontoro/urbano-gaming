@@ -15,6 +15,11 @@
 // to join only by pressing the button, and the team's captain or sub-captain answers in the same inbox as every other request. And a leader proposing a roster chooses by
 // display name from a read of their own team's members for that entry; each person still accepts their own place.
 //
+// Which controls exist on an addressed competition follows the registration state the page read from the server (UG-CR-GATE-CFM-017): V1 or lifetime, and for lifetime entries
+// before opening, open, past the deadline and waiting for the freeze, frozen or closed. Each surface offers only what the operations still allow at that stage, reads the
+// state again after every action, and offers nothing for a state it was not given or could not read. A surface's own Refresh hides every registration control in the turn it
+// is pressed, and only a read that answers in full brings them back. The server remains the authority on every request it receives.
+//
 // What is deliberately NOT here: inviting a person. The product has no approved way for a page to find a person — a Gaming Member has no code or handle — so there is no
 // control that asks for an identifier and no member directory.
 //
@@ -37,6 +42,26 @@
     lost: "Could not reach the server. Your action was not confirmed as recorded; what is shown is what the server holds now.",
     slow: "The server did not answer in time. Your action may not have been recorded; what is shown is what the server holds now.",
     answerUnreadable: "The server's answer could not be understood; what is shown is what the server holds now.",
+    notRefreshed: "Could not refresh. What is shown may be out of date.",
+    checking: "Checking the registration state…",
+    withheld: "Registration controls stay hidden until a Refresh succeeds.",
+  };
+
+  /** CFM-017: the stages of lifetime registration, exactly as the page's registration-state read names them. */
+  const STAGES = new Set(["NOT_OPEN", "OPEN", "AWAITING_FREEZE", "FROZEN", "CLOSED"]);
+  const MEMBER_STAGE_NOTE = {
+    NOT_OPEN: "Registration is not open yet. Team entries open when the organizer opens it.",
+    AWAITING_FREEZE: "The registration deadline has passed: nobody new can enter, be proposed or accept a place. Until the organizer freezes the entries, places can still be released and entries withdrawn.",
+    FROZEN: "The entries are frozen and can no longer change.",
+    CLOSED: "This competition takes no changes to team entries.",
+    UNKNOWN: "The registration state could not be read, so entry and roster controls are hidden. Use Refresh.",
+  };
+  const ORGANIZER_STAGE_NOTE = {
+    NOT_OPEN: "Registration is not open yet. Teams can enter once you open team registration.",
+    OPEN: "Registration is open. Decide on each entry; the entries can be frozen after the deadline.",
+    AWAITING_FREEZE: "The registration deadline has passed. Nobody new can enter, be proposed or accept a place. An entry can no longer be approved or removed: a pending entry can only be rejected.",
+    FROZEN: "The entries are frozen. Nothing can change.",
+    CLOSED: "This competition takes no changes to its entries.",
   };
 
   const REASONS = [
@@ -94,6 +119,11 @@
     && isInstant(e.createdAt) && isCount(e.acceptedPlayers) && isCount(e.proposedPlayers));
 
   const readCandidates = (res) => rowsOf(res, "members", (m) => isObject(m) && isUuid(m.gamingMemberId) && isText(m.displayName));
+
+  /** CFM-017: the stage of the addressed lifetime competition, or "UNKNOWN". Only an exact stage grants a control. */
+  const stageOf = (state) => (isObject(state) && state.flow === "LIFETIME" && STAGES.has(state.phase) ? state.phase : "UNKNOWN");
+  /** Until the freeze an entry can be withdrawn and a place released; the deadline ends everything else. */
+  const stillChangeable = (stage) => stage === "OPEN" || stage === "AWAITING_FREEZE";
 
   /** What a join link's lookup answered: the team it names, that it names none (in the server's own words), or that it could not be read. */
   function readJoin(res) {
@@ -215,8 +245,8 @@
   function newRegion(kind, options) {
     const region = {
       kind, options, me: null, host: options.host, root: null, model: null, status: { text: "", kind: "" }, disposed: false, busy: false,
-      controllers: new Set(), loadSerial: 0, shown: false, timeoutMs: typeof options.timeoutMs === "number" ? options.timeoutMs : DEFAULT_TIMEOUT_MS,
-      ui: { expanded: null, openTeams: new Set(), frozen: null, flow: null, picker: null },
+      controllers: new Set(), loadSerial: 0, shown: false, withheld: null, timeoutMs: typeof options.timeoutMs === "number" ? options.timeoutMs : DEFAULT_TIMEOUT_MS,
+      ui: { expanded: null, openTeams: new Set(), frozen: null, picker: null },
     };
     for (const earlier of regions.slice()) if (earlier.host === options.host) dispose(earlier);
     regions.push(region);
@@ -304,29 +334,75 @@
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------------
+  // The section's own Refresh. In the turn it is pressed, every registration write on the surface is hidden and the stage reads as being checked, and the page does the
+  // same outside it (`onRefresh`). Only a read in which the state and every record behind those writes succeeded brings any of them back; the records already shown,
+  // and the actions that do not depend on the registration, stay.
+  // ---------------------------------------------------------------------------------------------------------------------------------------------
+
+  /** Marks a node that holds a registration write, or says that registration is open: it is hidden whenever the surface cannot vouch for it. */
+  const registrationOnly = (node) => { node.setAttribute("data-ce-registration", ""); return node; };
+
+  function withhold(region) {
+    const root = region.root;
+    if (!root) return;
+    for (const node of root.querySelectorAll("[data-ce-registration]")) node.hidden = true;
+    // After a failure, a state that could not be read is already said by the surface itself.
+    const text = region.withheld === "checking" ? COPY.checking : region.model.state ? COPY.withheld : null;
+    if (text === null) return;
+    let note = root.querySelector(".ce-stage");
+    if (!note) {
+      const above = root.querySelector(region.kind === "organizer" ? ".ce-flow-state" : "#team-entries-body > .ce-note");
+      note = make("p", (region.kind === "organizer" ? "ce-msg" : "ce-note") + " ce-stage");
+      above.parentNode.insertBefore(note, above.nextSibling);
+    }
+    note.textContent = text;
+  }
+
+  function refreshSurface(region) {
+    if (region.disposed || region.busy) return;
+    // Nothing is addressed on the member's list, so there is no registration there to withhold.
+    if (region.options.competition) {
+      region.withheld = "checking";
+      withhold(region);
+      if (typeof region.options.onRefresh === "function") region.options.onRefresh();
+    }
+    act(region, "Refreshing…", () => Promise.resolve({ status: 200, json: {} }), () => "Up to date as the server holds it.");
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------------------------------------
   // The member surface
   // ---------------------------------------------------------------------------------------------------------------------------------------------
 
   const roleWord = { CAPTAIN: "Captain", SUB_CAPTAIN: "Sub-captain", MEMBER: "Member" };
   const isLeader = (team) => team.role === "CAPTAIN" || team.role === "SUB_CAPTAIN";
 
+  /** CFM-017: the page read the registration state when it mounted this surface; every later read asks again. Nothing is addressed on the list, so nothing is read for it. */
+  function readState(region) {
+    const options = region.options;
+    if (!options.competition) return null;
+    if (!region.shown || typeof options.readState !== "function") return options.state || null;
+    return Promise.resolve().then(() => options.readState()).catch(() => null);
+  }
+
   async function readAll(region) {
     const competition = region.options.competition;
     const get = (path) => request(region, "GET", path).catch(() => null);
+    const current = readState(region);
     if (region.kind === "organizer") {
-      const entries = await get(`${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries`);
-      return { organizer: entries };
+      const [entries, state] = await Promise.all([get(`${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries`), current]);
+      return { organizer: entries, state };
     }
     const code = region.options.joinCode;
-    const [offers, teams, entries, claims, join] = await Promise.all([get(`${API}/lifetime-offers`), get(`${API}/lifetime-teams`), get(`${API}/lifetime-entries`), get(`${API}/lifetime-roster-claims`),
-      code ? get(`${API}/lifetime-teams/by-code/${encodeURIComponent(code)}`) : null]);
-    return { offers, teams, entries, claims, join };
+    const [offers, teams, entries, claims, join, state] = await Promise.all([get(`${API}/lifetime-offers`), get(`${API}/lifetime-teams`), get(`${API}/lifetime-entries`), get(`${API}/lifetime-roster-claims`),
+      code ? get(`${API}/lifetime-teams/by-code/${encodeURIComponent(code)}`) : null, current]);
+    return { offers, teams, entries, claims, join, state };
   }
 
   /**
    * Reads what the surface needs and — if this is still the latest read, for the same member — builds the surface from it. The FIRST read decides whether a surface
-   * exists at all: nothing is shown for a read the server refused or could not answer, nor for an organizer view of a competition that offers nothing to switch on. A LATER
-   * read that fails keeps what is on screen and says so — except a refusal of standing (404), which removes the surface and what it held in this very turn.
+   * exists at all: nothing is shown for a read the server refused or could not answer, for an addressed competition without a confirmed registration state, nor for an
+   * organizer view of a competition that offers nothing to switch on. A LATER read that fails keeps what is on screen and says so — except a refusal of standing (404),
+   * which removes the surface and what it held in this very turn. A later registration state that cannot be read hides every entry, roster and decision control.
    */
   async function reload(region) {
     const mine = ++region.loadSerial;
@@ -335,25 +411,43 @@
     if (!(await stillSame(region))) return false;
     if (mine !== region.loadSerial) return false;
     const first = !region.shown;
+    const state = isObject(raw.state) ? raw.state : null;
     let model;
     if (region.kind === "organizer") {
       const entries = readOrganizerEntries(raw.organizer);
-      if (entries === null) return unreadable(region, first, !!raw.organizer && raw.organizer.status === 404);
+      if (entries === null) return unreadable(region, first, !!raw.organizer && raw.organizer.status === 404, state);
       const competition = region.options.competition;
-      if (first && entries.length === 0 && (!ORGANIZER_STATES.has(competition.state) || region.options.v1InUse === true)) { dispose(region); return false; }
-      model = { entries };
+      // A V1 competition offers one thing, the switch, and only while it can still take entries and nothing V1 exists; entries there would contradict V1 and are not shown.
+      const v1 = !!state && state.flow === "V1";
+      if (first && (v1 ? entries.length > 0 || !ORGANIZER_STATES.has(competition.state) || region.options.v1InUse === true : stageOf(state) === "UNKNOWN")) { dispose(region); return false; }
+      model = { entries, state };
     } else {
+      if (first && region.options.competition && stageOf(state) === "UNKNOWN") { dispose(region); return false; }
       model = { offers: readOffers(raw.offers), teams: readTeams(raw.teams), entries: readLedEntries(raw.entries), claims: readOwnClaims(raw.claims),
-        join: region.options.joinCode ? readJoin(raw.join) : null };
-      if (model.offers === null && model.teams === null && model.entries === null && model.claims === null) return unreadable(region, first, false);
+        join: region.options.joinCode ? readJoin(raw.join) : null, state };
+      if (model.offers === null && model.teams === null && model.entries === null && model.claims === null) return unreadable(region, first, false, state);
+    }
+    const refreshed = region.withheld === "checking";
+    if (region.withheld) {
+      const complete = !!state && (region.kind === "organizer" || (model.teams !== null && model.entries !== null && model.claims !== null));
+      region.withheld = complete ? null : "stale";
+      if (!complete && refreshed) region.status = { text: COPY.notRefreshed, kind: "error" };
     }
     region.model = model;
     region.shown = true;
     render(region);
+    followState(region, first, region.withheld ? null : state, refreshed);
     return true;
   }
 
-  function unreadable(region, first, denied) {
+  /** The page's own labels and sections follow what the server now says: null while the registration is withheld. `refreshed` marks the answer to the section's own Refresh. */
+  function followState(region, first, state, refreshed) {
+    if (first || region.disposed || !region.options.competition) return;
+    if (typeof region.options.onState === "function") region.options.onState(state);
+    if (refreshed && !region.disposed && typeof region.options.onRefreshed === "function") region.options.onRefreshed(state);
+  }
+
+  function unreadable(region, first, denied, state) {
     if (first) { dispose(region); return false; }
     if (denied) {
       const host = region.options.host;
@@ -363,7 +457,16 @@
       notes.push(note);
       return false;
     }
-    setStatus(region, "Could not refresh. What is shown may be out of date.", "error");
+    // CFM-017: the records on screen may be out of date, but its controls follow the latest registration state — a state that could not be read leaves none behind.
+    // After the section's own Refresh failed, no registration control comes back at all (see withhold).
+    const refreshed = region.withheld === "checking";
+    if (region.withheld) region.withheld = "stale";
+    if (region.options.competition && region.model) {
+      region.model.state = state;
+      render(region);
+    }
+    setStatus(region, COPY.notRefreshed, "error");
+    followState(region, false, region.withheld ? null : state, refreshed);
     return false;
   }
 
@@ -372,6 +475,7 @@
     if (region.root && region.root.parentNode) region.root.parentNode.replaceChild(built, region.root);
     else region.options.host.appendChild(built);
     region.root = built;
+    if (region.withheld) withhold(region);
     if (region.busy) setBusy(region, true);
   }
 
@@ -416,6 +520,7 @@
     body.hidden = !region.ui.expanded;
     if (model.join !== null) put(body, buildJoin(region, model));
     put(body, make("p", "ce-note", COPY.distinct));
+    if (competition && stageOf(model.state) !== "OPEN") put(body, make("p", "ce-note ce-stage", MEMBER_STAGE_NOTE[stageOf(model.state)]));
     put(body, buildInvitations(region, model), buildTeams(region, model, competition));
     if (competition) put(body, buildOwnProposals(region, model, competition));
     else if (model.claims && model.claims.length > 0) {
@@ -431,7 +536,7 @@
       toggle.textContent = region.ui.expanded ? "Hide" : "Show";
       toggle.setAttribute("aria-expanded", region.ui.expanded ? "true" : "false");
     });
-    refresh.addEventListener("click", () => { act(region, "Refreshing…", () => Promise.resolve({ status: 200, json: {} }), () => "Up to date as the server holds it."); });
+    refresh.addEventListener("click", () => refreshSurface(region));
     return root;
   }
 
@@ -628,17 +733,22 @@
 
   function buildEntryForTeam(region, model, team, competition) {
     const wrap = make("div", "ce-entry");
+    const stage = stageOf(model.state);
     put(wrap, make("h3", "", "In this competition"));
-    if (!isLeader(team)) return put(wrap, make("p", "ce-msg", "Your captain or sub-captain enters the team in a competition."));
+    if (!isLeader(team)) return put(wrap, make("p", "ce-msg", stage === "OPEN" || stage === "NOT_OPEN" ? "Your captain or sub-captain enters the team in a competition." : "Your captain or sub-captain looks after the team's entry."));
     if (model.entries === null) return put(wrap, make("p", "ce-msg", COPY.unavailable));
     const entry = model.entries.find((e) => same(e.competitionId, competition.competitionId) && same(e.lifetimeTeamId, team.lifetimeTeamId));
     if (!entry) {
-      if (competition.registered === false) put(wrap, make("p", "ce-msg", "Register for this competition first (the registration card on this page); then you can enter your team."));
+      if (stage !== "OPEN") {
+        if (stage !== "UNKNOWN") put(wrap, make("p", "ce-msg ce-no-entry", stage === "NOT_OPEN" ? team.name + " can enter once the organizer opens registration." : team.name + " has no entry in this competition."));
+        return wrap;
+      }
+      if (competition.registered === false) put(wrap, registrationOnly(make("p", "ce-msg", "Register for this competition first (the registration card on this page); then you can enter your team.")));
       const enter = button("Enter this competition with " + team.name, "", "enter", "Enter this competition with " + team.name);
       enter.addEventListener("click", () => enterCompetition(region, team, competition));
-      return put(wrap, enter);
+      return put(wrap, registrationOnly(enter));
     }
-    return put(wrap, buildEntry(region, entry, competition));
+    return put(wrap, buildEntry(region, entry, competition, stage));
   }
 
   function enterCompetition(region, team, competition) {
@@ -647,7 +757,7 @@
       (res) => (isObject(res.json) && isObject(res.json.entry) ? "Entered. The organizer decides on the team's entry." : null));
   }
 
-  function buildEntry(region, entry, competition) {
+  function buildEntry(region, entry, competition, stage) {
     const card = make("div", "ce-entry-card");
     card.setAttribute("data-entry", entry.publicCode);
     const decision = make("p", "ce-line ce-organizer-decision");
@@ -655,11 +765,13 @@
       pill("organizer", entry.status === "ACCEPTED" ? "Approved by the organizer" : "Waiting for the organizer"));
     put(card, decision);
     put(card, make("p", "ce-line ce-fine", "The organizer's approval is about the team only. It does not accept anyone's roster place, and it is not a payment."));
+    if (stage === "AWAITING_FREEZE" && entry.status !== "ACCEPTED") put(card, make("p", "ce-line ce-fine ce-late", "Approval closed at the deadline: the organizer can now only reject this entry."));
 
     put(card, make("p", "ce-line", "Roster places — each player answers for themselves:"));
-    if (entry.claims.length === 0) put(card, make("p", "ce-msg ce-no-places", "No roster places have been proposed yet."));
-    for (const claim of entry.claims) put(card, buildPlace(region, entry, claim, competition));
-    put(card, buildPicker(region, entry, competition));
+    if (entry.claims.length === 0) put(card, make("p", "ce-msg ce-no-places", stage === "OPEN" ? "No roster places have been proposed yet." : "No roster places are on this entry."));
+    for (const claim of entry.claims) put(card, buildPlace(region, entry, claim, competition, stage));
+    if (stage === "OPEN") put(card, buildPicker(region, entry, competition));
+    if (!stillChangeable(stage)) return card;
 
     const withdraw = button("Withdraw the entry", "danger", "withdraw-entry", "Withdraw the entry of " + entry.name);
     const panel = make("div", "ce-panel");
@@ -671,7 +783,7 @@
     withdraw.addEventListener("click", () => { withdraw.hidden = true; panel.hidden = false; keep.focus(); });
     keep.addEventListener("click", () => { panel.hidden = true; withdraw.hidden = false; withdraw.focus(); });
     yes.addEventListener("click", () => withdrawEntry(region, entry, competition));
-    return put(card, withdraw, panel);
+    return put(card, registrationOnly(withdraw), registrationOnly(panel));
   }
 
   function withdrawEntry(region, entry, competition) {
@@ -680,17 +792,19 @@
       (res) => (isObject(res.json) && isObject(res.json.entry) ? "The entry was withdrawn." : null));
   }
 
-  function buildPlace(region, entry, claim, competition) {
+  function buildPlace(region, entry, claim, competition, stage) {
     const row = make("div", "ce-place");
     const main = make("div", "ce-main");
+    // No proposal outlives the deadline (it lapses then, or after seven days if that comes first), so one still unanswered after it can no longer be accepted.
     put(main, make("span", "ce-person", claim.displayName), document.createTextNode(" "),
-      pill("player", claim.status === "ACCEPTED" ? "Accepted by the player" : "Waiting for the player"));
-    if (claim.status === "PROPOSED") put(main, make("span", "ce-fine", " Open until " + utc(claim.expiresAt)));
+      pill("player", claim.status === "ACCEPTED" ? "Accepted by the player" : stage === "AWAITING_FREEZE" ? "Lapsed" : "Waiting for the player"));
+    if (claim.status === "PROPOSED" && stage === "OPEN") put(main, registrationOnly(make("span", "ce-fine", " Open until " + utc(claim.expiresAt))));
     put(row, main);
+    if (!stillChangeable(stage)) return row;
     const remove = button(claim.status === "ACCEPTED" ? "Remove from the roster" : "Withdraw the proposal", "secondary", "release-claim",
       (claim.status === "ACCEPTED" ? "Remove " : "Withdraw the proposal for ") + claim.displayName);
     remove.addEventListener("click", () => releaseClaim(region, claim, competition));
-    return put(row, remove);
+    return put(row, registrationOnly(remove));
   }
 
   function releaseClaim(region, claim, competition) {
@@ -709,7 +823,7 @@
     if (!picker || !same(picker.entryId, entry.competitionTeamId)) {
       const choose = button("Choose players to propose", "secondary", "choose-players", "Choose players to propose for " + entry.name);
       choose.addEventListener("click", () => openPicker(region, entry, competition));
-      return put(wrap, choose);
+      return registrationOnly(put(wrap, choose));
     }
     const group = make("fieldset", "ce-choices");
     put(group, make("legend", "", "Players to propose"));
@@ -741,7 +855,7 @@
       const again = region.root && region.root.querySelector('[data-action="choose-players"]');
       if (again) again.focus();
     });
-    return put(wrap, group, put(actions, cancel));
+    return registrationOnly(put(wrap, group, put(actions, cancel)));
   }
 
   function openPicker(region, entry, competition) {
@@ -770,35 +884,40 @@
     if (model.claims === null) return put(card, make("p", "ce-msg", COPY.unavailable));
     const mine = model.claims.filter((c) => same(c.competitionId, competition.competitionId));
     if (mine.length === 0) return put(card, make("p", "ce-msg", "No team has proposed you for this competition's roster."));
-    if (competition.registered === false) put(card, make("p", "ce-msg", "Register for this competition first (the registration card on this page); then you can answer."));
-    for (const claim of mine) card.appendChild(buildOwnProposal(region, claim, competition));
+    const stage = stageOf(model.state);
+    if (competition.registered === false && stage === "OPEN") put(card, registrationOnly(make("p", "ce-msg", "Register for this competition first (the registration card on this page); then you can answer.")));
+    for (const claim of mine) card.appendChild(buildOwnProposal(region, claim, competition, stage));
     return card;
   }
 
-  function buildOwnProposal(region, claim, competition) {
+  function buildOwnProposal(region, claim, competition, stage) {
     const row = make("div", "ce-row ce-own-proposal");
     const main = make("div", "ce-main");
     put(main, make("p", "ce-line", claim.team.name + " proposed you for this competition's roster."));
     const state = make("p", "ce-line");
-    put(state, make("strong", "", "Your answer: "), pill("player", claim.status === "ACCEPTED" ? "You accepted this place" : "Waiting for your answer"));
+    put(state, make("strong", "", "Your answer: "), pill("player", claim.status === "ACCEPTED" ? "You accepted this place" : stage === "AWAITING_FREEZE" ? "Lapsed" : "Waiting for your answer"));
     put(main, state);
-    put(main, make("p", "ce-line ce-fine",
-      "This is your answer alone. The organizer's decision on the team does not accept this place for you, and no payment is part of it."
-      + (claim.status === "PROPOSED" ? " Open until " + utc(claim.expiresAt) + "; the server decides whether it can still be answered." : "")));
+    const alone = make("p", "ce-line ce-fine", "This is your answer alone. The organizer's decision on the team does not accept this place for you, and no payment is part of it.");
+    if (claim.status === "PROPOSED" && stage === "OPEN") put(alone, registrationOnly(make("span", "", " Open until " + utc(claim.expiresAt) + "; the server decides whether it can still be answered.")));
+    put(main, alone);
     put(row, main);
+    if (!stillChangeable(stage)) return row;
     const actions = make("div", "ce-actions");
     if (claim.status === "PROPOSED") {
-      const accept = button("Accept my roster place", "", "accept-claim", "Accept my roster place on " + claim.team.name);
+      if (stage === "OPEN") {
+        const accept = button("Accept my roster place", "", "accept-claim", "Accept my roster place on " + claim.team.name);
+        accept.addEventListener("click", () => answerClaim(region, claim, competition, "ACCEPT"));
+        put(actions, accept);
+      }
       const decline = button("Decline", "secondary", "decline-claim", "Decline the roster proposal from " + claim.team.name);
-      accept.addEventListener("click", () => answerClaim(region, claim, competition, "ACCEPT"));
       decline.addEventListener("click", () => answerClaim(region, claim, competition, "REJECT"));
-      put(actions, accept, decline);
+      put(actions, decline);
     } else {
       const withdraw = button("Withdraw my place", "secondary", "withdraw-claim", "Withdraw my roster place on " + claim.team.name);
       withdraw.addEventListener("click", () => releaseClaim(region, claim, competition));
       put(actions, withdraw);
     }
-    return put(row, actions);
+    return put(row, registrationOnly(actions));
   }
 
   function answerClaim(region, claim, competition, decision) {
@@ -816,10 +935,13 @@
   function buildOrganizer(region) {
     const model = region.model;
     const competition = region.options.competition;
+    const v1 = !!model.state && model.state.flow === "V1";
+    // A freeze this surface has just had confirmed stands, whatever the next read manages to say.
+    const stage = region.ui.frozen ? "FROZEN" : stageOf(model.state);
     const { root, head } = regionShell(region, "entries-organizer", "Team entries", "Invite-only pilot");
     const refresh = button("Refresh", "secondary", "refresh");
     refresh.id = "entries-refresh";
-    refresh.addEventListener("click", () => { act(region, "Refreshing…", () => Promise.resolve({ status: 200, json: {} }), () => "Up to date as the server holds it."); });
+    refresh.addEventListener("click", () => refreshSurface(region));
     put(head, put(make("div", "ce-actions"), refresh));
     put(root, head);
     put(root, make("p", "ce-note", "Teams that already exist enter this competition themselves; you decide on each one. Your approval is about the team only: it does not accept any player's roster place (each player accepts their own) and it is not a payment. No payment is requested or confirmed here."));
@@ -828,69 +950,91 @@
     const flow = make("div");
     flow.id = "entries-flow";
     put(flow, make("h3", "", "Team entries"));
-    const on = region.ui.flow === "on" || (region.ui.flow !== "off" && model.entries.length > 0);
-    put(flow, make("p", "ce-msg ce-flow-state", on ? "Team entries are switched on for this competition." : region.ui.flow === "off" ? "Team entries are switched off for this competition." : "No team has entered yet. Switching team entries on does nothing if they are already on."));
-    const enable = button("Switch team entries on", "", "enable");
-    const disable = button("Switch team entries off", "secondary", "disable");
-    enable.addEventListener("click", () => switchFlow(region, competition, true));
-    disable.addEventListener("click", () => switchFlow(region, competition, false));
-    put(flow, put(make("div", "ce-actions"), enable, disable));
+    put(flow, make("p", "ce-msg ce-flow-state", v1 ? "Team entries are switched off for this competition. It uses the V1 team flow."
+      : stage === "UNKNOWN" ? "The registration state could not be read, so no control is offered. Use Refresh." : "Team entries are switched on for this competition."));
+    if (!v1 && stage !== "UNKNOWN") {
+      put(flow, make("p", "ce-msg ce-stage", ORGANIZER_STAGE_NOTE[stage]));
+      if (isText(competition.deadline)) put(flow, make("p", "ce-msg ce-deadline", "Registration deadline: " + competition.deadline + "."));
+    }
+    // Switching off is possible only while nothing came of the flow: with a live entry the database always refuses it, so it is not offered.
+    if (v1 || ((stage === "NOT_OPEN" || stage === "OPEN" || stage === "AWAITING_FREEZE") && model.entries.length === 0)) {
+      const toggle = button(v1 ? "Switch team entries on" : "Switch team entries off", v1 ? "" : "secondary", v1 ? "enable" : "disable");
+      toggle.addEventListener("click", () => switchFlow(region, competition, v1));
+      put(flow, registrationOnly(put(make("div", "ce-actions"), toggle)));
+    }
     put(root, flow);
+    if (v1) {
+      put(root, statusLine(region));
+      return root;
+    }
 
     // the entries
     const list = make("div");
     list.id = "entries-list";
     put(list, make("h3", "", "Entries"));
-    if (model.entries.length === 0) put(list, make("p", "ce-msg ce-no-entries", "There are no entries to decide on."));
-    for (const entry of model.entries) list.appendChild(buildOrganizerEntry(region, entry, competition));
+    if (model.entries.length === 0) put(list, make("p", "ce-msg ce-no-entries", stage === "OPEN" || stage === "NOT_OPEN" ? "There are no entries to decide on." : "There are no entries."));
+    for (const entry of model.entries) list.appendChild(buildOrganizerEntry(region, entry, competition, stage));
     put(root, list);
 
     // the freeze
-    const freeze = make("div");
-    freeze.id = "entries-freeze";
-    put(freeze, make("h3", "", "Freeze registration"));
-    if (region.ui.frozen) {
-      const f = region.ui.frozen;
-      put(freeze, make("p", "ce-msg success ce-frozen", "Registration is frozen" + (f.at ? " (" + utc(f.at) + ")" : "") + ". Recorded: "
-        + f.entries + (f.entries === 1 ? " entry" : " entries") + " and " + f.players + " accepted " + (f.players === 1 ? "player" : "players") + "."));
-    } else {
-      put(freeze, make("p", "ce-msg", "After the registration deadline, freezing records the entries and the accepted roster places and expires every roster proposal still open. Every entry must be decided first."));
-      const start = button("Freeze registration", "", "freeze");
-      const panel = make("div", "ce-panel");
-      panel.hidden = true;
-      put(panel, make("p", "ce-line", "Freezing registration is permanent. No team can enter, withdraw or change its roster afterwards."));
-      const yes = button("Yes, freeze registration", "danger", "confirm-freeze");
-      const no = button("Not yet", "secondary", "keep-open");
-      put(panel, put(make("div", "ce-actions"), yes, no));
-      start.addEventListener("click", () => { start.hidden = true; panel.hidden = false; no.focus(); });
-      no.addEventListener("click", () => { panel.hidden = true; start.hidden = false; start.focus(); });
-      yes.addEventListener("click", () => freezeEntries(region, competition));
-      put(freeze, start, panel);
-    }
-    put(root, freeze);
+    if (stage === "OPEN" || stage === "AWAITING_FREEZE" || stage === "FROZEN") put(root, buildFreeze(region, model, competition, stage));
     put(root, statusLine(region));
     return root;
   }
 
-  function buildOrganizerEntry(region, entry, competition) {
+  function buildFreeze(region, model, competition, stage) {
+    const freeze = make("div");
+    freeze.id = "entries-freeze";
+    put(freeze, make("h3", "", "Freeze registration"));
+    if (stage === "FROZEN") {
+      // This surface's own freeze answer when there is one; otherwise what the server holds now (after a freeze the live entries are exactly the frozen ones).
+      const f = region.ui.frozen || { at: model.state.frozenAt, entries: model.entries.length, players: model.entries.reduce((sum, e) => sum + e.acceptedPlayers, 0) };
+      put(freeze, make("p", "ce-msg success ce-frozen", "Registration is frozen" + (f.at ? " (" + utc(f.at) + ")" : "") + ". Recorded: "
+        + f.entries + (f.entries === 1 ? " entry" : " entries") + " and " + f.players + " accepted " + (f.players === 1 ? "player" : "players") + "."));
+      return freeze;
+    }
+    put(freeze, make("p", "ce-msg", "After the registration deadline, freezing records the entries and the accepted roster places and expires every roster proposal still open. Every entry must be decided first."));
+    if (stage !== "AWAITING_FREEZE") return freeze;
+    const pending = model.entries.filter((e) => e.status === "PENDING_ORGANIZER_APPROVAL");
+    if (pending.length > 0) {
+      put(freeze, make("p", "ce-msg error ce-blockers", (pending.length === 1 ? "1 entry has no decision yet and blocks the freeze: " : pending.length + " entries have no decision yet and block the freeze: ")
+        + pending.map((e) => e.name).join(", ") + "."));
+    }
+    const start = button("Freeze registration", "", "freeze");
+    const panel = make("div", "ce-panel");
+    panel.hidden = true;
+    put(panel, make("p", "ce-line", "Freezing registration is permanent. No team can enter, withdraw or change its roster afterwards."));
+    const yes = button("Yes, freeze registration", "danger", "confirm-freeze");
+    const no = button("Not yet", "secondary", "keep-open");
+    put(panel, put(make("div", "ce-actions"), yes, no));
+    start.addEventListener("click", () => { start.hidden = true; panel.hidden = false; no.focus(); });
+    no.addEventListener("click", () => { panel.hidden = true; start.hidden = false; start.focus(); });
+    yes.addEventListener("click", () => freezeEntries(region, competition));
+    return put(freeze, registrationOnly(start), registrationOnly(panel));
+  }
+
+  function buildOrganizerEntry(region, entry, competition, stage) {
     const row = make("div", "ce-row ce-organizer-entry");
     row.setAttribute("data-entry", entry.publicCode);
     const main = make("div", "ce-main");
     const title = make("p", "ce-line");
     put(title, make("strong", "ce-entry-name", entry.name), document.createTextNode(" "), pill("organizer", entry.status === "ACCEPTED" ? "Approved by you" : "Waiting for your decision"));
     put(main, title);
-    put(main, make("p", "ce-line ce-fine ce-counts", "Players who accepted their place: " + entry.acceptedPlayers + " · Roster proposals waiting for a player: " + entry.proposedPlayers));
+    // Past the deadline a proposal still unanswered is not waiting for anyone: it can no longer be accepted.
+    put(main, make("p", "ce-line ce-fine ce-counts", "Players who accepted their place: " + entry.acceptedPlayers + (stage === "AWAITING_FREEZE" ? " · Unanswered roster proposals, now lapsed: " : " · Roster proposals waiting for a player: ") + entry.proposedPlayers));
     put(row, main);
-    if (region.ui.frozen) return row;
+    // While registration is open every decision is available; past the deadline only a pending entry can still be rejected; nothing else at any other stage.
+    const pending = entry.status === "PENDING_ORGANIZER_APPROVAL";
+    if (!(stage === "OPEN" || (stage === "AWAITING_FREEZE" && pending))) return row;
 
     const actions = make("div", "ce-actions");
     const decisionPanel = make("div", "ce-panel");
     decisionPanel.hidden = true;
-    const approve = entry.status === "PENDING_ORGANIZER_APPROVAL" ? button("Approve", "", "approve", "Approve the entry of " + entry.name) : null;
+    const approve = stage === "OPEN" && pending ? button("Approve", "", "approve", "Approve the entry of " + entry.name) : null;
     const against = button(entry.status === "ACCEPTED" ? "Remove…" : "Reject…", "danger", "open-reject", (entry.status === "ACCEPTED" ? "Remove the entry of " : "Reject the entry of ") + entry.name);
     if (approve) { approve.addEventListener("click", () => sendDecision(region, competition, entry, "APPROVE")); put(actions, approve); }
     put(actions, against);
-    put(row, actions);
+    put(row, registrationOnly(actions));
 
     const verb = entry.status === "ACCEPTED" ? "REMOVE" : "REJECT";
     const select = make("select");
@@ -913,7 +1057,7 @@
       const text = note.value.trim();
       sendDecision(region, competition, entry, verb, select.value, text === "" ? undefined : text);
     });
-    put(row, decisionPanel);
+    put(row, registrationOnly(decisionPanel));
     return row;
   }
 
@@ -923,7 +1067,6 @@
       (res) => {
         const flow = isObject(res.json) ? res.json.flow : null;
         if (!isObject(flow)) return null;
-        region.ui.flow = on ? "on" : "off";
         if (on) return flow.alreadyEnabled === true ? "Team entries were already switched on." : "Team entries are switched on. Teams can now enter.";
         return flow.alreadyDisabled === true ? "Team entries were already switched off." : "Team entries are switched off.";
       });
@@ -959,8 +1102,11 @@
 
   /**
    * Builds the member surface into `options.host` once the server has answered. `options`: { host, fetch(path, init) → Promise<{status, json}>, memberId() → Promise<id|null>,
-   * competition: null | { competitionId, name, registered }, joinCode?: a team code from the page's link | null, joinLink?(teamCode) → url, copy?(text) → Promise<boolean>,
-   * onJoinClose?(), timeoutMs? }. Resolves to true when a surface was built.
+   * competition: null | { competitionId, name, registered }, state: the addressed competition's registration state { flow, phase, frozenAt } | null, readState?() → Promise of
+   * the same, onState?(state | null while withheld), onRefresh?(), onRefreshed?(state | null), joinCode?: a team code from the page's link | null, joinLink?(teamCode) → url,
+   * copy?(text) → Promise<boolean>, onJoinClose?(), timeoutMs? }. `onRefresh` runs in the turn the surface's own Refresh is pressed, so the page withholds what it offers of
+   * the registration; `onRefreshed` runs when that Refresh has answered, with null when it could not be completed.
+   * An addressed competition gets a surface only for an exact lifetime stage. Resolves to true when a surface was built.
    */
   async function mountMember(options) {
     if (!options || !options.host || typeof options.fetch !== "function" || typeof options.memberId !== "function") return false;
@@ -975,8 +1121,9 @@
 
   /**
    * Builds the organizer surface for ONE addressed competition once the server has confirmed the caller may read its entries. `options`: { host, fetch, memberId,
-   * competition: { competitionId, name, state }, v1InUse: boolean, timeoutMs? }. A competition that is not open for entries, or that already runs the V1 team flow,
-   * gets nothing — unless entries exist.
+   * competition: { competitionId, name, state, deadline? }, state: its registration state { flow, phase, frozenAt } | null, readState?(), onState?(state), onRefresh?(),
+   * onRefreshed?(state | null) (as for mountMember), v1InUse: boolean, timeoutMs? }. Without a confirmed state there is nothing; a V1 competition gets only the switch, and
+   * only while it can still take entries and no V1 team exists.
    */
   async function mountOrganizer(options) {
     if (!options || !options.host || typeof options.fetch !== "function" || typeof options.memberId !== "function" || !options.competition || !isUuid(options.competition.competitionId)) return false;

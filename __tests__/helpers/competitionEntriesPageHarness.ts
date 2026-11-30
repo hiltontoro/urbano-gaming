@@ -271,12 +271,20 @@ export function competitionView(options: { state?: string; registered?: boolean;
 // A small stateful server double for the lifetime routes
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
+/** CFM-017: the registration state the server double reports for the addressed competition (the route adds its identifier). */
+export interface RegistrationDouble { flow: unknown; phase: unknown; frozenAt: unknown }
+export const V1_STATE: RegistrationDouble = { flow: "V1", phase: null, frozenAt: null };
+export const FROZEN_AT = "2026-12-05T00:01:00+00:00";
+export const lifetimeState = (phase: string): RegistrationDouble => ({ flow: "LIFETIME", phase, frozenAt: phase === "FROZEN" ? FROZEN_AT : null });
+
 export interface World {
+  /** CFM-017: answered by GET …/lifetime-entry-flow; a successful canned enable, disable or freeze moves it as the real server would. */
+  registration: RegistrationDouble;
   /** The four member reads (and the organizer read) answer from these lists unless `read` overrides one of them. */
   offers: unknown[]; teams: unknown[]; ledEntries: unknown[]; claims: unknown[]; organizerEntries: unknown[];
   /** CFM-016A: the team a join link names (null: the link is not valid) and the people the roster picker is offered. */
   joinTeam: unknown; candidates: unknown[];
-  /** Replaces the answer of one read: "offers" | "teams" | "ledEntries" | "claims" | "organizerEntries" | "join" | "candidates". */
+  /** Replaces the answer of one read: "offers" | "teams" | "ledEntries" | "claims" | "organizerEntries" | "join" | "candidates" | "registration". */
   read: Record<string, EntriesReply | (() => EntriesReply | Promise<EntriesReply>)>;
   /** Replaces the answer of one write, by its key (see `writeKey`). When the key is absent the write succeeds with the exact shape the route returns. */
   write: Record<string, (request: EntriesRequest) => EntriesReply | Promise<EntriesReply>>;
@@ -287,7 +295,7 @@ export interface World {
 }
 
 export function newWorld(base: EntriesTransport = () => ({ status: 404, json: { error: "unexpected request" } })): World {
-  return { offers: [], teams: [], ledEntries: [], claims: [], organizerEntries: [], joinTeam: { lifetimeTeamId: TEAM_A, name: "Los Halcones" }, candidates: [], read: {}, write: {}, after: {}, base };
+  return { registration: lifetimeState("OPEN"), offers: [], teams: [], ledEntries: [], claims: [], organizerEntries: [], joinTeam: { lifetimeTeamId: TEAM_A, name: "Los Halcones" }, candidates: [], read: {}, write: {}, after: {}, base };
 }
 
 const path1 = (url: string) => url.replace(/\?.*$/, "");
@@ -346,6 +354,12 @@ export function transportOf(world: World): EntriesTransport {
   return (request) => {
     const url = path1(request.url);
     if (request.method === "GET") {
+      const addressed = /^\/api\/gaming\/competitions\/([^/]+)\/lifetime-entry-flow$/.exec(url);
+      if (addressed) {
+        const override = world.read.registration;
+        if (override) return typeof override === "function" ? override() : override;
+        return { status: 200, json: { registrationState: { competitionId: addressed[1], ...world.registration } } };
+      }
       if (/^\/api\/gaming\/competitions\/lifetime-teams\/by-code\/[^/]+$/.test(url)) {
         const override = world.read.join;
         if (override) return typeof override === "function" ? override() : override;
@@ -369,7 +383,12 @@ export function transportOf(world: World): EntriesTransport {
     const custom = world.write[key];
     if (custom) return custom(request);
     const reply = canned(key, request);
-    if (reply.status < 300 && world.after[key]) world.after[key](request);
+    if (reply.status < 300) {
+      if (key === "enable") world.registration = lifetimeState("OPEN");
+      if (key === "disable") world.registration = V1_STATE;
+      if (key === "freeze") world.registration = lifetimeState("FROZEN");
+      if (world.after[key]) world.after[key](request);
+    }
     return reply;
   };
 }

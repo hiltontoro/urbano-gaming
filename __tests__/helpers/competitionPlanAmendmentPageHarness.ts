@@ -274,6 +274,11 @@ export function statusBody(o: StatusOptions = {}) {
   };
 }
 
+/** UG-CR-GATE-CFM-017: the pages read every addressed competition's registration state before drawing anything of either flow. The competitions of these doubles are V1. */
+export const v1RegistrationState = (url: string): AmendReply | undefined => {
+  const addressed = /^\/api\/gaming\/competitions\/([^/]+)\/lifetime-entry-flow$/.exec(url);
+  return addressed ? { status: 200, json: { registrationState: { competitionId: addressed[1], flow: "V1", phase: null, frozenAt: null } } } : undefined;
+};
 export const SIGNED_IN = { status: "authenticated", email: "pat@example.com", gamingMemberId: "m-1", displayName: "Pat" };
 
 /** An addressed-competition view as GET /api/gaming/competitions/[id] returns it, carrying (or not) the one amendment signal. */

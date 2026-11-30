@@ -308,6 +308,8 @@ export interface ScheduleScenario {
   view?: (request: ScheduleRequest, competitionId: string) => ScheduleReply | Promise<ScheduleReply>;
   planning?: (request: ScheduleRequest) => ScheduleReply | Promise<ScheduleReply>;
   amendment?: (request: ScheduleRequest) => ScheduleReply | Promise<ScheduleReply>;
+  /** CFM-017: answers GET /lifetime-entry-flow. By default the addressed competition is V1, which every scenario that reaches a draw or a schedule needs. */
+  registration?: (request: ScheduleRequest, competitionId: string) => ScheduleReply | Promise<ScheduleReply>;
   /** UG-CR-GATE-SSS-031: answers GET /draw. By default the competition HAS a draw (verified by the server's own verifier), so every schedule scenario reaches its schedule read. */
   draw?: (request: ScheduleRequest, competitionId: string) => ScheduleReply | Promise<ScheduleReply>;
   /** UG-CR-GATE-SSS-031: answers POST /draw. By default an unexpected write (500): a scenario that makes a draw says how. */
@@ -328,6 +330,8 @@ export function scheduleTransport(s: ScheduleScenario) {
     if (m) {
       const [, id, suffix] = m;
       if (!suffix && r.method === "GET") return (s.view ?? defaultView)(r, id);
+      // CFM-017: the page's registration-state read, made for every addressed competition. Unless a scenario says otherwise these are V1 competitions.
+      if (suffix === "/lifetime-entry-flow" && r.method === "GET") return (s.registration ?? ((_r: ScheduleRequest, cid: string) => ({ status: 200, json: { registrationState: { competitionId: cid, flow: "V1", phase: null, frozenAt: null } } })))(r, id);
       if (suffix === "/draw" && r.method === "GET") return (s.draw ?? (() => ({ status: 200, json: { draw: defaultDrawWire() } })))(r, id);
       if (suffix === "/draw" && r.method === "POST") return (s.drawPost ?? (() => ({ status: 500, json: { error: "unexpected draw write" } })))(r);
       if (suffix === "/schedule-proposal" && r.method === "GET") return (s.schedule ?? (() => ({ status: 200, json: readWire() })))(r, id);

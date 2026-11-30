@@ -261,7 +261,8 @@ describe("UG-CR-GATE-083 corrections (UG-CR-REV-054 finding 2) — DOM-safety ho
       if (!inline) throw new Error("the page's inline script was not found");
       // UG-CR-GATE-100: loadCompetitionDetail records the administrative entry the competition was opened under, and a view without one is
       // rendered as a non-organizer view (fail closed). These tests exercise the ORGANIZER rendering, so they record that entry exactly as it does.
-      w.eval(inline[1] + "\nwindow.__render = (v) => { currentView = v; currentAccess = { competitionId: v.competition.competitionId, access: \"ORGANIZER\" }; renderCompetitionDetail(); };");
+      // UG-CR-GATE-CFM-017: the team tables are the V1 flow's and are filled only for a competition the server confirmed is V1, so the hook records that confirmation too.
+      w.eval(inline[1] + "\nwindow.__render = (v) => { currentView = v; currentAccess = { competitionId: v.competition.competitionId, access: \"ORGANIZER\" }; currentRegistration = { flow: \"V1\", phase: null, frozenAt: null }; renderCompetitionDetail(); };");
       return w;
     }
 

@@ -356,6 +356,38 @@ export interface JoinLinkTeam { lifetimeTeamId: string; name: string }
 export interface RosterCandidate { gamingMemberId: string; displayName: string }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
+// UG-CR-GATE-CFM-017 — which registration flow ONE competition uses and, for lifetime team entries, the stage it is in. Derived from the competition's own records:
+// the flow switch, the freeze record, the competition's state and the registration status the database computes with its own clock. Nothing personal is in it.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+
+/** The stage of lifetime registration. NOT_OPEN: before the organizer opens it. AWAITING_FREEZE: the deadline passed and the entries are not frozen. CLOSED: none of the other four (cancelled, or no usable plan). */
+export type RegistrationPhase = "NOT_OPEN" | "OPEN" | "AWAITING_FREEZE" | "FROZEN" | "CLOSED";
+
+/** What the records of one competition say. `deadline` is the database's own word on the registration deadline, read only while registration is open and not frozen; null when it has none. */
+export interface RegistrationFacts {
+  competitionId: string; competitionState: string; teamEntriesEnabled: boolean; frozenAt: string | null; deadline: { passed: boolean; accepting: boolean } | null;
+}
+
+/** Which flow a competition's registration uses. A V1 competition has no stage here (its own view carries its registration status); a lifetime one has exactly one stage. */
+export interface CompetitionRegistrationState { competitionId: string; flow: "V1" | "LIFETIME"; phase: RegistrationPhase | null; frozenAt: string | null }
+
+/** The one derivation. A recorded freeze is a fact whatever came after it; anything that is neither open nor merely waiting for its freeze is closed, never guessed open. */
+export function deriveRegistrationState(facts: RegistrationFacts): CompetitionRegistrationState {
+  const competitionId = facts.competitionId;
+  if (!facts.teamEntriesEnabled) {
+    // A freeze of lifetime entries cannot exist without the flow: records that say so are not understood, and nothing is concluded from them.
+    if (facts.frozenAt !== null) throw new LifetimeTeamError("UNAVAILABLE");
+    return { competitionId, flow: "V1", phase: null, frozenAt: null };
+  }
+  const lifetime = (phase: RegistrationPhase, frozenAt: string | null = null): CompetitionRegistrationState => ({ competitionId, flow: "LIFETIME", phase, frozenAt });
+  if (facts.frozenAt !== null) return lifetime("FROZEN", facts.frozenAt);
+  if (facts.competitionState === "DRAFT") return lifetime("NOT_OPEN");
+  if (facts.competitionState !== "TEAM_REGISTRATION_OPEN" || facts.deadline === null) return lifetime("CLOSED");
+  if (facts.deadline.passed) return lifetime("AWAITING_FREEZE");
+  return lifetime(facts.deadline.accepting ? "OPEN" : "CLOSED");
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
 // The store: every operation the database offers, and three bounded reads
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
@@ -400,6 +432,8 @@ export interface LifetimeTeamsStore {
    * entry of that competition; otherwise null. The authority and the rows come from one statement.
    */
   listRosterCandidatesForLeader(competitionId: string, competitionTeamId: string, leaderGamingMemberId: string): Promise<RosterCandidate[] | null>;
+  /** The registration records of exactly this competition, or null when there is no such competition. */
+  getRegistrationFacts(competitionId: string): Promise<RegistrationFacts | null>;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -615,4 +649,10 @@ export async function findLifetimeTeamByJoinCode(store: LifetimeTeamsStore, code
 /** The people the member may propose for the addressed entry of the addressed competition, or null when the member has no authority over it. */
 export async function listLifetimeRosterCandidates(store: LifetimeTeamsStore, competitionId: string, competitionTeamId: string, leaderGamingMemberId: string): Promise<RosterCandidate[] | null> {
   return store.listRosterCandidatesForLeader(requireUuid(competitionId), requireUuid(competitionTeamId), requireUuid(leaderGamingMemberId));
+}
+
+/** UG-CR-GATE-CFM-017 — the registration flow and stage of exactly this competition, or null when there is no such competition. */
+export async function readCompetitionRegistrationState(store: LifetimeTeamsStore, competitionId: string): Promise<CompetitionRegistrationState | null> {
+  const facts = await store.getRegistrationFacts(requireUuid(competitionId));
+  return facts === null ? null : deriveRegistrationState(facts);
 }

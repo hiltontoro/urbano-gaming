@@ -6,7 +6,7 @@ import path from "node:path";
 import { parseDrawRequest } from "../lib/gaming/competitions/draw";
 import { parseScheduleProposalRequest } from "../lib/gaming/competitions/scheduleProposal";
 import { parsePublishRequest } from "../lib/gaming/competitions/schedulePublication";
-import { openAmendAdminPage, openAmendMemberPage } from "./helpers/competitionPlanAmendmentPageHarness";
+import { openAmendAdminPage, openAmendMemberPage, v1RegistrationState } from "./helpers/competitionPlanAmendmentPageHarness";
 import { MiniDrawServer, REFUSAL_CODES, defaultDrawWire, drawWire, makeDrawRecord, refusalReply, seedFor } from "./helpers/competitionDrawOrganizerPageHarness";
 import {
   ABSENT, ADMIN_SOURCE, CID, CODE, DRAW_URL, MiniScheduleServer, ORGANIZER_SIGNAL, PUBLISH_URL, SCHEDULE_URL, SIGNED_IN, TEAM_NAMES, UUID_ANY, HEX64, chain, chooseAll,
@@ -206,7 +206,7 @@ describe("first paint, authority and visibility: the draw surface exists only fo
       auth: SIGNED_IN, search: `?c=${CODE}`,
       transport: (r) => r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: CID } }
         : r.url === `/api/gaming/competitions/${CID}/scorekeeper-administration` ? { status: 200, json: { competition: { name: "Frozen Cup", state: "PUBLISHED" }, fixtures: [{ competitionFixtureId: "fx-1", state: "CHECKIN_OPEN", fixtureRole: "FINAL", scheduledAt: "2026-11-14T16:00:00.000Z", teamACompetitionTeamId: "t1", teamBCompetitionTeamId: "t2", scorekeeperGamingMemberId: "m-1" }], teams: [{ competitionTeamId: "t1", name: "Alpha" }, { competitionTeamId: "t2", name: "Bravo" }] } }
-        : { status: 404, json: { error: "x" } },
+        : v1RegistrationState(r.url) ?? { status: 404, json: { error: "x" } },
     });
     await sk.settle(() => sk.text().includes("Frozen Cup"), "the scorekeeper view");
     await tick(sk);
@@ -1536,7 +1536,7 @@ describe("nothing else changes: no format becomes selectable, no captain or memb
       transport: (r) => r.url.startsWith("/api/gaming/competitions/resolve") ? { status: 200, json: { competitionId: CID } }
         : r.url === `/api/gaming/competitions/${CID}` ? { status: 200, json: viewBody({ state: "READY_TO_PUBLISH", signal: { organizer: false, captain: true } }) }
         : r.url === DRAW_URL ? { status: 200, json: { draw: defaultDrawWire() } }
-        : { status: 404, json: { error: "x" } },
+        : v1RegistrationState(r.url) ?? { status: 404, json: { error: "x" } },
     });
     await captain.settle(() => captain.requests.some((r) => r.url === `/api/gaming/competitions/${CID}`), "the addressed competition");
     await tick(captain, 150);

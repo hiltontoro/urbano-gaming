@@ -306,8 +306,10 @@
     <p class="msg" id="scorekeeper-note" hidden>You are the appointed scorekeeper for the fixtures below. You can submit evidence for them; organizer controls are not available to you.</p>
 
     <div id="organizer-only">
-    <div id="lifecycle-rail" class="lifecycle-rail"></div>
-    <p class="msg blocker-note" id="lifecycle-blocker" style="display:none;"></p>
+    <div id="v1-lifecycle">
+      <div id="lifecycle-rail" class="lifecycle-rail"></div>
+      <p class="msg blocker-note" id="lifecycle-blocker" style="display:none;"></p>
+    </div>
 
     <div class="row" id="registration-controls" style="margin-top:4px;">
       <button id="btn-open-registration">Open Team Registration</button>
@@ -315,7 +317,10 @@
       <span class="capacity-badge" id="capacity-badge"></span>
     </div>
     <p class="msg" id="msg-registration" aria-live="polite"></p>
+    <p class="msg error" id="flow-note" aria-live="polite" hidden></p>
 
+    <!-- UG-CR-GATE-CFM-017: the V1 registration blocks (v1-lifecycle, v1-freeze, v1-teams) show only for a competition the server confirms is V1. -->
+    <div id="v1-freeze">
     <!-- UG-CR-GATE-SSS-007: Freeze Registration is the explicit checkpoint. This card only SHOWS what the server said (the deadline, what the freeze still
          needs, and, once frozen, the recorded summary); the freeze itself is judged and recorded by the server, and success is claimed only after it answers. -->
     <div id="freeze-card" class="card" hidden>
@@ -331,6 +336,7 @@
       </div>
       <p class="msg" id="freeze-status" aria-live="polite"></p>
       <div id="freeze-summary" hidden></div>
+    </div>
     </div>
 
     <div id="cancel-section" style="margin-top:10px;">
@@ -351,6 +357,7 @@
          the organizer's entries read; it is never shipped in this markup. -->
     <div id="entries-host"></div>
 
+    <div id="v1-teams">
     <h3>Accepted Teams</h3>
     <table id="table-teams" class="stack-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Name</th><th role="columnheader">Captain</th><th role="columnheader">Invitation</th></tr></thead><tbody role="rowgroup"></tbody></table>
     <p class="msg">New teams come from a registered member's own proposal below, or the organizer accepting one — there is no separate organizer "add team by ID" control.</p>
@@ -362,6 +369,7 @@
     <h3>Rejected Team History</h3>
     <table id="table-rejected-teams" class="stack-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader">Name</th><th role="columnheader">Proposed by</th><th role="columnheader">Reason</th></tr></thead><tbody role="rowgroup"></tbody></table>
     <p class="msg" id="msg-rejected-teams">No rejected proposals.</p>
+    </div>
 
     <!-- UG-CR-GATE-SSS-028: the manual team-and-time publication form that stood here is retired for good. Scheduling and publishing are one server-backed
          journey: the section is BUILT by the script below (it is never shipped in this markup) only after the server has answered the schedule read exactly, for
@@ -372,8 +380,10 @@
     <div id="schedule-host"></div>
     </div>
 
+    <div id="v1-fixtures">
     <h3>Fixtures</h3>
     <div id="fixtures-list"></div>
+    </div>
   </div>
 
 </section>
@@ -389,6 +399,21 @@ let currentView = null;
 // The administrative entry the loaded competition was opened under: ORGANIZER (from the organizer-only source) or SCOREKEEPER (the contextual experience).
 let currentAccess = null;
 function isOrganizerView() { return !!currentAccess && currentAccess.access === "ORGANIZER"; }
+// UG-CR-GATE-CFM-017: the loaded competition's registration state (null: not confirmed); the latest competition load, so a late answer renders nothing; and the session's member, so
+// what one member loaded is forgotten before anything is read for another.
+let currentRegistration = null;
+// UG-CR-GATE-CFM-017A: true while the competition on screen is being asked about again; only the answer to the LATEST question is put in force.
+let registrationPending = false;
+let registrationQuestion = 0;
+/** True only while an explicit V1 answer for the loaded competition is in force: every V1 section, workflow and control waits for exactly this. */
+function usesV1Flow() { return !registrationPending && !!currentRegistration && currentRegistration.flow === "V1"; }
+let detailSerial = 0;
+let loadingDetail = null; // the detail load still reading, if any: it asks about the flow itself and draws everything
+let sessionSerial = 0;
+let scorekeeperLoad = 0; // the latest scorekeeper view being loaded: only it may be drawn
+let adminMember;
+// The competition the signed-in organizer had open when they signed out: read again — never kept — if the same member signs back in.
+let resumeAfterSignIn = null;
 
 function el(html) {
   const div = document.createElement("div");
@@ -415,6 +440,33 @@ async function authedFetch(path, options) {
   const res = await fetch(path, Object.assign({}, options, { headers }));
   const json = await res.json().catch(() => null);
   return { status: res.status, json };
+}
+
+/**
+ * UG-CR-GATE-CFM-017 — which registration flow THIS competition uses and, for lifetime team entries, the stage the server says it is in. Every addressed competition is asked,
+ * whatever its lifecycle state: nothing in the lifecycle selects a flow. A failed, malformed or overdue answer is null, and null grants neither flow's controls. These two
+ * functions are kept identical on both Competitions pages.
+ */
+let REGISTRATION_READ_TIMEOUT_MS = 15000;
+const ENTRY_STAGES = ["NOT_OPEN", "OPEN", "AWAITING_FREEZE", "FROZEN", "CLOSED"];
+const STAGE_LABEL = { NOT_OPEN: "Not yet open", OPEN: "Open for team entries", AWAITING_FREEZE: "Registration closed", FROZEN: "Entries frozen", CLOSED: "Registration closed" };
+
+function parseRegistrationState(res, competitionId) {
+  const s = res && res.status === 200 && res.json && typeof res.json === "object" ? res.json.registrationState : null;
+  if (!s || typeof s !== "object" || typeof s.competitionId !== "string" || s.competitionId.toLowerCase() !== String(competitionId).toLowerCase()) return null;
+  if (s.flow === "V1") return s.phase === null && s.frozenAt === null ? { flow: "V1", phase: null, frozenAt: null } : null;
+  if (s.flow !== "LIFETIME" || ENTRY_STAGES.indexOf(s.phase) === -1) return null;
+  const dated = typeof s.frozenAt === "string" && !Number.isNaN(Date.parse(s.frozenAt));
+  if (s.phase === "FROZEN" ? !dated : s.frozenAt !== null) return null;
+  return { flow: "LIFETIME", phase: s.phase, frozenAt: s.frozenAt };
+}
+
+function readRegistrationState(competitionId) {
+  let timer;
+  const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(null), REGISTRATION_READ_TIMEOUT_MS); });
+  const read = authedFetch(`/api/gaming/competitions/${encodeURIComponent(competitionId)}/lifetime-entry-flow`, { cache: "no-store" })
+    .then((res) => parseRegistrationState(res, competitionId));
+  return Promise.race([read, limit]).catch(() => null).finally(() => clearTimeout(timer));
 }
 
 function setMsg(id, text, kind) {
@@ -495,7 +547,15 @@ async function refreshAuthState() {
     drawCarry = { competitionId: drawInterruptedFor, message: DRAW_COPY.interrupted };
     drawShowNote(DRAW_COPY.interrupted + DRAW_COPY.checking, "error");
   }
+  // UG-CR-GATE-CFM-017A: and, in the same turn, whatever else the registration flow offered on the competition on screen: it is asked about again below.
+  if (detailOnScreen()) suspendFlow();
   const state = await UrbanoAuth.getState();
+  const member = state.status === "authenticated" ? state.gamingMemberId : null;
+  if (adminMember !== undefined && member !== adminMember) {
+    if (adminMember && currentView) resumeAfterSignIn = { member: adminMember, competitionId: currentView.competition.competitionId };
+    forgetAdministration();
+  }
+  adminMember = member;
   const statusEl = document.getElementById("auth-status");
   const sections = document.getElementById("admin-sections");
   if (state.status === "authenticated") {
@@ -505,7 +565,7 @@ async function refreshAuthState() {
     // which lists only the competitions the caller actively organizes.
     const code = scorekeeperCodeFromUrl();
     if (code) await loadScorekeeperContext(code);
-    else { await loadCompetitions(); reestablishAmendment(); reestablishDraw(); }
+    else { await loadCompetitions(); await reestablishEntries(); await resumeCompetition(member); }
   } else {
     statusEl.textContent = "Not signed in.";
     sections.style.display = "none";
@@ -524,12 +584,99 @@ function applyOperations(operations) {
   document.getElementById("create-section").hidden = ops.createCompetition !== true;
 }
 
+/** The organizer view of a loaded competition is what is on screen. */
+function detailOnScreen() {
+  return !!currentView && isOrganizerView() && document.getElementById("competition-detail").style.display !== "none";
+}
+
+/**
+ * UG-CR-GATE-CFM-017 — every authorization event removes the team-entries section. For the competition still on screen the registration state is asked again, whatever its
+ * lifecycle state; everything that depends on the answer follows it, and the section is built again from fresh answers.
+ */
+async function reestablishEntries() {
+  // A detail that is not on screen gets nothing; one that is still being read is asked about and drawn by that load.
+  if (!detailOnScreen() || loadingDetail === detailSerial) return;
+  const competition = currentView.competition;
+  // UG-CR-GATE-CFM-017A: a competition the caller no longer organizes is asked nothing more, and nothing of its flow stays.
+  if (!cachedCompetitions.some((c) => c.competitionId === currentAccess.competitionId)) { applyRegistration(null); return; }
+  const serial = detailSerial;
+  const asked = askRegistration(competition.competitionId);
+  const question = registrationQuestion;
+  await asked;
+  if (serial !== detailSerial || question !== registrationQuestion) return; // a later load or question owns the screen
+  ensureEntries(competition, currentView);
+}
+
+/**
+ * UG-CR-GATE-CFM-017A — in this very turn the flow of the competition on screen offers nothing, until a new answer is put in force. Unsent plan-change edits wait in
+ * memory. Returns the number of the question this opens.
+ */
+function suspendFlow() {
+  registrationPending = true;
+  showRegistrationSections();
+  removeAmendmentSection(true);
+  if (drawState) removeDrawSection(); // the schedule goes with it; a note already left about an interrupted draw stays
+  return ++registrationQuestion;
+}
+
+/** Asks about the competition on screen again. The answer is put in force only if it answers the latest question of the same load; the caller is given it either way. */
+function askRegistration(competitionId) {
+  const serial = detailSerial;
+  const question = suspendFlow();
+  return readRegistrationState(competitionId).then((next) => {
+    if (serial === detailSerial && question === registrationQuestion) applyRegistration(next);
+    return next;
+  });
+}
+
+/** Puts an answer in force (null: none). The same answer brings back what was hidden as it was, typed values included; any other draws the sections again. */
+function applyRegistration(next) {
+  const unchanged = !!next && JSON.stringify(next) === JSON.stringify(currentRegistration);
+  registrationPending = false;
+  currentRegistration = next;
+  if (unchanged) { showRegistrationSections(); showStatePill(); } else renderRegistrationSections();
+  reestablishAmendment();
+  reestablishDraw();
+}
+
+/** UG-CR-GATE-CFM-017 — after signing back in, the same member is shown the competition they had open, read again from the server; any other member is shown none. */
+async function resumeCompetition(member) {
+  if (member !== adminMember) return; // a later authorization event owns the session now
+  const resume = resumeAfterSignIn;
+  resumeAfterSignIn = null;
+  if (!resume || resume.member !== member || !cachedCompetitions.some((c) => c.competitionId === resume.competitionId)) return;
+  document.getElementById("comp-select").value = resume.competitionId;
+  await loadCompetitionDetail(resume.competitionId);
+}
+
+/** UG-CR-GATE-CFM-017 — the session changed hands: nothing the previous member loaded, typed or was told about it stays, and nothing still being read for it is shown. */
+function forgetAdministration() {
+  sessionSerial++;
+  closeAdministration("", false, null);
+  amendDraft = null;
+  drawClearNote();
+  document.getElementById("cancel-reason").value = "";
+  document.getElementById("cancel-panel").hidden = true;
+  for (const id of ["msg-load", "msg-registration", "msg-competition", "freeze-status", "cancel-status"]) setMsg(id, "", "");
+}
+
+/** UG-CR-GATE-CFM-017 — empties what a loaded competition put into the page, not only hides it. */
+function clearCompetitionData() {
+  for (const selector of ["#table-teams tbody", "#table-pending-teams tbody", "#table-rejected-teams tbody", "#fixtures-list", "#freeze-checklist", "#freeze-summary", "#lifecycle-rail"]) document.querySelector(selector).innerHTML = "";
+  for (const id of ["comp-title", "comp-state-pill", "capacity-badge", "freeze-deadline", "cancelled-reason-text", "lifecycle-blocker"]) document.getElementById(id).textContent = "";
+}
+
 /** Shows nothing but one truthful sentence (and, for the "nothing to administer" case, the two other entries). Never a name, id or count. */
 function closeAdministration(message, offerOtherEntries, operations) {
+  detailSerial++;
   removeEntriesSection();
   cachedCompetitions = [];
   currentView = null;
   currentAccess = null;
+  currentRegistration = null;
+  registrationPending = false;
+  loadingDetail = null;
+  clearCompetitionData();
   removePlanningSection();
   removeAmendmentSection(false);
   removeScheduleSection();
@@ -570,14 +717,16 @@ async function loadCompetitions() {
   // open a competition the organizer never chose, with no indication
   // their selection had changed underneath them.
   const previouslySelected = select.value;
+  const session = sessionSerial;
   let res;
   try {
     res = await readAuthorization("/api/gaming/competitions/administration");
   } catch (err) {
     // A failed, dropped or silent read is not "still authorized": whatever an earlier answer opened is closed again.
-    closeAdministration("Failed to load your competitions.", false, null);
+    if (session === sessionSerial) closeAdministration("Failed to load your competitions.", false, null);
     return;
   }
+  if (session !== sessionSerial) return;
   // A 503 (or any other non-200 — UG-CR-GATE-036) must never render as a
   // silent, unexplained empty dropdown — and must never leave an earlier
   // competition on screen. It fails closed with one truthful sentence.
@@ -620,6 +769,9 @@ async function loadCompetitions() {
  */
 async function loadScorekeeperContext(code) {
   closeAdministration("", false, null);
+  const session = sessionSerial;
+  const load = ++scorekeeperLoad;
+  const stale = () => session !== sessionSerial || load !== scorekeeperLoad; // only the newest load of this session may close or draw anything
   const NOT_APPOINTED = "You are not currently appointed to score any fixture in this competition.";
   let competitionId = null;
   try {
@@ -630,12 +782,14 @@ async function loadScorekeeperContext(code) {
     const body = resolved.status === 200 ? await resolved.json().catch(() => null) : null;
     competitionId = body && typeof body.competitionId === "string" && body.competitionId ? body.competitionId : null;
   } catch (err) { competitionId = null; }
+  if (stale()) return;
   if (!competitionId) { closeAdministration(NOT_APPOINTED, false, null); return; }
 
   let res;
   try {
     res = await readAuthorization(`/api/gaming/competitions/${encodeURIComponent(competitionId)}/scorekeeper-administration`);
-  } catch (err) { closeAdministration("Failed to load your scorekeeper assignment.", false, null); return; }
+  } catch (err) { if (!stale()) closeAdministration("Failed to load your scorekeeper assignment.", false, null); return; }
+  if (stale()) return;
   const data = res.status === 200 ? res.json : null;
   const valid = data && data.competition && typeof data.competition.name === "string" && Array.isArray(data.fixtures) && data.fixtures.length > 0
     && Array.isArray(data.teams) && data.fixtures.every((f) => f && typeof f.competitionFixtureId === "string" && typeof f.state === "string");
@@ -643,6 +797,9 @@ async function loadScorekeeperContext(code) {
     closeAdministration(res.status === 401 || res.status === 503 ? ((res.json && typeof res.json.error === "string" && res.json.error) || NOT_APPOINTED) : NOT_APPOINTED, false, null);
     return;
   }
+
+  // UG-CR-GATE-CFM-017A: this view answers to the appointment alone, which the server re-confirms on every read and write. The registration state neither opens nor closes
+  // it: a lifetime-flow competition can hold no fixture to be appointed to (the database refuses one).
 
   currentAccess = { competitionId, access: "SCOREKEEPER" };
   currentView = null;                                   // there is no organizer view in this experience, so every organizer handler stays inert
@@ -665,7 +822,9 @@ document.getElementById("btn-create-competition").addEventListener("click", asyn
   const name = document.getElementById("c-name").value.trim();
   const activityKey = document.getElementById("c-activity").value;
   if (!name) { setMsg("msg-competition", "Name is required.", "error"); return; }
+  const session = sessionSerial;
   const res = await authedFetch("/api/gaming/competitions", { method: "POST", body: JSON.stringify({ name, activityKey }) });
+  if (session !== sessionSerial) return; // UG-CR-GATE-CFM-017: an answer for the previous session says nothing to the next
   if (res.status === 201) {
     setMsg("msg-competition", "Competition created.", "success");
     document.getElementById("c-name").value = "";
@@ -717,6 +876,8 @@ document.getElementById("btn-load-competition").addEventListener("click", async 
 });
 
 async function loadCompetitionDetail(competitionId) {
+  // UG-CR-GATE-CFM-017: only the latest load of this session renders, and another competition's controls do not stay while this one is read.
+  const serial = ++detailSerial;
   // UG-CR-GATE-CFM-016: reloading the detail removes the team-entries section in this very turn; it is built again, from fresh answers, if the reloaded detail still calls for it.
   removeEntriesSection();
   // UG-CR-GATE-SSS-028: reloading the detail removes the schedule section in this very turn (its requests aborted, its proposal and digest forgotten); it is built
@@ -727,12 +888,42 @@ async function loadCompetitionDetail(competitionId) {
   // Only a competition the scoped source returned can be opened here, so a tampered selector value is simply ignored.
   const entry = cachedCompetitions.find((c) => c.competitionId === competitionId);
   if (!entry) { setMsg("msg-load", "Select a competition.", "error"); return; }
-  const res = await authedFetch(`/api/gaming/competitions/${competitionId}`);
-  if (res.status !== 200) { setMsg("msg-load", (res.json && res.json.error) || "Failed to load.", "error"); return; }
-  currentAccess = entry;
-  currentView = res.json.view;
-  document.getElementById("competition-detail").style.display = "block";
-  renderCompetitionDetail();
+  const again = !!currentView && currentView.competition.competitionId === competitionId;
+  if (currentView && !again) document.getElementById("competition-detail").style.display = "none";
+  // UG-CR-GATE-CFM-017A: reading the competition on screen again asks about its flow again: nothing the previous answer offered stays usable meanwhile.
+  if (again) suspendFlow();
+  loadingDetail = serial;
+  try {
+    let res = null;
+    try { res = await authedFetch(`/api/gaming/competitions/${competitionId}`); } catch (err) { res = null; }
+    if (serial !== detailSerial) return;
+    if (!res || res.status !== 200) {
+      setMsg("msg-load", (res && res.json && res.json.error) || "Failed to load.", "error");
+      if (again) applyRegistration(null); // a failure brings nothing back
+      return;
+    }
+    const registration = await readRegistrationState(competitionId);
+    if (serial !== detailSerial) return;
+    registrationPending = false;
+    currentAccess = entry;
+    currentView = res.json.view;
+    currentRegistration = registration;
+    document.getElementById("competition-detail").style.display = "block";
+    renderCompetitionDetail();
+  } finally {
+    if (loadingDetail === serial) loadingDetail = null;
+  }
+}
+
+/** Reloads the competition after an action on it — only if it is still the one on screen: an answer about one competition never replaces another. */
+function reloadIfShown(competitionId) {
+  return currentView && currentView.competition.competitionId === competitionId ? loadCompetitionDetail(competitionId) : Promise.resolve();
+}
+
+/** UG-CR-GATE-CFM-017 — taken before an action is sent: true only while the same session still shows the competition the action was for, so a late answer is discarded. */
+function shownCompetition(competitionId) {
+  const session = sessionSerial;
+  return () => session === sessionSerial && !!currentView && currentView.competition.competitionId === competitionId;
 }
 
 /** Same bounded deep link competitions.html's captain view builds — opaque public_codes only (UG-CR-GATE-081 Phase 3A), never competitionId/competitionTeamId. */
@@ -828,7 +1019,7 @@ function buildRejectionPanelRow(t, competition, acceptBtn, rejectBtn) {
     const res = await authedFetch(`/api/gaming/competitions/teams/${t.competitionTeamId}/decide`, { method: "POST", body: JSON.stringify({ decision: "REJECT", reason }) });
     if (res.status === 200) {
       statusEl.textContent = "Rejected."; statusEl.className = "msg reject-status success";
-      await loadCompetitionDetail(competition.competitionId);
+      await reloadIfShown(competition.competitionId);
       const heading = document.getElementById("pending-teams-heading");
       if (heading) heading.focus();
     } else {
@@ -901,10 +1092,13 @@ document.getElementById("btn-cancel-confirm").addEventListener("click", async ()
   if (!reason) { setMsg("cancel-status", "A reason is required to cancel.", "error"); return; }
   confirmBtn.disabled = true;
   setMsg("cancel-status", "Cancelling…", "");
-  const res = await authedFetch(`/api/gaming/competitions/${currentView.competition.competitionId}/cancel`, { method: "POST", body: JSON.stringify({ reason }) });
+  const competitionId = currentView.competition.competitionId;
+  const stillShown = shownCompetition(competitionId);
+  const res = await authedFetch(`/api/gaming/competitions/${competitionId}/cancel`, { method: "POST", body: JSON.stringify({ reason }) });
+  if (!stillShown()) return;
   if (res.status === 200) {
     document.getElementById("cancel-panel").hidden = true;
-    await loadCompetitionDetail(currentView.competition.competitionId);
+    await loadCompetitionDetail(competitionId);
   } else {
     confirmBtn.disabled = false;
     setMsg("cancel-status", (res.json && res.json.error) || "Failed to cancel.", "error");
@@ -940,34 +1134,81 @@ function currentMemberId() {
 }
 function ensureEntries(competition, view) {
   removeEntriesSection();
-  if (typeof CompetitionsEntries !== "object" || !isOrganizerView()) return;
+  // UG-CR-GATE-CFM-017: without a confirmed registration state there is no entries section either.
+  if (typeof CompetitionsEntries !== "object" || !isOrganizerView() || !currentRegistration) return;
   const host = document.getElementById("entries-host");
   if (!host) return;
   const v1InUse = (Array.isArray(view.teams) && view.teams.length > 0) || (Array.isArray(view.pendingTeamProposals) && view.pendingTeamProposals.length > 0);
+  const facts = view.registration;
+  const deadline = validRegistrationFacts(facts) ? facts.deadlineLocal.replace("T", " ") + " (" + facts.timeZone + ")" : "";
   CompetitionsEntries.mountOrganizer({
     host, fetch: authedFetch, memberId: currentMemberId, v1InUse,
-    competition: { competitionId: competition.competitionId, name: competition.name, state: competition.state },
+    competition: { competitionId: competition.competitionId, name: competition.name, state: competition.state, deadline },
+    state: currentRegistration,
+    // UG-CR-GATE-CFM-017A: the section's own re-read asks about the whole competition: the page's flow controls wait for the same answer and follow it.
+    readState: () => (currentView && currentView.competition.competitionId === competition.competitionId ? askRegistration(competition.competitionId) : readRegistrationState(competition.competitionId)),
+    // The section's own Refresh: in the same turn the page's flow controls go and the pill stops naming the previous stage.
+    onRefresh: () => { suspendFlow(); showStatePill("Checking registration…"); },
+    // A Refresh that could not be completed brings nothing back, even when only the section's records failed. One that answered is already in force.
+    onRefreshed: (next) => {
+      if (next) return;
+      applyRegistration(null);
+      showStatePill("Registration not refreshed");
+    },
   });
 }
 
 function renderCompetitionDetail() {
   // Organizer administration only: a view opened under anything but ORGANIZER access renders nothing (fail closed).
   if (!isOrganizerView() || !currentView) return;
-  const { competition, teams, pendingTeamProposals, rejectedTeamProposals, fixtures } = currentView;
+  const { competition } = currentView;
   document.getElementById("organizer-only").hidden = false;
   document.getElementById("scorekeeper-note").hidden = true;
   document.getElementById("comp-title").textContent = competition.name;
+  renderRegistrationSections();
+
+  // UG-CR-GATE-SSS-004: a DRAFT competition the organizer owns offers its draft plan; any other state offers none.
+  if (competition.state === "DRAFT") ensurePlanning(competition.competitionId);
+  else removePlanningSection();
+
+  // UG-CR-GATE-SSS-014: the post-freeze plan change is asked for only for an organizer view of a READY_TO_PUBLISH competition whose view carries the exact
+  // organizer signal; the section itself appears only after the server has answered both required reads.
+  ensureAmendment(competition, currentView);
+
+  // UG-CR-GATE-SSS-031: the permanent draw is asked for on the same terms; it exists only after the server has answered its read exactly. The schedule-and-publish section
+  // (UG-CR-GATE-SSS-028) is asked for from the draw section and from nowhere else: only once a fresh read has confirmed that a valid permanent draw exists.
+  ensureDraw(competition, currentView);
+
+  // UG-CR-GATE-CFM-016: the team-entries section, on the same terms: only after the server has answered its read.
+  ensureEntries(competition, currentView);
+}
+
+/** The competition's pill: a lifetime stage, otherwise the lifecycle state. `instead` stands in while no answer vouches for either; a cancelled competition keeps its own. */
+function showStatePill(instead) {
+  const { competition } = currentView;
+  const cancelled = competition.state === "CANCELLED_WITHOUT_CHAMPION";
   const pill = document.getElementById("comp-state-pill");
-  pill.textContent = humanizeCompetitionState(competition.state);
-  pill.className = "pill" + (competition.state === "COMPLETE" ? " good" : competition.state === "CANCELLED_WITHOUT_CHAMPION" ? " bad" : "");
+  pill.textContent = instead && !cancelled ? instead
+    : !usesV1Flow() && currentRegistration && !cancelled ? STAGE_LABEL[currentRegistration.phase] : humanizeCompetitionState(competition.state);
+  pill.className = "pill" + (competition.state === "COMPLETE" ? " good" : cancelled ? " bad" : "");
+}
+
+/**
+ * UG-CR-GATE-CFM-017 — what this page draws from the competition's registration flow. The V1 lifecycle, freeze, team tables and fixtures are shown, and filled, only for a
+ * competition the server confirms is V1: the view lists a lifetime entry among its teams and proposals too, and those belong to the Team entries section alone. A lifetime
+ * competition's pill names its stage; a state that cannot be read says so and offers neither flow's controls.
+ */
+function renderRegistrationSections() {
+  const { competition } = currentView;
+  const v1 = usesV1Flow();
+  const view = v1 ? currentView : Object.assign({}, currentView, { teams: [], pendingTeamProposals: [], rejectedTeamProposals: [], registrationReadiness: null, registrationFreeze: null });
+  const { teams, pendingTeamProposals, rejectedTeamProposals } = view;
+
+  showStatePill();
 
   renderLifecycle(competition, teams.length);
 
   document.getElementById("capacity-badge").textContent = `${teams.length} of 4 teams accepted`;
-  document.getElementById("btn-open-registration").style.display = competition.state === "DRAFT" ? "" : "none";
-  document.getElementById("btn-close-registration").style.display = competition.state === "TEAM_REGISTRATION_OPEN" ? "" : "none";
-  document.getElementById("registration-controls").style.display =
-    (competition.state === "DRAFT" || competition.state === "TEAM_REGISTRATION_OPEN") ? "flex" : "none";
 
   const tbody = document.querySelector("#table-teams tbody");
   tbody.innerHTML = "";
@@ -1001,7 +1242,7 @@ function renderCompetitionDetail() {
     const decisionMsg = document.createElement("span"); decisionMsg.className = "msg"; decisionMsg.style.marginLeft = "8px";
     acceptBtn.addEventListener("click", async () => {
       const res = await authedFetch(`/api/gaming/competitions/teams/${t.competitionTeamId}/decide`, { method: "POST", body: JSON.stringify({ decision: "APPROVE" }) });
-      if (res.status === 200) { await loadCompetitionDetail(competition.competitionId); }
+      if (res.status === 200) { await reloadIfShown(competition.competitionId); }
       else { decisionMsg.textContent = (res.json && res.json.error) || "Failed to accept."; decisionMsg.className = "msg error"; }
     });
     decisionTd.appendChild(acceptBtn); decisionTd.appendChild(rejectBtn); decisionTd.appendChild(decisionMsg);
@@ -1029,28 +1270,28 @@ function renderCompetitionDetail() {
     rejectedTbody.appendChild(tr);
   }
 
+  renderFreezeCard(competition, view);
   const fixturesList = document.getElementById("fixtures-list");
   fixturesList.innerHTML = "";
-  for (const f of fixtures) {
-    fixturesList.appendChild(renderFixtureBlock(f, teams, "ORGANIZER"));
-  }
+  for (const f of v1 ? currentView.fixtures : []) fixturesList.appendChild(renderFixtureBlock(f, currentView.teams, "ORGANIZER"));
+  showRegistrationSections();
+}
 
-  renderFreezeCard(competition, currentView);
-
-  // UG-CR-GATE-SSS-004: a DRAFT competition the organizer owns offers its draft plan; any other state offers none.
-  if (competition.state === "DRAFT") ensurePlanning(competition.competitionId);
-  else removePlanningSection();
-
-  // UG-CR-GATE-SSS-014: the post-freeze plan change is asked for only for an organizer view of a READY_TO_PUBLISH competition whose view carries the exact
-  // organizer signal; the section itself appears only after the server has answered both required reads.
-  ensureAmendment(competition, currentView);
-
-  // UG-CR-GATE-SSS-031: the permanent draw is asked for on the same terms; it exists only after the server has answered its read exactly. The schedule-and-publish section
-  // (UG-CR-GATE-SSS-028) is asked for from the draw section and from nowhere else: only once a fresh read has confirmed that a valid permanent draw exists.
-  ensureDraw(competition, currentView);
-
-  // UG-CR-GATE-CFM-016: the team-entries section, on the same terms: only after the server has answered its read.
-  ensureEntries(competition, currentView);
+/** What of the flow is on screen for what is in force: V1's blocks and controls only under an explicit V1 answer, and none while the competition is being asked about. */
+function showRegistrationSections() {
+  const { competition } = currentView;
+  const v1 = usesV1Flow();
+  document.getElementById("capacity-badge").style.display = v1 ? "" : "none";
+  document.getElementById("btn-open-registration").style.display = competition.state === "DRAFT" ? "" : "none";
+  document.getElementById("btn-close-registration").style.display = v1 && competition.state === "TEAM_REGISTRATION_OPEN" ? "" : "none";
+  document.getElementById("registration-controls").style.display =
+    (competition.state === "DRAFT" || (v1 && competition.state === "TEAM_REGISTRATION_OPEN")) ? "flex" : "none";
+  for (const id of ["v1-lifecycle", "v1-freeze", "v1-teams", "v1-fixtures"]) document.getElementById(id).hidden = !v1;
+  const note = document.getElementById("flow-note");
+  note.textContent = registrationPending ? "Checking this competition's registration state…"
+    : currentRegistration ? "" : "The registration state of this competition could not be read, so no team, entry or fixture controls are offered. Load it again.";
+  note.className = registrationPending ? "msg" : "msg error";
+  note.hidden = !note.textContent;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -1201,8 +1442,11 @@ function setFreezeBusy(busy) {
 
 document.getElementById("btn-open-registration").addEventListener("click", async () => {
   if (!isOrganizerView()) return;
-  const res = await authedFetch(`/api/gaming/competitions/${currentView.competition.competitionId}/open-team-registration`, { method: "POST" });
-  if (res.status === 200) { setMsg("msg-registration", "Team registration opened.", "success"); await loadCompetitionDetail(currentView.competition.competitionId); }
+  const competitionId = currentView.competition.competitionId;
+  const stillShown = shownCompetition(competitionId);
+  const res = await authedFetch(`/api/gaming/competitions/${competitionId}/open-team-registration`, { method: "POST" });
+  if (!stillShown()) return;
+  if (res.status === 200) { setMsg("msg-registration", "Team registration opened.", "success"); await loadCompetitionDetail(competitionId); }
   else {
     // UG-CR-GATE-SSS-007: a refusal for the plan or the deadline is explained in this page's own bounded words, by the server's stable code.
     const code = res.json && typeof res.json.code === "string" ? res.json.code : null;
@@ -1230,6 +1474,7 @@ document.getElementById("btn-freeze-confirm").addEventListener("click", async ()
   setFreezeBusy(true);
   setFreezeStatus("Freezing registration\u2026", "");
   const competitionId = currentView.competition.competitionId;
+  const stillShown = shownCompetition(competitionId);
   let res;
   try {
     res = await Promise.race([
@@ -1238,17 +1483,18 @@ document.getElementById("btn-freeze-confirm").addEventListener("click", async ()
     ]);
   } catch (err) {
     // A request that failed or never answered may or may not have taken effect: nothing is claimed.
-    setFreezeStatus("Could not confirm whether registration was frozen. Reload to see the current state.", "error");
+    if (stillShown()) setFreezeStatus("Could not confirm whether registration was frozen. Reload to see the current state.", "error");
     setFreezeBusy(false);
     return;
   }
+  if (!stillShown()) { setFreezeBusy(false); return; }
   const result = res && res.json && typeof res.json === "object" ? res.json.result : null;
   if (res.status === 200) {
     if (result && typeof result === "object" && result.state === "READY_TO_PUBLISH" && validFreezeSummary(result.freeze)) {
       setFreezeStatus("Registration frozen. The four teams and their rosters are locked.", "success");
       setFreezeBusy(false);
       document.getElementById("freeze-confirm").hidden = true;
-      await loadCompetitionDetail(competitionId);
+      await reloadIfShown(competitionId);
       return;
     }
     setFreezeStatus(FREEZE_UNVERIFIED, "error");
@@ -1714,8 +1960,7 @@ function validPlanningRevision(r) {
 
 function insertPlanningSection(section) {
   const organizerOnly = document.getElementById("organizer-only");
-  const anchor = document.getElementById("table-teams").previousElementSibling;
-  organizerOnly.insertBefore(section, anchor);
+  organizerOnly.insertBefore(section, document.getElementById("v1-teams"));
 }
 
 function planningFailureSection(message) {
@@ -2362,12 +2607,14 @@ function removeAmendmentSection(keepDraft) {
 
 /** The section may be considered only for an organizer view of a READY_TO_PUBLISH competition whose view carries the exact organizer signal. */
 function amendmentEligible(competition, view) {
-  return isOrganizerView() && !!competition && competition.state === "READY_TO_PUBLISH" && amendIsObject(view) && amendIsObject(view.planAmendment) && view.planAmendment.organizer === true;
+  // UG-CR-GATE-CFM-017: the plan change, the draw and the schedule are the V1 tournament's: none is asked for without the server's explicit V1 answer.
+  return isOrganizerView() && usesV1Flow() && !!competition && competition.state === "READY_TO_PUBLISH" && amendIsObject(view) && amendIsObject(view.planAmendment) && view.planAmendment.organizer === true;
 }
 
 /** Opens the section for this competition unless it is already open (or loading) for it, so a refresh after another action never discards unsent edits. */
 function ensureAmendment(competition, view) {
-  if (!amendmentEligible(competition, view)) { removeAmendmentSection(false); return; }
+  // With no flow in force, unsent edits wait in memory, as they do across an authorization event.
+  if (!amendmentEligible(competition, view)) { removeAmendmentSection(registrationPending || !currentRegistration); return; }
   if (amendState && amendState.competitionId === competition.competitionId) return;
   if (amendState) removeAmendmentSection(false);
   loadAmendment(competition.competitionId);

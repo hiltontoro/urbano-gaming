@@ -7,7 +7,7 @@ import {
   type EntryWithdrawn, type LedEntryView, type LegacyBackfillResult, type LeadershipDecision, type LeadershipEnded,
   type LeadershipOffer, type LifetimeEntryView, type LifetimeTeamCreated, type LifetimeTeamDisbanded, type LifetimeTeamsStore, type LifetimeTeamView, type LiveEntryStatus, type MemberTeamSummary,
   type MembershipDecision, type MembershipEnded, type MembershipOffer, type OfferDecision, type OfferKind, type OfferWithdrawn, type OpenClaimStatus, type OrganizerEntryView, type OwnClaimView,
-  type PendingOfferView, type RosterClaimDecision, type RosterClaimProposed, type RosterClaimReleased, type TeamRole, type JoinLinkTeam, type RosterCandidate,
+  type PendingOfferView, type RosterClaimDecision, type RosterClaimProposed, type RosterClaimReleased, type TeamRole, type JoinLinkTeam, type RosterCandidate, type RegistrationFacts,
 } from "../lifetimeTeams";
 import { CompetitionAccessDeniedError, CompetitionNotFoundError, TeamRegistrationNotOpenError } from "../types";
 import { translateError } from "./supabaseCompetitionsRepository";
@@ -213,6 +213,16 @@ const embeddedRow = (value: unknown): Row | null => {
 };
 /** A statement that asked for ONE row answers a record or nothing: a list is not an answer. */
 const plainRow = (value: unknown): Row | null => (typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Row) : null);
+/** CFM-017: an optional related record — absent as null or an empty list, present as a record or a list of one. Anything else is not understood, never taken as "there is none". */
+const optionalRecord = (value: unknown): Row | null => {
+  if (value === null) return null;
+  const list: unknown[] = Array.isArray(value) ? value : [value];
+  if (list.length === 0) return null;
+  const one = list.length === 1 ? plainRow(list[0]) : null;
+  if (one === null) throw new LifetimeTeamError("UNAVAILABLE");
+  return one;
+};
+const isInstantText = (value: unknown): value is string => typeof value === "string" && !Number.isNaN(Date.parse(value));
 /** Creation order: the instant to the microsecond, then the identifier — the same two statements always give the same order. */
 const byCreatedThenId = (a: { created: number; id: string }, b: { created: number; id: string }) => a.created - b.created || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -641,5 +651,44 @@ export class SupabaseLifetimeTeamsRepository implements LifetimeTeamsStore {
       return [...people.values()].sort((a, b) => a.displayName.localeCompare(b.displayName, "en") || (a.gamingMemberId.toLowerCase() < b.gamingMemberId.toLowerCase() ? -1 : 1));
     }
     return null;
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------------------------------------
+  // UG-CR-GATE-CFM-017 — the registration records of one competition
+  // ---------------------------------------------------------------------------------------------------------------------------------------------
+
+  async getRegistrationFacts(competitionId: string): Promise<RegistrationFacts | null> {
+    const id = requireUuid(competitionId);
+    // ONE statement: the competition, its flow switch and its freeze record are read at one moment.
+    const { data, error } = await this.client.from("competitions")
+      .select("competition_id, state, entries_enabled:competition_lifetime_flows(enabled_at), entries_frozen:competition_lifetime_freezes(frozen_at)")
+      .eq("competition_id", id).maybeSingle();
+    if (error) throw translateLifetimeError(error);
+    if (data === null) return null;
+    const competition = plainRow(data);
+    if (competition === null || !isUuidText(competition.competition_id) || !sameMember(competition.competition_id, id) || !isText(competition.state)) throw new LifetimeTeamError("UNAVAILABLE");
+    const enabled = optionalRecord(competition.entries_enabled);
+    const freeze = optionalRecord(competition.entries_frozen);
+    if (enabled !== null && !isInstantText(enabled.enabled_at)) throw new LifetimeTeamError("UNAVAILABLE");
+    let frozenAt: string | null = null;
+    if (freeze !== null) {
+      if (!isInstantText(freeze.frozen_at)) throw new LifetimeTeamError("UNAVAILABLE");
+      frozenAt = freeze.frozen_at;
+    }
+
+    // The deadline is judged by the database clock, through the registration status the competition view already reports. It is read only when it can decide the stage.
+    let deadline: RegistrationFacts["deadline"] = null;
+    if (enabled !== null && frozenAt === null && competition.state === "TEAM_REGISTRATION_OPEN") {
+      const status = await this.client.rpc("get_competition_registration_status", { p_competition_id: id });
+      if (status.error) throw translateLifetimeError(status.error);
+      if (!Array.isArray(status.data) || status.data.length > 1) throw new LifetimeTeamError("UNAVAILABLE");
+      // No row is the database's own answer for "no usable registration plan".
+      if (status.data.length === 1) {
+        const row = plainRow(status.data[0]);
+        if (row === null || typeof row.deadline_passed !== "boolean" || typeof row.accepting_new_writes !== "boolean") throw new LifetimeTeamError("UNAVAILABLE");
+        deadline = { passed: row.deadline_passed, accepting: row.accepting_new_writes };
+      }
+    }
+    return { competitionId: competition.competition_id, competitionState: competition.state, teamEntriesEnabled: enabled !== null, frozenAt, deadline };
   }
 }

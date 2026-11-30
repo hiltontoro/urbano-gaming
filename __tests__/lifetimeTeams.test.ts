@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  readCompetitionRegistrationState,
   LIFETIME_DATABASE_CODES, LIFETIME_TEAM_NAME_MAX, LIFETIME_TEAM_NAME_MIN, LifetimeTeamError, lifetimeErrorFromDatabase, normalizeLifetimeTeamName,
   parseClaimDecision, parseOfferDecision, parseOfferKind, requireUuid,
   createLifetimeTeam, decideLifetimeMembership, endLifetimeMembership, enterLifetimeTeam, listPendingLifetimeOffers, proposeRosterClaims, backfillLegacyTeams,
@@ -1323,6 +1324,78 @@ describe("UG-CR-GATE-CFM-014 — the entry reads and the binding of an entry or 
       expect(store.listRosterCandidatesForLeader.mock.calls).toEqual([[COMP, ENTRY, ME]]);
     });
   });
+
+  // ------------------------------------------------------------------------------------------------------------------------------------------
+  describe("UG-CR-GATE-CFM-017 — the registration records of one competition", () => {
+    const ENABLED = { enabled_at: "2026-11-20T10:00:00+00:00" };
+    const FROZEN = { frozen_at: "2026-12-05T00:01:00+00:00" };
+    const row = (over: Record<string, unknown> = {}) => ({ competition_id: COMP, state: "TEAM_REGISTRATION_OPEN", entries_enabled: ENABLED, entries_frozen: null, ...over });
+    const STATUS = { deadline_utc: "2026-12-05T00:00:00+00:00", deadline_passed: false, accepting_new_writes: true, is_frozen: false };
+    function withStatus(answer: unknown, status: { data: unknown; error?: unknown } = { data: [STATUS] }) {
+      const statements: Statement[] = [];
+      const from = (table: string) => {
+        const statement: Statement = { table, steps: [] };
+        statements.push(statement);
+        const outcome = () => (answer !== null && typeof answer === "object" && "error" in (answer as object) ? { data: null, error: (answer as { error: unknown }).error } : { data: answer, error: null });
+        const chain: Record<string, unknown> = {};
+        for (const method of ["select", "eq"]) chain[method] = (...args: unknown[]) => { statement.steps.push(`${method}:${args.map(String).join(",")}`); return chain; };
+        chain.maybeSingle = () => { statement.steps.push("maybeSingle"); return Promise.resolve(outcome()); };
+        return chain;
+      };
+      const rpc = vi.fn(async () => ({ error: null, ...status }));
+      return { statements, rpc, repo: new SupabaseLifetimeTeamsRepository("http://127.0.0.1:1", "service-key", { from, rpc } as never) };
+    }
+
+    it("reads the competition, its flow switch and its freeze in ONE statement, and asks the database's registration status only while an unfrozen lifetime competition is open", async () => {
+      const open = withStatus(row());
+      expect(await open.repo.getRegistrationFacts(COMP)).toEqual({ competitionId: COMP, competitionState: "TEAM_REGISTRATION_OPEN", teamEntriesEnabled: true, frozenAt: null, deadline: { passed: false, accepting: true } });
+      expect(open.statements.map((s) => [s.table, ...s.steps])).toEqual([["competitions", "select:competition_id, state, entries_enabled:competition_lifetime_flows(enabled_at), entries_frozen:competition_lifetime_freezes(frozen_at)", `eq:competition_id,${COMP}`, "maybeSingle"]]);
+      expect(open.rpc.mock.calls).toEqual([["get_competition_registration_status", { p_competition_id: COMP }]]);
+      // an embedded record may come back as a list of one
+      expect(await withStatus(row({ entries_enabled: [ENABLED], entries_frozen: [] })).repo.getRegistrationFacts(COMP)).toMatchObject({ teamEntriesEnabled: true, frozenAt: null });
+      const passed = withStatus(row(), { data: [{ ...STATUS, deadline_passed: true, accepting_new_writes: false }] });
+      expect((await passed.repo.getRegistrationFacts(COMP))!.deadline).toEqual({ passed: true, accepting: false });
+      expect((await withStatus(row(), { data: [] }).repo.getRegistrationFacts(COMP))!.deadline, "no usable plan").toBeNull();
+
+      for (const [label, over] of [["no flow", { entries_enabled: null }], ["frozen", { entries_frozen: FROZEN }], ["a draft", { state: "DRAFT" }], ["cancelled", { state: "CANCELLED_WITHOUT_CHAMPION" }]] as const) {
+        const other = withStatus(row(over));
+        const found = await other.repo.getRegistrationFacts(COMP);
+        expect(found!.deadline, label).toBeNull();
+        expect(other.rpc, label).not.toHaveBeenCalled();
+      }
+      expect((await withStatus(row({ entries_frozen: [FROZEN] })).repo.getRegistrationFacts(COMP))!.frozenAt).toBe(FROZEN.frozen_at);
+    });
+
+    it("an unknown competition is null, and nothing malformed is ever read as 'no flow' or 'not frozen'", async () => {
+      expect(await withStatus(null).repo.getRegistrationFacts(COMP)).toBeNull();
+      const bad: Array<[string, unknown]> = [
+        ["a list", [row()]], ["another competition", row({ competition_id: ELSEWHERE })], ["no identifier", row({ competition_id: undefined })], ["a blank state", row({ state: " " })],
+        ["no flow relationship at all", row({ entries_enabled: undefined })], ["a flow that is text", row({ entries_enabled: "yes" })], ["two flow records", row({ entries_enabled: [ENABLED, ENABLED] })],
+        ["a flow without its instant", row({ entries_enabled: {} })], ["no freeze relationship at all", row({ entries_frozen: undefined })], ["a freeze that is a number", row({ entries_frozen: 1 })],
+        ["a freeze without its instant", row({ entries_frozen: { frozen_at: "soon" } })],
+      ];
+      for (const [label, answer] of bad) expect(await refusalOf(withStatus(answer).repo.getRegistrationFacts(COMP)), label).toBe("LifetimeTeamError:UNAVAILABLE");
+      expect(await refusalOf(withStatus(RAW_FAILURE).repo.getRegistrationFacts(COMP))).toBe("LifetimeTeamError:UNAVAILABLE");
+      const statuses: Array<[string, { data: unknown; error?: unknown }]> = [
+        ["a failed status read", { data: null, error: { code: "XX000", message: "boom" } }], ["not a list", { data: STATUS }], ["two rows", { data: [STATUS, STATUS] }],
+        ["a passed flag that is text", { data: [{ ...STATUS, deadline_passed: "false" }] }], ["no accepting flag", { data: [{ deadline_passed: false }] }],
+      ];
+      for (const [label, status] of statuses) expect(await refusalOf(withStatus(row(), status).repo.getRegistrationFacts(COMP)), label).toBe("LifetimeTeamError:UNAVAILABLE");
+      const none = withStatus(row());
+      expect(await refusalOf(none.repo.getRegistrationFacts("nope"))).toBe("LifetimeTeamError:INPUT_INVALID");
+      expect(none.statements).toEqual([]);
+    });
+
+    it("the domain validates the identifier, answers null for an unknown competition and derives the stage from what the store read", async () => {
+      const store = { getRegistrationFacts: vi.fn(async (): Promise<unknown> => null) };
+      const as = store as unknown as LifetimeTeamsStore;
+      await expect(readCompetitionRegistrationState(as, "x")).rejects.toBeInstanceOf(LifetimeTeamError);
+      expect(store.getRegistrationFacts).not.toHaveBeenCalled();
+      expect(await readCompetitionRegistrationState(as, COMP)).toBeNull();
+      store.getRegistrationFacts.mockResolvedValue({ competitionId: COMP, competitionState: "TEAM_REGISTRATION_OPEN", teamEntriesEnabled: true, frozenAt: null, deadline: { passed: true, accepting: false } });
+      expect(await readCompetitionRegistrationState(as, COMP)).toEqual({ competitionId: COMP, flow: "LIFETIME", phase: "AWAITING_FREEZE", frozenAt: null });
+    });
+  });
 });
 
 // =============================================================================================================================================
@@ -1796,7 +1869,7 @@ describe("no public surface", () => {
       // No broad exemption and no unbounded sibling: every route of the lifetime family (a path segment that starts with "lifetime-", hyphenated names included) imports exactly one
       // of the three adapters and nothing else.
       const family = competitionRoutes().filter((f) => /\/lifetime-[a-z-]+\//.test(f));
-      expect(family).toHaveLength(23);
+      expect(family).toHaveLength(24);
       for (const route of family) expect([["@/lib/gaming/competitions/lifetimeHttp"], [SPECIFIER], ["@/lib/gaming/competitions/lifetimeEntryHttp"]], route).toContainEqual(importsOf(route));
     });
 
@@ -1811,7 +1884,7 @@ describe("no public surface", () => {
   // UG-CR-GATE-CFM-014: the third exception is exactly ONE more file, held to the same standard. What it may name is DERIVED from the foundation (never hand-listed): the nine
   // operations it exists for — the five that address an entry or a proposal through a competition being the BOUND versions, never the ones that take the entry alone — its three
   // reads, the four parsers and the typed refusal. Everything else the foundation offers is forbidden to it, the store most of all.
-  describe("the bounded competition entry HTTP adapter exposes nine operations and three reads — and nothing else", () => {
+  describe("the bounded competition entry HTTP adapter exposes nine operations and five reads — and nothing else", () => {
     const stripComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
     const adapterCode = () => stripComments(read(ENTRY_HTTP_ADAPTER));
     const namesIn = (pattern: RegExp, text: string) => [...text.matchAll(pattern)].map((m) => m[1]);
@@ -1828,7 +1901,8 @@ describe("no public surface", () => {
       ...namesIn(/^export (?:interface|type) (\w+)/gm, FOUNDATION).filter((n) => n !== "LifetimeTeamsStore"),
     ];
     const OPERATIONS = ["enableLifetimeEntryFlow", "disableLifetimeEntryFlow", "decideLifetimeEntry", "freezeLifetimeEntries", "enterLifetimeTeam", "withdrawLifetimeEntryIn", "proposeRosterClaimsIn", "decideRosterClaimIn", "releaseRosterClaimIn"];
-    const READS = ["listLifetimeEntriesForOrganizer", "listLifetimeEntriesOfMyTeams", "listMyOpenRosterClaims", "listLifetimeRosterCandidates"];
+    // UG-CR-GATE-CFM-017: the fifth read — the registration flow and stage of the addressed competition — is called through its domain function too.
+    const READS = ["listLifetimeEntriesForOrganizer", "listLifetimeEntriesOfMyTeams", "listMyOpenRosterClaims", "listLifetimeRosterCandidates", "readCompetitionRegistrationState"];
     const ALLOWED = [...OPERATIONS, ...READS, "parseClaimBatch", "parseClaimDecision", "parseEntryDecisionRequest", "requireUuid", "LifetimeProblem"];
     const FORBIDDEN = [...new Set(FOUNDATION_NAMES)].filter((n) => !ALLOWED.includes(n));
     const named = (code: string, candidates: string[]) => candidates.filter((n) => new RegExp(`\\b${n}\\b`).test(code));
@@ -1844,6 +1918,7 @@ describe("no public surface", () => {
         // the store, whose reads and writes are reached through the domain operations alone
         "enableEntryFlow", "decideEntry", "freezeEntries", "enterTeam", "withdrawEntry", "getEntryCompetitionId", "getRosterClaimCompetitionId", "listLiveEntriesForOrganizer", "listLiveEntriesOfLedTeams", "listOpenClaimsOfMember",
         "listRosterCandidatesForLeader", "findActiveTeamByPublicCode", "findLifetimeTeamByJoinCode", "JoinLinkTeam",
+        "getRegistrationFacts", "deriveRegistrationState", "RegistrationFacts", "CompetitionRegistrationState",
         "LifetimeTeamView", "LifetimeEntryView", "EntryDecided", "OrganizerEntryView", "LedEntryView", "OwnClaimView"]) {
         expect(FORBIDDEN, name).toContain(name);
       }
@@ -1859,7 +1934,7 @@ describe("no public surface", () => {
       ["membership and leadership", /Membership|Leadership|Offer/], ["the legacy backfill", /[Bb]ackfill/],
       ["unrestricted team or entry lookup", /^get(?:LifetimeTeam|Entry)$|LifetimeTeamView|LifetimeEntryView/],
       ["an operation that takes an entry or a proposal without its competition", /^(?:withdrawLifetimeEntry|proposeRosterClaims|decideRosterClaim|releaseRosterClaim)$/],
-      ["the store's own lookups and reads", /^(?:getEntryCompetitionId|getRosterClaimCompetitionId|listLiveEntriesForOrganizer|listLiveEntriesOfLedTeams|listOpenClaimsOfMember|listRosterCandidatesForLeader|findActiveTeamByPublicCode)$/],
+      ["the store's own lookups and reads", /^(?:getEntryCompetitionId|getRosterClaimCompetitionId|listLiveEntriesForOrganizer|listLiveEntriesOfLedTeams|listOpenClaimsOfMember|listRosterCandidatesForLeader|findActiveTeamByPublicCode|getRegistrationFacts)$/],
       ["a team found by its code", /ByJoinCode|ByPublicCode|JoinLinkTeam/],
     ];
     it.each(CAPABILITIES)("references no %s: the foundation's own names for it are found, and none appears in the adapter", (_capability, pattern) => {
@@ -1875,16 +1950,16 @@ describe("no public surface", () => {
       expect(adapterCode()).not.toMatch(/\.rpc\s*\(|\.from\s*\(|createClient|@supabase\/supabase-js/);
     });
 
-    it("calls each of the nine operations and each of the four reads, and no other", () => {
+    it("calls each of the nine operations and each of the five reads, and no other", () => {
       const code = adapterCode();
       for (const operation of [...OPERATIONS, ...READS]) expect(code, operation).toMatch(new RegExp(`\\b${operation}\\(`));
     });
 
-    it("exports exactly its thirteen handlers (nine operations, four reads) and no helper", () => {
+    it("exports exactly its fourteen handlers (nine operations, five reads) and no helper", () => {
       const code = adapterCode();
       expect(namesIn(/^export\s+(?:async\s+)?(?:function|const|let|var|class|interface|type|enum)\s+(\w+)/gm, code).sort()).toEqual([
         "handleDecideEntry", "handleDecideRosterClaim", "handleDisableEntryFlow", "handleEnableEntryFlow", "handleEnterTeam", "handleFreezeEntries", "handleListCompetitionEntries",
-        "handleListMyRosterClaims", "handleListMyTeamEntries", "handleListRosterCandidates", "handleProposeRosterClaims", "handleReleaseRosterClaim", "handleWithdrawEntry",
+        "handleListMyRosterClaims", "handleListMyTeamEntries", "handleListRosterCandidates", "handleProposeRosterClaims", "handleReadRegistrationState", "handleReleaseRosterClaim", "handleWithdrawEntry",
       ]);
       expect(code).not.toMatch(/^export\s*(?:\{|\*|default)/m);
     });
@@ -1906,7 +1981,7 @@ describe("no public surface", () => {
       expect(code).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
     });
 
-    it("is reached only by its twelve routes, which import nothing but the adapter and name no foundation symbol", () => {
+    it("is reached only by its thirteen routes, which import nothing but the adapter and name no foundation symbol", () => {
       const SPECIFIER = "@/lib/gaming/competitions/lifetimeEntryHttp";
       const routes = routesImporting(SPECIFIER);
       expect(routes).toEqual([
@@ -1918,6 +1993,7 @@ describe("no public surface", () => {
         "app/api/gaming/competitions/[competitionId]/lifetime-entries/route.ts",
         "app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/disable/route.ts",
         "app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/enable/route.ts",
+        "app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route.ts",
         "app/api/gaming/competitions/[competitionId]/lifetime-roster-claims/[claimId]/decision/route.ts",
         "app/api/gaming/competitions/[competitionId]/lifetime-roster-claims/[claimId]/release/route.ts",
         "app/api/gaming/competitions/lifetime-entries/route.ts",
@@ -1931,13 +2007,13 @@ describe("no public surface", () => {
       }
       const surfaces = ["app", "lib", "public"].flatMap((dir) => walk(path.join(ROOT, dir))).filter((f) => /\.(ts|tsx|js|mjs|html)$/.test(f));
       const mentioning = surfaces.map(unix).filter((f) => f !== ENTRY_HTTP_ADAPTER && /lifetimeEntryHttp/.test(read(f))).sort();
-      expect(mentioning, "nothing but the eleven routes reaches the adapter").toEqual(routes);
+      expect(mentioning, "nothing but the thirteen routes reaches the adapter").toEqual(routes);
     });
 
     it("no V1 route, no discovery route and no page is touched: the routes of this adapter are all new, and every one of them is a lifetime route", () => {
       const all = competitionRoutes();
       const family = all.filter((f) => /\/lifetime-[a-z-]+\//.test(f));
-      expect(family).toHaveLength(23);
+      expect(family).toHaveLength(24);
       const entryRoutes = routesImporting("@/lib/gaming/competitions/lifetimeEntryHttp");
       expect(entryRoutes.filter((f) => !family.includes(f)), "every route of this adapter is in the lifetime family").toEqual([]);
       // the V1 routes under a competition keep importing what they always did: none of them imports an adapter of the lifetime family
