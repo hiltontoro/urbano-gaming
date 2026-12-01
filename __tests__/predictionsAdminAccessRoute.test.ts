@@ -15,11 +15,13 @@ const world = vi.hoisted(() => ({
   grants: new Map<string, string[]>(),
   creates: [] as string[],
   listCalls: 0,
+  failing: null as null | "identity" | "profile" | "classes",
 }));
 
 vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({
   SupabaseGamingRepository: class {
     async resolveGamingMemberByAuthUserId(authUserId: string) {
+      if (world.failing === "profile") throw new Error("stand-in: the profile read failed");
       return world.members.get(authUserId) ?? null;
     }
     async createGamingMember() {
@@ -35,6 +37,7 @@ vi.mock("@/lib/gaming/auth", async (importOriginal) => {
     ...actual,
     SupabaseAuthUserVerifier: class {
       async verifyAccessToken(token: string) {
+        if (world.failing === "identity") throw new Error("stand-in: the identity read failed");
         return world.tokens.get(token) ?? null;
       }
     },
@@ -47,6 +50,7 @@ vi.mock("@/lib/gaming/authority/db/supabaseAuthorityRepository", () => ({
       return (world.grants.get(memberId) ?? []).includes(authorityClass);
     }
     async listActiveAuthorityClasses(memberId: string) {
+      if (world.failing === "classes") throw new Error("stand-in: the classes read failed");
       world.listCalls += 1;
       return [...(world.grants.get(memberId) ?? [])];
     }
@@ -78,6 +82,7 @@ beforeEach(() => {
   world.grants.clear();
   world.creates.length = 0;
   world.listCalls = 0;
+  world.failing = null;
   process.env.SUPABASE_URL = "http://127.0.0.1:1";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "stand-in";
 });
@@ -151,6 +156,25 @@ describe("GET /admin/access", () => {
     const response = await ask(header);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ access: true, classes: ["CONSEQUENTIAL_FINALIZER"] });
+  });
+
+  // Vitest does not run Next's patched fetch, so this pins the declaration only. What it does to the Data Cache shows under
+  // `next build` + `next start`.
+  it("asks Next to keep none of the reads behind the answer in its Data Cache", async () => {
+    const mod = await import("@/app/api/gaming/predictions/admin/access/route");
+    expect(mod.fetchCache).toBe("force-no-store");
+    expect(mod.dynamic).toBe("force-dynamic");
+  });
+
+  it("a read that fails closes access: the failure surfaces and no answer is made up", async () => {
+    const header = person("unlucky", ["OPERATIONAL"]);
+    expect((await ask(header)).status).toBe(200);
+    for (const read of ["identity", "profile", "classes"] as const) {
+      world.failing = read;
+      await expect(ask(header)).rejects.toThrow(`the ${read} read failed`);
+    }
+    world.failing = null;
+    expect((await ask(header)).status).toBe(200);
   });
 
   it("answers 500 without credentials configured, never a guess", async () => {
