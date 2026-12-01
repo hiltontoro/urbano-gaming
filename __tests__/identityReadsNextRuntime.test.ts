@@ -8,10 +8,14 @@
  * an authority class is granted or withdrawn, a dependency fails — with no cache clearing, and no restart except where a test restarts
  * on purpose.
  *
- * Run it explicitly: npx vitest run __tests__/identityReadsNextRuntime.test.ts
+ * Run it explicitly: npm run test:identity (with identityReadsNotCached.test.ts), or
+ * npx vitest run __tests__/identityReadsNextRuntime.test.ts for this file alone.
  * It builds the app (into .next, keeping .next/cache) with the double's address. The double's port must be free
  * (IDENTITY_RUNTIME_DOUBLE_PORT, default 47631) and is fixed on purpose: it is part of every cache key, so entries left on disk by an
  * earlier build run on the same port are exactly the ones this build would find if it looked.
+ *
+ * One route matrix drives the checks. The Competitions team registration routes (COMPETITIONS_ROUTES) join it whenever their code is
+ * in the tree; the first test fails if that code is there and any of those nine routes is not.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -48,6 +52,8 @@ const world = {
   members: new Map<string, string>(), // auth user -> Gaming Member
   names: new Map<string, string>(), // Gaming Member -> display name
   grants: new Map<string, string[]>(), // Gaming Member -> active platform authority classes
+  organizers: new Set<string>(), // Gaming Members who each organize one competition of their own
+  scorekeepers: new Map<string, string>(), // competition -> the Gaming Member appointed to score its fixture
   failing: new Map<Dependency, Failure>(),
 };
 
@@ -83,6 +89,58 @@ const matchOwner = new Map<string, string>();
 const COMPETITION = uuid("competition");
 const INSTANCE = uuid("instance");
 const ACTIVATION = uuid("activation");
+const FLOW_COMPETITION = uuid("competition:registration-state");
+const TEAM_CODE = "SynthTeamCode_00000001"; // the shape of a team's join code: 22 characters
+const organizedBy = (memberId: string) => uuid(`organized:${memberId}`);
+const keptBy = (memberId: string) => uuid(`kept:${memberId}`);
+
+const competitionRow = (competitionId: string, organizer: string, name: string, state = "PUBLISHED") => ({ competition_id: competitionId, public_code: "SYNTH", activity_key: "FOOTBALL_5V5", name, organizer_gaming_member_id: organizer, state, cancelled_reason: null, created_at: NOW, published_at: NOW });
+
+/** The reads of the Competitions team registration routes. Each row set belongs to the member the query names. */
+function registrationRows(target: string, url: URL, select: string, eq: (name: string) => string): unknown[] | null {
+  const seat = (member: string, team: string) => ({ lifetime_team_id: team, gaming_member_id: member, role: "CAPTAIN", status: "ACTIVE", started_at: NOW, ended_at: null });
+  const teamOf = (member: string) => uuid(`team:${member}`);
+  if (target === "lifetime_team_leaderships") {
+    const me = eq("gaming_member_id");
+    const team = teamOf(me);
+    if (select.includes("lifetime_teams!inner")) { // who can still be named on an entry the caller leads
+      const entry = { competition_team_id: eq("lifetime_teams.competition_teams.competition_team_id"), competition_id: eq("lifetime_teams.competition_teams.competition_id"), lifetime_team_id: team, entry_flow: "LIFETIME", status: "ACCEPTED", competition_lifetime_roster_claims: [] };
+      const membership = { lifetime_team_id: team, gaming_member_id: me, status: "ACTIVE", gaming_members: { gaming_member_id: me, display_name: ownedBy(me) } };
+      return [{ ...seat(me, team), lifetime_teams: { lifetime_team_id: team, status: "ACTIVE", competition_teams: [entry], lifetime_team_memberships: [membership] } }];
+    }
+    if (select.includes("competition_teams(")) { // the entries of the teams the caller leads
+      const entry = { competition_team_id: uuid(`entry:${me}`), competition_id: COMPETITION, lifetime_team_id: team, public_code: "SYNTH", name: ownedBy(me), status: "ACCEPTED", entry_flow: "LIFETIME", created_at: NOW, claims: [] };
+      return [{ ...seat(me, team), lifetime_teams: { lifetime_team_id: team, competition_teams: [entry] } }];
+    }
+    return []; // the offers inbox: no seat held and no seat offer
+  }
+  if (target === "lifetime_team_memberships") { // the offers inbox: the caller's own pending request to join a team
+    const me = /gaming_member_id\.eq\.([0-9a-f-]{36})/.exec(url.searchParams.get("or") ?? "")?.[1];
+    if (!me) return [];
+    const team = { lifetime_team_id: teamOf(me), public_code: "SYNTH", name: ownedBy(me), status: "ACTIVE", leaders: [] };
+    return [{ lifetime_team_membership_id: uuid(`offer:${me}`), seq: 1, created_at: NOW, expires_at: NEXT_WEEK, status: "PENDING", lifetime_team_id: teamOf(me), gaming_member_id: me, initiated_by_side: "PERSON", initiated_by_gaming_member_id: me, team }];
+  }
+  if (target === "competition_lifetime_roster_claims") {
+    const me = eq("gaming_member_id");
+    const entry = { competition_team_id: uuid(`entry:${me}`), competition_id: COMPETITION, lifetime_team_id: teamOf(me), status: "ACCEPTED", entry_flow: "LIFETIME", team: { lifetime_team_id: teamOf(me), public_code: "SYNTH", name: ownedBy(me), status: "ACTIVE" } };
+    return [{ competition_lifetime_roster_claim_id: uuid(`claim:${me}`), seq: 1, competition_id: COMPETITION, gaming_member_id: me, status: "ACCEPTED", expires_at: NEXT_WEEK, entry }];
+  }
+  if (target === "lifetime_teams") return [{ lifetime_team_id: uuid(`team-by-code:${eq("public_code")}`), public_code: eq("public_code"), name: "Synthetic team", status: "ACTIVE" }];
+  if (target === "rpc/get_competition_registration_status") {
+    return [{ deadline_utc: NEXT_WEEK, time_zone: "America/Costa_Rica", deadline_local: NEXT_WEEK.slice(0, 19), deadline_passed: false, accepting_new_writes: true, is_frozen: false, roster_minimum: 5, roster_maximum: 8 }];
+  }
+  if (target === "competitions" && select.includes("entries_enabled")) return [{ competition_id: eq("competition_id"), state: "TEAM_REGISTRATION_OPEN", entries_enabled: { enabled_at: NOW }, entries_frozen: null }];
+  const kept = world.scorekeepers.get(eq("competition_id"));
+  if (target === "competition_fixtures" && kept) {
+    const competition = eq("competition_id");
+    return [{ competition_fixture_id: uuid(`fixture:${competition}`), competition_id: competition, fixture_role: "SEMIFINAL_1", scheduled_at: NEXT_WEEK, team_a_competition_team_id: uuid(`a:${competition}`), team_b_competition_team_id: uuid(`b:${competition}`), team_a_source_fixture_id: null, team_b_source_fixture_id: null, state: "SCHEDULED", scorekeeper_gaming_member_id: kept, created_at: NOW }];
+  }
+  if (target === "competition_teams" && kept) {
+    const competition = eq("competition_id");
+    return ["a", "b"].map((side) => ({ competition_team_id: uuid(`${side}:${competition}`), public_code: "SYNTH", competition_id: competition, name: `Side ${side}`, captain_gaming_member_id: uuid("captain"), status: "ACCEPTED", provenance: "ORGANIZER", created_at: NOW }));
+  }
+  return null;
+}
 
 function rows(url: URL, method: string, body: Record<string, unknown>): unknown[] {
   const target = url.pathname.replace("/rest/v1/", "");
@@ -112,7 +170,16 @@ function rows(url: URL, method: string, body: Record<string, unknown>): unknown[
   if (target === "matches") {
     return list("match_id").filter((id) => matchOwner.has(id)).map((id) => ({ match_id: id, home_team_id: uuid("home"), away_team_id: uuid("away"), competition: ownedBy(matchOwner.get(id) as string), kickoff_at: NEXT_WEEK, cancelled_at: null, activity_classification: "OFFICIAL", xp_eligible: false, prediction_contract: "COMPLETE_COUNT_V1", created_at: NOW }));
   }
-  if (target === "competitions") return [{ competition_id: COMPETITION, public_code: "SYNTH", activity_key: "FOOTBALL_5V5", name: "Synthetic competition", organizer_gaming_member_id: uuid("organizer"), state: "PUBLISHED", cancelled_reason: null, created_at: NOW, published_at: NOW }];
+  const registration = registrationRows(target, url, url.searchParams.get("select") ?? "", eq);
+  if (registration) return registration;
+  if (target === "competitions") {
+    const all = [
+      competitionRow(COMPETITION, uuid("organizer"), "Synthetic competition"),
+      ...[...world.organizers].map((member) => competitionRow(organizedBy(member), member, ownedBy(member), "TEAM_REGISTRATION_OPEN")),
+      ...[...world.scorekeepers].map(([competition, member]) => competitionRow(competition, uuid("organizer"), ownedBy(member))),
+    ];
+    return url.searchParams.has("competition_id") ? all.filter((row) => row.competition_id === eq("competition_id")) : all;
+  }
   if (target === "competition_registrations" && url.searchParams.has("gaming_member_id")) {
     return [{ competition_registration_id: ownedBy(eq("gaming_member_id")), competition_id: COMPETITION, gaming_member_id: eq("gaming_member_id"), is_adult_self_attested: true, registered_at: NOW }];
   }
@@ -316,31 +383,64 @@ async function call(url: string, p: Person | null, init: { method?: string; head
 }
 
 interface Route {
-  name: string;
-  url: string;
+  name: string; // shown in test titles; kept short so that Vitest does not truncate it
+  /** Directory under app/api/gaming, for a route that joins the matrix only when it is in the tree. */
+  dir?: string;
+  url: string | ((p: Person) => string);
   grants?: string[];
   headers?: Record<string, string>;
+  /** The world state that entitles a member to this route's data. */
+  setup?: (p: Person) => void;
   /** The admin access hint answers from the authority read alone. */
   answersFromAuthority?: boolean;
+  /** For an answer that need not carry the caller's own marker: exactly what it must be. */
+  expected?: (p: Person) => unknown;
   /** What a verified session without a Gaming Member profile gets (401 unless the route says otherwise). */
   statusWithoutProfile?: 403;
 }
 
-const ROUTES: Route[] = [
+const ACCESS_URL = "/api/gaming/predictions/admin/access";
+
+const MAIN_ROUTES: Route[] = [
   { name: "predictions/participations", url: "/api/gaming/predictions/participations" },
   { name: "host/status", url: "/api/gaming/host/status" },
   { name: "host/review", url: "/api/gaming/host/review", grants: ["PRODUCT_GOVERNANCE"] },
   { name: "competitions/[competitionId]", url: `/api/gaming/competitions/${COMPETITION}` },
-  { name: "predictions/admin/access", url: "/api/gaming/predictions/admin/access", grants: ["OPERATIONAL"], answersFromAuthority: true },
+  { name: "predictions/admin/access", url: ACCESS_URL, grants: ["OPERATIONAL"], answersFromAuthority: true },
   { name: "community-voting operator/candidacies", url: `/api/gaming/community-voting/rounds/${INSTANCE}/operator/candidacies?code=HAL-ABCDE`, headers: { "x-host-token": "synthetic-host-token" }, statusWithoutProfile: 403 },
 ];
-const PARTICIPATIONS = ROUTES[0];
-const HOST_STATUS = ROUTES[1];
-const ACCESS = ROUTES[4];
+
+/** The nine signed-in routes of Competitions team registration; each exports only GET and authenticates with requireGamingMember. */
+const COMPETITIONS_ROUTES: Route[] = [
+  { name: "[id]/lifetime-entry-flow", dir: "competitions/[competitionId]/lifetime-entry-flow", url: `/api/gaming/competitions/${FLOW_COMPETITION}/lifetime-entry-flow`, expected: () => ({ registrationState: { competitionId: FLOW_COMPETITION, flow: "LIFETIME", phase: "OPEN", frozenAt: null } }) },
+  { name: "[id]/roster-candidates", dir: "competitions/[competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates", url: (p) => `/api/gaming/competitions/${COMPETITION}/lifetime-entries/${uuid(`entry:${p.memberId}`)}/roster-candidates` },
+  { name: "[id]/scorekeeper-administration", dir: "competitions/[competitionId]/scorekeeper-administration", url: (p) => `/api/gaming/competitions/${keptBy(p.memberId)}/scorekeeper-administration`, setup: (p) => void world.scorekeepers.set(keptBy(p.memberId), p.memberId) },
+  { name: "competitions/administration", dir: "competitions/administration", url: "/api/gaming/competitions/administration", grants: ["OPERATIONAL"], setup: (p) => void world.organizers.add(p.memberId), expected: (p) => ({ competitions: [{ competitionId: organizedBy(p.memberId), name: ownedBy(p.memberId), state: "TEAM_REGISTRATION_OPEN", access: "ORGANIZER" }], operations: { createCompetition: true } }) },
+  { name: "competitions/organizer-access", dir: "competitions/organizer-access", url: "/api/gaming/competitions/organizer-access", setup: (p) => void world.organizers.add(p.memberId), expected: () => ({ organizerAccess: true }) },
+  { name: "competitions/lifetime-entries", dir: "competitions/lifetime-entries", url: "/api/gaming/competitions/lifetime-entries" },
+  { name: "competitions/lifetime-offers", dir: "competitions/lifetime-offers", url: "/api/gaming/competitions/lifetime-offers" },
+  { name: "competitions/lifetime-roster-claims", dir: "competitions/lifetime-roster-claims", url: "/api/gaming/competitions/lifetime-roster-claims" },
+  { name: "lifetime-teams/by-code/[teamCode]", dir: "competitions/lifetime-teams/by-code/[teamCode]", url: `/api/gaming/competitions/lifetime-teams/by-code/${TEAM_CODE}`, expected: () => ({ team: { lifetimeTeamId: uuid(`team-by-code:${TEAM_CODE}`), name: "Synthetic team" } }) },
+];
+const registrationCodePresent = existsSync(path.join(ROOT, "lib", "gaming", "competitions", "lifetimeEntryHttp.ts"));
+const registrationRoutesFound = COMPETITIONS_ROUTES.filter((route) => existsSync(path.join(ROOT, "app", "api", "gaming", route.dir as string, "route.ts")));
+const ROUTES: Route[] = [...MAIN_ROUTES, ...registrationRoutesFound];
+
+const PARTICIPATIONS = MAIN_ROUTES[0];
+const HOST_STATUS = MAIN_ROUTES[1];
+const ACCESS = MAIN_ROUTES[4];
 const QUALIFICATIONS = `/api/gaming/predictions/admin/qualifications?venueActivationId=${ACTIVATION}`;
 const TEAMS = "/api/gaming/predictions/admin/teams";
 
-const ask = (route: Route, p: Person | null) => call(route.url, p, { headers: route.headers });
+const NOBODY: Person = { token: "", userId: uuid("user:nobody"), memberId: uuid("member:nobody") }; // only shapes the URL of an anonymous request
+const urlOf = (route: Route, p: Person) => (typeof route.url === "function" ? route.url(p) : route.url);
+const ask = (route: Route, p: Person | null) => call(urlOf(route, p ?? NOBODY), p, { headers: route.headers });
+/** A person entitled to the route's data. The same key gives the same session and member in every run. */
+function member(route: Route, key: string): Person {
+  const p = person(key, { grants: route.grants });
+  route.setup?.(p);
+  return p;
+}
 
 function expectServed(answer: Answer, route: Route, p: Person, memberId = p.memberId): void {
   expect({ status: answer.status, auth: answer.auth, profile: answer.profile }, answer.text.slice(0, 200)).toEqual({ status: 200, auth: 1, profile: 1 });
@@ -350,7 +450,8 @@ function expectServed(answer: Answer, route: Route, p: Person, memberId = p.memb
     expect(JSON.parse(answer.text)).toEqual({ access: true, classes: route.grants });
   } else {
     expect(answer.data.length).toBeGreaterThan(0);
-    expect(answer.text).toContain(ownedBy(memberId));
+    if (route.expected) expect(JSON.parse(answer.text)).toEqual(route.expected(p));
+    else expect(answer.text).toContain(ownedBy(memberId));
   }
 }
 
@@ -363,18 +464,27 @@ function expectRefused(answer: Answer, p: Person): void {
 
 const rejected = new Map<string, Person>();
 
+describe("the route matrix", () => {
+  it("holds all nine Competitions registration routes whenever their code is in the tree", () => {
+    console.log(`[routes] ${ROUTES.length} in the matrix: ${MAIN_ROUTES.length} already on main, ${registrationRoutesFound.length} Competitions registration`);
+    const missing = COMPETITIONS_ROUTES.filter((route) => !registrationRoutesFound.includes(route)).map((route) => route.dir);
+    expect(missing).toEqual(registrationCodePresent ? [] : COMPETITIONS_ROUTES.map((route) => route.dir));
+  });
+});
+
 describe("a session is checked with Auth on every request", () => {
-  it("refuses a rejected session even if an entry for it is already on disk", async () => {
-    const p = person(`route:${PARTICIPATIONS.name}`);
+  it.each(ROUTES)("$name refuses a rejected session even if an entry for it is already on disk", async (route) => {
+    const p = member(route, `route:${route.name}`);
     rejectSession(p);
     const onDisk = [...entriesAtStart.values()].some((entry) => entry.userId === p.userId);
-    console.log(`[data cache] entries on disk at start: ${entriesAtStart.size}; one for this session: ${onDisk ? "yes" : "no"}`);
-    expectRefused(await ask(PARTICIPATIONS, p), p);
+    console.log(`[data cache] ${route.name}: entries on disk at start: ${entriesAtStart.size}; one for this session: ${onDisk ? "yes" : "no"}`);
+    expectRefused(await ask(route, p), p);
   });
 
-  it.each(ROUTES)("$name serves a valid session and, once Auth rejects it, answers 401 reading nothing", async (route) => {
-    const p = person(`route:${route.name}`, { grants: route.grants });
+  it.each(ROUTES)("$name serves a valid session each time and, once Auth rejects it, answers 401 reading nothing", async (route) => {
+    const p = member(route, `route:${route.name}`);
     expectServed(await ask(route, p), route, p);
+    expectServed(await ask(route, p), route, p); // asked again: the session and the profile are read again, not answered from a cache
     rejectSession(p);
     rejected.set(route.name, p);
     expectRefused(await ask(route, p), p);
@@ -446,7 +556,7 @@ describe("the profile is read on every request", () => {
     const anonymous = await ask(route, null);
     expect({ status: anonymous.status, auth: anonymous.auth, profile: anonymous.profile, authority: anonymous.authority, data: anonymous.data }).toEqual({ status: 401, auth: 0, profile: 0, authority: 0, data: [] });
 
-    const p = person(`removed:${route.name}`, { grants: route.grants });
+    const p = member(route, `removed:${route.name}`);
     expectServed(await ask(route, p), route, p);
     world.members.delete(p.userId);
     const answer = await ask(route, p);
@@ -484,8 +594,8 @@ describe("the profile is read on every request", () => {
 
 describe("accounts stay apart", () => {
   it.each(ROUTES.filter((route) => !route.answersFromAuthority))("$name answers each account with its own data", async (route) => {
-    const a = person(`apart-a:${route.name}`, { grants: route.grants });
-    const b = person(`apart-b:${route.name}`, { grants: route.grants });
+    const a = member(route, `apart-a:${route.name}`);
+    const b = member(route, `apart-b:${route.name}`);
     expectServed(await ask(route, a), route, a);
     const forB = await ask(route, b);
     expectServed(forB, route, b);
@@ -498,10 +608,26 @@ describe("accounts stay apart", () => {
   it("does not lend one account's authority to another", async () => {
     const holder = person("apart-holder", { grants: ["OPERATIONAL"] });
     const other = person("apart-other");
-    for (const url of [ACCESS.url, QUALIFICATIONS, TEAMS]) {
+    for (const url of [ACCESS_URL, QUALIFICATIONS, TEAMS]) {
       expect((await call(url, holder)).status).toBe(200);
       expect((await call(url, other)).status).toBe(403);
     }
+  });
+
+  it.runIf(registrationRoutesFound.length > 0)("does not lend one account's Competitions role to another", async () => {
+    const keeperRoute = COMPETITIONS_ROUTES.find((route) => route.name.endsWith("scorekeeper-administration")) as Route;
+    const holder = member(keeperRoute, "role-holder");
+    world.organizers.add(holder.memberId);
+    const other = person("role-other");
+    const asked = async (url: string, p: Person) => {
+      const answer = await call(url, p);
+      return { status: answer.status, text: answer.text };
+    };
+    expect(await asked("/api/gaming/competitions/organizer-access", holder)).toEqual({ status: 200, text: JSON.stringify({ organizerAccess: true }) });
+    expect(await asked("/api/gaming/competitions/organizer-access", other)).toEqual({ status: 200, text: JSON.stringify({ organizerAccess: false }) });
+    expect(await asked("/api/gaming/competitions/administration", other)).toEqual({ status: 200, text: JSON.stringify({ competitions: [], operations: { createCompetition: false } }) });
+    expect((await asked(urlOf(keeperRoute, holder), holder)).status).toBe(200);
+    expect((await asked(urlOf(keeperRoute, holder), other)).status).toBe(404);
   });
 });
 
@@ -509,7 +635,7 @@ describe("a failing dependency refuses, and nothing stored stands in for it", ()
   const FAILURES: Failure[] = ["500", "503", "drop", "garbage"];
 
   it.each(ROUTES)("$name refuses while Auth fails and while the profile read fails, then recovers", async (route) => {
-    const p = person(`failing:${route.name}`, { grants: route.grants });
+    const p = member(route, `failing:${route.name}`);
     expectServed(await ask(route, p), route, p); // a good answer exists before anything fails
     for (const dependency of ["auth", "profile"] as const) {
       for (const failure of FAILURES) {
@@ -528,7 +654,7 @@ describe("a failing dependency refuses, and nothing stored stands in for it", ()
   it("refuses every authority-gated operation while the authority read fails, then recovers", async () => {
     const p = person("failing-authority", { grants: ["OPERATIONAL"] });
     const operations = [
-      () => call(ACCESS.url, p),
+      () => call(ACCESS_URL, p),
       () => call(QUALIFICATIONS, p),
       () => call(TEAMS, p),
       () => call(TEAMS, p, { method: "POST", body: { name: "Synthetic team" } }),

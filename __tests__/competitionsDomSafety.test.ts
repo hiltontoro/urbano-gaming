@@ -3,6 +3,10 @@ import { JSDOM } from "jsdom";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { publicScheduleProposal } from "../lib/gaming/competitions/scheduleProposal";
+import { PITCH_A, PITCH_B, makeFacts, makeRecord } from "./helpers/competitionScheduleOrganizerPageHarness";
+import { drawWire, makeDrawRecord } from "./helpers/competitionDrawOrganizerPageHarness";
+
 /**
  * UG-CR-GATE-083 Correction B (per UG-CR-REV-054 finding 2) — proves,
  * against the ACTUAL shipped browser code (extracted verbatim from the
@@ -255,7 +259,10 @@ describe("UG-CR-GATE-083 corrections (UG-CR-REV-054 finding 2) — DOM-safety ho
       );
       const inline = /<script>([\s\S]*?)<\/script>/.exec(adminHtml);
       if (!inline) throw new Error("the page's inline script was not found");
-      w.eval(inline[1] + "\nwindow.__render = (v) => { currentView = v; renderCompetitionDetail(); };");
+      // UG-CR-GATE-100: loadCompetitionDetail records the administrative entry the competition was opened under, and a view without one is
+      // rendered as a non-organizer view (fail closed). These tests exercise the ORGANIZER rendering, so they record that entry exactly as it does.
+      // UG-CR-GATE-CFM-017: the team tables are the V1 flow's and are filled only for a competition the server confirmed is V1, so the hook records that confirmation too.
+      w.eval(inline[1] + "\nwindow.__render = (v) => { currentView = v; currentAccess = { competitionId: v.competition.competitionId, access: \"ORGANIZER\" }; currentRegistration = { flow: \"V1\", phase: null, frozenAt: null }; renderCompetitionDetail(); };");
       return w;
     }
 
@@ -355,5 +362,319 @@ describe("UG-CR-GATE-083 corrections (UG-CR-REV-054 finding 2) — DOM-safety ho
       const injectedImg = vulnerableNode.querySelector("img[onerror]");
       expect(injectedImg).not.toBeNull();
     });
+  });
+});
+
+
+describe("UG-CR-GATE-SSS-004 — the draft planning editor's sinks (competitions-admin.html), the real shipped functions executed", () => {
+  const factSource = extractFunction(adminHtml, "appendPlanningFact");
+  const summarySource = extractFunction(adminHtml, "renderPlanningSavedSummary");
+  const problemsSource = extractFunction(adminHtml, "renderPlanningProblems");
+
+  const revisionWith = (value: string) => ({
+    revisionNumber: 4, supersedesRevisionNumber: 3, createdAt: "2026-10-22T20:00:00.000Z", formatKey: "SOCCER_5V5",
+    venue: { name: value, locationDescription: value, timeZone: value, simultaneousMatchCapacity: 2, restrictionNotes: value },
+    pitches: [{ label: value, usable: true, supportedFormats: ["SOCCER_5V5"], restrictionNotes: value }, { label: "B", usable: false, supportedFormats: [], restrictionNotes: "" }],
+    dates: [{ date: value, windows: [{ start: value, end: value }] }],
+    roster: { minimum: 5, maximum: 8 },
+    registrationDeadline: { local: value, timeZone: value, utcOffset: value, utc: value },
+    rules: { version: value, snapshot: value, snapshotDigest: value },
+  });
+
+  it("extracted the real function bodies (sanity check on the harness itself)", () => {
+    expect(summarySource).toContain("appendPlanningFact(");
+    expect(summarySource).toContain("textContent");
+    expect(problemsSource).toContain("textContent");
+    expect(summarySource).not.toMatch(/innerHTML\s*=\s*[^"'`\s]/);
+  });
+
+  for (const { label, value } of HOSTILE_PAYLOADS) {
+    it(`renders a hostile value (${label}) in every field of a saved revision as literal text, never a live element`, () => {
+      const win = makeRealm([factSource, summarySource]);
+      const container = win.document.createElement("div");
+      win.renderPlanningSavedSummary(container, revisionWith(value));
+      assertNoLiveInjection(container);
+      expect(container.querySelectorAll("img, svg, iframe, b")).toHaveLength(0);
+      expect(container.textContent).toContain(value);
+      expect(container.innerHTML).not.toContain("<img");
+      expect(container.innerHTML).not.toContain("<svg");
+      expect(container.innerHTML).not.toContain("<script");
+    });
+
+    it(`renders a hostile server message (${label}) in the problem list as literal text`, () => {
+      const win = makeRealm([problemsSource]);
+      const list = win.document.createElement("ul");
+      win.renderPlanningProblems(list, [{ field: "venue.name", code: "REQUIRED", message: value }, { field: value, code: value, message: "plain" }]);
+      assertNoLiveInjection(list);
+      const items = Array.from(list.querySelectorAll("li"));
+      expect(items).toHaveLength(2);
+      expect(items[0].textContent).toBe(value);
+      expect(items[0].children).toHaveLength(0);
+      expect(items[1].textContent).toBe("plain");
+    });
+  }
+
+  it("a revision with missing or non-string parts renders as far as it is well formed and never throws or injects", () => {
+    const win = makeRealm([factSource, summarySource]);
+    const container = win.document.createElement("div");
+    expect(() => win.renderPlanningSavedSummary(container, { revisionNumber: 1 })).not.toThrow();
+    expect(() => win.renderPlanningSavedSummary(container, null)).not.toThrow();
+    expect(() => win.renderPlanningSavedSummary(container, { revisionNumber: 2, venue: { name: { toString: () => "<img src=x>" } }, pitches: "nope", dates: [null, 7] })).not.toThrow();
+    expect(container.querySelectorAll("img")).toHaveLength(0);
+  });
+
+  it("renderPlanningProblems ignores a malformed list and clears what it showed before", () => {
+    const win = makeRealm([problemsSource]);
+    const list = win.document.createElement("ul");
+    win.renderPlanningProblems(list, [{ field: "a", code: "B", message: "one" }]);
+    expect(list.querySelectorAll("li")).toHaveLength(1);
+    win.renderPlanningProblems(list, "nope");
+    win.renderPlanningProblems(list, [null, 5, { message: 7 }]);
+    expect(list.querySelectorAll("li")).toHaveLength(0);
+  });
+});
+
+describe("UG-CR-GATE-SSS-014 — the plan-change comparison (both pages), the real shipped functions executed", () => {
+  const NAMES = ["makeRow", "makeCell", "amendFormatLabel", "planChangeRows", "renderPlanChangeComparison"];
+  const sources = (html: string) => NAMES.map((name) => extractFunction(html, name));
+  const hostileFacts = (value: string) => ({
+    venue: { name: value, locationDescription: value, restrictionNotes: value, simultaneousMatchCapacity: 1 },
+    pitches: [{ label: value, usable: true, supportedFormats: [value, "SOCCER_5V5"], restrictionNotes: value }],
+    dates: [{ date: value, windows: [{ start: value, end: value }] }],
+  });
+  const plainFacts = { venue: { name: "Plain", locationDescription: "Here", restrictionNotes: "", simultaneousMatchCapacity: 2 }, pitches: [{ label: "A", usable: true, supportedFormats: ["SOCCER_5V5"], restrictionNotes: "" }], dates: [{ date: "2026-11-07", windows: [{ start: "09:00", end: "13:00" }] }] };
+
+  it("the two pages carry the identical comparison code, so they judge and show a change the same way", () => {
+    expect(sources(adminHtml)).toEqual(sources(memberHtml));
+  });
+
+  for (const [label, html] of [["competitions-admin.html", adminHtml], ["competitions.html", memberHtml]] as const) {
+    for (const { label: payload, value } of HOSTILE_PAYLOADS) {
+      it(`${label}: a hostile value (${payload}) in the current plan, the proposal, a pitch label, a format or a date is shown as literal text, never as a live element`, () => {
+        const win = makeRealm(sources(html));
+        const table = win.renderPlanChangeComparison(plainFacts, hostileFacts(value));
+        win.document.body.appendChild(table);
+        assertNoLiveInjection(table);
+        expect(table.querySelectorAll("img, svg, b, script")).toHaveLength(0);
+        const text = table.textContent as string;
+        expect(text).toContain(value);
+        expect((win as any).__xss).toBeUndefined();
+        // And the other direction: a hostile current plan.
+        const reverse = win.renderPlanChangeComparison(hostileFacts(value), plainFacts);
+        win.document.body.appendChild(reverse);
+        assertNoLiveInjection(reverse);
+        expect(reverse.textContent).toContain(value);
+        // And an approved change, which shows only the plan now in force.
+        const inForce = win.renderPlanChangeComparison(hostileFacts(value), hostileFacts(value), true);
+        win.document.body.appendChild(inForce);
+        assertNoLiveInjection(inForce);
+        expect(inForce.textContent).toContain(value);
+        expect((win as any).__xss).toBeUndefined();
+      });
+    }
+
+    it(`${label}: an approved change shows only the plan now in force — one value column, no Changed/Unchanged flag — because the server's current plan then IS the proposal`, () => {
+      const win = makeRealm(sources(html));
+      const table = win.renderPlanChangeComparison(plainFacts, plainFacts, true);
+      expect((Array.from(table.querySelectorAll("th")) as HTMLElement[]).map((th) => th.textContent)).toEqual(["What", "Plan now in force"]);
+      expect(table.querySelectorAll("tr[data-changed], .plan-change-flag")).toHaveLength(0);
+      expect(table.textContent).not.toMatch(/Changed|Unchanged/);
+      const row = (Array.from(table.querySelectorAll("tbody tr")) as HTMLElement[]).find((r) => (r.querySelector("td")!.textContent ?? "").startsWith("Venue name"))!;
+      expect(row.querySelectorAll("td")).toHaveLength(2);
+      expect(row.querySelector('td[data-label="Plan now in force"]')!.textContent).toBe("Plain");
+    });
+
+    it(`${label}: changed and unchanged rows are told apart in words and in data-changed, and a pitch or date that is added or removed is labelled as such`, () => {
+      const win = makeRealm(sources(html));
+      const proposed = { ...plainFacts, venue: { ...plainFacts.venue, name: "Other" }, pitches: [{ label: "B", usable: false, supportedFormats: [], restrictionNotes: "wet" }], dates: [{ date: "2026-11-08", windows: [{ start: "10:00", end: "12:00" }] }] };
+      const table = win.renderPlanChangeComparison(plainFacts, proposed);
+      const rows = Array.from(table.querySelectorAll("tbody tr")) as HTMLElement[];
+      const byLabel = (prefix: string) => rows.find((r) => (r.querySelector("td")!.textContent ?? "").startsWith(prefix))!;
+      expect(byLabel("Venue name").dataset.changed).toBe("true");
+      expect(byLabel("Venue name").textContent).toContain("Changed");
+      expect(byLabel("Location").dataset.changed).toBe("false");
+      expect(byLabel("Location").textContent).toContain("Unchanged");
+      expect(byLabel("Pitch B").querySelector('td[data-label="Current"]')!.textContent).toBe("Not in the current plan");
+      expect(byLabel("Pitch B").querySelector('td[data-label="Proposed"]')!.textContent).toBe("Not usable; suitable for no format; wet");
+      expect(byLabel("Pitch A").querySelector('td[data-label="Proposed"]')!.textContent).toBe("Removed");
+      expect(byLabel("Date 2026-11-07").querySelector('td[data-label="Proposed"]')!.textContent).toBe("Removed");
+      expect(byLabel("Date 2026-11-08").querySelector('td[data-label="Current"]')!.textContent).toBe("Not in the current plan");
+    });
+
+    it(`${label}: no sink in the plan-change code parses server text as markup (innerHTML is only ever cleared; el(), insertAdjacentHTML, outerHTML and document.write are not used there)`, () => {
+      const start = html.indexOf("UG-CR-GATE-SSS-014 — \"");
+      expect(start, "the plan-change code block was found").toBeGreaterThan(-1);
+      const end = html.indexOf("UrbanoAuth.onAuthStateChange(", start);
+      const code = html.slice(start, end);
+      for (const match of code.matchAll(/innerHTML/g)) {
+        expect(code.slice(match.index!, match.index! + 16), "innerHTML is only ever cleared").toMatch(/^innerHTML\s*=\s*"";/);
+      }
+      expect(code).not.toMatch(/\bel\(|insertAdjacentHTML|outerHTML\s*=|document\.write|new Function|\beval\(/);
+    });
+  }
+});
+
+describe("UG-CR-GATE-SSS-028 — the schedule-and-publish section: no server text is ever parsed as markup (the real shipped functions, executed)", () => {
+  /** The whole page script in a jsdom window with only the auth bridge stubbed (the same way the team-table tests above load it). */
+  function loadScheduleRealm() {
+    const dom = new JSDOM(adminHtml.replace(/<script[^>]*src=[^>]*><\/script>/g, ""), { runScripts: "outside-only", url: "https://urbano.example.test/competitions-admin.html" });
+    const w = dom.window as unknown as Window & Record<string, any>;
+    w.eval(readFileSync(path.join(process.cwd(), "public/competitionsLifecycle.js"), "utf8"));
+    w.eval("window.UrbanoAuth = { attachSignInButton() {}, onAuthStateChange() {}, async getState() { return { status: 'unauthenticated' }; }, async getAccessToken() { return null; } };");
+    const inline = /<script>([\s\S]*?)<\/script>/.exec(adminHtml);
+    if (!inline) throw new Error("the page's inline script was not found");
+    w.eval(inline[1]);
+    return w;
+  }
+
+  const hostileContext = (value: string) => ({
+    planningRevisionNumber: 2, formatKey: value, timeZone: value, simultaneousMatchCapacity: 2, timing: { occupancyMinutes: 38, pitchTransitionMinutes: 10, minimumTeamRestMinutes: 30 },
+    pitches: [
+      { planningPitchId: PITCH_A, label: value, usable: true, supportedFormats: [value] },
+      { planningPitchId: PITCH_B, label: `${value} B`, usable: false, supportedFormats: [value] },
+    ],
+    dates: [{ date: "2026-11-14", windows: [{ start: "09:00", end: "13:00" }] }],
+  });
+  const hostileProposal = (value: string) => {
+    const facts = makeFacts();
+    facts.pitches = facts.pitches.map((p) => ({ ...p, label: value }));
+    const wire = JSON.parse(JSON.stringify(publicScheduleProposal(makeRecord({ facts, teamNames: [value, `${value} 2`, `${value} 3`, `${value} 4`] }))));
+    wire.timeZone = value;
+    return wire;
+  };
+
+  for (const { label, value } of HOSTILE_PAYLOADS) {
+    it(`a hostile value (${label}) in the plan, a pitch label, a team name or a time zone is shown as literal text, never as a live element`, () => {
+      const w = loadScheduleRealm();
+      const host = w.document.createElement("div");
+      w.document.body.appendChild(host);
+      const state = { proposal: hostileProposal(value), history: [{ sequenceNumber: 2, createdAt: "2026-11-07T14:12:00.123456Z", status: "SUPERSEDED", proposalDigest: "a".repeat(64) }, { sequenceNumber: 1, createdAt: "2026-11-07T14:11:00.123456Z", status: "SUPERSEDED", proposalDigest: "b".repeat(64) }] };
+      const parts = [w.buildScheduleContext(hostileContext(value)), w.buildScheduleReview(state), w.buildScheduleHistory(state)];
+      for (const part of parts) {
+        host.appendChild(part);
+        assertNoLiveInjection(part);
+        expect(part.querySelectorAll("img, svg, b, script")).toHaveLength(0);
+      }
+      expect(host.textContent).toContain(value);
+      // the choices: an option's text is the label, literally; its value is the identifier the server gave
+      const select = w.schedSelect("probe", "Choose a pitch", [[PITCH_A, value]], PITCH_A);
+      host.appendChild(select);
+      assertNoLiveInjection(select);
+      expect(select.options[1].textContent).toBe(value);
+      expect(select.options[1].value).toBe(PITCH_A);
+      // the server's own reasons for a rejection are listed as text
+      const list = w.document.createElement("ul");
+      list.id = "schedule-problems";
+      host.appendChild(list);
+      w.schedShowProblems([{ field: "schedule", code: "X", message: value }, null, 7, { message: 5 }, { message: "   " }]);
+      expect(list.querySelectorAll("li")).toHaveLength(1);
+      expect(list.textContent).toBe(value.trim());
+      assertNoLiveInjection(list);
+      expect((w as any).__xss).toBeUndefined();
+    });
+  }
+
+  it("the server's reasons are bounded: at most twelve, each cut to 240 characters, and anything that is not a message is skipped", () => {
+    const w = loadScheduleRealm();
+    const list = w.document.createElement("ul");
+    list.id = "schedule-problems";
+    w.document.body.appendChild(list);
+    w.schedShowProblems(Array.from({ length: 30 }, (_, i) => ({ message: `${i}:` + "x".repeat(500) })));
+    expect(list.querySelectorAll("li")).toHaveLength(12);
+    expect((list.querySelector("li")!.textContent as string).length).toBe(240);
+    w.schedShowProblems("nope");
+    expect(list.querySelectorAll("li")).toHaveLength(0);
+  });
+
+  it("no sink in the schedule code parses server text as markup: it never assigns innerHTML at all, and el(), insertAdjacentHTML, outerHTML, document.write, new Function and eval are not used there", () => {
+    // the block begins at its own header (the small hooks in older functions carry the gate's id too, but not this heading)
+    const start = adminHtml.indexOf('UG-CR-GATE-SSS-028 — "Schedule and publish"');
+    expect(start, "the schedule code block was found").toBeGreaterThan(-1);
+    const code = adminHtml.slice(start, adminHtml.indexOf("UrbanoAuth.onAuthStateChange(", start));
+    expect(code.length).toBeGreaterThan(2000);
+    expect(code).not.toMatch(/innerHTML/);
+    expect(code).not.toMatch(/\bel\(|elRow\(|insertAdjacentHTML|outerHTML\s*=|document\.write|new Function|\beval\(|srcdoc|createContextualFragment/);
+    // every piece of server text reaches the page through textContent, a form value, or an attribute that is set as data — never an `on*` attribute or a URL
+    expect(code).not.toMatch(/setAttribute\(\s*["']on/i);
+    expect(code).not.toMatch(/\.href\s*=|\.src\s*=|location\.(assign|replace|href)|window\.open/);
+  });
+});
+
+
+describe("UG-CR-GATE-SSS-031 — the draw section: no server text is ever parsed as markup (the real shipped functions, executed)", () => {
+  /** The whole page script in a jsdom window with only the auth bridge stubbed (the same way the schedule tests above load it). */
+  function loadDrawRealm() {
+    const dom = new JSDOM(adminHtml.replace(/<script[^>]*src=[^>]*><\/script>/g, ""), { runScripts: "outside-only", url: "https://urbano.example.test/competitions-admin.html" });
+    const w = dom.window as unknown as Window & Record<string, any>;
+    w.eval(readFileSync(path.join(process.cwd(), "public/competitionsLifecycle.js"), "utf8"));
+    w.eval("window.UrbanoAuth = { attachSignInButton() {}, onAuthStateChange() {}, async getState() { return { status: 'unauthenticated' }; }, async getAccessToken() { return null; } };");
+    const inline = /<script>([\s\S]*?)<\/script>/.exec(adminHtml);
+    if (!inline) throw new Error("the page's inline script was not found");
+    w.eval(inline[1]);
+    return w;
+  }
+  const hostileDraw = (value: string) => drawWire(makeDrawRecord({ index: 5, teamNames: [value, `${value} 2`, `${value} 3`, `${value} 4`] }));
+
+  for (const { label, value } of HOSTILE_PAYLOADS) {
+    it(`a hostile team name (${label}) is shown as literal text in the positions and the pairings, never as a live element`, () => {
+      const w = loadDrawRealm();
+      const host = w.document.createElement("div");
+      w.document.body.appendChild(host);
+      const draw = hostileDraw(value);
+      expect(w.drawValidDraw(draw), "the hostile draw is still a well-formed draw: it is only text").toBe(true);
+      const built = w.buildDrawSection({ phase: "present", draw, busy: false });
+      host.appendChild(built);
+      assertNoLiveInjection(built);
+      expect(built.querySelectorAll("img, svg, b, script, iframe")).toHaveLength(0);
+      const names = Array.from(built.querySelectorAll("#draw-positions .draw-team")) as Element[];
+      expect(names.map((n) => n.textContent)).toEqual(draw.teams.map((t: { teamName: string }) => t.teamName));
+      for (const n of names) expect(n.children).toHaveLength(0);
+      expect((built.querySelector("#draw-semifinals") as Element).textContent).toContain(value);
+      expect(built.innerHTML).not.toContain("<img");
+      expect(built.innerHTML).not.toContain("<svg");
+      expect(built.innerHTML).not.toContain("<script");
+      expect((w as any).__xss).toBeUndefined();
+    });
+  }
+
+  it("the page's own words and the server's evidence fields are placed with textContent only: the audit record shows exactly the three bounded values, as text", () => {
+    const w = loadDrawRealm();
+    const record = makeDrawRecord({ index: 3 });
+    const built = w.buildDrawSection({ phase: "present", draw: drawWire(record), busy: false });
+    const pairs = (Array.from(built.querySelectorAll("#draw-evidence dt")) as Element[]).map((dt) => [dt.textContent, (dt.nextElementSibling as Element).textContent]);
+    expect(pairs).toEqual([["Method", record.algorithm], ["Draw record", record.drawDigest], ["Registration record", record.freezeDigest]]);
+    assertNoLiveInjection(built);
+  });
+
+  it("the validators refuse anything that is not exactly the documented shape, and never throw on garbage", () => {
+    const w = loadDrawRealm();
+    const good = drawWire(makeDrawRecord());
+    expect(w.drawValidDraw(good)).toBe(true);
+    for (const garbage of [null, undefined, 7, "x", [], {}, { ...good, extra: 1 }, { ...good, teams: null }, { ...good, drawnAt: { toString: () => "<img src=x>" } }]) {
+      expect(() => w.drawValidDraw(garbage)).not.toThrow();
+      expect(w.drawValidDraw(garbage)).toBe(false);
+    }
+    expect(w.drawValidRead({ draw: null })).toEqual({ draw: null });
+    expect(w.drawValidRead({ draw: good }).draw).toEqual(good);
+    for (const garbage of [null, undefined, {}, { draw: undefined }, { draw: null, x: 1 }, { draw: {} }, [], "draw"]) expect(w.drawValidRead(garbage)).toBeNull();
+    expect(w.drawValidCreated(201, { draw: good, alreadyDrawn: false })).not.toBeNull();
+    expect(w.drawValidCreated(200, { draw: good, alreadyDrawn: true })).not.toBeNull();
+    for (const [code, body] of [[201, { draw: good, alreadyDrawn: true }], [200, { draw: good, alreadyDrawn: false }], [201, { draw: good }], [202, { draw: good, alreadyDrawn: false }], [201, null]] as Array<[number, unknown]>) {
+      expect(w.drawValidCreated(code, body), `${code} ${JSON.stringify(body)?.slice(0, 40)}`).toBeNull();
+    }
+  });
+
+  it("no sink in the draw code parses server text as markup: it never assigns innerHTML at all, and el(), insertAdjacentHTML, outerHTML, document.write, new Function and eval are not used there", () => {
+    // the block begins at its own header and ends where the schedule's begins
+    const start = adminHtml.indexOf('UG-CR-GATE-SSS-031 — "Make the draw"');
+    expect(start, "the draw code block was found").toBeGreaterThan(-1);
+    const end = adminHtml.indexOf('UG-CR-GATE-SSS-028 — "Schedule and publish"', start);
+    expect(end).toBeGreaterThan(start);
+    const code = adminHtml.slice(start, end);
+    expect(code.length).toBeGreaterThan(3000);
+    expect(code).not.toMatch(/innerHTML/);
+    expect(code).not.toMatch(/\bel\(|elRow\(|insertAdjacentHTML|outerHTML\s*=|document\.write|new Function|\beval\(|srcdoc|createContextualFragment/);
+    expect(code).not.toMatch(/setAttribute\(\s*["']on/i);
+    expect(code).not.toMatch(/\.href\s*=|\.src\s*=|location\.(assign|replace|href)|window\.open/);
   });
 });

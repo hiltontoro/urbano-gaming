@@ -41,6 +41,23 @@ import type {
   ResolveCompetitionPublicCodeResult,
   ResolveCompetitionTeamPublicCodeResult,
   CancelCompetitionResult,
+  CompetitionPlanningPlan,
+  CompetitionPlanningRevisionRecord,
+  SavePlanningRevisionResult,
+  RegistrationStatusRead,
+  RegistrationFreezeRecord,
+  PlanAmendmentFacts,
+  PlanAmendmentDecision,
+  PlanAmendmentStatusRecord,
+  ProposePlanAmendmentResult,
+  DecidePlanAmendmentResult,
+  WithdrawPlanAmendmentResult,
+  CompetitionDrawRead,
+  CreateCompetitionDrawResult,
+  ScheduleRequestPlacement,
+  CreateScheduleProposalResult,
+  ScheduleProposalRead,
+  PublishScheduledCompetitionResult,
 } from "../types";
 
 /**
@@ -154,4 +171,113 @@ export interface CompetitionsRepository {
   getDisputes(competitionFixtureId: string): Promise<CompetitionDisputeRecord[]>;
   getCurrentFinalization(competitionFixtureId: string): Promise<CompetitionFixtureFinalizationRecord | null>;
   getMemberParticipationRecords(competitionId: string, gamingMemberId: string): Promise<CompetitionMemberParticipationRecord[]>;
+
+  // UG-CR-GATE-SSS-007 — the two server-only reads the registration deadline and freeze are shown from. Each is for ONE addressed competition; neither is
+  // part of discovery, and neither decides anything: the atomic operations above judge every write by the database clock themselves.
+  /** The deadline facts and whether the DATABASE says new entries are accepted now, or null for a draft or a competition that has no plan. */
+  getRegistrationStatus(competitionId: string): Promise<RegistrationStatusRead | null>;
+  /** The recorded freeze of this competition, or null if it has none. */
+  getRegistrationFreeze(competitionId: string): Promise<RegistrationFreezeRecord | null>;
+}
+
+/**
+ * UG-CR-GATE-100 — the only two reads the organizer-access signal and the organizer-scoped administrative
+ * source are built on. They are kept apart from {@link CompetitionsRepository} on purpose: administration
+ * is not member discovery, and this interface neither widens nor changes any discovery read.
+ *
+ * It deliberately offers no way to list a member's scorekeeper appointments across competitions, and no read of
+ * host applications or capabilities: neither a scorekeeper appointment nor an unused pilot capability is
+ * organizer authority, so neither is consulted by the organizer-access signal or the default administrative source.
+ */
+export interface CompetitionAdministrationReads {
+  /** Every competition, newest first (the same read the general list starts from; never returned to a browser as is). */
+  listCompetitions(): Promise<CompetitionRecord[]>;
+  /** Does this member hold the active internal OPERATIONAL authority that create_competition_atomically itself requires? */
+  hasOperationalAuthority(gamingMemberId: string): Promise<boolean>;
+}
+
+/**
+ * UG-CR-GATE-SSS-004 — the two operations Organizer Planning is built on. Kept apart from {@link CompetitionsRepository} for the same reason as the
+ * administration reads: planning is its own bounded surface, and it neither widens nor changes any existing read or command.
+ *
+ * Saving is ONE atomic database operation that makes every decision itself — exact organizer ownership, the host-revocation guard, the DRAFT state,
+ * the format taken from the locked competition, the whole payload — and never relies on a caller having checked first. The current revision is read
+ * for one addressed competition only; the application decides who may see it.
+ */
+export interface CompetitionPlanningStore {
+  /** SAVE_COMPETITION_PLANNING_REVISION: one immutable revision and its facts, or the existing one for an exact replay of the same intent. */
+  savePlanningRevision(competitionId: string, organizerGamingMemberId: string, intentId: string, plan: CompetitionPlanningPlan): Promise<SavePlanningRevisionResult>;
+  /** The highest-numbered revision of this one competition, or null if none was ever saved. */
+  getCurrentPlanningRevision(competitionId: string): Promise<CompetitionPlanningRevisionRecord | null>;
+}
+
+/**
+ * UG-CR-GATE-SSS-011 — the four operations Post-Freeze Plan Amendment is built on. Kept apart from {@link CompetitionsRepository} and
+ * {@link CompetitionPlanningStore} for the same reason as they are: an amendment is its own bounded surface, and it neither widens nor changes any existing read
+ * or command.
+ *
+ * Each write is ONE atomic database operation that makes every decision itself — the lock, who is acting (the organizer's exact ownership and the host-revocation
+ * guard, or a frozen captain from the registration-freeze snapshot), the amendment window, the digest, the expiry by the database clock and, for the fourth
+ * confirmation, the whole activation. None takes a time of any kind, and none relies on a caller having checked first.
+ */
+export interface CompetitionPlanAmendmentStore {
+  /** PROPOSE (organizer): only the amendable facts; every preserved fact is composed in the database from the current revision. */
+  proposePlanAmendment(competitionId: string, organizerGamingMemberId: string, intentId: string, facts: PlanAmendmentFacts): Promise<ProposePlanAmendmentResult>;
+  /** DECIDE (a frozen captain): CONFIRMED or REJECTED, bound to the proposal's exact digest. The fourth distinct confirmation activates it atomically. */
+  decidePlanAmendment(competitionId: string, captainGamingMemberId: string, amendmentDigest: string, decision: PlanAmendmentDecision): Promise<DecidePlanAmendmentResult>;
+  /** WITHDRAW (organizer): a pending, unexpired proposal, bound to its exact digest. */
+  withdrawPlanAmendment(competitionId: string, organizerGamingMemberId: string, amendmentDigest: string): Promise<WithdrawPlanAmendmentResult>;
+  /** The latest proposal as ONE caller may see it, or null for anyone but the active organizer and the four frozen captains (and for an unknown competition). */
+  getPlanAmendmentStatus(competitionId: string, callerGamingMemberId: string): Promise<PlanAmendmentStatusRecord | null>;
+}
+
+/**
+ * UG-CR-GATE-SSS-019 — the two operations the auditable four-team draw is built on. Kept apart from {@link CompetitionsRepository}, {@link CompetitionPlanningStore}
+ * and {@link CompetitionPlanAmendmentStore} for the same reason as they are: the draw is its own bounded surface, and it neither widens nor changes any existing read
+ * or command.
+ *
+ * The write is ONE atomic database operation that makes every decision itself — the lock, who is acting (the competition's own ACTIVE organizer, exactly and
+ * null-safely, with the host-revocation guard), the exact replay of the same request, the lifecycle, the consistent freeze of exactly four accepted teams, a plan
+ * change that genuinely awaits the captains, the entropy and the one permanent record. It takes no seed, no teams, no order, no pairing and no time of any kind, and
+ * it relies on no caller having checked first. The read answers for the caller alone.
+ */
+export interface CompetitionDrawStore {
+  /** MAKE_COMPETITION_DRAW: the one permanent draw, or the existing one for an exact replay of the same request (`alreadyDrawn`). Anything else after a draw is a conflict. */
+  createCompetitionDraw(competitionId: string, organizerGamingMemberId: string, intentId: string): Promise<CreateCompetitionDrawResult>;
+  /** The draw as ONE caller may see it: the active organizer (the draw, or null draw before one exists) and, once a draw exists, the four frozen captains; null for anyone else. */
+  getCompetitionDraw(competitionId: string, callerGamingMemberId: string): Promise<CompetitionDrawRead | null>;
+}
+
+/**
+ * UG-CR-GATE-SSS-022 — the two operations the four-team schedule proposal is built on. Kept apart from {@link CompetitionsRepository}, {@link CompetitionPlanningStore},
+ * {@link CompetitionPlanAmendmentStore} and {@link CompetitionDrawStore} for the same reason as they are: a schedule proposal is its own bounded surface, and it neither widens
+ * nor changes any existing read or command.
+ *
+ * The write is ONE atomic database operation that makes every decision itself — the lock, who is acting (the competition's own ACTIVE organizer, exactly and null-safely, with
+ * the host-revocation guard), the shape of the request, the exact replay of the same request or the conflict, the lifecycle (READY_TO_PUBLISH, a consistent freeze, the one
+ * permanent draw, the current accepted plan, no plan change awaiting the captains, no fixture), every scheduling rule against the current plan and the format registry, the
+ * decision instant, the next sequence number and the supersession. It takes no team, no pairing, no instant, no zone, no duration, no capacity, no format, no timing and no
+ * actor beyond the verified caller, and it relies on no caller having checked first. The read answers for the active organizer alone.
+ */
+export interface CompetitionScheduleProposalStore {
+  /** PROPOSE_COMPETITION_SCHEDULE: the next version, or the existing proposal for an exact replay of the same request (`alreadyProposed`). The same intent for anything else is a conflict. */
+  createScheduleProposal(competitionId: string, organizerGamingMemberId: string, intentId: string, placements: readonly ScheduleRequestPlacement[]): Promise<CreateScheduleProposalResult>;
+  /** The plan, the latest proposal and the bounded history as the ACTIVE ORGANIZER may see them; null for anyone else (and for an unknown competition). */
+  getScheduleProposals(competitionId: string, callerGamingMemberId: string): Promise<ScheduleProposalRead | null>;
+}
+
+/**
+ * UG-CR-GATE-SSS-025 — the one operation a four-team competition is published by. Kept apart from {@link CompetitionsRepository} and the other stores for the same reason they are
+ * kept apart: it is its own bounded surface and neither widens nor changes any existing read or command (the manual publication stays on {@link CompetitionsRepository}, guarded
+ * in the database).
+ *
+ * It is ONE atomic database operation that makes every decision itself — the lock, who is acting (the competition's own ACTIVE organizer, exactly and null-safely, with the
+ * host-revocation guard, both BEFORE an exact replay), the proposal named by its digest, the replay, the lifecycle, the freeze, the permanent draw and its evidence, a plan change
+ * awaiting the captains, the latest and CURRENT proposal, the reproduction of its evidence, every scheduling rule again at the publication instant, the three fixtures, the
+ * resolution and the state transition. It takes the competition, the verified caller and ONE digest: no team, pairing, instant, pitch, venue, zone, duration, capacity, format,
+ * draw, plan revision, fixture or actor beyond the caller.
+ */
+export interface CompetitionSchedulePublicationStore {
+  /** PUBLISH_COMPETITION from a schedule proposal: the publication, or the existing one for an exact replay (`alreadyPublished`). Any other call after publication is a conflict. */
+  publishScheduledCompetition(competitionId: string, organizerGamingMemberId: string, scheduleProposalDigest: string): Promise<PublishScheduledCompetitionResult>;
 }
