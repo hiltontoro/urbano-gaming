@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 
 import { GET as accessRoute } from "../app/api/gaming/predictions/admin/access/route";
-import { GET as teamsRoute } from "../app/api/gaming/predictions/admin/teams/route";
+import { GET as teamsRoute, POST as createTeamRoute } from "../app/api/gaming/predictions/admin/teams/route";
+import { GET as playersRoute, POST as createPlayerRoute } from "../app/api/gaming/predictions/admin/teams/[teamId]/players/route";
 import { GET as memberRoute } from "../app/api/gaming/member/route";
 import { EFFECTIVE_FIXTURE_EXCLUSION } from "../lib/gaming/predictions/fixtureExclusionManifest";
 
@@ -13,10 +14,11 @@ import { EFFECTIVE_FIXTURE_EXCLUSION } from "../lib/gaming/predictions/fixtureEx
  * (public/urbanoAuth.js). No network, database or credentials.
  *
  * Two kinds of evidence, kept apart by name:
- *   - "real routes": the portal calls the real GET access, teams and member route handlers with the real server authority chain.
+ *   - "real routes": the portal calls the real access, teams, players and member route handlers with the real server authority chain.
  *     Only the four classes that talk to Supabase are replaced by in-memory equivalents (the same cut as
- *     predictionsAdminAuthorityMatrix.test.ts).
- *   - "doubles": the access or teams answer is scripted, for malformed, late, failed and timed-out cases.
+ *     predictionsAdminAuthorityMatrix.test.ts). The predictions stand-in refuses what the tables refuse (a blank name, a player of a
+ *     team that does not exist), and a handler that throws is answered as Next answers it: 500 with no body.
+ *   - "doubles": an answer is scripted, for malformed, late, failed, lost and timed-out cases.
  * The Supabase Auth browser client is always a double; nothing here is evidence about the hosted Auth service.
  */
 
@@ -25,6 +27,8 @@ const world = vi.hoisted(() => ({
   members: new Map<string, { gamingMemberId: string; displayName: string; authUserId: string }>(),
   grants: new Map<string, Set<string>>(), // gaming member id -> active classes
   teams: [] as Array<{ teamId: string; name: string; createdAt: string }>,
+  players: [] as Array<{ playerId: string; teamId: string; name: string; active: boolean; createdAt: string }>,
+  nextId: 0,
 }));
 
 vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({
@@ -61,6 +65,22 @@ vi.mock("@/lib/gaming/predictions/db/supabasePredictionsRepository", () => ({
     async listTeams() {
       return world.teams.map((team) => ({ ...team }));
     }
+    async createTeam({ name }: { name: string }) {
+      if (!name.trim()) throw new Error("teams_name_not_empty");
+      const created = { teamId: `t-new-${++world.nextId}`, name, createdAt: "2026-12-01T00:00:00.000Z" };
+      world.teams.push(created);
+      return { ...created };
+    }
+    async listPlayersForTeam(teamId: string) {
+      return world.players.filter((player) => player.teamId === teamId).map((player) => ({ ...player }));
+    }
+    async createPlayer({ teamId, name }: { teamId: string; name: string }) {
+      if (!name.trim()) throw new Error("players_name_not_empty");
+      if (!world.teams.some((team) => team.teamId === teamId)) throw new Error("players_team_id_fkey");
+      const created = { playerId: `p-new-${++world.nextId}`, teamId, name, active: true, createdAt: "2026-12-01T00:00:00.000Z" };
+      world.players.push(created);
+      return { ...created };
+    }
   },
 }));
 
@@ -71,13 +91,25 @@ const PORTAL_SOURCE = read("public/adminPortal.js");
 
 const ACCESS = "/api/gaming/predictions/admin/access";
 const TEAMS = "/api/gaming/predictions/admin/teams";
+const PLAYERS = (teamId: string) => `${TEAMS}/${teamId}/players`;
+const PLAYERS_PATH = /^\/api\/gaming\/predictions\/admin\/teams\/([^/]+)\/players$/;
 const CLASSES = ["OPERATIONAL", "CONSEQUENTIAL_FINALIZER", "PRODUCT_GOVERNANCE"];
 const HOSTILE = '<img src=x onerror="window.__xss=(window.__xss||0)+1"><script>window.__xss=99</script>';
 
 type Session = { access_token: string; user: { id: string; email: string } };
 type Reply = { status: number; body?: unknown; text?: string } | "reject" | "hang";
 type Responder = (token: string) => Reply | Promise<Reply>;
-interface Call { url: string; method: string; cache: string | undefined; authorization: string | undefined; signal: AbortSignal | undefined }
+interface Call {
+  url: string;
+  method: string;
+  cache: string | undefined;
+  authorization: string | undefined;
+  contentType: string | undefined;
+  body: string | undefined;
+  signal: AbortSignal | undefined;
+}
+// A scripted answer for one route. `real()` runs the real handler, so that a script can lose or delay what it did.
+type Script = (token: string, real: () => Promise<Response>, url: string) => Reply | Response | Promise<Reply | Response>;
 
 function person(name: string, options: { member?: boolean; classes?: string[] } = {}): Session {
   const authUserId = `auth-${name}`;
@@ -106,6 +138,10 @@ interface Options {
   session?: Session | null;
   access?: Responder;
   teams?: Responder;
+  createTeam?: Script;
+  players?: Script;
+  createPlayer?: Script;
+  rotateTokens?: boolean; // every read of the session returns a freshly issued token, as a refresh between two reads would
   config?: Promise<Reply>;
   portalSource?: string;
   pageHtml?: string;
@@ -124,6 +160,14 @@ function openPortal(options: Options = {}) {
   const held = new Map<number, () => void>();
   let access: Responder | undefined = options.access;
   let teams: Responder | undefined = options.teams;
+  const scripts: { createTeam?: Script; players?: Script; createPlayer?: Script } = {
+    createTeam: options.createTeam,
+    players: options.players,
+    createPlayer: options.createPlayer,
+  };
+  let rotating = false;
+  let rotations = 0;
+  let heldSession: Promise<void> | null = null; // the next read of the session waits for it
   let signOutDouble = options.signOut;
   let signOutCalls = 0;
   let unreadable = false; // the library's "the stored session could not be refreshed": it reads as none, and stays stored
@@ -137,7 +181,20 @@ function openPortal(options: Options = {}) {
   const supabase = {
     createClient: () => ({
       auth: {
-        getSession: async () => (unreadable ? { data: { session: null }, error: { name: "AuthRetryableFetchError" } } : { data: { session }, error: null }),
+        getSession: async () => {
+          if (heldSession) {
+            const gate = heldSession;
+            heldSession = null;
+            await gate;
+          }
+          if (unreadable) return { data: { session: null }, error: { name: "AuthRetryableFetchError" } };
+          if (rotating && session) {
+            const next = `${session.access_token}~${++rotations}`;
+            world.tokens.set(next, session.user.id);
+            return { data: { session: { ...session, access_token: next } }, error: null };
+          }
+          return { data: { session }, error: null };
+        },
         onAuthStateChange: (listener: (event: string, next: Session | null) => void) => {
           listeners.push(listener);
           setTimeout(() => listener("INITIAL_SESSION", session), 0);
@@ -190,7 +247,15 @@ function openPortal(options: Options = {}) {
       }
       w.fetch = (url: string, init: Record<string, any> = {}) => {
         const headers: Record<string, string> = init.headers || {};
-        const call: Call = { url: String(url), method: (init.method || "GET").toUpperCase(), cache: init.cache, authorization: headers.Authorization, signal: init.signal };
+        const call: Call = {
+          url: String(url),
+          method: (init.method || "GET").toUpperCase(),
+          cache: init.cache,
+          authorization: headers.Authorization,
+          contentType: headers["Content-Type"],
+          body: init.body,
+          signal: init.signal,
+        };
         calls.push(call);
         const token = (call.authorization || "").replace(/^Bearer /, "");
         const answer = (async () => {
@@ -208,10 +273,25 @@ function openPortal(options: Options = {}) {
           };
           if (call.url === "/api/gaming/config") return respond(options.config ? await options.config : { status: 200, body: { supabaseUrl: "http://supabase.invalid", supabaseAnonKey: "anon-double" } });
           if (call.url === "/api/gaming/auth-methods") return respond({ status: 200, body: { email: true, phone: false } });
-          const request = () => new Request("http://localhost" + call.url, { method: call.method, headers });
+          const request = () => new Request("http://localhost" + call.url, { method: call.method, headers, body: call.body });
+          // Next answers a handler that throws with an empty 500.
+          const handled = async (run: () => Promise<Response>) => run().catch(() => new Response(null, { status: 500 }));
+          const scripted = async (script: Script | undefined, run: () => Promise<Response>) => {
+            if (!script) return handled(run);
+            const reply = await script(token, () => handled(run), call.url);
+            return reply instanceof Response ? reply : respond(reply);
+          };
           if (call.url === "/api/gaming/member") return memberDown ? respond("reject") : memberRoute(request());
           if (call.url === ACCESS) return access ? respond(await access(token)) : accessRoute(request());
+          if (call.url === TEAMS && call.method === "POST") return scripted(scripts.createTeam, () => createTeamRoute(request()));
           if (call.url === TEAMS) return teams ? respond(await teams(token)) : teamsRoute(request());
+          const roster = PLAYERS_PATH.exec(call.url);
+          if (roster) {
+            const context = { params: { teamId: decodeURIComponent(roster[1]) } };
+            return call.method === "POST"
+              ? scripted(scripts.createPlayer, () => createPlayerRoute(request(), context))
+              : scripted(scripts.players, () => playersRoute(request(), context));
+          }
           return respond({ status: 404, body: { error: "unexpected " + call.url } });
         })();
         const signal = init.signal as AbortSignal | undefined;
@@ -257,9 +337,33 @@ function openPortal(options: Options = {}) {
   };
   const count = (url: string) => calls.filter((c) => c.url === url).length;
   const click = (selector: string) => (doc.querySelector(selector) as HTMLElement).click();
+  const of = (method: string, url: string) => calls.filter((c) => c.method === method && c.url === url);
+  const text = (selector: string) => doc.querySelector(selector)?.textContent ?? "";
+  const field = (id: string) => doc.getElementById(id) as HTMLInputElement;
+  const control = (id: string) => doc.getElementById(id) as HTMLButtonElement;
+  const blocked = (id: string) => control(id).getAttribute("aria-disabled") === "true";
+  const type = (id: string, value: string) => {
+    field(id).value = value;
+    field(id).dispatchEvent(new (dom.window as any).Event("input", { bubbles: true }));
+  };
+  const addTeam = (name: string) => { type("team-name", name); control("btn-team-create").click(); };
+  const addPlayer = (name: string) => { type("player-name", name); control("btn-player-add").click(); };
+  const teamButton = (name: string) =>
+    Array.from(doc.querySelectorAll<HTMLButtonElement>("#teams-list button")).find((button) => button.textContent === name)!;
+  const rosterNames = () => Array.from(doc.querySelectorAll("#roster-list li")).map((item) => item.textContent ?? "");
+  const forms = () => doc.querySelectorAll("#portal form, #portal input").length;
+  const said = (prefix: "teams" | "roster") => text(`#${prefix}-write-status`);
 
   return {
     win, doc, calls, otp, storageWrites, consoleErrors, until, gate, section, names, status, portalText, screenText, count, click, emit,
+    of, text, field, control, blocked, type, addTeam, addPlayer, teamButton, rosterNames, forms, said,
+    setScript: (name: keyof typeof scripts, next: Script | undefined) => { scripts[name] = next; },
+    setRotating: (next: boolean) => { rotating = next; },
+    holdNextSession: () => {
+      let release!: () => void;
+      heldSession = new Promise<void>((resolve) => { release = resolve; });
+      return release;
+    },
     setSilently: (next: Session | null) => { session = next; },
     setOtpSession: (next: Session | null) => { otpSession = next; },
     setAccess: (next: Responder | undefined) => { access = next; },
@@ -301,6 +405,8 @@ beforeEach(() => {
   world.members.clear();
   world.grants.clear();
   world.teams = [team("t-1", "Alpha FC"), team("t-2", "Beta FC")];
+  world.players = [];
+  world.nextId = 0;
 });
 afterEach(() => {
   while (openPages.length) openPages.pop()!.window.close();
@@ -506,9 +612,9 @@ describe("malformed, failed and timed-out answers (doubles)", () => {
     ["teams null", { status: 200, body: { teams: null } }],
     ["teams an object", { status: 200, body: { teams: {} } }],
     ["an entry without name", { status: 200, body: { teams: [{ teamId: "x" }] } }],
-    ["a numeric name", { status: 200, body: { teams: [{ name: 7 }] } }],
-    ["a blank name", { status: 200, body: { teams: [{ name: "  " }] } }],
-    ["one good and one broken entry", { status: 200, body: { teams: [{ name: "Good" }, null] } }],
+    ["a numeric name", { status: 200, body: { teams: [{ teamId: "x", name: 7 }] } }],
+    ["a blank name", { status: 200, body: { teams: [{ teamId: "x", name: "  " }] } }],
+    ["one good and one broken entry", { status: 200, body: { teams: [{ teamId: "x", name: "Good" }, null] } }],
     ["not JSON", { status: 200, text: "oops" }],
     ["500", { status: 500, body: { error: "boom" } }],
     ["a network failure", "reject"],
@@ -949,6 +1055,875 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
   });
 });
 
+// ---- writes ----------------------------------------------------------------------------------------------------------------------
+
+const player = (playerId: string, teamId: string, name: string, active = true) => ({ playerId, teamId, name, active, createdAt: "2026-11-01T00:00:00.000Z" });
+const operator = () => person("op", { classes: ["OPERATIONAL"] });
+const LOST_AFTER_SAVING: Script = async (_token, real): Promise<Reply> => { await real(); return "reject"; };
+const FAILED_BEFORE_SAVING: Script = () => ({ status: 500, text: "" });
+const named = (list: Array<{ name: string }>, name: string) => list.filter((entry) => entry.name === name).length;
+const methods = (page: Portal, url: string) => page.calls.filter((c) => c.url === url).map((c) => c.method);
+// The server answers 500 now and saves later, when the test says so (through the real handler): "saved after the consultation".
+function savedLater() {
+  let commit: () => Promise<Response> = async () => { throw new Error("nothing was sent"); };
+  const script: Script = (_token, real) => { commit = real; return { status: 500, text: "" }; };
+  return { script, commit: () => commit() };
+}
+// What the portal says when it read the listing and the record is not there: when, how many, what that does not prove, what to do.
+const NOT_FOUND = (name: string, count: string, refresh = "equipos") =>
+  new RegExp(
+    `^«${name}» sigue sin confirmar\\. A las \\d\\d:\\d\\d:\\d\\d se leyó el listado \\(${count}\\) y no aparece como nuevo\\. ` +
+      `Eso no prueba que no se guardó: puede terminar de guardarse después\\. ` +
+      `No se puede repetir desde esta vista; usa «Actualizar ${refresh}» para volver a comprobar\\. ` +
+      `Recargar la página olvida este envío y este bloqueo\\.$`
+  );
+// What the portal says when a later reading shows a name that was in doubt.
+const SETTLED = (name: string) =>
+  new RegExp(`^A las \\d\\d:\\d\\d:\\d\\d el listado ya muestra «${name}» \\(no figuraba antes\\): no hace falta repetirlo\\.$`);
+const clockNow = () => {
+  const now = new Date();
+  return [now.getHours(), now.getMinutes(), now.getSeconds()].map((n) => String(n).padStart(2, "0")).join(":");
+};
+const submitAgain = (page: Portal, button = "btn-team-create", form = "#teams-box form") => {
+  page.control(button).click();
+  (page.doc.querySelector(form) as HTMLFormElement).requestSubmit();
+};
+
+const teamsReady = (page: Portal) => page.until(() => !!page.section() && !/Cargando/.test(page.status()) && !page.blocked("btn-teams-refresh"), "the teams");
+const rosterReady = (page: Portal) =>
+  page.until(() => !!page.doc.getElementById("roster-status")?.textContent && !/Cargando/.test(page.text("#roster-status")) && !page.blocked("btn-roster-refresh"), "the roster");
+const saying = (page: Portal, prefix: "teams" | "roster", message: RegExp) => page.until(() => message.test(page.said(prefix)), `${prefix} saying ${message}`);
+const idle = (page: Portal) => page.until(() => !page.field("team-name").readOnly && !page.blocked("btn-teams-refresh"), "no write in progress");
+
+async function openedBy(session: Session, options: Options = {}) {
+  const page = openPortal({ session, ...options });
+  await teamsReady(page);
+  await pause(20); // the client's initial event has been delivered
+  return page;
+}
+async function openRoster(page: Portal, name = "Alpha FC") {
+  page.teamButton(name).click();
+  await rosterReady(page);
+}
+
+describe("URBANO Score writes — real routes, in-memory repositories", () => {
+  it("an OPERATIONAL member creates a team: one POST with the trimmed name, then the listing shows it", async () => {
+    const page = await openedBy(operator());
+    expect(page.text("#score-mode")).toBe("Puedes consultar, crear equipos y agregar jugadores.");
+    page.addTeam("  Gamma United  ");
+    await saying(page, "teams", /creado/);
+    await idle(page);
+    expect(page.said("teams")).toBe("Equipo «Gamma United» creado.");
+    expect(page.names()).toEqual(["Alpha FC", "Beta FC", "Gamma United"]);
+    expect(named(world.teams, "Gamma United")).toBe(1);
+    expect(methods(page, TEAMS)).toEqual(["GET", "POST", "GET"]);
+    expect(page.of("POST", TEAMS)[0]).toMatchObject({
+      authorization: "Bearer token-op",
+      cache: "no-store",
+      contentType: "application/json",
+      body: JSON.stringify({ name: "Gamma United" }),
+    });
+    expect(page.field("team-name").value).toBe("");
+  });
+
+  it("selecting a team shows its roster, and adding a player sends it to that team", async () => {
+    world.players = [player("p-1", "t-1", "Ana Pérez"), player("p-2", "t-1", "Retirado", false), player("p-3", "t-2", "De Beta")];
+    const page = await openedBy(operator());
+    await openRoster(page);
+    expect(page.text("#roster-title")).toBe("Plantilla de Alpha FC");
+    expect(page.teamButton("Alpha FC").getAttribute("aria-current")).toBe("true");
+    expect(page.teamButton("Beta FC").getAttribute("aria-current")).toBeNull();
+    expect(page.doc.activeElement?.id).toBe("roster-title"); // the roster sits below the whole team list on a phone
+    expect(page.rosterNames()).toEqual(["Ana Pérez", "Retirado (inactivo)"]);
+    page.addPlayer("Luis Gómez");
+    await saying(page, "roster", /agregado/);
+    await idle(page);
+    expect(page.rosterNames()).toEqual(["Ana Pérez", "Retirado (inactivo)", "Luis Gómez"]);
+    expect(page.of("POST", PLAYERS("t-1")).map((c) => c.body)).toEqual([JSON.stringify({ name: "Luis Gómez" })]);
+    expect(world.players.filter((p) => p.name === "Luis Gómez").map((p) => p.teamId)).toEqual(["t-1"]);
+  });
+
+  it("the forms submit with Enter as with the button", async () => {
+    const page = await openedBy(operator());
+    page.type("team-name", "Con Enter");
+    (page.doc.querySelector("#teams-box form") as HTMLFormElement).requestSubmit();
+    await saying(page, "teams", /creado/);
+    expect(named(world.teams, "Con Enter")).toBe(1);
+    expect(page.consoleErrors.join(" ")).not.toMatch(/navigation|submit/i);
+  });
+
+  it.each(["CONSEQUENTIAL_FINALIZER", "PRODUCT_GOVERNANCE"])(
+    "a member holding only %s reads teams and rosters, has no write control, and the server refuses a forced write",
+    async (authorityClass) => {
+      world.players = [player("p-1", "t-1", "Ana Pérez")];
+      const page = await openedBy(person("lector", { classes: [authorityClass] }));
+      await openRoster(page);
+      expect(page.text("#score-mode")).toBe("Consulta de solo lectura.");
+      expect(page.rosterNames()).toEqual(["Ana Pérez"]);
+      expect(page.forms()).toBe(0);
+      const forced = (url: string) =>
+        new Request("http://localhost" + url, { method: "POST", headers: { Authorization: "Bearer token-lector" }, body: JSON.stringify({ name: "Forzado" }) });
+      expect((await createTeamRoute(forced(TEAMS))).status).toBe(403);
+      expect((await createPlayerRoute(forced(PLAYERS("t-1")), { params: { teamId: "t-1" } })).status).toBe(403);
+      expect(named(world.teams, "Forzado") + named(world.players, "Forzado")).toBe(0);
+      expect(page.calls.filter((c) => c.method !== "GET")).toEqual([]);
+    }
+  );
+
+  it("a blank name is refused here: nothing is sent, the field is marked, and typing clears the mark", async () => {
+    const page = await openedBy(operator());
+    page.addTeam("   ");
+    expect(page.said("teams")).toBe("Escribe un nombre.");
+    expect(page.field("team-name").getAttribute("aria-invalid")).toBe("true");
+    expect(page.doc.activeElement?.id).toBe("team-name");
+    await pause(20);
+    expect(page.of("POST", TEAMS)).toEqual([]);
+    page.type("team-name", "D");
+    expect(page.field("team-name").getAttribute("aria-invalid")).toBeNull();
+    expect(page.said("teams")).toBe("");
+  });
+
+  it("a failed teams read keeps the form from writing and says what unlocks it", async () => {
+    const page = openPortal({ session: operator(), teams: () => ({ status: 503, body: {} }) });
+    await page.until(() => /No se pudieron/.test(page.status()), "the failed read");
+    page.addTeam("Gamma");
+    expect(page.blocked("btn-team-create")).toBe(true);
+    expect(page.said("teams")).toBe("Primero hay que cargar el listado: usa «Actualizar equipos».");
+    await pause(20);
+    expect(page.of("POST", TEAMS)).toEqual([]);
+  });
+
+  it("a team that is no longer listed loses its roster", async () => {
+    const page = await openedBy(operator());
+    await openRoster(page);
+    world.teams = [team("t-2", "Beta FC")];
+    page.click("#btn-teams-refresh");
+    await page.until(() => (page.doc.getElementById("roster-box") as HTMLElement).hidden, "the roster to close");
+    expect(page.names()).toEqual(["Beta FC"]);
+  });
+});
+
+describe("a withdrawn permission or a rejected session closes the actions — real routes", () => {
+  const both = () => person("op", { classes: ["OPERATIONAL", "PRODUCT_GOVERNANCE"] });
+  const downgrade = () => world.grants.set("member-op", new Set(["PRODUCT_GOVERNANCE"]));
+
+  it("OPERATIONAL withdrawn: the next create is refused, the forms go, the reason stays, reading stays and nothing is retried", async () => {
+    const page = await openedBy(both());
+    await openRoster(page);
+    downgrade();
+    page.addTeam("Delta");
+    await page.until(() => page.count(ACCESS) === 2 && page.forms() === 0, "the forms to go");
+    await pause(30);
+    expect(page.section()).not.toBeNull();
+    expect(page.names()).toEqual(["Alpha FC", "Beta FC"]);
+    expect(page.text("#score-mode")).toBe("Consulta de solo lectura.");
+    expect(page.text("#score-notice")).toMatch(/rechazó la escritura/);
+    expect(page.said("teams")).toBe("«Delta» no se guardó.");
+    expect(page.doc.activeElement?.id).toBe("score-notice");
+    expect(named(world.teams, "Delta")).toBe(0);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    expect(page.screenText()).not.toMatch(/OPERATIONAL|PRODUCT_GOVERNANCE/);
+  });
+
+  it("the same for a player", async () => {
+    const page = await openedBy(both());
+    await openRoster(page);
+    downgrade();
+    page.addPlayer("Nadie");
+    await page.until(() => page.count(ACCESS) === 2 && page.forms() === 0, "the forms to go");
+    expect(page.said("roster")).toBe("«Nadie» no se guardó.");
+    expect(world.players).toEqual([]);
+  });
+
+  it("every class withdrawn: the refused write is followed by a refused access check, and the section goes", async () => {
+    const page = await openedBy(operator());
+    world.grants.set("member-op", new Set());
+    page.addTeam("Delta");
+    await gateIs(page, /ya no está disponible/);
+    expect(page.section()).toBeNull();
+    expect(page.portalText()).toBe("");
+    expect(named(world.teams, "Delta")).toBe(0);
+  });
+
+  it("a session the server no longer accepts: the write closes the portal and says so, with nothing saved", async () => {
+    const page = await openedBy(operator());
+    world.tokens.delete("token-op");
+    page.addTeam("Delta");
+    await gateIs(page, /no aceptó tu sesión/);
+    expect(page.text("#gate-detail")).toBe("«Delta» no se guardó. Cierra sesión y vuelve a entrar.");
+    expect(page.portalText()).toBe("");
+    expect(page.doc.activeElement?.id).toBe("gate-title");
+    expect(named(world.teams, "Delta")).toBe(0);
+    await pause(30);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+  });
+
+  it("«Actualizar» also asks what is still allowed: the forms go without any write, and a new grant brings them back", async () => {
+    const page = await openedBy(both());
+    await openRoster(page);
+    downgrade();
+    page.click("#btn-teams-refresh");
+    await page.until(() => page.forms() === 0, "the forms to go");
+    expect(page.text("#score-notice")).toBe("Tu cuenta ya no puede crear equipos ni agregar jugadores.");
+    expect(page.names()).toEqual(["Alpha FC", "Beta FC"]);
+    world.grants.set("member-op", new Set(["OPERATIONAL"]));
+    page.click("#btn-roster-refresh");
+    await page.until(() => page.forms() === 4, "the two forms back");
+    expect(page.text("#score-notice")).toBe("");
+    expect(page.of("POST", TEAMS)).toEqual([]);
+  });
+
+  it("a permission that cannot be read again closes the writes, not the reading", async () => {
+    const page = await openedBy(operator());
+    page.setAccess(() => ({ status: 500, body: {} }));
+    page.click("#btn-teams-refresh");
+    await page.until(() => page.forms() === 0, "the forms to go");
+    expect(page.text("#score-notice")).toMatch(/No se pudo comprobar el permiso de escritura/);
+    expect(page.names()).toEqual(["Alpha FC", "Beta FC"]);
+  });
+
+  it.each([401, 403])("a roster read refused with %s closes the section", async (status) => {
+    const page = await openedBy(operator(), { players: () => ({ status, body: {} }) });
+    page.teamButton("Alpha FC").click();
+    await gateIs(page, /ya no está disponible/);
+    expect(page.portalText()).toBe("");
+  });
+});
+
+describe("double submit: one write, whatever is pressed", () => {
+  it("while a create is out, more clicks and Enter send nothing and nothing else can start", async () => {
+    const held = deferred<void>();
+    const page = await openedBy(operator(), { createTeam: async (_t, real) => { await held.promise; return real(); } });
+    page.addTeam("Delta");
+    page.control("btn-team-create").click();
+    (page.doc.querySelector("#teams-box form") as HTMLFormElement).requestSubmit();
+    await page.until(() => page.of("POST", TEAMS).length === 1, "the POST");
+    page.control("btn-team-create").click();
+    page.click("#btn-teams-refresh");
+    page.teamButton("Alpha FC").click();
+    await pause(20);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    expect(page.of("GET", TEAMS).length).toBe(1);
+    expect(page.of("GET", PLAYERS("t-1"))).toEqual([]);
+    expect(page.blocked("btn-team-create")).toBe(true);
+    expect(page.blocked("btn-teams-refresh")).toBe(true);
+    expect(page.teamButton("Alpha FC").getAttribute("aria-disabled")).toBe("true");
+    expect(page.field("team-name").readOnly).toBe(true);
+    expect(page.said("teams")).toBe("Enviando «Delta»…");
+    held.resolve();
+    await saying(page, "teams", /creado/);
+    await idle(page);
+    page.control("btn-team-create").click(); // the field is empty now
+    await pause(20);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    expect(named(world.teams, "Delta")).toBe(1);
+  });
+
+  it("a player write blocks the team form too", async () => {
+    const held = deferred<void>();
+    const page = await openedBy(operator(), { createPlayer: async (_t, real) => { await held.promise; return real(); } });
+    await openRoster(page);
+    page.addPlayer("Luis");
+    page.control("btn-player-add").click();
+    page.addTeam("Delta");
+    await page.until(() => page.of("POST", PLAYERS("t-1")).length === 1, "the POST");
+    await pause(20);
+    expect(page.of("POST", TEAMS)).toEqual([]);
+    expect(page.of("POST", PLAYERS("t-1")).length).toBe(1);
+    held.resolve();
+    await saying(page, "roster", /agregado/);
+    expect(named(world.players, "Luis")).toBe(1);
+  });
+});
+
+describe("an answer that does not say whether it was saved: it stays unconfirmed in that view and is only looked for", () => {
+  it("saved but the answer was lost: the listing shows it and nothing is left unconfirmed", async () => {
+    const page = await openedBy(operator(), { createTeam: LOST_AFTER_SAVING });
+    page.addTeam("Delta");
+    await saying(page, "teams", /ya muestra/);
+    await idle(page);
+    expect(page.said("teams")).toMatch(SETTLED("Delta"));
+    expect(methods(page, TEAMS)).toEqual(["GET", "POST", "GET"]);
+    expect(page.blocked("btn-team-create")).toBe(false);
+    expect(page.field("team-name").value).toBe("");
+    expect(named(world.teams, "Delta")).toBe(1);
+  });
+
+  it("not found yet: it says what was verified and what was not, stays unconfirmed, and the same operation cannot be sent again from here", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    expect(page.said("teams")).toMatch(NOT_FOUND("Delta", "2 equipos"));
+    expect(page.field("team-name").value).toBe("Delta");
+    expect(page.blocked("btn-team-create")).toBe(true);
+    expect(page.control("btn-team-create").textContent).toBe("Crear equipo");
+    expect(page.doc.body.textContent).not.toMatch(/Repetir envío/);
+    expect(page.control("btn-team-create").getAttribute("aria-describedby")).toBe("teams-write-status"); // the reason is read with the button
+    submitAgain(page);
+    await pause(30);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    expect(methods(page, TEAMS)).toEqual(["GET", "POST", "GET"]); // not even another read: it only says so
+    expect(page.said("teams")).toMatch(/^No se envió «Delta»\. «Delta» sigue sin confirmar/);
+    expect(named(world.teams, "Delta")).toBe(0);
+  });
+
+  it("saved only after the consultation: still blocked until the listing is read again, then settled, with a single POST", async () => {
+    const later = savedLater();
+    const page = await openedBy(operator(), { createTeam: later.script });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    expect(page.said("teams")).toMatch(NOT_FOUND("Delta", "2 equipos"));
+    expect(named(world.teams, "Delta")).toBe(0);
+    await later.commit(); // the first send is saved now, after the listing was read
+    expect(named(world.teams, "Delta")).toBe(1);
+    submitAgain(page); // the portal has not looked again, so it still does not know: nothing leaves
+    await pause(30);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    expect(page.names()).toEqual(["Alpha FC", "Beta FC"]);
+    page.click("#btn-teams-refresh");
+    await saying(page, "teams", /el listado ya muestra «Delta»/);
+    await idle(page);
+    expect(page.said("teams")).toMatch(SETTLED("Delta"));
+    expect(page.names()).toEqual(["Alpha FC", "Beta FC", "Delta"]);
+    expect(page.field("team-name").value).toBe("");
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    expect(named(world.teams, "Delta")).toBe(1);
+  });
+
+  it("the listing cannot be consulted either: nothing is verified, and the same name stays blocked even after it is read", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.setTeams(() => ({ status: 503, body: {} }));
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar y no se pudo consultar el listado, así que no hay nada verificado\. No se puede repetir desde esta vista; usa «Actualizar equipos» para volver a comprobar\./);
+    await idle(page);
+    expect(page.blocked("btn-team-create")).toBe(true);
+    submitAgain(page);
+    await pause(20);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+    page.setTeams(undefined);
+    page.click("#btn-teams-refresh");
+    await saying(page, "teams", NOT_FOUND("Delta", "2 equipos"));
+    expect(page.blocked("btn-team-create")).toBe(true); // it is the same operation that is still typed
+    submitAgain(page);
+    await pause(20);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+  });
+
+  it("the time it reports is the time of the reading", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    await pause(1100); // the first reading is now clearly in the past
+    const before = clockNow();
+    page.click("#btn-teams-refresh");
+    await saying(page, "teams", NOT_FOUND("Delta", "2 equipos"));
+    await idle(page);
+    const shown = /A las (\d\d:\d\d:\d\d)/.exec(page.said("teams"))![1];
+    const after = clockNow();
+    expect(before <= shown && shown <= after).toBe(true);
+  });
+
+  it("while the listing is being read again it says so, and does not claim that nothing could be read", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    const read = deferred<Reply>();
+    page.setTeams(() => read.promise);
+    page.click("#btn-teams-refresh");
+    await saying(page, "teams", /^«Delta» sigue sin confirmar\. Consultando el listado…$/);
+    read.resolve({ status: 200, body: { teams: world.teams } });
+    await saying(page, "teams", NOT_FOUND("Delta", "2 equipos"));
+  });
+
+  const unknown: Array<[string, Reply]> = [
+    ["a network failure", "reject"],
+    ["no answer in time", "hang"],
+    ["a 500", { status: 500, body: { error: "boom" } }],
+    ["a gateway page", { status: 502, text: "<html>" }],
+    ["a 200", { status: 200, body: { team: { teamId: "x", name: "Delta" } } }],
+    ["a 201 without the record", { status: 201, body: {} }],
+    ["a 201 with a broken record", { status: 201, body: { team: { name: "Delta" } } }],
+    ["a 201 that is not JSON", { status: 201, text: "ok" }],
+    ["a 404", { status: 404, body: {} }],
+    ["a 409", { status: 409, body: {} }],
+  ];
+  it.each(unknown)("%s counts as unknown: unconfirmed and blocked", async (_label, reply) => {
+    const page = await openedBy(operator(), { createTeam: () => reply, holdTimers: reply === "hang" });
+    page.addTeam("Delta");
+    if (reply === "hang") {
+      await page.until(() => page.of("POST", TEAMS).length === 1, "the POST");
+      await pause(5);
+      page.fireHeldTimers();
+    }
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    expect(methods(page, TEAMS)).toEqual(["GET", "POST", "GET"]);
+    expect(page.blocked("btn-team-create")).toBe(true);
+    submitAgain(page);
+    expect(page.said("teams")).toMatch(/^No se envió «Delta»\. «Delta» sigue sin confirmar/); // refused on the spot, not merely late
+    expect(page.field("team-name").readOnly).toBe(false);
+    await pause(20);
+    expect(page.of("POST", TEAMS).length).toBe(1);
+  });
+
+  it("an entry that already had that name does not count as the one just sent", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.addTeam("Alpha FC");
+    await saying(page, "teams", /sigue sin confirmar/);
+    expect(page.said("teams")).toMatch(/Ya había otro «Alpha FC» antes del envío y no cuenta\./);
+    expect(page.blocked("btn-team-create")).toBe(true);
+  });
+
+  it("another name is another operation: it can be sent while one is unconfirmed, and the unconfirmed one stays blocked", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.addTeam("Delta");
+    await saying(page, "teams", /«Delta» sigue sin confirmar/);
+    await idle(page);
+    page.setScript("createTeam", undefined);
+    page.type("team-name", "Epsilon");
+    expect(page.blocked("btn-team-create")).toBe(false);
+    page.click("#btn-team-create");
+    await saying(page, "teams", /^Equipo «Epsilon» creado\./);
+    await idle(page);
+    expect(page.said("teams")).toMatch(/^Equipo «Epsilon» creado\. «Delta» sigue sin confirmar\./);
+    expect(page.of("POST", TEAMS).length).toBe(2);
+    expect(named(world.teams, "Epsilon")).toBe(1);
+    page.type("team-name", "Delta");
+    expect(page.blocked("btn-team-create")).toBe(true);
+  });
+
+  it("a player saved but unanswered is found in the roster", async () => {
+    const page = await openedBy(operator(), { createPlayer: LOST_AFTER_SAVING });
+    await openRoster(page);
+    page.addPlayer("Luis");
+    await saying(page, "roster", /ya muestra «Luis»/);
+    expect(page.rosterNames()).toEqual(["Luis"]);
+    expect(methods(page, PLAYERS("t-1"))).toEqual(["GET", "POST", "GET"]);
+  });
+
+  it("a player saved only after the consultation is blocked until the roster is read again, with a single POST", async () => {
+    const later = savedLater();
+    const page = await openedBy(operator(), { createPlayer: later.script });
+    await openRoster(page);
+    page.addPlayer("Luis");
+    await saying(page, "roster", /sigue sin confirmar/);
+    await idle(page);
+    expect(page.said("roster")).toMatch(NOT_FOUND("Luis", "0 jugadores", "plantilla"));
+    await later.commit();
+    submitAgain(page, "btn-player-add", "#roster-box form");
+    await pause(30);
+    expect(page.of("POST", PLAYERS("t-1")).length).toBe(1);
+    page.click("#btn-roster-refresh");
+    await saying(page, "roster", /el listado ya muestra «Luis»/);
+    expect(page.rosterNames()).toEqual(["Luis"]);
+    expect(page.of("POST", PLAYERS("t-1")).length).toBe(1);
+  });
+
+  it("an unconfirmed player stays with its team: another roster is unaffected, and the block is still there on return", async () => {
+    const page = await openedBy(operator(), { createPlayer: FAILED_BEFORE_SAVING });
+    await openRoster(page);
+    page.setScript("players", () => "reject");
+    page.addPlayer("Luis");
+    await saying(page, "roster", /«Luis» sigue sin confirmar y no se pudo consultar el listado, así que no hay nada verificado\. No se puede repetir desde esta vista; usa «Actualizar plantilla»/);
+    await idle(page);
+    page.setScript("players", undefined);
+    await openRoster(page, "Beta FC");
+    expect(page.said("roster")).toBe("");
+    expect(page.field("player-name").value).toBe("");
+    expect(page.blocked("btn-player-add")).toBe(false);
+    await openRoster(page, "Alpha FC");
+    expect(page.said("roster")).toMatch(NOT_FOUND("Luis", "0 jugadores", "plantilla"));
+    page.type("player-name", "Luis");
+    expect(page.blocked("btn-player-add")).toBe(true);
+    submitAgain(page, "btn-player-add", "#roster-box form");
+    expect(page.said("roster")).toMatch(/^No se envió «Luis»\. «Luis» sigue sin confirmar/);
+    await pause(20);
+    expect(page.of("POST", PLAYERS("t-1")).length).toBe(1);
+  });
+
+  it("a 400 says it was not saved, without consulting and without echoing the server", async () => {
+    const page = await openedBy(operator(), { createTeam: () => ({ status: 400, body: { error: "Invalid team payload." } }) });
+    page.addTeam("Delta");
+    await saying(page, "teams", /rechazó el envío/);
+    await idle(page);
+    expect(page.said("teams")).toBe("El servidor rechazó el envío: «Delta» no se guardó.");
+    expect(page.screenText()).not.toMatch(/Invalid team payload/);
+    expect(methods(page, TEAMS)).toEqual(["GET", "POST"]);
+    expect(page.field("team-name").value).toBe("Delta");
+    expect(page.blocked("btn-team-create")).toBe(false); // refused for certain: nothing is unconfirmed
+  });
+
+  it("a token that changes between the two reads: nothing is sent, and it says so", async () => {
+    const page = await openedBy(operator());
+    page.setRotating(true);
+    page.addTeam("Delta");
+    await saying(page, "teams", /No se envió/);
+    expect(page.of("POST", TEAMS)).toEqual([]);
+    page.setRotating(false);
+    await idle(page);
+    page.click("#btn-team-create");
+    await saying(page, "teams", /creado/);
+    expect(named(world.teams, "Delta")).toBe(1);
+  });
+});
+
+describe("account changes and late answers around rosters and writes (Auth client is a double)", () => {
+  const dos = () => person("dos", { classes: [] });
+
+  it("a late roster of a previously selected team is never drawn", async () => {
+    world.players = [player("p-2", "t-2", "De Beta")];
+    const late = deferred<Reply>();
+    const page = await openedBy(operator(), { players: (_t, real, url) => (url === PLAYERS("t-1") ? late.promise : real()) });
+    page.teamButton("Alpha FC").click();
+    await page.until(() => page.of("GET", PLAYERS("t-1")).length === 1, "Alpha's roster request");
+    await openRoster(page, "Beta FC");
+    late.resolve({ status: 200, body: { players: [player("p-9", "t-1", "Tardío de Alpha")] } });
+    await pause(30);
+    expect(page.rosterNames()).toEqual(["De Beta"]);
+    expect(page.text("#roster-title")).toBe("Plantilla de Beta FC");
+    expect(page.screenText()).not.toMatch(/Tardío de Alpha/);
+  });
+
+  it("changing account while a create is out: everything goes at once and the late answer draws nothing", async () => {
+    const held = deferred<void>();
+    const page = await openedBy(operator(), { createTeam: async (_t, real) => { await held.promise; return real(); } });
+    page.addTeam("Secreto de op");
+    await page.until(() => page.of("POST", TEAMS).length === 1, "the POST");
+    page.emit(dos());
+    expect(page.portalText()).toBe("");
+    expect(page.of("POST", TEAMS)[0].signal!.aborted).toBe(true);
+    held.resolve();
+    await gateIs(page, /no tiene acceso administrativo/);
+    await pause(30);
+    expect(page.screenText()).not.toMatch(/Secreto de op/);
+    expect(page.of("GET", TEAMS).length).toBe(1);
+  });
+
+  it("an account change made elsewhere and not yet announced: nothing is sent as the other person", async () => {
+    const page = await openedBy(operator());
+    page.setSilently(person("otra", { classes: ["OPERATIONAL"] }));
+    page.addTeam("Delta");
+    await page.until(() => page.calls.some((c) => c.authorization === "Bearer token-otra" && c.url === ACCESS), "the other account's own check");
+    await pause(30);
+    expect(page.of("POST", TEAMS)).toEqual([]);
+    expect(named(world.teams, "Delta")).toBe(0);
+  });
+
+  it("an account change made elsewhere while the create is out: its answer is not drawn", async () => {
+    const other = dos();
+    let page!: Portal;
+    page = await openedBy(operator(), { createTeam: async (_t, real) => { const answer = await real(); page.setSilently(other); return answer; } });
+    page.addTeam("Secreto de op");
+    await gateIs(page, /no tiene acceso administrativo/);
+    await pause(30);
+    expect(page.screenText()).not.toMatch(/Secreto de op/);
+  });
+
+  it("signing out while a create is out aborts it and draws nothing", async () => {
+    const held = deferred<void>();
+    const page = await openedBy(operator(), { createTeam: async (_t, real) => { await held.promise; return real(); } });
+    page.addTeam("Delta");
+    await page.until(() => page.of("POST", TEAMS).length === 1, "the POST");
+    pressSignOut(page);
+    expect(page.of("POST", TEAMS)[0].signal!.aborted).toBe(true);
+    await gateIs(page, /Inicia sesión/);
+    held.resolve();
+    await pause(30);
+    expect(page.portalText()).toBe("");
+  });
+});
+
+describe("roster data is checked and drawn as text", () => {
+  it("a hostile player name is rendered literally", async () => {
+    world.players = [player("p-x", "t-1", HOSTILE)];
+    const page = await openedBy(operator());
+    await openRoster(page);
+    await pause(20);
+    expect(page.rosterNames()).toEqual([HOSTILE]);
+    expect(page.doc.querySelectorAll("#portal img, #portal script").length).toBe(0);
+    expect(page.win.__xss).toBeUndefined();
+  });
+
+  const badPlayers: Array<[string, Reply]> = [
+    ["{}", { status: 200, body: {} }],
+    ["players an object", { status: 200, body: { players: {} } }],
+    ["no id", { status: 200, body: { players: [{ teamId: "t-1", name: "A", active: true }] } }],
+    ["another team's player", { status: 200, body: { players: [player("p", "t-2", "A")] } }],
+    ["no active flag", { status: 200, body: { players: [{ playerId: "p", teamId: "t-1", name: "A" }] } }],
+    ["a blank name", { status: 200, body: { players: [player("p", "t-1", " ")] } }],
+    ["one good and one broken entry", { status: 200, body: { players: [player("p", "t-1", "Buena"), null] } }],
+    ["500", { status: 500, body: {} }],
+    ["not JSON", { status: 200, text: "oops" }],
+  ];
+  it.each(badPlayers)("roster answer %s shows a safe error and cannot be written to", async (_label, reply) => {
+    const page = await openedBy(operator(), { players: () => reply });
+    await openRoster(page);
+    expect(page.text("#roster-status")).toBe("No se pudo cargar la plantilla.");
+    expect(page.rosterNames()).toEqual([]);
+    expect(page.blocked("btn-player-add")).toBe(true);
+    page.addPlayer("Luis");
+    await pause(20);
+    expect(page.of("POST", PLAYERS("t-1"))).toEqual([]);
+  });
+
+  it.each(["../players", "a/b", "..", "", "x?y"])("a team id that could change the path (%j) rejects the listing", async (teamId) => {
+    const page = openPortal({ session: operator(), teams: () => ({ status: 200, body: { teams: [team(teamId, "Raro")] } }) });
+    await page.until(() => page.status() === "No se pudieron cargar los equipos.", "the rejection");
+    expect(page.names()).toEqual([]);
+  });
+});
+
+describe("what review found: late checks, closed writes, forgotten doubt and honest messages", () => {
+  const both = () => person("op", { classes: ["OPERATIONAL", "PRODUCT_GOVERNANCE"] });
+  const downgrade = () => world.grants.set("member-op", new Set(["PRODUCT_GOVERNANCE"]));
+  const READ_ONLY: Reply = { status: 200, body: { access: true, classes: ["PRODUCT_GOVERNANCE"] } };
+  const listOfWorld = (): Reply => ({ status: 200, body: { teams: world.teams } });
+
+  /** A create whose outcome is unknown and that the listing does not show: it stays unconfirmed. */
+  async function inDoubt(session: Session = operator()) {
+    const page = await openedBy(session, { createTeam: FAILED_BEFORE_SAVING });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    return page;
+  }
+  const refreshWithAccessPending = async (page: Portal) => {
+    const before = page.count(ACCESS);
+    page.click("#btn-teams-refresh");
+    await page.until(() => page.count(ACCESS) === before + 1 && !page.blocked("btn-teams-refresh"), "the permission re-check to be out");
+  };
+
+  it.each([
+    ["cannot be completed", { status: 500, body: {} } as Reply],
+    ["answers read-only", READ_ONLY],
+  ])("a send does not leave if, while the identity was being read, the permission check %s", async (_label, check) => {
+    const page = await openedBy(operator());
+    const access = deferred<Reply>();
+    page.setAccess(() => access.promise);
+    await refreshWithAccessPending(page);
+    page.type("team-name", "Delta");
+    const release = page.holdNextSession();
+    page.control("btn-team-create").click(); // the send waits for the identity read
+    await pause(5);
+    access.resolve(check);
+    await page.until(() => page.forms() === 0, "the forms to go");
+    release();
+    await saying(page, "teams", /No se envió «Delta»\./);
+    await pause(30);
+    expect(page.of("POST", TEAMS)).toEqual([]);
+    expect(page.said("teams")).not.toMatch(/Vuelve a intentarlo/);
+    expect(named(world.teams, "Delta")).toBe(0);
+  });
+
+  it("an older permission answer never reopens writes that a newer one closed", async () => {
+    const page = await openedBy(both());
+    const older = deferred<Reply>();
+    let asked = 0;
+    page.setAccess(() => (++asked === 1 ? older.promise : READ_ONLY));
+    await refreshWithAccessPending(page);
+    downgrade();
+    page.addTeam("Delta");
+    await page.until(() => asked === 2 && page.forms() === 0, "the refused write and its own check");
+    older.resolve({ status: 200, body: { access: true, classes: ["OPERATIONAL", "PRODUCT_GOVERNANCE"] } });
+    await pause(30);
+    expect(page.forms()).toBe(0);
+    expect(page.text("#score-notice")).toMatch(/rechazó la escritura/);
+  });
+
+  it("an older roster answer of the same team never replaces a newer one", async () => {
+    const older = deferred<Reply>();
+    let asked = 0;
+    const page = await openedBy(operator(), { players: (_t, real, url) => (url === PLAYERS("t-1") && ++asked === 1 ? older.promise : real()) });
+    page.teamButton("Alpha FC").click();
+    await page.until(() => asked === 1, "the first read");
+    await openRoster(page, "Beta FC");
+    world.players = [player("p-new", "t-1", "Nueva")];
+    await openRoster(page, "Alpha FC");
+    older.resolve({ status: 200, body: { players: [player("p-old", "t-1", "Vieja")] } });
+    await pause(30);
+    expect(page.rosterNames()).toEqual(["Nueva"]);
+  });
+
+  it("a 401 from the permission re-check closes the portal", async () => {
+    const page = await openedBy(operator());
+    page.setAccess(() => ({ status: 401, body: {} }));
+    page.click("#btn-teams-refresh");
+    await gateIs(page, /no aceptó tu sesión/);
+    expect(page.portalText()).toBe("");
+  });
+
+  it("a check that could not be completed is replaced by the answer of the next one", async () => {
+    const page = await openedBy(operator());
+    page.setAccess(() => ({ status: 500, body: {} }));
+    page.click("#btn-teams-refresh");
+    await page.until(() => /No se pudo comprobar el permiso/.test(page.text("#score-notice")), "the failed check");
+    page.setAccess(() => READ_ONLY);
+    await page.until(() => !page.blocked("btn-teams-refresh"), "the button");
+    page.click("#btn-teams-refresh");
+    await page.until(() => page.text("#score-notice") === "Tu cuenta ya no puede crear equipos ni agregar jugadores.", "the confirmed answer");
+    expect(page.forms()).toBe(0);
+  });
+
+  it("closing the section after a lost create says that the name is still unconfirmed", async () => {
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING });
+    page.setTeams(() => ({ status: 401, body: {} }));
+    page.addTeam("Delta");
+    await gateIs(page, /ya no está disponible/);
+    expect(page.text("#gate-detail")).toBe(
+      "El servidor rechazó una consulta de URBANO Score. No se pudo confirmar si «Delta» se guardó: compruébalo en el listado antes de repetirlo."
+    );
+    expect(page.portalText()).toBe("");
+  });
+
+  it("closing the section while a create is out says the same", async () => {
+    const roster = deferred<Reply>();
+    const held = deferred<void>();
+    const page = await openedBy(operator(), {
+      players: () => roster.promise,
+      createTeam: async (_t, real) => { await held.promise; return real(); },
+    });
+    page.teamButton("Alpha FC").click();
+    page.addTeam("Delta");
+    await page.until(() => page.of("POST", TEAMS).length === 1, "the POST");
+    roster.resolve({ status: 401, body: {} });
+    await gateIs(page, /ya no está disponible/);
+    expect(page.text("#gate-detail")).toMatch(/No se pudo confirmar si «Delta» se guardó/);
+    expect(page.of("POST", TEAMS)[0].signal!.aborted).toBe(true);
+    held.resolve();
+  });
+
+  it("a confirmed create keeps its confirmation when an older name in doubt shows up late", async () => {
+    const page = await inDoubt();
+    world.teams.push(team("t-late", "Delta"));
+    page.setScript("createTeam", undefined);
+    page.addTeam("Epsilon");
+    await saying(page, "teams", /ya muestra/);
+    await idle(page);
+    expect(page.said("teams")).toMatch(new RegExp("^Equipo «Epsilon» creado\\. " + SETTLED("Delta").source.slice(1)));
+  });
+
+  it("a confirmed create whose follow-up read fails leaves only the confirmation", async () => {
+    const page = await openedBy(operator());
+    page.setTeams(() => (page.of("POST", TEAMS).length >= 1 ? { status: 503, body: {} } : listOfWorld()));
+    page.addTeam("Delta");
+    await page.until(() => /No se pudieron/.test(page.status()), "the failed follow-up read");
+    await idle(page);
+    expect(page.said("teams")).toBe("Equipo «Delta» creado.");
+    expect(page.blocked("btn-team-create")).toBe(true);
+  });
+
+  it("typing clears the message of an earlier attempt even while a name is in doubt, and keeps the doubt", async () => {
+    const page = await inDoubt();
+    page.type("team-name", "");
+    page.click("#btn-team-create");
+    expect(page.said("teams")).toMatch(/^Escribe un nombre\./);
+    page.type("team-name", "Epsilon");
+    expect(page.said("teams")).toMatch(/^«Delta» sigue sin confirmar/);
+  });
+
+  it("while the permission is being asked again after a refused write, reading stays available", async () => {
+    const page = await openedBy(both());
+    const check = deferred<Reply>();
+    downgrade();
+    page.setAccess(() => check.promise);
+    page.addTeam("Delta");
+    await page.until(() => page.forms() === 0, "the forms to go");
+    await page.until(() => !page.blocked("btn-teams-refresh"), "reading to be free");
+    await openRoster(page);
+    expect(page.text("#roster-status")).toBe("Este equipo todavía no tiene jugadores.");
+    check.resolve(READ_ONLY);
+  });
+
+  it("tapping the team already shown goes back to its roster without reading it again or dropping the draft", async () => {
+    const page = await openedBy(operator());
+    await openRoster(page);
+    page.type("player-name", "Borrador");
+    page.teamButton("Alpha FC").focus();
+    page.teamButton("Alpha FC").click();
+    expect(page.doc.activeElement?.id).toBe("roster-title");
+    expect(page.field("player-name").value).toBe("Borrador");
+    await pause(20);
+    expect(page.of("GET", PLAYERS("t-1")).length).toBe(1);
+  });
+
+  it("closing the section names the roster an unconfirmed player belongs to", async () => {
+    const page = await openedBy(operator(), { createPlayer: FAILED_BEFORE_SAVING });
+    await openRoster(page);
+    page.addPlayer("Luis");
+    await saying(page, "roster", /«Luis» sigue sin confirmar/);
+    await idle(page);
+    page.setTeams(() => ({ status: 403, body: {} }));
+    page.click("#btn-teams-refresh");
+    await gateIs(page, /ya no está disponible/);
+    expect(page.text("#gate-detail")).toBe(
+      "El servidor rechazó una consulta de URBANO Score. No se pudo confirmar si «Luis» (plantilla de Alpha FC) se guardó: compruébalo en el listado antes de repetirlo."
+    );
+  });
+});
+
+describe("access to the tools of other experiences", () => {
+  const links = (page: Portal) => Array.from(page.doc.querySelectorAll("#experiences a")).map((a) => [a.textContent, a.getAttribute("href")]);
+  const EXPECTED = [["Poker: herramienta de anfitrión", "/host.html?experience=poker"]];
+
+  it("offers only Poker's host tool, which exists, identified as such, and asks it for nothing", async () => {
+    const page = await openedBy(person("lector", { classes: ["PRODUCT_GOVERNANCE"] }));
+    expect(links(page)).toEqual(EXPECTED);
+    expect(page.text("#experiences li p")).toBe(
+      "Pantalla de anfitrión para crear y conducir una mesa, con sus reglas actuales: no pide ingreso. El control queda en la pestaña donde se crea; si la pestaña ya tiene una sala abierta, se muestra esa primero; desde aquí no se listan mesas abiertas."
+    );
+    for (const [, href] of EXPECTED) expect(() => read("public" + href.split("?")[0])).not.toThrow();
+    expect(page.calls.filter((c) => /competitions|community-voting|poker|sessions/.test(c.url))).toEqual([]);
+    expect(Array.from(page.doc.querySelectorAll("#portal nav a")).map((a) => a.getAttribute("href"))).toEqual(["#score", "#experiences"]);
+  });
+
+  it("no longer links to the Halloween 2026 station or to the Competitions panel, and does not name them", async () => {
+    const page = await openedBy(operator());
+    const hrefs = Array.from(page.doc.querySelectorAll("#portal a")).map((a) => a.getAttribute("href"));
+    expect(hrefs).toEqual(["#score", "#experiences", "/host.html?experience=poker"]); // every active access of the portal
+    expect(page.screenText()).not.toMatch(/Halloween|Competitions|Community Voting|concurso/i);
+    expect(PORTAL_SOURCE + PAGE_HTML).not.toMatch(/competitions|community-voting|round-operator|halloween|canje|concurso/i);
+  });
+
+  it("what the Poker copy says is still true of the pages it describes", () => {
+    const host = read("public/host.html");
+    const route = read("app/api/gaming/poker/tables/route.ts");
+    expect(host).not.toMatch(/UrbanoAuth|urbanoAuth\.js/); // «no pide ingreso»: the host screen has no sign-in
+    expect(route).toMatch(/no auth required/i);
+    expect(route).not.toMatch(/authorization|requirePlatformAuthority|getGamingAuth/i);
+    expect(host).toMatch(/const POKER_HOST_STORAGE_KEY = /); // «el control queda en la pestaña donde se crea»
+    expect(host).toMatch(/sessionStorage\.setItem\(POKER_HOST_STORAGE_KEY/);
+    expect(host).toMatch(/activeHostRuntimeType/); // «si la pestaña ya tiene una sala abierta, se muestra esa primero»
+  });
+
+  it("the Poker link's parameter is honoured by the host page: it opens on Poker's own setup", () => {
+    const dom = new JSDOM(read("public/host.html"), {
+      url: "http://localhost/host.html?experience=poker",
+      runScripts: "dangerously",
+      virtualConsole: new VirtualConsole(),
+      beforeParse(window) {
+        const w = window as unknown as Record<string, any>;
+        w.fetch = () => new Promise(() => {});
+        w.eval(read("public/sessionSync.js"));
+      },
+    });
+    openPages.push(dom);
+    expect(dom.window.document.getElementById("preCreateTitle")!.textContent).toBe("Host Poker");
+  });
+
+  it("no link without confirmed access, and none survives a change of account", async () => {
+    const none = openPortal({ session: person("nadie", { classes: [] }) });
+    await gateIs(none, /no tiene acceso administrativo/);
+    expect(links(none)).toEqual([]);
+    const page = await openedBy(operator());
+    page.emit(null);
+    expect(links(page)).toEqual([]);
+  });
+});
+
 describe("negative controls: removing a protection from a COPY of the portal makes its scenario fail", () => {
   function mutated(from: string, to: string): string {
     expect(PORTAL_SOURCE.split(from).length - 1, `anchor must exist exactly once: ${from.slice(0, 60)}`).toBe(1);
@@ -1023,7 +1998,10 @@ describe("negative controls: removing a protection from a COPY of the portal mak
   });
 
   it("with innerHTML, a hostile name is parsed into elements", async () => {
-    const source = mutated('list.appendChild(node("li", name))', '{ const li = node("li"); li.innerHTML = name; list.appendChild(li); }');
+    const source = mutated(
+      'const pick = node("button", entry.name, { type: "button", class: "team-pick" });',
+      'const pick = node("button", null, { type: "button", class: "team-pick" }); pick.innerHTML = entry.name;'
+    );
     world.teams = [team("t-x", HOSTILE)];
     const page = openPortal({ session: person("uno", { classes: ["OPERATIONAL"] }), portalSource: source });
     await loaded(page);
@@ -1031,7 +2009,7 @@ describe("negative controls: removing a protection from a COPY of the portal mak
   });
 
   it("without the 401/403 withdrawal, a refused read leaves the section up", async () => {
-    const source = mutated("withdraw();\n        return;", "return;");
+    const source = mutated('withdraw();\n        return "gone";', 'return "gone";');
     const page = openPortal({ session: person("uno", { classes: ["OPERATIONAL"] }), portalSource: source });
     await loaded(page);
     world.grants.set("member-uno", new Set());
@@ -1039,5 +2017,105 @@ describe("negative controls: removing a protection from a COPY of the portal mak
     await page.until(() => page.count(TEAMS) === 2, "the refused read");
     await pause(20);
     expect(page.section()).not.toBeNull();
+  });
+
+  it("without the one-write lock, two clicks send two POSTs", async () => {
+    const source = mutated("if (writing || !canWrite || !target || !view.form || mine !== epoch) return;", "if (!canWrite || !target || !view.form || mine !== epoch) return;");
+    const page = await openedBy(operator(), { portalSource: source });
+    page.addTeam("Delta");
+    page.control("btn-team-create").click();
+    await page.until(() => page.of("POST", TEAMS).length === 2, "the second POST");
+  });
+
+  it("without reading after an unknown answer, the portal claims to have read a listing that nobody read", async () => {
+    const source = mutated(
+      'progress(target, "No se pudo confirmar si «" + name + "» se guardó. Consultando el listado…");\n      await load(target);',
+      "target.fresh = true;"
+    );
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING, portalSource: source });
+    page.addTeam("Delta");
+    await saying(page, "teams", /se leyó el listado/);
+    expect(page.of("GET", TEAMS).length).toBe(1);
+  });
+
+  it("without the block, the same operation is sent again", async () => {
+    const source = mutated(
+      'if (target.uncertain.has(name)) {\n        target.message = "No se envió «" + name + "».";',
+      'if (false) {\n        target.message = "No se envió «" + name + "».";'
+    );
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING, portalSource: source });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    page.control("btn-team-create").click();
+    await page.until(() => page.of("POST", TEAMS).length === 2, "the second POST");
+  });
+
+  it("without disabling the button for the unconfirmed name, it looks available", async () => {
+    const source = mutated("writing || !target.fresh || target.uncertain.has(typed)", "writing || !target.fresh");
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING, portalSource: source });
+    page.addTeam("Delta");
+    await saying(page, "teams", /sigue sin confirmar/);
+    await idle(page);
+    expect(page.blocked("btn-team-create")).toBe(false);
+  });
+
+  it("without the earlier ids, an older entry passes for the one just sent", async () => {
+    const source = mutated(" && !before.has(entry.id)", "");
+    const page = await openedBy(operator(), { createTeam: FAILED_BEFORE_SAVING, portalSource: source });
+    page.addTeam("Alpha FC");
+    await saying(page, "teams", /ya muestra/);
+  });
+
+  it("without asking for the writing class, a read-only member gets the forms", async () => {
+    const source = mutated("showScore(userId, mine, answer.body.classes.includes(WRITE_CLASS));", "showScore(userId, mine, true);");
+    const page = await openedBy(person("lector", { classes: ["PRODUCT_GOVERNANCE"] }), { portalSource: source });
+    expect(page.forms()).toBe(4); // both add forms and their fields
+  });
+
+  it("without closing on a refused write, the forms stay", async () => {
+    const source = mutated("if (answer.status === 403) return permissionRefused(target, name);", "");
+    const page = await openedBy(person("op", { classes: ["OPERATIONAL", "PRODUCT_GOVERNANCE"] }), { portalSource: source });
+    world.grants.set("member-op", new Set(["PRODUCT_GOVERNANCE"]));
+    page.addTeam("Delta");
+    await saying(page, "teams", /no aparece como nuevo/);
+    expect(page.forms()).toBe(4);
+  });
+
+  it("without asking again right before sending, a write leaves after the writes were closed", async () => {
+    const source = mutated("!token || current !== token || !mayLeave()", "!token || current !== token || (mayLeave(), false)");
+    const page = await openedBy(operator(), { portalSource: source });
+    const access = deferred<Reply>();
+    page.setAccess(() => access.promise);
+    page.click("#btn-teams-refresh");
+    await page.until(() => page.count(ACCESS) === 2 && !page.blocked("btn-teams-refresh"), "the permission re-check to be out");
+    page.type("team-name", "Delta");
+    const release = page.holdNextSession();
+    page.control("btn-team-create").click();
+    await pause(5);
+    access.resolve({ status: 500, body: {} });
+    await page.until(() => page.forms() === 0, "the forms to go");
+    release();
+    await page.until(() => page.of("POST", TEAMS).length === 1, "the write that should not leave");
+  });
+
+  it("without the same-person check before sending, the other account's token carries the write", async () => {
+    const source = mutated(
+      "if (!samePerson(state, userId)) {\n        serve(state);\n        return STALE;\n      }\n      const current",
+      "const current"
+    );
+    const page = await openedBy(operator(), { portalSource: source });
+    page.setSilently(person("otra", { classes: ["OPERATIONAL"] }));
+    page.addTeam("Delta");
+    await page.until(() => page.of("POST", TEAMS).length === 1, "the leaked write");
+    expect(page.of("POST", TEAMS)[0].authorization).toBe("Bearer token-otra");
+  });
+
+  it("with innerHTML in the roster, a hostile player name is parsed into elements", async () => {
+    const source = mutated('const item = node("li", entry.name);', 'const item = node("li"); item.innerHTML = entry.name;');
+    world.players = [player("p-x", "t-1", HOSTILE)];
+    const page = await openedBy(operator(), { portalSource: source });
+    await openRoster(page);
+    expect(page.doc.querySelectorAll("#portal img").length).toBe(1);
   });
 });
