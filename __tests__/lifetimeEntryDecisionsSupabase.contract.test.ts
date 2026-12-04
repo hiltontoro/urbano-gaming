@@ -560,22 +560,27 @@ describe("[7] an ACCEPTED lifetime entry is still nothing the V1 team paths can 
     expect((await rawQuery("select state from competitions where competition_id = $1", [competition.competitionId]))[0].state).toBe("TEAM_REGISTRATION_OPEN");
   });
 
-  it("leaves the four-team draw unable to consume accepted lifetime entries: four accepted and frozen entries are refused as the wrong state, and — in the very state it expects — for lacking the V1 registration freeze that cannot exist", async () => {
+  // UG-CR-GATE-CFM-025: the draw now has a lifetime source (proved in competitionLifetimeDrawSupabase). Accepted entries reach it only through their own lifetime freeze.
+  it("lets accepted lifetime entries reach the draw only through their own lifetime freeze — not before it, not in the state V1 expects — and writes nothing V1", async () => {
     const { competition, teams } = await entered("V1Draw", 4);
     await h.approveEntries(competition, ...teams.map((t) => t.entry.entryId));
     await h.passDeadline(competition.competitionId);
+    const draw = () => ({ p_competition_id: competition.competitionId, p_organizer_gaming_member_id: id(competition.organizer), p_intent_id: randomUUID() });
+    await refused("create_competition_draw_atomically", draw(), "COMPETITION_DRAW_FREEZE_REQUIRED"); // four accepted entries are not a freeze
     expect(await one("freeze_lifetime_competition_entries_atomically", freezeArgs(competition))).toMatchObject({ entry_count: 4, claim_count: 20 }); // the lifetime freeze holds all four
-    const draw = { p_competition_id: competition.competitionId, p_organizer_gaming_member_id: id(competition.organizer), p_intent_id: randomUUID() };
-    await refused("create_competition_draw_atomically", draw, "COMPETITION_DRAW_WRONG_STATE");
-    const inExpectedState = await rawTransaction(async (db) => {
+    const inV1State = await rawTransaction(async (db) => {
       await db.query("set local session_replication_role = replica");
       await db.query("update competitions set state = 'READY_TO_PUBLISH' where competition_id = $1", [competition.competitionId]);
       await db.query("set local session_replication_role = origin");
       return refusalOf(db, "select create_competition_draw_atomically($1::uuid, $2::uuid, $3::uuid)", [competition.competitionId, id(competition.organizer), randomUUID()]);
     });
-    expect(inExpectedState).toMatch(/^COMPETITION_DRAW_FREEZE_REQUIRED:/);
-    for (const table of ["competition_draws", "competition_registration_freezes", "competition_fixtures"]) {
-      expect(await countOf(`select count(*)::int n from ${table} where competition_id = $1`, [competition.competitionId]), `${table}: nothing was drawn, frozen the V1 way or scheduled`).toBe(0);
+    expect(inV1State).toMatch(/^COMPETITION_DRAW_WRONG_STATE:/); // a lifetime competition is never judged as a V1 one
+    await one("create_competition_draw_atomically", draw());
+    expect(await rawQuery("select registration_freeze_id, lifetime_freeze_competition_id from competition_draws where competition_id = $1", [competition.competitionId]))
+      .toEqual([{ registration_freeze_id: null, lifetime_freeze_competition_id: competition.competitionId }]);
+    for (const table of ["competition_registration_freezes", "competition_team_memberships", "competition_fixtures"]) {
+      expect(await countOf(`select count(*)::int n from ${table} where competition_id = $1`, [competition.competitionId]), `${table}: nothing was frozen the V1 way, joined or scheduled`).toBe(0);
     }
+    expect((await rawQuery("select state from competitions where competition_id = $1", [competition.competitionId]))[0].state).toBe("TEAM_REGISTRATION_OPEN");
   });
 });

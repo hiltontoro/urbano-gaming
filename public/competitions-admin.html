@@ -615,7 +615,16 @@ function suspendFlow() {
   registrationPending = true;
   showRegistrationSections();
   removeAmendmentSection(true);
-  if (drawState) removeDrawSection(); // the schedule goes with it; a note already left about an interrupted draw stays
+  if (drawState) {
+    // UG-CR-GATE-CFM-025: the pilot's entries section has its own Refresh, which can arrive while a draw request is unanswered: its outcome is then not known, and the
+    // page says so, as it does across an authorization event.
+    const interrupted = drawState.pilot && drawState.busy ? drawState.competitionId : "";
+    removeDrawSection(); // the schedule goes with it; a note already left about an interrupted draw stays
+    if (interrupted) {
+      drawCarry = { competitionId: interrupted, message: DRAW_COPY.interrupted };
+      drawShowNote(DRAW_COPY.interrupted + DRAW_COPY.checking, "error");
+    }
+  }
   return ++registrationQuestion;
 }
 
@@ -1175,8 +1184,9 @@ function renderCompetitionDetail() {
   // organizer signal; the section itself appears only after the server has answered both required reads.
   ensureAmendment(competition, currentView);
 
-  // UG-CR-GATE-SSS-031: the permanent draw is asked for on the same terms; it exists only after the server has answered its read exactly. The schedule-and-publish section
-  // (UG-CR-GATE-SSS-028) is asked for from the draw section and from nowhere else: only once a fresh read has confirmed that a valid permanent draw exists.
+  // UG-CR-GATE-SSS-031: the permanent draw is asked for on the same terms (UG-CR-GATE-CFM-025: or, for the invite-only pilot, once its entries are frozen); it exists only
+  // after the server has answered its read exactly. The schedule-and-publish section (UG-CR-GATE-SSS-028) is asked for from the draw section and from nowhere else: only
+  // once a fresh read has confirmed that a valid permanent draw exists.
   ensureDraw(competition, currentView);
 
   // UG-CR-GATE-CFM-016: the team-entries section, on the same terms: only after the server has answered its read.
@@ -2608,6 +2618,7 @@ function removeAmendmentSection(keepDraft) {
 /** The section may be considered only for an organizer view of a READY_TO_PUBLISH competition whose view carries the exact organizer signal. */
 function amendmentEligible(competition, view) {
   // UG-CR-GATE-CFM-017: the plan change, the draw and the schedule are the V1 tournament's: none is asked for without the server's explicit V1 answer.
+  // (UG-CR-GATE-CFM-025: the invite-only pilot's draw has its own terms; see drawEligible.)
   return isOrganizerView() && usesV1Flow() && !!competition && competition.state === "READY_TO_PUBLISH" && amendIsObject(view) && amendIsObject(view.planAmendment) && view.planAmendment.organizer === true;
 }
 
@@ -3104,6 +3115,10 @@ async function withdrawAmendment(state) {
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // UG-CR-GATE-SSS-031 — "Make the draw": the organizer's server-backed way from a frozen four-team competition to its one permanent draw.
 //
+// UG-CR-GATE-CFM-025 — the invite-only pilot's competition freezes its team entries and stays open for team registration. For its organizer view, while the server says
+// the entries are frozen, this is the same section: the same read, the same one request and the same permanent result, placed after the team entries. Whether the frozen
+// teams are exactly four is the server's to say. No schedule is offered from it.
+//
 // The browser does not draw. It does not choose, name, influence or work out a team, an order, a pairing, a bracket, a seed, any randomness, a freeze record, a digest, a format
 // or an actor, and it cannot ask for a second draw: the one request it ever sends carries one identifier of its own (a fresh UUID that the server uses only to recognise a repeat
 // of that very request) and nothing else. Everything that matters is decided by the server, and decided again at the moment it matters: who the organizer is, the state, the
@@ -3175,6 +3190,9 @@ const DRAW_COPY = {
   refusedUnavailable: "A draw is not available to you for this competition. No draw was made.",
   refused409: "The server refused to make the draw. No draw was made.",
   slotNote: "A position is a place in the bracket, not a ranking, a seeding or a priority.",
+  pilotIntro: "The draw is permanent. It needs exactly four frozen teams: when you make it, the server randomly assigns them to positions 1 to 4. You cannot choose, change, repeat or undo it.",
+  pilotFinal: "The winners of the two semifinals play the Final. There is no third-place match.",
+  pilotReadFailed: "The draw could not be loaded, so nothing can be drawn from here right now. Choose Load to try again.",
   evidenceNote: "These references identify this exact draw and the registration it used. The server keeps the full record.",
 };
 
@@ -3185,6 +3203,11 @@ const DRAW_REFUSALS = {
   FREEZE_INCONSISTENT: "The frozen registration no longer matches this competition, so the draw cannot be made. No draw was made.",
   AMENDMENT_PENDING: "A plan change is still waiting for the captains' answers. Wait until it is decided, withdrawn or expired, then make the draw. No draw was made.",
   ALREADY_DRAWN: DRAW_COPY.alreadyDrawn,
+};
+/** Where the invite-only pilot's page says a refusal differently: its competitions are never "ready to publish", and only it can be refused for the number of teams. */
+const DRAW_PILOT_REFUSALS = {
+  WRONG_STATE: "The draw can no longer be made for this competition. No draw was made.",
+  TEAM_COUNT: "The draw needs exactly four frozen teams, and this competition did not freeze exactly four. No draw was made.",
 };
 
 const drawIsObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -3282,9 +3305,14 @@ function drawShowNote(text, kind) {
   node.id = "draw-read-note";
   node.tabIndex = -1;
   node.setAttribute("role", "status");
-  const anchor = document.getElementById("schedule-read-note");
+  const anchor = drawAnchor();
   anchor.parentNode.insertBefore(node, anchor);
   return node;
+}
+
+/** The section and its note stand before the schedule's own line; for the invite-only pilot, whose page shows no V1 block, right after the team entries. */
+function drawAnchor() {
+  return document.getElementById(currentRegistration && currentRegistration.flow === "LIFETIME" ? "v1-teams" : "schedule-read-note");
 }
 
 /** Removes the section in this very turn: its requests are aborted, what it held is dropped, nothing it was waiting for can arrive - and the schedule section, which depends on it, goes too. */
@@ -3304,19 +3332,30 @@ function removeDrawSection() {
   removeScheduleSection();
 }
 
-/** Everything the page's context must say for this section to act: it is the live section, for the competition on screen, in the organizer's READY_TO_PUBLISH view with the server's signal. */
+/** The invite-only pilot's draw is considered for the organizer view of a competition whose entries the server says are frozen, and only while that answer is in force. */
+function pilotDrawEligible(competition) {
+  return isOrganizerView() && !registrationPending && !!currentRegistration && currentRegistration.flow === "LIFETIME" && currentRegistration.phase === "FROZEN"
+    && !!competition && competition.state === "TEAM_REGISTRATION_OPEN";
+}
+
+/** A draw is considered for the pilot on its own terms; for every other competition on the plan change's terms. */
+function drawEligible(competition, view) {
+  return pilotDrawEligible(competition) || amendmentEligible(competition, view);
+}
+
+/** Everything the page's context must say for this section to act: it is the live section, for the competition on screen, and the draw is still considered for that view. */
 function drawContextHolds(state) {
   const view = currentView;
   return !!state && drawState === state && !!view && !!view.competition && view.competition.competitionId === state.competitionId
-    && !!currentAccess && currentAccess.competitionId === state.competitionId && amendmentEligible(view.competition, view);
+    && !!currentAccess && currentAccess.competitionId === state.competitionId && drawEligible(view.competition, view);
 }
 
-/** The section may be considered only for the organizer view of a READY_TO_PUBLISH competition whose view carries the server's organizer signal. */
+/** The section may be considered only for the organizer view of a READY_TO_PUBLISH competition whose view carries the server's organizer signal, or of a pilot competition whose entries are frozen. */
 function ensureDraw(competition, view) {
-  if (!amendmentEligible(competition, view)) { removeDrawSection(); return; }
+  if (!drawEligible(competition, view)) { removeDrawSection(); return; }
   if (drawState && drawState.competitionId === competition.competitionId) return;
   if (drawState) removeDrawSection();
-  loadDraw(competition.competitionId);
+  loadDraw(competition.competitionId, pilotDrawEligible(competition));
 }
 
 /** After an authorization event the section is asked for again from the server's own answers; nothing returns unless the read is exact again. */
@@ -3347,15 +3386,25 @@ async function readDraw(state) {
   return read ? { ok: true, draw: read.draw } : { ok: false, status: res.status };
 }
 
-async function loadDraw(competitionId) {
-  const state = { competitionId, controllers: new Set(), draw: null, phase: "loading", busy: false };
+async function loadDraw(competitionId, pilot) {
+  const state = { competitionId, pilot, controllers: new Set(), draw: null, phase: "loading", busy: false };
   drawState = state;
   await refreshDraw(state, "", "", false, null);
 }
 
 /** The sentence for a read that failed, by what the server said. Never the server's own words. */
-function drawReadMessage(status) {
-  return status === 401 ? DRAW_COPY.readSignedOut : (status === 403 || status === 404) ? DRAW_COPY.readUnavailable : DRAW_COPY.readFailed;
+function drawReadMessage(state, status) {
+  return status === 401 ? DRAW_COPY.readSignedOut : (status === 403 || status === 404) ? DRAW_COPY.readUnavailable : drawReadFailed(state);
+}
+
+function drawReadFailed(state) {
+  return state.pilot ? DRAW_COPY.pilotReadFailed : DRAW_COPY.readFailed;
+}
+
+/** The page's own sentence for a refusal the server states by code. */
+function drawRefusal(state, code) {
+  const table = state.pilot && Object.prototype.hasOwnProperty.call(DRAW_PILOT_REFUSALS, code) ? DRAW_PILOT_REFUSALS : DRAW_REFUSALS;
+  return Object.prototype.hasOwnProperty.call(table, code) ? table[code] : DRAW_COPY.refused409;
 }
 
 function drawTakeCarry(competitionId) {
@@ -3382,15 +3431,15 @@ function failDraw(state, message) {
 async function refreshDraw(state, message, kind, focusHeading, expectation) {
   const read = await readDraw(state);
   if (drawState !== state) return;
-  if (!read.ok) { failDraw(state, expectation ? expectation.failure : drawReadMessage(read.status)); return; }
+  if (!read.ok) { failDraw(state, expectation ? expectation.failure : drawReadMessage(state, read.status)); return; }
   const unexpected = !!expectation && (!read.draw || (expectation.digest !== null && read.draw.drawDigest !== expectation.digest));
   const changed = !!state.draw && (!read.draw || read.draw.drawDigest !== state.draw.drawDigest);
-  if (unexpected || changed) { failDraw(state, expectation ? expectation.failure : DRAW_COPY.readFailed); return; }
+  if (unexpected || changed) { failDraw(state, expectation ? expectation.failure : drawReadFailed(state)); return; }
   applyDrawRead(state, read.draw, message, kind, focusHeading);
 }
 
 function drawPlace(section) {
-  const anchor = document.getElementById("schedule-read-note");
+  const anchor = drawAnchor();
   anchor.parentNode.insertBefore(section, anchor);
 }
 
@@ -3472,12 +3521,13 @@ function drawRestoreFocus() {
 
 /** Before a draw: what the draw is, what decides the semifinals, and the one action. Nothing to choose. */
 function buildDrawOffer(section, state) {
-  const intro = drawNode("p", DRAW_COPY.intro, "msg");
+  const intro = drawNode("p", state.pilot ? DRAW_COPY.pilotIntro : DRAW_COPY.intro, "msg");
   intro.id = "draw-intro";
   section.appendChild(intro);
   const rules = document.createElement("ul");
   rules.id = "draw-rules";
-  for (const rule of [DRAW_COPY.rule1, DRAW_COPY.rule2, DRAW_COPY.rule3]) rules.appendChild(drawNode("li", rule));
+  const sentences = state.pilot ? [DRAW_COPY.rule1, DRAW_COPY.rule2, DRAW_COPY.pilotFinal, DRAW_COPY.rule3] : [DRAW_COPY.rule1, DRAW_COPY.rule2, DRAW_COPY.rule3];
+  for (const rule of sentences) rules.appendChild(drawNode("li", rule));
   section.appendChild(rules);
   const actions = drawNode("div", undefined, "row");
   const make = drawButton(DRAW_COPY.make, "dominant", "draw-make");
@@ -3488,7 +3538,7 @@ function buildDrawOffer(section, state) {
 }
 
 /** After the draw: the permanent result, read-only. Positions are bracket slots, never rankings; the audit record is three bounded references. No control of any kind. */
-function buildDrawResult(section, draw) {
+function buildDrawResult(section, draw, pilot) {
   const made = drawNode("p", "Made on " + amendFormatUtc(draw.drawnAt) + ". This draw is permanent: it cannot be repeated, changed or undone.", "msg");
   made.id = "draw-made";
   section.appendChild(made);
@@ -3515,6 +3565,11 @@ function buildDrawResult(section, draw) {
     semifinals.appendChild(item);
   }
   section.appendChild(semifinals);
+  if (pilot) {
+    const final = drawNode("p", DRAW_COPY.pilotFinal, "msg");
+    final.id = "draw-final";
+    section.appendChild(final);
+  }
   const slotNote = drawNode("p", DRAW_COPY.slotNote, "msg");
   slotNote.id = "draw-slot-note";
   section.appendChild(slotNote);
@@ -3546,7 +3601,7 @@ function buildDrawSection(state) {
   status.id = "draw-status";
   status.setAttribute("aria-live", "polite");
   // After a draw the outcome is said first (it says "shown below"); before one, it stands beside the action it concerns.
-  if (present) { section.appendChild(status); buildDrawResult(section, state.draw); }
+  if (present) { section.appendChild(status); buildDrawResult(section, state.draw, state.pilot); }
   else { buildDrawOffer(section, state); section.appendChild(status); }
   return section;
 }
@@ -3587,8 +3642,8 @@ async function submitDraw(state) {
   if (res.status === 409) {
     drawAttempt = null;
     const code = drawIsObject(res.json) && typeof res.json.code === "string" ? res.json.code : "";
-    if (code === "ALREADY_DRAWN") await refreshDraw(state, DRAW_REFUSALS.ALREADY_DRAWN, "", true, { digest: null, failure: DRAW_COPY.readFailed });
-    else await refreshDraw(state, Object.prototype.hasOwnProperty.call(DRAW_REFUSALS, code) ? DRAW_REFUSALS[code] : DRAW_COPY.refused409, "error", false, null);
+    if (code === "ALREADY_DRAWN") await refreshDraw(state, DRAW_REFUSALS.ALREADY_DRAWN, "", true, { digest: null, failure: drawReadFailed(state) });
+    else await refreshDraw(state, drawRefusal(state, code), "error", false, null);
     return;
   }
   await reconcileDraw(state, DRAW_COPY.unknown);

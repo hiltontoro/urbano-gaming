@@ -299,7 +299,8 @@ const RPC_ARGS: Record<string, Record<string, unknown>> = {
   disable_lifetime_entry_flow_atomically: { p_competition_id: U, p_organizer_gaming_member_id: U },
 };
 const RPCS = Object.keys(RPC_ARGS);
-const INTERNAL = ["lifetime_clock", "lifetime_lock_people"];
+// UG-CR-GATE-CFM-025: the draw reads the lifetime freeze through one internal digest helper, executable by nobody.
+const INTERNAL = ["competition_lifetime_freeze_digest", "lifetime_clock", "lifetime_lock_people"];
 
 describe("[3] every new table and function is server-only", () => {
   it("lists exactly the expected tables and functions, so nothing is added by accident (10 tables, 19 operations)", async () => {

@@ -10,14 +10,17 @@ import type { PlanningViolation } from "./planning";
  * UG-CR-GATE-SSS-019 — the auditable four-team draw, backend foundation (application side).
  *
  * The decisions are the database's, made inside its one atomic operation: who may draw (the competition's own ACTIVE organizer — never a captain, a scorekeeper,
- * an ordinary member or a holder of OPERATIONAL authority alone), the lifecycle, the consistent freeze of exactly four accepted teams, a plan change that
+ * an ordinary member or a holder of OPERATIONAL authority alone), the lifecycle, the consistent freeze of exactly four teams, a plan change that
  * genuinely awaits the captains, the entropy, the one permanent record, the exact replay and the conflict. This module holds only what the application adds: the
  * pure algorithm the database also implements (so the stored evidence can be reproduced, and checked, outside the database), the digest, the strict request
  * allowlist, the typed refusals with their stable codes, the bounded shapes a browser is shown, and the two commands behind the route. It reads no clock and
  * contains no source of randomness: the draw's entropy is generated inside the database operation and nowhere else.
  *
  * What a client can NEVER send: a seed, teams, an order, a pairing, a format, an organizer or member identifier, a permutation index, a reroll. The request is
- * exactly a draw identifier; the actor is always the verified caller; the teams are always the registration freeze's.
+ * exactly a draw identifier; the actor is always the verified caller; the teams are always the competition's own freeze's.
+ *
+ * TWO SOURCES (UG-CR-GATE-CFM-025). The four teams come from the competition's registration freeze or, for the invite-only pilot, from its frozen entries. The
+ * algorithm, the evidence and the digest are the same for both, and the database decides which source applies. A pilot draw is answered to the organizer only.
  *
  * THE ALGORITHM (URBANO-DRAW-PERMUTATION-V1). The input is the four frozen teams in CANONICAL ORDER — the byte order of their identifiers, which is the freeze's
  * own position order. A seed is 32 random bytes (64 lowercase hexadecimal digits). The draw selects one of the 24 possible orders, each with probability exactly
@@ -221,13 +224,14 @@ export function assertDrawVerifies(competitionId: string, record: CompetitionDra
 // Typed refusals
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 
-export type CompetitionDrawCode = "NOT_AVAILABLE" | "WRONG_STATE" | "FREEZE_REQUIRED" | "FREEZE_INCONSISTENT" | "AMENDMENT_PENDING" | "ALREADY_DRAWN";
+export type CompetitionDrawCode = "NOT_AVAILABLE" | "WRONG_STATE" | "FREEZE_REQUIRED" | "FREEZE_INCONSISTENT" | "TEAM_COUNT" | "AMENDMENT_PENDING" | "ALREADY_DRAWN";
 
 const MESSAGES: Record<CompetitionDrawCode, string> = {
   NOT_AVAILABLE: "There is no draw here that you can act on.",
   WRONG_STATE: "The draw can be made only while the competition is ready to publish, before anything has been scheduled or played.",
   FREEZE_REQUIRED: "Registration must be closed and frozen before the draw can be made.",
   FREEZE_INCONSISTENT: "The frozen registration no longer matches this competition, so the draw cannot be made.",
+  TEAM_COUNT: "The draw needs exactly four frozen teams, and this competition did not freeze exactly four.",
   AMENDMENT_PENDING: "A plan change is still waiting for the captains' answers. Wait until it is decided, withdrawn or has expired before making the draw.",
   ALREADY_DRAWN: "The draw has already been made and cannot be repeated.",
 };
@@ -264,6 +268,7 @@ const DATABASE_CODES: Array<[string, CompetitionDrawCode]> = [
   ["COMPETITION_DRAW_WRONG_STATE", "WRONG_STATE"],
   ["COMPETITION_DRAW_FREEZE_REQUIRED", "FREEZE_REQUIRED"],
   ["COMPETITION_DRAW_FREEZE_INCONSISTENT", "FREEZE_INCONSISTENT"],
+  ["COMPETITION_DRAW_TEAM_COUNT", "TEAM_COUNT"],
   ["COMPETITION_DRAW_AMENDMENT_PENDING", "AMENDMENT_PENDING"],
   ["COMPETITION_DRAW_ALREADY_DRAWN", "ALREADY_DRAWN"],
 ];

@@ -118,7 +118,7 @@ describe("contract-test registry and guard placement (static inventory)", () => 
 
   const registered = extractEntryFiles(packageJson.scripts["test:contract"]);
 
-  it("package.json registers exactly sixty-five unique contract entry files", () => {
+  it("package.json registers exactly sixty-six unique contract entry files", () => {
     // The union of main's registry (45) and the Competitions line's (44): the 24 both inherited, 21 added on main and 20 added by Competitions.
     // The Competitions line's own tally of its later additions (its counts, before the merge):
     // UG-CR-GATE-CFM-001 adds six (lifetimeTeams, lifetimeEntries, lifetimeConcurrency, lifetimeCompatibility, lifetimeReviewHardening, lifetimeReviewRound2): 32 + 6.
@@ -126,8 +126,9 @@ describe("contract-test registry and guard placement (static inventory)", () => 
     // UG-CR-GATE-CFM-007 adds one (lifetimeTeamsHttp): 41 + 1.
     // UG-CR-GATE-CFM-010 adds one (lifetimeMembershipHttp): 42 + 1.
     // UG-CR-GATE-CFM-014 adds one (lifetimeEntryHttp): 43 + 1.
-    expect(registered.length).toBe(65);
-    expect(new Set(registered).size).toBe(65);
+    // Since the merge: UG-CR-GATE-CFM-025 adds one (competitionLifetimeDraw): 65 + 1.
+    expect(registered.length).toBe(66);
+    expect(new Set(registered).size).toBe(66);
   });
 
   it("the new behavioral/meta test is registered in the ordinary npm test script, not test:contract", () => {

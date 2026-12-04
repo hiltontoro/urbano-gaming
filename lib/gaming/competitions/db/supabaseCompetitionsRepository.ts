@@ -81,6 +81,7 @@ export function translateError(error: { code?: string; message?: string }): Erro
     ["COMPETITION_DRAW_WRONG_STATE", () => drawErrorFromDatabase(msg)!],
     ["COMPETITION_DRAW_FREEZE_REQUIRED", () => drawErrorFromDatabase(msg)!],
     ["COMPETITION_DRAW_FREEZE_INCONSISTENT", () => drawErrorFromDatabase(msg)!],
+    ["COMPETITION_DRAW_TEAM_COUNT", () => drawErrorFromDatabase(msg)!],
     ["COMPETITION_DRAW_AMENDMENT_PENDING", () => drawErrorFromDatabase(msg)!],
     ["COMPETITION_DRAW_ALREADY_DRAWN", () => drawErrorFromDatabase(msg)!],
     // UG-CR-GATE-SSS-011: the plan-amendment refusals have their own typed errors (the shared status table does not know them; the three amendment routes

@@ -452,9 +452,12 @@ describe("[6] history and rules are held by the tables, not only by the operatio
     await refusedBy("delete from lifetime_team_events where event_id = $1", [event], GUARD("this record is history"));
     await refusedBy("update lifetime_team_events set event_type = 'TEAM_DISBANDED' where event_id = $1", [event], GUARD("this record is history"));
     // TRUNCATE has no row to refuse: each history table is held by its own BEFORE TRUNCATE trigger (nothing references most of them, so no foreign key would stop it).
-    for (const table of ["lifetime_team_events", "lifetime_team_memberships", "lifetime_team_leaderships", "lifetime_team_legacy_sources", "competition_lifetime_freezes"]) {
+    for (const table of ["lifetime_team_events", "lifetime_team_memberships", "lifetime_team_leaderships", "lifetime_team_legacy_sources"]) {
       await refusedBy(`truncate ${table}`, [], GUARD("this record is history"));
     }
+    // UG-CR-GATE-CFM-025: the permanent draw references the lifetime freeze, so a plain TRUNCATE of the freeze stops at that foreign key; told to cascade past it, the freeze's own history trigger refuses.
+    await refusedBy("truncate competition_lifetime_freezes", [], { sqlstate: "0A000", message: /referenced in a foreign key constraint/ });
+    await refusedBy("truncate competition_lifetime_freezes cascade", [], GUARD("this record is history"));
     await refusedBy("delete from lifetime_teams where lifetime_team_id = $1", [team.teamId], GUARD("a lifetime team is never deleted"));
     // A team keeps its identity: its code cannot move to ANY other well-formed value (so neither the unique key nor the shape check is what refuses it).
     await refusedBy("update lifetime_teams set public_code = 'AAAAAAAAAAAAAAAAAAAAAA' where lifetime_team_id = $1", [team.teamId], GUARD("a team keeps its identity, origin and creation"));
