@@ -3,6 +3,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { GET as portalGET, POST as portalPOST } from "../app/api/gaming/admin-portal/[...resource]/route";
 import { GET as accessRoute } from "../app/api/gaming/predictions/admin/access/route";
 import { GET as teamsRoute, POST as createTeamRoute } from "../app/api/gaming/predictions/admin/teams/route";
 import { GET as playersRoute, POST as createPlayerRoute } from "../app/api/gaming/predictions/admin/teams/[teamId]/players/route";
@@ -89,10 +90,10 @@ const PAGE_HTML = read("public/admin.html");
 const AUTH_SOURCE = read("public/urbanoAuth.js");
 const PORTAL_SOURCE = read("public/adminPortal.js");
 
-const ACCESS = "/api/gaming/predictions/admin/access";
-const TEAMS = "/api/gaming/predictions/admin/teams";
+const ACCESS = "/api/gaming/admin-portal/access";
+const TEAMS = "/api/gaming/admin-portal/score/teams";
 const PLAYERS = (teamId: string) => `${TEAMS}/${teamId}/players`;
-const PLAYERS_PATH = /^\/api\/gaming\/predictions\/admin\/teams\/([^/]+)\/players$/;
+const PLAYERS_PATH = /^\/api\/gaming\/admin-portal\/score\/teams\/([^/]+)\/players$/;
 const CLASSES = ["OPERATIONAL", "CONSEQUENTIAL_FINALIZER", "PRODUCT_GOVERNANCE"];
 const HOSTILE = '<img src=x onerror="window.__xss=(window.__xss||0)+1"><script>window.__xss=99</script>';
 
@@ -111,8 +112,8 @@ interface Call {
 // A scripted answer for one route. `real()` runs the real handler, so that a script can lose or delay what it did.
 type Script = (token: string, real: () => Promise<Response>, url: string) => Reply | Response | Promise<Reply | Response>;
 
-function person(name: string, options: { member?: boolean; classes?: string[] } = {}): Session {
-  const authUserId = `auth-${name}`;
+function person(name: string, options: { member?: boolean; classes?: string[]; authUserId?: string } = {}): Session {
+  const authUserId = options.authUserId ?? `auth-${name}`;
   const token = `token-${name}`;
   world.tokens.set(token, authUserId);
   if (options.member !== false) {
@@ -136,6 +137,7 @@ const openPages: JSDOM[] = [];
 
 interface Options {
   session?: Session | null;
+  useOwnerBoundary?: boolean;
   access?: Responder;
   teams?: Responder;
   createTeam?: Script;
@@ -282,6 +284,11 @@ function openPortal(options: Options = {}) {
             return reply instanceof Response ? reply : respond(reply);
           };
           if (call.url === "/api/gaming/member") return memberDown ? respond("reject") : memberRoute(request());
+          if (options.useOwnerBoundary && call.url.startsWith("/api/gaming/admin-portal/")) {
+            const resource = call.url.split("/").slice(4).map(decodeURIComponent);
+            const handler = call.method === "POST" ? portalPOST : portalGET;
+            return handled(() => handler(request(), { params: { resource } }));
+          }
           if (call.url === ACCESS) return access ? respond(await access(token)) : accessRoute(request());
           if (call.url === TEAMS && call.method === "POST") return scripted(scripts.createTeam, () => createTeamRoute(request()));
           if (call.url === TEAMS) return teams ? respond(await teams(token)) : teamsRoute(request());
@@ -411,6 +418,90 @@ beforeEach(() => {
 afterEach(() => {
   while (openPages.length) openPages.pop()!.window.close();
   vi.unstubAllEnvs();
+});
+
+describe("single-account Admin Portal boundary", () => {
+  const ownerAuthId = "9ccb6e86-af8f-49e4-a089-277036101683";
+  const otherAuthId = "76430950-dac4-473a-a6ab-de5d1a5425f0";
+
+  function callPortal(method: "GET" | "POST", url: string, session?: Session) {
+    const request = new Request("http://localhost" + url, {
+      method,
+      headers: session ? { Authorization: "Bearer " + session.access_token } : {},
+      body: method === "POST" ? JSON.stringify({ name: "New entry" }) : undefined,
+    });
+    const handler = method === "GET" ? portalGET : portalPOST;
+    return handler(request, { params: { resource: url.split("/").slice(4) } });
+  }
+
+  it("admits only the configured verified account even when a different member has all existing Score roles", async () => {
+    vi.stubEnv("GAMING_ADMIN_PORTAL_OWNER_AUTH_USER_ID", ownerAuthId);
+    const owner = person("owner", { authUserId: ownerAuthId, classes: ["OPERATIONAL"] });
+    const other = person("other", { authUserId: otherAuthId, classes: CLASSES });
+
+    const otherPage = openPortal({ session: other, useOwnerBoundary: true });
+    await gateIs(otherPage, /no tiene acceso administrativo/);
+    expect(otherPage.section()).toBeNull();
+    expect(otherPage.count(TEAMS)).toBe(0);
+
+    const ownerPage = openPortal({ session: owner, useOwnerBoundary: true });
+    await ownerPage.until(() => ownerPage.doc.querySelector("#teams-list button") !== null, "the owner's teams");
+    expect(ownerPage.section()).not.toBeNull();
+    expect(ownerPage.doc.getElementById("btn-team-create")).not.toBeNull();
+  });
+
+  it("checks the owner on every operation and keeps native Score permissions intact", async () => {
+    vi.stubEnv("GAMING_ADMIN_PORTAL_OWNER_AUTH_USER_ID", ownerAuthId);
+    const owner = person("owner", { authUserId: ownerAuthId, classes: ["OPERATIONAL"] });
+    const other = person("other", { authUserId: otherAuthId, classes: ["OPERATIONAL"] });
+    const operations: Array<["GET" | "POST", string]> = [
+      ["GET", ACCESS],
+      ["GET", TEAMS],
+      ["POST", TEAMS],
+      ["GET", PLAYERS("t-1")],
+      ["POST", PLAYERS("t-1")],
+    ];
+
+    for (const [method, url] of operations) {
+      const guest = await callPortal(method, url);
+      const denied = await callPortal(method, url, other);
+      expect(guest.status).toBe(401);
+      expect(denied.status).toBe(403);
+      expect(denied.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(world.teams).toHaveLength(2);
+    expect(world.players).toHaveLength(0);
+
+    for (const [method, url] of operations) {
+      const allowed = await callPortal(method, url, owner);
+      expect(allowed.status).toBe(method === "POST" ? 201 : 200);
+      expect(allowed.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(world.teams).toHaveLength(3);
+    expect(world.players).toHaveLength(1);
+
+    const native = await teamsRoute(new Request("http://localhost/api/gaming/predictions/admin/teams", {
+      headers: { Authorization: "Bearer " + other.access_token },
+    }));
+    expect(native.status).toBe(200);
+
+    world.grants.set("member-owner", new Set(["PRODUCT_GOVERNANCE"]));
+    expect((await callPortal("GET", TEAMS, owner)).status).toBe(200);
+    expect((await callPortal("POST", TEAMS, owner)).status).toBe(403);
+    expect((await callPortal("POST", PLAYERS("t-1"), owner)).status).toBe(403);
+    expect(world.teams).toHaveLength(3);
+    expect(world.players).toHaveLength(1);
+  });
+
+  it.each([undefined, "unknown-account"])("keeps the portal closed with invalid owner configuration %s", async (value) => {
+    const setting = "GAMING_ADMIN_PORTAL_OWNER_AUTH_USER_ID";
+    vi.stubEnv(setting, value ?? "");
+    if (value === undefined) delete process.env[setting];
+    const owner = person("owner", { authUserId: ownerAuthId, classes: ["OPERATIONAL"] });
+    const denied = await callPortal("GET", ACCESS, owner);
+    expect(denied.status).toBe(503);
+    expect(denied.headers.get("cache-control")).toBe("no-store");
+  });
 });
 
 describe("first render and every state without confirmed access: no section, no teams request", () => {

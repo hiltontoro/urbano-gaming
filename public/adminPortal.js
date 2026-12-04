@@ -23,8 +23,8 @@
 (function () {
   "use strict";
 
-  const ACCESS_PATH = "/api/gaming/predictions/admin/access";
-  const TEAMS_PATH = "/api/gaming/predictions/admin/teams";
+  const ACCESS_PATH = "/api/gaming/admin-portal/access";
+  const TEAMS_PATH = "/api/gaming/admin-portal/score/teams";
   const KNOWN_CLASSES = ["OPERATIONAL", "CONSEQUENTIAL_FINALIZER", "PRODUCT_GOVERNANCE"];
   const WRITE_CLASS = "OPERATIONAL";
   const RECORD_ID = /^[A-Za-z0-9_-]+$/; // what may be put into a path
