@@ -7,6 +7,7 @@ import {
   cancelMatch,
   closeReview,
   createMatch,
+  forgetSlips,
   isReferee,
   markFoul,
   markGuessed,
@@ -999,5 +1000,68 @@ describe("purity", () => {
     expect(() => {
       frozen.nested.count = 2;
     }).toThrow();
+  });
+});
+
+describe("requests that name nothing, or the wrong kind of thing", () => {
+  const notSlipIds = [null, undefined, "", 7, {}] as unknown as string[];
+  const notTurnSeqs = [null, undefined, "1", "abc", 1.5, Number.NaN] as unknown as number[];
+
+  it("cannot score a phantom point after the last slip of an expired turn was already counted", () => {
+    const deps = makeDeps();
+    let m = build();
+    const player = m.turn!.playerId;
+    m = startTurn(m, player, m.turn!.seq, T0, deps);
+    const slip = m.turn!.currentSlipId!;
+    const late = m.turn!.endsAt! + 500; // inside the grace window
+    m = markGuessed(m, player, slip, late, deps);
+    const points = scoreboard(m).reduce((sum, t) => sum + t.total, 0);
+    expect(points).toBe(1);
+    for (const bad of notSlipIds) {
+      expectCode(() => markGuessed(m, player, bad, late + 100, deps), "STALE_SLIP");
+      expectCode(() => markFoul(m, player, bad, late + 100, deps), "STALE_SLIP");
+    }
+  });
+
+  it("never treats a missing or non-numeric turn number as the current turn", () => {
+    const deps = makeDeps();
+    let m = build();
+    for (const bad of notTurnSeqs) {
+      expectCode(() => skipPlayer(m, m.hostMemberId, bad, T0), "STALE_TURN");
+      expectCode(() => startTurn(m, m.turn!.playerId, bad, T0, deps), "STALE_TURN");
+    }
+    m = startTurn(m, m.turn!.playerId, m.turn!.seq, T0, deps);
+    m = tick(m, m.turn!.endsAt!);
+    for (const bad of notTurnSeqs) {
+      expectCode(() => closeReview(m, m.turn!.playerId, bad, T0 + 120_000), "STALE_TURN");
+    }
+  });
+
+  it("refuses a manual team that is not a team", () => {
+    const m = build({ start: false });
+    for (const bad of [null, 3, "team", {}, { memberIds: "p1,p2" }]) {
+      expectCode(
+        () => assignTeamsManual(m, m.hostMemberId, { teams: [bad, bad] as never }),
+        "INVALID_TEAMS"
+      );
+    }
+  });
+});
+
+describe("forgetting what a moved seat had written (PR-6, VI-2)", () => {
+  it("erases only that player's slips, keeps them in the match and in their team", () => {
+    const m = build({ start: false });
+    expect(Object.keys(m.submissions)).toContain("p2");
+    const next = forgetSlips(deepFreeze(m), "p2");
+    expect(next.submissions.p2).toBeUndefined();
+    expect(next.submissions.p3).toEqual(m.submissions.p3);
+    expect(next.players).toEqual(m.players);
+    expect(next.teams).toEqual(m.teams);
+  });
+
+  it("changes nothing for someone who wrote nothing, and only works before the start", () => {
+    const m = build({ start: false });
+    expect(forgetSlips(m, "nobody")).toEqual(m);
+    expectCode(() => forgetSlips(build(), "p2"), "NOT_IN_SETUP");
   });
 });

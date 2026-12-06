@@ -115,6 +115,23 @@ function requirePlayingTurn(match: Match): Turn {
   return match.turn;
 }
 
+/**
+ * What a command acts on must actually be named. A missing slip id would
+ * otherwise equal the "no slip" of a finished turn and score a point out of
+ * nothing, and a missing turn number would compare as neither older nor newer.
+ */
+function requireSlipId(slipId: unknown): asserts slipId is string {
+  if (typeof slipId !== "string" || slipId.length === 0) {
+    throw new PapelitosError("STALE_SLIP");
+  }
+}
+
+function requireTurnSeq(turnSeq: unknown): void {
+  if (!Number.isInteger(turnSeq)) {
+    throw new PapelitosError("STALE_TURN");
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Configuration and setup
 // ---------------------------------------------------------------------------
@@ -247,6 +264,18 @@ export function submitSlips(match: Match, memberId: string, texts: unknown): Mat
   return m;
 }
 
+/**
+ * PR-6: a seat moved to a new device with a code the host showed. What that
+ * player had written is erased rather than shown to whoever claimed the code
+ * (VI-2), and they write it again. They stay in the match and in their team.
+ */
+export function forgetSlips(match: Match, memberId: string): Match {
+  const m = clone(match);
+  requireSetup(m);
+  delete m.submissions[memberId];
+  return m;
+}
+
 export function assignTeamsRandom(
   match: Match,
   actorId: string,
@@ -295,7 +324,7 @@ export function assignTeamsManual(
   }
   const seen = new Set<string>();
   const teams: MatchTeam[] = input.teams.map((team, index) => {
-    if (!Array.isArray(team.memberIds) || team.memberIds.length < MIN_TEAM_SIZE) {
+    if (!team || !Array.isArray(team.memberIds) || team.memberIds.length < MIN_TEAM_SIZE) {
       throw new PapelitosError("INVALID_TEAMS", `team ${index + 1} needs at least ${MIN_TEAM_SIZE} players`);
     }
     for (const memberId of team.memberIds) {
@@ -547,6 +576,7 @@ export function markGuessed(
   deps?: Partial<Deps>
 ): Match {
   const { rng } = withDeps(deps);
+  requireSlipId(slipId);
   const m = prepare(match, now);
   const turn = requirePlayingTurn(m);
   if (actorId !== turn.playerId) {
@@ -637,6 +667,7 @@ export function markFoul(
   deps?: Partial<Deps>
 ): Match {
   const { rng } = withDeps(deps);
+  requireSlipId(slipId);
   const m = prepare(match, now);
   const turn = requirePlayingTurn(m);
   const mayCallFoul = actorId === turn.playerId || (actorId === m.hostMemberId && isReferee(m));
@@ -707,6 +738,7 @@ function finishMatch(match: Match, now: number): void {
  * empty (RT-2) and always hands the next turn to the next team (RT-3).
  */
 export function closeReview(match: Match, actorId: string, turnSeq: number, now: number): Match {
+  requireTurnSeq(turnSeq);
   const m = prepare(match, now);
   if (m.status === "FINISHED") {
     return m; // replay of Done after the last turn
@@ -741,6 +773,7 @@ export function closeReview(match: Match, actorId: string, turnSeq: number, now:
  * turn passes to the next player of the same team.
  */
 export function skipPlayer(match: Match, actorId: string, turnSeq: number, now: number): Match {
+  requireTurnSeq(turnSeq);
   const m = prepare(match, now);
   requireHost(m, actorId);
   const turn = requirePlayingTurn(m);
