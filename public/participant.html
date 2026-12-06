@@ -2152,6 +2152,31 @@ function participantDisplayName(participantId) {
   return match ? match.displayName : "Unknown participant";
 }
 
+// Duel rendering safety: names, and a Multiple Choice Duel's question and
+// options, are chosen by other people, so the Duel renderers put them on
+// screen only as text. styledEl() is domEl() plus the element's inline style.
+function styledEl(tag, className, style, text) {
+  const node = domEl(tag, className, text);
+  if (style) node.setAttribute("style", style);
+  return node;
+}
+
+// The "A vs B" line of a spectator or finished Duel view.
+function duelVersusLine(nameA, nameB, suffix = "") {
+  const line = styledEl("div", "room-code-hint", "margin-bottom:8px;");
+  line.append(`${nameA} `, styledEl("span", "", "color:var(--muted);", "vs"), ` ${nameB}${suffix}`);
+  return line;
+}
+
+// A finished Math Duel's or Pulse's banner: headline, optional second line.
+function duelBannerEl(className, banner) {
+  const el = domEl("div", className, banner.headline);
+  if (banner.secondary) {
+    el.appendChild(styledEl("div", "", "font-weight:400; font-size:13px; margin-top:4px;", banner.secondary));
+  }
+  return el;
+}
+
 // The one piece of copy shared between this card's own terminal view
 // and, functionally, host.html's identical "last result" strip — kept
 // as an independent copy per this codebase's own established
@@ -2299,13 +2324,16 @@ function renderMultipleChoiceDuelActive(body) {
   if (isCompetitorA || isCompetitorB) {
     const opponentName = isCompetitorA ? nameB : nameA;
     const myIndex = mc.myResponseOptionIndex;
-    body.innerHTML =
-      `<div class="room-code-hint" style="margin-bottom:8px;">You vs ${opponentName}</div>` +
-      `<div class="prompt-text" style="margin-bottom:12px;">${mc.promptText}</div>` +
-      (myIndex !== null
-        ? `<div class="submitted-note" style="display:block;">Answer submitted — tap another option to change it until the Duel is resolved.</div>`
-        : "") +
-      `<div class="option-btn-list" id="duelOptionsList"></div>`;
+    const list = domEl("div", "option-btn-list");
+    list.id = "duelOptionsList";
+    replaceChildrenWith(body, [
+      styledEl("div", "room-code-hint", "margin-bottom:8px;", `You vs ${opponentName}`),
+      styledEl("div", "prompt-text", "margin-bottom:12px;", mc.promptText),
+      ...(myIndex !== null
+        ? [styledEl("div", "submitted-note", "display:block;", "Answer submitted — tap another option to change it until the Duel is resolved.")]
+        : []),
+      list,
+    ]);
     renderDuelOptionButtons(mc.options, myIndex);
   } else {
     // Spectator: per the readiness gate's own finding, showing the
@@ -2314,10 +2342,11 @@ function renderMultipleChoiceDuelActive(body) {
     // "selected"/"is-correct" styling, since a spectator has no
     // response of their own and correctOptionIndex is never sent to
     // this file regardless of role.
-    body.innerHTML =
-      `<div class="room-code-hint" style="margin-bottom:8px;">${nameA} <span style="color:var(--muted);">vs</span> ${nameB}</div>` +
-      `<div class="prompt-text" style="margin-bottom:12px;">${mc.promptText}</div>` +
-      `<div class="waiting">Watching — waiting for the Duel to resolve…</div>`;
+    replaceChildrenWith(body, [
+      duelVersusLine(nameA, nameB),
+      styledEl("div", "prompt-text", "margin-bottom:12px;", mc.promptText),
+      domEl("div", "waiting", "Watching — waiting for the Duel to resolve…"),
+    ]);
   }
 }
 
@@ -2339,22 +2368,28 @@ function renderMultipleChoiceDuelTerminal(body, last) {
   // competitor's partial response (see completeSession's own
   // behavior), and showing one pick without its opponent's would imply
   // a comparison that never actually happened.
-  let picksHtml = "";
+  let pickCards = [];
   if (mc.competitorAOptionIndex !== null && mc.competitorBOptionIndex !== null) {
     const pickA = mc.options[mc.competitorAOptionIndex];
     const pickB = mc.options[mc.competitorBOptionIndex];
     const isOwnA = participantState.participantId === last.competitorAParticipantId;
     const isOwnB = participantState.participantId === last.competitorBParticipantId;
-    picksHtml =
-      `<div class="result-card ${isOwnA ? "own" : ""}" style="margin-top:8px;"><div class="result-name">${nameA}${isOwnA ? ' <span class="you">(you)</span>' : ""}</div><div class="result-text">${pickA}</div></div>` +
-      `<div class="result-card ${isOwnB ? "own" : ""}" style="margin-top:8px;"><div class="result-name">${nameB}${isOwnB ? ' <span class="you">(you)</span>' : ""}</div><div class="result-text">${pickB}</div></div>`;
+    const pickCard = (name, pick, isOwn) => {
+      const card = styledEl("div", "result-card " + (isOwn ? "own" : ""), "margin-top:8px;");
+      const nameLine = domEl("div", "result-name", name);
+      if (isOwn) nameLine.append(" ", domEl("span", "you", "(you)"));
+      card.append(nameLine, domEl("div", "result-text", pick));
+      return card;
+    };
+    pickCards = [pickCard(nameA, pickA, isOwnA), pickCard(nameB, pickB, isOwnB)];
   }
 
-  body.innerHTML =
-    `<div class="room-code-hint" style="margin-bottom:8px;">${nameA} <span style="color:var(--muted);">vs</span> ${nameB}</div>` +
-    `<div class="prompt-text" style="margin-bottom:12px;">${mc.promptText}</div>` +
-    `<div class="winner-banner">${duelTerminalSummaryText(last)}</div>` +
-    picksHtml;
+  replaceChildrenWith(body, [
+    duelVersusLine(nameA, nameB),
+    styledEl("div", "prompt-text", "margin-bottom:12px;", mc.promptText),
+    domEl("div", "winner-banner", duelTerminalSummaryText(last)),
+    ...pickCards,
+  ]);
 }
 
 // Math Duel Slice 001. Competitor: current authorized challenge only
@@ -2395,9 +2430,10 @@ function renderMathDuelActive(body) {
   if (!(isCompetitorA || isCompetitorB)) {
     // Spectator: no editable control ever appears here — a full
     // rebuild on every poll is harmless, nothing to preserve.
-    body.innerHTML =
-      `<div class="room-code-hint" style="margin-bottom:8px;">${nameA} <span style="color:var(--muted);">vs</span> ${nameB} — ${phaseLabel}</div>` +
-      `<div class="waiting">Watching — waiting for the Duel to resolve…</div>`;
+    replaceChildrenWith(body, [
+      duelVersusLine(nameA, nameB, ` — ${phaseLabel}`),
+      domEl("div", "waiting", "Watching — waiting for the Duel to resolve…"),
+    ]);
     return;
   }
 
@@ -2536,9 +2572,11 @@ function renderMathDuelActive(body) {
         `<input type="number" id="mathDuelAnswerInput" inputmode="numeric" placeholder="Enter a whole number" data-ordinal="${current.challengeOrdinal}" onkeydown="if(event.key==='Enter'&&!event.isComposing){event.preventDefault();submitMathDuelAnswer();}" />` +
         `<button class="btn-primary" onclick="submitMathDuelAnswer()">Submit Answer</button>`;
     } else if (md.phase === "SUDDEN_DEATH") {
-      answerArea.innerHTML = `<div class="waiting">Waiting for ${opponentName} to answer this round…</div>`;
+      replaceChildrenWith(answerArea, [domEl("div", "waiting", `Waiting for ${opponentName} to answer this round…`)]);
     } else if (md.myProgress.answered >= md.myProgress.total) {
-      answerArea.innerHTML = `<div class="waiting">You've finished the standard phase — waiting for ${opponentName} to finish…</div>`;
+      replaceChildrenWith(answerArea, [
+        domEl("div", "waiting", `You've finished the standard phase — waiting for ${opponentName} to finish…`),
+      ]);
     } else {
       answerArea.innerHTML = `<div class="waiting">Waiting for the next challenge…</div>`;
     }
@@ -2554,11 +2592,11 @@ function renderMathDuelActive(body) {
 // states plainly that nothing was ever submitted, distinct from a
 // genuine incorrect answer.
 function formatMathDuelAnswer(answer, correct) {
-  if (answer === null) return `<span style="color:var(--muted);">no answer</span>`;
+  if (answer === null) return [styledEl("span", "", "color:var(--muted);", "no answer")];
   const icon = correct
-    ? `<span style="color:var(--done);">✓</span>`
-    : `<span style="color:var(--wrong);">✗</span>`;
-  return `${answer} ${icon}`;
+    ? styledEl("span", "", "color:var(--done);", "✓")
+    : styledEl("span", "", "color:var(--wrong);", "✗");
+  return [`${answer} `, icon];
 }
 
 function renderMathDuelTerminal(body, last) {
@@ -2570,23 +2608,26 @@ function renderMathDuelTerminal(body, last) {
 
   const banner = mathDuelTerminalBanner(last);
 
-  const scoreLine =
+  const scoreLines =
     md.standardCorrectCountA !== null
-      ? `<div class="room-code-hint" style="margin-bottom:8px;">Standard phase: ${nameA} ${md.standardCorrectCountA}/5 · ${nameB} ${md.standardCorrectCountB}/5</div>`
-      : "";
+      ? [styledEl("div", "room-code-hint", "margin-bottom:8px;", `Standard phase: ${nameA} ${md.standardCorrectCountA}/5 · ${nameB} ${md.standardCorrectCountB}/5`)]
+      : [];
 
-  const challengeRows = md.challenges
-    .map((c) => {
-      const phaseTag = c.phase === "SUDDEN_DEATH" ? " (sudden death)" : "";
-      return (
-        `<div class="result-card" style="margin-top:8px;">` +
-        `<div class="result-name">Challenge ${c.challengeOrdinal}${phaseTag} — ${c.questionText}</div>` +
-        `<div class="result-text ${isOwnA ? "own" : ""}">${nameA}${isOwnA ? " (you)" : ""}: ${formatMathDuelAnswer(c.competitorAAnswer, c.competitorACorrect)}</div>` +
-        `<div class="result-text ${isOwnB ? "own" : ""}">${nameB}${isOwnB ? " (you)" : ""}: ${formatMathDuelAnswer(c.competitorBAnswer, c.competitorBCorrect)}</div>` +
-        `</div>`
-      );
-    })
-    .join("");
+  const challengeRows = md.challenges.map((c) => {
+    const phaseTag = c.phase === "SUDDEN_DEATH" ? " (sudden death)" : "";
+    const answerLine = (name, isOwn, answer, correct) => {
+      const line = domEl("div", "result-text " + (isOwn ? "own" : ""));
+      line.append(`${name}${isOwn ? " (you)" : ""}: `, ...formatMathDuelAnswer(answer, correct));
+      return line;
+    };
+    const row = styledEl("div", "result-card", "margin-top:8px;");
+    row.append(
+      domEl("div", "result-name", `Challenge ${c.challengeOrdinal}${phaseTag} — ${c.questionText}`),
+      answerLine(nameA, isOwnA, c.competitorAAnswer, c.competitorACorrect),
+      answerLine(nameB, isOwnB, c.competitorBAnswer, c.competitorBCorrect)
+    );
+    return row;
+  });
 
   // Experience Evolution Slice 002 — terminal hierarchy: the viewer-
   // relative headline dominates; every existing evidentiary field
@@ -2609,17 +2650,16 @@ function renderMathDuelTerminal(body, last) {
   const wasOpen =
     !!existingDetails && existingDetails.dataset.duelId === last.duelId && existingDetails.open;
 
-  body.innerHTML =
-    `<div class="room-code-hint" style="margin-bottom:8px;">${nameA} <span style="color:var(--muted);">vs</span> ${nameB}</div>` +
-    `<div class="winner-banner tone-${banner.tone}${banner.tone === "win" ? " exp-celebrate" : ""}">${banner.headline}` +
-    (banner.secondary
-      ? `<div style="font-weight:400; font-size:13px; margin-top:4px;">${banner.secondary}</div>`
-      : "") +
-    `</div>` +
-    `<details data-duel-id="${last.duelId}" style="margin-top:12px;"${wasOpen ? " open" : ""}><summary>View Duel Results</summary>` +
-    scoreLine +
-    challengeRows +
-    `</details>`;
+  const details = styledEl("details", "", "margin-top:12px;");
+  details.dataset.duelId = last.duelId;
+  details.open = wasOpen;
+  details.append(domEl("summary", "", "View Duel Results"), ...scoreLines, ...challengeRows);
+
+  replaceChildrenWith(body, [
+    duelVersusLine(nameA, nameB),
+    duelBannerEl(`winner-banner tone-${banner.tone}${banner.tone === "win" ? " exp-celebrate" : ""}`, banner),
+    details,
+  ]);
 }
 
 // URBANO Pulse Slice 001 (UG-CR-GATE-002). Draft setup state
@@ -2906,16 +2946,19 @@ function renderPulseActivePlay(body, nameA, nameB, isCompetitorA) {
 
   body.innerHTML =
     `<div id="pulseAnnouncer" class="sr-only" aria-live="polite"></div>` +
-    `<div class="room-code-hint" style="margin-bottom:4px;">You vs ${opponentName}</div>` +
+    `<div class="room-code-hint" id="pulseVersusLine" style="margin-bottom:4px;"></div>` +
     `<div class="room-code-hint" style="margin-bottom:8px;">${myTurn ? "Your turn — tap a cell, then confirm" : "Opponent's turn — waiting…"}</div>` +
     `<div id="pulseCountdownLabel" class="pulse-countdown"></div>` +
     `<div id="pulseTimeoutClaim" style="text-align:center;"></div>` +
     justCompletedNote +
     confirmBarHtml +
-    `<div class="pulse-board-label">Target Board (${opponentName})</div>` +
+    `<div class="pulse-board-label" id="pulseTargetBoardLabel"></div>` +
     targetBoardHtml +
     `<div class="pulse-board-label">Your Board</div>` +
     ownBoardHtml;
+  // The opponent's name goes in as text, never as part of the markup above.
+  document.getElementById("pulseVersusLine").textContent = `You vs ${opponentName}`;
+  document.getElementById("pulseTargetBoardLabel").textContent = `Target Board (${opponentName})`;
 
   pulseStartCountdown(p.currentDeadline);
   pulseAnnounce(myTurn, lastMine, opponentName);
@@ -3081,18 +3124,21 @@ function renderPulseDuelTerminal(body, last) {
     const formsA = isCompetitorB ? p.opponentForms : p.myForms;
     const formsB = isCompetitorB ? p.myForms : p.opponentForms;
     boardsHtml =
-      `<div class="pulse-board-label">${nameA}'s Board</div>` +
+      `<div class="pulse-board-label"></div>` +
       pulseGridHtml("pulseTerminalGridA", cellClassFromForms(formsA), () => false, null) +
-      `<div class="pulse-board-label">${nameB}'s Board</div>` +
+      `<div class="pulse-board-label"></div>` +
       pulseGridHtml("pulseTerminalGridB", cellClassFromForms(formsB), () => false, null);
   }
 
-  body.innerHTML =
-    `<div class="room-code-hint" style="margin-bottom:8px;">${nameA} <span style="color:var(--muted);">vs</span> ${nameB}</div>` +
-    `<div class="winner-banner tone-${banner.tone}">${banner.headline}` +
-    (banner.secondary ? `<div style="font-weight:400; font-size:13px; margin-top:4px;">${banner.secondary}</div>` : "") +
-    `</div>` +
-    boardsHtml;
+  // The markup parsed here is constant (empty labels, grids built from
+  // coordinates); the names go in as text.
+  body.innerHTML = boardsHtml;
+  if (revealed) {
+    const [labelA, labelB] = body.querySelectorAll(".pulse-board-label");
+    labelA.textContent = `${nameA}'s Board`;
+    labelB.textContent = `${nameB}'s Board`;
+  }
+  body.prepend(duelVersusLine(nameA, nameB), duelBannerEl(`winner-banner tone-${banner.tone}`, banner));
 }
 
 // Top-level dispatcher called from renderDuelCard() — mirrors
@@ -3108,11 +3154,14 @@ function renderPulseDuelActive(body) {
 
   if (!isCompetitorA && !isCompetitorB) {
     pulseStopCountdown();
-    body.innerHTML =
-      `<div class="room-code-hint" style="margin-bottom:8px;">${nameA} <span style="color:var(--muted);">vs</span> ${nameB}</div>` +
-      (inSetup
-        ? `<div class="waiting">Both competitors are setting up their boards…</div>`
-        : `<div class="waiting">${participantDisplayName(p.currentActorParticipantId)}'s turn — watching…</div>`);
+    replaceChildrenWith(body, [
+      duelVersusLine(nameA, nameB),
+      domEl(
+        "div",
+        "waiting",
+        inSetup ? "Both competitors are setting up their boards…" : `${participantDisplayName(p.currentActorParticipantId)}'s turn — watching…`
+      ),
+    ]);
     return;
   }
 
@@ -3176,14 +3225,16 @@ async function submitMathDuelAnswer() {
 // Trivia optionsList this pattern is borrowed from.
 function renderDuelOptionButtons(options, myResponseOptionIndex) {
   const list = document.getElementById("duelOptionsList");
-  list.innerHTML = options
-    .map((option, i) => {
-      const cls = "option-btn" + (myResponseOptionIndex === i ? " selected" : "");
-      return `<button class="${cls}" onclick="submitDuelResponse(${i})">
-        <span class="option-index-badge">${i + 1}</span><span>${option}</span>
-      </button>`;
+  replaceChildrenWith(
+    list,
+    options.map((option, i) => {
+      const button = domEl("button", "option-btn" + (myResponseOptionIndex === i ? " selected" : ""));
+      button.addEventListener("click", () => submitDuelResponse(i));
+      button.appendChild(domEl("span", "option-index-badge", i + 1));
+      button.appendChild(domEl("span", "", option));
+      return button;
     })
-    .join("");
+  );
 }
 
 // Resubmission is deliberately permitted, not a one-shot lock — direct

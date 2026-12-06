@@ -3488,6 +3488,22 @@ function participantDisplayName(participantId) {
   return match ? match.displayName : "Unknown participant";
 }
 
+// Duel rendering safety: names, and a Multiple Choice Duel's question, are
+// chosen by other people, so the Duel renderers put them on screen only as
+// text. styledEl() is domEl() plus the inline style of the element.
+function styledEl(tag, className, style, text) {
+  const node = domEl(tag, className, text);
+  if (style) node.setAttribute("style", style);
+  return node;
+}
+
+// The "A vs B" heading every active Duel view opens with.
+function duelVersusHeading(nameA, nameB) {
+  const heading = styledEl("div", "", "font-weight:600; margin-bottom:8px;");
+  heading.append(`${nameA} `, styledEl("span", "", "color:var(--muted); font-weight:400;", "vs"), ` ${nameB}`);
+  return heading;
+}
+
 // Deliberately does NOT re-derive "is it a valid moment to start
 // something new" itself. resolvePrimaryAction() (called via
 // updateActionAvailability(), immediately before this function runs —
@@ -3593,8 +3609,7 @@ function renderDuelLastResult() {
     return;
   }
   el.style.display = "block";
-  el.innerHTML =
-    `<div class="room-code-hint">Last Duel: ${duelTerminalSummaryText(last)}</div>`;
+  replaceChildrenWith(el, [domEl("div", "room-code-hint", `Last Duel: ${duelTerminalSummaryText(last)}`)]);
 }
 
 // The one piece of copy shared between the host's "last result" strip
@@ -3630,15 +3645,17 @@ function duelTerminalSummaryText(duel) {
 function renderDuelCompetitorSelects() {
   const selectA = document.getElementById("duelCompetitorA");
   const selectB = document.getElementById("duelCompetitorB");
-  const optionsHtml =
-    `<option value="">Select…</option>` +
-    lastKnownParticipants
-      .map((p) => `<option value="${p.participantId}">${p.displayName}</option>`)
-      .join("");
+  // One set of nodes per <select>: a node can only have one parent.
+  const competitorOptions = () =>
+    [{ participantId: "", displayName: "Select…" }, ...lastKnownParticipants].map((p) => {
+      const option = domEl("option", "", p.displayName);
+      option.value = p.participantId;
+      return option;
+    });
   const prevA = selectA.value;
   const prevB = selectB.value;
-  selectA.innerHTML = optionsHtml;
-  selectB.innerHTML = optionsHtml;
+  replaceChildrenWith(selectA, competitorOptions());
+  replaceChildrenWith(selectB, competitorOptions());
   // Preserve the host's own in-progress picks across a routine poll
   // refresh, exactly as the option-authoring workspace already does
   // for its own draft state — only reset explicitly, after a
@@ -3809,11 +3826,14 @@ function renderDuelActiveState() {
   } else {
     mechanicLabel.textContent = "🧠 Multiple Choice";
     const body = document.getElementById("duelActiveBody");
-    body.innerHTML =
-      `<div style="font-weight:600; margin-bottom:8px;">${nameA} <span style="color:var(--muted); font-weight:400;">vs</span> ${nameB}</div>` +
-      `<div class="prompt-text" style="margin-bottom:10px;">${activeDuel.multipleChoice.promptText}</div>` +
-      `<div class="room-code-hint" style="margin-bottom:10px;">Waiting for responses — resolve whenever you're ready.</div>` +
-      `<button class="btn-primary" onclick="resolveDuel()">Resolve Duel</button>`;
+    const resolveButton = domEl("button", "btn-primary", "Resolve Duel");
+    resolveButton.setAttribute("onclick", "resolveDuel()");
+    replaceChildrenWith(body, [
+      duelVersusHeading(nameA, nameB),
+      styledEl("div", "prompt-text", "margin-bottom:10px;", activeDuel.multipleChoice.promptText),
+      styledEl("div", "room-code-hint", "margin-bottom:10px;", "Waiting for responses — resolve whenever you're ready."),
+      resolveButton,
+    ]);
   }
 
   renderDuelExceptionalControls(nameA, nameB);
@@ -3843,9 +3863,13 @@ function renderDuelExceptionalControls(nameA, nameB) {
     `<div class="row" style="gap:8px; flex-wrap:wrap;">` +
     `<button class="btn-ghost" onclick="resolveDuelExceptionally('CANCELLED')">Cancel Duel</button>` +
     `<button class="btn-ghost" onclick="resolveDuelExceptionally('VOID')">Void Duel</button>` +
-    `<button class="btn-danger" onclick="resolveDuelExceptionally('FORFEIT_A')">Forfeit ${nameA}</button>` +
-    `<button class="btn-danger" onclick="resolveDuelExceptionally('FORFEIT_B')">Forfeit ${nameB}</button>` +
+    `<button class="btn-danger" onclick="resolveDuelExceptionally('FORFEIT_A')"></button>` +
+    `<button class="btn-danger" onclick="resolveDuelExceptionally('FORFEIT_B')"></button>` +
     `</div>`;
+  // The markup above is constant; the names go into the two buttons as text.
+  const [forfeitA, forfeitB] = exceptional.querySelectorAll("button.btn-danger");
+  forfeitA.textContent = `Forfeit ${nameA}`;
+  forfeitB.textContent = `Forfeit ${nameB}`;
 }
 
 // Math Duel Slice 001. No "Resolve" button — normal resolution is
@@ -3859,12 +3883,13 @@ function renderMathDuelActiveState(nameA, nameB) {
   const md = activeDuel.mathDuel;
   const phaseLabel = md.phase === "SUDDEN_DEATH" ? "Sudden Death" : "Standard";
   const body = document.getElementById("duelActiveBody");
-  body.innerHTML =
-    `<div style="font-weight:600; margin-bottom:8px;">${nameA} <span style="color:var(--muted); font-weight:400;">vs</span> ${nameB}</div>` +
-    `<div class="room-code-hint" style="margin-bottom:10px;">${phaseLabel} phase</div>` +
-    `<div class="room-code-hint" style="margin-bottom:4px;">${nameA}: ${md.competitorASubmittedCount} answered</div>` +
-    `<div class="room-code-hint" style="margin-bottom:10px;">${nameB}: ${md.competitorBSubmittedCount} answered</div>` +
-    `<div class="room-code-hint">Resolves automatically once both competitors answer.</div>`;
+  replaceChildrenWith(body, [
+    duelVersusHeading(nameA, nameB),
+    styledEl("div", "room-code-hint", "margin-bottom:10px;", `${phaseLabel} phase`),
+    styledEl("div", "room-code-hint", "margin-bottom:4px;", `${nameA}: ${md.competitorASubmittedCount} answered`),
+    styledEl("div", "room-code-hint", "margin-bottom:10px;", `${nameB}: ${md.competitorBSubmittedCount} answered`),
+    domEl("div", "room-code-hint", "Resolves automatically once both competitors answer."),
+  ]);
 }
 
 // URBANO Pulse Slice 001 (UG-CR-GATE-002). Coarse only, mirroring Math
@@ -3881,12 +3906,16 @@ function renderPulseActiveState(nameA, nameB) {
   const p = activeDuel.pulse;
   const inSetup = p.currentActorParticipantId === null;
   const body = document.getElementById("duelActiveBody");
-  body.innerHTML =
-    `<div style="font-weight:600; margin-bottom:8px;">${nameA} <span style="color:var(--muted); font-weight:400;">vs</span> ${nameB}</div>` +
-    (inSetup
-      ? `<div class="room-code-hint" style="margin-bottom:10px;">Both competitors are privately setting up their boards. Activates automatically once both have committed.</div>`
-      : `<div class="room-code-hint" style="margin-bottom:4px;">Current turn: ${participantDisplayName(p.currentActorParticipantId)}</div>` +
-        `<div class="room-code-hint" style="margin-bottom:10px;">Resolves automatically — a completing hit, a timeout claim, or exceptional resolution below.</div>`);
+  const hint = (style, text) => styledEl("div", "room-code-hint", style, text);
+  replaceChildrenWith(body, [
+    duelVersusHeading(nameA, nameB),
+    ...(inSetup
+      ? [hint("margin-bottom:10px;", "Both competitors are privately setting up their boards. Activates automatically once both have committed.")]
+      : [
+          hint("margin-bottom:4px;", `Current turn: ${participantDisplayName(p.currentActorParticipantId)}`),
+          hint("margin-bottom:10px;", "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution below."),
+        ]),
+  ]);
 }
 
 async function resolveDuel() {
