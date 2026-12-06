@@ -1,0 +1,233 @@
+/**
+ * URBANO Party Room domain (ADR-038, Product/Papelitos_Minigame.md section 3).
+ *
+ * A Party Room is a persistent, host-owned group under one room code.
+ * It owns the code, the open/closed state, the members, the host and a
+ * reference to the active match. It owns no game rules and no private
+ * match material, and it knows nothing about any minigame's internals.
+ *
+ * Pure and JSON-serializable like the match engine: every transition
+ * returns a new PartyRoom and never mutates its input.
+ */
+
+export type PartyRoomStatus = "OPEN" | "CLOSED";
+export type PartyGame = "PAPELITOS";
+export type ActiveMatchStatus = "SETUP" | "PLAYING" | "FINISHED" | "CANCELLED";
+
+export interface PartyMember {
+  id: string;
+  displayName: string;
+  /** Gaming Member id for an URBANO account; null for a guest. */
+  accountId: string | null;
+  joinedAt: number;
+  removedAt: number | null;
+}
+
+export interface ActiveMatchRef {
+  id: string;
+  game: PartyGame;
+  status: ActiveMatchStatus;
+}
+
+export interface PartyRoom {
+  id: string;
+  code: string;
+  status: PartyRoomStatus;
+  hostMemberId: string;
+  members: PartyMember[];
+  /** The latest match; once FINISHED or CANCELLED it only marks history. */
+  activeMatch: ActiveMatchRef | null;
+  createdAt: number;
+}
+
+export type PartyRoomErrorCode =
+  | "INVALID_NAME"
+  | "NAME_TAKEN"
+  | "ROOM_CLOSED"
+  | "MATCH_IN_PROGRESS"
+  | "MATCH_ACTIVE"
+  | "NOT_HOST"
+  | "UNKNOWN_MEMBER";
+
+export class PartyRoomError extends Error {
+  readonly code: PartyRoomErrorCode;
+
+  constructor(code: PartyRoomErrorCode, detail?: string) {
+    super(detail ? `${code}: ${detail}` : code);
+    this.name = "PartyRoomError";
+    this.code = code;
+  }
+}
+
+export const MAX_MEMBER_NAME_LENGTH = 40;
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/** 1 to 40 characters after trimming and collapsing whitespace (PR-2). */
+export function cleanMemberName(raw: unknown): string {
+  if (typeof raw !== "string") {
+    throw new PartyRoomError("INVALID_NAME", "not text");
+  }
+  const text = raw.replace(/\s+/g, " ").trim();
+  if (text.length === 0) {
+    throw new PartyRoomError("INVALID_NAME", "empty");
+  }
+  if (Array.from(text).length > MAX_MEMBER_NAME_LENGTH) {
+    throw new PartyRoomError("INVALID_NAME", "too long");
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(text)) {
+    throw new PartyRoomError("INVALID_NAME", "control characters");
+  }
+  return text;
+}
+
+function nameKey(name: string): string {
+  return name.toLowerCase();
+}
+
+function activeMembers(room: PartyRoom): PartyMember[] {
+  return room.members.filter((m) => m.removedAt === null);
+}
+
+function requireHost(room: PartyRoom, actorId: string): void {
+  if (actorId !== room.hostMemberId) {
+    throw new PartyRoomError("NOT_HOST");
+  }
+}
+
+function matchIsPlaying(room: PartyRoom): boolean {
+  return room.activeMatch?.status === "PLAYING";
+}
+
+export function findMember(room: PartyRoom, memberId: string): PartyMember | undefined {
+  return room.members.find((m) => m.id === memberId && m.removedAt === null);
+}
+
+export function createPartyRoom(input: {
+  id: string;
+  code: string;
+  host: { memberId: string; displayName: string; accountId?: string | null };
+  now: number;
+}): PartyRoom {
+  return {
+    id: input.id,
+    code: input.code,
+    status: "OPEN",
+    hostMemberId: input.host.memberId,
+    members: [
+      {
+        id: input.host.memberId,
+        displayName: cleanMemberName(input.host.displayName),
+        accountId: input.host.accountId ?? null,
+        joinedAt: input.now,
+        removedAt: null,
+      },
+    ],
+    activeMatch: null,
+    createdAt: input.now,
+  };
+}
+
+/**
+ * PR-2, PR-3. A member joins while the room is open and no match is
+ * playing. A person who is already a member with the same account is
+ * returned unchanged (idempotent re-entry).
+ */
+export function joinPartyRoom(
+  room: PartyRoom,
+  input: { memberId: string; displayName: string; accountId?: string | null; now: number }
+): PartyRoom {
+  const r = clone(room);
+  if (r.status !== "OPEN") {
+    throw new PartyRoomError("ROOM_CLOSED");
+  }
+  const accountId = input.accountId ?? null;
+  if (accountId !== null && activeMembers(r).some((m) => m.accountId === accountId)) {
+    return r;
+  }
+  if (matchIsPlaying(r)) {
+    throw new PartyRoomError("MATCH_IN_PROGRESS");
+  }
+  const displayName = cleanMemberName(input.displayName);
+  if (activeMembers(r).some((m) => nameKey(m.displayName) === nameKey(displayName))) {
+    throw new PartyRoomError("NAME_TAKEN");
+  }
+  r.members.push({
+    id: input.memberId,
+    displayName,
+    accountId,
+    joinedAt: input.now,
+    removedAt: null,
+  });
+  return r;
+}
+
+/** PR-4: the host removes a member who is not in a game that is being played. */
+export function removeMember(room: PartyRoom, actorId: string, memberId: string, now: number): PartyRoom {
+  const r = clone(room);
+  requireHost(r, actorId);
+  if (matchIsPlaying(r)) {
+    throw new PartyRoomError("MATCH_IN_PROGRESS");
+  }
+  if (memberId === r.hostMemberId) {
+    throw new PartyRoomError("NOT_HOST", "the host cannot be removed; hand the role over first");
+  }
+  const member = findMember(r, memberId);
+  if (!member) {
+    throw new PartyRoomError("UNKNOWN_MEMBER");
+  }
+  member.removedAt = now;
+  return r;
+}
+
+/** PR-4: hands the host role to another member. */
+export function transferHost(room: PartyRoom, actorId: string, newHostMemberId: string): PartyRoom {
+  const r = clone(room);
+  requireHost(r, actorId);
+  if (!findMember(r, newHostMemberId)) {
+    throw new PartyRoomError("UNKNOWN_MEMBER");
+  }
+  r.hostMemberId = newHostMemberId;
+  return r;
+}
+
+/** PR-4: a closed room accepts nobody. Close needs no match in setup or playing. */
+export function closePartyRoom(room: PartyRoom, actorId: string): PartyRoom {
+  const r = clone(room);
+  requireHost(r, actorId);
+  if (r.activeMatch && (r.activeMatch.status === "SETUP" || r.activeMatch.status === "PLAYING")) {
+    throw new PartyRoomError("MATCH_ACTIVE");
+  }
+  r.status = "CLOSED";
+  return r;
+}
+
+/** PR-7: at most one match in setup or playing at a time. */
+export function attachMatch(
+  room: PartyRoom,
+  actorId: string,
+  match: { id: string; game: PartyGame }
+): PartyRoom {
+  const r = clone(room);
+  requireHost(r, actorId);
+  if (r.status !== "OPEN") {
+    throw new PartyRoomError("ROOM_CLOSED");
+  }
+  if (r.activeMatch && (r.activeMatch.status === "SETUP" || r.activeMatch.status === "PLAYING")) {
+    throw new PartyRoomError("MATCH_ACTIVE");
+  }
+  r.activeMatch = { id: match.id, game: match.game, status: "SETUP" };
+  return r;
+}
+
+/** Keeps the room's view of its match in step with the match itself. */
+export function syncMatchStatus(room: PartyRoom, matchId: string, status: ActiveMatchStatus): PartyRoom {
+  const r = clone(room);
+  if (r.activeMatch && r.activeMatch.id === matchId) {
+    r.activeMatch.status = status;
+  }
+  return r;
+}
