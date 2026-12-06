@@ -202,10 +202,21 @@ export class InMemoryPartyRepository implements PartyRepository {
     return this.view(next);
   }
 
+  /** PR-8: ending the session erases the matches, the members and every token. */
+  private wipe(roomId: string, closed: PartyRoom, members: PartyRoom["members"]): void {
+    this.store(closed);
+    for (const member of members) this.dropToken(member.id);
+    for (const [id, row] of this.matches) {
+      if (row.roomId === roomId) this.matches.delete(id);
+    }
+  }
+
   async closeRoom(roomId: string, actorMemberId: string): Promise<PartyRoom> {
     const room = this.requireRoom(roomId);
     const next = closePartyRoom(room, actorMemberId);
-    this.store(next);
+    if (room.status === "OPEN") {
+      this.wipe(roomId, next, room.members);
+    }
     return this.view(next);
   }
 
@@ -221,6 +232,11 @@ export class InMemoryPartyRepository implements PartyRepository {
     }
     if (this.matches.has(match.id)) throw new Error("match id already exists");
     assertStorableMatch(match, { id: match.id, roomId: room.id });
+    // PR-8: no history. The last result stayed only so it could be shown;
+    // starting another match replaces it.
+    for (const [id, row] of this.matches) {
+      if (row.roomId === room.id) this.matches.delete(id);
+    }
     const stored = clone(match);
     this.matches.set(match.id, {
       roomId: room.id,
@@ -266,6 +282,30 @@ export class InMemoryPartyRepository implements PartyRepository {
   }
 
   // -- test and operations hooks (not part of PartyRepository) ---------------
+
+  /**
+   * The same rule as the database's scheduled purge of idle rooms (PR-8): a room
+   * nobody joined, played in or touched for `idleMs` is ended and erased as if
+   * its host had ended the session. Returns how many it ended.
+   */
+  purgeIdleRooms(idleMs: number): number {
+    const cutoff = this.clock() - idleMs;
+    let count = 0;
+    for (const room of [...this.rooms.values()]) {
+      if (room.status !== "OPEN") continue;
+      let last = room.createdAt;
+      for (const member of room.members) last = Math.max(last, member.joinedAt);
+      for (const row of this.matches.values()) {
+        if (row.roomId === room.id) last = Math.max(last, row.updatedAt);
+      }
+      if (last < cutoff) {
+        const closed = closePartyRoom(this.view(room), room.hostMemberId!);
+        this.wipe(room.id, closed, room.members);
+        count += 1;
+      }
+    }
+    return count;
+  }
 
   /**
    * The same rule as the database's scheduled purge (SL-6 for abandoned games):

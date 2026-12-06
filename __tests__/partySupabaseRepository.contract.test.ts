@@ -355,13 +355,96 @@ describe("Party Room scheduled purge of abandoned matches (SL-6)", () => {
     expect((await repo.getMatch(finishedId))!.match.status).toBe("FINISHED");
     expect((await repo.getMatch(finishedId))!.version).toBe(1);
 
-    // The room can start a new match straight away.
-    const next = await repo.createMatch(rawMatchState(randomUUID(), roomId, host.memberId) as never);
-    expect(next.version).toBe(1);
-
     // Running it again does not touch what it already cancelled.
     await admin.rpc("purge_abandoned_papelitos_matches", { p_idle: "24 hours" });
     expect((await repo.getMatch(created.match.id))!.version).toBe(after!.version);
+
+    // The room can start a new match straight away, and that replaces the cancelled one (PR-8).
+    const next = await repo.createMatch(rawMatchState(randomUUID(), roomId, host.memberId) as never);
+    expect(next.version).toBe(1);
+    expect(await repo.getMatch(created.match.id)).toBeNull();
+  });
+});
+
+describe("Party Room scheduled purge of idle rooms (PR-8: nothing is kept)", () => {
+  const daysAgo = (n: number) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toISOString();
+
+  /** Makes every timestamp of a room look `n` days old, as if nobody had touched it since. */
+  async function ageRoom(roomId: string, n: number) {
+    const when = daysAgo(n);
+    expect((await admin.from("party_rooms").update({ created_at: when }).eq("party_room_id", roomId)).error).toBeNull();
+    expect((await admin.from("party_members").update({ joined_at: when }).eq("party_room_id", roomId)).error).toBeNull();
+    expect((await admin.from("papelitos_matches").update({ updated_at: when }).eq("party_room_id", roomId)).error).toBeNull();
+  }
+
+  it("ends and erases a room nobody touched for a day, keeping only its code, and leaves active rooms alone", async () => {
+    // A room with people and a finished match, all of it old.
+    const old = await directRoom();
+    const guest = seatInput("Invitado");
+    await repo.joinRoom({
+      roomCode: old.roomCode,
+      memberId: guest.memberId,
+      displayName: "Invitado",
+      accountId: null,
+      tokenHash: guest.tokenHash,
+    });
+    const oldMatch = randomUUID();
+    expect((await insertMatchRow(old.roomId, old.host.memberId, "FINISHED", {}, oldMatch)).error).toBeNull();
+    await ageRoom(old.roomId, 2);
+
+    // Old, but somebody just played: the match was touched a minute ago.
+    const played = await directRoom("Jugada");
+    await ageRoom(played.roomId, 2);
+    const playedMatch = await repo.createMatch(rawMatchState(randomUUID(), played.roomId, played.host.memberId) as never);
+    expect(playedMatch.version).toBe(1);
+
+    // Old, but somebody just joined.
+    const joined = await directRoom("Unida");
+    await ageRoom(joined.roomId, 2);
+    const late = seatInput("Recién llegado");
+    await repo.joinRoom({
+      roomCode: joined.roomCode,
+      memberId: late.memberId,
+      displayName: "Recién llegado",
+      accountId: null,
+      tokenHash: late.tokenHash,
+    });
+
+    // Brand new.
+    const fresh = await directRoom("Fresca");
+
+    const purged = await admin.rpc("purge_idle_party_rooms", { p_idle: "24 hours" });
+    expect(purged.error).toBeNull();
+    expect(purged.data).toBe(1);
+
+    const gone = await repo.getRoom(old.roomId);
+    expect(gone!.status).toBe("CLOSED");
+    expect(gone!.members).toEqual([]);
+    expect(gone!.hostMemberId).toBeNull();
+    expect(gone!.activeMatch).toBeNull();
+    expect(await repo.getMatch(oldMatch)).toBeNull();
+    expect(await repo.findMemberByTokenHash(old.host.tokenHash)).toBeNull();
+    expect(await repo.findMemberByTokenHash(guest.tokenHash)).toBeNull();
+    // The code stays issued, so it is never handed out again.
+    expect((await rooms.findByRoomCode(old.roomCode))!.runtimeType).toBe("PARTY_ROOM");
+    const closedRow = await admin
+      .from("party_rooms")
+      .select("status, closed_at, host_member_id")
+      .eq("party_room_id", old.roomId)
+      .single();
+    expect(closedRow.data!.status).toBe("CLOSED");
+    expect(closedRow.data!.closed_at).not.toBeNull();
+    expect(closedRow.data!.host_member_id).toBeNull();
+
+    for (const alive of [played, joined, fresh]) {
+      expect((await repo.getRoom(alive.roomId))!.status, alive.roomCode).toBe("OPEN");
+    }
+    expect((await repo.getMatch(playedMatch.match.id))!.match.status).toBe("SETUP");
+    expect(await repo.findMemberByTokenHash(late.tokenHash)).not.toBeNull();
+
+    // Running it again changes nothing: a closed room is not ended twice.
+    const again = await admin.rpc("purge_idle_party_rooms", { p_idle: "24 hours" });
+    expect(again.data).toBe(0);
   });
 });
 
@@ -417,6 +500,7 @@ describe("Party Room server-only boundary: tables and functions are closed to an
     create_papelitos_match_atomically: { p_match_id: randomUUID(), p_party_room_id: randomUUID(), p_state: {} },
     save_papelitos_match_atomically: { p_match_id: randomUUID(), p_expected_version: 1, p_state: {} },
     purge_abandoned_papelitos_matches: { p_idle: "24 hours" },
+    purge_idle_party_rooms: { p_idle: "24 hours" },
   };
 
   // table -> a column every row has, to build a filter that exists on that table
@@ -426,7 +510,7 @@ describe("Party Room server-only boundary: tables and functions are closed to an
     papelitos_matches: "match_id",
   };
 
-  it("lists exactly the eight functions the migration defines", () => {
+  it("lists exactly the nine functions the migration defines", () => {
     expect(Object.keys(PARTY_RPC_ARGS).sort()).toEqual(
       [
         "close_party_room_atomically",
@@ -434,6 +518,7 @@ describe("Party Room server-only boundary: tables and functions are closed to an
         "create_party_room_atomically",
         "join_party_room_atomically",
         "purge_abandoned_papelitos_matches",
+        "purge_idle_party_rooms",
         "remove_party_member_atomically",
         "save_papelitos_match_atomically",
         "transfer_party_host_atomically",
@@ -487,5 +572,8 @@ describe("Party Room server-only boundary: tables and functions are closed to an
     const purge = await admin.rpc("purge_abandoned_papelitos_matches", { p_idle: "100 years" });
     expect(purge.error).toBeNull();
     expect(purge.data).toBe(0);
+    const idle = await admin.rpc("purge_idle_party_rooms", { p_idle: "100 years" });
+    expect(idle.error).toBeNull();
+    expect(idle.data).toBe(0);
   });
 });

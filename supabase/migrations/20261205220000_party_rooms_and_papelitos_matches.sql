@@ -11,7 +11,11 @@
 --   * the room code is globally unique and non-reusable (Room Registry);
 --   * the secret texts cannot outlive the match (SL-5, SL-6) — a check
 --     constraint refuses a finished/cancelled match that still carries
---     slip text, and a scheduled job cancels and wipes abandoned matches.
+--     slip text, and a scheduled job cancels and wipes abandoned matches;
+--   * nothing is kept as history (PR-8): only the last result survives, so it
+--     can be shown; starting another match, ending the session or leaving
+--     the room idle for a day erases it. The room code stays issued and is
+--     never reused: a closed room remains as a bare row holding only its code.
 --
 -- Containment (same pattern as Pulse, UG-CR-GATE-058): row level security
 -- with no policies, every client role revoked, service_role granted, and
@@ -352,7 +356,9 @@ begin
 end;
 $$;
 
--- PR-4. Closing is refused while a match is being set up or played.
+-- PR-4, PR-8. The host ends the session at any time, even mid-game. Nothing is
+-- kept: matches and members are erased and every token stops working. Only the
+-- bare room row stays, so the code is never issued again. Ending twice is harmless.
 create function public.close_party_room_atomically(
   p_party_room_id uuid,
   p_actor_member_id uuid
@@ -369,19 +375,18 @@ begin
   if not found then
     raise exception 'PARTY_ROOM_NOT_FOUND';
   end if;
+  if v_room.status = 'CLOSED' then
+    return;
+  end if;
   if v_room.host_member_id is distinct from p_actor_member_id then
     raise exception 'PARTY_NOT_HOST';
   end if;
-  if exists (
-    select 1 from papelitos_matches
-    where party_room_id = p_party_room_id and status in ('SETUP', 'PLAYING')
-  ) then
-    raise exception 'PARTY_MATCH_ACTIVE';
-  end if;
 
   update party_rooms
-  set status = 'CLOSED', closed_at = coalesce(closed_at, now())
+  set status = 'CLOSED', closed_at = now(), host_member_id = null
   where party_room_id = p_party_room_id;
+  delete from papelitos_matches where party_room_id = p_party_room_id;
+  delete from party_members where party_room_id = p_party_room_id;
 end;
 $$;
 
@@ -419,6 +424,11 @@ begin
   ) then
     raise exception 'PARTY_MATCH_ACTIVE';
   end if;
+
+  -- PR-8: no history. The last result stayed only so it could be shown;
+  -- starting another match replaces it.
+  delete from papelitos_matches
+  where party_room_id = p_party_room_id and status in ('FINISHED', 'CANCELLED');
 
   insert into papelitos_matches (match_id, party_room_id, status, state)
   values (p_match_id, p_party_room_id, p_state ->> 'status', p_state);
@@ -503,6 +513,41 @@ begin
 end;
 $$;
 
+-- PR-8 for abandoned rooms: a room nobody joined, played in or touched for p_idle
+-- is ended and erased exactly as if its host had ended the session. Rooms that
+-- are mid-command are skipped and picked up on the next run.
+create function public.purge_idle_party_rooms(p_idle interval default interval '24 hours')
+returns integer
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_room  uuid;
+  v_count integer := 0;
+begin
+  for v_room in
+    select r.party_room_id
+    from party_rooms r
+    where r.status = 'OPEN'
+      and greatest(
+            r.created_at,
+            coalesce((select max(m.joined_at) from party_members m where m.party_room_id = r.party_room_id), r.created_at),
+            coalesce((select max(x.updated_at) from papelitos_matches x where x.party_room_id = r.party_room_id), r.created_at)
+          ) < now() - p_idle
+    for update of r skip locked
+  loop
+    update party_rooms
+    set status = 'CLOSED', closed_at = now(), host_member_id = null
+    where party_room_id = v_room;
+    delete from papelitos_matches where party_room_id = v_room;
+    delete from party_members where party_room_id = v_room;
+    v_count := v_count + 1;
+  end loop;
+  return v_count;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Function privileges: exact signatures, never the bare name.
 -- ---------------------------------------------------------------------------
@@ -545,6 +590,11 @@ grant execute on function public.save_papelitos_match_atomically(uuid, integer, 
 revoke execute on function public.purge_abandoned_papelitos_matches(interval)
   from public, anon, authenticated;
 grant execute on function public.purge_abandoned_papelitos_matches(interval)
+  to service_role;
+
+revoke execute on function public.purge_idle_party_rooms(interval)
+  from public, anon, authenticated;
+grant execute on function public.purge_idle_party_rooms(interval)
   to service_role;
 
 -- ---------------------------------------------------------------------------
@@ -599,7 +649,7 @@ begin
     and p.proname in (
       'create_party_room_atomically', 'join_party_room_atomically', 'remove_party_member_atomically',
       'transfer_party_host_atomically', 'close_party_room_atomically', 'create_papelitos_match_atomically',
-      'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches')
+      'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches', 'purge_idle_party_rooms')
     and y.problem is not null;
   if v_bad is not null then
     raise exception 'party room function boundary postcondition failed: %', v_bad;
@@ -610,8 +660,8 @@ begin
         and proname in (
           'create_party_room_atomically', 'join_party_room_atomically', 'remove_party_member_atomically',
           'transfer_party_host_atomically', 'close_party_room_atomically', 'create_papelitos_match_atomically',
-          'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches')) <> 8 then
-    raise exception 'party room function boundary postcondition failed: expected exactly eight functions';
+          'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches', 'purge_idle_party_rooms')) <> 9 then
+    raise exception 'party room function boundary postcondition failed: expected exactly nine functions';
   end if;
 end;
 $$;
@@ -620,7 +670,24 @@ create extension if not exists pg_cron;
 select cron.schedule(
   'papelitos-abandoned-purge',
   '*/15 * * * *',
-  'select public.purge_abandoned_papelitos_matches()'
+  'select public.purge_idle_party_rooms(); select public.purge_abandoned_papelitos_matches();'
 );
+
+-- The purge is what makes "nothing is kept" true for rooms nobody ended, so the
+-- migration fails instead of finishing with a job that does not run both purges.
+do $$
+begin
+  if not exists (
+    select 1 from cron.job
+    where jobname = 'papelitos-abandoned-purge'
+      and schedule = '*/15 * * * *'
+      and active
+      and command like '%public.purge_idle_party_rooms()%'
+      and command like '%public.purge_abandoned_papelitos_matches()%'
+  ) then
+    raise exception 'party room purge postcondition failed: the scheduled job is missing, inactive or incomplete';
+  end if;
+end;
+$$;
 
 commit;

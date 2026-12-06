@@ -80,10 +80,20 @@ describe("Party Room membership (PR-2 to PR-5)", () => {
     expect(again).toEqual(r);
   });
 
-  it("a closed room accepts nobody", () => {
+  it("a closed room accepts nobody and keeps nothing: no members, no host, no match (PR-8)", () => {
     const closed = closePartyRoom(room(2), "m1");
     expect(closed.status).toBe("CLOSED");
+    expect(closed.members).toEqual([]);
+    expect(closed.hostMemberId).toBeNull();
+    expect(closed.activeMatch).toBeNull();
+    expect(closed.code).toBe("ABC123");
     expectCode(() => joinPartyRoom(closed, { memberId: "m3", displayName: "Late", now: T0 + 9 }), "ROOM_CLOSED");
+    // Ending a room that already ended is harmless, whoever asks.
+    expect(closePartyRoom(closed, "m1")).toEqual(closed);
+    expect(closePartyRoom(closed, "stranger")).toEqual(closed);
+    // Nobody can act on it any more.
+    expectCode(() => transferHost(closed, "m1", "m2"), "NOT_HOST");
+    expectCode(() => removeMember(closed, "m1", "m2", T0 + 9), "NOT_HOST");
   });
 
   it("only the host closes, removes members or hands over the role", () => {
@@ -145,10 +155,15 @@ describe("Party Room and its match (PR-3, PR-7)", () => {
     expect(joinPartyRoom(r, { memberId: "m3", displayName: "After cancel", now: T0 + 7 }).members).toHaveLength(3);
   });
 
-  it("cannot close the room while a match is being set up or played", () => {
-    const r = attachMatch(room(2), "m1", { id: "match-1", game: "PAPELITOS" });
-    expectCode(() => closePartyRoom(r, "m1"), "MATCH_ACTIVE");
-    expect(closePartyRoom(syncMatchStatus(r, "match-1", "CANCELLED"), "m1").status).toBe("CLOSED");
+  it("the host can end the session at any time, even mid-game, and the match goes with it", () => {
+    let r = attachMatch(room(2), "m1", { id: "match-1", game: "PAPELITOS" });
+    expect(closePartyRoom(r, "m1").activeMatch).toBeNull();
+    r = syncMatchStatus(r, "match-1", "PLAYING");
+    const closed = closePartyRoom(r, "m1");
+    expect(closed.status).toBe("CLOSED");
+    expect(closed.activeMatch).toBeNull();
+    expect(closed.members).toEqual([]);
+    expectCode(() => closePartyRoom(r, "m2"), "NOT_HOST");
   });
 
   it("ignores a status update for some other match", () => {
@@ -171,18 +186,18 @@ describe("Party Room and its match (PR-3, PR-7)", () => {
 describe("a group plays one match, then another, without rejoining", () => {
   /** Wires the room to a match the way the later service layer will. */
   function newMatch(r: PartyRoom, id: string): { room: PartyRoom; match: Match } {
-    let attached = attachMatch(r, r.hostMemberId, { id, game: "PAPELITOS" });
+    let attached = attachMatch(r, r.hostMemberId!, { id, game: "PAPELITOS" });
     let match = createMatch({
       id,
       roomId: attached.id,
-      host: { memberId: attached.hostMemberId, displayName: findMember(attached, attached.hostMemberId)!.displayName },
+      host: { memberId: attached.hostMemberId!, displayName: findMember(attached, attached.hostMemberId!)!.displayName },
       config: { slipsPerPlayer: 2 },
       now: T0,
     });
-    for (const member of attached.members.filter((m) => m.removedAt === null && m.id !== attached.hostMemberId)) {
+    for (const member of attached.members.filter((m) => m.removedAt === null && m.id !== attached.hostMemberId!)) {
       match = addPlayer(match, { memberId: member.id, displayName: member.displayName });
     }
-    match = assignTeamsRandom(match, attached.hostMemberId, { teamCount: 2 }, { rng: () => 0.4 });
+    match = assignTeamsRandom(match, attached.hostMemberId!, { teamCount: 2 }, { rng: () => 0.4 });
     for (const player of match.players) {
       match = submitSlips(match, player.memberId, [`${id} ${player.memberId} one`, `${id} ${player.memberId} two`]);
     }
@@ -231,7 +246,7 @@ describe("a group plays one match, then another, without rejoining", () => {
   it("a cancelled match leaves the group intact for another", () => {
     const r = room(4);
     const { room: r1, match } = newMatch(r, "match-a");
-    const cancelled = cancelMatch(match, r1.hostMemberId, T0 + 5);
+    const cancelled = cancelMatch(match, r1.hostMemberId!, T0 + 5);
     const reopened = syncMatchStatus(r1, "match-a", cancelled.status);
     expect(attachMatch(reopened, "m1", { id: "match-b", game: "PAPELITOS" }).members).toHaveLength(4);
   });

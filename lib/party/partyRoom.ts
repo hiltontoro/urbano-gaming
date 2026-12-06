@@ -35,7 +35,8 @@ export interface PartyRoom {
   id: string;
   code: string;
   status: PartyRoomStatus;
-  hostMemberId: string;
+  /** null once the room is closed: nothing about it is kept (PR-8). */
+  hostMemberId: string | null;
   members: PartyMember[];
   /** The latest match; once FINISHED or CANCELLED it only marks history. */
   activeMatch: ActiveMatchRef | null;
@@ -204,14 +205,21 @@ export function transferHost(room: PartyRoom, actorId: string, newHostMemberId: 
   return r;
 }
 
-/** PR-4: a closed room accepts nobody. Close needs no match in setup or playing. */
+/**
+ * PR-4, PR-8: the host ends the session at any time, even mid-game. Nothing is
+ * kept (no members, no host, no match), only the code stays issued. Ending a
+ * room that already ended is a no-op.
+ */
 export function closePartyRoom(room: PartyRoom, actorId: string): PartyRoom {
   const r = clone(room);
-  requireHost(r, actorId);
-  if (r.activeMatch && (r.activeMatch.status === "SETUP" || r.activeMatch.status === "PLAYING")) {
-    throw new PartyRoomError("MATCH_ACTIVE");
+  if (r.status === "CLOSED") {
+    return r;
   }
+  requireHost(r, actorId);
   r.status = "CLOSED";
+  r.hostMemberId = null;
+  r.members = [];
+  r.activeMatch = null;
   return r;
 }
 

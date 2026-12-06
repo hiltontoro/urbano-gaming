@@ -424,27 +424,61 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
 
     // ----- closeRoom -------------------------------------------------------
 
-    describe("closeRoom (PR-4)", () => {
-      it("is for the host only, refuses an active match, and then closes for good", async () => {
-        const { roomId, code, host } = await openRoom();
+    describe("closeRoom (PR-4, PR-8: nothing is kept)", () => {
+      it("is for the host only", async () => {
+        const { roomId, code } = await openRoom();
         const ana = await join(code, "Ana");
         await expectRoomError(repo.closeRoom(roomId, ana.memberId), "NOT_HOST");
+        expect((await repo.getRoom(roomId))!.status).toBe("OPEN");
+      });
 
+      it("ends the session at any time, even mid-game, and erases members, match and tokens, keeping only the code", async () => {
+        const { roomId, code, host } = await openRoom();
+        const people = [await join(code, "Ana"), await join(code, "Bruno"), await join(code, "Carla")];
         const created = await repo.createMatch(setupMatch(roomId, host.memberId));
-        await expectRoomError(repo.closeRoom(roomId, host.memberId), "MATCH_ACTIVE");
+        const started = { ...startedMatch(roomId, host.memberId, people.map((p) => p.memberId)), id: created.match.id };
+        await repo.saveMatch(created.match.id, 1, started);
+        expect((await repo.getRoom(roomId))!.activeMatch!.status).toBe("PLAYING");
 
-        await repo.saveMatch(created.match.id, 1, cancelMatch(created.match, host.memberId, NOW()));
         const closed = await repo.closeRoom(roomId, host.memberId);
         expect(closed.status).toBe("CLOSED");
-        // Closing again is harmless.
-        expect((await repo.closeRoom(roomId, host.memberId)).status).toBe("CLOSED");
-        await expectRoomError(join(code, "Bruno"), "ROOM_CLOSED");
-        await expectRoomError(
-          repo.createMatch(setupMatch(roomId, host.memberId)),
-          "ROOM_CLOSED"
-        );
+        expect(closed.members).toEqual([]);
+        expect(closed.hostMemberId).toBeNull();
+        expect(closed.activeMatch).toBeNull();
+        expect(closed.code).toBe(code);
+        expect(await repo.getRoom(roomId)).toEqual(closed);
+
+        expect(await repo.getMatch(created.match.id)).toBeNull();
+        expect(await repo.getLatestMatch(roomId)).toBeNull();
+        for (const who of [host, ...people]) {
+          expect(await repo.findMemberByTokenHash(who.tokenHash), who.displayName).toBeNull();
+        }
         // The code stays issued: it is never handed out again.
         expect((await h.registryLookup(code))!.runtimeType).toBe("PARTY_ROOM");
+        const other = seat("Otra");
+        await expect(
+          repo.createRoom({
+            roomId: randomUUID(),
+            roomCode: code,
+            memberId: other.memberId,
+            displayName: "Otra",
+            accountId: null,
+            tokenHash: other.tokenHash,
+          })
+        ).rejects.toBeInstanceOf(RoomCodeRegistryCollisionError);
+      });
+
+      it("accepts nobody afterwards, and ending it again is harmless", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        await repo.closeRoom(roomId, host.memberId);
+        // Whoever asks, a second end changes nothing.
+        expect((await repo.closeRoom(roomId, host.memberId)).status).toBe("CLOSED");
+        expect((await repo.closeRoom(roomId, ana.memberId)).status).toBe("CLOSED");
+        await expectRoomError(join(code, "Bruno"), "ROOM_CLOSED");
+        await expectRoomError(repo.createMatch(setupMatch(roomId, host.memberId)), "ROOM_CLOSED");
+        await expectRoomError(repo.transferHost(roomId, host.memberId, ana.memberId), "NOT_HOST");
+        await expectRoomError(repo.removeMember(roomId, host.memberId, ana.memberId), "NOT_HOST");
       });
 
       it("refuses an unknown room", async () => {
@@ -493,8 +527,8 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         await repo.saveMatch(first.match.id, 1, cancelMatch(first.match, host.memberId, NOW()));
         const second = await repo.createMatch(setupMatch(roomId, host.memberId));
         expect((await repo.getLatestMatch(roomId))!.match.id).toBe(second.match.id);
-        // History is kept: the first match is still there.
-        expect((await repo.getMatch(first.match.id))!.match.status).toBe("CANCELLED");
+        // No history (PR-8): the new match replaced the last result.
+        expect(await repo.getMatch(first.match.id)).toBeNull();
       });
 
       it("lets only one of two simultaneous creations win", async () => {
@@ -737,9 +771,12 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         // The same group plays again in the same room.
         const joinedAfter = await join(code, "Diego");
         expect(joinedAfter.result.outcome).toBe("JOINED");
+        // The result stays visible until something replaces it...
+        expect((await repo.getMatch(matchId))!.match.status).toBe("FINISHED");
         const second = await repo.createMatch(setupMatch(roomId, host.memberId));
         expect((await repo.getLatestMatch(roomId))!.match.id).toBe(second.match.id);
-        expect((await repo.getMatch(matchId))!.match.status).toBe("FINISHED");
+        // ...and starting another match erases it: nothing is kept as history (PR-8).
+        expect(await repo.getMatch(matchId)).toBeNull();
       });
     });
   });

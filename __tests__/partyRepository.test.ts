@@ -93,6 +93,61 @@ describe("in-memory only: the clock and the abandoned-match purge", () => {
     expect((await repo.getMatch(staleMatch.match.id))!.version).toBe(3);
   });
 
+  it("ends and erases a room nobody touched for the idle time, keeping only its code (PR-8)", async () => {
+    let now = 1_800_000_000_000;
+    const registry = new InMemoryRoomStore();
+    const repo = new InMemoryPartyRepository(registry, () => now);
+    const day = 24 * 60 * 60 * 1000;
+
+    async function open(name: string) {
+      const token = newMemberToken();
+      const memberId = randomUUID();
+      const roomId = randomUUID();
+      const roomCode = "I" + randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+      await repo.createRoom({ roomId, roomCode, memberId, displayName: name, accountId: null, tokenHash: hashMemberToken(token) });
+      return { roomId, roomCode, memberId, tokenHash: hashMemberToken(token) };
+    }
+
+    const stale = await open("Vieja");
+    const staleMatch = await repo.createMatch(
+      createMatch({ id: randomUUID(), roomId: stale.roomId, host: { memberId: stale.memberId, displayName: "Vieja" }, now })
+    );
+    const played = await open("Jugada");
+    const joined = await open("Unida");
+
+    now += day + 1;
+    // Touched after the others went quiet: a match saved, and a person who joined.
+    await repo.createMatch(
+      createMatch({ id: randomUUID(), roomId: played.roomId, host: { memberId: played.memberId, displayName: "Jugada" }, now })
+    );
+    const late = newMemberToken();
+    await repo.joinRoom({
+      roomCode: joined.roomCode,
+      memberId: randomUUID(),
+      displayName: "Tarde",
+      accountId: null,
+      tokenHash: hashMemberToken(late),
+    });
+    const fresh = await open("Fresca");
+
+    expect(repo.purgeIdleRooms(day)).toBe(1);
+
+    const gone = await repo.getRoom(stale.roomId);
+    expect(gone!.status).toBe("CLOSED");
+    expect(gone!.members).toEqual([]);
+    expect(gone!.hostMemberId).toBeNull();
+    expect(gone!.activeMatch).toBeNull();
+    expect(await repo.getMatch(staleMatch.match.id)).toBeNull();
+    expect(await repo.findMemberByTokenHash(stale.tokenHash)).toBeNull();
+    expect(registry.findByRoomCode(stale.roomCode)).not.toBeNull();
+
+    for (const alive of [played, joined, fresh]) {
+      expect((await repo.getRoom(alive.roomId))!.status, alive.roomCode).toBe("OPEN");
+    }
+    // Running it again changes nothing.
+    expect(repo.purgeIdleRooms(day)).toBe(0);
+  });
+
   it("shares one code registry: a Session's code cannot be reused by a Party Room", async () => {
     const registry = new InMemoryRoomStore();
     const repo = new InMemoryPartyRepository(registry);

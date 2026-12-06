@@ -119,7 +119,7 @@ export class SupabasePartyRepository implements PartyRepository {
       id: roomId,
       code: row.room_code as string,
       status: row.status as PartyRoom["status"],
-      hostMemberId: row.host_member_id as string,
+      hostMemberId: (row.host_member_id as string | null) ?? null,
       members: (members.data ?? []).map(mapMember),
       activeMatch: latest.data
         ? {
