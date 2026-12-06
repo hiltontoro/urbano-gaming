@@ -186,6 +186,9 @@ export class PartyService {
   /** PR-4. Hands the host role to another member; the match being set up or played follows. */
   async transferHost(token: unknown, newHostMemberId: string): Promise<PartyRoomView> {
     const { room, memberId } = await this.authenticate(token);
+    if (room.hostMemberId !== memberId) throw new PartyRoomError("NOT_HOST");
+    // Checked here so an id that is not even a member id never reaches the database.
+    if (!findMember(room, newHostMemberId)) throw new PartyRoomError("UNKNOWN_MEMBER");
     const next = await this.repo.transferHost(room.id, memberId, newHostMemberId);
     return viewRoom(next, memberId);
   }
