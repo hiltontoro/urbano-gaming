@@ -12,8 +12,12 @@ import { describePartyRepositoryContract } from "./helpers/partyRepositoryContra
 describePartyRepositoryContract("in-memory", () => {
   const registry = new InMemoryRoomStore();
   const rooms = new InMemoryRoomRepository(registry);
+  const repo = new InMemoryPartyRepository(registry);
   return {
-    repo: new InMemoryPartyRepository(registry),
+    repo,
+    async expireSeatRecovery(memberId) {
+      repo.expireSeatRecovery(memberId);
+    },
     async registryLookup(code) {
       const row = await rooms.findByRoomCode(code);
       return row ? { runtimeType: row.runtimeType, runtimeId: row.runtimeId } : null;

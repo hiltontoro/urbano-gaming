@@ -39,6 +39,7 @@ const NAMED_ERRORS: Record<string, PartyRoomErrorCode> = {
   PARTY_INVALID_MATCH_STATE: "INVALID_MATCH_STATE",
   PAPELITOS_MATCH_NOT_FOUND: "MATCH_NOT_FOUND",
   PAPELITOS_MATCH_CLOSED: "MATCH_CLOSED",
+  PARTY_RECOVERY_INVALID: "RECOVERY_INVALID",
 };
 
 function translateError(error: PostgrestLikeError): Error | null {
@@ -216,6 +217,32 @@ export class SupabasePartyRepository implements PartyRepository {
       memberId: result.memberId,
       outcome: result.outcome,
     };
+  }
+
+  async issueSeatRecovery(
+    roomId: string,
+    actorMemberId: string,
+    memberId: string,
+    recoveryHash: string
+  ): Promise<{ expiresAt: number }> {
+    const { data, error } = await this.client.rpc("issue_party_seat_recovery_atomically", {
+      p_party_room_id: roomId,
+      p_actor_member_id: actorMemberId,
+      p_member_id: memberId,
+      p_recovery_hash: recoveryHash,
+    });
+    if (error) fail(error);
+    return { expiresAt: Date.parse(data as string) };
+  }
+
+  async claimSeat(recoveryHash: string, tokenHash: string): Promise<TokenOwner> {
+    const { data, error } = await this.client.rpc("claim_party_seat_atomically", {
+      p_recovery_hash: recoveryHash,
+      p_token_hash: tokenHash,
+    });
+    if (error) fail(error);
+    const result = data as { partyRoomId: string; memberId: string };
+    return { roomId: result.partyRoomId, memberId: result.memberId };
   }
 
   async removeMember(roomId: string, actorMemberId: string, memberId: string): Promise<PartyRoom> {

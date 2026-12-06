@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { addPlayer, createMatch } from "../lib/papelitos/match";
+import { addPlayer, createMatch, submitSlips } from "../lib/papelitos/match";
 import { InMemoryPartyRepository } from "../lib/party/db/inMemoryPartyRepository";
 import { PartyRoomError } from "../lib/party/partyRoom";
 import { PartyService, PartyServiceError } from "../lib/party/service/partyService";
@@ -212,5 +212,96 @@ describe("PartyService: removing a member and handing the host role over", () =>
     expect((await service.getRoom(ana.token)).you.isHost).toBe(true);
     await expectRoomError(service.endSession(host.token), "NOT_HOST");
     expect(await service.endSession(ana.token)).toEqual({ status: "CLOSED" });
+  });
+});
+
+describe("PartyService: moving a seat to a new device (PR-6)", () => {
+  async function room(code: string) {
+    const ctx = setup([code]);
+    const host = await ctx.service.createRoom({ displayName: "Hosta" });
+    const ana = await ctx.service.joinRoom({ roomCode: code, displayName: "Ana" });
+    const bruno = await ctx.service.joinRoom({ roomCode: code, displayName: "Bruno" });
+    return { ...ctx, host, ana, bruno };
+  }
+
+  it("lets only the host ask, hands the host a one-time code and never the member's token", async () => {
+    const { service, host, ana, bruno } = await room("SEAT22");
+    await expectRoomError(service.offerSeatRecovery(ana.token, bruno.memberId), "NOT_HOST");
+    await expectRoomError(service.offerSeatRecovery(host.token, "not-an-id"), "UNKNOWN_MEMBER");
+    const offer = await service.offerSeatRecovery(host.token, ana.memberId);
+    expect(offer.memberId).toBe(ana.memberId);
+    expect(offer.recoveryCode).not.toBe(ana.token);
+    expect(offer.expiresAt).toBeGreaterThan(Date.now());
+    // The code is not a member token: it opens nothing by itself.
+    await expectInvalidToken(service.getRoom(offer.recoveryCode));
+    expect((await service.getRoom(ana.token)).you.memberId).toBe(ana.memberId);
+  });
+
+  it("gives the new device the same seat once, and shuts the old device out", async () => {
+    const { service, host, ana } = await room("SEAT33");
+    const { recoveryCode } = await service.offerSeatRecovery(host.token, ana.memberId);
+    const back = await service.claimSeat(recoveryCode);
+    expect(back.memberId).toBe(ana.memberId);
+    expect(back.view.you).toEqual({ memberId: ana.memberId, isHost: false });
+    expect(back.token).not.toBe(ana.token);
+    expect((await service.getRoom(back.token)).you.memberId).toBe(ana.memberId);
+    await expectInvalidToken(service.getRoom(ana.token));
+    await expectRoomError(service.claimSeat(recoveryCode), "RECOVERY_INVALID");
+    for (const bad of [undefined, null, "", 5, "made-up"]) {
+      await expectRoomError(service.claimSeat(bad), "RECOVERY_INVALID");
+    }
+  });
+
+  it("erases what that player had written before the start, so a code never reveals slips", async () => {
+    const { service, repo, host, ana, bruno } = await room("SEAT44");
+    const stored = await repo.getRoomByCode("SEAT44");
+    const created = await repo.createMatch(
+      createMatch({
+        id: randomUUID(),
+        roomId: stored!.id,
+        host: { memberId: host.memberId, displayName: "Hosta" },
+        config: { slipsPerPlayer: 1 },
+        now: Date.now(),
+      })
+    );
+    let match = addPlayer(created.match, { memberId: ana.memberId, displayName: "Ana" });
+    match = addPlayer(match, { memberId: bruno.memberId, displayName: "Bruno" });
+    match = submitSlips(match, ana.memberId, ["El secreto de Ana"]);
+    match = submitSlips(match, bruno.memberId, ["El secreto de Bruno"]);
+    await repo.saveMatch(created.match.id, created.version, match);
+
+    const offer = await service.offerSeatRecovery(host.token, ana.memberId);
+    // Asking for the code erases nothing: a mistaken tap costs nobody their slips.
+    expect((await repo.getMatch(created.match.id))!.match.submissions[ana.memberId]).toEqual(["El secreto de Ana"]);
+    await service.claimSeat(offer.recoveryCode);
+    const after = (await repo.getMatch(created.match.id))!.match;
+    expect(after.submissions[ana.memberId]).toBeUndefined();
+    expect(after.submissions[bruno.memberId]).toEqual(["El secreto de Bruno"]);
+    expect(after.players.map((p) => p.memberId)).toContain(ana.memberId);
+  });
+
+  it("hands out no token if that erasing fails", async () => {
+    const { service, repo, host, ana } = await room("SEAT55");
+    const stored = await repo.getRoomByCode("SEAT55");
+    const created = await repo.createMatch(
+      createMatch({
+        id: randomUUID(),
+        roomId: stored!.id,
+        host: { memberId: host.memberId, displayName: "Hosta" },
+        config: { slipsPerPlayer: 1 },
+        now: Date.now(),
+      })
+    );
+    let match = addPlayer(created.match, { memberId: ana.memberId, displayName: "Ana" });
+    match = submitSlips(match, ana.memberId, ["El secreto de Ana"]);
+    await repo.saveMatch(created.match.id, created.version, match);
+    const offer = await service.offerSeatRecovery(host.token, ana.memberId);
+    vi.spyOn(repo, "saveMatch").mockRejectedValueOnce(new Error("database is away"));
+    await expect(service.claimSeat(offer.recoveryCode)).rejects.toThrow("database is away");
+    // The code is spent and the old device is out; the host asks for another one.
+    await expectRoomError(service.claimSeat(offer.recoveryCode), "RECOVERY_INVALID");
+    const again = await service.offerSeatRecovery(host.token, ana.memberId);
+    await service.claimSeat(again.recoveryCode);
+    expect((await repo.getMatch(created.match.id))!.match.submissions[ana.memberId]).toBeUndefined();
   });
 });

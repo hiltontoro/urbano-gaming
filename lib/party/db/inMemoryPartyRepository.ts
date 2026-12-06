@@ -8,12 +8,14 @@ import {
   joinPartyRoom,
   removeMember as removeMemberFromRoom,
   transferHost as transferRoomHost,
+  findMember,
   type ActiveMatchStatus,
   type PartyRoom,
 } from "../partyRoom";
 import { assertStorableMatch } from "./matchStorageRules";
 import {
   MatchVersionConflictError,
+  SEAT_RECOVERY_TTL_MS,
   type JoinResult,
   type PartyRepository,
   type StoredMatch,
@@ -44,6 +46,8 @@ export class InMemoryPartyRepository implements PartyRepository {
   private tokens = new Map<string, TokenOwner>();
   private tokenHashByMember = new Map<string, string>();
   private matches = new Map<string, MatchRow>();
+  /** PR-6: at most one pending code per member, kept as a hash. */
+  private recoveries = new Map<string, TokenOwner & { expiresAt: number }>();
   private seq = 0;
 
   constructor(
@@ -107,6 +111,12 @@ export class InMemoryPartyRepository implements PartyRepository {
     this.tokenHashByMember.set(memberId, tokenHash);
   }
 
+  private dropRecoveries(matches: (pending: TokenOwner) => boolean): void {
+    for (const [hash, pending] of this.recoveries) {
+      if (matches(pending)) this.recoveries.delete(hash);
+    }
+  }
+
   private dropToken(memberId: string): void {
     const previous = this.tokenHashByMember.get(memberId);
     if (previous) this.tokens.delete(previous);
@@ -163,6 +173,7 @@ export class InMemoryPartyRepository implements PartyRepository {
     });
     if (seat) {
       this.setToken(roomId, seat.id, input.tokenHash);
+      this.dropRecoveries((p) => p.memberId === seat.id);
       return { room: this.view(this.rooms.get(roomId)!), memberId: seat.id, outcome: "REJOINED" };
     }
     if (this.tokens.has(input.tokenHash)) {
@@ -171,6 +182,41 @@ export class InMemoryPartyRepository implements PartyRepository {
     this.store(next);
     this.setToken(roomId, input.memberId, input.tokenHash);
     return { room: this.view(next), memberId: input.memberId, outcome: "JOINED" };
+  }
+
+  async issueSeatRecovery(
+    roomId: string,
+    actorMemberId: string,
+    memberId: string,
+    recoveryHash: string
+  ): Promise<{ expiresAt: number }> {
+    const room = this.requireRoom(roomId);
+    if (room.hostMemberId !== actorMemberId) throw new PartyRoomError("NOT_HOST");
+    if (!findMember(room, memberId)) throw new PartyRoomError("UNKNOWN_MEMBER");
+    const expiresAt = this.clock() + SEAT_RECOVERY_TTL_MS;
+    this.dropRecoveries((p) => p.memberId === memberId);
+    this.recoveries.set(recoveryHash, { roomId, memberId, expiresAt });
+    return { expiresAt };
+  }
+
+  async claimSeat(recoveryHash: string, tokenHash: string): Promise<TokenOwner> {
+    const pending = this.recoveries.get(recoveryHash);
+    const room = pending ? this.rooms.get(pending.roomId) : undefined;
+    if (
+      !pending ||
+      !room ||
+      room.status !== "OPEN" ||
+      !findMember(room, pending.memberId) ||
+      pending.expiresAt <= this.clock()
+    ) {
+      throw new PartyRoomError("RECOVERY_INVALID");
+    }
+    if (this.tokens.has(tokenHash)) {
+      throw new Error("token hash already in use");
+    }
+    this.recoveries.delete(recoveryHash);
+    this.setToken(pending.roomId, pending.memberId, tokenHash);
+    return { roomId: pending.roomId, memberId: pending.memberId };
   }
 
   async removeMember(roomId: string, actorMemberId: string, memberId: string): Promise<PartyRoom> {
@@ -190,6 +236,8 @@ export class InMemoryPartyRepository implements PartyRepository {
     const room = this.requireRoom(roomId);
     const next = transferRoomHost(room, actorMemberId, newHostMemberId);
     this.store(next);
+    // PR-6: codes a host asked for stop working when the role moves.
+    this.dropRecoveries((p) => p.roomId === roomId);
     // The match's host is always the room's host: handing the room over hands
     // the match over, in the same step.
     for (const row of this.matches.values()) {
@@ -206,6 +254,7 @@ export class InMemoryPartyRepository implements PartyRepository {
   private wipe(roomId: string, closed: PartyRoom, members: PartyRoom["members"]): void {
     this.store(closed);
     for (const member of members) this.dropToken(member.id);
+    this.dropRecoveries((p) => p.roomId === roomId);
     for (const [id, row] of this.matches) {
       if (row.roomId === roomId) this.matches.delete(id);
     }
@@ -222,6 +271,15 @@ export class InMemoryPartyRepository implements PartyRepository {
 
   // -- match commands --------------------------------------------------------
 
+  /** Everyone playing a match in setup is still in the room. */
+  private requirePlayersAreMembers(match: Match, roomId: string): void {
+    if (match.status !== "SETUP") return;
+    const room = this.rooms.get(roomId)!;
+    if (match.players.some((p) => !findMember(room, p.memberId))) {
+      throw new PartyRoomError("UNKNOWN_MEMBER");
+    }
+  }
+
   async createMatch(match: Match): Promise<StoredMatch> {
     const room = this.requireRoom(match.roomId);
     if (room.status !== "OPEN") throw new PartyRoomError("ROOM_CLOSED");
@@ -232,6 +290,7 @@ export class InMemoryPartyRepository implements PartyRepository {
     }
     if (this.matches.has(match.id)) throw new Error("match id already exists");
     assertStorableMatch(match, { id: match.id, roomId: room.id });
+    this.requirePlayersAreMembers(match, room.id);
     // PR-8: no history. The last result stayed only so it could be shown;
     // starting another match replaces it.
     for (const [id, row] of this.matches) {
@@ -275,6 +334,7 @@ export class InMemoryPartyRepository implements PartyRepository {
     if (next.roomId !== row.roomId) {
       throw new PartyRoomError("INVALID_MATCH_STATE", "a match cannot move to another room");
     }
+    this.requirePlayersAreMembers(next, row.roomId);
     row.match = clone(next);
     row.version += 1;
     row.updatedAt = this.clock();
@@ -282,6 +342,13 @@ export class InMemoryPartyRepository implements PartyRepository {
   }
 
   // -- test and operations hooks (not part of PartyRepository) ---------------
+
+  /** Stands in for the five minutes passing on a member's pending seat code. */
+  expireSeatRecovery(memberId: string): void {
+    for (const pending of this.recoveries.values()) {
+      if (pending.memberId === memberId) pending.expiresAt = this.clock() - 1;
+    }
+  }
 
   /**
    * The same rule as the database's scheduled purge of idle rooms (PR-8): a room

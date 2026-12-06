@@ -1,6 +1,8 @@
-import { PapelitosError } from "../../papelitos/types";
+import type { MatchView } from "../../papelitos/projection";
+import { PapelitosError, type PapelitosErrorCode } from "../../papelitos/types";
 import { MatchVersionConflictError } from "../db/partyRepository";
 import { PartyRoomError, type PartyRoomErrorCode } from "../partyRoom";
+import type { PapelitosService } from "../service/papelitosService";
 import { PartyService, PartyServiceError } from "../service/partyService";
 
 /**
@@ -13,6 +15,8 @@ import { PartyService, PartyServiceError } from "../service/partyService";
  *  - Authorization: Bearer <URBANO account token>, only when creating or
  *    joining, to link the seat to an account (same rules as joining a Session);
  *  - X-Party-Token: the member token the room handed out, on everything else.
+ * The one exception is claiming a seat (PR-6), where the caller's only
+ * credential is the one-time code, sent in the body and never in a URL.
  */
 
 export const PARTY_TOKEN_HEADER = "x-party-token";
@@ -26,6 +30,7 @@ export type AccountState =
 
 export interface PartyHttpEnv {
   service: PartyService;
+  papelitos: PapelitosService;
   resolveAccount(authorizationHeader: string | null): Promise<AccountState>;
   logError?: (message: string, error: unknown) => void;
 }
@@ -42,6 +47,20 @@ const ROOM_ERROR_STATUS: Record<PartyRoomErrorCode, number> = {
   MATCH_IN_PROGRESS: 409,
   MATCH_ACTIVE: 409,
   MATCH_CLOSED: 409,
+  RECOVERY_INVALID: 404,
+};
+
+// Anything not listed is a conflict with the state of the game: 409.
+const GAME_ERROR_STATUS: Partial<Record<PapelitosErrorCode, number>> = {
+  INVALID_CONFIG: 400,
+  INVALID_NAME: 400,
+  INVALID_SLIP: 400,
+  WRONG_SLIP_COUNT: 400,
+  DUPLICATE_OWN_SLIP: 400,
+  INVALID_TEAMS: 400,
+  NOT_HOST: 403,
+  NOT_YOUR_TURN: 403,
+  NOT_A_PLAYER: 403,
 };
 
 export function jsonResponse(body: unknown, status: number): Response {
@@ -59,7 +78,7 @@ export function errorResponse(env: PartyHttpEnv, operation: string, err: unknown
   }
   if (err instanceof PartyRoomError) return fail(err.code, ROOM_ERROR_STATUS[err.code]);
   if (err instanceof MatchVersionConflictError) return fail("MATCH_CHANGED", 409);
-  if (err instanceof PapelitosError) return fail(err.code, 409);
+  if (err instanceof PapelitosError) return fail(err.code, GAME_ERROR_STATUS[err.code] ?? 409);
   (env.logError ?? ((message, error) => console.error(message, error)))(`${operation} failed`, err);
   return fail("UNEXPECTED", 500);
 }
@@ -155,5 +174,90 @@ export async function transferHost(env: PartyHttpEnv, request: Request): Promise
     return jsonResponse({ room: await env.service.transferHost(token, body.memberId) }, 200);
   } catch (err) {
     return errorResponse(env, "TRANSFER_PARTY_HOST", err);
+  }
+}
+
+/** POST /api/party/room/members/[memberId]/seat: the host asks for a one-time code (PR-6). */
+export async function offerSeatRecovery(env: PartyHttpEnv, request: Request, memberId: string): Promise<Response> {
+  try {
+    const token = request.headers.get(PARTY_TOKEN_HEADER);
+    return jsonResponse(await env.service.offerSeatRecovery(token, memberId), 201);
+  } catch (err) {
+    return errorResponse(env, "OFFER_SEAT_RECOVERY", err);
+  }
+}
+
+/** POST /api/party/seats/claim { recoveryCode }: the new device takes the seat over. */
+export async function claimSeat(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const entry = await env.service.claimSeat(body.recoveryCode);
+    return jsonResponse({ memberId: entry.memberId, token: entry.token, room: entry.view }, 201);
+  } catch (err) {
+    return errorResponse(env, "CLAIM_PARTY_SEAT", err);
+  }
+}
+
+/** GET /api/party/match: the room's latest match as this member may see it, or null. */
+export async function readMatch(env: PartyHttpEnv, request: Request): Promise<Response> {
+  try {
+    return jsonResponse({ match: await env.papelitos.read(request.headers.get(PARTY_TOKEN_HEADER)) }, 200);
+  } catch (err) {
+    return errorResponse(env, "READ_MATCH", err);
+  }
+}
+
+/** POST /api/party/match { hostPlays?, config? }: the host opens a match. */
+export async function createPapelitosMatch(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const token = request.headers.get(PARTY_TOKEN_HEADER);
+    const match = await env.papelitos.create(token, { hostPlays: body.hostPlays, config: body.config });
+    return jsonResponse({ match }, 201);
+  } catch (err) {
+    return errorResponse(env, "CREATE_MATCH", err);
+  }
+}
+
+type MatchCommand = (
+  service: PapelitosService,
+  token: string | null,
+  body: Record<string, unknown>
+) => Promise<MatchView>;
+
+// A Map, so that a name like "constructor" is an unknown command and nothing else.
+const MATCH_COMMANDS = new Map<string, MatchCommand>([
+  ["config", (s, t, b) => s.configure(t, b.matchId, b.config)],
+  ["join", (s, t, b) => s.join(t, b.matchId)],
+  ["remove-player", (s, t, b) => s.removePlayer(t, b.matchId, b.memberId)],
+  ["slips", (s, t, b) => s.submitSlips(t, b.matchId, b.slips)],
+  ["teams-random", (s, t, b) => s.randomTeams(t, b.matchId, b.teamCount)],
+  ["teams-manual", (s, t, b) => s.manualTeams(t, b.matchId, b.teams)],
+  ["start", (s, t, b) => s.start(t, b.matchId)],
+  ["cancel", (s, t, b) => s.cancel(t, b.matchId)],
+  ["turn-start", (s, t, b) => s.startTurn(t, b.matchId, b.turnSeq)],
+  ["guessed", (s, t, b) => s.guessed(t, b.matchId, b.slipId)],
+  ["foul", (s, t, b) => s.foul(t, b.matchId, b.slipId)],
+  ["undo", (s, t, b) => s.undo(t, b.matchId)],
+  ["done", (s, t, b) => s.done(t, b.matchId, b.turnSeq)],
+  ["skip", (s, t, b) => s.skip(t, b.matchId, b.turnSeq)],
+]);
+
+export const MATCH_COMMAND_NAMES: readonly string[] = [...MATCH_COMMANDS.keys()];
+
+/** POST /api/party/match/[command] { matchId, ... }: answers with the caller's new view. */
+export async function matchCommand(env: PartyHttpEnv, request: Request, command: string): Promise<Response> {
+  const run = MATCH_COMMANDS.get(command);
+  if (!run) return fail("UNKNOWN_COMMAND", 404);
+  const body = await readBody(request);
+  if (!body || typeof body.matchId !== "string") return fail("INVALID_BODY", 400);
+  try {
+    const match = await run(env.papelitos, request.headers.get(PARTY_TOKEN_HEADER), body);
+    return jsonResponse({ match }, 200);
+  } catch (err) {
+    // Never the request body here: it can carry somebody's secret slips.
+    return errorResponse(env, `MATCH_${command.toUpperCase()}`, err);
   }
 }

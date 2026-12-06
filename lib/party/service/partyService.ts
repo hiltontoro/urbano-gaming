@@ -2,16 +2,19 @@ import { randomUUID } from "node:crypto";
 
 import { generateRoomCode } from "../../session/roomCode";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
-import { isPlayer, removePlayer } from "../../papelitos/match";
-import { MatchVersionConflictError, type PartyRepository } from "../db/partyRepository";
+import { forgetSlips, isPlayer, removePlayer } from "../../papelitos/match";
+import type { Match } from "../../papelitos/types";
+import type { PartyRepository } from "../db/partyRepository";
 import { hashMemberToken, newMemberToken } from "../memberToken";
 import { PartyRoomError, cleanMemberName, findMember, type PartyRoom } from "../partyRoom";
+import { saveWithRetry, type RetryPause } from "./matchRetry";
 
 /**
- * Party Room lifecycle commands (S3a): create, join, read, end the session,
- * remove a member and hand the host role over. Every command except create and
- * join starts from a member's token, never from an id the caller names, so a
- * member can only ever act as themselves.
+ * Party Room lifecycle commands (S3): create, join, read, end the session,
+ * remove a member, hand the host role over and move a seat to a new device.
+ * Every command except create, join and claiming a seat starts from a member's
+ * token, never from an id the caller names, so a member can only ever act as
+ * themselves.
  *
  * The rules live in lib/party/partyRoom.ts and the database; this layer only
  * orders the steps that span two of them (a player must leave the match being
@@ -19,7 +22,6 @@ import { PartyRoomError, cleanMemberName, findMember, type PartyRoom } from "../
  */
 
 const MAX_ROOM_CODE_RETRIES = 5;
-const MAX_MATCH_SAVE_ATTEMPTS = 3;
 
 export type PartyServiceErrorCode = "INVALID_TOKEN" | "CODE_ALLOCATION_FAILED";
 
@@ -38,6 +40,7 @@ export interface PartyServiceDeps {
   newRoomCode?: () => string;
   newId?: () => string;
   newToken?: () => string;
+  pause?: RetryPause;
 }
 
 /** What one member may know about a room. Never account ids, never anybody's token. */
@@ -55,6 +58,14 @@ export interface PartyEntry {
   memberId: string;
   /** Shown once. Only its hash is stored. */
   token: string;
+}
+
+/** PR-6: what the host shows to the person who needs their seat back. */
+export interface SeatRecoveryOffer {
+  memberId: string;
+  /** Shown once. Only its hash is stored. Works once. */
+  recoveryCode: string;
+  expiresAt: number;
 }
 
 export function viewRoom(room: PartyRoom, viewerMemberId: string): PartyRoomView {
@@ -79,12 +90,14 @@ export class PartyService {
   private readonly newRoomCode: () => string;
   private readonly newId: () => string;
   private readonly newToken: () => string;
+  private readonly pause: RetryPause | undefined;
 
   constructor(deps: PartyServiceDeps) {
     this.repo = deps.repo;
     this.newRoomCode = deps.newRoomCode ?? generateRoomCode;
     this.newId = deps.newId ?? randomUUID;
     this.newToken = deps.newToken ?? newMemberToken;
+    this.pause = deps.pause;
   }
 
   /** Creates a room; the caller becomes its host. accountId is the verified Gaming Member id, or null for a guest. */
@@ -177,7 +190,7 @@ export class PartyService {
     if (!findMember(room, targetMemberId)) throw new PartyRoomError("UNKNOWN_MEMBER");
 
     if (room.activeMatch?.status === "SETUP") {
-      await this.leaveMatchInSetup(room.id, memberId, targetMemberId);
+      await this.editMatchInSetup(room.id, targetMemberId, (match) => removePlayer(match, memberId, targetMemberId));
     }
     const next = await this.repo.removeMember(room.id, memberId, targetMemberId);
     return viewRoom(next, memberId);
@@ -193,18 +206,52 @@ export class PartyService {
     return viewRoom(next, memberId);
   }
 
-  private async leaveMatchInSetup(roomId: string, hostId: string, targetMemberId: string): Promise<void> {
-    for (let attempt = 0; attempt < MAX_MATCH_SAVE_ATTEMPTS; attempt++) {
-      const stored = await this.repo.getLatestMatch(roomId);
-      if (!stored || stored.match.status !== "SETUP" || !isPlayer(stored.match, targetMemberId)) return;
-      try {
-        await this.repo.saveMatch(stored.match.id, stored.version, removePlayer(stored.match, hostId, targetMemberId));
-        return;
-      } catch (err) {
-        if (err instanceof MatchVersionConflictError) continue;
-        throw err;
-      }
+  /**
+   * PR-6. The host asks for a one-time code for a member who lost their phone.
+   * The host never receives that member's token.
+   */
+  async offerSeatRecovery(token: unknown, targetMemberId: string): Promise<SeatRecoveryOffer> {
+    const { room, memberId } = await this.authenticate(token);
+    if (room.hostMemberId !== memberId) throw new PartyRoomError("NOT_HOST");
+    if (!findMember(room, targetMemberId)) throw new PartyRoomError("UNKNOWN_MEMBER");
+    const recoveryCode = this.newToken();
+    const { expiresAt } = await this.repo.issueSeatRecovery(
+      room.id,
+      memberId,
+      targetMemberId,
+      hashMemberToken(recoveryCode)
+    );
+    return { memberId: targetMemberId, recoveryCode, expiresAt };
+  }
+
+  /**
+   * PR-6. The new device presents the code and takes over the seat; the old
+   * device stops working. Before the new token is handed out, anything that
+   * player had written for a match not yet started is erased (VI-2), so nobody
+   * can read another person's slips by asking for their code.
+   */
+  async claimSeat(recoveryCode: unknown): Promise<PartyEntry> {
+    if (typeof recoveryCode !== "string" || recoveryCode.length === 0) {
+      throw new PartyRoomError("RECOVERY_INVALID");
     }
-    throw new MatchVersionConflictError();
+    const token = this.newToken();
+    const seat = await this.repo.claimSeat(hashMemberToken(recoveryCode), hashMemberToken(token));
+    await this.editMatchInSetup(seat.roomId, seat.memberId, (match) => forgetSlips(match, seat.memberId));
+    const room = await this.repo.getRoom(seat.roomId);
+    if (!room || !findMember(room, seat.memberId)) throw new PartyRoomError("RECOVERY_INVALID");
+    return { view: viewRoom(room, seat.memberId), memberId: seat.memberId, token };
+  }
+
+  /** Applies a change to the match being set up, only while this member plays in it. */
+  private async editMatchInSetup(roomId: string, memberId: string, change: (match: Match) => Match): Promise<void> {
+    await saveWithRetry(
+      this.repo,
+      async () => {
+        const stored = await this.repo.getLatestMatch(roomId);
+        return stored && stored.match.status === "SETUP" && isPlayer(stored.match, memberId) ? stored : null;
+      },
+      change,
+      this.pause
+    );
   }
 }

@@ -54,7 +54,8 @@ export type PartyRoomErrorCode =
   | "ROOM_NOT_FOUND"
   | "MATCH_NOT_FOUND"
   | "MATCH_CLOSED"
-  | "INVALID_MATCH_STATE";
+  | "INVALID_MATCH_STATE"
+  | "RECOVERY_INVALID";
 
 export class PartyRoomError extends Error {
   readonly code: PartyRoomErrorCode;

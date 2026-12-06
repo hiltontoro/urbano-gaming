@@ -40,6 +40,8 @@ export interface PartyHarness {
   occupyCode(code: string): Promise<void>;
   /** A real account to link a seat to (a foreign key in Postgres). */
   newAccountId(): Promise<string>;
+  /** Makes a member's pending seat code old enough to have expired. */
+  expireSeatRecovery(memberId: string): Promise<void>;
 }
 
 const NOW = () => Date.now();
@@ -311,6 +313,156 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         const rejected = settled.find((s) => s.status === "rejected") as PromiseRejectedResult;
         expect(rejected.reason).toBeInstanceOf(PartyRoomError);
         expect((rejected.reason as PartyRoomError).code).toBe("NAME_TAKEN");
+      });
+    });
+
+    // ----- moving a seat to a new device -----------------------------------
+
+    describe("seat recovery (PR-6)", () => {
+      const secret = () => {
+        const token = newMemberToken();
+        return { token, hash: hashMemberToken(token) };
+      };
+
+      it("is asked for by the host only, for a member of the room only", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        const bruno = await join(code, "Bruno");
+        const other = await openRoom();
+        await expectRoomError(
+          repo.issueSeatRecovery(roomId, ana.memberId, bruno.memberId, secret().hash),
+          "NOT_HOST"
+        );
+        await expectRoomError(
+          repo.issueSeatRecovery(roomId, host.memberId, randomUUID(), secret().hash),
+          "UNKNOWN_MEMBER"
+        );
+        await expectRoomError(
+          repo.issueSeatRecovery(roomId, host.memberId, other.host.memberId, secret().hash),
+          "UNKNOWN_MEMBER"
+        );
+        await repo.removeMember(roomId, host.memberId, bruno.memberId);
+        await expectRoomError(
+          repo.issueSeatRecovery(roomId, host.memberId, bruno.memberId, secret().hash),
+          "UNKNOWN_MEMBER"
+        );
+        await expectRoomError(
+          repo.issueSeatRecovery(randomUUID(), host.memberId, ana.memberId, secret().hash),
+          "ROOM_NOT_FOUND"
+        );
+      });
+
+      it("moves the seat once: the new token works, the old one and the spent code do not", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        const recovery = secret();
+        const before = Date.now();
+        const { expiresAt } = await repo.issueSeatRecovery(roomId, host.memberId, ana.memberId, recovery.hash);
+        expect(expiresAt).toBeGreaterThan(before + 4 * 60 * 1000);
+        expect(expiresAt).toBeLessThan(before + 6 * 60 * 1000);
+        // Asking for a code changes nothing yet.
+        expect(await repo.findMemberByTokenHash(ana.tokenHash)).toEqual({ roomId, memberId: ana.memberId });
+
+        const next = secret();
+        expect(await repo.claimSeat(recovery.hash, next.hash)).toEqual({ roomId, memberId: ana.memberId });
+        expect(await repo.findMemberByTokenHash(next.hash)).toEqual({ roomId, memberId: ana.memberId });
+        expect(await repo.findMemberByTokenHash(ana.tokenHash)).toBeNull();
+        // The same person, in the same seat: nobody was added.
+        expect((await repo.getRoom(roomId))!.members.map((m) => m.displayName)).toEqual(["Hosta", "Ana"]);
+        await expectRoomError(repo.claimSeat(recovery.hash, secret().hash), "RECOVERY_INVALID");
+        expect(await repo.findMemberByTokenHash(next.hash)).not.toBeNull();
+      });
+
+      it("works while a match is being played, which is when it matters", async () => {
+        const { roomId, code, host } = await openRoom();
+        const people = [await join(code, "Ana"), await join(code, "Bruno"), await join(code, "Carla")];
+        const created = await repo.createMatch(setupMatch(roomId, host.memberId));
+        const started = startedMatch(roomId, host.memberId, people.map((p) => p.memberId));
+        await repo.saveMatch(created.match.id, 1, { ...started, id: created.match.id });
+        const recovery = secret();
+        await repo.issueSeatRecovery(roomId, host.memberId, people[0].memberId, recovery.hash);
+        expect((await repo.claimSeat(recovery.hash, secret().hash)).memberId).toBe(people[0].memberId);
+      });
+
+      it("keeps only the latest code of a member, and lets two members have their own", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        const bruno = await join(code, "Bruno");
+        const first = secret();
+        const second = secret();
+        const brunos = secret();
+        await repo.issueSeatRecovery(roomId, host.memberId, ana.memberId, first.hash);
+        await repo.issueSeatRecovery(roomId, host.memberId, bruno.memberId, brunos.hash);
+        await repo.issueSeatRecovery(roomId, host.memberId, ana.memberId, second.hash);
+        await expectRoomError(repo.claimSeat(first.hash, secret().hash), "RECOVERY_INVALID");
+        expect((await repo.claimSeat(second.hash, secret().hash)).memberId).toBe(ana.memberId);
+        expect((await repo.claimSeat(brunos.hash, secret().hash)).memberId).toBe(bruno.memberId);
+      });
+
+      it("refuses an unknown code and an expired one", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        await expectRoomError(repo.claimSeat(secret().hash, secret().hash), "RECOVERY_INVALID");
+        const recovery = secret();
+        await repo.issueSeatRecovery(roomId, host.memberId, ana.memberId, recovery.hash);
+        await h.expireSeatRecovery(ana.memberId);
+        await expectRoomError(repo.claimSeat(recovery.hash, secret().hash), "RECOVERY_INVALID");
+        expect(await repo.findMemberByTokenHash(ana.tokenHash)).not.toBeNull();
+      });
+
+      it("dies with the seat, with the session, with the host role and with the account's own return", async () => {
+        // Removed member.
+        const a = await openRoom();
+        const gone = await join(a.code, "Ana");
+        const c1 = secret();
+        await repo.issueSeatRecovery(a.roomId, a.host.memberId, gone.memberId, c1.hash);
+        await repo.removeMember(a.roomId, a.host.memberId, gone.memberId);
+        await expectRoomError(repo.claimSeat(c1.hash, secret().hash), "RECOVERY_INVALID");
+
+        // Ended session.
+        const b = await openRoom();
+        const ana = await join(b.code, "Ana");
+        const c2 = secret();
+        await repo.issueSeatRecovery(b.roomId, b.host.memberId, ana.memberId, c2.hash);
+        await repo.closeRoom(b.roomId, b.host.memberId);
+        await expectRoomError(repo.claimSeat(c2.hash, secret().hash), "RECOVERY_INVALID");
+
+        // The host role moved: a former host keeps no way into anyone's seat.
+        const c = await openRoom();
+        const next = await join(c.code, "Ana");
+        const c3 = secret();
+        await repo.issueSeatRecovery(c.roomId, c.host.memberId, next.memberId, c3.hash);
+        await repo.transferHost(c.roomId, c.host.memberId, next.memberId);
+        await expectRoomError(repo.claimSeat(c3.hash, secret().hash), "RECOVERY_INVALID");
+
+        // The account came back by itself.
+        const d = await openRoom();
+        const accountId = await h.newAccountId();
+        const first = await join(d.code, "Cuenta", accountId);
+        const c4 = secret();
+        await repo.issueSeatRecovery(d.roomId, d.host.memberId, first.memberId, c4.hash);
+        const back = await join(d.code, "Cuenta", accountId);
+        expect(back.result.outcome).toBe("REJOINED");
+        await expectRoomError(repo.claimSeat(c4.hash, secret().hash), "RECOVERY_INVALID");
+        expect(await repo.findMemberByTokenHash(back.tokenHash)).not.toBeNull();
+      });
+
+      it("lets only one of two simultaneous claims of the same code win", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        const recovery = secret();
+        await repo.issueSeatRecovery(roomId, host.memberId, ana.memberId, recovery.hash);
+        const one = secret();
+        const two = secret();
+        const settled = await Promise.allSettled([
+          repo.claimSeat(recovery.hash, one.hash),
+          repo.claimSeat(recovery.hash, two.hash),
+        ]);
+        expect(settled.filter((s) => s.status === "fulfilled")).toHaveLength(1);
+        const rejected = settled.find((s) => s.status === "rejected") as PromiseRejectedResult;
+        expect((rejected.reason as PartyRoomError).code).toBe("RECOVERY_INVALID");
+        const working = [await repo.findMemberByTokenHash(one.hash), await repo.findMemberByTokenHash(two.hash)];
+        expect(working.filter(Boolean)).toHaveLength(1);
       });
     });
 
@@ -695,6 +847,49 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         const stored = await repo.getMatch(created.match.id);
         expect(stored!.match.status).toBe("CANCELLED");
         expect(JSON.stringify(stored!.match)).not.toContain("Secreto");
+      });
+    });
+
+    describe("players of a match in setup are members of the room", () => {
+      it("refuses a stranger, a removed member or another room's member as a player", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        const other = await openRoom();
+        await repo.removeMember(roomId, host.memberId, ana.memberId);
+
+        const base = setupMatch(roomId, host.memberId);
+        await expectRoomError(
+          repo.createMatch(addPlayer(base, { memberId: ana.memberId, displayName: "Ana" })),
+          "UNKNOWN_MEMBER"
+        );
+        expect(await repo.getLatestMatch(roomId)).toBeNull();
+
+        const created = await repo.createMatch(base);
+        for (const memberId of [ana.memberId, randomUUID(), other.host.memberId]) {
+          await expectRoomError(
+            repo.saveMatch(created.match.id, 1, addPlayer(created.match, { memberId, displayName: "Nadie" })),
+            "UNKNOWN_MEMBER"
+          );
+        }
+        expect((await repo.getMatch(created.match.id))!.version).toBe(1);
+      });
+
+      it("cannot be raced: removing someone and joining them to the game never both happen", async () => {
+        const { roomId, code, host } = await openRoom();
+        const ana = await join(code, "Ana");
+        const created = await repo.createMatch(setupMatch(roomId, host.memberId));
+        const withAna = addPlayer(created.match, { memberId: ana.memberId, displayName: "Ana" });
+        await Promise.allSettled([
+          repo.removeMember(roomId, host.memberId, ana.memberId),
+          repo.saveMatch(created.match.id, 1, withAna),
+        ]);
+        const stillMember = (await repo.getRoom(roomId))!.members.some(
+          (m) => m.id === ana.memberId && m.removedAt === null
+        );
+        const playing = (await repo.getMatch(created.match.id))!.match.players.some(
+          (p) => p.memberId === ana.memberId
+        );
+        expect(playing && !stillMember).toBe(false);
       });
     });
 

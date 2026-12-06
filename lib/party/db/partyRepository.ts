@@ -19,6 +19,9 @@ import type { PartyRoom } from "../partyRoom";
  * MatchVersionConflictError when another command saved first.
  */
 
+/** PR-6: how long the one-time code for moving a seat works. The database uses the same five minutes. */
+export const SEAT_RECOVERY_TTL_MS = 5 * 60 * 1000;
+
 /** A match as it is stored, with the version the next save must name. */
 export interface StoredMatch {
   match: Match;
@@ -64,6 +67,25 @@ export interface PartyRepository {
   getRoomByCode(roomCode: string): Promise<PartyRoom | null>;
   findMemberByTokenHash(tokenHash: string): Promise<TokenOwner | null>;
 
+  /**
+   * PR-6. The host asks for a one-time code, stored as a hash, so that a
+   * member's seat can move to a new device. Nothing about the seat changes
+   * until the code is claimed; asking again replaces it.
+   */
+  issueSeatRecovery(
+    roomId: string,
+    actorMemberId: string,
+    memberId: string,
+    recoveryHash: string
+  ): Promise<{ expiresAt: number }>;
+  /**
+   * PR-6. Spends the code: the seat takes this token and the old one stops
+   * working. Unknown, spent, replaced, expired, removed and ended codes are
+   * one and the same refusal (RECOVERY_INVALID). Handing the host role over,
+   * or the account coming back by itself, cancels pending codes.
+   */
+  claimSeat(recoveryHash: string, tokenHash: string): Promise<TokenOwner>;
+
   /** PR-4. */
   removeMember(roomId: string, actorMemberId: string, memberId: string): Promise<PartyRoom>;
   /** PR-4. Also hands over the host role of the match being set up or played. */
@@ -71,7 +93,11 @@ export interface PartyRepository {
   /** PR-4. */
   closeRoom(roomId: string, actorMemberId: string): Promise<PartyRoom>;
 
-  /** PR-7. A new match, in setup, owned by the room's current host. */
+  /**
+   * PR-7. A new match, in setup, owned by the room's current host. Here and in
+   * saveMatch, everyone listed as a player of a match in setup must still be a
+   * member of the room, so removing someone can never race them back in.
+   */
   createMatch(match: Match): Promise<StoredMatch>;
   getMatch(matchId: string): Promise<StoredMatch | null>;
   /** The room's most recent match (the active one, or the last that ended). */

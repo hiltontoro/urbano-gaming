@@ -1,6 +1,7 @@
 import { SupabaseAuthUserVerifier, resolveGamingAuth } from "../../gaming/auth";
 import { SupabaseGamingRepository } from "../../gaming/db/supabaseGamingRepository";
 import { SupabasePartyRepository } from "../db/supabasePartyRepository";
+import { PapelitosService } from "../service/papelitosService";
 import { PartyService } from "../service/partyService";
 import { jsonResponse, type PartyHttpEnv } from "./handlers";
 
@@ -11,8 +12,11 @@ export async function withPartyEnv(run: (env: PartyHttpEnv) => Promise<Response>
   if (!supabaseUrl || !supabaseServiceKey) {
     return jsonResponse({ error: "SERVER_MISCONFIGURED" }, 500);
   }
+  const repo = new SupabasePartyRepository(supabaseUrl, supabaseServiceKey);
+  const service = new PartyService({ repo });
   return run({
-    service: new PartyService({ repo: new SupabasePartyRepository(supabaseUrl, supabaseServiceKey) }),
+    service,
+    papelitos: new PapelitosService({ party: service, repo }),
     async resolveAccount(authorizationHeader) {
       // A guest never touches Supabase Auth.
       if (!authorizationHeader) return { status: "guest" };

@@ -114,6 +114,13 @@ describePartyRepositoryContract("Supabase", () => ({
     await issueSessionCode(code);
   },
   newAccountId: createAccount,
+  async expireSeatRecovery(memberId) {
+    const { error } = await admin
+      .from("party_members")
+      .update({ recovery_expires_at: new Date(Date.now() - 1000).toISOString() })
+      .eq("party_member_id", memberId);
+    if (error) throw error;
+  },
 }));
 
 // ---------------------------------------------------------------------------
@@ -270,6 +277,26 @@ describe("Party Room storage backstops (check constraints under the TypeScript r
       .from("party_members")
       .insert({ party_room_id: roomId, display_name: "Corta", display_name_key: "corta", token_hash: "abc" });
     expect(shortToken.error?.code).toBe("23514");
+  });
+
+  it("keeps a seat code whole and unrepeatable: hash and expiry together, long enough, never shared", async () => {
+    const { roomId } = await directRoom();
+    const member = (name: string, extra: Record<string, unknown>) =>
+      admin.from("party_members").insert({
+        party_room_id: roomId,
+        display_name: name,
+        display_name_key: name.toLowerCase(),
+        token_hash: hashMemberToken(newMemberToken()),
+        ...extra,
+      });
+    const hash = hashMemberToken(newMemberToken());
+    const when = new Date(Date.now() + 60_000).toISOString();
+    expect((await member("Sin vencimiento", { recovery_hash: hash })).error?.code).toBe("23514");
+    expect((await member("Sin codigo", { recovery_expires_at: when })).error?.code).toBe("23514");
+    expect((await member("Corto", { recovery_hash: "abc", recovery_expires_at: when })).error?.code).toBe("23514");
+    expect((await member("Uno", { recovery_hash: hash, recovery_expires_at: when })).error).toBeNull();
+    const twin = await member("Dos", { recovery_hash: hash, recovery_expires_at: when });
+    expect(twin.error?.code).toBe("23505");
   });
 
   it("keeps one registry row per room, of exactly one runtime type", async () => {
@@ -501,6 +528,13 @@ describe("Party Room server-only boundary: tables and functions are closed to an
     save_papelitos_match_atomically: { p_match_id: randomUUID(), p_expected_version: 1, p_state: {} },
     purge_abandoned_papelitos_matches: { p_idle: "24 hours" },
     purge_idle_party_rooms: { p_idle: "24 hours" },
+    issue_party_seat_recovery_atomically: {
+      p_party_room_id: randomUUID(),
+      p_actor_member_id: randomUUID(),
+      p_member_id: randomUUID(),
+      p_recovery_hash: "2".repeat(64),
+    },
+    claim_party_seat_atomically: { p_recovery_hash: "3".repeat(64), p_token_hash: "4".repeat(64) },
   };
 
   // table -> a column every row has, to build a filter that exists on that table
@@ -510,9 +544,11 @@ describe("Party Room server-only boundary: tables and functions are closed to an
     papelitos_matches: "match_id",
   };
 
-  it("lists exactly the nine functions the migration defines", () => {
+  it("lists exactly the eleven functions the migration defines", () => {
     expect(Object.keys(PARTY_RPC_ARGS).sort()).toEqual(
       [
+        "claim_party_seat_atomically",
+        "issue_party_seat_recovery_atomically",
         "close_party_room_atomically",
         "create_papelitos_match_atomically",
         "create_party_room_atomically",

@@ -64,13 +64,21 @@ create table public.party_members (
   token_hash       text not null,
   joined_at        timestamptz not null default now(),
   removed_at       timestamptz null,
+  -- PR-6: a one-time code the host asked for, so this seat can move to a new
+  -- device. Only its SHA-256 is kept; it expires, and claiming it clears it.
+  recovery_hash       text null,
+  recovery_expires_at timestamptz null,
 
   constraint party_members_display_name_length_check
     check (char_length(display_name) between 1 and 40),
   constraint party_members_display_name_key_length_check
     check (char_length(display_name_key) between 1 and 160),
   constraint party_members_token_hash_length_check
-    check (char_length(token_hash) between 32 and 128)
+    check (char_length(token_hash) between 32 and 128),
+  constraint party_members_recovery_pair_check
+    check ((recovery_hash is null) = (recovery_expires_at is null)),
+  constraint party_members_recovery_hash_length_check
+    check (recovery_hash is null or char_length(recovery_hash) between 32 and 128)
 );
 
 -- PR-2: a name is unique inside the room among people who are still in it.
@@ -81,6 +89,8 @@ create unique index party_members_active_account_unique
   on public.party_members (party_room_id, gaming_member_id)
   where removed_at is null and gaming_member_id is not null;
 create unique index party_members_token_hash_unique on public.party_members (token_hash);
+create unique index party_members_recovery_hash_unique
+  on public.party_members (recovery_hash) where recovery_hash is not null;
 create index party_members_party_room_id_idx on public.party_members (party_room_id);
 
 -- The room points at its host member; deferred because the room and its
@@ -226,7 +236,10 @@ begin
       and gaming_member_id = p_gaming_member_id
       and removed_at is null;
     if found then
-      update party_members set token_hash = p_token_hash where party_member_id = v_member;
+      -- The account came back by itself: a code the host asked for is moot (PR-6).
+      update party_members
+      set token_hash = p_token_hash, recovery_hash = null, recovery_expires_at = null
+      where party_member_id = v_member;
       return jsonb_build_object(
         'partyRoomId', v_room.party_room_id, 'memberId', v_member, 'outcome', 'REJOINED');
     end if;
@@ -257,6 +270,84 @@ begin
 
   return jsonb_build_object(
     'partyRoomId', v_room.party_room_id, 'memberId', p_member_id, 'outcome', 'JOINED');
+end;
+$$;
+
+-- PR-6. The host asks for a one-time code so that a member's seat can move to a
+-- new device. Asking again replaces the code, and nothing about the seat changes
+-- until it is claimed. Returns when the code stops working.
+create function public.issue_party_seat_recovery_atomically(
+  p_party_room_id uuid,
+  p_actor_member_id uuid,
+  p_member_id uuid,
+  p_recovery_hash text
+)
+returns timestamptz
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_room    party_rooms%rowtype;
+  v_expires timestamptz := now() + interval '5 minutes';
+begin
+  select * into v_room from party_rooms where party_room_id = p_party_room_id for update;
+  if not found then
+    raise exception 'PARTY_ROOM_NOT_FOUND';
+  end if;
+  if v_room.host_member_id is distinct from p_actor_member_id then
+    raise exception 'PARTY_NOT_HOST';
+  end if;
+
+  update party_members
+  set recovery_hash = p_recovery_hash, recovery_expires_at = v_expires
+  where party_member_id = p_member_id
+    and party_room_id = p_party_room_id
+    and removed_at is null;
+  if not found then
+    raise exception 'PARTY_UNKNOWN_MEMBER';
+  end if;
+  return v_expires;
+end;
+$$;
+
+-- PR-6. A new device presents the code once: the seat takes a new token, so the
+-- old device stops working, and the code is spent. Unknown, spent, replaced,
+-- expired, removed and ended-session codes are all the same refusal.
+create function public.claim_party_seat_atomically(
+  p_recovery_hash text,
+  p_token_hash text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_room_id uuid;
+  v_member  uuid;
+begin
+  select party_room_id into v_room_id from party_members where recovery_hash = p_recovery_hash;
+  if not found then
+    raise exception 'PARTY_RECOVERY_INVALID';
+  end if;
+  -- Room first, like every command, so ending or removing cannot interleave.
+  perform 1 from party_rooms where party_room_id = v_room_id and status = 'OPEN' for update;
+  if not found then
+    raise exception 'PARTY_RECOVERY_INVALID';
+  end if;
+
+  update party_members
+  set token_hash = p_token_hash, recovery_hash = null, recovery_expires_at = null
+  where recovery_hash = p_recovery_hash
+    and party_room_id = v_room_id
+    and removed_at is null
+    and recovery_expires_at > now()
+  returning party_member_id into v_member;
+  if not found then
+    raise exception 'PARTY_RECOVERY_INVALID';
+  end if;
+  return jsonb_build_object('partyRoomId', v_room_id, 'memberId', v_member);
 end;
 $$;
 
@@ -345,6 +436,11 @@ begin
 
   update party_rooms set host_member_id = p_new_host_member_id where party_room_id = p_party_room_id;
 
+  -- PR-6: codes a host asked for stop working when the role moves.
+  update party_members
+  set recovery_hash = null, recovery_expires_at = null
+  where party_room_id = p_party_room_id and recovery_hash is not null;
+
   -- The match's host is always the room's host (create_papelitos_match checks
   -- it at the start). Handing the room over hands the match over in the same
   -- transaction: one structural key, no game rule involved.
@@ -425,6 +521,19 @@ begin
     raise exception 'PARTY_MATCH_ACTIVE';
   end if;
 
+  -- Everyone playing is in the room.
+  if exists (
+    select 1 from jsonb_array_elements(p_state -> 'players') as p(player)
+    where not exists (
+      select 1 from party_members m
+      where m.party_room_id = p_party_room_id
+        and m.removed_at is null
+        and m.party_member_id::text = p.player ->> 'memberId'
+    )
+  ) then
+    raise exception 'PARTY_UNKNOWN_MEMBER';
+  end if;
+
   -- PR-8: no history. The last result stayed only so it could be shown;
   -- starting another match replaces it.
   delete from papelitos_matches
@@ -470,6 +579,19 @@ begin
   end if;
   if v_match.status = 'PLAYING' and p_state ->> 'status' = 'SETUP' then
     raise exception 'PARTY_INVALID_MATCH_STATE';
+  end if;
+  -- Everyone playing a match in setup is still in the room. The room row is
+  -- locked above, so a removal and a "join the game" cannot both win.
+  if p_state ->> 'status' = 'SETUP' and exists (
+    select 1 from jsonb_array_elements(p_state -> 'players') as p(player)
+    where not exists (
+      select 1 from party_members m
+      where m.party_room_id = v_match.party_room_id
+        and m.removed_at is null
+        and m.party_member_id::text = p.player ->> 'memberId'
+    )
+  ) then
+    raise exception 'PARTY_UNKNOWN_MEMBER';
   end if;
 
   update papelitos_matches
@@ -562,6 +684,16 @@ revoke execute on function public.join_party_room_atomically(text, uuid, text, t
 grant execute on function public.join_party_room_atomically(text, uuid, text, text, text, uuid)
   to service_role;
 
+revoke execute on function public.issue_party_seat_recovery_atomically(uuid, uuid, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.issue_party_seat_recovery_atomically(uuid, uuid, uuid, text)
+  to service_role;
+
+revoke execute on function public.claim_party_seat_atomically(text, text)
+  from public, anon, authenticated;
+grant execute on function public.claim_party_seat_atomically(text, text)
+  to service_role;
+
 revoke execute on function public.remove_party_member_atomically(uuid, uuid, uuid)
   from public, anon, authenticated;
 grant execute on function public.remove_party_member_atomically(uuid, uuid, uuid)
@@ -649,7 +781,8 @@ begin
     and p.proname in (
       'create_party_room_atomically', 'join_party_room_atomically', 'remove_party_member_atomically',
       'transfer_party_host_atomically', 'close_party_room_atomically', 'create_papelitos_match_atomically',
-      'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches', 'purge_idle_party_rooms')
+      'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches', 'purge_idle_party_rooms',
+      'issue_party_seat_recovery_atomically', 'claim_party_seat_atomically')
     and y.problem is not null;
   if v_bad is not null then
     raise exception 'party room function boundary postcondition failed: %', v_bad;
@@ -660,8 +793,9 @@ begin
         and proname in (
           'create_party_room_atomically', 'join_party_room_atomically', 'remove_party_member_atomically',
           'transfer_party_host_atomically', 'close_party_room_atomically', 'create_papelitos_match_atomically',
-          'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches', 'purge_idle_party_rooms')) <> 9 then
-    raise exception 'party room function boundary postcondition failed: expected exactly nine functions';
+          'save_papelitos_match_atomically', 'purge_abandoned_papelitos_matches', 'purge_idle_party_rooms',
+          'issue_party_seat_recovery_atomically', 'claim_party_seat_atomically')) <> 11 then
+    raise exception 'party room function boundary postcondition failed: expected exactly eleven functions';
   end if;
 end;
 $$;
