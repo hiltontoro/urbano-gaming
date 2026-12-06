@@ -158,13 +158,22 @@ describe("what each person may see (VI-1 to VI-5)", () => {
     }
   });
 
-  it("a foul summary shows nothing to anyone else and offers no undo", () => {
+  it("after a foul the phone shows a different slip and nobody else learns anything", () => {
     const deps = makeDeps();
     let m = startTurn(startMatch(setupMatch(false), "host", T0, deps), "p1", 1, T0 + 1000, deps);
-    m = markFoul(m, "host", m.turn!.currentSlipId!, T0 + 2000);
-    const view = projectMatch(m, "p1", T0 + 3000);
-    expect(view.turn).toMatchObject({ phase: "REVIEW", endReason: "FOUL", canUndo: false, currentSlip: null });
-    expect(view.turn!.summary).toEqual({ guessed: [], canUndo: false });
+    const fouled = m.slips.find((s) => s.id === m.turn!.currentSlipId)!.text;
+    m = markFoul(m, "host", m.turn!.currentSlipId!, T0 + 2000, deps);
+    const next = m.slips.find((s) => s.id === m.turn!.currentSlipId)!.text;
+    expect(next).not.toBe(fouled);
+
+    const mine = projectMatch(m, "p1", T0 + 3000).turn!;
+    expect(mine).toMatchObject({ phase: "RUNNING", canUndo: false });
+    expect(mine.currentSlip!.text).toBe(next);
+    expect(projectMatch(m, "host", T0 + 3000).turn!.currentSlip!.text).toBe(next);
+    for (const viewer of ["p2", "p4", "p5", "outsider"]) {
+      expect(leaksIn(viewJson(m, viewer, T0 + 3000), allSecrets(6, 3)), viewer).toEqual([]);
+    }
+    expect(projectMatch(m, "p1", T0 + 3000).jar).toEqual({ remaining: 18 });
   });
 
   it("an expired timer is shown as expired even if nothing saved it, and msLeft counts down", () => {

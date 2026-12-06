@@ -502,16 +502,70 @@ describe("a turn (RT-4 to RT-6, RT-8)", () => {
 });
 
 describe("fouls (RT-7, VI-3)", () => {
-  it("score nothing, return the slip to the same round's jar, and end the turn", () => {
+  it("score nothing, send the slip back to the same round's jar, and the turn keeps running with another slip", () => {
     const deps = makeDeps();
     let m = startTurn(build(), "p1", 1, T0 + 1000, deps);
     const slip = m.turn!.currentSlipId!;
-    m = markFoul(m, "p1", slip, T0 + 2000);
-    expect(m.turn).toMatchObject({ phase: "REVIEW", endReason: "FOUL", currentSlipId: null });
+    const endsAt = m.turn!.endsAt;
+    m = markFoul(m, "p1", slip, T0 + 2000, deps);
+    expect(m.turn).toMatchObject({ phase: "RUNNING", endReason: null, endsAt });
+    expect(m.turn!.currentSlipId).not.toBe(slip);
+    expect(m.turn!.currentSlipId).not.toBeNull();
     expect(remainingSlipIds(m)).toContain(slip);
     expect(remainingSlipIds(m)).toHaveLength(18);
     expect(scoreboard(m).map((s) => s.total)).toEqual([0, 0]);
     expect(m.marks).toEqual([expect.objectContaining({ slipId: slip, kind: "FOULED", undone: false })]);
+  });
+
+  it("a fouled slip is never dealt again in the same turn, however many fouls", () => {
+    const deps = makeDeps([0.99, 0.1, 0.5, 0.8, 0.3]);
+    let m = startTurn(build({ players: 4, slips: 2 }), "p1", 1, T0 + 1000, deps);
+    const fouled: string[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      fouled.push(m.turn!.currentSlipId!);
+      m = markFoul(m, "p1", m.turn!.currentSlipId!, T0 + 2000 + i, deps);
+      expect(fouled).not.toContain(m.turn!.currentSlipId);
+    }
+    expect(new Set(fouled).size).toBe(6);
+    expect(m.turn!.phase).toBe("RUNNING");
+  });
+
+  it("the cost of a foul: the slip stays in the jar and can come up for the other team", () => {
+    const deps = makeDeps();
+    let m = startTurn(build({ players: 4, slips: 1 }), "p1", 1, T0 + 1000, deps);
+    for (let i = 0; i < 3; i += 1) {
+      m = guess(m, T0 + 2000 + i, deps);
+    }
+    const last = m.turn!.currentSlipId!;
+    expect(remainingSlipIds(m)).toEqual([last]);
+    m = markFoul(m, "p1", last, T0 + 3000, deps);
+    // nothing else can be dealt, so the turn ends; the fouled slip is still in the jar
+    expect(m.turn).toMatchObject({ phase: "REVIEW", endReason: "FOUL", currentSlipId: null });
+    expect(remainingSlipIds(m)).toEqual([last]);
+    expect(scoreboard(m)[0].total).toBe(3);
+    m = closeReview(m, "p1", 1, T0 + 3100);
+    expect(m.round).toBe(1);
+    expect(m.turn).toMatchObject({ teamIndex: 1, playerId: "p3" });
+    m = startTurn(m, "p3", 2, T0 + 4000, deps);
+    expect(m.turn!.currentSlipId).toBe(last); // the other team gets the word that was just spoiled
+  });
+
+  it("running out of everything except slips fouled in this turn ends the turn, and undo can reopen it", () => {
+    const deps = makeDeps();
+    let m = startTurn(build({ players: 4, slips: 1 }), "p1", 1, T0 + 1000, deps);
+    const fouled = m.turn!.currentSlipId!;
+    m = markFoul(m, "p1", fouled, T0 + 2000, deps);
+    for (let i = 0; i < 3; i += 1) {
+      m = guess(m, T0 + 3000 + i, deps);
+    }
+    expect(m.turn).toMatchObject({ phase: "REVIEW", endReason: "FOUL" });
+    expect(remainingSlipIds(m)).toEqual([fouled]);
+    expect(scoreboard(m)[0].total).toBe(3);
+
+    const lastGuessed = m.marks[m.marks.length - 1].slipId;
+    const resumed = undoLastGuess(m, "p1", T0 + 4000);
+    expect(resumed.turn).toMatchObject({ phase: "RUNNING", endReason: null, currentSlipId: lastGuessed });
+    expect(scoreboard(resumed)[0].total).toBe(2);
   });
 
   it("a fouled slip can be guessed later in the same round and the round only ends when every slip is guessed", () => {
@@ -519,11 +573,12 @@ describe("fouls (RT-7, VI-3)", () => {
     let m = build({ players: 4, slips: 1 });
     m = startTurn(m, "p1", 1, T0 + 1000, deps);
     const fouled = m.turn!.currentSlipId!;
-    m = markFoul(m, "p1", fouled, T0 + 2000);
-    m = closeReview(m, "p1", 1, T0 + 2100);
+    m = markFoul(m, "p1", fouled, T0 + 2000, deps);
+    m = tick(m, m.turn!.endsAt! + 1);
+    m = closeReview(m, "p1", 1, m.turn!.endsAt! + 2);
     expect(m.round).toBe(1);
     expect(m.turn!.teamIndex).toBe(1);
-    let now = T0 + 3000;
+    let now = T0 + 100_000;
     while (m.round === 1) {
       const turn = m.turn!;
       m = startTurn(m, turn.playerId, turn.seq, now, deps);
@@ -542,14 +597,17 @@ describe("fouls (RT-7, VI-3)", () => {
     const deps = makeDeps();
     let m = startTurn(build(), "p1", 1, T0 + 1000, deps);
     const slip = m.turn!.currentSlipId!;
-    m = markFoul(m, "p1", slip, T0 + 2000);
-    expect(markFoul(m, "p1", slip, T0 + 2100)).toEqual(m);
+    m = markFoul(m, "p1", slip, T0 + 2000, deps);
+    expect(markFoul(m, "p1", slip, T0 + 2100, deps)).toEqual(m);
+    expect(m.marks.filter((k) => k.kind === "FOULED")).toHaveLength(1);
   });
 
   it("the phone holder and a referee host may call it; a playing host or anyone else may not", () => {
     const deps = makeDeps();
     const referee = startTurn(build({ hostPlays: false }), "p1", 1, T0 + 1000, deps);
-    expect(markFoul(referee, "host", referee.turn!.currentSlipId!, T0 + 2000).turn!.endReason).toBe("FOUL");
+    const called = markFoul(referee, "host", referee.turn!.currentSlipId!, T0 + 2000, deps);
+    expect(called.marks).toEqual([expect.objectContaining({ kind: "FOULED" })]);
+    expect(called.turn!.phase).toBe("RUNNING");
     expectCode(() => markFoul(referee, "p2", referee.turn!.currentSlipId!, T0 + 2000), "NOT_YOUR_TURN");
     expectCode(() => markFoul(referee, "p4", referee.turn!.currentSlipId!, T0 + 2000), "NOT_YOUR_TURN");
 
@@ -563,6 +621,25 @@ describe("fouls (RT-7, VI-3)", () => {
     const m = startTurn(build(), "p1", 1, T0 + 1000, deps);
     expectCode(() => markFoul(m, "p1", "not-a-slip", T0 + 2000), "STALE_SLIP");
     expectCode(() => markFoul(m, "p1", m.turn!.currentSlipId!, m.turn!.endsAt! + 1), "WRONG_PHASE");
+    expectCode(() => markFoul(build(), "p1", "id-1", T0 + 2000), "WRONG_PHASE");
+  });
+
+  it("a foul is the last press, so earlier guesses can no longer be undone", () => {
+    const deps = makeDeps();
+    let m = startTurn(build(), "p1", 1, T0 + 1000, deps);
+    m = guess(m, T0 + 2000, deps);
+    m = markFoul(m, "p1", m.turn!.currentSlipId!, T0 + 2100, deps);
+    expectCode(() => undoLastGuess(m, "p1", T0 + 2200), "NOTHING_TO_UNDO");
+  });
+
+  it("a foul right after an undo uses the slip that had already been dealt", () => {
+    const deps = makeDeps([0.99, 0.99, 0]);
+    let m = startTurn(build(), "p1", 1, T0 + 1000, deps);
+    m = guess(m, T0 + 2000, deps);
+    const dealt = m.turn!.currentSlipId!;
+    m = undoLastGuess(m, "p1", T0 + 2500);
+    m = markFoul(m, "p1", m.turn!.currentSlipId!, T0 + 3000, deps);
+    expect(m.turn!.currentSlipId).toBe(dealt);
   });
 });
 

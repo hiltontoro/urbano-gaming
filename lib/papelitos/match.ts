@@ -581,43 +581,75 @@ export function markGuessed(
     return m;
   }
 
-  const remaining = remainingSlipIds(m);
-  if (remaining.length === 0) {
-    endTurn(turn, "JAR_EMPTY"); // RT-9
-    return m;
-  }
-  const reserved = turn.reservedNextSlipId;
-  if (reserved && remaining.includes(reserved)) {
-    turn.currentSlipId = reserved; // RT-10: undo must not reshuffle what comes next
-  } else {
-    turn.currentSlipId = pick(remaining, rng);
-  }
-  turn.reservedNextSlipId = null;
+  dealNext(m, turn, rng);
   return m;
 }
 
 /**
- * RT-7. The fouled slip scores nothing and stays in the jar. Assumption
- * A-1 (spec section 12): a foul ends the turn. This is the only place
- * that encodes it.
+ * Deals the next slip of a running turn after a Guessed or a Foul.
+ *  - An empty jar ends the turn (RT-9).
+ *  - A slip already dealt before an undo comes back first (RT-10), so
+ *    undo can never reshuffle what comes next.
+ *  - A slip fouled earlier in this same turn is never dealt again in it
+ *    (RT-7); if only such slips remain, the turn ends.
  */
-function applyFoulConsequence(turn: Turn): void {
-  endTurn(turn, "FOUL");
+function dealNext(match: Match, turn: Turn, rng: () => number): void {
+  const remaining = remainingSlipIds(match);
+  if (remaining.length === 0) {
+    endTurn(turn, "JAR_EMPTY");
+    return;
+  }
+  const fouledThisTurn = new Set(
+    turnMarks(match, turn)
+      .filter((mark) => mark.kind === "FOULED")
+      .map((mark) => mark.slipId)
+  );
+  const reserved = turn.reservedNextSlipId;
+  turn.reservedNextSlipId = null;
+  if (reserved && remaining.includes(reserved) && !fouledThisTurn.has(reserved)) {
+    turn.currentSlipId = reserved;
+    return;
+  }
+  const dealable = remaining.filter((id) => !fouledThisTurn.has(id));
+  if (dealable.length === 0) {
+    endTurn(turn, "FOUL");
+    return;
+  }
+  turn.currentSlipId = pick(dealable, rng);
 }
 
-export function markFoul(match: Match, actorId: string, slipId: string, now: number): Match {
+/**
+ * RT-7 (founder decision, December 5, 2026). A foul scores nothing and the
+ * fouled slip goes back to the same round's jar; the turn keeps running
+ * with another slip. The cost of a foul is that the slip can come up for
+ * the other team, who have just heard the word. This is the only place
+ * that encodes it.
+ */
+function applyFoulConsequence(match: Match, turn: Turn, rng: () => number): void {
+  dealNext(match, turn, rng);
+}
+
+export function markFoul(
+  match: Match,
+  actorId: string,
+  slipId: string,
+  now: number,
+  deps?: Partial<Deps>
+): Match {
+  const { rng } = withDeps(deps);
   const m = prepare(match, now);
   const turn = requirePlayingTurn(m);
   const mayCallFoul = actorId === turn.playerId || (actorId === m.hostMemberId && isReferee(m));
   if (!mayCallFoul) {
     throw new PapelitosError("NOT_YOUR_TURN");
   }
-  if (
-    turn.phase === "REVIEW" &&
-    turn.endReason === "FOUL" &&
-    turnMarks(m, turn).some((mark) => mark.slipId === slipId && mark.kind === "FOULED")
-  ) {
-    return m; // replay of Foul
+  if (turn.currentSlipId !== slipId) {
+    const alreadyFouled = turnMarks(m, turn).some(
+      (mark) => mark.slipId === slipId && mark.kind === "FOULED"
+    );
+    if (alreadyFouled) {
+      return m; // replay of Foul
+    }
   }
   if (turn.phase !== "RUNNING") {
     throw new PapelitosError("WRONG_PHASE");
@@ -626,7 +658,7 @@ export function markFoul(match: Match, actorId: string, slipId: string, now: num
     throw new PapelitosError("STALE_SLIP");
   }
   addMark(m, turn, slipId, "FOULED");
-  applyFoulConsequence(turn);
+  applyFoulConsequence(m, turn, rng);
   return m;
 }
 
@@ -651,8 +683,10 @@ export function undoLastGuess(match: Match, actorId: string, now: number): Match
   }
 
   // REVIEW: the slip is back in the jar; if undoing reopens a turn that
-  // ended only because the jar emptied, and time remains, the turn resumes.
-  if (turn.endReason === "JAR_EMPTY" && turn.endsAt !== null && now < turn.endsAt) {
+  // ended early (jar emptied, or only slips fouled in this turn were left)
+  // and time remains, the turn resumes.
+  const endedEarly = turn.endReason === "JAR_EMPTY" || turn.endReason === "FOUL";
+  if (endedEarly && turn.endsAt !== null && now < turn.endsAt) {
     turn.phase = "RUNNING";
     turn.endReason = null;
     turn.currentSlipId = last.slipId;

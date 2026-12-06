@@ -39,6 +39,12 @@ export const ROUND_MODES: Record<RoundNumber, RoundMode> = {
 
 export type MatchStatus = "SETUP" | "PLAYING" | "FINISHED" | "CANCELLED";
 export type TurnPhase = "READY" | "RUNNING" | "REVIEW";
+/**
+ * Why a turn ended. FOUL never means "a foul ended the turn" by itself: a
+ * foul only returns the slip to the jar (RT-7). It is used when nothing
+ * dealable is left because every slip still in the jar was fouled in
+ * this same turn.
+ */
 export type TurnEndReason = "TIME" | "JAR_EMPTY" | "FOUL";
 
 export interface MatchConfig {
