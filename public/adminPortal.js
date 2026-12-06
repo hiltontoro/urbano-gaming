@@ -399,7 +399,7 @@
     const section = node("section", null, { id: "score", class: "card", "aria-labelledby": "score-title" });
     const mode = node("p", "", { id: "score-mode", class: "muted" });
     const notice = node("p", "", { id: "score-notice", class: "notice", role: "status", "aria-live": "polite", tabindex: "-1" });
-    section.append(node("h2", "URBANO Score", { id: "score-title" }), mode, notice);
+    section.append(node("h2", "URBANO Score", { id: "score-title" }), mode, scorePanelNote(), notice);
 
     const teamsView = listingView({
       prefix: "teams",
@@ -783,6 +783,16 @@
     byId("gate").hidden = true;
     byId("portal").replaceChildren(nav, section, experiencesSection());
     load(teams);
+  }
+
+  // What this section does not cover (matches, results, prizes) stays on Score's own panel, with that panel's access checks. A link only.
+  function scorePanelNote() {
+    const note = node("p", null, { id: "score-panel", class: "muted" });
+    note.append(
+      node("a", "Panel completo de URBANO Score", { href: "/predictions-admin.html" }),
+      node("span", " Partidos, resultados y premios se administran allí, con sus propios permisos.")
+    );
+    return note;
   }
 
   // Links only: nothing is read from, or granted to, the other experiences.

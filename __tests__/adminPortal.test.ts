@@ -1971,10 +1971,33 @@ describe("access to the tools of other experiences", () => {
     expect(Array.from(page.doc.querySelectorAll("#portal nav a")).map((a) => a.getAttribute("href"))).toEqual(["#score", "#experiences"]);
   });
 
+  it("points to Score's own panel for what this section does not cover, and asks it for nothing", async () => {
+    const page = await openedBy(person("lector", { classes: ["PRODUCT_GOVERNANCE"] }));
+    const link = page.doc.querySelector("#score #score-panel a")!;
+    expect([link.textContent, link.getAttribute("href")]).toEqual(["Panel completo de URBANO Score", "/predictions-admin.html"]);
+    expect(page.text("#score-panel")).toBe("Panel completo de URBANO Score Partidos, resultados y premios se administran allí, con sus propios permisos.");
+    // the destination exists; its own access checks are pinned by predictionsAdminPage.test.ts, not repeated here
+    expect(() => read("public/predictions-admin.html")).not.toThrow();
+    // a plain, visible, reachable link: nothing hides it, disables it or takes the click over
+    expect(link.getAttributeNames()).toEqual(["href"]);
+    expect(link.closest("[hidden], [aria-hidden]")).toBeNull();
+    const style = page.win.getComputedStyle(link);
+    expect([style.display === "none", style.pointerEvents === "none", style.minHeight]).toEqual([false, false, "44px"]);
+    expect(page.win.getComputedStyle(page.doc.querySelector("#score-panel")!).display).not.toBe("none");
+    const before = page.calls.length;
+    const click = new page.win.MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    await pause(20);
+    expect(click.defaultPrevented).toBe(false); // the browser follows it by itself
+    expect(page.calls.slice(before)).toEqual([]); // pressing it asks for nothing and hands nothing over
+    expect(link.getAttribute("href")).toBe("/predictions-admin.html");
+    expect(page.calls.filter((c) => !/^\/api\/gaming\/(config|auth-methods|member|admin-portal\/)/.test(c.url))).toEqual([]);
+  });
+
   it("no longer links to the Halloween 2026 station or to the Competitions panel, and does not name them", async () => {
     const page = await openedBy(operator());
     const hrefs = Array.from(page.doc.querySelectorAll("#portal a")).map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["#score", "#experiences", "/host.html?experience=poker"]); // every active access of the portal
+    expect(hrefs).toEqual(["#score", "#experiences", "/predictions-admin.html", "/host.html?experience=poker"]); // every active access of the portal
     expect(page.screenText()).not.toMatch(/Halloween|Competitions|Community Voting|concurso/i);
     expect(PORTAL_SOURCE + PAGE_HTML).not.toMatch(/competitions|community-voting|round-operator|halloween|canje|concurso/i);
   });
@@ -2006,12 +2029,19 @@ describe("access to the tools of other experiences", () => {
   });
 
   it("no link without confirmed access, and none survives a change of account", async () => {
+    const scoreLinks = (page: Portal) => page.doc.querySelectorAll('a[href*="predictions-admin"]').length; // outside #experiences: `links` cannot see it
+    const out = openPortal({ session: null });
+    await gateIs(out, /Inicia sesión/);
+    expect(scoreLinks(out)).toBe(0);
     const none = openPortal({ session: person("nadie", { classes: [] }) });
     await gateIs(none, /no tiene acceso administrativo/);
     expect(links(none)).toEqual([]);
+    expect(scoreLinks(none)).toBe(0);
     const page = await openedBy(operator());
+    expect(scoreLinks(page)).toBe(1);
     page.emit(null);
     expect(links(page)).toEqual([]);
+    expect(scoreLinks(page)).toBe(0);
   });
 });
 
