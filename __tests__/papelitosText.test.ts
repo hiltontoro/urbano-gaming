@@ -47,6 +47,16 @@ describe("slip text (SL-1)", () => {
     expect(codeOf(() => cleanSlipText("bad\u0085slip"))).toBe("INVALID_SLIP");
   });
 
+  it("rejects a lone surrogate half, which Postgres cannot store as JSON, but keeps real emoji", () => {
+    expect(codeOf(() => cleanSlipText("bad\ud83dslip"))).toBe("INVALID_SLIP");
+    expect(codeOf(() => cleanSlipText("bad\ude00slip"))).toBe("INVALID_SLIP");
+    expect(codeOf(() => cleanSlipText("ends with half\ud83d"))).toBe("INVALID_SLIP");
+    expect(cleanSlipText("ok 😀 pair")).toBe("ok 😀 pair");
+    expect(codeOf(() => cleanDisplayName("na\ud83dme"))).toBe("INVALID_NAME");
+    expect(codeOf(() => cleanTopic("to\ude00pic"))).toBe("INVALID_CONFIG");
+    expect(codeOf(() => cleanTeamName("te\ud83dam"))).toBe("INVALID_TEAMS");
+  });
+
   it("keeps markup as inert text; rendering uses textContent", () => {
     expect(cleanSlipText("<img src=x onerror=alert(1)>")).toBe("<img src=x onerror=alert(1)>");
   });

@@ -1,0 +1,297 @@
+import { InMemoryRoomStore } from "../../rooms/db/inMemoryRoomRepository";
+
+import type { Match } from "../../papelitos/types";
+import {
+  PartyRoomError,
+  closePartyRoom,
+  createPartyRoom,
+  joinPartyRoom,
+  removeMember as removeMemberFromRoom,
+  transferHost as transferRoomHost,
+  type ActiveMatchStatus,
+  type PartyRoom,
+} from "../partyRoom";
+import { assertStorableMatch } from "./matchStorageRules";
+import {
+  MatchVersionConflictError,
+  type JoinResult,
+  type PartyRepository,
+  type StoredMatch,
+  type TokenOwner,
+} from "./partyRepository";
+
+interface MatchRow {
+  roomId: string;
+  match: Match;
+  version: number;
+  seq: number;
+  updatedAt: number;
+}
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/**
+ * In-memory Party Room persistence. It keeps the same promises the Postgres
+ * one makes (see partyRepository.ts) and is held to the same contract suite.
+ * The Room Registry store is shared, so a code already issued to a Session
+ * or a Poker table collides here exactly as it does in the database.
+ */
+export class InMemoryPartyRepository implements PartyRepository {
+  private rooms = new Map<string, PartyRoom>();
+  private roomIdByCode = new Map<string, string>();
+  private tokens = new Map<string, TokenOwner>();
+  private tokenHashByMember = new Map<string, string>();
+  private matches = new Map<string, MatchRow>();
+  private seq = 0;
+
+  constructor(
+    private readonly registry: InMemoryRoomStore = new InMemoryRoomStore(),
+    private readonly clock: () => number = () => Date.now()
+  ) {}
+
+  // -- reads ---------------------------------------------------------------
+
+  private latestRow(roomId: string): MatchRow | null {
+    let best: MatchRow | null = null;
+    for (const row of this.matches.values()) {
+      if (row.roomId === roomId && (best === null || row.seq > best.seq)) best = row;
+    }
+    return best;
+  }
+
+  /** The room as callers see it: the stored room plus its latest match reference. */
+  private view(room: PartyRoom): PartyRoom {
+    const v = clone(room);
+    const latest = this.latestRow(room.id);
+    v.activeMatch = latest
+      ? { id: latest.match.id, game: "PAPELITOS", status: latest.match.status as ActiveMatchStatus }
+      : null;
+    return v;
+  }
+
+  private requireRoom(roomId: string): PartyRoom {
+    const room = this.rooms.get(roomId);
+    if (!room) throw new PartyRoomError("ROOM_NOT_FOUND");
+    return this.view(room);
+  }
+
+  async getRoom(roomId: string): Promise<PartyRoom | null> {
+    const room = this.rooms.get(roomId);
+    return room ? this.view(room) : null;
+  }
+
+  async getRoomByCode(roomCode: string): Promise<PartyRoom | null> {
+    const id = this.roomIdByCode.get(roomCode);
+    return id ? this.getRoom(id) : null;
+  }
+
+  async findMemberByTokenHash(tokenHash: string): Promise<TokenOwner | null> {
+    const owner = this.tokens.get(tokenHash);
+    return owner ? { ...owner } : null;
+  }
+
+  // -- room commands ---------------------------------------------------------
+
+  private store(room: PartyRoom): void {
+    const stored = clone(room);
+    stored.activeMatch = null; // derived on read, never stored
+    this.rooms.set(room.id, stored);
+  }
+
+  private setToken(roomId: string, memberId: string, tokenHash: string): void {
+    const previous = this.tokenHashByMember.get(memberId);
+    if (previous) this.tokens.delete(previous);
+    this.tokens.set(tokenHash, { roomId, memberId });
+    this.tokenHashByMember.set(memberId, tokenHash);
+  }
+
+  private dropToken(memberId: string): void {
+    const previous = this.tokenHashByMember.get(memberId);
+    if (previous) this.tokens.delete(previous);
+    this.tokenHashByMember.delete(memberId);
+  }
+
+  async createRoom(input: {
+    roomId: string;
+    roomCode: string;
+    memberId: string;
+    displayName: string;
+    accountId: string | null;
+    tokenHash: string;
+  }): Promise<PartyRoom> {
+    if (this.tokens.has(input.tokenHash)) {
+      throw new Error("token hash already in use");
+    }
+    const room = createPartyRoom({
+      id: input.roomId,
+      code: input.roomCode,
+      host: { memberId: input.memberId, displayName: input.displayName, accountId: input.accountId },
+      now: this.clock(),
+    });
+    // The registry is the single authority for codes (global, never reused).
+    // It throws before anything below is stored.
+    this.registry.register(input.roomCode, "PARTY_ROOM", input.roomId);
+    this.store(room);
+    this.roomIdByCode.set(input.roomCode, input.roomId);
+    this.setToken(input.roomId, input.memberId, input.tokenHash);
+    return this.view(room);
+  }
+
+  async joinRoom(input: {
+    roomCode: string;
+    memberId: string;
+    displayName: string;
+    accountId: string | null;
+    tokenHash: string;
+  }): Promise<JoinResult> {
+    const roomId = this.roomIdByCode.get(input.roomCode);
+    if (!roomId) throw new PartyRoomError("ROOM_NOT_FOUND");
+    const room = this.requireRoom(roomId);
+
+    const seat =
+      input.accountId === null
+        ? undefined
+        : room.members.find((m) => m.removedAt === null && m.accountId === input.accountId);
+    // Check the rules first, take the token only when they all pass.
+    const next = joinPartyRoom(room, {
+      memberId: input.memberId,
+      displayName: input.displayName,
+      accountId: input.accountId,
+      now: this.clock(),
+    });
+    if (seat) {
+      this.setToken(roomId, seat.id, input.tokenHash);
+      return { room: this.view(this.rooms.get(roomId)!), memberId: seat.id, outcome: "REJOINED" };
+    }
+    if (this.tokens.has(input.tokenHash)) {
+      throw new Error("token hash already in use");
+    }
+    this.store(next);
+    this.setToken(roomId, input.memberId, input.tokenHash);
+    return { room: this.view(next), memberId: input.memberId, outcome: "JOINED" };
+  }
+
+  async removeMember(roomId: string, actorMemberId: string, memberId: string): Promise<PartyRoom> {
+    const room = this.requireRoom(roomId);
+    const next = removeMemberFromRoom(room, actorMemberId, memberId, this.clock());
+    const latest = this.latestRow(roomId);
+    if (latest && latest.match.status === "SETUP" && latest.match.players.some((p) => p.memberId === memberId)) {
+      // The service removes the player from the match first, then the seat.
+      throw new PartyRoomError("MATCH_ACTIVE", "the member is still a player of the match being set up");
+    }
+    this.store(next);
+    this.dropToken(memberId);
+    return this.view(next);
+  }
+
+  async transferHost(roomId: string, actorMemberId: string, newHostMemberId: string): Promise<PartyRoom> {
+    const room = this.requireRoom(roomId);
+    const next = transferRoomHost(room, actorMemberId, newHostMemberId);
+    this.store(next);
+    // The match's host is always the room's host: handing the room over hands
+    // the match over, in the same step.
+    for (const row of this.matches.values()) {
+      if (row.roomId === roomId && (row.match.status === "SETUP" || row.match.status === "PLAYING")) {
+        row.match = { ...row.match, hostMemberId: newHostMemberId };
+        row.version += 1;
+        row.updatedAt = this.clock();
+      }
+    }
+    return this.view(next);
+  }
+
+  async closeRoom(roomId: string, actorMemberId: string): Promise<PartyRoom> {
+    const room = this.requireRoom(roomId);
+    const next = closePartyRoom(room, actorMemberId);
+    this.store(next);
+    return this.view(next);
+  }
+
+  // -- match commands --------------------------------------------------------
+
+  async createMatch(match: Match): Promise<StoredMatch> {
+    const room = this.requireRoom(match.roomId);
+    if (room.status !== "OPEN") throw new PartyRoomError("ROOM_CLOSED");
+    if (match.status !== "SETUP") throw new PartyRoomError("INVALID_MATCH_STATE", "a new match starts in setup");
+    if (match.hostMemberId !== room.hostMemberId) throw new PartyRoomError("NOT_HOST");
+    if (room.activeMatch && (room.activeMatch.status === "SETUP" || room.activeMatch.status === "PLAYING")) {
+      throw new PartyRoomError("MATCH_ACTIVE");
+    }
+    if (this.matches.has(match.id)) throw new Error("match id already exists");
+    assertStorableMatch(match, { id: match.id, roomId: room.id });
+    const stored = clone(match);
+    this.matches.set(match.id, {
+      roomId: room.id,
+      match: stored,
+      version: 1,
+      seq: ++this.seq,
+      updatedAt: this.clock(),
+    });
+    return { match: clone(stored), version: 1 };
+  }
+
+  async getMatch(matchId: string): Promise<StoredMatch | null> {
+    const row = this.matches.get(matchId);
+    return row ? { match: clone(row.match), version: row.version } : null;
+  }
+
+  async getLatestMatch(roomId: string): Promise<StoredMatch | null> {
+    const row = this.latestRow(roomId);
+    return row ? { match: clone(row.match), version: row.version } : null;
+  }
+
+  async saveMatch(matchId: string, expectedVersion: number, next: Match): Promise<StoredMatch> {
+    // Same order as the Supabase repository: a state that is malformed on its
+    // own is refused first, then the database-side checks run in the order
+    // the function makes them (found, final, version, direction, room).
+    assertStorableMatch(next, { id: matchId, roomId: next.roomId });
+    const row = this.matches.get(matchId);
+    if (!row) throw new PartyRoomError("MATCH_NOT_FOUND");
+    if (row.match.status === "FINISHED" || row.match.status === "CANCELLED") {
+      throw new PartyRoomError("MATCH_CLOSED");
+    }
+    if (row.version !== expectedVersion) throw new MatchVersionConflictError();
+    if (row.match.status === "PLAYING" && next.status === "SETUP") {
+      throw new PartyRoomError("INVALID_MATCH_STATE", "a started match does not go back to setup");
+    }
+    if (next.roomId !== row.roomId) {
+      throw new PartyRoomError("INVALID_MATCH_STATE", "a match cannot move to another room");
+    }
+    row.match = clone(next);
+    row.version += 1;
+    row.updatedAt = this.clock();
+    return { match: clone(row.match), version: row.version };
+  }
+
+  // -- test and operations hooks (not part of PartyRepository) ---------------
+
+  /**
+   * The same rule as the database's scheduled purge (SL-6 for abandoned games):
+   * a match in setup or playing that nobody touched for `idleMs` is cancelled
+   * and its texts erased. Returns how many it cancelled.
+   */
+  purgeAbandonedMatches(idleMs: number): number {
+    const cutoff = this.clock() - idleMs;
+    let count = 0;
+    for (const row of this.matches.values()) {
+      if ((row.match.status === "SETUP" || row.match.status === "PLAYING") && row.updatedAt < cutoff) {
+        row.match = {
+          ...row.match,
+          status: "CANCELLED",
+          turn: null,
+          slips: [],
+          submissions: {},
+          finishedAt: this.clock(),
+        };
+        row.version += 1;
+        row.updatedAt = this.clock();
+        count += 1;
+      }
+    }
+    return count;
+  }
+}
+
+

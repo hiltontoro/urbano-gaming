@@ -1,3 +1,4 @@
+import { hasUnsafeCharacters } from "../party/safeText";
 import { MAX_SLIP_LENGTH, MAX_TEAM_NAME_LENGTH, MAX_TOPIC_LENGTH, PapelitosError } from "./types";
 
 /**
@@ -7,9 +8,6 @@ import { MAX_SLIP_LENGTH, MAX_TEAM_NAME_LENGTH, MAX_TOPIC_LENGTH, PapelitosError
 export function cleanText(raw: string): string {
   return raw.replace(/\s+/g, " ").trim();
 }
-
-// eslint-disable-next-line no-control-regex
-const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 
 /**
  * Validates and cleans one slip (SL-1). Returns the text to store.
@@ -26,7 +24,7 @@ export function cleanSlipText(raw: unknown): string {
   if (Array.from(text).length > MAX_SLIP_LENGTH) {
     throw new PapelitosError("INVALID_SLIP", "too long");
   }
-  if (CONTROL_CHARACTERS.test(text)) {
+  if (hasUnsafeCharacters(text)) {
     throw new PapelitosError("INVALID_SLIP", "control characters");
   }
   return text;
@@ -58,7 +56,7 @@ export function cleanDisplayName(raw: unknown): string {
   if (Array.from(text).length > MAX_DISPLAY_NAME_LENGTH) {
     throw new PapelitosError("INVALID_NAME", "too long");
   }
-  if (CONTROL_CHARACTERS.test(text)) {
+  if (hasUnsafeCharacters(text)) {
     throw new PapelitosError("INVALID_NAME", "control characters");
   }
   return text;
@@ -74,7 +72,7 @@ export function cleanTopic(raw: unknown): string | null {
   if (Array.from(text).length > MAX_TOPIC_LENGTH) {
     throw new PapelitosError("INVALID_CONFIG", "topic too long");
   }
-  if (CONTROL_CHARACTERS.test(text)) {
+  if (hasUnsafeCharacters(text)) {
     throw new PapelitosError("INVALID_CONFIG", "topic has control characters");
   }
   return text;
@@ -90,7 +88,7 @@ export function cleanTeamName(raw: unknown): string | null {
   if (Array.from(text).length > MAX_TEAM_NAME_LENGTH) {
     throw new PapelitosError("INVALID_TEAMS", "team name too long");
   }
-  if (CONTROL_CHARACTERS.test(text)) {
+  if (hasUnsafeCharacters(text)) {
     throw new PapelitosError("INVALID_TEAMS", "team name has control characters");
   }
   return text;

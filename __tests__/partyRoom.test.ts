@@ -62,6 +62,9 @@ describe("Party Room membership (PR-2 to PR-5)", () => {
     expectCode(() => joinPartyRoom(r, { memberId: "m3", displayName: "ana maría", now: T0 + 2 }), "NAME_TAKEN");
     expectCode(() => joinPartyRoom(r, { memberId: "m3", displayName: "   ", now: T0 + 2 }), "INVALID_NAME");
     expectCode(() => joinPartyRoom(r, { memberId: "m3", displayName: "x".repeat(41), now: T0 + 2 }), "INVALID_NAME");
+    // A lone surrogate half cannot be stored as JSON in Postgres, so it never gets that far.
+    expectCode(() => joinPartyRoom(r, { memberId: "m3", displayName: "An\ud83da", now: T0 + 2 }), "INVALID_NAME");
+    expect(findMember(joinPartyRoom(r, { memberId: "m3", displayName: "Zoe 😀", now: T0 + 2 }), "m3")!.displayName).toBe("Zoe 😀");
   });
 
   it("an account that is already a member re-enters without a duplicate", () => {

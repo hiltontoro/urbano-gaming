@@ -10,6 +10,8 @@
  * returns a new PartyRoom and never mutates its input.
  */
 
+import { hasUnsafeCharacters } from "./safeText";
+
 export type PartyRoomStatus = "OPEN" | "CLOSED";
 export type PartyGame = "PAPELITOS";
 export type ActiveMatchStatus = "SETUP" | "PLAYING" | "FINISHED" | "CANCELLED";
@@ -47,7 +49,11 @@ export type PartyRoomErrorCode =
   | "MATCH_IN_PROGRESS"
   | "MATCH_ACTIVE"
   | "NOT_HOST"
-  | "UNKNOWN_MEMBER";
+  | "UNKNOWN_MEMBER"
+  | "ROOM_NOT_FOUND"
+  | "MATCH_NOT_FOUND"
+  | "MATCH_CLOSED"
+  | "INVALID_MATCH_STATE";
 
 export class PartyRoomError extends Error {
   readonly code: PartyRoomErrorCode;
@@ -77,14 +83,18 @@ export function cleanMemberName(raw: unknown): string {
   if (Array.from(text).length > MAX_MEMBER_NAME_LENGTH) {
     throw new PartyRoomError("INVALID_NAME", "too long");
   }
-  // eslint-disable-next-line no-control-regex
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(text)) {
+  if (hasUnsafeCharacters(text)) {
     throw new PartyRoomError("INVALID_NAME", "control characters");
   }
   return text;
 }
 
-function nameKey(name: string): string {
+/**
+ * What "the same name" means inside a room (PR-2): equal ignoring case.
+ * Exported because the database stores this exact key next to the name, so
+ * the in-memory model and Postgres can never disagree about a duplicate.
+ */
+export function memberNameKey(name: string): string {
   return name.toLowerCase();
 }
 
@@ -152,7 +162,7 @@ export function joinPartyRoom(
     throw new PartyRoomError("MATCH_IN_PROGRESS");
   }
   const displayName = cleanMemberName(input.displayName);
-  if (activeMembers(r).some((m) => nameKey(m.displayName) === nameKey(displayName))) {
+  if (activeMembers(r).some((m) => memberNameKey(m.displayName) === memberNameKey(displayName))) {
     throw new PartyRoomError("NAME_TAKEN");
   }
   r.members.push({
