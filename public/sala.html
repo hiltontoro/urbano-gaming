@@ -110,7 +110,7 @@
     <!-- URBANO Papelitos. Filled and run by papelitos.js; the room above knows nothing about the game. -->
     <div id="game" hidden>
       <div class="sala-card" id="pp-idle" hidden>
-        <h2 data-pp="name">URBANO Papelitos</h2>
+        <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
         <p class="sala-hint" data-pp="idle.lead">Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.</p>
         <button class="sala-primary" id="pp-prepare" type="button" data-pp="idle.prepare" hidden>Preparar partida</button>
         <p class="sala-hint" id="pp-wait" data-pp="idle.wait" hidden>El anfitrión puede preparar una partida.</p>
@@ -140,7 +140,7 @@
         <!-- The turn: whose it is, the time, the slip (only on the phones that may see it) and what this phone can press. -->
         <div class="sala-card pp-play" id="pp-play" hidden>
           <p class="pp-topic" id="pp-play-topic" hidden></p>
-          <p class="pp-round" id="pp-round"></p>
+          <p class="pp-round"><img class="pp-mark pp-mark--small" src="/papelitos-mark.svg" alt=""> <span id="pp-round"></span></p>
           <p class="sala-hint" id="pp-rule"></p>
           <p class="sala-hint" id="pp-jar"></p>
           <h2 class="pp-turn-of" id="pp-turn-of" aria-live="polite"></h2>
@@ -168,7 +168,7 @@
         </div>
 
         <div class="sala-card pp-final" id="pp-final" hidden>
-          <h2 data-pp="name">URBANO Papelitos</h2>
+          <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
           <p class="pp-winner" id="pp-winner" role="status"></p>
           <button class="sala-primary" id="pp-again" type="button" data-pp="final.again" hidden>Jugar otra partida</button>
           <p class="sala-hint" id="pp-final-wait" data-pp="final.wait" hidden>El anfitrión puede preparar otra partida.</p>
@@ -191,7 +191,7 @@
         </div>
 
         <div class="sala-card" id="pp-summary">
-          <h2 data-pp="name">URBANO Papelitos</h2>
+          <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
           <p class="pp-topic" id="pp-topic-line" hidden></p>
           <p class="sala-hint" id="pp-rules-line"></p>
           <button class="sala-quiet" id="pp-edit-config" type="button" data-pp="config.change" hidden>Cambiar ajustes</button>

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createHash } from "node:crypto";
 import { JSDOM } from "jsdom";
 
 import { ROUND_MODES } from "../lib/papelitos/types";
@@ -8,6 +9,7 @@ import {
   guestJoins,
   hostWithRoom,
   open,
+  read,
   ROOM,
   SALA_HTML,
   server,
@@ -45,6 +47,20 @@ import {
 afterEach(closePages);
 
 // ---- tests ---------------------------------------------------------------
+
+describe("the game's mark", () => {
+  it("is the approved file, beside the name wherever the game is named and on the turn card, and survives the translation", async () => {
+    expect(createHash("sha256").update(read("public/papelitos-mark.svg")).digest("hex")).toBe("687792b3c34176701458964eb5bf28510a5d86c436a52d4fe8df682da0c79c24");
+    const page = await hostWithRoom(server());
+    await until(() => visible(page, "pp-idle"), "the offer to play");
+    for (const id of ["pp-idle", "pp-summary", "pp-final", "pp-play"]) {
+      const marks = page.$(id).querySelectorAll('img.pp-mark[src="/papelitos-mark.svg"]');
+      expect(marks, id).toHaveLength(1);
+      expect(marks[0].getAttribute("alt"), id).toBe(""); // the words beside it already name the game
+    }
+    expect(page.$("pp-idle").querySelector("h2")!.textContent!.trim()).toBe("URBANO Papelitos");
+  });
+});
 
 describe("opening a game", () => {
   it("only the host is offered to prepare one; the others are told who can", async () => {
@@ -660,7 +676,8 @@ describe("what people type is only ever text (LG-2)", () => {
     await refresh(...pages);
 
     for (const page of pages) {
-      expect(page.$("game").querySelectorAll("img, b, i, u, script")).toHaveLength(0);
+      expect(page.$("game").querySelectorAll('img:not([src="/papelitos-mark.svg"]), b, i, u, script')).toHaveLength(0);
+      expect(page.$("game").querySelectorAll("img")).toHaveLength(4); // the game's own mark, four times, and no other
       expect(page.win.pwned).toBeUndefined();
       expect(text(page, "pp-topic-line")).toBe(`Tema: ${evil}`);
       expect(teams(page)[0].name).toBe("<u>equipo</u>");

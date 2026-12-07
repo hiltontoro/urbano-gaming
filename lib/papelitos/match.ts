@@ -454,7 +454,7 @@ export function scoreboard(match: Match): TeamScore[] {
   });
 }
 
-/** Winning team indexes once finished; a tie shares the win (SC-3). */
+/** The teams with the highest total, once finished; more than one of them is a tie (SC-3). */
 export function winningTeamIndexes(match: Match): number[] {
   if (match.status !== "FINISHED") return [];
   const scores = scoreboard(match);

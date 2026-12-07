@@ -3,6 +3,9 @@
  * tokens from experience.css. Phone first: every control at least 44 px high.
  */
 #pp-match { display: block; }
+/* the game's approved mark, beside its name; the turn card has a small one on the round line, so it takes no extra height */
+.pp-mark { width: 34px; height: 34px; vertical-align: -11px; }
+.pp-mark--small { width: 22px; height: 22px; vertical-align: -7px; }
 /* names, topics and team names are typed by people: none of them may widen the page, wherever it is quoted */
 #game { overflow-wrap: anywhere; }
 .sala select {

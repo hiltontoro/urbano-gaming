@@ -65,8 +65,7 @@
       "score.round": "Ronda {n}",
       "score.total": "Total",
       "final.win": "¡Ganó {team}!",
-      "final.tie": "¡Empate! Ganan {teams}.",
-      "final.and": "{some} y {last}",
+      "final.tie": "¡Empate!",
       "final.again": "Jugar otra partida",
       "final.wait": "El anfitrión puede preparar otra partida.",
       "confirm.skip.title": "¿Saltar a {name}?",
@@ -213,8 +212,7 @@
       "score.round": "Round {n}",
       "score.total": "Total",
       "final.win": "{team} wins!",
-      "final.tie": "It's a tie! {teams} win.",
-      "final.and": "{some} and {last}",
+      "final.tie": "It's a tie!",
       "final.again": "Play another game",
       "final.wait": "The host can set up another game.",
       "confirm.skip.title": "Skip {name}?",
@@ -1127,12 +1125,10 @@
       });
     }
 
+    /** One team wins, or it is a tie: a tie names nobody, the points below say how it ended (SC-3). */
     function drawFinal(match, hosting) {
-      var winners = match.result.winners.map(function (index) { return teamName(match.teams[index], index); });
-      var last = winners[winners.length - 1];
-      $("pp-winner").textContent = winners.length === 1
-        ? t("final.win", { team: last })
-        : t("final.tie", { teams: t("final.and", { some: winners.slice(0, -1).join(", "), last: last }) });
+      var winners = match.result.winners;
+      $("pp-winner").textContent = winners.length === 1 ? t("final.win", { team: teamName(match.teams[winners[0]], winners[0]) }) : t("final.tie");
       show("pp-again", hosting);
       show("pp-final-wait", !hosting);
     }

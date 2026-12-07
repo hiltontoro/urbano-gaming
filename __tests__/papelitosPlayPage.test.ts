@@ -813,14 +813,17 @@ describe("the end of the game", () => {
     expect(errors(pages)).toEqual([]);
   });
 
-  it("a tie names both teams as winners", async () => {
+  it("a tie is called a tie and names no winner; the points say how it ended", async () => {
     const { srv, host, pages } = await playing({ slips: 1 });
     await takeTurn(srv, pages, 4);
     await takeTurn(srv, pages, 4);
     await takeTurn(srv, pages, 2);
     await takeTurn(srv, pages, 2);
-    expect(text(host, "pp-winner")).toBe("¡Empate! Ganan Equipo 1 y Equipo 2.");
+    for (const page of pages) expect(text(page, "pp-winner")).toBe("¡Empate!");
     expect(scores(host).map((r) => r[4])).toEqual(["6", "6"]);
+    host.click(host.doc.querySelector('[data-lang="en"]')!);
+    await settle();
+    expect(text(host, "pp-winner")).toBe("It's a tie!");
   });
 
   it("another game keeps the settings, starts from nothing and brings everybody along", async () => {
@@ -899,7 +902,8 @@ describe("what people type stays text", () => {
     await timeUp(t.srv, ...t.pages);
     expect(reviewed(active)[0]).toMatch(/^<img src=x onerror=/);
     for (const page of t.pages) {
-      expect(page.$("pp-match").querySelectorAll("img, b, u")).toHaveLength(0);
+      expect(page.$("pp-match").querySelectorAll('img:not([src="/papelitos-mark.svg"]), b, u')).toHaveLength(0);
+      expect(page.$("pp-match").querySelectorAll("img")).toHaveLength(3); // the game's own mark and no other
       expect(page.win.pwned).toBeUndefined();
       expect(scores(page).map((r) => r[0])).toEqual(["<u>uno</u>", "<u>dos</u>"]);
     }
