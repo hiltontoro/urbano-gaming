@@ -242,6 +242,22 @@ describe("before the turn starts", () => {
     expect(errors(pages)).toEqual([]);
   });
 
+  it("a host who plays is offered neither skipping nor closing their own turn", async () => {
+    const { srv, host, pages } = await playing();
+    for (let i = 0; i < pages.length && (await around(srv, pages)).active !== host; i++) {
+      expect(visible(host, "pp-host-skip")).toBe(true); // somebody else's turn
+      await takeTurn(srv, pages, 0);
+    }
+    expect((await around(srv, pages)).active).toBe(host);
+    expect(visible(host, "pp-turn-start")).toBe(true);
+    expect(visible(host, "pp-host-skip")).toBe(false);
+
+    await begin(host);
+    await timeUp(srv, host);
+    expect(visible(host, "pp-done")).toBe(true);
+    expect(visible(host, "pp-host-close")).toBe(false);
+  });
+
   it("a skip answered after that person had started is refused with words and changes nothing", async () => {
     const { srv, host, pages } = await playing({ referee: true });
     const { active, name } = await around(srv, pages);
@@ -577,6 +593,28 @@ describe("when the time runs out", () => {
 });
 
 describe("the review", () => {
+  it("Undo after the jar emptied resumes the turn, and that slip can still count at the last instant", async () => {
+    const { srv, pages } = await playing({ slips: 1 });
+    const { active, team } = await around(srv, pages);
+    await begin(active);
+    for (let i = 0; i < 3; i++) await press(srv, active);
+    const last = text(active, "pp-slip");
+    await press(srv, active);
+    expect(visible(active, "pp-done")).toBe(true);
+
+    active.click("pp-undo");
+    await settle();
+    expect(visible(active, "pp-done")).toBe(false);
+    expect(text(active, "pp-slip")).toBe(last);
+    expect(scores(active)[team][4]).toBe("3");
+
+    pass(srv, (await match(srv, active)).turn!.msLeft! + 100); // just past the end of the same minute
+    await until(() => visible(active, "pp-late"), "the last chance");
+    active.click("pp-late");
+    await settle();
+    expect(scores(active)[team][4]).toBe("4");
+  });
+
   it("only the player sees what was guessed; Done passes the turn to the other team and clears the words", async () => {
     const { srv, pages } = await playing();
     const { active, name, team } = await around(srv, pages);
