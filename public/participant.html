@@ -1549,14 +1549,21 @@ function renderVotingCandidateButtons(candidates, clickable) {
   document.getElementById("votingSubmittedNote").style.display =
     clickable && myVoteCandidateId ? "block" : "none";
 
-  list.innerHTML = candidates
-    .map((c) => {
+  // A candidate's label is a participant's name or answer, or text the
+  // host typed: text nodes only, and the tap is wired with
+  // addEventListener rather than an inline onclick string.
+  replaceChildrenWith(
+    list,
+    candidates.map((c) => {
       const cls = "option-btn" + (myVoteCandidateId === c.candidateId ? " selected" : "");
-      return `<button class="${cls}" ${clickable ? "" : "disabled"} onclick="castVote('${c.candidateId}')">
-        <span class="option-index-badge">${c.ordinal + 1}</span><span>${c.label}</span>
-      </button>`;
+      const button = domEl("button", cls);
+      if (!clickable) button.disabled = true;
+      button.addEventListener("click", () => castVote(c.candidateId));
+      button.appendChild(domEl("span", "option-index-badge", c.ordinal + 1));
+      button.appendChild(domEl("span", "", c.label));
+      return button;
     })
-    .join("");
+  );
 }
 
 // Slice 007. Unlike selectOption(), no optimistic local mutation of
@@ -1601,16 +1608,23 @@ function renderVotingResults(votingResults) {
   }
   card.style.display = "block";
   const sorted = [...effective].sort((a, b) => a.rank - b.rank);
-  document.getElementById("votingResultsList").innerHTML =
-    sorted
-      .map((r) => {
-        const isOwnPick = r.candidateId === myVoteCandidateId;
-        return `<div class="result-card ${isOwnPick ? "own" : ""}">
-          <div class="result-name">#${r.rank} — ${r.label}${isOwnPick ? ' <span class="you">(your vote)</span>' : ""}</div>
-          <div class="result-text">${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}</div>
-        </div>`;
-      })
-      .join("") || `<div class="waiting">No votes were cast.</div>`;
+  const resultsList = document.getElementById("votingResultsList");
+  if (sorted.length === 0) {
+    replaceChildrenWith(resultsList, [domEl("div", "waiting", "No votes were cast.")]);
+    return;
+  }
+  replaceChildrenWith(
+    resultsList,
+    sorted.map((r) => {
+      const isOwnPick = r.candidateId === myVoteCandidateId;
+      const resultCard = domEl("div", "result-card" + (isOwnPick ? " own" : ""));
+      const name = domEl("div", "result-name", `#${r.rank} — ${r.label}`);
+      if (isOwnPick) name.append(" ", domEl("span", "you", "(your vote)"));
+      resultCard.appendChild(name);
+      resultCard.appendChild(domEl("div", "result-text", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`));
+      return resultCard;
+    })
+  );
 }
 
 function renderOptionButtons(currentPrompt, revealedCorrectIndex, clickable) {
@@ -1833,15 +1847,19 @@ function renderQuizCompleteCard() {
         : `Winner: ${names} (${maxScore} pts)`;
   }
 
-  document.getElementById("quizCompleteStandingsList").innerHTML = sorted
-    .map((s) => {
+  // s.displayName is chosen by whoever joined: text nodes only.
+  replaceChildrenWith(
+    document.getElementById("quizCompleteStandingsList"),
+    sorted.map((s) => {
       const isOwn = s.participantId === participantState.participantId;
-      return `<div class="standing-row ${isOwn ? "own" : ""}">
-        <div class="standing-name">${s.displayName}${isOwn ? ' <span class="you">(you)</span>' : ""}</div>
-        <div class="standing-score">${s.score}</div>
-      </div>`;
+      const row = domEl("div", "standing-row" + (isOwn ? " own" : ""));
+      const name = domEl("div", "standing-name", s.displayName);
+      if (isOwn) name.append(" ", domEl("span", "you", "(you)"));
+      row.appendChild(name);
+      row.appendChild(domEl("div", "standing-score", s.score));
+      return row;
     })
-    .join("");
+  );
 
   // This card only ever renders while currentSessionState is not yet
   // SESSION_COMPLETE (see the guard above), so the message is always
@@ -1861,8 +1879,11 @@ function renderQuizCompleteCard() {
 // only state in which they are ever non-null here.
 function renderQuizOptionButtons(question, clickable) {
   const list = document.getElementById("quizOptionsList");
-  list.innerHTML = question.options
-    .map((option, i) => {
+  // An option's text is chosen by the host: text nodes only, and the tap
+  // is wired with addEventListener rather than an inline onclick string.
+  replaceChildrenWith(
+    list,
+    question.options.map((option, i) => {
       let cls = "option-btn";
       if (question.selectedOptionIndex === i) cls += " selected";
       if (question.correctOptionIndex !== null && question.correctOptionIndex === i) {
@@ -1875,11 +1896,14 @@ function renderQuizOptionButtons(question, clickable) {
       ) {
         cls += " is-wrong-selected";
       }
-      return `<button class="${cls}" ${clickable ? "" : "disabled"} onclick="selectQuizOption('${question.interactionInstanceId}', ${i})">
-        <span class="option-index-badge">${i + 1}</span><span>${option}</span>
-      </button>`;
+      const button = domEl("button", cls);
+      if (!clickable) button.disabled = true;
+      button.addEventListener("click", () => selectQuizOption(question.interactionInstanceId, i));
+      button.appendChild(domEl("span", "option-index-badge", i + 1));
+      button.appendChild(domEl("span", "", option));
+      return button;
     })
-    .join("");
+  );
 }
 
 // Founder iPhone playtest correction: the previous version awaited a

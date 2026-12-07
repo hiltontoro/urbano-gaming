@@ -2607,14 +2607,16 @@ function renderPrompt(currentPrompt, engineType, votingCandidates) {
   // cannot reuse Multiple Choice's options shape. No host-known
   // "correct" tag here — Voting has no such concept.
   if (engineType === "VOTING" && votingCandidates) {
-    optionsList.innerHTML = votingCandidates
-      .map(
-        (c) => `<li class="option-row">
-          <span class="option-index-badge">${c.ordinal + 1}</span>
-          <span>${c.label}</span>
-        </li>`
-      )
-      .join("");
+    // A candidate's label is a participant's name or answer, or text the host typed: text nodes only.
+    replaceChildrenWith(
+      optionsList,
+      votingCandidates.map((c) => {
+        const row = domEl("li", "option-row");
+        row.appendChild(domEl("span", "option-index-badge", c.ordinal + 1));
+        row.appendChild(domEl("span", "", c.label));
+        return row;
+      })
+    );
   } else if (currentPrompt.options) {
     replaceChildrenWith(
       optionsList,
@@ -2694,12 +2696,20 @@ function renderVotingResults(votingResults) {
   }
   card.style.display = "block";
   const sorted = [...effective].sort((a, b) => a.rank - b.rank);
-  document.getElementById("votingResultsList").innerHTML =
-    sorted
-      .map(
-        (r) => `<div class="result-card"><div class="result-name">#${r.rank} — ${r.label}</div><div class="result-text">${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}</div></div>`
-      )
-      .join("") || `<div class="waiting">No votes were cast.</div>`;
+  const resultsList = document.getElementById("votingResultsList");
+  if (sorted.length === 0) {
+    replaceChildrenWith(resultsList, [domEl("div", "waiting", "No votes were cast.")]);
+    return;
+  }
+  replaceChildrenWith(
+    resultsList,
+    sorted.map((r) => {
+      const resultCard = domEl("div", "result-card");
+      resultCard.appendChild(domEl("div", "result-name", `#${r.rank} — ${r.label}`));
+      resultCard.appendChild(domEl("div", "result-text", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`));
+      return resultCard;
+    })
+  );
 }
 
 function renderResults(submissions) {
@@ -3457,16 +3467,16 @@ function renderQuizCard() {
 
   const progress = currentQuiz.participantProgress || [];
   const list = document.getElementById("quizParticipantProgress");
-  if (progress.length === 0) {
-    list.textContent = "";
-  } else {
-    list.innerHTML = progress
-      .map(
-        (p) =>
-          `<div class="standing-row"><div class="standing-name">${p.displayName}</div><div class="standing-score">${p.answered} / ${p.total}</div></div>`
-      )
-      .join("");
-  }
+  // p.displayName is chosen by whoever joined: text nodes only.
+  replaceChildrenWith(
+    list,
+    progress.map((p) => {
+      const row = domEl("div", "standing-row");
+      row.appendChild(domEl("div", "standing-name", p.displayName));
+      row.appendChild(domEl("div", "standing-score", `${p.answered} / ${p.total}`));
+      return row;
+    })
+  );
 }
 
 // ===================== Duel / SESSION_SUBGAME v1 =====================
