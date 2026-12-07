@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/experience.css">
 <link rel="stylesheet" href="/sala.css">
+<link rel="stylesheet" href="/papelitos.css">
 </head>
 <body>
 
@@ -87,14 +88,17 @@
   </section>
 
   <section id="view-room" hidden>
-    <div class="sala-card sala-codecard">
+    <div class="sala-card sala-codecard" id="invite-card">
       <p class="sala-eyebrow" data-sala="room.code">Código de la sala</p>
       <p class="sala-code" id="room-code"></p>
-      <div class="sala-qr" id="room-qr" role="img" hidden></div>
-      <p class="sala-hint" id="invite-hint" data-sala="room.invite">Para invitar, pasales este enlace o que escriban el código en la página de la sala.</p>
-      <p class="sala-link" id="room-link"></p>
-      <button class="sala-secondary" id="btn-copy" type="button" data-sala="room.copy">Copiar enlace</button>
-      <p class="sala-hint" id="copy-status" role="status" hidden></p>
+      <button class="sala-quiet" id="btn-invite" type="button" aria-controls="invite-body" hidden></button>
+      <div id="invite-body">
+        <div class="sala-qr" id="room-qr" role="img" hidden></div>
+        <p class="sala-hint" id="invite-hint" data-sala="room.invite">Para invitar, pasales este enlace o que escriban el código en la página de la sala.</p>
+        <p class="sala-link" id="room-link"></p>
+        <button class="sala-secondary" id="btn-copy" type="button" data-sala="room.copy">Copiar enlace</button>
+        <p class="sala-hint" id="copy-status" role="status" hidden></p>
+      </div>
     </div>
 
     <div class="sala-card">
@@ -103,7 +107,107 @@
       <p class="sala-hint" id="host-hint" data-sala="host.hint" hidden>¿Alguien perdió su lugar? Tocá ⋯ junto a su nombre.</p>
     </div>
 
-    <div class="sala-room-actions">
+    <!-- URBANO Papelitos. Filled and run by papelitos.js; the room above knows nothing about the game. -->
+    <div id="game" hidden>
+      <div class="sala-card" id="pp-idle" hidden>
+        <h2 data-pp="name">URBANO Papelitos</h2>
+        <p class="sala-hint" data-pp="idle.lead">Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.</p>
+        <button class="sala-primary" id="pp-prepare" type="button" data-pp="idle.prepare" hidden>Preparar partida</button>
+        <p class="sala-hint" id="pp-wait" data-pp="idle.wait" hidden>El anfitrión puede preparar una partida.</p>
+      </div>
+
+      <form class="sala-card" id="pp-config" novalidate hidden>
+        <h2 id="pp-config-title"></h2>
+        <fieldset class="pp-role" id="pp-role">
+          <legend data-pp="config.role">¿Vas a jugar?</legend>
+          <label><input type="radio" name="pp-role" id="pp-role-play" value="play" checked> <span data-pp="config.play">Sí, juego</span></label>
+          <label><input type="radio" name="pp-role" id="pp-role-referee" value="referee"> <span data-pp="config.referee">No, solo arbitro</span></label>
+        </fieldset>
+        <label for="pp-slips" data-pp="config.slips">Papelitos por persona</label>
+        <select id="pp-slips"></select>
+        <label for="pp-seconds" data-pp="config.seconds">Segundos por turno</label>
+        <select id="pp-seconds"></select>
+        <label for="pp-capacity" data-pp="config.capacity">Máximo de jugadores</label>
+        <select id="pp-capacity"></select>
+        <label for="pp-topic" data-pp="config.topic">Tema (opcional)</label>
+        <input id="pp-topic" maxlength="80" autocomplete="off">
+        <p class="sala-notice pp-error" id="pp-error-config" role="alert" hidden></p>
+        <button class="sala-primary" id="pp-config-save" type="submit"></button>
+        <button class="sala-quiet" id="pp-config-close" type="button" data-pp="cancel">Cancelar</button>
+      </form>
+
+      <div id="pp-match" hidden>
+        <div class="sala-card" id="pp-summary">
+          <h2 data-pp="name">URBANO Papelitos</h2>
+          <p class="pp-topic" id="pp-topic-line" hidden></p>
+          <p class="sala-hint" id="pp-rules-line"></p>
+          <p class="pp-live" id="pp-playing" data-pp="playing" hidden>La partida está en curso.</p>
+          <button class="sala-quiet" id="pp-edit-config" type="button" data-pp="config.change" hidden>Cambiar ajustes</button>
+        </div>
+
+        <div class="sala-card" id="pp-mine">
+          <div id="pp-out" hidden>
+            <p id="pp-out-text"></p>
+            <button class="sala-primary" id="pp-join" type="button" data-pp="mine.join" hidden>Quiero jugar</button>
+          </div>
+          <form id="pp-slips-form" novalidate hidden>
+            <h2 data-pp="slips.title">Tus papelitos</h2>
+            <p class="sala-hint" data-pp="slips.hint">Nadie más los puede ver. Una palabra, una frase o una idea en cada uno.</p>
+            <div id="pp-slip-inputs"></div>
+            <button class="sala-primary" id="pp-slips-save" type="submit" data-pp="slips.save">Guardar mis papelitos</button>
+          </form>
+          <div id="pp-slips-done" hidden>
+            <p class="pp-ready" data-pp="slips.done">✓ Tus papelitos están listos.</p>
+            <button class="sala-quiet" id="pp-slips-edit" type="button" data-pp="slips.edit">Ver o cambiar</button>
+          </div>
+          <p class="sala-notice pp-error" id="pp-error-mine" role="alert" hidden></p>
+          <button class="sala-quiet" id="pp-leave" type="button" data-pp="mine.leave" hidden>No voy a jugar</button>
+        </div>
+
+        <div class="sala-card" id="pp-players-card">
+          <h2 id="pp-players-title"></h2>
+          <p class="sala-hint" id="pp-referee" hidden></p>
+          <ul class="sala-members" id="pp-players"></ul>
+          <p class="sala-notice pp-error" id="pp-error-players" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card" id="pp-teams-card">
+          <h2 data-pp="teams.title">Equipos</h2>
+          <p class="sala-hint" id="pp-no-teams" data-pp="teams.none">Todavía no hay equipos. Si cambia quién juega, hay que armarlos de nuevo.</p>
+          <ul class="pp-teams" id="pp-teams"></ul>
+          <p class="sala-hint" id="pp-teams-few" data-pp="teams.few" hidden>Para armar equipos se necesitan al menos 4 jugadores.</p>
+          <div id="pp-teams-host" hidden>
+            <label for="pp-team-count" data-pp="teams.count">Cantidad de equipos</label>
+            <select id="pp-team-count"></select>
+            <button class="sala-secondary" id="pp-random" type="button" data-pp="teams.random">Sortear equipos</button>
+            <button class="sala-quiet" id="pp-manual-open" type="button" data-pp="teams.manual">Armar a mano</button>
+          </div>
+          <div id="pp-manual" hidden>
+            <p class="sala-hint" data-pp="manual.hint">Tocá un equipo y después los nombres, en el orden en que van a jugar. Tocá un nombre dentro de un equipo para sacarlo.</p>
+            <label for="pp-manual-count" data-pp="teams.count">Cantidad de equipos</label>
+            <select id="pp-manual-count"></select>
+            <div id="pp-manual-teams"></div>
+            <p class="pp-pool-title" data-pp="manual.pool">Sin equipo</p>
+            <div class="pp-chips" id="pp-manual-pool"></div>
+            <p class="sala-hint" id="pp-manual-missing"></p>
+            <button class="sala-primary" id="pp-manual-save" type="button" data-pp="manual.save">Guardar equipos</button>
+            <button class="sala-quiet" id="pp-manual-close" type="button" data-pp="cancel">Cancelar</button>
+          </div>
+          <p class="sala-notice pp-error" id="pp-error-teams" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card" id="pp-start-card">
+          <ul class="pp-missing" id="pp-missing"></ul>
+          <p class="sala-hint" id="pp-start-wait" data-pp="start.wait" hidden>El anfitrión empieza cuando esté todo listo.</p>
+          <button class="sala-primary" id="pp-start" type="button" data-pp="start.button" hidden>Empezar partida</button>
+          <p class="sala-notice pp-error" id="pp-error-start" role="alert" hidden></p>
+        </div>
+
+        <button class="sala-danger" id="pp-cancel-match" type="button" data-pp="match.cancel" hidden>Cancelar partida</button>
+      </div>
+    </div>
+
+    <div class="sala-room-actions" id="room-actions">
       <button class="sala-quiet" id="btn-other" type="button" data-sala="room.other">Ir a otra sala</button>
       <button class="sala-danger" id="btn-close-room" type="button" data-sala="room.close" hidden>Cerrar la sala</button>
     </div>
@@ -134,6 +238,7 @@
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/vendor/qrcode-generator-2.0.4.js"></script>
+<script src="/papelitos.js"></script>
 <script src="/sala.js"></script>
 </body>
 </html>

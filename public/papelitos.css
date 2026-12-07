@@ -1,0 +1,48 @@
+/*
+ * URBANO Papelitos — styles of the game's screens inside the Sala. Cards, buttons and the member rows come from sala.css; the identity
+ * tokens from experience.css. Phone first: every control at least 44 px high.
+ */
+#pp-match { display: block; }
+/* names, topics and team names are typed by people: none of them may widen the page, wherever it is quoted */
+#game { overflow-wrap: anywhere; }
+.sala select {
+  display: block; width: 100%; min-height: 48px; padding: 10px 40px 10px 14px; border-radius: 10px;
+  border: 1px solid var(--line); color: var(--ink); font-family: inherit; font-size: 16px;
+  /* the arrow is drawn here: the browser's own one sits against the border */
+  -webkit-appearance: none; appearance: none; background: var(--bg-page) no-repeat;
+  background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+  background-position: right 22px center, right 16px center; background-size: 6px 6px;
+}
+.pp-role { border: 0; margin: 0; padding: 0; }
+.pp-role legend { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 0; }
+.sala .pp-role label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 15px; color: var(--ink); }
+.sala .pp-role input { display: inline-block; width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0; }
+.pp-error { margin: 12px 0 0; }
+.pp-topic { margin: 0; font-weight: 700; }
+.pp-live { margin: 12px 0 0; font-weight: 700; color: var(--exp-purple-soft); }
+.sala .pp-slip { margin-top: 8px; }
+.pp-ready { margin: 0; font-weight: 700; color: var(--pitch); }
+#pp-mine .sala-quiet { display: block; margin: 6px auto 0; }
+.pp-state { flex: none; font-size: 11.5px; color: var(--muted); }
+.pp-state--ready { color: var(--pitch); font-weight: 700; }
+.pp-teams { list-style: none; margin: 0; padding: 0; }
+.pp-team { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+.pp-team:first-child { border-top: 0; padding-top: 0; }
+.pp-team h3 { margin: 0 0 6px; font-size: 14px; }
+.pp-team ol { margin: 0; padding-left: 22px; line-height: 1.7; }
+.pp-block { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.pp-pick {
+  display: block; width: 100%; min-height: 44px; border: 1px solid var(--line); border-radius: 10px; background: transparent;
+  color: var(--ink); font-family: inherit; font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.pp-pick[aria-pressed="true"] { border-color: var(--exp-purple); background: var(--exp-purple-bg); }
+.sala .pp-team-name { margin-top: 8px; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.pp-chip {
+  min-height: 44px; max-width: 100%; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface-2);
+  color: var(--ink); font-family: inherit; font-size: 14px; cursor: pointer;
+}
+.pp-pool-title { margin: 14px 0 0; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.pp-missing { margin: 0; padding-left: 18px; line-height: 1.6; font-size: 14px; }
+#pp-cancel-match { display: block; margin: 0 auto 14px; }
+.pp-block button:focus-visible, .pp-chips button:focus-visible, .sala select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }

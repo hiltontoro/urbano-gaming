@@ -54,6 +54,8 @@
       "qr.invite": "Código QR para entrar a la sala {code}",
       "qr.recovery": "Código QR para devolver su lugar a {name}",
       "room.copy": "Copiar enlace",
+      "room.inviteShow": "Invitar a más personas",
+      "room.inviteHide": "Ocultar la invitación",
       "room.copied": "Enlace copiado.",
       "room.copyManual": "No se pudo copiar solo. Mantené presionado el enlace para copiarlo.",
       "room.other": "Ir a otra sala",
@@ -124,6 +126,8 @@
       "qr.invite": "QR code to join room {code}",
       "qr.recovery": "QR code to give {name} their seat back",
       "room.copy": "Copy link",
+      "room.inviteShow": "Invite more people",
+      "room.inviteHide": "Hide the invitation",
       "room.copied": "Link copied.",
       "room.copyManual": "Could not copy it for you. Press and hold the link to copy it.",
       "room.other": "Go to another room",
@@ -179,10 +183,13 @@
     noticeKey: null,
     recovery: null, // one-time code waiting for the person to press the button
     dialog: null,
-    busy: false
+    busy: false,
+    phase: null, // "SETUP" or "PLAYING" while the room has a game going; the game itself belongs to papelitos.js
+    inviteOpen: false
   };
   var memoryStore = null;
   var sync = null;
+  var game = null;
 
   // ---- words -------------------------------------------------------------
 
@@ -458,6 +465,7 @@
 
     setHidden("host-hint", !(room.you.isHost && room.members.length > 1));
     setHidden("btn-close-room", !room.you.isHost);
+    arrange(room);
 
     if (focused) {
       var again = list.querySelector('[data-focus="' + focused + '"]');
@@ -465,6 +473,28 @@
     }
   }
 
+  /** A game being set up or played goes first. The invitation steps aside, and is not offered once nobody can come in. */
+  function arrange(room) {
+    var status = room.match ? room.match.status : null;
+    var phase = status === "SETUP" || status === "PLAYING" ? status : null;
+    var began = phase !== null && state.phase === null;
+    if (phase !== state.phase) state.inviteOpen = false;
+    state.phase = phase;
+
+    var area = $("game");
+    var before = $(phase ? "invite-card" : "room-actions");
+    if (area.nextElementSibling !== before) $("view-room").insertBefore(area, before);
+
+    setHidden("invite-card", phase === "PLAYING");
+    setHidden("invite-body", phase === "SETUP" && !state.inviteOpen);
+    var toggle = $("btn-invite");
+    toggle.hidden = phase !== "SETUP";
+    toggle.textContent = t(state.inviteOpen ? "room.inviteHide" : "room.inviteShow");
+    toggle.setAttribute("aria-expanded", String(state.inviteOpen));
+    if (began && state.view === "room" && area.scrollIntoView) area.scrollIntoView();
+  }
+
+  /** Draws the room and lets the game catch up; the promise is the game's own read. */
   function applyRoom(room) {
     state.room = room;
     var next = JSON.stringify(room);
@@ -473,6 +503,7 @@
       renderRoom();
     }
     if (state.view !== "room") show("room");
+    return game ? game.sync(state.token, room) : Promise.resolve();
   }
 
   // ---- QR codes ----------------------------------------------------------
@@ -538,15 +569,16 @@
   function renderDialog() {
     var dialog = state.dialog;
     if (!dialog) return;
-    $("dialog-title").textContent = t(dialog.title, dialog.vars);
+    var words = dialog.translate || t; // a game asks its questions in its own words
+    $("dialog-title").textContent = words(dialog.title, dialog.vars);
     var scannable = drawQr("dialog-qr", dialog.link || "", dialog.link ? t("qr.recovery", dialog.vars) : "");
     $("room-qr").classList.toggle("sala-qr--behind", scannable); // one code for the camera to find, not two
-    $("dialog-body").textContent = t(scannable && dialog.bodyQr ? dialog.bodyQr : dialog.body, dialog.vars);
+    $("dialog-body").textContent = words(scannable && dialog.bodyQr ? dialog.bodyQr : dialog.body, dialog.vars);
     $("dialog-link").textContent = dialog.link || "";
     setHidden("dialog-link", !dialog.link);
     $("dialog-status").textContent = dialog.status ? t(dialog.status) : "";
     setHidden("dialog-status", !dialog.status);
-    $("dialog-confirm").textContent = t(dialog.ok);
+    $("dialog-confirm").textContent = words(dialog.ok);
     $("dialog-cancel").textContent = t(dialog.link ? "close" : "cancel");
   }
 
@@ -598,8 +630,11 @@
     state.room = null;
     state.drawn = "";
     state.openMenu = null;
+    state.phase = null;
+    state.inviteOpen = false;
     state.epoch += 1;
     setOffline(false);
+    if (game) game.reset();
   }
 
   function showEntry(code, noticeKey) {
@@ -639,6 +674,7 @@
       return;
     }
     dropSeat(code, failedToken);
+    if (game) game.discard();
     showEntry(null, "gone.lost");
     $("join-code").value = code;
   }
@@ -678,7 +714,7 @@
           keepSeat(state.code, token);
           showAddress(state.code);
         }
-        applyRoom(result.json.room);
+        return applyRoom(result.json.room);
       } else if (result.status === 401) {
         seatLost(token);
       } else {
@@ -848,6 +884,7 @@
             if (token !== state.token) return;
             if (result.status === 200) {
               dropSeat(code, token);
+              if (game) game.discard();
               return showEntry(null, "gone.closed");
             }
             if (result.status === 401) return seatLost(token);
@@ -951,6 +988,10 @@
       showEntry(null, null);
     });
     $("btn-close-room").addEventListener("click", confirmCloseRoom);
+    $("btn-invite").addEventListener("click", function () {
+      state.inviteOpen = !state.inviteOpen;
+      if (state.room) arrange(state.room);
+    });
     $("dialog-confirm").addEventListener("click", function () {
       if (state.dialog) state.dialog.onConfirm();
     });
@@ -982,7 +1023,10 @@
         translatePage();
         setNotice(state.noticeKey);
         state.drawn = "";
-        if (state.room) applyRoom(state.room);
+        if (state.room) {
+          if (game) game.relabel();
+          applyRoom(state.room);
+        }
         renderDialog();
       });
     } else {
@@ -991,6 +1035,17 @@
     }
     translatePage();
     wire();
+    if (root.UrbanoPapelitos) {
+      game = root.UrbanoPapelitos.create({
+        lang: lang,
+        request: request,
+        confirm: openDialog,
+        closeDialog: closeDialog,
+        invalidate: function () { state.epoch += 1; },
+        refresh: poll,
+        seatLost: seatLost
+      });
+    }
     if (typeof root.createSessionSync === "function") sync = root.createSessionSync(poll, POLL_MS);
 
     var typedName = takePrefillName();
