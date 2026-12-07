@@ -1,4 +1,4 @@
-// URBANO Papelitos — the screens before the game: settings, slips, teams and start (rules in Product/Papelitos_Minigame.md).
+// URBANO Papelitos — the game's screens: settings, slips, teams, turns, score and result (rules in Product/Papelitos_Minigame.md).
 //
 // This file owns the game; sala.js owns the room and gives this file only what it needs (UrbanoPapelitos.create). Every rule is the
 // server's: these screens show what the server's match view says and send commands that name the match.
@@ -7,6 +7,9 @@
 // What is typed but not yet saved stays in this tab (sessionStorage), so a reload does not lose it; it is dropped once saved or once
 // the match is gone. Polling never rebuilds a field somebody is typing in (LG-3). Everything typed by a person reaches the page through
 // textContent or a field's value, never as markup (LG-2).
+//
+// During a turn the slip is on the screen of whoever may see it (VI-3) and leaves the page when the turn does. The server owns the timer:
+// the phone only counts down what the server said was left, and a command always names the turn or the slip it was pressed on.
 (function (root) {
   "use strict";
 
@@ -16,12 +19,67 @@
   var MIN_TEAM_SIZE = 2;
   var DEFAULTS = { slipsPerPlayer: 5, turnSeconds: 60, capacity: 20 };
   var TURN_CHOICES = [30, 45, 60, 75, 90, 105, 120];
+  var GRACE_MS = 2000; // RT-8: a Guessed press this soon after the end can still count; the server decides
+  var GHOST_TAP_MS = 400; // a slip or a summary that has just appeared ignores the second tap meant for what was there before
+  var PLAY_BUTTONS = ["pp-turn-start", "pp-guessed", "pp-foul", "pp-late", "pp-undo", "pp-done", "pp-host-skip", "pp-host-close"];
 
   var STRINGS = {
     es: {
       name: "URBANO Papelitos",
       cancel: "Cancelar",
-      playing: "La partida está en curso.",
+      "mode.DESCRIBE": "Describir",
+      "mode.MIME": "Mímica",
+      "mode.ONE_WORD": "Una palabra",
+      "rule.DESCRIBE": "Explicá sin decir ninguna parte de lo escrito y sin traducirlo.",
+      "rule.MIME": "Solo gestos. Sin sonidos.",
+      "rule.ONE_WORD": "Una sola palabra. Sin actuar.",
+      "play.round": "Ronda {n} de 3 · {mode}",
+      "play.jar": "Quedan {n} papelitos en esta ronda",
+      "play.jarOne": "Queda 1 papelito en esta ronda",
+      "play.yourTurn": "Te toca ({team})",
+      "play.turnOf": "Le toca a {name} ({team})",
+      "play.waiting": "Esperando que {name} empiece.",
+      "play.start": "Empezar mi turno",
+      "play.startHint": "El tiempo corre desde que tocás. Solo vos vas a ver el papelito.",
+      "play.guessed": "¡Adivinado!",
+      "play.foul": "Falta",
+      "play.undo": "Deshacer el último adivinado",
+      "play.guess": "Adivinen en voz alta.",
+      "play.watch": "Atentos: si hay una falta, avisen.",
+      "play.referee": "Estás arbitrando: tocá «Falta» si la hay.",
+      "play.timeUp": "¡Tiempo!",
+      "play.late": "Lo adivinaron justo a tiempo",
+      "play.skip": "Saltar a {name}",
+      "end.TIME": "Se acabó el tiempo.",
+      "end.JAR_EMPTY": "No quedan papelitos: terminó la ronda.",
+      "end.FOUL": "Solo quedaban papelitos con falta en este turno.",
+      "review.none": "No adivinaron ninguno.",
+      "review.one": "Adivinaron 1:",
+      "review.many": "Adivinaron {n}:",
+      "review.done": "Listo, que siga",
+      "review.waiting": "{name} está revisando su turno.",
+      "review.close": "Cerrar el turno de {name}",
+      "score.title": "Puntos",
+      "score.team": "Equipo",
+      "score.round": "Ronda {n}",
+      "score.total": "Total",
+      "final.win": "¡Ganó {team}!",
+      "final.tie": "¡Empate! Ganan {teams}.",
+      "final.again": "Jugar otra partida",
+      "final.wait": "El anfitrión puede preparar otra partida.",
+      "confirm.skip.title": "¿Saltar a {name}?",
+      "confirm.skip.body": "El turno pasa a la siguiente persona de su equipo.",
+      "confirm.skip.ok": "Saltar",
+      "confirm.close.title": "¿Cerrar el turno de {name}?",
+      "confirm.close.body": "Ya no va a poder deshacer. Hacelo solo si no puede cerrarlo.",
+      "confirm.close.ok": "Cerrar turno",
+      "err.STALE_TURN": "Ese turno ya pasó.",
+      "err.STALE_SLIP": "Ese papelito ya cambió.",
+      "err.WRONG_PHASE": "Ya no se puede: el turno cambió o se acabó el tiempo.",
+      "err.NOT_YOUR_TURN": "No es tu turno.",
+      "err.NOTHING_TO_UNDO": "No hay nada que deshacer.",
+      "err.CANNOT_SKIP": "El turno ya empezó: no se puede saltar.",
+      "err.NOT_PLAYING": "La partida ya terminó.",
       "idle.lead": "Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.",
       "idle.prepare": "Preparar partida",
       "idle.wait": "El anfitrión puede preparar una partida.",
@@ -115,7 +173,59 @@
     en: {
       name: "URBANO Papelitos",
       cancel: "Cancel",
-      playing: "The game is being played.",
+      "mode.DESCRIBE": "Describe",
+      "mode.MIME": "Mime",
+      "mode.ONE_WORD": "One word",
+      "rule.DESCRIBE": "Explain it without saying any part of what is written, and without translating it.",
+      "rule.MIME": "Gestures only. No sounds.",
+      "rule.ONE_WORD": "One single word. No acting.",
+      "play.round": "Round {n} of 3 · {mode}",
+      "play.jar": "{n} slips left in this round",
+      "play.jarOne": "1 slip left in this round",
+      "play.yourTurn": "Your turn ({team})",
+      "play.turnOf": "{name}'s turn ({team})",
+      "play.waiting": "Waiting for {name} to start.",
+      "play.start": "Start my turn",
+      "play.startHint": "The time runs from your tap. Only you will see the slip.",
+      "play.guessed": "Guessed!",
+      "play.foul": "Foul",
+      "play.undo": "Undo the last guess",
+      "play.guess": "Guess out loud.",
+      "play.watch": "Watch out: call it if there is a foul.",
+      "play.referee": "You are refereeing: tap “Foul” if there is one.",
+      "play.timeUp": "Time's up!",
+      "play.late": "They got it just in time",
+      "play.skip": "Skip {name}",
+      "end.TIME": "Time ran out.",
+      "end.JAR_EMPTY": "No slips left: the round is over.",
+      "end.FOUL": "Only slips fouled in this turn were left.",
+      "review.none": "None guessed.",
+      "review.one": "1 guessed:",
+      "review.many": "{n} guessed:",
+      "review.done": "Done, next turn",
+      "review.waiting": "{name} is checking the turn.",
+      "review.close": "Close {name}'s turn",
+      "score.title": "Score",
+      "score.team": "Team",
+      "score.round": "Round {n}",
+      "score.total": "Total",
+      "final.win": "{team} wins!",
+      "final.tie": "It's a tie! {teams} win.",
+      "final.again": "Play another game",
+      "final.wait": "The host can set up another game.",
+      "confirm.skip.title": "Skip {name}?",
+      "confirm.skip.body": "The turn passes to the next person on their team.",
+      "confirm.skip.ok": "Skip",
+      "confirm.close.title": "Close {name}'s turn?",
+      "confirm.close.body": "They will not be able to undo. Do it only if they cannot close it.",
+      "confirm.close.ok": "Close turn",
+      "err.STALE_TURN": "That turn is over.",
+      "err.STALE_SLIP": "That slip has already changed.",
+      "err.WRONG_PHASE": "Too late: the turn changed or the time ran out.",
+      "err.NOT_YOUR_TURN": "It is not your turn.",
+      "err.NOTHING_TO_UNDO": "There is nothing to undo.",
+      "err.CANNOT_SKIP": "The turn has started: it cannot be skipped.",
+      "err.NOT_PLAYING": "The game is already over.",
       "idle.lead": "Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.",
       "idle.prepare": "Set up a game",
       "idle.wait": "The host can set up a game.",
@@ -222,6 +332,9 @@
     var doc = root.document;
     var st = blank();
     var seen = []; // what is remembered below, also kept here: a phone may refuse to store anything
+    var wake = { wanted: false, lock: null };
+    var audio = null;
+    var ticker = null;
 
     function blank() {
       return {
@@ -235,7 +348,11 @@
         editingSlips: false,
         manual: null,
         openPlayer: null,
-        errors: {}
+        errors: {},
+        clock: null, // when the running turn ends, counted from what the server said was left
+        slip: null, // the slip this phone is showing, and since when
+        summary: null, // the end-of-turn summary on screen, and since when
+        bringUp: false // a new turn of one's own scrolls itself into sight
       };
     }
 
@@ -353,7 +470,7 @@
 
     // ---- errors ------------------------------------------------------------
 
-    var ERROR_PLACES = ["config", "mine", "players", "teams", "start"];
+    var ERROR_PLACES = ["config", "mine", "players", "teams", "start", "play"];
 
     function setError(place, key) {
       st.errors = {};
@@ -372,8 +489,9 @@
 
     // ---- the server --------------------------------------------------------
 
-    function live(match) {
-      return match && (match.status === "SETUP" || match.status === "PLAYING") ? match : null;
+    /** A cancelled match has nothing to show; a finished one keeps its final screen (PR-8). */
+    function shown(match) {
+      return match && match.status !== "CANCELLED" ? match : null;
     }
 
     /** Called with every room read: brings the match up to date. */
@@ -381,24 +499,28 @@
       if (st.token && (token !== st.token || !st.room || st.room.code !== room.code)) reset();
       st.token = token;
       st.room = room;
-      if (!room.match || (room.match.status !== "SETUP" && room.match.status !== "PLAYING")) {
+      var status = room.match ? room.match.status : null;
+      if (status !== "SETUP") {
         dropDraft(); // whatever was half typed belonged to a game that is gone, even one this page never saw
+      }
+      if (status !== "SETUP" && status !== "PLAYING" && status !== "FINISHED") {
         if (!st.busy) take(null);
         render();
         return Promise.resolve();
       }
       var generation = st.generation;
+      var sentAt = Date.now();
       return api.request("GET", "/api/party/match", { token: token }).then(function (result) {
         if (token !== st.token || generation !== st.generation) return;
         if (result.status === 401) return api.seatLost(token);
         if (result.status !== 200) return; // the room read says whether there is a connection
-        take(live(result.json.match));
+        take(shown(result.json.match), sentAt);
         render();
         return autoJoin();
       });
     }
 
-    function take(match) {
+    function take(match, sentAt) {
       var previous = st.match;
       if ((previous ? previous.matchId : null) !== (match ? match.matchId : null)) {
         // Another match, or none: nothing half-done carries over. The form for a first match stays open while there is none.
@@ -406,6 +528,8 @@
         st.manual = null;
         st.openPlayer = null;
         st.errors = {};
+        st.clock = null;
+        st.slip = null;
         if (st.config === "edit" || match) st.config = null;
         clearSlipFields();
       } else if (match && previous.config.slipsPerPlayer !== match.config.slipsPerPlayer) {
@@ -414,11 +538,41 @@
       st.match = match;
       if (match && (match.viewer.isPlayer || match.viewer.isHost)) remember(match.matchId);
       if (match && match.status !== "SETUP") {
-        st.config = null;
+        if (match.status !== "FINISHED" || st.config !== "new") st.config = null; // the next game may be being prepared
         st.manual = null;
         clearSlipFields();
         dropDraft();
       }
+      var before = previous && previous.turn ? previous.turn.seq : null;
+      var now = match && match.turn ? match.turn.seq : null;
+      if (before !== now) delete st.errors.play; // what went wrong belonged to that turn
+      readClock(match, sentAt);
+      readSlip(match);
+      if (before !== now && match && match.turn && match.turn.isMine && $("pp-play").scrollIntoView) st.bringUp = true;
+    }
+
+    /** The server says how long is left. Counted from when we asked, an estimate can only be early, so the latest one is kept. */
+    function readClock(match, sentAt) {
+      var turn = match && match.turn;
+      if (!turn || turn.phase !== "RUNNING" || turn.msLeft === null) return;
+      var key = match.matchId + ":" + turn.seq + ":" + turn.endsAt;
+      var end = sentAt + turn.msLeft;
+      if (!st.clock || st.clock.key !== key) st.clock = { key: key, seq: turn.seq, end: end, rang: false, closed: false };
+      else if (end > st.clock.end) {
+        st.clock.end = end;
+        if (end > Date.now()) st.clock.rang = st.clock.closed = false; // there was time left after all
+      }
+    }
+
+    function readSlip(match) {
+      var turn = match && match.turn;
+      var dealt = turn && turn.currentSlip;
+      if (dealt) {
+        if (!st.slip || st.slip.id !== dealt.id || st.slip.seq !== turn.seq) st.slip = { seq: turn.seq, id: dealt.id, text: dealt.text, at: Date.now() };
+        return;
+      }
+      // When time runs out the last slip stays at hand while a press on it can still count (RT-8); otherwise it goes.
+      if (!turn || !st.slip || st.slip.seq !== turn.seq || turn.endReason !== "TIME") st.slip = null;
     }
 
     /** Entering the room during setup means playing, unless the person has already said otherwise (MC-3). */
@@ -450,6 +604,8 @@
       st.generation += 1;
       api.invalidate();
       setError(null);
+      drawBusy();
+      var sentAt = Date.now();
       return api.request("POST", path, { token: token, body: body }).then(function (result) {
         if (token !== st.token) return;
         st.busy = false;
@@ -457,7 +613,7 @@
         api.invalidate(); // a room read that left while this was travelling is older than the answer
         if (result.status === 401) return api.seatLost(token);
         if (result.status === 200 || result.status === 201) {
-          take(live(result.json.match));
+          take(shown(result.json.match), sentAt);
           if (after) after();
           render();
           return api.refresh();
@@ -491,14 +647,15 @@
       st.config = mode;
       setError(null);
       var match = mode === "edit" ? st.match : null;
-      var current = match ? match.config : DEFAULTS;
+      var last = mode === "new" && st.match && st.match.status === "FINISHED" ? st.match : null; // same group, same rules
+      var current = match ? match.config : last ? last.config : DEFAULTS;
       var fewest = match ? Math.max(MIN_PLAYERS, match.players.length) : MIN_PLAYERS;
       var turns = TURN_CHOICES.indexOf(current.turnSeconds) === -1 ? TURN_CHOICES.concat(current.turnSeconds).sort(function (a, b) { return a - b; }) : TURN_CHOICES;
       choices($("pp-slips"), range(1, 10), null, current.slipsPerPlayer);
       choices($("pp-seconds"), turns, null, current.turnSeconds);
       choices($("pp-capacity"), range(fewest, 20), null, current.capacity);
       $("pp-topic").value = match && match.topic ? match.topic : "";
-      $("pp-role-play").checked = true;
+      $(last && last.viewer.isReferee ? "pp-role-referee" : "pp-role-play").checked = true;
       render();
       $("pp-slips").focus();
     }
@@ -717,6 +874,259 @@
       });
     }
 
+    // ---- playing -----------------------------------------------------------
+
+    function namesOf(match) {
+      var names = {};
+      match.players.forEach(function (p) { names[p.memberId] = p.displayName; });
+      return names;
+    }
+
+    /** What the turn looks like on this phone right now: ready, running, over, grace (a last press can count) or review. */
+    function stage(match) {
+      var turn = match.turn;
+      if (turn.phase === "READY") return "ready";
+      var left = st.clock && st.clock.seq === turn.seq ? st.clock.end - Date.now() : null;
+      var overdue = left !== null && left <= 0;
+      var atHand = turn.isMine && st.slip && st.slip.seq === turn.seq && !st.slip.spent;
+      if (atHand && overdue && left > -GRACE_MS && (turn.phase === "RUNNING" || turn.endReason === "TIME")) return "grace";
+      if (turn.phase === "REVIEW") return "review";
+      return overdue ? "over" : "running";
+    }
+
+    function drawTimer(match) {
+      var turn = match.turn;
+      var left = st.clock && st.clock.seq === turn.seq ? st.clock.end - Date.now() : turn.msLeft;
+      var seconds = Math.max(0, Math.ceil(left / 1000));
+      $("pp-timer").textContent = Math.floor(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + (seconds % 60);
+    }
+
+    /** Counts down between reads. At zero it says so at once; once no press can count any more it asks the server. */
+    function beat() {
+      var match = st.match;
+      var turn = match && match.status === "PLAYING" ? match.turn : null;
+      if (!turn || !st.clock || st.clock.seq !== turn.seq) return watchClock();
+      var left = st.clock.end - Date.now();
+      if (left <= 0 && !st.clock.rang) {
+        st.clock.rang = true;
+        if (turn.isMine && left > -GRACE_MS) ring(); // not for a phone that was away when it happened
+        return render();
+      }
+      if (left <= -GRACE_MS && !st.clock.closed) {
+        st.clock.closed = true;
+        render();
+        return api.refresh();
+      }
+      if (left > 0 && turn.phase === "RUNNING") drawTimer(match);
+    }
+
+    function watchClock() {
+      var match = st.match;
+      var turn = match && match.status === "PLAYING" ? match.turn : null;
+      var counting = !!turn && !!st.clock && st.clock.seq === turn.seq && !st.clock.closed && (turn.phase === "RUNNING" || turn.endReason === "TIME");
+      if (counting && ticker === null) ticker = root.setInterval(beat, 200);
+      if (!counting && ticker !== null) {
+        root.clearInterval(ticker);
+        ticker = null;
+      }
+    }
+
+    // LG-4: the screen stays on while this phone is running a turn, where the browser allows it.
+    function keepAwake(wanted) {
+      if (wanted === wake.wanted) return;
+      wake.wanted = wanted;
+      if (wanted) takeLock();
+      else if (wake.lock) {
+        release(wake.lock);
+        wake.lock = null;
+      }
+    }
+
+    function release(lock) {
+      Promise.resolve(lock.release()).catch(function () {});
+    }
+
+    function takeLock() {
+      var screen = root.navigator.wakeLock;
+      if (!screen) return;
+      screen.request("screen").then(function (lock) {
+        if (!wake.wanted || wake.lock) return release(lock);
+        wake.lock = lock;
+        if (lock.addEventListener) {
+          lock.addEventListener("release", function () {
+            if (wake.lock === lock) wake.lock = null; // the browser takes it back when the page is hidden
+          });
+        }
+      }, function () {}); // refused (low battery): the game goes on
+    }
+
+    // Browsers only play sound once the person has touched the page: the presses of a turn unlock it (LG-4).
+    function tone(delay, length, volume) {
+      var at = audio.currentTime + delay;
+      var wave = audio.createOscillator();
+      var gain = audio.createGain();
+      wave.type = "square";
+      wave.frequency.value = 880;
+      gain.gain.value = volume;
+      wave.connect(gain);
+      gain.connect(audio.destination);
+      wave.start(at);
+      wave.stop(at + length);
+    }
+
+    function unlockSound() {
+      try {
+        var Context = root.AudioContext || root.webkitAudioContext;
+        if (!Context) return;
+        if (!audio) audio = new Context();
+        if (audio.state === "suspended") audio.resume();
+        tone(0, 0.01, 0); // iPhones want something played inside the touch itself
+      } catch (err) {
+        audio = null; // no sound on this phone: the screen still says it
+      }
+    }
+
+    function ring() {
+      if (!audio) return;
+      try {
+        tone(0, 0.18, 0.2);
+        tone(0.28, 0.18, 0.2);
+        tone(0.56, 0.45, 0.2);
+      } catch (err) {
+        audio = null;
+      }
+    }
+
+    function startTurn() {
+      if (!st.match || !st.match.turn) return;
+      unlockSound();
+      command("turn-start", { turnSeq: st.match.turn.seq }, "play");
+    }
+
+    /** Guessed or Foul, always on the very slip that was on the screen when it was pressed. */
+    function press(name) {
+      var turn = st.match && st.match.turn;
+      var slip = st.slip;
+      if (!turn || !slip || slip.seq !== turn.seq || Date.now() - slip.at < GHOST_TAP_MS) return;
+      unlockSound();
+      command(name, { slipId: slip.id }, "play", function () {
+        slip.spent = true;
+      });
+    }
+
+    function drawBusy() {
+      PLAY_BUTTONS.forEach(function (id) { $(id).disabled = st.busy; });
+    }
+
+    /** Secret words never stay on a page that is not showing them (VI-3, VI-4). */
+    function clearPlay() {
+      $("pp-slip").textContent = "";
+      $("pp-review-list").textContent = "";
+    }
+
+    function line(id, text) {
+      $(id).textContent = text;
+      show(id, !!text);
+    }
+
+    function drawPlay(match) {
+      var turn = match.turn;
+      var at = stage(match);
+      var name = namesOf(match)[turn.playerId] || "";
+      var team = teamName(match.teams[turn.teamIndex], turn.teamIndex);
+      var mine = turn.isMine;
+      var referee = match.viewer.isReferee;
+      var mate = match.players.some(function (p) { return p.memberId === match.viewer.memberId && p.teamIndex === turn.teamIndex; });
+      var running = at === "running";
+      var review = at === "review";
+      var ended = at === "over" || at === "grace";
+
+      line("pp-play-topic", match.topic ? t("summary.topic", { topic: match.topic }) : "");
+      $("pp-round").textContent = t("play.round", { n: match.round.number, mode: t("mode." + match.round.mode) });
+      $("pp-rule").textContent = t("rule." + match.round.mode);
+      $("pp-jar").textContent = match.jar.remaining === 1 ? t("play.jarOne") : t("play.jar", { n: match.jar.remaining });
+      $("pp-turn-of").textContent = mine ? t("play.yourTurn", { team: team }) : t("play.turnOf", { name: name, team: team });
+      $("pp-play").classList.toggle("pp-play--over", ended);
+
+      show("pp-timer", running);
+      if (running) drawTimer(match);
+      show("pp-timeup", ended);
+
+      var dealt = running && turn.currentSlip ? turn.currentSlip.text : at === "grace" ? st.slip.text : "";
+      line("pp-slip", dealt);
+
+      var say = "";
+      if (!mine && at === "ready") say = t("play.waiting", { name: name });
+      if (!mine && review) say = t("review.waiting", { name: name });
+      if (!mine && running) say = t(referee ? "play.referee" : mate ? "play.guess" : match.viewer.isPlayer ? "play.watch" : "mine.out");
+      line("pp-say", say);
+
+      show("pp-turn-start", mine && at === "ready");
+      show("pp-start-hint", mine && at === "ready");
+      show("pp-guessed", mine && running);
+      show("pp-foul", running && !!turn.currentSlip); // the slip is only sent to who may call a foul
+      show("pp-late", at === "grace");
+      show("pp-undo", turn.canUndo && (running || review));
+
+      line("pp-end-reason", review && turn.endReason ? t("end." + turn.endReason) : "");
+      var guessed = review && turn.summary ? turn.summary.guessed : null;
+      line("pp-review-title", !guessed ? "" : guessed.length === 0 ? t("review.none") : guessed.length === 1 ? t("review.one") : t("review.many", { n: guessed.length }));
+      redraw($("pp-review-list"), function (list) {
+        (guessed || []).forEach(function (text) { list.appendChild(el("li", "", text)); });
+      });
+      show("pp-done", mine && review);
+      var summary = match.matchId + ":" + turn.seq;
+      if (!review) st.summary = null;
+      else if (!st.summary || st.summary.key !== summary) st.summary = { key: summary, at: Date.now() };
+
+      var forOther = match.viewer.isHost && !mine;
+      show("pp-host-skip", forOther && at === "ready");
+      $("pp-host-skip").textContent = t("play.skip", { name: name });
+      show("pp-host-close", forOther && review);
+      $("pp-host-close").textContent = t("review.close", { name: name });
+      drawBusy();
+    }
+
+    /** RT-12, RT-13: the host acts for someone who is away; the turn is the one named when the button was pressed. */
+    function forAbsent(question, name) {
+      var turn = st.match && st.match.turn;
+      if (!turn) return;
+      var seq = turn.seq;
+      var who = namesOf(st.match)[turn.playerId] || "";
+      confirm(question, { name: who }, function () { command(name, { turnSeq: seq }, "play"); });
+    }
+
+    function drawScore(match) {
+      var names = namesOf(match);
+      var playingTeam = match.turn ? match.turn.teamIndex : null;
+      [1, 2, 3].forEach(function (n) {
+        $("pp-score-r" + n).setAttribute("aria-label", t("score.round", { n: n }));
+      });
+      redraw($("pp-score-body"), function (body) {
+        match.scores.forEach(function (score) {
+          var row = el("tr", score.teamIndex === playingTeam ? "pp-score-now" : "");
+          var head = el("th");
+          head.scope = "row";
+          head.appendChild(el("span", "pp-score-name", teamName(score, score.teamIndex)));
+          if (match.status === "FINISHED") {
+            var members = match.teams[score.teamIndex].memberIds.map(function (id) { return names[id]; });
+            head.appendChild(el("span", "pp-score-members", members.join(", ")));
+          }
+          row.appendChild(head);
+          score.byRound.forEach(function (points) { row.appendChild(el("td", "", String(points))); });
+          row.appendChild(el("td", "pp-score-total", String(score.total)));
+          body.appendChild(row);
+        });
+      });
+    }
+
+    function drawFinal(match, hosting) {
+      var winners = match.result.winners.map(function (index) { return teamName(match.teams[index], index); });
+      $("pp-winner").textContent = winners.length === 1 ? t("final.win", { team: winners[0] }) : t("final.tie", { teams: winners.join(", ") });
+      show("pp-again", hosting);
+      show("pp-final-wait", !hosting);
+    }
+
     // ---- drawing -----------------------------------------------------------
 
     function translate() {
@@ -774,13 +1184,14 @@
       var names = {};
       match.players.forEach(function (p) { names[p.memberId] = p.displayName; });
       show("pp-no-teams", match.status === "SETUP" && match.teams.length === 0 && !st.manual);
+      var turn = match.turn;
       redraw($("pp-teams"), function (list) {
         match.teams.forEach(function (team, index) {
-          var item = el("li", "pp-team");
+          var item = el("li", "pp-team" + (turn && turn.teamIndex === index ? " pp-team--now" : ""));
           item.appendChild(el("h3", "", teamName(team, index)));
           var members = el("ol");
           team.memberIds.forEach(function (id) {
-            members.appendChild(el("li", "", names[id] || ""));
+            members.appendChild(el("li", turn && turn.playerId === id ? "pp-now" : "", names[id] || ""));
           });
           item.appendChild(members);
           list.appendChild(item);
@@ -847,7 +1258,9 @@
       if (!st.room) return;
       translate();
       var match = st.match;
-      var hosting = match ? match.viewer.isHost : st.room.you.isHost;
+      var finished = !!match && match.status === "FINISHED";
+      // A finished match no longer follows a change of host: the room says who runs it now.
+      var hosting = match && !finished ? match.viewer.isHost : st.room.you.isHost;
       if (st.config && !hosting) st.config = null;
 
       show("game", true);
@@ -860,30 +1273,50 @@
         $("pp-config-save").textContent = t(st.config === "new" ? "config.create" : "config.save");
         show("pp-role", st.config === "new");
       }
-      show("pp-match", !!match);
+      show("pp-match", !!match && !(finished && st.config));
       if (match) {
         var setup = match.status === "SETUP";
-        show("pp-summary", st.config !== "edit");
+        var playing = match.status === "PLAYING";
+        show("pp-play", playing);
+        show("pp-final", finished);
+        show("pp-score", !setup);
+        show("pp-summary", setup && st.config !== "edit");
         $("pp-topic-line").textContent = match.topic ? t("summary.topic", { topic: match.topic }) : "";
         show("pp-topic-line", !!match.topic);
         $("pp-rules-line").textContent = t("summary.rules", { slips: match.config.slipsPerPlayer, seconds: match.config.turnSeconds });
-        show("pp-playing", !setup);
         show("pp-edit-config", setup && hosting);
-        show("pp-cancel-match", hosting);
+        show("pp-cancel-match", !finished && hosting);
         drawMine(match);
-        drawPlayers(match);
-        drawTeams(match);
+        show("pp-players-card", setup);
+        if (setup) drawPlayers(match);
+        show("pp-teams-card", !finished);
+        if (!finished) drawTeams(match);
         drawStart(match);
+        if (playing) drawPlay(match);
+        else clearPlay();
+        if (!setup) drawScore(match);
+        if (finished) drawFinal(match, hosting);
+      } else {
+        clearPlay();
       }
       drawErrors();
+      watchClock();
+      keepAwake(!!match && match.status === "PLAYING" && match.turn.phase === "RUNNING" && (match.turn.isMine || match.viewer.isReferee));
+      if (st.bringUp) {
+        st.bringUp = false;
+        $("pp-play").scrollIntoView();
+      }
     }
 
     function reset() {
       st = blank();
+      watchClock();
+      keepAwake(false);
       clearSlipFields();
+      clearPlay();
       $("pp-manual-teams").textContent = "";
       $("pp-topic").value = "";
-      ["pp-players", "pp-teams", "pp-manual-pool", "pp-missing"].forEach(function (id) {
+      ["pp-players", "pp-teams", "pp-manual-pool", "pp-missing", "pp-score-body"].forEach(function (id) {
         $(id).textContent = "";
       });
       $("game").hidden = true;
@@ -927,7 +1360,23 @@
       confirm("confirm.start", {}, function () { command("start", {}, "start"); });
     });
     $("pp-cancel-match").addEventListener("click", function () {
-      confirm("confirm.cancel", {}, function () { command("cancel", {}, "start", dropDraft); });
+      var place = st.match && st.match.status === "PLAYING" ? "play" : "start";
+      confirm("confirm.cancel", {}, function () { command("cancel", {}, place, dropDraft); });
+    });
+    $("pp-turn-start").addEventListener("click", startTurn);
+    $("pp-guessed").addEventListener("click", function () { press("guessed"); });
+    $("pp-late").addEventListener("click", function () { press("guessed"); });
+    $("pp-foul").addEventListener("click", function () { press("foul"); });
+    $("pp-undo").addEventListener("click", function () { command("undo", {}, "play"); });
+    $("pp-done").addEventListener("click", function () {
+      if (!st.match || !st.match.turn || !st.summary || Date.now() - st.summary.at < GHOST_TAP_MS) return;
+      command("done", { turnSeq: st.match.turn.seq }, "play");
+    });
+    $("pp-host-skip").addEventListener("click", function () { forAbsent("confirm.skip", "skip"); });
+    $("pp-host-close").addEventListener("click", function () { forAbsent("confirm.close", "done"); });
+    $("pp-again").addEventListener("click", function () { openConfig("new"); });
+    doc.addEventListener("visibilitychange", function () {
+      if (!doc.hidden && wake.wanted && !wake.lock) takeLock();
     });
 
     return {

@@ -44,9 +44,11 @@ export function server() {
   const repo = new InMemoryPartyRepository(new InMemoryRoomStore());
   const codes = [ROOM, "SALA33", "SALA44"];
   const service = new PartyService({ repo, newRoomCode: () => codes.shift()! });
+  /** The server's clock and the phones': moved by hand, so a turn's time passes without waiting for it. */
+  const clock = { offset: 0, now: () => Date.now() + clock.offset };
   const env: PartyHttpEnv = {
     service,
-    papelitos: new PapelitosService({ party: service, repo }),
+    papelitos: new PapelitosService({ party: service, repo, now: clock.now }),
     resolveAccount: async (header) =>
       header === "Bearer account-ana"
         ? { status: "authenticated", accountId: "gaming-member-ana", displayName: "Ana Cuenta" }
@@ -55,7 +57,7 @@ export function server() {
           : { status: "guest" },
     logError: () => {},
   };
-  return { env, repo, service };
+  return { env, repo, service, clock };
 }
 export type Server = ReturnType<typeof server>;
 
@@ -126,6 +128,8 @@ export function open(srv: Server, options: OpenOptions = {}) {
   windows.push(dom.window);
   const win = dom.window as any;
   const doc = win.document as Document;
+  const realNow = win.Date.now.bind(win.Date);
+  win.Date.now = () => realNow() + srv.clock.offset;
 
   Object.defineProperty(win, "localStorage", {
     configurable: true,
@@ -147,8 +151,8 @@ export function open(srv: Server, options: OpenOptions = {}) {
   if (options.prefillName !== undefined) win.sessionStorage.setItem("urbano.party.prefillName", options.prefillName);
 
   const calls: Call[] = [];
-  /** hold: the next read is answered by the server now but reaches the page only when released. */
-  const network = { online: true, hold: null as null | Promise<void> };
+  /** hold, holdPost: the next read or command is answered by the server now but reaches the page only when released. */
+  const network = { online: true, hold: null as null | Promise<void>, holdPost: null as null | Promise<void> };
   win.fetch = async (url: string, init: any = {}) => {
     const call: Call = {
       method: init.method ?? "GET",
@@ -165,8 +169,9 @@ export function open(srv: Server, options: OpenOptions = {}) {
       expect(existsSync(route), `${file} route`).toBe(true);
       expect(readFileSync(route, "utf8")).toMatch(new RegExp(`export async function ${method}\\b`));
       const request = new Request(`http://localhost${call.path}`, { method, headers: call.headers, body: init.body });
-      const held = method === "GET" ? network.hold : null;
-      if (held) network.hold = null;
+      const slot = method === "GET" ? "hold" : method === "POST" ? "holdPost" : null;
+      const held = slot ? network[slot] : null;
+      if (held) network[slot!] = null;
       const response = await handler(srv.env, request, match[1] ? decodeURIComponent(match[1]) : "");
       if (held) await held;
       return response;

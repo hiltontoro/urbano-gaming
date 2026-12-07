@@ -137,11 +137,63 @@
       </form>
 
       <div id="pp-match" hidden>
+        <!-- The turn: whose it is, the time, the slip (only on the phones that may see it) and what this phone can press. -->
+        <div class="sala-card pp-play" id="pp-play" hidden>
+          <p class="pp-topic" id="pp-play-topic" hidden></p>
+          <p class="pp-round" id="pp-round"></p>
+          <p class="sala-hint" id="pp-rule"></p>
+          <p class="sala-hint" id="pp-jar"></p>
+          <h2 class="pp-turn-of" id="pp-turn-of" aria-live="polite"></h2>
+          <p class="pp-timer" id="pp-timer" role="timer" hidden></p>
+          <p class="pp-timeup" id="pp-timeup" role="alert" data-pp="play.timeUp" hidden>¡Tiempo!</p>
+          <p class="pp-word" id="pp-slip" aria-live="polite" hidden></p>
+          <p class="pp-say" id="pp-say" hidden></p>
+
+          <button class="sala-primary pp-big" id="pp-turn-start" type="button" data-pp="play.start" hidden>Empezar mi turno</button>
+          <p class="sala-hint" id="pp-start-hint" data-pp="play.startHint" hidden>El tiempo corre desde que tocás. Solo vos vas a ver el papelito.</p>
+
+          <button class="sala-primary pp-big" id="pp-guessed" type="button" data-pp="play.guessed" hidden>¡Adivinado!</button>
+          <button class="sala-primary pp-big" id="pp-late" type="button" data-pp="play.late" hidden>Lo adivinaron justo a tiempo</button>
+
+          <p class="pp-end" id="pp-end-reason" hidden></p>
+          <p class="pp-review-title" id="pp-review-title" hidden></p>
+          <ul class="pp-review" id="pp-review-list"></ul>
+          <button class="sala-primary pp-big" id="pp-done" type="button" data-pp="review.done" hidden>Listo, que siga</button>
+
+          <button class="sala-danger pp-foul" id="pp-foul" type="button" data-pp="play.foul" hidden>Falta</button>
+          <button class="sala-quiet pp-undo" id="pp-undo" type="button" data-pp="play.undo" hidden>Deshacer el último adivinado</button>
+          <button class="sala-quiet pp-undo" id="pp-host-skip" type="button" hidden></button>
+          <button class="sala-quiet pp-undo" id="pp-host-close" type="button" hidden></button>
+          <p class="sala-notice pp-error" id="pp-error-play" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card pp-final" id="pp-final" hidden>
+          <h2 data-pp="name">URBANO Papelitos</h2>
+          <p class="pp-winner" id="pp-winner" role="status"></p>
+          <button class="sala-primary" id="pp-again" type="button" data-pp="final.again" hidden>Jugar otra partida</button>
+          <p class="sala-hint" id="pp-final-wait" data-pp="final.wait" hidden>El anfitrión puede preparar otra partida.</p>
+        </div>
+
+        <div class="sala-card" id="pp-score" hidden>
+          <h2 data-pp="score.title">Puntos</h2>
+          <table class="pp-score">
+            <thead>
+              <tr>
+                <th scope="col" data-pp="score.team">Equipo</th>
+                <th scope="col" id="pp-score-r1">1</th>
+                <th scope="col" id="pp-score-r2">2</th>
+                <th scope="col" id="pp-score-r3">3</th>
+                <th scope="col" data-pp="score.total">Total</th>
+              </tr>
+            </thead>
+            <tbody id="pp-score-body"></tbody>
+          </table>
+        </div>
+
         <div class="sala-card" id="pp-summary">
           <h2 data-pp="name">URBANO Papelitos</h2>
           <p class="pp-topic" id="pp-topic-line" hidden></p>
           <p class="sala-hint" id="pp-rules-line"></p>
-          <p class="pp-live" id="pp-playing" data-pp="playing" hidden>La partida está en curso.</p>
           <button class="sala-quiet" id="pp-edit-config" type="button" data-pp="config.change" hidden>Cambiar ajustes</button>
         </div>
 

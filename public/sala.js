@@ -184,7 +184,7 @@
     recovery: null, // one-time code waiting for the person to press the button
     dialog: null,
     busy: false,
-    phase: null, // "SETUP" or "PLAYING" while the room has a game going; the game itself belongs to papelitos.js
+    phase: null, // "SETUP", "PLAYING" or "FINISHED" while the room has a game to show; the game itself belongs to papelitos.js
     inviteOpen: false
   };
   var memoryStore = null;
@@ -476,8 +476,8 @@
   /** A game being set up or played goes first. The invitation steps aside, and is not offered once nobody can come in. */
   function arrange(room) {
     var status = room.match ? room.match.status : null;
-    var phase = status === "SETUP" || status === "PLAYING" ? status : null;
-    var began = phase !== null && state.phase === null;
+    var phase = status === "SETUP" || status === "PLAYING" || status === "FINISHED" ? status : null;
+    var moved = phase !== null && phase !== state.phase; // a game was set up, began or ended
     if (phase !== state.phase) state.inviteOpen = false;
     state.phase = phase;
 
@@ -486,12 +486,14 @@
     if (area.nextElementSibling !== before) $("view-room").insertBefore(area, before);
 
     setHidden("invite-card", phase === "PLAYING");
-    setHidden("invite-body", phase === "SETUP" && !state.inviteOpen);
+    // Between games people may still be invited: the invitation folds away, one touch from sight.
+    var folds = phase === "SETUP" || phase === "FINISHED";
+    setHidden("invite-body", folds && !state.inviteOpen);
     var toggle = $("btn-invite");
-    toggle.hidden = phase !== "SETUP";
+    toggle.hidden = !folds;
     toggle.textContent = t(state.inviteOpen ? "room.inviteHide" : "room.inviteShow");
     toggle.setAttribute("aria-expanded", String(state.inviteOpen));
-    if (began && state.view === "room" && area.scrollIntoView) area.scrollIntoView();
+    if (moved && state.view === "room" && area.scrollIntoView) area.scrollIntoView();
   }
 
   /** Draws the room and lets the game catch up; the promise is the game's own read. */

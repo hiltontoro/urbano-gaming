@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 
+import { ROUND_MODES } from "../lib/papelitos/types";
 import {
   closePages,
   GAME_JS,
@@ -10,11 +11,31 @@ import {
   ROOM,
   SALA_HTML,
   server,
-  tick,
   until,
   type Page,
-  type Server,
 } from "./helpers/salaHarness";
+import {
+  visible,
+  text,
+  inputs,
+  values,
+  players,
+  states,
+  teams,
+  missing,
+  options,
+  commands,
+  choose,
+  typeInto,
+  write,
+  saveSlips,
+  settle,
+  refresh,
+  prepare,
+  table,
+  everybodyWrites,
+  match,
+} from "./helpers/papelitosTable";
 
 /**
  * URBANO Papelitos before the game (S4): settings, slips, teams and start, on several phones at once.
@@ -22,97 +43,6 @@ import {
  */
 
 afterEach(closePages);
-
-// ---- helpers -------------------------------------------------------------
-
-const visible = (page: Page, id: string) => {
-  for (let node: HTMLElement | null = page.$(id); node; node = node.parentElement) if (node.hidden) return false;
-  return true;
-};
-/** What a person reads there: nothing when it is not on screen. */
-const text = (page: Page, id: string) => (visible(page, id) ? page.$(id).textContent!.trim() : "");
-const inputs = (page: Page) => [...page.$("pp-slip-inputs").querySelectorAll("input")] as HTMLInputElement[];
-const values = (page: Page) => inputs(page).map((f) => f.value);
-const players = (page: Page) => [...page.$("pp-players").querySelectorAll(".pp-player")].map((n) => n.textContent);
-const states = (page: Page) => [...page.$("pp-players").querySelectorAll(".pp-state")].map((n) => n.textContent);
-const teams = (page: Page) =>
-  [...page.$("pp-teams").querySelectorAll(".pp-team")].map((team) => ({
-    name: team.querySelector("h3")!.textContent,
-    members: [...team.querySelectorAll("li")].map((li) => li.textContent),
-  }));
-const missing = (page: Page) => [...page.$("pp-missing").querySelectorAll("li")].map((li) => li.textContent);
-const options = (page: Page, id: string) => [...(page.$(id) as HTMLSelectElement).options].map((o) => o.value);
-const commands = (page: Page, name: string) => page.calls.filter((c) => c.method === "POST" && c.path === `/api/party/match/${name}`);
-
-function choose(page: Page, id: string, value: string | number) {
-  const select = page.$(id) as HTMLSelectElement;
-  select.value = String(value);
-  expect(select.value).toBe(String(value));
-  select.dispatchEvent(new page.win.Event("change", { bubbles: true }));
-}
-
-function typeInto(page: Page, field: HTMLInputElement, value: string) {
-  field.value = value;
-  field.dispatchEvent(new page.win.Event("input", { bubbles: true }));
-}
-
-const write = (page: Page, texts: string[]) => texts.forEach((value, i) => typeInto(page, inputs(page)[i], value));
-
-async function saveSlips(page: Page, texts: string[]) {
-  write(page, texts);
-  page.submit("pp-slips-form");
-  await until(() => visible(page, "pp-slips-done"), "slips saved");
-}
-
-/** Waits until the server answered and the page reacted. */
-async function settle() {
-  for (let i = 0; i < 8; i++) await tick();
-}
-
-async function refresh(...pages: Page[]) {
-  for (const page of pages) await page.refresh();
-  await settle();
-}
-
-interface Setup {
-  slips?: number;
-  referee?: boolean;
-  topic?: string;
-}
-
-async function prepare(host: Page, { slips = 2, referee = false, topic }: Setup = {}) {
-  host.click("pp-prepare");
-  choose(host, "pp-slips", slips);
-  if (referee) host.click("pp-role-referee");
-  if (topic !== undefined) typeInto(host, host.$("pp-topic") as HTMLInputElement, topic);
-  host.submit("pp-config");
-  await until(() => visible(host, "pp-match"), "a match");
-  await settle();
-}
-
-/** A room with a match being set up and everybody already in it. */
-async function table(names = ["Ana", "Beto", "Carla", "Dani"], setup: Setup = {}) {
-  const srv = server();
-  const host = await hostWithRoom(srv, names[0]);
-  const guests: Page[] = [];
-  for (const name of names.slice(1)) guests.push(await guestJoins(srv, name));
-  await refresh(host);
-  await prepare(host, setup);
-  const pages = [host, ...guests];
-  await refresh(...guests, ...pages);
-  return { srv, host, guests, pages };
-}
-
-/** Everybody writes their slips; `words(i)` are person i's. */
-async function everybodyWrites(pages: Page[], words = (i: number) => [`zzqx ${i}a`, `zzqx ${i}b`]) {
-  for (let i = 0; i < pages.length; i++) await saveSlips(pages[i], words(i));
-  await refresh(...pages);
-}
-
-async function match(srv: Server, host: Page) {
-  const token = host.seats().seats[ROOM].token;
-  return (await srv.env.papelitos.read(token))!;
-}
 
 // ---- tests ---------------------------------------------------------------
 
@@ -622,11 +552,11 @@ describe("starting", () => {
     await settle();
     expect(commands(host, "start")).toHaveLength(0);
     host.click("dialog-confirm");
-    await until(() => visible(host, "pp-playing"), "playing");
+    await until(() => visible(host, "pp-play"), "playing");
     await refresh(...pages);
 
     for (const page of pages) {
-      expect(visible(page, "pp-playing")).toBe(true);
+      expect(visible(page, "pp-play")).toBe(true);
       expect(visible(page, "pp-mine")).toBe(false);
       expect(visible(page, "pp-start-card")).toBe(false);
       expect(visible(page, "invite-card")).toBe(false); // nobody joins a started game
@@ -653,7 +583,7 @@ describe("starting", () => {
     host.click("dialog-confirm");
     await until(() => text(host, "pp-error-start") !== "", "the refusal");
     expect(text(host, "pp-error-start")).toBe("Faltan jugadores.");
-    expect(visible(host, "pp-playing")).toBe(false);
+    expect(visible(host, "pp-play")).toBe(false);
   });
 
   it("can be cancelled: the room stays and the invitation comes back", async () => {
@@ -754,13 +684,16 @@ describe("two languages", () => {
     const code = GAME_JS.slice(GAME_JS.indexOf("function create(api)"));
     const used = new Set<string>();
     for (const m of code.matchAll(/\bt\("([^"]+)"|"(err\.[A-Za-z_]+)"|confirm\("([^"]+)"/g)) {
-      if (m[1]) used.add(m[1]);
+      if (m[1] && !m[1].endsWith(".")) used.add(m[1]); // "mode." and the like are completed at run time: checked below
       if (m[2]) used.add(m[2]);
       if (m[3]) ["title", "body", "ok"].forEach((part) => used.add(`${m[3]}.${part}`));
     }
     for (const m of code.matchAll(/t\([^"()]*\? "([^"]+)" : "([^"]+)"/g)) used.add(m[1]).add(m[2]);
     expect(used.size).toBeGreaterThan(30);
     for (const key of used) expect(es[key], key).toBeDefined();
+    for (const mode of Object.values(ROUND_MODES)) for (const key of [`mode.${mode}`, `rule.${mode}`]) expect(es[key], key).toBeDefined();
+    for (const reason of ["TIME", "JAR_EMPTY", "FOUL"]) expect(es[`end.${reason}`], reason).toBeDefined();
+    expect(Object.values(ROUND_MODES)).toHaveLength(3);
   });
 
   it("every refusal the server can give these screens has its own words", () => {
@@ -768,6 +701,7 @@ describe("two languages", () => {
     const handled = [
       "DUPLICATE_OWN_SLIP", "INVALID_SLIP", "WRONG_SLIP_COUNT", "INVALID_CONFIG", "MATCH_FULL", "INVALID_TEAMS", "NOT_ENOUGH_PLAYERS",
       "SLIPS_MISSING", "TEAMS_NOT_SET", "NOT_HOST", "NOT_IN_SETUP", "NOT_A_PLAYER", "MATCH_ACTIVE", "MATCH_NOT_FOUND", "MATCH_CHANGED",
+      "STALE_TURN", "STALE_SLIP", "WRONG_PHASE", "NOT_YOUR_TURN", "NOTHING_TO_UNDO", "CANNOT_SKIP", "NOT_PLAYING",
     ];
     for (const code of handled) expect(es[`err.${code}`], code).toBeDefined();
   });
