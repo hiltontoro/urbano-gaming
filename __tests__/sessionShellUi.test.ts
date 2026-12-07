@@ -241,6 +241,11 @@ describe("host controls dock", () => {
     "interactionLabel",
     "progressCard",
     "turnTypeSelector",
+    "duelDock",
+    "btn-start-duel",
+    "duelSetupHint",
+    "btn-resolve-duel",
+    "duelExceptionalControls",
   ])("holds #%s, so the lifecycle controls share one place", (id) => {
     const el = doc.getElementById(id);
     expect(el, `#${id}`).not.toBeNull();

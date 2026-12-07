@@ -484,7 +484,7 @@
        "is-correct" to style here, unlike optionsList's own Trivia
        buttons above). -->
   <div class="card" id="duelCard" style="display:none;">
-    <h2>⚔️ Duel</h2>
+    <h2><img class="duel-mark" src="/duel-mark.svg" alt="" /> Duel</h2>
     <div id="duelBody"></div>
   </div>
 
@@ -1999,11 +1999,29 @@ function styledEl(tag, className, style, text) {
   return node;
 }
 
-// The "A vs B" line of a spectator or finished Duel view.
-function duelVersusLine(nameA, nameB, suffix = "") {
-  const line = styledEl("div", "room-code-hint", "margin-bottom:8px;");
-  line.append(`${nameA} `, styledEl("span", "", "color:var(--muted);", "vs"), ` ${nameB}${suffix}`);
-  return line;
+// Competitor A is the home side (red, left) and competitor B the away side
+// (blue, right), the same for every viewer. The "Home", "Away", "You" and
+// "Winner" tags and the crossed swords are drawn by session-shell.css from the
+// data attributes; the names go in as text.
+function duelSideOf(duel, participantId) {
+  if (participantId === duel.competitorAParticipantId) return "home";
+  return participantId === duel.competitorBParticipantId ? "away" : null;
+}
+
+function duelArenaEl(duel, note = "") {
+  const side = (participantId) => {
+    const el = domEl("span", `duel-side duel-${duelSideOf(duel, participantId)}`, participantDisplayName(participantId));
+    if (participantId === participantState.participantId) el.dataset.you = "";
+    if (duel.winnerParticipantId) {
+      if (participantId === duel.winnerParticipantId) el.dataset.won = "";
+      else el.dataset.lost = "";
+    }
+    return el;
+  };
+  const arena = domEl("div", "duel-arena");
+  arena.append(side(duel.competitorAParticipantId), " ", domEl("span", "duel-vs", "vs"), " ", side(duel.competitorBParticipantId));
+  if (note) arena.appendChild(domEl("span", "duel-note", note));
+  return arena;
 }
 
 // A finished Math Duel's or Pulse's banner: headline, optional second line.
@@ -2153,19 +2171,17 @@ function renderDuelCard() {
 }
 
 function renderMultipleChoiceDuelActive(body) {
-  const nameA = participantDisplayName(activeDuel.competitorAParticipantId);
-  const nameB = participantDisplayName(activeDuel.competitorBParticipantId);
   const isCompetitorA = participantState.participantId === activeDuel.competitorAParticipantId;
   const isCompetitorB = participantState.participantId === activeDuel.competitorBParticipantId;
   const mc = activeDuel.multipleChoice;
 
   if (isCompetitorA || isCompetitorB) {
-    const opponentName = isCompetitorA ? nameB : nameA;
     const myIndex = mc.myResponseOptionIndex;
     const list = domEl("div", "option-btn-list");
     list.id = "duelOptionsList";
+    list.dataset.side = duelSideOf(activeDuel, participantState.participantId);
     replaceChildrenWith(body, [
-      styledEl("div", "room-code-hint", "margin-bottom:8px;", `You vs ${opponentName}`),
+      duelArenaEl(activeDuel),
       styledEl("div", "prompt-text", "margin-bottom:12px;", mc.promptText),
       ...(myIndex !== null
         ? [styledEl("div", "submitted-note", "display:block;", "Answer submitted — tap another option to change it until the Duel is resolved.")]
@@ -2181,7 +2197,7 @@ function renderMultipleChoiceDuelActive(body) {
     // response of their own and correctOptionIndex is never sent to
     // this file regardless of role.
     replaceChildrenWith(body, [
-      duelVersusLine(nameA, nameB),
+      duelArenaEl(activeDuel),
       styledEl("div", "prompt-text", "margin-bottom:12px;", mc.promptText),
       domEl("div", "waiting", "Watching — waiting for the Duel to resolve…"),
     ]);
@@ -2212,18 +2228,19 @@ function renderMultipleChoiceDuelTerminal(body, last) {
     const pickB = mc.options[mc.competitorBOptionIndex];
     const isOwnA = participantState.participantId === last.competitorAParticipantId;
     const isOwnB = participantState.participantId === last.competitorBParticipantId;
-    const pickCard = (name, pick, isOwn) => {
+    const pickCard = (name, pick, isOwn, side) => {
       const card = styledEl("div", "result-card " + (isOwn ? "own" : ""), "margin-top:8px;");
+      card.dataset.side = side;
       const nameLine = domEl("div", "result-name", name);
       if (isOwn) nameLine.append(" ", domEl("span", "you", "(you)"));
       card.append(nameLine, domEl("div", "result-text", pick));
       return card;
     };
-    pickCards = [pickCard(nameA, pickA, isOwnA), pickCard(nameB, pickB, isOwnB)];
+    pickCards = [pickCard(nameA, pickA, isOwnA, "home"), pickCard(nameB, pickB, isOwnB, "away")];
   }
 
   replaceChildrenWith(body, [
-    duelVersusLine(nameA, nameB),
+    duelArenaEl(last),
     styledEl("div", "prompt-text", "margin-bottom:12px;", mc.promptText),
     domEl("div", "winner-banner", duelTerminalSummaryText(last)),
     ...pickCards,
@@ -2269,7 +2286,7 @@ function renderMathDuelActive(body) {
     // Spectator: no editable control ever appears here — a full
     // rebuild on every poll is harmless, nothing to preserve.
     replaceChildrenWith(body, [
-      duelVersusLine(nameA, nameB, ` — ${phaseLabel}`),
+      duelArenaEl(activeDuel, ` — ${phaseLabel}`),
       domEl("div", "waiting", "Watching — waiting for the Duel to resolve…"),
     ]);
     return;
@@ -2322,7 +2339,8 @@ function renderMathDuelActive(body) {
   let answerArea = document.getElementById("mathDuelAnswerArea");
   if (!answerArea) {
     body.innerHTML =
-      `<div class="room-code-hint" style="margin-bottom:8px;">You vs <span id="mathDuelOpponentName"></span> — <span id="mathDuelPhaseLabel"></span></div>` +
+      `<div id="mathDuelArena"></div>` +
+      `<div class="room-code-hint" id="mathDuelPhaseLabel" style="margin-bottom:8px;"></div>` +
       `<div class="room-code-hint" id="mathDuelProgressLabel" style="margin-bottom:8px;"></div>` +
       `<div id="mathDuelRace" style="margin-bottom:8px;">` +
       `<div class="progress-label" id="mathDuelRaceLabelMine"></div>` +
@@ -2337,8 +2355,10 @@ function renderMathDuelActive(body) {
 
   // Chrome: safe to refresh unconditionally every poll — none of it
   // is ever mid-edit, and text/style updates never touch focus.
-  document.getElementById("mathDuelOpponentName").textContent = opponentName;
-  document.getElementById("mathDuelPhaseLabel").textContent = phaseLabel;
+  const arena = duelArenaEl(activeDuel);
+  arena.querySelector(isCompetitorA ? ".duel-away" : ".duel-home").id = "mathDuelOpponentName";
+  replaceChildrenWith(document.getElementById("mathDuelArena"), [arena]);
+  document.getElementById("mathDuelPhaseLabel").textContent = `${phaseLabel} phase`;
   document.getElementById("mathDuelProgressLabel").textContent = progressLabel;
   const noteEl = document.getElementById("mathDuelSubmittedNote");
   if (answeredList.length > 0) {
@@ -2364,11 +2384,11 @@ function renderMathDuelActive(body) {
     raceEl.style.display = "block";
     const myCount = isCompetitorA ? md.competitorASubmittedCount : md.competitorBSubmittedCount;
     const oppCount = isCompetitorA ? md.competitorBSubmittedCount : md.competitorASubmittedCount;
-    const applyRaceBar = (labelEl, fillEl, name, count) => {
+    const applyRaceBar = (labelEl, fillEl, name, count, side) => {
       const finished = count >= 5;
       labelEl.textContent = `${name}  ${count}/5${finished ? " — Finished" : ""}`;
       fillEl.style.width = `${Math.min(count, 5) * 20}%`;
-      fillEl.style.background = finished ? "var(--gold)" : "var(--exp-purple)";
+      fillEl.style.background = finished ? "var(--gold)" : `var(--duel-${side})`;
       const bar = fillEl.parentElement;
       bar.setAttribute("role", "progressbar");
       bar.setAttribute("aria-valuemin", "0");
@@ -2380,13 +2400,15 @@ function renderMathDuelActive(body) {
       document.getElementById("mathDuelRaceLabelMine"),
       document.getElementById("mathDuelRaceFillMine"),
       "You",
-      myCount
+      myCount,
+      isCompetitorA ? "home" : "away"
     );
     applyRaceBar(
       document.getElementById("mathDuelRaceLabelOpp"),
       document.getElementById("mathDuelRaceFillOpp"),
       opponentName,
-      oppCount
+      oppCount,
+      isCompetitorA ? "away" : "home"
     );
   } else {
     raceEl.style.display = "none";
@@ -2494,7 +2516,7 @@ function renderMathDuelTerminal(body, last) {
   details.append(domEl("summary", "", "View Duel Results"), ...scoreLines, ...challengeRows);
 
   replaceChildrenWith(body, [
-    duelVersusLine(nameA, nameB),
+    duelArenaEl(last),
     duelBannerEl(`winner-banner tone-${banner.tone}${banner.tone === "win" ? " exp-celebrate" : ""}`, banner),
     details,
   ]);
@@ -2976,7 +2998,7 @@ function renderPulseDuelTerminal(body, last) {
     labelA.textContent = `${nameA}'s Board`;
     labelB.textContent = `${nameB}'s Board`;
   }
-  body.prepend(duelVersusLine(nameA, nameB), duelBannerEl(`winner-banner tone-${banner.tone}`, banner));
+  body.prepend(duelArenaEl(last), duelBannerEl(`winner-banner tone-${banner.tone}`, banner));
 }
 
 // Top-level dispatcher called from renderDuelCard() — mirrors
@@ -2993,7 +3015,7 @@ function renderPulseDuelActive(body) {
   if (!isCompetitorA && !isCompetitorB) {
     pulseStopCountdown();
     replaceChildrenWith(body, [
-      duelVersusLine(nameA, nameB),
+      duelArenaEl(activeDuel),
       domEl(
         "div",
         "waiting",

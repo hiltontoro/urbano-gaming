@@ -417,6 +417,65 @@ summary::after { content: "\25BE"; font-size: 11px; color: var(--muted); }
 details[open] > summary::after { content: "\25B4"; }
 pre { background: var(--surface-2); color: var(--ink); padding: 12px; border-radius: var(--r-sm); overflow-x: auto; white-space: pre-wrap; font-size: 12px; }
 
+/* ----------------------------------------------------------------- Duel arena
+ * Founder direction (2026-12-07): home side red, away side blue, crossed swords.
+ * Colour is never the only signal: each side also has its tag and position. */
+:root { --duel-home: #e5484d; --duel-away: #2f7de1; }
+
+.duel-mark { width: 22px; height: 22px; vertical-align: -5px; }
+.duel-mark-picker { width: 42px; height: 42px; vertical-align: top; }
+
+.duel-arena, .duel-corners {
+  display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: stretch; gap: 8px; margin: 0 0 14px;
+}
+.duel-side, .duel-corner { min-width: 0; border-radius: var(--r-md); border: 1.5px solid; }
+.duel-home { border-color: var(--duel-home); background: linear-gradient(135deg, rgba(229, 72, 77, 0.34), rgba(229, 72, 77, 0.08)); }
+.duel-away { border-color: var(--duel-away); background: linear-gradient(225deg, rgba(47, 125, 225, 0.34), rgba(47, 125, 225, 0.08)); }
+.duel-side {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 12px 8px;
+  text-align: center; font-size: 18px; font-weight: 800; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere;
+}
+.duel-side::before { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
+.duel-side.duel-home::before { content: "Home"; color: #ffc2c4; }
+.duel-side.duel-away::before { content: "Away"; color: #c4dbff; }
+.duel-side[data-you]::after, .duel-side[data-won]::after {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; line-height: 1;
+  padding: 4px 9px; border-radius: var(--r-pill); background: var(--ink); color: var(--bg-page);
+}
+.duel-side[data-you]::after { content: "You"; }
+.duel-side[data-won]::after { content: "Winner"; background: var(--gold); }
+.duel-side[data-you][data-won]::after { content: "You won"; }
+.duel-side[data-won] { box-shadow: 0 0 0 2px var(--gold); }
+.duel-side[data-lost] { opacity: 0.6; }
+
+/* The word "vs" stays for screen readers; sighted players get the swords. */
+.duel-vs { align-self: center; height: 56px; font-size: 0; background: url("/duel-mark.svg") center / contain no-repeat; }
+.duel-note { grid-column: 1 / -1; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); }
+
+.duel-corner { padding: 10px; }
+.duel-corner label { display: block; margin: 0 0 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink); }
+.duel-corner select { width: 100%; margin: 0; }
+/* On a phone two selects side by side would cut the names off: stack the corners. */
+@media (max-width: 540px) {
+  .duel-corners { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .duel-corners .duel-vs { height: 34px; width: 100%; }
+}
+
+#duelOptionsList[data-side="home"] .option-btn.selected { border-color: var(--duel-home); background: rgba(229, 72, 77, 0.18); box-shadow: 0 0 0 1px var(--duel-home); }
+#duelOptionsList[data-side="away"] .option-btn.selected { border-color: var(--duel-away); background: rgba(47, 125, 225, 0.2); box-shadow: 0 0 0 1px var(--duel-away); }
+#duelOptionsList[data-side="home"] .option-btn.selected .option-index-badge { background: var(--duel-home); }
+#duelOptionsList[data-side="away"] .option-btn.selected .option-index-badge { background: var(--duel-away); }
+.result-card[data-side="home"] { border-left: 5px solid var(--duel-home); }
+.result-card[data-side="away"] { border-left: 5px solid var(--duel-away); }
+
+.duel-dock .btn-primary { width: 100%; min-height: 54px; margin: 0; font-size: 16px; }
+.duel-exceptional { margin-top: 10px; }
+.duel-exceptional input { width: 100%; margin: 8px 0; }
+.duel-exceptional .row { gap: 8px; flex-wrap: wrap; }
+.duel-exceptional button { margin: 0; flex: 1 1 140px; min-height: 40px; padding: 8px 12px; font-size: 13px; }
+.duel-exceptional button[data-side="home"] { box-shadow: inset 5px 0 0 var(--duel-home); }
+.duel-exceptional button[data-side="away"] { box-shadow: inset 5px 0 0 var(--duel-away); }
+
 /* --------------------------------------------------------- Experience Layer
  * One-shot pulses only (never ambient). Disabled under reduced motion. */
 @keyframes expRevealPulse {

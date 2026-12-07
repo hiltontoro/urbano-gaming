@@ -374,7 +374,7 @@
     <button class="btn-picker" onclick="selectGame('trivia')"><span class="picker-icon">🧠</span> Trivia<span class="picker-desc">Host-paced: one question at a time, reveal after each.</span></button>
     <button class="btn-picker" onclick="selectGame('quiz')"><span class="picker-icon">📝</span> Quiz<span class="picker-desc">Self-paced: everyone answers on their own time, results reveal together.</span></button>
     <button class="btn-picker" onclick="selectGame('poker')"><span class="picker-icon">🃏</span> Poker<span class="picker-desc">A private No-Limit Hold'em table for your group.</span></button>
-    <button class="btn-picker" onclick="selectGame('duel')"><span class="picker-icon">⚔️</span> Duel<span class="picker-desc">Head-to-head challenges between two members.</span></button>
+    <button class="btn-picker" onclick="selectGame('duel')"><span class="picker-icon"><img class="duel-mark duel-mark-picker" src="/duel-mark.svg" alt="" /></span> Duel<span class="picker-desc">Head-to-head challenges between two members.</span></button>
   </div>
 </div>
 
@@ -581,6 +581,20 @@
         <div id="quizParticipantProgress"></div>
         <button class="btn-primary" id="btn-close-quiz" onclick="closeQuiz()" style="margin-top:10px;">Close Quiz</button>
       </div>
+
+      <!-- Duel controls. The Duel card on the stage keeps the setup form and
+           the live match; every action that drives a Duel lives here with the
+           other host controls. Visibility is owned by renderDuelCard(). -->
+      <div class="duel-dock" id="duelDock" style="display:none;">
+        <div id="duelDockSetup">
+          <div class="room-code-hint" id="duelSetupHint" style="margin-bottom:8px;"></div>
+          <button class="btn-primary" id="btn-start-duel" onclick="startDuel()" disabled>Start Duel</button>
+        </div>
+        <div id="duelDockActive" style="display:none;">
+          <button class="btn-primary" id="btn-resolve-duel" onclick="resolveDuel()" style="display:none;">Resolve Duel</button>
+          <div id="duelExceptionalControls"></div>
+        </div>
+      </div>
         </div>
 
       <!-- Frontend Shell Refinement Slice: the visible "Check for
@@ -665,16 +679,17 @@
            heading, or anything else generic here, needing to change. -->
       <div class="card o-stage" id="duelCard" style="display:none;">
         <div id="duelSetupState">
-          <h2>⚔️ Duel</h2>
+          <h2><img class="duel-mark" src="/duel-mark.svg" alt="" /> Duel</h2>
           <div class="room-code-hint" style="margin-bottom:8px;">Select two competitors from this session's roster.</div>
           <div id="duelLastResult" style="display:none; margin-bottom:12px;"></div>
-          <div class="row" style="gap:8px; margin-bottom:8px;">
-            <div style="flex:1;">
-              <label class="ui-label">Competitor A</label>
+          <div class="duel-corners">
+            <div class="duel-corner duel-home">
+              <label class="ui-label" for="duelCompetitorA">Home</label>
               <select id="duelCompetitorA" onchange="updateDuelStartAvailability()" class="ui-input"></select>
             </div>
-            <div style="flex:1;">
-              <label class="ui-label">Competitor B</label>
+            <span class="duel-vs" aria-hidden="true"></span>
+            <div class="duel-corner duel-away">
+              <label class="ui-label" for="duelCompetitorB">Away</label>
               <select id="duelCompetitorB" onchange="updateDuelStartAvailability()" class="ui-input"></select>
             </div>
           </div>
@@ -721,13 +736,10 @@
                Duel a Host starts through this form; nothing here lets
                the Host change it. -->
           <div class="room-code-hint" style="margin-bottom:8px;">Winner: +10 points</div>
-          <div class="room-code-hint" id="duelSetupHint" style="margin-bottom:8px;"></div>
-          <button class="btn-primary" id="btn-start-duel" onclick="startDuel()" disabled>Start Duel</button>
         </div>
         <div id="duelActiveState" style="display:none;">
-          <h2>⚔️ Duel <span id="duelActiveMechanicLabel" style="font-size:12px; font-weight:600; color:var(--muted);">🧠 Multiple Choice</span></h2>
+          <h2><img class="duel-mark" src="/duel-mark.svg" alt="" /> Duel <span id="duelActiveMechanicLabel" style="font-size:12px; font-weight:600; color:var(--muted);">🧠 Multiple Choice</span></h2>
           <div id="duelActiveBody"></div>
-          <div id="duelExceptionalControls" style="margin-top:14px;"></div>
         </div>
       </div>
 
@@ -2892,6 +2904,7 @@ function switchToNewSession(json) {
   lastKnownParticipants = [];
   activeDuel = null;
   duelHistory = [];
+  document.getElementById("duelDock").style.display = "none";
   duelOptionRowCount = 2;
   selectedDuelMechanic = "MULTIPLE_CHOICE";
   expLastInteractionState = null;
@@ -3386,11 +3399,20 @@ function styledEl(tag, className, style, text) {
   return node;
 }
 
-// The "A vs B" heading every active Duel view opens with.
-function duelVersusHeading(nameA, nameB) {
-  const heading = styledEl("div", "", "font-weight:600; margin-bottom:8px;");
-  heading.append(`${nameA} `, styledEl("span", "", "color:var(--muted); font-weight:400;", "vs"), ` ${nameB}`);
-  return heading;
+// The arena every active Duel view opens with: competitor A is the home side
+// (red, left) and competitor B the away side (blue, right). The "Home" and
+// "Away" tags and the crossed swords are drawn by session-shell.css; the names
+// go in as text.
+function duelArenaEl(nameA, nameB) {
+  const arena = domEl("div", "duel-arena");
+  arena.append(
+    domEl("span", "duel-side duel-home", nameA),
+    " ",
+    domEl("span", "duel-vs", "vs"),
+    " ",
+    domEl("span", "duel-side duel-away", nameB)
+  );
+  return arena;
 }
 
 // Deliberately does NOT re-derive "is it a valid moment to start
@@ -3407,16 +3429,23 @@ function renderDuelCard() {
   const card = document.getElementById("duelCard");
   const setupState = document.getElementById("duelSetupState");
   const activeState = document.getElementById("duelActiveState");
+  const dock = document.getElementById("duelDock");
+  const dockSetup = document.getElementById("duelDockSetup");
+  const dockActive = document.getElementById("duelDockActive");
 
   if (activeDuel) {
     card.style.display = "block";
     setupState.style.display = "none";
     activeState.style.display = "block";
+    dock.style.display = "block";
+    dockSetup.style.display = "none";
+    dockActive.style.display = "block";
     renderDuelActiveState();
     return;
   }
 
   activeState.style.display = "none";
+  dockActive.style.display = "none";
 
   // Host Unified Entry Slice 003 defect fix: reads resolvePrimaryAction()'s
   // own explicit atTurnDecisionPoint signal now, not turnTypeSelector's
@@ -3436,11 +3465,14 @@ function renderDuelCard() {
   const duelCapabilityOk = legacyUndeclared || declaredCapabilities.includes("DUEL");
   if (!turnTypeVisible || !duelCapabilityOk) {
     card.style.display = "none";
+    dock.style.display = "none";
     return;
   }
 
   card.style.display = "block";
   setupState.style.display = "block";
+  dock.style.display = "block";
+  dockSetup.style.display = "block";
   renderDuelLastResult();
   renderDuelCompetitorSelects();
   if (document.getElementById("duelOptionsInputs").children.length === 0) {
@@ -3705,6 +3737,9 @@ function renderDuelActiveState() {
   const nameA = participantDisplayName(activeDuel.competitorAParticipantId);
   const nameB = participantDisplayName(activeDuel.competitorBParticipantId);
   const mechanicLabel = document.getElementById("duelActiveMechanicLabel");
+  // Math Duel and Pulse resolve by themselves.
+  document.getElementById("btn-resolve-duel").style.display =
+    activeDuel.mechanicKey === "MATH_DUEL" || activeDuel.mechanicKey === "PULSE" ? "none" : "block";
 
   if (activeDuel.mechanicKey === "MATH_DUEL") {
     mechanicLabel.textContent = "🔢 Math Duel";
@@ -3715,13 +3750,10 @@ function renderDuelActiveState() {
   } else {
     mechanicLabel.textContent = "🧠 Multiple Choice";
     const body = document.getElementById("duelActiveBody");
-    const resolveButton = domEl("button", "btn-primary", "Resolve Duel");
-    resolveButton.setAttribute("onclick", "resolveDuel()");
     replaceChildrenWith(body, [
-      duelVersusHeading(nameA, nameB),
+      duelArenaEl(nameA, nameB),
       styledEl("div", "prompt-text", "margin-bottom:10px;", activeDuel.multipleChoice.promptText),
       styledEl("div", "room-code-hint", "margin-bottom:10px;", "Waiting for responses — resolve whenever you're ready."),
-      resolveButton,
     ]);
   }
 
@@ -3747,16 +3779,20 @@ function renderDuelExceptionalControls(nameA, nameB) {
   if (exceptional.dataset.duelId === activeDuel.duelId) return;
   exceptional.dataset.duelId = activeDuel.duelId;
   exceptional.innerHTML =
-    `<div class="room-code-hint" style="margin-bottom:6px;">Exceptional resolution</div>` +
+    `<details class="duel-exceptional">` +
+    `<summary>Exceptional resolution</summary>` +
     `<input type="text" id="duelExceptionalReason" placeholder="Reason (required for forfeit)" style="width:100%; font-family:inherit; font-size:13px; padding:8px; border-radius:6px; border:1px solid var(--line); margin-bottom:8px;" />` +
     `<div class="row" style="gap:8px; flex-wrap:wrap;">` +
     `<button class="btn-ghost" onclick="resolveDuelExceptionally('CANCELLED')">Cancel Duel</button>` +
     `<button class="btn-ghost" onclick="resolveDuelExceptionally('VOID')">Void Duel</button>` +
     `<button class="btn-danger" onclick="resolveDuelExceptionally('FORFEIT_A')"></button>` +
     `<button class="btn-danger" onclick="resolveDuelExceptionally('FORFEIT_B')"></button>` +
-    `</div>`;
+    `</div>` +
+    `</details>`;
   // The markup above is constant; the names go into the two buttons as text.
   const [forfeitA, forfeitB] = exceptional.querySelectorAll("button.btn-danger");
+  forfeitA.dataset.side = "home";
+  forfeitB.dataset.side = "away";
   forfeitA.textContent = `Forfeit ${nameA}`;
   forfeitB.textContent = `Forfeit ${nameB}`;
 }
@@ -3773,7 +3809,7 @@ function renderMathDuelActiveState(nameA, nameB) {
   const phaseLabel = md.phase === "SUDDEN_DEATH" ? "Sudden Death" : "Standard";
   const body = document.getElementById("duelActiveBody");
   replaceChildrenWith(body, [
-    duelVersusHeading(nameA, nameB),
+    duelArenaEl(nameA, nameB),
     styledEl("div", "room-code-hint", "margin-bottom:10px;", `${phaseLabel} phase`),
     styledEl("div", "room-code-hint", "margin-bottom:4px;", `${nameA}: ${md.competitorASubmittedCount} answered`),
     styledEl("div", "room-code-hint", "margin-bottom:10px;", `${nameB}: ${md.competitorBSubmittedCount} answered`),
@@ -3797,12 +3833,12 @@ function renderPulseActiveState(nameA, nameB) {
   const body = document.getElementById("duelActiveBody");
   const hint = (style, text) => styledEl("div", "room-code-hint", style, text);
   replaceChildrenWith(body, [
-    duelVersusHeading(nameA, nameB),
+    duelArenaEl(nameA, nameB),
     ...(inSetup
       ? [hint("margin-bottom:10px;", "Both competitors are privately setting up their boards. Activates automatically once both have committed.")]
       : [
           hint("margin-bottom:4px;", `Current turn: ${participantDisplayName(p.currentActorParticipantId)}`),
-          hint("margin-bottom:10px;", "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution below."),
+          hint("margin-bottom:10px;", "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution in Host controls."),
         ]),
   ]);
 }

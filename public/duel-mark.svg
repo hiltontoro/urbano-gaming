@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Duel">
+  <g transform="translate(128 128) rotate(-45)" stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round">
+    <path d="M0 -146 L19 -116 L17 52 L-17 52 L-19 -116 Z" fill="#2F7DE1"/>
+    <path d="M0 -120 L0 40" fill="none" stroke="#A9CCFF" stroke-width="6" stroke-linecap="round"/>
+    <rect x="-11" y="66" width="22" height="50" rx="5" fill="#17457F"/>
+    <path d="M-11 80 L11 88 M-11 94 L11 102" fill="none" stroke="#0B0B0B" stroke-width="4"/>
+    <path d="M-46 50 Q-52 61 -46 72 L46 72 Q52 61 46 50 Z" fill="#2F7DE1"/>
+    <circle cx="0" cy="126" r="15" fill="#2F7DE1"/>
+  </g>
+  <g transform="translate(128 128) rotate(45)" stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round">
+    <path d="M0 -146 L19 -116 L17 52 L-17 52 L-19 -116 Z" fill="#E5484D"/>
+    <path d="M0 -120 L0 40" fill="none" stroke="#FFA3A6" stroke-width="6" stroke-linecap="round"/>
+    <rect x="-11" y="66" width="22" height="50" rx="5" fill="#8F1D22"/>
+    <path d="M-11 80 L11 88 M-11 94 L11 102" fill="none" stroke="#0B0B0B" stroke-width="4"/>
+    <path d="M-46 50 Q-52 61 -46 72 L46 72 Q52 61 46 50 Z" fill="#E5484D"/>
+    <circle cx="0" cy="126" r="15" fill="#E5484D"/>
+  </g>
+</svg>
