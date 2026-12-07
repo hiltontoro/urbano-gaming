@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title data-sala="pageTitle">Sala — URBANO Gaming</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/experience.css">
+<link rel="stylesheet" href="/sala.css">
+</head>
+<body>
+
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+      <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+    </div>
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
+</header>
+<p class="signin-status" id="signin-status"></p>
+
+<nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
+  <a class="nav-link" href="/" data-i18n="shell.nav.home">Inicio</a>
+  <a class="nav-link" href="/#experiences" data-i18n="shell.nav.experiences">Experiencias</a>
+  <a class="nav-link" href="/leaderboards.html" data-i18n="shell.nav.leaderboards">Clasificaciones</a>
+  <a class="nav-link" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
+</nav>
+
+<main class="sala" id="content">
+  <h1 class="sala-title" data-sala="title">Sala</h1>
+  <p class="sala-offline" id="sala-offline" role="status" data-sala="offline" hidden>Sin conexión. Reintentando…</p>
+  <p class="sala-notice" id="sala-notice" role="alert" hidden></p>
+
+  <section id="view-loading">
+    <p class="sala-lead" data-sala="loading">Cargando…</p>
+  </section>
+
+  <section id="view-entry" hidden>
+    <p class="sala-lead" data-sala="entry.lead">Juntá a tu grupo en una sala para jugar en persona.</p>
+
+    <form class="sala-card" id="form-join" novalidate>
+      <h2 data-sala="join.title">Unirme a una sala</h2>
+      <label for="join-code" data-sala="join.code">Código de la sala</label>
+      <input id="join-code" class="sala-code-input" maxlength="6" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+      <label for="join-name" data-sala="name.label">Tu nombre</label>
+      <input id="join-name" maxlength="40" autocomplete="nickname">
+      <button class="sala-primary" id="btn-join" type="submit" data-sala="join.submit">Entrar</button>
+      <details class="sala-lost" id="lost-help">
+        <summary data-sala="lost.summary">¿Ya estabas en la sala?</summary>
+        <p data-sala="lost.body">Si entraste con tu cuenta URBANO, volvé a entrar con ella. Si no, pedile al anfitrión que toque ⋯ junto a tu nombre, elija «Devolver su lugar» y te pase el enlace.</p>
+      </details>
+    </form>
+
+    <button class="sala-quiet" id="btn-show-create" type="button" data-sala="create.reveal" hidden>Crear mi propia sala</button>
+
+    <form class="sala-card" id="form-create" novalidate>
+      <h2 data-sala="create.title">Crear una sala</h2>
+      <p class="sala-hint" data-sala="create.lead">Vas a ser el anfitrión.</p>
+      <label for="create-name" data-sala="name.label">Tu nombre</label>
+      <input id="create-name" maxlength="40" autocomplete="nickname">
+      <button class="sala-secondary" id="btn-create" type="submit" data-sala="create.submit">Crear sala</button>
+    </form>
+  </section>
+
+  <section id="view-recover" hidden>
+    <div class="sala-card">
+      <h2 data-sala="recover.title">Recuperar tu lugar</h2>
+      <p data-sala="recover.body">Este teléfono va a tomar tu lugar en la sala. El teléfono anterior deja de funcionar.</p>
+      <p class="sala-hint" id="recover-warning" data-sala="recover.warning" hidden>Este teléfono ya estuvo en una sala. Si es la misma, ese lugar se reemplaza por el tuyo.</p>
+      <button class="sala-primary" id="btn-claim" type="button" data-sala="recover.submit">Recuperar mi lugar</button>
+      <button class="sala-quiet" id="btn-claim-cancel" type="button" data-sala="cancel">Cancelar</button>
+    </div>
+  </section>
+
+  <section id="view-room" hidden>
+    <div class="sala-card sala-codecard">
+      <p class="sala-eyebrow" data-sala="room.code">Código de la sala</p>
+      <p class="sala-code" id="room-code"></p>
+      <p class="sala-hint" data-sala="room.invite">Para invitar, pasales este enlace o que escriban el código en la página de la sala.</p>
+      <p class="sala-link" id="room-link"></p>
+      <button class="sala-secondary" id="btn-copy" type="button" data-sala="room.copy">Copiar enlace</button>
+      <p class="sala-hint" id="copy-status" role="status" hidden></p>
+    </div>
+
+    <div class="sala-card">
+      <h2 id="members-title"></h2>
+      <ul class="sala-members" id="members"></ul>
+      <p class="sala-hint" id="host-hint" data-sala="host.hint" hidden>¿Alguien perdió su lugar? Tocá ⋯ junto a su nombre.</p>
+    </div>
+
+    <div class="sala-room-actions">
+      <button class="sala-quiet" id="btn-other" type="button" data-sala="room.other">Ir a otra sala</button>
+      <button class="sala-danger" id="btn-close-room" type="button" data-sala="room.close" hidden>Cerrar la sala</button>
+    </div>
+  </section>
+</main>
+
+<div class="sala-overlay" id="dialog" hidden>
+  <div class="sala-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+    <h2 id="dialog-title"></h2>
+    <p id="dialog-body"></p>
+    <p class="sala-link" id="dialog-link" hidden></p>
+    <p class="sala-hint" id="dialog-status" role="status" hidden></p>
+    <div class="sala-dialog-actions">
+      <button class="sala-primary" id="dialog-confirm" type="button"></button>
+      <button class="sala-quiet" id="dialog-cancel" type="button"></button>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <p data-i18n="shell.footer.part">URBANO Gaming — parte de URBANO</p>
+  <p><a href="/legal.html" data-i18n="shell.footer.legal">Términos, privacidad y reglas</a></p>
+  <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
+</footer>
+
+<script src="/urbanoI18n.js"></script>
+<script src="/urbanoAuth.js"></script>
+<script src="/sessionSync.js"></script>
+<script src="/sala.js"></script>
+</body>
+</html>
