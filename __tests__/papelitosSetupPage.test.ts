@@ -809,6 +809,21 @@ describe("the phone leaves", () => {
     expect([...guest.phone.storage.values()].join()).not.toContain("secreto");
   });
 
+  it("a game cancelled while this tab was reloading leaves nothing typed behind", async () => {
+    const { srv, host, guests } = await table(["Ana", "Beto"]);
+    const guest = guests[0];
+    typeInto(guest, inputs(guest)[0], "secreto");
+    guest.network.online = false; // the page being replaced never learns of the cancellation
+    host.click("pp-cancel-match");
+    host.click("dialog-confirm");
+    await until(() => visible(host, "pp-idle"), "cancelled");
+    expect([...guest.phone.tab.values()].join()).toContain("secreto");
+
+    const reloaded = open(srv, { url: `/sala.html?sala=${ROOM}`, phone: guest.phone, sameTab: true });
+    await until(() => visible(reloaded, "pp-idle"), "no game");
+    expect([...reloaded.phone.tab.values()].join()).not.toContain("secreto");
+  });
+
   it("closing the room erases what was typed for it", async () => {
     const { host } = await table(["Ana", "Beto"]);
     typeInto(host, inputs(host)[0], "secreto");

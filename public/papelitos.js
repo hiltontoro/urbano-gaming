@@ -382,7 +382,7 @@
       st.token = token;
       st.room = room;
       if (!room.match || (room.match.status !== "SETUP" && room.match.status !== "PLAYING")) {
-        if (st.match) dropDraft();
+        dropDraft(); // whatever was half typed belonged to a game that is gone, even one this page never saw
         if (!st.busy) take(null);
         render();
         return Promise.resolve();
