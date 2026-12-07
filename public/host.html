@@ -1,453 +1,317 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0a0a0a" />
 <title>URBANO Gaming — Host</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/session-shell.css">
 <style>
   /*
-   * UI Convergence — Constitutional Layer (Tier 1).
-   * Colors and typography here implement the URBANO Brandbook v2.0
-   * directly (charcoal/gold/ivory, Montserrat) — not provisional, not
-   * gated on a playtest. --done/--wrong/--danger are a deliberate
-   * exception: functional status colors (correct/incorrect/destructive
-   * feedback) sit outside the Brandbook's "three colors, nothing more"
-   * identity system by design, the same way any strict brand system
-   * still needs a separate, accessible semantic palette for state.
-   * Anything belonging to the separate, evidence-gated Experience Layer
-   * (purple accent, reveal/celebration motion) is explicitly out of
-   * scope for this tier — see UI_CONVERGENCE_IMPLEMENTATION_RECORD.md.
+   * Host-specific layer. Tokens, brand header, cards, buttons, forms, stepper,
+   * option tiles, results, leaderboard, banners and notices live in the shared
+   * /session-shell.css (also used by participant.html). Kept inline on purpose:
+   * the .collapsed visibility rules the page scripts and quiz.test.ts depend on,
+   * and everything that only the host surface uses.
+   *
+   * Never set `display` on an id the scripts toggle inline (the inline value
+   * would win); layout lives on wrappers.
    */
-  :root {
-    --charcoal: #0a0a0a;
-    --bg-page: #0a0a0a;
-    --bg-card: #161616;
-    --surface-2: #1c1c1c;
-    --ink: #f5f1e8;
-    --muted: #9b9689;
-    --line: #2a2a2a;
-    --gold: #d4af37;
-    --gold-bg: rgba(212, 175, 55, 0.12);
-    --accent: #d4af37;
-    --accent-dark: #b8952c;
-    --accent-ink: #0a0a0a;
-    --primary-fill: #f5f1e8;
-    --primary-ink: #0a0a0a;
-    --done: #34d399;
-    --done-bg: rgba(52, 211, 153, 0.14);
-    --wrong: #f87171;
-    --wrong-bg: rgba(248, 113, 113, 0.14);
-    --upcoming: #333333;
-    --danger: #f87171;
-    --danger-bg: rgba(248, 113, 113, 0.14);
-  }
-  * { box-sizing: border-box; }
-  /* Native form controls don't inherit body colors — without this every
-     text input/textarea renders with the browser's default white
-     background regardless of the theme above it. */
-  input, textarea, select {
-    background: var(--surface-2); color: var(--ink);
-  }
-  input::placeholder, textarea::placeholder { color: var(--muted); }
-  body {
-    font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg-page);
-    color: var(--ink);
-    max-width: 720px;
-    margin: 24px auto;
-    padding: 0 16px 60px;
-  }
-  /* Frontend Shell Refinement Slice: .brand became a full-width row so
-     a role badge (HOST) can sit at the far right without disturbing
-     the mark/word/badge group's own tight spacing — that group now
-     lives in .brand-identity, the only thing space-between separates
-     from the role badge. Mirrors participant.html's identical
-     correction. */
-  .brand {
-    display: flex; align-items: center; justify-content: space-between;
-    width: 100%; margin-bottom: 10px;
-  }
-  .brand-identity { display: inline-flex; align-items: center; gap: 10px; }
-  .identity-role-badge {
-    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--muted); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px;
-    white-space: nowrap; flex-shrink: 0;
-  }
-  /* Same visually-hidden technique participant.html already
-     established for its own <h1> — keeps it in the accessibility tree
-     as the page's one heading landmark while removing its visual
-     footprint, which now duplicates .brand's own identity above it. */
-  .sr-only {
-    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
-  }
-  /* URBANO Gaming logo (production playtest refinement): the
-     constitutional U mark and gold dot are unchanged — only a purple
-     glow is added, matching the "Built on the Constitutional Identity"
-     relationship documented in Product/URBANO_Gaming_Application.md
-     (every Logo Concepts direction keeps the same U; only the
-     expression around it changes). Deliberately reuses the existing
-     lightweight vector mark plus a CSS filter rather than importing
-     the heavier produced concept asset — same visual outcome, no
-     added page weight, and no loss of the mark's fixed constitutional
-     shape. Which concept direction (pixel outline, arcade frame, retro
-     type, CRT) eventually wins stays an open, evidence-gated question;
-     this is the treatment common to all of them. */
-  .brand-mark {
-    width: 24px; height: 26px; display: block;
-    filter: drop-shadow(0 0 6px var(--exp-purple-glow));
-  }
-  .brand-word { font-size: 17px; font-weight: 700; color: var(--ink); letter-spacing: 0.02em; }
-  .brand-badge {
-    /* Purple, not gold — this tag marks the Gaming *application* of
-       the identity, not a Recognition moment, and "la letra nunca es
-       dorada" continues to govern the wordmark itself regardless. */
-    background: var(--exp-purple-bg); border: 1px solid var(--exp-purple);
-    color: var(--exp-purple); font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
-    text-transform: uppercase; padding: 3px 8px; border-radius: 999px;
-  }
-  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .subtitle { color: var(--muted); margin-top: 0; margin-bottom: 20px; font-size: 14px; }
+  body { max-width: 1120px; }
+  .subtitle { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
 
-  .stepper { display: flex; justify-content: space-between; margin: 24px 0; }
-  .step { flex: 1; text-align: center; position: relative; }
-  .step:not(:last-child)::after {
-    content: ""; position: absolute; top: 7px; left: 50%; width: 100%; height: 2px;
-    background: var(--upcoming); z-index: 0;
-  }
-  /* Activity color language (production playtest refinement): the
-     stepper's "already passed" state used --done (the same green
-     reserved elsewhere for a correct answer) and its "currently here"
-     state used gold — neither maps to this project's actual color
-     grammar. Gold is Recognition, reserved for a result (a score, a
-     winner); the step you're currently on isn't a result, it's
-     something happening right now, so it becomes purple (Activity),
-     matching .exp-live elsewhere. A step already passed is neither —
-     it's just traveled ground — so it becomes a plain ivory fill, no
-     color-coded meaning at all, removing the leftover green entirely. */
-  .step-done:not(:last-child)::after { background: var(--ink); }
-  .step-dot {
-    display: inline-block; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--upcoming); position: relative; z-index: 1; margin-bottom: 6px;
-  }
-  .step-done .step-dot { background: var(--ink); }
-  .step-active .step-dot { background: var(--exp-purple); box-shadow: 0 0 0 4px var(--exp-purple-glow); }
-  .step-label { display: block; font-size: 11px; color: var(--muted); }
-  .step-active .step-label { color: var(--exp-purple); font-weight: 600; }
-  .step-done .step-label { color: var(--muted); }
+  /* ------------------------------------------------------------- layout
+     One column on phones (the dock floats pinned at the bottom), two columns
+     from 980px: the stage on the left, a sticky rail (controls, scores) on the
+     right. The rail comes FIRST in the DOM so keyboard and screen-reader users
+     reach the controls before the long authoring form; the grid places it on
+     the right. .host-main/.host-rail are display:contents on phones so the
+     .o-* order values interleave their children into one visual order. */
+  .host-layout { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; column-gap: 24px; }
+  .host-main, .host-rail { display: contents; }
+  .o-room { order: 1; }
+  .o-stage { order: 2; }
+  .o-people { order: 3; }
+  .o-scores { order: 4; }
+  .o-tools { order: 5; }
+  .o-dock { order: 99; }
 
-  .card {
-    background: var(--bg-card); border: 1px solid var(--line); border-radius: 12px;
-    padding: 16px 18px; margin-bottom: 14px;
-  }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 10px; }
-
-  .option-list { list-style: none; padding: 0; margin: 0 0 8px; }
-  .option-row {
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 6px;
-    border: 1px solid var(--line); border-radius: 8px; font-size: 14px;
-  }
-  .option-row.is-correct { border-color: var(--done); background: var(--done-bg); }
-  .option-row.is-wrong-selected { border-color: var(--wrong); background: var(--wrong-bg); }
-  .option-index-badge {
-    display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px;
-    border-radius: 50%; background: var(--upcoming); font-size: 12px; font-weight: 700; flex-shrink: 0;
-  }
-  .option-row.is-correct .option-index-badge { background: var(--done); color: var(--charcoal); }
-  .correct-tag { margin-left: auto; font-size: 12px; font-weight: 700; color: var(--done); }
-
-  .question-form-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .question-form-row input[type="text"], .question-form-row input[type="number"] {
-    font-family: inherit; font-size: 14px; padding: 8px 10px; border-radius: 6px;
-    border: 1px solid var(--line); flex: 1;
-  }
-  .points-input { width: 72px !important; flex: 0 0 auto !important; }
-  .draft-item-row {
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 6px;
-    border: 1px solid var(--line); border-radius: 8px; font-size: 13px; background: var(--surface-2);
-  }
-  .draft-question-text { flex: 1; }
-  .draft-item-row.invalid { border-color: var(--wrong); background: var(--wrong-bg); }
-  .item-queue-count { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-  .item-filter-input {
-    width: 100%; font-family: inherit; font-size: 13px; padding: 7px 10px;
-    border-radius: 6px; border: 1px solid var(--line); margin-bottom: 10px;
-  }
-  .import-card { border: 1px dashed var(--line); border-radius: 8px; padding: 12px; margin: 10px 0; }
-  .import-card textarea {
-    width: 100%; font-family: "SF Mono", Menlo, monospace; font-size: 12px; padding: 8px;
-    border-radius: 6px; border: 1px solid var(--line); resize: vertical;
-  }
-  .prepared-question-row {
-    display: flex; align-items: center; gap: 10px; padding: 8px 10px; margin-bottom: 6px;
-    border: 1px solid var(--line); border-radius: 8px; font-size: 13px;
-  }
-  .prepared-question-row.consumed { opacity: 0.5; }
-  .ordinal-badge {
-    display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
-    border-radius: 6px; background: var(--gold-bg); color: var(--accent); font-weight: 700; font-size: 12px; flex-shrink: 0;
-  }
-  .engine-tag {
-    font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700;
-    padding: 2px 8px; border-radius: 999px; background: var(--gold-bg); color: var(--accent); margin-left: 8px;
+  @media (min-width: 980px) {
+    .host-layout { grid-template-columns: minmax(0, 1.55fr) minmax(360px, 1fr); }
+    .host-main, .host-rail { display: block; min-width: 0; }
+    .host-main { grid-column: 1; grid-row: 1; }
+    .host-rail {
+      grid-column: 2; grid-row: 1;
+      position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto;
+      scrollbar-width: thin; padding: 4px; margin: -4px;
+    }
   }
 
+  /* ------------------------------------------------------ Host Controls dock */
+  .host-dock {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0) 42%), #171717;
+    border: 1px solid var(--line-strong); border-radius: var(--r-lg);
+    padding: 16px; margin-bottom: 16px; box-shadow: var(--shadow-2);
+  }
+  /* Phones and tablets (the exact complement of the 980px desktop query: no gap
+     at fractional widths): the dock is a floating card pinned above the bottom
+     edge, so it reads as one of the cards wherever it sits. It never outgrows
+     the screen (capped, scrolls inside) and the page's end padding is cancelled
+     so it does not float 64px above the end of the page. */
+  @media not all and (min-width: 980px) {
+    .host-dock {
+      position: sticky; bottom: max(8px, env(safe-area-inset-bottom, 0px)); z-index: 30;
+      margin: 8px 0 calc(8px - var(--page-end-space)); padding: 14px;
+      max-height: 72vh; max-height: 72dvh; overflow-y: auto; overscroll-behavior: contain;
+      background: rgba(24, 24, 24, 0.94); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+      /* first shadow: an opaque strip of page color under the card, so scrolling content does not peek through the 8px gap */
+      box-shadow: 0 12px 0 0 var(--bg-page), 0 22px 44px -22px rgba(0, 0, 0, 0.95), 0 -12px 32px -18px rgba(0, 0, 0, 0.9);
+    }
+    /* Keep a focused field out from under the pinned card. */
+    html { scroll-padding-bottom: min(380px, 50vh); }
+    .host-dock .secondary-actions { margin-top: 10px; padding-top: 0; border-top: 0; }
+    /* A tall start form (Open Response / Quiz / Voting) would cover the screen:
+       let the dock flow with the page instead of pinning it, right under the
+       room strip (order: 1) so Lock/Start never ends up at the bottom of a long
+       page. Trivia's start form is only a one-line hint, so Trivia stays pinned. */
+    .host-dock:has(#openResponseStartForm:not(.collapsed), #quizStartForm:not(.collapsed), #votingStartForm:not(.collapsed)) {
+      position: static; order: 1; margin: 0 0 16px; padding: 16px; max-height: none; overflow: visible;
+      background: #171717; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-2);
+    }
+    .host-dock:has(#openResponseStartForm:not(.collapsed), #quizStartForm:not(.collapsed), #votingStartForm:not(.collapsed)) .dock-forms { max-height: none; }
+  }
+  /* Landscape phones and heavy zoom leave too little height for a pinned card. */
+  @media (max-width: 979.98px) and (max-height: 500px) {
+    .host-dock {
+      position: static; order: 1; margin: 0 0 16px; padding: 16px; max-height: none; overflow: visible;
+      background: #171717; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-2);
+    }
+    .host-dock .secondary-actions { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  }
+  .dock-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .dock-title { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  #interactionLabel {
+    margin: 0; text-align: right; font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
+    color: var(--exp-purple-soft); font-variant-numeric: tabular-nums;
+  }
+  .host-dock .stepper { margin: 0 0 14px; }
+  /* Submission progress lives in the dock, next to the action it informs. */
+  .host-dock #progressCard { background: none; border: 0; box-shadow: none; padding: 0; margin: 0 0 12px; }
+  .host-dock #progressCard h2 { display: none; }
+  .host-dock #progressCard .progress-bar { margin: 0 0 8px; }
+  .host-dock #progressCard .progress-label { text-align: left; font-size: 13px; }
+  .dock-primary { display: flex; flex-direction: column; gap: 10px; }
+  .host-dock .room-code-hint { text-align: left; margin: 0 0 8px; }
+  #btn-lock-lobby-compact, #btn-primary-action, #btn-close-quiz {
+    width: 100%; min-height: 54px; margin: 0; font-size: 16px;
+  }
+
+  /* The single state-driven primary action: one occupant at a time. */
+  .primary-action-bar { margin: 0; padding: 0; border: 0; background: none; }
+  .trivia-final-results-banner {
+    margin: 0 0 12px; padding: 12px 14px; border-radius: var(--r-md); font-size: 13px; font-weight: 700;
+    text-align: center; background: var(--gold-bg); color: var(--accent);
+    border: 1px solid rgba(212, 175, 55, 0.5); box-shadow: var(--glow-gold);
+  }
+
+  /* Choose Turn Type: a segmented control. */
+  .turn-type-selector { margin: 0 0 12px; }
+  /* A choice of one is not a choice (Trivia-only sessions): collapse the
+     selector. It stays in the DOM and keeps its inline display, so the scripts
+     still toggle it; only its box and paint go away. Needs :has(); browsers
+     without it simply keep showing the selector. */
+  .turn-type-selector:not(:has(.btn-turn-type:not([style*="none"]) ~ .btn-turn-type:not([style*="none"]))) {
+    height: 0; margin: 0; overflow: hidden; visibility: hidden;
+  }
+  /* Trivia-only session with no question queued: the lone (disabled) turn-type pill is collapsed
+     above, and Start Trivia would otherwise be a silent no-op. Say why. */
+  #triviaNextQuestionHint:empty::before { content: "Add questions under Authoring Workspace \2192 Manage Content to start Trivia."; }
+  .turn-type-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .turn-type-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 20px; }
+  .btn-turn-type {
+    margin: 0; min-height: 38px; padding: 9px 14px; font-size: 13px; font-weight: 700;
+    border-radius: var(--r-pill); background: transparent; color: var(--ink); border: 0;
+  }
+  .btn-turn-type.active { background: var(--primary-fill); color: var(--primary-ink); box-shadow: 0 8px 20px -12px rgba(245, 241, 232, 0.7); }
+  .btn-turn-type:disabled { color: var(--muted); opacity: 0.55; }
+  .voting-source-selector { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; font-size: 13px; }
+  .voting-source-selector label { display: flex; align-items: center; gap: 8px; color: var(--ink); font-weight: 500; }
+  .voting-source-selector label:has(input:disabled) { color: var(--muted); }
+
+  /* The start forms can be tall (Voting): scroll inside the dock, never grow it. */
+  .dock-forms { max-height: 40vh; overflow-y: auto; padding: 6px; margin: -6px; }
+  .dock-forms > * { margin: 0; }
+
+  /* Visibility rules. Keep each as its own exact `display: none;` rule: the
+     scripts toggle the .collapsed class and quiz.test.ts pins the Quiz one. */
+  #openResponseStartForm.collapsed { display: none; }
+  #triviaStartForm.collapsed { display: none; }
+  /* Slice 009 defect fix: this rule never existed for votingStartForm, even
+     before this slice — its own "collapsed" class toggling (present since
+     Slice 007) had no matching CSS, so the Voting form was visible
+     unconditionally whenever primaryActionBar was shown, including at
+     LOBBY_OPEN/PROMPT_ACTIVE/SUBMISSIONS_CLOSED. Caught by that slice's
+     browser operational simulation. */
+  #votingStartForm.collapsed { display: none; }
+  /* Quiz Experience: same rule, same reasoning as votingStartForm's own fix
+     directly above — caught before it could repeat that defect. */
+  #quizStartForm.collapsed { display: none; }
+
+  /* Quiz card inside the dock. The progress list has one row per participant:
+     bound it so an open Quiz can never push the timer or Close Quiz off screen. */
+  .host-dock .card { background: var(--surface-2); box-shadow: none; margin: 0; padding: 14px; border-color: var(--line-strong); }
+  .host-dock #quizParticipantProgress { max-height: 28vh; overflow-y: auto; overscroll-behavior: contain; }
+  .host-dock #quizParticipantProgress .standing-row { padding: 6px 10px; margin-bottom: 4px; }
+
+  /* Lifecycle slot: End Session always; rematch controls once complete. */
+  .secondary-actions {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line);
+  }
+  .secondary-actions button { margin: 0; min-height: 40px; padding: 8px 16px; font-size: 13px; }
+  /* After SESSION_COMPLETE the continuation controls are the point: stacked, full width,
+     rematch first. End Session is inert by then, so it steps aside (the scripts only
+     toggle its disabled flag, never its display). */
+  .secondary-actions .btn-primary { flex: 1 1 100%; min-height: 50px; font-size: 14px; }
+  #btn-complete:disabled { display: none; }
+  .secondary-actions .room-code-hint { flex: 1 1 100%; margin: 0; }
+
+  /* ------------------------------------------------------------- room card
+     Pre-lock: the hero of the screen. After the lobby locks it collapses to a
+     slim strip (the scripts toggle .compact) so the live controls get the room. */
+  .room-code-card { text-align: center; padding: 22px 20px 18px; }
   .room-code {
-    font-family: "SF Mono", Menlo, monospace; font-size: 40px; font-weight: 700;
-    letter-spacing: 0.15em; text-align: center; padding: 14px; border: 2px dashed var(--accent);
-    border-radius: 10px; color: var(--accent); background: var(--surface-2);
+    font-family: inherit; font-weight: 800; font-size: clamp(40px, 12vw, 72px); letter-spacing: 0.16em;
+    line-height: 1.05; text-align: center; color: var(--gold); padding: 6px 0 6px 0.16em;
+    text-shadow: 0 0 32px rgba(212, 175, 55, 0.3); font-variant-numeric: tabular-nums;
   }
-  .room-code-hint { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  .room-code-card .room-code-hint { margin-top: 4px; }
+  .room-code-card.compact {
+    display: flex; align-items: center; justify-content: flex-start; gap: 14px; text-align: left;
+    padding: 12px 16px; border-color: var(--line-strong); background: var(--bg-card); box-shadow: var(--shadow-1);
+  }
+  .room-code-card.compact::before {
+    content: "Room code"; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
+  }
+  .room-code-card.compact .room-code { font-size: 26px; padding: 0 0 0 0.12em; letter-spacing: 0.12em; text-shadow: none; }
+  .room-code-card.compact .room-code-hint { display: none; }
+  .room-code-card.compact h2 { display: none; }
 
   .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
   .kv .k { color: var(--muted); }
   .kv .v { font-family: monospace; word-break: break-all; text-align: right; margin-left: 12px; }
 
-  .participant-list { list-style: none; padding: 0; margin: 0; }
-  .participant-list li { padding: 4px 0; font-size: 14px; }
-
-  .prompt-text {
-    font-size: 18px; line-height: 1.5; padding: 14px; background: var(--surface-2);
-    border-left: 4px solid var(--accent); border-radius: 4px;
+  /* ------------------------------------------------------ participants chips
+     The <li> holds only the name (DOM-pinned): the dot is a pseudo-element. */
+  .participant-list { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .participant-list li {
+    display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 14px 7px 10px;
+    border-radius: var(--r-pill); background: var(--surface-2); border: 1px solid var(--line-strong);
+    font-size: 14px; font-weight: 600; overflow-wrap: anywhere;
   }
-
-  .progress-bar { height: 8px; background: var(--upcoming); border-radius: 4px; overflow: hidden; margin: 8px 0; }
-  .progress-fill { height: 100%; background: var(--done); }
-  .progress-label { font-size: 13px; color: var(--muted); }
-
-  .result-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
-  .result-card.is-correct { border-color: var(--done); background: var(--done-bg); }
-  .result-card.is-wrong { border-color: var(--wrong); background: var(--wrong-bg); }
-  .result-name { font-weight: 600; font-size: 13px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; }
-  .result-text { font-size: 15px; }
-  .correctness-badge { font-size: 12px; }
-
-  .standing-row {
-    display: flex; align-items: center; gap: 8px; padding: 8px 0;
-    border-bottom: 1px solid var(--line);
+  .participant-list li::before {
+    content: ""; width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto;
+    background: var(--exp-purple-soft); box-shadow: 0 0 10px var(--exp-purple-glow);
   }
-  .standing-row:last-child { border-bottom: none; }
-  .standing-name { flex: 1; font-size: 14px; }
-  .standing-score { font-weight: 700; font-size: 16px; min-width: 40px; text-align: right; color: var(--gold); }
-  /* Founder iPhone playtest correction: the previous numeric
-     spinner (type="number") was awkward to operate on a phone —
-     dragging/typing a value then hitting a separate "Award" button in
-     the time available felt fiddly. Replaced with a single fixed
-     quick-tap action; sized as its own comfortable touch target
-     (mirrors the Quiz-only button correction elsewhere in this file)
-     rather than the small inline size the old text-plus-button pair
-     used. min-height raised 40px -> 44px per final mobile re-measurement
-     — scoped to this one control only, not the shared button/.btn-secondary
-     rules every other control in this file still uses. */
-  .award-btn { padding: 8px 14px; font-size: 13px; margin: 0; min-height: 44px; }
-  .winner-banner {
-    margin-top: 12px; padding: 12px 14px; border-radius: 8px; font-weight: 700;
-    text-align: center; background: var(--gold-bg); color: var(--gold); border: 1px solid var(--gold);
-    font-size: 15px;
-  }
+  .participant-list:empty::before { content: "Waiting for players to join…"; color: var(--muted); font-size: 14px; }
 
-  button {
-    font-family: inherit; font-size: 14px; padding: 10px 16px; border-radius: 8px;
-    border: none; cursor: pointer; margin: 4px 6px 4px 0;
-  }
-  button:disabled { cursor: not-allowed; opacity: 0.4; }
-  /* Primary buttons are ivory-filled, not gold-filled — gold stays a
-     rare accent (room code, standings, winner banner), not the fill
-     color of every action button on every screen. That restraint is
-     the actual discipline the Brandbook asks for ("si el dorado se
-     siente presente, es demasiado"), not just a color swap. */
-  .btn-primary { background: var(--primary-fill); color: var(--primary-ink); }
-  .btn-secondary { background: transparent; color: var(--ink); border: 1px solid var(--ink); }
-  .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
-  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
-
-  details { margin-top: 20px; }
-  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-  pre { background: var(--surface-2); color: var(--ink); padding: 10px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; font-size: 12px; }
-
-  .waiting { text-align: center; color: var(--muted); padding: 20px 0; }
-
-  .notice {
-    padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;
-    font-size: 14px; border: 1px solid var(--danger);
-    background: var(--danger-bg); color: var(--danger);
-  }
-  .notice-info { border-color: var(--accent); background: var(--gold-bg); color: var(--accent); }
-
-  /* Structural Tier 2 (UI Convergence), rearranged per production
-     playtest findings: the Roster (Participants + Standings) is who's
-     actually in the game and how they're doing — a host needs that at
-     a glance, not buried after the Current Turn content. The Roster
-     block is placed first in markup so it appears first both when
-     stacked (mobile/narrow, below the breakpoint — the host is not
-     guaranteed to be on a wide screen) and as the left column at
-     ≥860px. The column ratio (1fr / 1.4fr) is far more even than the
-     original 1fr / 2fr split, which read as making the Roster an
-     afterthought rather than a first-class region. */
-  .control-grid { display: block; }
-  .control-grid-side .card { margin-bottom: 14px; }
-  @media (min-width: 860px) {
-    .control-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 14px; align-items: start; }
-  }
-
-  /* The room code matters most before the lobby locks (that's when
-     people are still joining) and far less afterward — collapsing it
-     to a slim strip once running frees real vertical space for the
-     actual game controls without losing the code entirely. */
-  .room-code-card.compact { padding: 10px 14px; }
-  .room-code-card.compact .room-code {
-    font-size: 20px; padding: 4px 10px; border-width: 1px; border-style: dashed;
-    display: inline-block; letter-spacing: 0.1em;
-  }
-  .room-code-card.compact .room-code-hint { display: none; }
-  .room-code-card.compact h2 { display: none; }
-
-  /* "Manage Content" disclosure — the Authoring Workspace is backstage,
-     pre-game tooling; once the lobby locks it collapses by default
-     (still reachable, since PREPARE_QUESTIONS remains valid mid-game)
-     rather than permanently occupying the screen a host is now using
-     to run the live Turn. */
-  #manageContentToggle { margin-bottom: 10px; }
+  /* ----------------------------------------------------------- authoring */
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  #manageContentToggle { margin: 0; min-height: 40px; padding: 9px 16px; font-size: 13px; }
+  #authoringWorkspaceBody { margin-top: 16px; }
   #authoringWorkspaceBody.collapsed { display: none; }
 
-  /* The single, state-driven primary action — always the same place,
-     always the one thing to look at next, per the accepted Structural
-     Tier 2 design: one Interaction Engine's own answer to "what's next"
-     drives this, not a fixed Trivia-shaped sequence of buttons. */
-  .primary-action-bar {
-    position: sticky; bottom: 0; z-index: 5;
-    background: var(--bg-page); padding: 10px 0 4px;
-    border-top: 1px solid var(--line); margin-top: 10px;
+  /* The item editor reuses .option-row for its editable rows; keep them slim. */
+  #createItemFields .option-row, #itemQueueList .option-row {
+    padding: 6px 12px; gap: 10px; border-width: 1px; border-color: var(--field-border); border-radius: var(--r-sm); font-size: 14px;
   }
-  #btn-primary-action { width: 100%; font-size: 16px; padding: 14px 16px; }
-
-  /* Trivia Game composition correction (post-Slice-009). */
-  .trivia-final-results-banner {
-    margin-bottom: 10px; padding: 10px 14px; border-radius: 8px;
-    font-size: 13px; font-weight: 600; text-align: center;
-    background: var(--gold-bg); color: var(--accent); border: 1px solid var(--accent);
+  #createItemFields .option-index-badge, #itemQueueList .option-index-badge { width: 24px; height: 24px; font-size: 12px; }
+  .question-form-row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .question-form-row input[type="text"], .question-form-row input[type="number"] {
+    font-family: inherit; font-size: 16px; padding: 8px 10px; border-radius: 8px;
+    border: 1px solid var(--field-border); flex: 1;
   }
-
-  /* Slice 009 (Engine Selection + PARTICIPANTS Voting). One explicit
-     "Choose Turn Type" selector replaces the previous default-plus-
-     toggle pair and the separately always-on Voting toggle — see
-     resolvePrimaryAction() and selectTurnType(). */
-  .turn-type-selector { margin-bottom: 10px; }
-  .turn-type-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
-  .turn-type-options { display: flex; gap: 8px; }
-  .btn-turn-type {
-    flex: 1; font-size: 13px; padding: 8px 10px; border-radius: 6px;
-    background: transparent; color: var(--ink); border: 1px solid var(--line);
+  .points-input { width: 72px !important; flex: 0 0 auto !important; }
+  .draft-item-row {
+    display: flex; align-items: center; gap: 8px; padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 13px; background: var(--surface-2);
   }
-  .btn-turn-type.active { background: var(--primary-fill); color: var(--primary-ink); border-color: var(--primary-fill); }
-  .btn-turn-type:disabled { color: var(--muted); border-color: var(--line); opacity: 0.6; }
-  .voting-source-selector { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; font-size: 13px; }
-  .voting-source-selector label:has(input:disabled) { color: var(--muted); }
-  #openResponseStartForm.collapsed { display: none; }
-  #triviaStartForm.collapsed { display: none; }
-  /* Slice 009 defect fix: this rule never existed for votingStartForm,
-     even before this slice — its own "collapsed" class toggling
-     (present since Slice 007) had no matching CSS, so the Voting form
-     was visible unconditionally whenever primaryActionBar was shown,
-     including at LOBBY_OPEN/PROMPT_ACTIVE/SUBMISSIONS_CLOSED. Caught by
-     this slice's browser operational simulation, fixed here since it's
-     the same form this slice already restructures. */
-  #votingStartForm.collapsed { display: none; }
-  /* Quiz Experience: same rule, same reasoning as votingStartForm's own
-     fix directly above — caught before it could repeat that defect,
-     during this slice's own browser operational simulation. */
-  #quizStartForm.collapsed { display: none; }
-  /* Quiz Experience mobile validation: the shared `button` rule's
-     10px vertical padding measured at 38px tall on a real device —
-     under the ~44pt touch-target guideline. Scoped to this one
-     Quiz-only control rather than widening the shared `button`/
-     `.btn-primary` rule, which would resize every button across every
-     Experience. */
-  #btn-close-quiz { padding: 14px 16px; min-height: 44px; }
-
-  .secondary-actions { margin-top: 16px; }
-  .secondary-actions button { font-size: 12px; padding: 7px 12px; }
-
-  /* ============================================================
-     Experience Layer (hypothesis, not constitutional). Purple signals
-     Activity — "this is happening right now" — the deliberate
-     counterpart to gold's Recognition — "this has been decided." See
-     Product/URBANO_Gaming_Application.md for the constitutional
-     boundary this stays inside, and each hypothesis's own tracking.
-     Every rule below is additive and individually removable: deleting
-     this block plus the exp-live/exp-reveal-pulse/exp-celebrate
-     classes fully reverts to the Structural Tier 2 baseline with no
-     other change required.
-     ============================================================ */
-  :root {
-    --exp-purple: #7c3aed;
-    --exp-purple-glow: rgba(124, 58, 237, 0.45);
-    --exp-purple-bg: rgba(124, 58, 237, 0.12);
+  .draft-question-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  /* Phones: the summary, Edit and Remove cannot share one line (the editor's Done button ended up
+     off screen at 375px). Wrap the row and let the text take a full line. */
+  @media (max-width: 540px) {
+    .draft-item-row { flex-wrap: wrap; }
+    .draft-item-row > div { min-width: 100%; }
+    .draft-question-text { flex: 1 1 100%; }
+    .question-form-row input[type="text"], .option-row input[type="text"] { width: 100%; min-width: 0; }
+  }
+  .draft-item-row.invalid { border-color: var(--wrong); background: var(--wrong-bg); }
+  .item-queue-count { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .item-filter-input { width: 100%; font-size: 16px; padding: 9px 12px; margin-bottom: 10px; }
+  .import-card { border: 1px dashed var(--line-strong); border-radius: var(--r-md); padding: 16px; margin: 0 0 16px; background: rgba(255, 255, 255, 0.015); }
+  .import-card textarea { width: 100%; font-family: "SF Mono", Menlo, monospace; font-size: 16px; padding: 10px; resize: vertical; }
+  .prepared-question-row {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid var(--line); border-radius: var(--r-sm); font-size: 13px; overflow-wrap: anywhere;
+  }
+  .prepared-question-row.consumed { opacity: 0.5; }
+  .ordinal-badge {
+    display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
+    border-radius: 8px; background: var(--gold-bg); color: var(--accent); font-weight: 700; font-size: 12px; flex-shrink: 0;
   }
 
-  /* Hypothesis: the active Turn reads as "live" via a purple border +
-     soft glow, replacing the prompt's default gold framing only while
-     a Turn is actually active — gold returns once it isn't. */
-  .prompt-text.exp-live {
-    border-left-color: var(--exp-purple);
-    box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.18), 0 0 20px var(--exp-purple-glow);
+  /* Inputs the page scripts build with inline styles (border, 14px/13px text): their inline values
+     cannot be edited, and an inline declaration only loses to !important. Not a display property. */
+  .duel-option-input, #duelExceptionalReason { border-color: var(--field-border) !important; }
+  /* Touch: >=44px targets for the Turn-type pills and the utility controls, and 16px text in the
+     script-built inputs so iOS Safari does not zoom the page on focus. End Session stays 40px on
+     purpose: it is destructive and has no confirmation. */
+  @media (pointer: coarse) {
+    .btn-turn-type, #manageContentToggle, .btn-change-game, #btn-change-game-session { min-height: 44px; }
+    .voting-source-selector label { min-height: 44px; }
+    .option-row > input[type="text"], .duel-option-input, #duelExceptionalReason { font-size: 16px !important; }
   }
 
-  /* Hypothesis: a brief purple pulse the instant a Turn's results
-     become visible — a "this just happened" cue, distinct from the
-     correctness colors already on individual results below it. Runs
-     once per reveal and settles; never loops or becomes ambient. */
-  @keyframes expRevealPulse {
-    0% { box-shadow: 0 0 0 0 var(--exp-purple-glow); }
-    100% { box-shadow: 0 0 0 24px rgba(124, 58, 237, 0); }
-  }
-  .exp-reveal-pulse { animation: expRevealPulse 700ms ease-out; }
+  /* Generic helpers for the static form controls that used inline styles. */
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ui-input { width: 100%; margin-bottom: 10px; }
+  .ui-label { display: block; font-size: 12px; margin-bottom: 6px; }
 
-  /* Hypothesis: the winner banner's gold Recognition framed by a few
-     seconds of purple Activity energy — testing whether the two read
-     as complementary rather than competing (see the open question in
-     URBANO_Gaming_Application.md). Plays a fixed number of times, then
-     settles; never becomes ambient motion on a screen left open. */
-  @keyframes expWinnerPulse {
-    0%, 100% { box-shadow: 0 0 0 0 var(--exp-purple-glow); }
-    50% { box-shadow: 0 0 0 10px rgba(124, 58, 237, 0.25); }
-  }
-  .winner-banner.exp-celebrate { animation: expWinnerPulse 1.4s ease-in-out 3; }
-
-  /* Host Unified Entry Slice 003. The picker is member-facing, not
-     architecture-facing (Founder decision) — four equal game choices,
-     no SESSION/POKER_TABLE grouping visible anywhere here. */
-  .picker-options { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+  /* ------------------------------------------------- picker + pre-create */
+  #picker { margin-top: 6px; }
+  .picker-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (min-width: 760px) { .picker-options { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
   .btn-picker {
-    display: flex; align-items: center; gap: 10px; width: 100%;
-    font-size: 15px; font-weight: 700; padding: 14px 16px; margin: 0;
-    border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
-    text-align: left; min-height: 48px;
+    display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px;
+    width: 100%; min-height: 176px; margin: 0; padding: 20px; text-align: left;
+    border-radius: var(--r-lg); border: 1px solid var(--line); color: var(--ink);
+    font-size: 20px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15;
+    background: radial-gradient(120% 120% at 100% 0%, var(--exp-purple-bg), transparent 55%), var(--bg-card);
+    box-shadow: var(--shadow-1);
   }
-  .btn-picker:hover { border-color: var(--ink); }
-  .picker-icon { font-size: 20px; }
-  .btn-change-game { margin-bottom: 12px; }
+  @media (hover: hover) {
+    .btn-picker:hover {
+      transform: translateY(-4px); border-color: rgba(124, 58, 237, 0.7);
+      box-shadow: 0 22px 44px -24px rgba(0, 0, 0, 0.9), 0 0 38px -12px var(--exp-purple);
+    }
+  }
+  .picker-icon { font-size: 38px; line-height: 1; }
+  .picker-desc { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); line-height: 1.45; }
 
-  /* Poker Host mode, inlined into the unified shell (Host Unified Entry
-     Slice 003) — reuses poker-host.html's own proven markup/behavior
-     verbatim, just with unified-shell ids to avoid collision with
-     Session's own. See that file's own comments for why each piece of
-     Poker-specific behavior exists; nothing about Poker's own domain
-     logic changed to get here. */
-  /* host.html had no .field convention of its own (its existing forms
-     use inline styles per-input) — borrowed verbatim from
-     poker-host.html's own definition rather than inventing a second
-     one, since this is the exact same config form. */
+  #pre-create { max-width: 560px; margin: 8px auto 16px; padding: 24px; }
+  #preCreateTitle { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; text-transform: none; color: var(--ink); margin: 6px 0 18px; }
+  .btn-change-game { margin: 0 0 12px; min-height: 40px; padding: 9px 16px; font-size: 13px; }
+  #btn-create-runtime { width: 100%; min-height: 54px; font-size: 16px; margin: 4px 0 0; }
+
+  /* Poker Host mode, inlined into the unified shell (Host Unified Entry Slice
+     003) — reuses poker-host.html's own proven markup/behavior verbatim. */
+  #poker-host-panels { max-width: 640px; margin: 0 auto; }
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
-  .field input {
-    width: 100%; font-family: inherit; font-size: 15px; padding: 12px 14px;
-    border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
-    min-height: 44px;
-  }
+  .field input { width: 100%; font-size: 16px; padding: 12px 14px; min-height: 44px; }
   .poker-config-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
   .poker-config-row .field { flex: 1 1 120px; margin-bottom: 0; }
   .poker-status-line { font-size: 13px; color: var(--gold); margin: 4px 0 12px; }
@@ -457,10 +321,10 @@
   .poker-seats-table th, .poker-seats-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
   .poker-seats-table th { color: var(--muted); font-weight: 600; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; }
   .poker-badge { font-size: 10.5px; font-weight: 700; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--gold-bg); color: var(--accent); margin-right: 4px; display: inline-block; margin-bottom: 2px; }
-  .poker-badge.turn { background: rgba(52,211,153,0.14); color: var(--done); }
+  .poker-badge.turn { background: rgba(52, 211, 153, 0.14); color: var(--done); }
   .poker-badge.allin { background: var(--danger-bg); color: var(--danger); }
   .poker-table-ended-banner {
-    border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2);
+    border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-2);
     padding: 14px 16px; text-align: center; color: var(--muted);
     font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;
     margin-bottom: 12px;
@@ -471,7 +335,7 @@
 
 <div class="brand">
   <div class="brand-identity">
-    <img class="brand-mark" src="/urbano-mark.svg" alt="" />
+    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
     <span class="brand-word">URBANO</span>
     <span class="brand-badge">Gaming</span>
   </div>
@@ -497,20 +361,20 @@
      once passive sync is confirmed stable on a real device. -->
 <div id="syncDebugPanel" style="display:none; font-family:'SF Mono',Menlo,monospace; font-size:11px; line-height:1.5; background:#111; color:#4ade80; padding:8px 10px; border-radius:6px; margin-bottom:14px; white-space:pre-wrap;">(sync debug loading…)</div>
 
-<div id="stepper" class="stepper"></div>
-<div id="interactionLabel" class="room-code-hint" style="display:none;"></div>
-
 <!-- Host Unified Entry Slice 003. Member-facing picker — "what do you
      want to host," not an architecture chooser. Shown whenever no
      runtime is active and no game has been selected yet (fresh
      /host.html, or after "Change Game"). See selectGame()/showPicker(). -->
-<div id="picker" class="card">
-  <h2>What do you want to host?</h2>
+<div id="picker">
+  <div class="hero">
+    <h2 class="hero-title">What do you want to host?</h2>
+    <p class="hero-sub">Pick a game, open the room and share the code.</p>
+  </div>
   <div class="picker-options">
-    <button class="btn-picker" onclick="selectGame('poker')"><span class="picker-icon">🃏</span> Poker</button>
-    <button class="btn-picker" onclick="selectGame('trivia')"><span class="picker-icon">🧠</span> Trivia</button>
-    <button class="btn-picker" onclick="selectGame('quiz')"><span class="picker-icon">📝</span> Quiz</button>
-    <button class="btn-picker" onclick="selectGame('duel')"><span class="picker-icon">⚔️</span> Duel</button>
+    <button class="btn-picker" onclick="selectGame('trivia')"><span class="picker-icon">🧠</span> Trivia<span class="picker-desc">Host-paced: one question at a time, reveal after each.</span></button>
+    <button class="btn-picker" onclick="selectGame('quiz')"><span class="picker-icon">📝</span> Quiz<span class="picker-desc">Self-paced: everyone answers on their own time, results reveal together.</span></button>
+    <button class="btn-picker" onclick="selectGame('poker')"><span class="picker-icon">🃏</span> Poker<span class="picker-desc">A private No-Limit Hold'em table for your group.</span></button>
+    <button class="btn-picker" onclick="selectGame('duel')"><span class="picker-icon">⚔️</span> Duel<span class="picker-desc">Head-to-head challenges between two members.</span></button>
   </div>
 </div>
 
@@ -543,7 +407,7 @@
      already proved in production — Start Hand, End Table, terminal
      rendering are unchanged behavior, just a different host page. -->
 <div id="poker-host-panels" style="display:none;">
-  <div class="card room-code-card" id="pokerRoomCodeCard">
+  <div class="card card-glow room-code-card" id="pokerRoomCodeCard">
     <h2>Room Code</h2>
     <div class="room-code" id="pokerRoomCodeDisplay">——————</div>
     <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
@@ -569,67 +433,45 @@
 </div>
 
 <div id="session-panels" style="display:none;">
-  <div class="card room-code-card" id="roomCodeCard">
-    <h2>Room Code</h2>
-    <div class="room-code" id="roomCodeDisplay">——————</div>
-    <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
+  <!-- Session Shell UI modernization: the host's lifecycle controls (Lock
+       Lobby, Start / Next Question, Close Quiz, End Session, Rematch) used
+       to live in four different places. They now share ONE card, the Host
+       Controls dock, which always sits in the same spot: pinned to the
+       bottom of the screen on phones, and the top of a sticky right-hand
+       column on wide screens. Every id, handler and show/hide rule is
+       unchanged (the page scripts address everything by id); only the DOM
+       position of whole blocks moved. .host-main / .host-rail are
+       display:contents below 980px so the .o-* classes can interleave the
+       two groups into one reading order on a phone. -->
+  <div class="host-layout">
+    <div class="host-rail">
+    <!-- Host Controls dock. #stepper and #interactionLabel moved in here
+         (they describe the lifecycle these controls drive). Inside it, the
+         primary slot holds exactly one occupant at a time, chosen by
+         resolvePrimaryAction(): the compact Lock Lobby button (LOBBY_OPEN),
+         the shared primary-action bar (Start / Next / Close / Reveal), or the
+         Quiz card (Quiz open). The lifecycle slot below it holds End Session,
+         and after SESSION_COMPLETE the rematch controls. -->
+      <section id="hostDock" class="host-dock o-dock" aria-label="Host controls">
+        <div class="dock-head">
+          <span class="dock-title">Host controls</span>
+          <div id="interactionLabel" class="room-code-hint" style="display:none;"></div>
+        </div>
+        <div id="stepper" class="stepper stepper-compact" role="group" aria-label="Session progress"></div>
+                <div class="card" id="progressCard" style="display:none;">
+        <h2>Submission Progress</h2>
+        <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+        <div class="progress-label" id="progressLabel"></div>
+        </div>
+        <div class="dock-primary">
     <!-- Frontend Shell Refinement Slice: a dedicated, LOBBY_OPEN-only
-         compact Lock Lobby action living next to the Room Code, rather
+         compact Lock Lobby action (it sat under the Room Code until the Host Controls dock took it over), rather
          than the large standalone primaryActionBar. Calls the exact
          same lockLobby() the shared primary-action system already
          uses — visibility (and only visibility) is owned by
          resolvePrimaryAction()'s own LOBBY_OPEN branch; no separate
          state machine was introduced. -->
-    <button class="btn-primary" id="btn-lock-lobby-compact" onclick="lockLobby()" style="display:none; width:100%; margin-top:10px;">Lock Lobby</button>
-  </div>
-
-  <div class="card" id="devInfoCard" style="display:none;">
-    <h2>Session (dev info)</h2>
-    <div class="kv"><span class="k">sessionId</span><span class="v" id="sessionIdDisplay">—</span></div>
-    <div class="kv"><span class="k">hostToken</span><span class="v" id="hostTokenDisplay">—</span></div>
-  </div>
-
-  <!-- UI Convergence Tier 2, second structural pass — reordered per
-       production playtest findings around the host's own operational
-       sequence: Room, Participants, Standings, Session Controls,
-       Current Turn, Manage Content. The Roster (Participants +
-       Standings) and Session Controls (the primary action + secondary
-       actions) together form the primary dashboard immediately below
-       the Room Code — "who's here, are we ready, what's next" — with
-       Current Turn as the secondary column and Authoring Workspace
-       moved to the very end as backstage, pre-game tooling. This is a
-       rearrangement, not new functionality: every id, every render
-       function, and every show/hide rule below is unchanged. -->
-  <div class="control-grid">
-    <div class="control-grid-side">
-      <div class="card">
-        <h2>Participants (<span id="participantCount">0</span>)</h2>
-        <ul class="participant-list" id="participantList"></ul>
-      </div>
-
-      <!-- Frontend Shell Refinement Slice: renderStandings()/
-           renderWinnerBanner() (see below) only ever mutate
-           #standingsList's innerHTML and #winnerBanner's own
-           properties in place — confirmed by direct search before this
-           change — neither ever recreates this <details> wrapper, so
-           its open/closed state survives every ~2s poll automatically,
-           with no read-back-before-replace code needed (unlike Math
-           Duel's own disclosure, which needs that trick specifically
-           because its wrapper DOES get swept up in a wholesale
-           innerHTML replacement each poll). Starts closed by default
-           via plain HTML (no "open" attribute) — matches the Founder's
-           own "especially at Session start when scores are 0"
-           complaint. #winnerBanner stays outside/above the <details>
-           so the final Session winner is never hidden behind a
-           disclosure the host would have to think to open. -->
-      <div class="card" id="standingsCard" style="display:none;">
-        <h2>Standings</h2>
-        <div id="winnerBanner" class="winner-banner" style="display:none;"></div>
-        <details id="standingsDisclosure">
-          <summary>View Standings</summary>
-          <div id="standingsList"></div>
-        </details>
-      </div>
+          <button class="btn-primary" id="btn-lock-lobby-compact" onclick="lockLobby()" style="display:none;">Lock Lobby</button>
 
       <!-- Session Controls: the single, state-driven primary action.
            Each Interaction Engine's own state answers "what's next"
@@ -674,8 +516,9 @@
           </div>
         </div>
 
+        <div class="dock-forms">
         <div id="openResponseStartForm" class="collapsed">
-          <textarea id="promptTextInput" rows="2" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line); margin-bottom:8px;" placeholder="Ask an ad-hoc open-response question…"></textarea>
+          <textarea id="promptTextInput" rows="2" class="ui-input" placeholder="Ask an ad-hoc open-response question…"></textarea>
         </div>
 
         <div id="triviaStartForm" class="collapsed">
@@ -693,8 +536,8 @@
              exactly — the authoritative deadline model itself is
              unchanged, only this input's display unit. -->
         <div id="quizStartForm" class="collapsed">
-          <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Duration (minutes)</label>
-          <input type="number" id="quizDurationInput" value="2" min="0.5" max="60" step="0.5" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line); margin-bottom:8px;" />
+          <label class="ui-label">Duration (minutes)</label>
+          <input type="number" id="quizDurationInput" value="2" min="0.5" max="60" step="0.5" class="ui-input" />
           <div class="room-code-hint" id="quizQuestionCountHint" style="margin-bottom:8px;"></div>
         </div>
 
@@ -710,14 +553,16 @@
              UI flow this app offers for it (the Best Joke proving case),
              not because the domain requires that coupling. -->
         <div id="votingStartForm" class="collapsed">
-          <textarea id="votingPromptTextInput" rows="1" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line); margin-bottom:8px;" placeholder="Vote prompt, e.g. &quot;Vote for the funniest!&quot;"></textarea>
+          <textarea id="votingPromptTextInput" rows="2" class="ui-input" placeholder="Vote prompt, e.g. &quot;Vote for the funniest!&quot;"></textarea>
           <div class="voting-source-selector" id="votingSourceSelector">
             <label id="votingSourceHostAuthoredLabel"><input type="radio" name="votingSource" value="HOST_AUTHORED" onchange="selectVotingSource('HOST_AUTHORED')" checked /> Enter options manually</label>
             <label id="votingSourceSubmissionLabel"><input type="radio" name="votingSource" value="SUBMISSION" onchange="selectVotingSource('SUBMISSION')" /> Responses from the previous interaction</label>
             <label id="votingSourceParticipantsLabel"><input type="radio" name="votingSource" value="PARTICIPANTS" onchange="selectVotingSource('PARTICIPANTS')" /> People in this session</label>
           </div>
-          <textarea id="votingCandidatesInput" rows="3" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line); margin-bottom:8px;" placeholder="One candidate per line (at least two)"></textarea>
+          <textarea id="votingCandidatesInput" rows="3" class="ui-input" placeholder="One candidate per line (at least two)"></textarea>
           <div class="room-code-hint" id="votingSourceHint" style="margin-bottom:8px;"></div>
+        </div>
+
         </div>
 
         <button class="btn-primary" id="btn-primary-action"></button>
@@ -736,9 +581,7 @@
         <div id="quizParticipantProgress"></div>
         <button class="btn-primary" id="btn-close-quiz" onclick="closeQuiz()" style="margin-top:10px;">Close Quiz</button>
       </div>
-
-      <!-- Duel / SESSION_SUBGAME v1: relocated to .control-grid-main —
-           see that column's own opening comment for why. -->
+        </div>
 
       <!-- Frontend Shell Refinement Slice: the visible "Check for
            updates" button was removed from normal UX — automatic
@@ -748,9 +591,9 @@
            (sessionSync.refreshNow()) or the existing, already
            hidden-by-default #syncDebugPanel above. -->
       <div class="secondary-actions">
-        <button class="btn-danger" id="btn-complete" onclick="completeSession()">End Session</button>
-        <button class="btn-primary" id="btn-new-session" onclick="createSelectedGame()" style="display:none;">Create New Session</button>
         <button class="btn-primary" id="btn-rematch" onclick="createSuccessorSession()" style="display:none;">Create Rematch</button>
+        <button class="btn-primary" id="btn-new-session" onclick="createSelectedGame()" style="display:none;">Create New Session</button>
+        <button class="btn-danger" id="btn-complete" onclick="completeSession()">End Session</button>
         <!-- Host Unified Entry Slice 003: only reachable once
              SESSION_COMPLETE (see updateActionAvailability) — a live
              Session is never abandoned by this control, matching the
@@ -758,9 +601,46 @@
         <button type="button" class="btn-ghost" id="btn-change-game-session" onclick="showPicker()" style="display:none;">← Change Game</button>
         <div id="rematchHint" class="room-code-hint" style="display:none;"></div>
       </div>
+      </section>
+
+      <!-- Frontend Shell Refinement Slice: renderStandings()/
+           renderWinnerBanner() (see below) only ever mutate
+           #standingsList's innerHTML and #winnerBanner's own
+           properties in place — confirmed by direct search before this
+           change — neither ever recreates this <details> wrapper, so
+           its open/closed state survives every ~2s poll automatically,
+           with no read-back-before-replace code needed (unlike Math
+           Duel's own disclosure, which needs that trick specifically
+           because its wrapper DOES get swept up in a wholesale
+           innerHTML replacement each poll). Starts closed by default
+           via plain HTML (no "open" attribute) — matches the Founder's
+           own "especially at Session start when scores are 0"
+           complaint. #winnerBanner stays outside/above the <details>
+           so the final Session winner is never hidden behind a
+           disclosure the host would have to think to open. -->
+      <div class="card o-scores" id="standingsCard" style="display:none;">
+        <h2>Standings</h2>
+        <div id="winnerBanner" class="winner-banner" style="display:none;"></div>
+        <details id="standingsDisclosure">
+          <summary>View Standings</summary>
+          <div id="standingsList"></div>
+        </details>
+      </div>
     </div>
 
-    <div class="control-grid-main">
+    <div class="host-main">
+        <div class="card card-glow room-code-card o-room" id="roomCodeCard">
+    <h2>Room Code</h2>
+    <div class="room-code" id="roomCodeDisplay">——————</div>
+    <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
+  </div>
+
+        <div class="card o-room" id="devInfoCard" style="display:none;">
+    <h2>Session (dev info)</h2>
+    <div class="kv"><span class="k">sessionId</span><span class="v" id="sessionIdDisplay">—</span></div>
+    <div class="kv"><span class="k">hostToken</span><span class="v" id="hostTokenDisplay">—</span></div>
+  </div>
+
       <!-- Session Shell Duel-Awareness Slice: relocated from
            .control-grid-side. Duel is a live-operation control surface,
            not persistent context — grouped here with the other
@@ -783,19 +663,19 @@
            layer: a future second mechanic must be able to add its own
            case to the branch in renderDuelActiveState() without this
            heading, or anything else generic here, needing to change. -->
-      <div class="card" id="duelCard" style="display:none;">
+      <div class="card o-stage" id="duelCard" style="display:none;">
         <div id="duelSetupState">
           <h2>⚔️ Duel</h2>
           <div class="room-code-hint" style="margin-bottom:8px;">Select two competitors from this session's roster.</div>
           <div id="duelLastResult" style="display:none; margin-bottom:12px;"></div>
           <div class="row" style="gap:8px; margin-bottom:8px;">
             <div style="flex:1;">
-              <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Competitor A</label>
-              <select id="duelCompetitorA" onchange="updateDuelStartAvailability()" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line);"></select>
+              <label class="ui-label">Competitor A</label>
+              <select id="duelCompetitorA" onchange="updateDuelStartAvailability()" class="ui-input"></select>
             </div>
             <div style="flex:1;">
-              <label style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Competitor B</label>
-              <select id="duelCompetitorB" onchange="updateDuelStartAvailability()" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line);"></select>
+              <label class="ui-label">Competitor B</label>
+              <select id="duelCompetitorB" onchange="updateDuelStartAvailability()" class="ui-input"></select>
             </div>
           </div>
           <!-- Math Duel Slice 001. Mechanic selection is a generic Duel-
@@ -819,7 +699,7 @@
             <button type="button" class="btn-ghost" id="duelMechanicBtnPulse" onclick="selectDuelMechanic('PULSE')" style="flex:1; display:none;">🎯 Pulse</button>
           </div>
           <div id="duelMultipleChoiceFields">
-            <textarea id="duelPromptInput" rows="2" oninput="updateDuelStartAvailability()" style="width:100%; font-family:inherit; font-size:14px; padding:8px; border-radius:6px; border:1px solid var(--line); margin-bottom:8px;" placeholder="Duel question…"></textarea>
+            <textarea id="duelPromptInput" rows="2" oninput="updateDuelStartAvailability()" class="ui-input" placeholder="Duel question…"></textarea>
             <div id="duelOptionsInputs"></div>
             <button class="btn-ghost" type="button" onclick="addDuelOption()" style="margin-bottom:8px;">+ Add option</button>
           </div>
@@ -851,19 +731,13 @@
         </div>
       </div>
 
-      <div class="card" id="promptCard" style="display:none;">
+            <div class="card o-stage" id="promptCard" style="display:none;">
         <h2>Current Turn<span id="engineTag"></span></h2>
         <div class="prompt-text" id="promptText"></div>
         <ul class="option-list" id="promptOptionsList" style="margin-top:10px;"></ul>
       </div>
 
-      <div class="card" id="progressCard" style="display:none;">
-        <h2>Submission Progress</h2>
-        <div class="progress-bar"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
-        <div class="progress-label" id="progressLabel"></div>
-      </div>
-
-      <div class="card" id="resultsCard" style="display:none;">
+            <div class="card o-stage" id="resultsCard" style="display:none;">
         <h2>Results</h2>
         <div id="resultsList"></div>
       </div>
@@ -872,12 +746,15 @@
            rather than branching one function over two different result
            shapes (participant+text+isCorrect vs candidate+voteCount+rank) —
            see renderVotingResults(). -->
-      <div class="card" id="votingResultsCard" style="display:none;">
+      <div class="card o-stage" id="votingResultsCard" style="display:none;">
         <h2>Voting Results</h2>
         <div id="votingResultsList"></div>
       </div>
-    </div>
-  </div>
+
+            <div class="card o-people">
+        <h2>Participants (<span id="participantCount">0</span>)</h2>
+        <ul class="participant-list" id="participantList"></ul>
+      </div>
 
   <!-- Authoring Workspace. Deliberately engine-agnostic at this level —
        "Create," "Import," and "Review" are workspace concepts that stay
@@ -893,8 +770,8 @@
        Collapses behind "Manage Content" once the lobby locks (see
        renderManageContentToggle) but stays reachable (PREPARE_QUESTIONS
        remains valid mid-game). -->
-  <div class="card">
-    <div style="display:flex; align-items:center; justify-content:space-between;">
+  <div class="card o-tools">
+    <div class="card-head">
       <h2 style="margin:0;">Authoring Workspace</h2>
       <button class="btn-ghost" id="manageContentToggle" onclick="toggleManageContent()" style="display:none;">Manage Content</button>
     </div>
@@ -921,6 +798,8 @@
       <div id="itemQueueList"></div>
       <button class="btn-primary" id="btn-save-items" onclick="saveItems()" style="display:none;">Save Items</button>
       <div id="preparedQueueList" style="margin-top:14px;"></div>
+    </div>
+  </div>
     </div>
   </div>
 </div>

@@ -1,188 +1,73 @@
 <!doctype html>
-<html>
+<html lang="en">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0a0a0a" />
 <title>URBANO Gaming — Play</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/session-shell.css">
 <style>
-  /* UI Convergence — Constitutional Layer (Tier 1). See host.html's
-     :root comment — same reasoning applies here verbatim. */
-  :root {
-    --charcoal: #0a0a0a;
-    --bg-page: #0a0a0a;
-    --bg-card: #161616;
-    --surface-2: #1c1c1c;
-    --ink: #f5f1e8;
-    --muted: #9b9689;
-    --line: #2a2a2a;
-    --gold: #d4af37;
-    --gold-bg: rgba(212, 175, 55, 0.12);
-    --accent: #d4af37;
-    --accent-dark: #b8952c;
-    --accent-ink: #0a0a0a;
-    --primary-fill: #f5f1e8;
-    --primary-ink: #0a0a0a;
-    --done: #34d399;
-    --done-bg: rgba(52, 211, 153, 0.14);
-    --wrong: #f87171;
-    --wrong-bg: rgba(248, 113, 113, 0.14);
-    --upcoming: #333333;
-    --own: rgba(212, 175, 55, 0.12);
-    --danger: #f87171;
-    --danger-bg: rgba(248, 113, 113, 0.14);
-  }
-  * { box-sizing: border-box; }
-  body {
-    font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: var(--bg-page);
-    color: var(--ink);
-    max-width: 560px;
-    margin: 24px auto;
-    padding: 0 16px 60px;
-  }
-  /* Frontend Shell Refinement Slice: .brand became a full-width row so
-     a role badge (GUEST here; HOST is host.html's own identical
-     pattern) can sit at the far right without disturbing the
-     mark/word/badge group's own tight spacing — that group now lives
-     in .brand-identity, the only thing space-between separates from
-     the role badge. No Auth: the badge is a static string, not a real
-     account/session concept. */
-  .brand {
-    display: flex; align-items: center; justify-content: space-between;
-    width: 100%; margin-bottom: 10px;
-  }
-  .brand-identity { display: inline-flex; align-items: center; gap: 10px; }
-  .identity-role-badge {
-    font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--muted); border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px;
-    white-space: nowrap; flex-shrink: 0;
-  }
-  /* URBANO Gaming logo (production playtest refinement) — see
-     host.html's identical block for the full reasoning: same
-     constitutional U mark and gold dot, plus a purple glow common to
-     every Logo Concepts direction documented in
-     Product/URBANO_Gaming_Application.md. */
-  .brand-mark {
-    width: 24px; height: 26px; display: block;
-    filter: drop-shadow(0 0 6px var(--exp-purple-glow));
-  }
-  .brand-word { font-size: 17px; font-weight: 700; color: var(--ink); letter-spacing: 0.02em; }
-  .brand-badge {
-    background: var(--exp-purple-bg); border: 1px solid var(--exp-purple);
-    color: var(--exp-purple); font-size: 10px; font-weight: 700; letter-spacing: 0.1em;
-    text-transform: uppercase; padding: 3px 8px; border-radius: 999px;
-  }
-  h1 { font-size: 22px; margin: 0 0 4px; letter-spacing: -0.01em; }
-  .subtitle { color: var(--muted); margin-top: 0; margin-bottom: 20px; font-size: 14px; }
+  /*
+   * Participant-specific layer. Tokens, brand header, cards, buttons, forms,
+   * stepper, option tiles, results, leaderboard, banners and notices live in
+   * the shared /session-shell.css (also used by host.html). Kept inline: what
+   * only this page (and the Poker/Pulse/Duel markup its scripts generate)
+   * uses.
+   *
+   * Never set `display` on an id the scripts toggle inline (the inline value
+   * would win). Rhythm between cards uses margins, not flex/grid on .card.
+   */
+  body { max-width: 560px; }
 
-  /* Session Shell Duel-Awareness Slice: once joined, the H1/subtitle
-     duplicate identity the .brand mark/wordmark already establish —
-     visually redundant chrome pushing actual gameplay down the mobile
-     viewport. Visually hidden rather than display:none so the H1 stays
-     in the accessibility tree as the page's one heading landmark; only
-     its visual footprint is removed. Standard, well-known technique —
-     not a new component system. */
-  .sr-only {
+  /* The h1 and subtitle stay in the document (the page's one heading landmark
+     and the scripts toggle them), but the join hero below replaces them
+     visually. Visually hidden, not display:none, and never `display`: the
+     scripts write the subtitle's inline display. */
+  #pageTitle, #pageSubtitle {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
   }
 
-  /* Trivia Game composition correction (post-Slice-009). */
-  .room-code-hint { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+  /* ------------------------------------------------------------ join screen */
+  #join-panel { margin-top: 4px; }
+  .join-card { padding: 22px; }
+  .join-card input { width: 100%; margin-bottom: 16px; }
+  .join-card label { display: block; margin-bottom: 8px; }
+  .code-input {
+    text-align: center; font-size: 26px; font-weight: 800; letter-spacing: 0.24em; padding-left: calc(14px + 0.24em);
+    text-transform: uppercase; font-variant-numeric: tabular-nums;
+  }
+  .code-input::placeholder { font-size: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
+  .join-card .btn-primary { margin: 4px 0 0; min-height: 54px; font-size: 16px; }
 
-  .stepper { display: flex; justify-content: space-between; margin: 24px 0; }
-  .step { flex: 1; text-align: center; position: relative; }
-  .step:not(:last-child)::after {
-    content: ""; position: absolute; top: 7px; left: 50%; width: 100%; height: 2px;
-    background: var(--upcoming); z-index: 0;
+  /* ------------------------------------------------------------- game screen */
+  #questionProgressLabel {
+    margin: 0 0 14px; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--exp-purple-soft); font-variant-numeric: tabular-nums;
   }
-  /* Activity color language (production playtest refinement) — see
-     host.html's identical block for the full reasoning: gold is
-     Recognition (a result), purple is Activity (happening right now).
-     A step already passed is neither, so it becomes plain ivory,
-     removing the leftover green entirely. */
-  .step-done:not(:last-child)::after { background: var(--ink); }
-  .step-dot {
-    display: inline-block; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--upcoming); position: relative; z-index: 1; margin-bottom: 6px;
-  }
-  .step-done .step-dot { background: var(--ink); }
-  .step-active .step-dot { background: var(--exp-purple); box-shadow: 0 0 0 4px var(--exp-purple-glow); }
-  .step-label { display: block; font-size: 11px; color: var(--muted); }
-  .step-active .step-label { color: var(--exp-purple); font-weight: 600; }
-  .step-done .step-label { color: var(--muted); }
+  #game-panels > .stepper { margin: 4px 0 18px; }
+  .prompt-text { text-align: center; }
 
-  .card {
-    background: var(--bg-card); border: 1px solid var(--line); border-radius: 12px;
-    padding: 16px 18px; margin-bottom: 14px;
+  /* The tiles ARE the cards: no card chrome around the answer list. */
+  #optionsCard, #votingCard {
+    background: none; border: 0; box-shadow: none; padding: 0; margin-bottom: 16px;
   }
-  .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 0 0 10px; }
+  #optionsCard .submitted-note, #votingCard .submitted-note { margin-bottom: 12px; }
 
-  .option-btn-list { display: flex; flex-direction: column; gap: 10px; }
-  .option-btn {
-    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
-    font-family: inherit; font-size: 16px; padding: 14px 16px; border-radius: 10px;
-    border: 2px solid var(--line); background: var(--surface-2); cursor: pointer;
-  }
-  .option-btn:active { transform: scale(0.99); }
-  .option-btn.selected { border-color: var(--accent); background: var(--own); font-weight: 600; }
-  .option-btn.is-correct { border-color: var(--done); background: var(--done-bg); font-weight: 700; }
-  .option-btn.is-wrong-selected { border-color: var(--wrong); background: var(--wrong-bg); }
-  .option-btn:disabled {
-    cursor: default; opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink);
-  }
-  .option-btn.is-correct:disabled { color: var(--done); -webkit-text-fill-color: var(--done); }
-  .option-index-badge {
-    display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px;
-    border-radius: 50%; background: var(--upcoming); font-size: 13px; font-weight: 700; flex-shrink: 0;
-  }
-  .option-btn.selected .option-index-badge { background: var(--accent); color: var(--charcoal); }
-  .option-btn.is-correct .option-index-badge {
-    background: var(--done); color: var(--charcoal); -webkit-text-fill-color: var(--charcoal);
-  }
-  .correctness-banner {
-    text-align: center; font-weight: 700; padding: 12px; border-radius: 10px; margin-bottom: 12px; font-size: 16px;
-  }
-  .correctness-banner.correct { background: var(--done-bg); color: var(--done); border: 1px solid var(--done); }
-  .correctness-banner.wrong { background: var(--wrong-bg); color: var(--wrong); border: 1px solid var(--wrong); }
-
-  /* Native form controls don't inherit body colors — without this every
-     text input/textarea renders with the browser's default white
-     background regardless of the theme above it. */
-  input, textarea {
-    font-family: inherit; font-size: 15px; width: 100%; padding: 10px 12px;
-    border: 1px solid var(--line); border-radius: 8px; margin-bottom: 10px;
-    background: var(--surface-2); color: var(--ink);
-  }
-  input::placeholder, textarea::placeholder { color: var(--muted); }
-  textarea { resize: vertical; min-height: 90px; }
-  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
-
-  .prompt-text {
-    font-size: 20px; line-height: 1.5; padding: 16px; background: var(--surface-2);
-    border-left: 4px solid var(--accent); border-radius: 4px; text-align: center;
-  }
-
-  .waiting {
-    text-align: center; color: var(--muted); padding: 30px 10px; font-size: 15px;
-  }
-  .waiting .big { font-size: 28px; display: block; margin-bottom: 8px; }
-
-  .progress-bar { height: 8px; background: var(--upcoming); border-radius: 4px; overflow: hidden; margin: 8px 0; position: relative; }
-  .progress-fill { height: 100%; background: var(--done); position: relative; z-index: 0; }
-  .progress-label { font-size: 13px; color: var(--muted); text-align: center; }
+  .progress-bar { position: relative; }
+  .progress-fill { position: relative; z-index: 0; }
+  .progress-label { text-align: center; }
 
   /* Frontend Shell Refinement Slice: five discrete milestone markers
      (1/5..5/5) on Math Duel's own race bar — four boundary lines at
-     20/40/60/80%, drawn as one background-image overlay rather than
-     four separate elements. Decorative only: exposes no information
-     beyond the count already truthfully shown by the fill width and
-     text label (mathDuelRaceLabelMine/Opp). Sits above .progress-fill
-     (z-index) so a milestone already passed still shows its boundary
-     line against the fill color, not just the empty track. */
+     20/40/60/80%, drawn as one background-image overlay rather than four
+     separate elements. Decorative only: exposes no information beyond the
+     count already truthfully shown by the fill width and text label. Sits
+     above .progress-fill (z-index) so a milestone already passed still shows
+     its boundary line against the fill color. */
   .progress-bar::after {
     content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
     background-image: repeating-linear-gradient(
@@ -191,66 +76,23 @@
     );
   }
 
-  .result-card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
-  .result-card.own { background: var(--own); border-color: var(--accent); }
-  .result-card.is-correct { border-color: var(--done); background: var(--done-bg); }
-  .result-card.is-wrong { border-color: var(--wrong); background: var(--wrong-bg); }
-  .result-name { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
-  .result-name .you { color: var(--accent); }
-  .result-text { font-size: 15px; }
+  :where(input, textarea) { width: 100%; margin-bottom: 10px; }
+  textarea { resize: vertical; min-height: 96px; }
+  :where(label) { display: block; margin-bottom: 6px; }
 
-  .standing-row {
-    display: flex; align-items: center; gap: 8px; padding: 8px 0;
-    border-bottom: 1px solid var(--line);
-  }
-  .standing-row:last-child { border-bottom: none; }
-  .standing-row.own { color: var(--accent); font-weight: 600; }
-  .standing-name { flex: 1; font-size: 14px; }
-  .standing-score { font-weight: 700; font-size: 16px; color: var(--gold); }
-  .winner-banner {
-    margin-top: 12px; padding: 12px 14px; border-radius: 8px; font-weight: 700;
-    text-align: center; background: var(--gold-bg); color: var(--gold); border: 1px solid var(--gold);
-    font-size: 15px;
-  }
-  /* Frontend Shell Refinement Slice: Math Duel terminal tone. Additive
-     modifiers only — bare .winner-banner (Quiz's own winner banner,
-     the Session-complete banner, and Multiple Choice Duel's own
-     third-person terminal banner) is untouched and keeps today's
-     unconditional gold treatment. Only renderMathDuelTerminal() ever
-     applies tone-loss/tone-neutral. */
-  .winner-banner.tone-loss {
-    background: var(--wrong-bg); color: var(--wrong); border-color: var(--wrong);
-  }
-  .winner-banner.tone-neutral {
-    background: var(--surface-2); color: var(--ink); border-color: var(--line);
-  }
+  .btn-primary { width: 100%; }
+  /* Quiz Experience mobile validation: the shared control measured under the
+     ~44pt touch target on a real device. Scoped to this Quiz-only control. */
+  #quizNextButton { padding: 14px 16px; min-height: 52px; }
 
-  button {
-    font-family: inherit; font-size: 14px; padding: 10px 16px; border-radius: 8px;
-    border: none; cursor: pointer; margin: 4px 6px 4px 0;
-  }
-  button:disabled { cursor: not-allowed; opacity: 0.4; }
-  .btn-primary { background: var(--primary-fill); color: var(--primary-ink); width: 100%; }
-  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
-  /* Quiz Experience mobile validation: the shared `button` rule's 10px
-     vertical padding measured at 38px tall on a real device — under
-     the ~44pt touch-target guideline. Scoped to this one Quiz-only
-     control rather than widening the shared `button`/`.btn-primary`
-     rule, which would resize every button across every Experience. */
-  #quizNextButton { padding: 14px 16px; min-height: 44px; }
+  /* A completed Quiz / Session: the leaderboard is the moment. */
+  #standingsCard { overflow: hidden; }
 
-  details { margin-top: 20px; }
-  summary { cursor: pointer; color: var(--muted); font-size: 13px; }
-  pre { background: var(--surface-2); color: var(--ink); padding: 10px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; font-size: 12px; }
-
-  .submitted-note { font-size: 13px; color: var(--done); margin-bottom: 8px; }
-
-  /* URBANO Pulse Slice 001. 8x8 board grid — shared visual language
-     with the rest of this file (--own/--done/--wrong/--upcoming), no
-     new color tokens introduced. A cell only ever shows what this
-     viewer is authoritatively allowed to know (see renderPulseBoard):
-     opponentForms/myForms stay null server-side until reveal, so
-     there is genuinely nothing else this markup could show sooner. */
+  /* ----------------------------------------------------------------- Pulse
+     URBANO Pulse Slice 001. 8x8 board grid — shared visual language with the
+     rest of this file (--own/--done/--wrong/--upcoming), no new color tokens.
+     A cell only ever shows what this viewer is authoritatively allowed to
+     know (see renderPulseBoard). */
   .pulse-grid-wrap {
     display: grid; grid-template-columns: 18px repeat(8, 1fr); gap: 3px;
     max-width: 340px; margin: 0 auto;
@@ -286,39 +128,6 @@
   .pulse-form-slot.placed:not(.active) { border-color: var(--done); }
   .pulse-countdown { font-size: 22px; font-weight: 700; text-align: center; color: var(--accent); margin: 6px 0; }
   .pulse-countdown.expired { color: var(--wrong); }
-
-  .notice {
-    padding: 10px 14px; border-radius: 8px; margin-bottom: 14px;
-    font-size: 14px; border: 1px solid var(--danger);
-    background: var(--danger-bg); color: var(--danger);
-  }
-
-  /* ============================================================
-     Experience Layer (hypothesis, not constitutional). See host.html's
-     identical block for the full reasoning — purple signals Activity
-     ("this is happening right now"), the counterpart to gold's
-     Recognition ("this has been decided"). Every rule below is
-     additive and individually removable.
-     ============================================================ */
-  :root {
-    --exp-purple: #7c3aed;
-    --exp-purple-glow: rgba(124, 58, 237, 0.45);
-    --exp-purple-bg: rgba(124, 58, 237, 0.12);
-  }
-  .prompt-text.exp-live {
-    border-left-color: var(--exp-purple);
-    box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.18), 0 0 20px var(--exp-purple-glow);
-  }
-  @keyframes expRevealPulse {
-    0% { box-shadow: 0 0 0 0 var(--exp-purple-glow); }
-    100% { box-shadow: 0 0 0 24px rgba(124, 58, 237, 0); }
-  }
-  .exp-reveal-pulse { animation: expRevealPulse 700ms ease-out; }
-  @keyframes expWinnerPulse {
-    0%, 100% { box-shadow: 0 0 0 0 var(--exp-purple-glow); }
-    50% { box-shadow: 0 0 0 10px rgba(124, 58, 237, 0.25); }
-  }
-  .winner-banner.exp-celebrate { animation: expWinnerPulse 1.4s ease-in-out 3; }
 
   /* ============================================================
      Poker (Participant Unified Entry Slice 002, restyled by Player
@@ -575,7 +384,7 @@
 
 <div class="brand">
   <div class="brand-identity">
-    <img class="brand-mark" src="/urbano-mark.svg" alt="" />
+    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
     <span class="brand-word">URBANO</span>
     <span class="brand-badge">Gaming</span>
   </div>
@@ -592,17 +401,22 @@
      once passive sync is confirmed stable on a real device. -->
 <div id="syncDebugPanel" style="display:none; font-family:'SF Mono',Menlo,monospace; font-size:11px; line-height:1.5; background:#111; color:#4ade80; padding:8px 10px; border-radius:6px; margin-bottom:14px; white-space:pre-wrap;">(sync debug loading…)</div>
 
-<div id="join-panel" class="card">
-  <h2>Join a session</h2>
-  <label>Room code</label>
-  <input id="p-roomCode" placeholder="e.g. AB23CD" />
-  <label>Your name</label>
-  <input id="p-displayName" placeholder="e.g. Alex" />
-  <button class="btn-primary" onclick="joinSession()">Join</button>
+<div id="join-panel">
+  <div class="hero">
+    <h2 class="hero-title">Join the game</h2>
+    <p class="hero-sub">Enter the room code from your host and pick a name.</p>
+  </div>
+  <div class="card card-glow join-card">
+    <label for="p-roomCode">Room code</label>
+    <input id="p-roomCode" class="code-input" placeholder="e.g. AB23CD" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" />
+    <label for="p-displayName">Your name</label>
+    <input id="p-displayName" placeholder="e.g. Alex" autocomplete="nickname" />
+    <button class="btn-primary" onclick="joinSession()">Join</button>
+  </div>
 </div>
 
 <div id="game-panels" style="display:none;">
-  <div id="stepper" class="stepper"></div>
+  <div id="stepper" class="stepper" role="group" aria-label="Session progress"></div>
   <!-- Trivia Game composition correction (post-Slice-009). Mirrors
        host.html's interactionLabel: a sibling above the cards, shown
        only when the server reports questionProgress (Multiple Choice

@@ -1,0 +1,443 @@
+/*
+ * URBANO Gaming — Session shell (host.html + participant.html).
+ *
+ * One shared design layer so the live-game pages feel like the URBANO Gaming
+ * home page instead of an engineering harness. Presentation only: no ids,
+ * handlers or JS-toggled `display` values are defined here.
+ *
+ * Authority (see UI_CONVERGENCE_IMPLEMENTATION_RECORD.md and
+ * EXPERIENCE_LAYER_IMPLEMENTATION_RECORD.md):
+ *   - Constitutional (Brandbook v2.0): charcoal #0A0A0A / ivory #F5F1E8 /
+ *     gold #D4AF37, Montserrat only, ivory-filled primary buttons, gold as a
+ *     rare accent, the wordmark is never gold, no pure white text.
+ *   - Experience Layer (hypothesis, not constitutional): the purple family
+ *     (#7c3aed) is a "this is live" signal — brand halo, the room card, the
+ *     active question, the progress fill. Gold stays Recognition (room code,
+ *     scores, winner). Green/red stay correctness.
+ *   - Application geometry (radii, shadows, spacing, type scale) is free and
+ *     mirrors the home page.
+ *
+ * Rules for whoever edits this file next:
+ *   - Never set `display` on an id the page scripts toggle inline
+ *     (`el.style.display = ...`): the inline value would win and the CSS
+ *     would silently stop applying. Put layout on a wrapper instead.
+ *   - Decoration inside lists the scripts rebuild every poll (options,
+ *     results, standings, participants, state card) must be pseudo-elements,
+ *     never extra elements: the DOM-safety tests pin those structures.
+ *   - No ambient or looping motion; one-shot pulses only, and all of it is
+ *     disabled under prefers-reduced-motion.
+ *   - Element-level rules use :where() so page classes always win.
+ */
+
+/* ------------------------------------------------------------------ tokens */
+:root {
+  /* Brandbook v2.0 (constitutional) */
+  --charcoal: #0a0a0a;
+  --bg-page: #0a0a0a;
+  --ink: #f5f1e8;
+  --gold: #d4af37;
+  --primary-fill: #f5f1e8;
+  --primary-ink: #0a0a0a;
+
+  /* Application neutrals (not in the Brandbook) */
+  --bg-card: #161616;
+  --surface-2: #1c1c1c;
+  --surface-3: #262626;
+  --muted: #9b9689;
+  --line: #2a2a2a;
+  --line-strong: #3a3a3a;
+  --field-border: #6e6e6e; /* text fields are identified by their boundary: >= 3:1 (WCAG 1.4.11) on the card and dock surfaces */
+  --upcoming: #333333;
+
+  --gold-bg: rgba(212, 175, 55, 0.12);
+  --accent: #d4af37;
+  --accent-dark: #b8952c;
+  --accent-ink: #0a0a0a;
+  --own: rgba(212, 175, 55, 0.12);
+
+  /* Functional status colors (deliberate exception to the three-color rule) */
+  --done: #34d399;
+  --done-bg: rgba(52, 211, 153, 0.14);
+  --wrong: #f87171;
+  --wrong-bg: rgba(248, 113, 113, 0.14);
+  --danger: #f87171;
+  --danger-bg: rgba(248, 113, 113, 0.14);
+
+  /* Experience Layer */
+  --exp-purple: #7c3aed;
+  --exp-purple-soft: #b57cff; /* small text on dark: 6.9:1 vs 3.5:1 for --exp-purple */
+  --exp-purple-glow: rgba(124, 58, 237, 0.45);
+  --exp-purple-bg: rgba(124, 58, 237, 0.12);
+
+  /* Geometry */
+  --r-xl: 22px;
+  --r-lg: 18px;
+  --r-md: 14px;
+  --r-sm: 12px;
+  --r-pill: 999px;
+  --gutter: 16px;
+  --page-end-space: 64px;
+
+  /* Elevation: soft, directional shadows (the released home's idiom) */
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 16px 34px -24px rgba(0, 0, 0, 0.95);
+  --shadow-2: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 26px 54px -28px rgba(0, 0, 0, 0.95);
+  --glow-live: 0 0 0 1px rgba(124, 58, 237, 0.16), 0 0 30px rgba(124, 58, 237, 0.34), 0 26px 54px -30px rgba(0, 0, 0, 0.9);
+  --glow-gold: 0 0 0 1px rgba(212, 175, 55, 0.22), 0 0 28px rgba(212, 175, 55, 0.18), 0 26px 54px -30px rgba(0, 0, 0, 0.9);
+  --glow-done: 0 0 0 1px rgba(52, 211, 153, 0.3), 0 0 22px rgba(52, 211, 153, 0.22);
+}
+
+@media (min-width: 641px) {
+  :root { --gutter: 20px; }
+}
+
+/* -------------------------------------------------------------------- base */
+*, *::before, *::after { box-sizing: border-box; }
+/* Dark UA widgets (scrollbars, select popups, autofill): this shell has no light mode. */
+html { background: var(--bg-page); color-scheme: dark; -webkit-text-size-adjust: 100%; }
+body {
+  font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  background: var(--bg-page);
+  color: var(--ink);
+  margin: 0 auto;
+  padding: 0 var(--gutter) var(--page-end-space);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+:where(a) { color: inherit; }
+:where(h1, h2, h3, p) { overflow-wrap: anywhere; }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+
+/* -------------------------------------------------------------- brand header
+ * Same lockup as the home page: the mark's halo is a blurred pseudo-element on
+ * a wrapper, never filter:drop-shadow on the <img> (the SVG is an opaque square
+ * and the filter would trace a purple rectangle). */
+.brand {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; padding-top: 20px; margin: 0 0 18px;
+}
+.brand-identity { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
+.brand-mark-wrap { position: relative; display: inline-flex; width: 24px; height: 26px; flex-shrink: 0; }
+.brand-mark-wrap::before {
+  content: ""; position: absolute; inset: -9px;
+  background: radial-gradient(circle, var(--exp-purple-glow) 0%, transparent 70%);
+  filter: blur(4px); z-index: 0;
+}
+.brand-mark { position: relative; z-index: 1; width: 24px; height: 26px; display: block; }
+.brand-word { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; color: var(--ink); }
+.brand-badge {
+  background: var(--exp-purple-bg); border: 1px solid var(--exp-purple); color: var(--exp-purple);
+  font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: var(--r-pill);
+}
+.identity-role-badge {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--line-strong); padding: 6px 12px; border-radius: var(--r-pill);
+  white-space: nowrap; flex-shrink: 0;
+}
+
+/* -------------------------------------------------------------------- hero */
+.hero { text-align: center; padding: 10px 0 22px; }
+.hero-title {
+  font-size: clamp(28px, 7.4vw, 40px); font-weight: 800; letter-spacing: -0.015em;
+  line-height: 1.12; margin: 0 0 10px; text-wrap: balance;
+}
+.hero-sub { color: var(--muted); font-size: 15px; line-height: 1.6; max-width: 460px; margin: 0 auto; }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+/* ------------------------------------------------------------------- cards */
+.card {
+  position: relative;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0) 44%), var(--bg-card);
+  border: 1px solid var(--line); border-radius: var(--r-lg);
+  padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow-1);
+}
+.card h2 {
+  font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--muted); margin: 0 0 14px;
+}
+/* Live: something is happening right now (Experience Layer: purple = Activity). */
+.card-glow {
+  border-color: rgba(124, 58, 237, 0.7);
+  background: radial-gradient(120% 140% at 100% 0%, var(--exp-purple-bg), transparent 60%), var(--bg-card);
+  box-shadow: var(--glow-live);
+}
+/* Recognition: a score or winner (gold). */
+.card-gold {
+  border-color: rgba(212, 175, 55, 0.5);
+  background: radial-gradient(120% 140% at 0% 0%, var(--gold-bg), transparent 62%), var(--bg-card);
+  box-shadow: var(--glow-gold);
+}
+
+/* ----------------------------------------------------------------- buttons */
+button {
+  font-family: inherit; font-size: 14px; font-weight: 700; padding: 10px 16px; border-radius: var(--r-sm);
+  border: none; cursor: pointer; margin: 4px 6px 4px 0;
+}
+button:disabled { cursor: not-allowed; opacity: 0.4; }
+/* Transitions and press feedback, everywhere except inside the Poker table (.pk-root): its block is self-contained and animates
+ * nothing, so these two rules must not reach its buttons. :where() keeps the specificity of a bare `button`. */
+button:where(:not(.pk-root *)) {
+  transition: transform 0.12s ease, box-shadow 0.2s ease, background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+button:where(:not(.pk-root *)):not(:disabled):active { transform: scale(0.985); }
+
+.btn-primary, .btn-secondary, .btn-danger, .btn-ghost {
+  border-radius: var(--r-pill); min-height: 46px; padding: 12px 22px; line-height: 1.15;
+}
+/* Ivory fill, never gold: gold stays a rare accent (Brandbook restraint). */
+.btn-primary { background: var(--primary-fill); color: var(--primary-ink); box-shadow: 0 12px 28px -16px rgba(245, 241, 232, 0.6); }
+.btn-primary:disabled { box-shadow: none; }
+.btn-secondary { background: transparent; color: var(--ink); border: 1.5px solid var(--ink); }
+.btn-danger { background: transparent; color: var(--danger); border: 1.5px solid rgba(248, 113, 113, 0.7); }
+.btn-ghost { background: transparent; color: var(--muted); border: 1.5px solid var(--line-strong); }
+
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover { transform: translateY(-1px); box-shadow: 0 18px 32px -14px rgba(245, 241, 232, 0.7); }
+  .btn-secondary:not(:disabled):hover { background: rgba(245, 241, 232, 0.08); }
+  .btn-danger:not(:disabled):hover { background: var(--danger-bg); }
+  .btn-ghost:not(:disabled):hover { color: var(--ink); border-color: var(--ink); }
+}
+
+/* -------------------------------------------------------------------- forms
+ * 16px on purpose: below that iOS Safari zooms the page when a field is focused. */
+:where(input:not([type="radio"]):not([type="checkbox"]), textarea, select) {
+  font-family: inherit; font-size: 16px; color: var(--ink); background: var(--surface-2);
+  border: 1px solid var(--field-border); border-radius: var(--r-sm); padding: 12px 14px;
+}
+:where(input, textarea)::placeholder { color: var(--muted); opacity: 0.85; }
+:where(input:not([type="radio"]):not([type="checkbox"]), textarea, select):focus-visible {
+  outline: 2px solid var(--gold); outline-offset: 2px;
+}
+:where(input[type="radio"], input[type="checkbox"]) { accent-color: var(--exp-purple); }
+:where(label) { font-size: 13px; font-weight: 600; color: var(--muted); }
+
+/* ----------------------------------------------------------------- stepper
+ * Rebuilt by innerHTML on every poll, so: no transitions here. */
+.stepper { display: flex; justify-content: space-between; align-items: flex-start; margin: 4px 0 2px; }
+.step { flex: 1; min-width: 0; text-align: center; position: relative; }
+.step:not(:last-child)::after {
+  content: ""; position: absolute; top: 8px; left: calc(50% + 14px); width: calc(100% - 28px);
+  height: 2px; border-radius: 2px; background: var(--upcoming); z-index: 0;
+}
+.step-done:not(:last-child)::after { background: var(--ink); }
+.step-dot {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px;
+  border-radius: 50%; background: var(--upcoming); position: relative; z-index: 1; margin-bottom: 8px;
+  vertical-align: top; /* empty dots and the dot holding the check mark must share one top edge */
+  font-size: 10px; font-weight: 800; line-height: 1; color: var(--charcoal);
+}
+.step-done .step-dot { background: var(--ink); }
+.step-done .step-dot::after { content: "\2713"; }
+.step-active .step-dot { background: var(--exp-purple); box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.28), 0 0 16px var(--exp-purple-glow); }
+.step-label { display: block; font-size: 10px; font-weight: 600; letter-spacing: 0.04em; line-height: 1.25; color: var(--muted); padding: 0 2px; }
+.step-active .step-label { color: var(--exp-purple-soft); font-weight: 700; }
+
+/* Narrow spaces (phones, and the host dock which is ~340px wide): six labels do
+ * not fit in ~55px columns. Keep the dots, show only the current label. The
+ * others are hidden, so the current one may overflow its own column; the first
+ * and last steps anchor it to their own edge. .stepper-compact opts in at any
+ * width; every stepper does it on phones. */
+.stepper-compact .step:not(.step-active) .step-label { display: none; }
+.stepper-compact .step-active .step-label {
+  position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 70vw;
+  font-size: 11px; text-align: center; white-space: nowrap;
+}
+.stepper-compact .step:first-child .step-label { left: 0; transform: none; text-align: left; }
+.stepper-compact .step:last-child .step-label { left: auto; right: 0; transform: none; text-align: right; }
+@media (max-width: 540px) {
+  .stepper .step:not(.step-active) .step-label { display: none; }
+  .stepper .step-active .step-label {
+    position: relative; left: 50%; transform: translateX(-50%); width: max-content; max-width: 70vw;
+    font-size: 11px; text-align: center; white-space: nowrap;
+  }
+  .stepper .step:first-child .step-label { left: 0; transform: none; text-align: left; }
+  .stepper .step:last-child .step-label { left: auto; right: 0; transform: none; text-align: right; }
+}
+
+/* ---------------------------------------------------------- pills and tags */
+.engine-tag {
+  font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700;
+  padding: 3px 9px; border-radius: var(--r-pill); background: var(--gold-bg); color: var(--accent); margin-left: 8px;
+  vertical-align: middle;
+}
+
+/* ------------------------------------------------- the question statement */
+.prompt-text {
+  font-size: clamp(20px, 5vw, 26px); font-weight: 800; line-height: 1.3; letter-spacing: -0.01em;
+  padding: 20px; background: radial-gradient(130% 160% at 50% -30%, rgba(255, 255, 255, 0.05), transparent 60%), var(--surface-2);
+  border: 1px solid var(--line-strong); border-radius: var(--r-md); overflow-wrap: anywhere;
+}
+/* An empty statement (e.g. a finished Quiz) should not leave an empty tile behind. */
+.prompt-text:empty { display: none; }
+/* Live question: the one place the purple glow lives on a card edge. */
+.prompt-text.exp-live { border-color: rgba(124, 58, 237, 0.65); box-shadow: var(--glow-live); }
+
+/* ------------------------------------------------------------ option tiles
+ * host: <li class="option-row"> (read-only list of the question's options)
+ * participant: <button class="option-btn"> (tappable). */
+.option-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.option-row {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 1.5px solid var(--line-strong); border-radius: var(--r-md); background: var(--surface-2);
+  font-size: 15px; font-weight: 600; overflow-wrap: anywhere;
+}
+.option-row.is-correct { border-color: var(--done); background: var(--done-bg); box-shadow: var(--glow-done); }
+.option-row.is-wrong-selected { border-color: var(--wrong); background: var(--wrong-bg); }
+.option-index-badge {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px;
+  border-radius: 50%; background: var(--upcoming); color: var(--ink); font-size: 13px; font-weight: 800; flex-shrink: 0;
+}
+.option-row.is-correct .option-index-badge { background: var(--done); color: var(--charcoal); }
+.correct-tag {
+  margin-left: auto; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--done); white-space: nowrap;
+}
+
+.option-btn-list { display: flex; flex-direction: column; gap: 12px; }
+.option-btn {
+  display: flex; align-items: center; gap: 14px; width: 100%; margin: 0; text-align: left;
+  font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.3; min-height: 62px; padding: 14px 16px;
+  border-radius: var(--r-md); border: 1.5px solid var(--line-strong);
+  /* The label color was never declared: a <button> does not inherit the body
+   * color, so unselected options rendered browser-default black on #1c1c1c. */
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0) 60%), var(--surface-2);
+  cursor: pointer; box-shadow: var(--shadow-1);
+}
+.option-btn > span:not(.option-index-badge) { min-width: 0; overflow-wrap: anywhere; }
+.option-btn .option-index-badge { width: 32px; height: 32px; font-size: 14px; }
+@media (hover: hover) {
+  .option-btn:not(:disabled):hover { border-color: var(--ink); transform: translateY(-1px); }
+}
+.option-btn:not(:disabled):active { transform: scale(0.985); }
+.option-btn.selected { border-color: var(--accent); background: var(--own); box-shadow: 0 0 0 1px rgba(212, 175, 55, 0.3), 0 0 22px rgba(212, 175, 55, 0.16); }
+.option-btn.selected .option-index-badge { background: var(--accent); color: var(--charcoal); -webkit-text-fill-color: var(--charcoal); }
+.option-btn.is-correct { border-color: var(--done); background: var(--done-bg); box-shadow: var(--glow-done); }
+.option-btn.is-wrong-selected { border-color: var(--wrong); background: var(--wrong-bg); }
+/* Non-color cue for the result (pseudo-element: the lists are DOM-pinned). */
+.option-btn.is-correct::after { content: "\2713"; margin-left: auto; font-size: 18px; font-weight: 800; color: var(--done); }
+.option-btn.is-wrong-selected::after { content: "\2717"; margin-left: auto; font-size: 18px; font-weight: 800; color: var(--wrong); }
+.option-btn:disabled { cursor: default; opacity: 1; color: var(--ink); -webkit-text-fill-color: var(--ink); }
+.option-btn:disabled:not(.selected):not(.is-correct):not(.is-wrong-selected) { opacity: 0.55; box-shadow: none; }
+.option-btn.is-correct:disabled { color: var(--done); -webkit-text-fill-color: var(--done); }
+.option-btn.is-correct .option-index-badge { background: var(--done); color: var(--charcoal); -webkit-text-fill-color: var(--charcoal); }
+
+.correctness-banner {
+  text-align: center; font-weight: 800; padding: 14px; border-radius: var(--r-md); margin-bottom: 14px; font-size: 17px;
+}
+.correctness-banner.correct { background: var(--done-bg); color: var(--done); border: 1px solid var(--done); box-shadow: var(--glow-done); }
+.correctness-banner.wrong { background: var(--wrong-bg); color: var(--wrong); border: 1px solid var(--wrong); }
+
+.submitted-note {
+  font-size: 13px; font-weight: 600; color: var(--done); margin-bottom: 14px; padding: 10px 14px;
+  border-radius: var(--r-sm); background: var(--done-bg); border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+/* ---------------------------------------------------------------- progress */
+.progress-bar { height: 10px; background: rgba(255, 255, 255, 0.08); border-radius: var(--r-pill); overflow: hidden; margin: 10px 0; }
+.progress-fill { height: 100%; border-radius: var(--r-pill); background: linear-gradient(90deg, var(--exp-purple), var(--exp-purple-soft)); transition: width 0.4s ease; }
+.progress-label { font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* --------------------------------------------------------------- results */
+.result-card {
+  border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; margin-bottom: 10px;
+  background: rgba(255, 255, 255, 0.02); overflow-wrap: anywhere;
+}
+.result-card.own { background: var(--own); border-color: rgba(212, 175, 55, 0.6); }
+.result-card.is-correct { border-color: var(--done); background: var(--done-bg); }
+.result-card.is-wrong { border-color: var(--wrong); background: var(--wrong-bg); }
+.result-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.result-name .you { color: var(--accent); }
+.result-text { font-size: 15px; min-width: 0; }
+.correctness-badge { font-size: 12px; }
+
+/* ------------------------------------------------------------- leaderboard
+ * Rows arrive sorted by score from the page scripts. Deliberately NOT drawn here: a rank number or a
+ * crowned first row. CSS only knows DOM position; it cannot see ties (1, 1, 3) or that every score
+ * is 0 at the start of a game, and the scripts' own winner logic (joint winners, "no winner") would
+ * contradict it. Order already conveys rank; the winner banner conveys the winner. */
+.standing-row {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; min-width: 0;
+  border-radius: var(--r-md); background: rgba(255, 255, 255, 0.03); border: 1px solid transparent;
+}
+.standing-row.own { border-color: rgba(212, 175, 55, 0.6); background: var(--own); }
+.standing-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.standing-row.own .standing-name { color: var(--accent); font-weight: 700; }
+.standing-score { font-weight: 800; font-size: 17px; min-width: 40px; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
+.award-btn { padding: 8px 14px; font-size: 13px; margin: 0; min-height: 44px; }
+
+/* ----------------------------------------------------------- winner banner */
+.winner-banner {
+  margin-top: 14px; padding: 18px; border-radius: var(--r-md); font-weight: 800; font-size: 18px; letter-spacing: -0.005em;
+  text-align: center; color: var(--gold); border: 1px solid rgba(212, 175, 55, 0.6); box-shadow: var(--glow-gold);
+  background: radial-gradient(120% 170% at 50% -30%, rgba(212, 175, 55, 0.24), transparent 62%), var(--bg-card);
+  overflow-wrap: anywhere;
+}
+.winner-banner.tone-loss { background: var(--wrong-bg); color: var(--wrong); border-color: var(--wrong); box-shadow: none; }
+.winner-banner.tone-neutral { background: var(--surface-2); color: var(--ink); border-color: var(--line); box-shadow: none; }
+
+/* ----------------------------------------------------------- notices, waits */
+/* The status banner is a toast, not page content: errors must be visible even
+ * when the user is working at the bottom of a long page. The scripts toggle its
+ * inline display; fixed positioning is independent of that. */
+#status-banner {
+  position: fixed; top: calc(12px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%);
+  width: min(92vw, 520px); z-index: 100; margin: 0; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.9);
+}
+.notice {
+  padding: 12px 16px; border-radius: var(--r-md); margin-bottom: 14px;
+  font-size: 14px; font-weight: 600; border: 1px solid var(--danger);
+  background: #1d1212; color: var(--danger);
+}
+.notice-info { border-color: var(--accent); background: #1c1a10; color: var(--accent); }
+
+.waiting { text-align: center; color: var(--muted); padding: 28px 12px; font-size: 16px; line-height: 1.5; }
+.waiting .big { font-size: 40px; display: block; margin-bottom: 12px; line-height: 1; }
+.waiting strong { color: var(--ink); font-weight: 700; }
+
+.room-code-hint { text-align: center; color: var(--muted); font-size: 13px; margin-top: 8px; }
+
+/* ----------------------------------------------------- disclosure + debug */
+details { margin-top: 20px; }
+summary {
+  cursor: pointer; color: var(--ink); font-size: 13px; font-weight: 700; list-style: none;
+  display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: var(--r-pill);
+  border: 1.5px solid var(--line-strong);
+}
+summary::-webkit-details-marker { display: none; }
+summary::after { content: "\25BE"; font-size: 11px; color: var(--muted); }
+details[open] > summary::after { content: "\25B4"; }
+pre { background: var(--surface-2); color: var(--ink); padding: 12px; border-radius: var(--r-sm); overflow-x: auto; white-space: pre-wrap; font-size: 12px; }
+
+/* --------------------------------------------------------- Experience Layer
+ * One-shot pulses only (never ambient). Disabled under reduced motion. */
+@keyframes expRevealPulse {
+  0% { box-shadow: 0 0 0 0 var(--exp-purple-glow); }
+  100% { box-shadow: 0 0 0 24px rgba(124, 58, 237, 0); }
+}
+.exp-reveal-pulse { animation: expRevealPulse 700ms ease-out; }
+@keyframes expWinnerPulse {
+  0%, 100% { box-shadow: 0 0 0 0 var(--exp-purple-glow); }
+  50% { box-shadow: 0 0 0 10px rgba(124, 58, 237, 0.25); }
+}
+.winner-banner.exp-celebrate { animation: expWinnerPulse 1.4s ease-in-out 3; }
+
+@media (prefers-reduced-motion: reduce) {
+  /* .poker-result-card.poker-result-win: the Poker pulse is declared later (participant.html inline) at
+     specificity (0,1,0); the two-class selector keeps this override from losing the cascade. */
+  .exp-reveal-pulse, .winner-banner.exp-celebrate, .poker-result-card.poker-result-win { animation: none; }
+  button, .option-btn, .progress-fill { transition: none; }
+}
+
+@media (max-width: 374px) {
+  .card { padding: 16px; }
+  .brand-word { font-size: 15px; }
+}
