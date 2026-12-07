@@ -267,6 +267,10 @@ function inertnessProblems(win: any, root: Element, allowedTags: string[]): stri
 
 const texts = (els: ArrayLike<Element>) => Array.from(els).map((e) => e.textContent ?? "");
 const childTexts = (el: Element) => texts(el.children);
+/** The Duel arena as [class, text] per node, and the names it marks as the viewer, the winner or the loser. */
+const arenaSides = (arena: Element) => Array.from(arena.children).map((c) => [c.className, c.textContent]);
+const marked = (arena: Element, mark: string) => texts(arena.querySelectorAll(`.duel-side[data-${mark}]`));
+const youSides = (arena: Element) => marked(arena, "you");
 
 // ===============================================================================================================================
 // host.html
@@ -319,20 +323,49 @@ describe("host.html — Duel setup: last result and competitor selects", () => {
   });
 });
 
+describe("host.html — Duel controls in the Host controls dock", () => {
+  const shown = (h: any, ids: string[]) => ids.map((id) => h.byId(id).style.display);
+  const DOCK = ["duelDock", "duelDockSetup", "duelDockActive"];
+
+  it("offers Start between Duels, then only the active controls, and nothing once the session ends", async () => {
+    const people = roster("Ana", "Beto");
+    const h = await loadPage("host", model(people));
+    expect(shown(h, DOCK)).toEqual(["block", "block", "none"]);
+    expect((h.byId("btn-start-duel") as HTMLButtonElement).disabled).toBe(true);
+    expect(h.byId("duelSetupHint").textContent).toBe("Select both competitors.");
+
+    await h.show(model(people, { activeDuel: duel({ multipleChoice: multipleChoice("Q", ["1", "2"]) }) }));
+    expect(shown(h, DOCK)).toEqual(["block", "none", "block"]);
+
+    await h.show(model(people, { state: "SESSION_COMPLETE" }));
+    expect(shown(h, ["duelDock", "duelCard"])).toEqual(["none", "none"]);
+  });
+
+  it("shows no Duel controls in a session that never declared a Duel, or while the lobby is open", async () => {
+    const people = roster("Ana", "Beto");
+    const h = await loadPage("host", model(people, { declaredCapabilities: ["TRIVIA"] }));
+    expect(shown(h, ["duelDock", "duelCard"])).toEqual(["none", "none"]);
+    await h.show(model(people, { state: "LOBBY_OPEN" }));
+    expect(shown(h, ["duelDock", "duelCard"])).toEqual(["none", "none"]);
+  });
+});
+
 describe("host.html — active Duel", () => {
   it("shows Multiple Choice names and question as literal text, and Resolve still works", async () => {
     const h = await loadPage("host", model([]));
     for (const { i, a, b } of PAIRS) {
       await h.show(model(roster(a, b), { activeDuel: duel({ duelId: `d-${i}`, multipleChoice: multipleChoice(b, [a, b]) }) }));
       const body = h.byId("duelActiveBody");
-      expect(inertnessProblems(h.win, body, ["div", "span", "button"]), a).toEqual([]);
-      expect(childTexts(body)).toEqual([`${a} vs ${b}`, b, "Waiting for responses — resolve whenever you're ready.", "Resolve Duel"]);
-      expect(body.children[0].children).toHaveLength(1);
-      expect(body.children[0].children[0].textContent).toBe("vs");
+      expect(inertnessProblems(h.win, body, ["div", "span"]), a).toEqual([]);
+      expect(childTexts(body)).toEqual([`${a} vs ${b}`, b, "Waiting for responses — resolve whenever you're ready."]);
+      expect(arenaSides(body.children[0])).toEqual([["duel-side duel-home", a], ["duel-vs", "vs"], ["duel-side duel-away", b]]);
       expect(body.children[1].className).toBe("prompt-text");
       expect(body.children[1].children).toHaveLength(0);
     }
-    (h.byId("duelActiveBody").querySelector("button") as HTMLButtonElement).click();
+    const resolve = h.byId("btn-resolve-duel") as HTMLButtonElement;
+    expect(h.byId("hostDock").contains(resolve)).toBe(true);
+    expect([resolve.textContent, resolve.style.display, h.byId("duelDockActive").style.display]).toEqual(["Resolve Duel", "block", "block"]);
+    resolve.click();
     await settle();
     expect(h.calls.find((c) => c.method === "POST")?.url).toBe(`/api/sessions/${SESSION_ID}/duel/resolve`);
   });
@@ -344,18 +377,23 @@ describe("host.html — active Duel", () => {
     for (const { i, a, b } of PAIRS) {
       await h.show(view(i, a, b));
       const controls = h.byId("duelExceptionalControls");
-      expect(inertnessProblems(h.win, controls, ["div", "input", "button"]), a).toEqual([]);
+      expect(inertnessProblems(h.win, controls, ["details", "summary", "div", "input", "button"]), a).toEqual([]);
+      expect(h.byId("hostDock").contains(controls)).toBe(true);
       const buttons = Array.from(controls.querySelectorAll("button"));
       expect(texts(buttons)).toEqual(["Cancel Duel", "Void Duel", `Forfeit ${a}`, `Forfeit ${b}`]);
       expect(buttons.every((btn) => btn.children.length === 0)).toBe(true);
     }
 
     const last = PAIRS[PAIRS.length - 1];
+    const folded = h.byId("duelExceptionalControls").querySelector("details") as HTMLDetailsElement;
+    expect(folded.open).toBe(false);
+    folded.open = true;
     const reason = h.byId("duelExceptionalReason") as HTMLInputElement;
     reason.value = "left the room";
     for (let n = 0; n < 3; n++) await h.show(view(last.i, last.a, last.b));
     expect(h.byId("duelExceptionalReason")).toBe(reason);
     expect(reason.value).toBe("left the room");
+    expect(folded.isConnected && folded.open).toBe(true);
 
     (h.byId("duelExceptionalControls").querySelectorAll("button")[3] as HTMLButtonElement).click();
     await settle();
@@ -372,6 +410,7 @@ describe("host.html — active Duel", () => {
       const body = h.byId("duelActiveBody");
       expect(inertnessProblems(h.win, body, ["div", "span"]), a).toEqual([]);
       expect(childTexts(body)).toEqual([`${a} vs ${b}`, "Standard phase", `${a}: 2 answered`, `${b}: 4 answered`, "Resolves automatically once both competitors answer."]);
+      expect(h.byId("btn-resolve-duel").style.display).toBe("none");
     }
   });
 
@@ -386,7 +425,7 @@ describe("host.html — active Duel", () => {
 
       await h.show(view(pulse({ currentActorParticipantId: "p-b" })));
       expect(inertnessProblems(h.win, body, ["div", "span"]), b).toEqual([]);
-      expect(childTexts(body)).toEqual([`${a} vs ${b}`, `Current turn: ${b}`, "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution below."]);
+      expect(childTexts(body)).toEqual([`${a} vs ${b}`, `Current turn: ${b}`, "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution in Host controls."]);
     }
   });
 });
@@ -406,9 +445,11 @@ describe("participant.html — Multiple Choice Duel", () => {
       await h.show(view(i, b, [a, b], a, null));
       const body = h.byId("duelBody");
       expect(inertnessProblems(h.win, body, ["div", "button", "span"]), a).toEqual([]);
-      expect(childTexts(body).slice(0, 2)).toEqual([`You vs ${b}`, a]);
+      expect(childTexts(body).slice(0, 2)).toEqual([`Me vs ${b}`, a]);
       expect(body.children).toHaveLength(3);
-      expect(body.children[0].children).toHaveLength(0);
+      expect(arenaSides(body.children[0])).toEqual([["duel-side duel-home", "Me"], ["duel-vs", "vs"], ["duel-side duel-away", b]]);
+      expect(youSides(body.children[0])).toEqual(["Me"]);
+      expect(h.byId("duelOptionsList").dataset.side).toBe("home");
       expect(body.children[1].children).toHaveLength(0);
       const buttons = Array.from(h.byId("duelOptionsList").children);
       expect(buttons.map((btn) => childTexts(btn))).toEqual([["1", a], ["2", b]]);
@@ -458,6 +499,38 @@ describe("participant.html — Multiple Choice Duel", () => {
         expect(childTexts(cardB)).toEqual([b, a]);
       }
     }
+  });
+});
+
+describe("participant.html — Duel arena", () => {
+  const sides = (a: string, b: string) => [["duel-side duel-home", a], ["duel-vs", "vs"], ["duel-side duel-away", b]];
+
+  it("keeps competitor A on the home side for the away competitor too, and marks that viewer", async () => {
+    const people: Roster = [{ participantId: "p-a", displayName: "Ana" }, { participantId: ME, displayName: "Beto" }];
+    const activeDuel = duel({ competitorBParticipantId: ME, multipleChoice: multipleChoice("Q", ["1", "2"]) });
+    const h = await loadPage("participant", model(people, { activeDuel }));
+    const arena = h.byId("duelBody").children[0];
+    expect(arenaSides(arena)).toEqual(sides("Ana", "Beto"));
+    expect(youSides(arena)).toEqual(["Beto"]);
+    expect([marked(arena, "won"), marked(arena, "lost")]).toEqual([[], []]);
+    expect(h.byId("duelOptionsList").dataset.side).toBe("away");
+  });
+
+  it("marks the winner and the loser of a finished Duel, and neither on a draw", async () => {
+    const h = await loadPage("participant", model([]));
+    const picks = multipleChoice("Q", ["1", "2"], { competitorAOptionIndex: 0, competitorBOptionIndex: 1 });
+    const view = (i: number, terminalResolution: string, winnerParticipantId: string | null) =>
+      model(roster("Ana", "Beto"), { duelHistory: [completed({ duelId: `d-${i}`, terminalResolution, winnerParticipantId, multipleChoice: picks })] });
+
+    await h.show(view(1, "WON_LOST", "p-b"));
+    let arena = h.byId("duelBody").children[0];
+    expect(arenaSides(arena)).toEqual(sides("Ana", "Beto"));
+    expect([marked(arena, "won"), marked(arena, "lost"), youSides(arena)]).toEqual([["Beto"], ["Ana"], []]);
+    expect(Array.from(h.byId("duelBody").querySelectorAll<HTMLElement>(".result-card")).map((c) => c.dataset.side)).toEqual(["home", "away"]);
+
+    await h.show(view(2, "DRAW", null));
+    arena = h.byId("duelBody").children[0];
+    expect([marked(arena, "won"), marked(arena, "lost")]).toEqual([[], []]);
   });
 });
 
@@ -624,14 +697,14 @@ describe("participant.html — Pulse", () => {
       await h.show(model(roster(a, b), { duelHistory: [last(pulse({ myForms: FORMS, opponentForms: FORMS }))] }));
       const body = h.byId("duelBody");
       expect(inertnessProblems(h.win, body, BOARD_TAGS), a).toEqual([]);
-      expect(Array.from(body.children).map((c) => c.className)).toEqual(["room-code-hint", "winner-banner tone-neutral", "pulse-board-label", "pulse-grid-wrap", "pulse-board-label", "pulse-grid-wrap"]);
+      expect(Array.from(body.children).map((c) => c.className)).toEqual(["duel-arena", "winner-banner tone-neutral", "pulse-board-label", "pulse-grid-wrap", "pulse-board-label", "pulse-grid-wrap"]);
       expect(body.children[0].textContent).toBe(`${a} vs ${b}`);
       expect(body.children[1].textContent).toBe(`${a} won (${a} vs ${b}).`);
       expect(body.children[1].children).toHaveLength(0);
       expect(texts(body.querySelectorAll(".pulse-board-label"))).toEqual([`${a}'s Board`, `${b}'s Board`]);
 
       await h.show(model(roster(a, b), { duelHistory: [last(pulse())] }));
-      expect(Array.from(body.children).map((c) => c.className)).toEqual(["room-code-hint", "winner-banner tone-neutral"]);
+      expect(Array.from(body.children).map((c) => c.className)).toEqual(["duel-arena", "winner-banner tone-neutral"]);
     }
   });
 
