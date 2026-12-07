@@ -57,6 +57,7 @@
       "review.one": "Adivinaron 1:",
       "review.many": "Adivinaron {n}:",
       "review.done": "Listo, que siga",
+      "review.finish": "Ver el resultado",
       "review.waiting": "{name} está revisando su turno.",
       "review.close": "Cerrar el turno de {name}",
       "score.title": "Puntos",
@@ -65,6 +66,7 @@
       "score.total": "Total",
       "final.win": "¡Ganó {team}!",
       "final.tie": "¡Empate! Ganan {teams}.",
+      "final.and": "{some} y {last}",
       "final.again": "Jugar otra partida",
       "final.wait": "El anfitrión puede preparar otra partida.",
       "confirm.skip.title": "¿Saltar a {name}?",
@@ -203,6 +205,7 @@
       "review.one": "1 guessed:",
       "review.many": "{n} guessed:",
       "review.done": "Done, next turn",
+      "review.finish": "See the result",
       "review.waiting": "{name} is checking the turn.",
       "review.close": "Close {name}'s turn",
       "score.title": "Score",
@@ -211,6 +214,7 @@
       "score.total": "Total",
       "final.win": "{team} wins!",
       "final.tie": "It's a tie! {teams} win.",
+      "final.and": "{some} and {last}",
       "final.again": "Play another game",
       "final.wait": "The host can set up another game.",
       "confirm.skip.title": "Skip {name}?",
@@ -1044,7 +1048,8 @@
       line("pp-play-topic", match.topic ? t("summary.topic", { topic: match.topic }) : "");
       $("pp-round").textContent = t("play.round", { n: match.round.number, mode: t("mode." + match.round.mode) });
       $("pp-rule").textContent = t("rule." + match.round.mode);
-      $("pp-jar").textContent = match.jar.remaining === 1 ? t("play.jarOne") : t("play.jar", { n: match.jar.remaining });
+      var left = match.jar.remaining;
+      line("pp-jar", left === 0 ? "" : left === 1 ? t("play.jarOne") : t("play.jar", { n: left }));
       $("pp-turn-of").textContent = mine ? t("play.yourTurn", { team: team }) : t("play.turnOf", { name: name, team: team });
       $("pp-play").classList.toggle("pp-play--over", ended);
 
@@ -1075,6 +1080,8 @@
         (guessed || []).forEach(function (text) { list.appendChild(el("li", "", text)); });
       });
       show("pp-done", mine && review);
+      // after the last slip of the last round there is no next turn
+      $("pp-done").textContent = t(match.round.number === 3 && left === 0 ? "review.finish" : "review.done");
       var summary = match.matchId + ":" + turn.seq;
       if (!review) st.summary = null;
       else if (!st.summary || st.summary.key !== summary) st.summary = { key: summary, at: Date.now() };
@@ -1122,7 +1129,10 @@
 
     function drawFinal(match, hosting) {
       var winners = match.result.winners.map(function (index) { return teamName(match.teams[index], index); });
-      $("pp-winner").textContent = winners.length === 1 ? t("final.win", { team: winners[0] }) : t("final.tie", { teams: winners.join(", ") });
+      var last = winners[winners.length - 1];
+      $("pp-winner").textContent = winners.length === 1
+        ? t("final.win", { team: last })
+        : t("final.tie", { teams: t("final.and", { some: winners.slice(0, -1).join(", "), last: last }) });
       show("pp-again", hosting);
       show("pp-final-wait", !hosting);
     }

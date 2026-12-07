@@ -251,6 +251,13 @@ describe("before the turn starts", () => {
     await until(() => text(host, "pp-error-play") !== "", "the refusal");
     expect(text(host, "pp-error-play")).toBe("El turno ya empezó: no se puede saltar.");
     expect((await around(srv, pages)).name).toBe(name);
+    await refresh(host);
+    expect(text(host, "pp-error-play")).not.toBe(""); // the same turn: the words stay
+
+    await timeUp(srv, active);
+    await done(srv, active);
+    await refresh(host);
+    expect(text(host, "pp-error-play")).toBe(""); // they were about the turn that is over
   });
 });
 
@@ -521,6 +528,39 @@ describe("when the time runs out", () => {
     expect(sound.beeps).toBe(0);
   });
 
+  it("the last press is the player's alone: a referee loses the slip when the time ends", async () => {
+    const { srv, host, pages } = await playing({ referee: true });
+    const { active } = await around(srv, pages);
+    await begin(active);
+    await refresh(host);
+    expect(visible(host, "pp-slip")).toBe(true);
+    pass(srv, 60_100);
+    await until(() => visible(host, "pp-timeup"), "time up for the referee");
+    expect(visible(host, "pp-slip")).toBe(false);
+    expect(visible(host, "pp-late")).toBe(false);
+    expect(visible(host, "pp-foul")).toBe(false);
+    expect(hasWords(host)).toBe(false);
+  });
+
+  it("a phone that already played does not sound for somebody else's turn", async () => {
+    const { srv, pages } = await playing();
+    const first = (await around(srv, pages)).active;
+    const sound = fakeSound(first);
+    await begin(first); // its sound is now unlocked
+    await timeUp(srv, first);
+    await done(srv, first);
+    await refresh(...pages);
+
+    const next = (await around(srv, pages)).active;
+    expect(next).not.toBe(first);
+    await begin(next);
+    await refresh(first);
+    const heard = sound.beeps;
+    pass(srv, 60_100);
+    await until(() => visible(first, "pp-timeup"), "time up there too");
+    expect(sound.beeps).toBe(heard);
+  });
+
   it("a phone without sound still shows it", async () => {
     const { srv, pages } = await playing();
     const { active } = await around(srv, pages);
@@ -601,6 +641,8 @@ describe("the review", () => {
     expect(text(active, "pp-jar")).toBe("Queda 1 papelito en esta ronda");
     await press(srv, active);
     expect(text(active, "pp-end-reason")).toBe("No quedan papelitos: terminó la ronda.");
+    expect(visible(active, "pp-jar")).toBe(false); // an empty jar is already said
+    expect(text(active, "pp-done")).toBe("Listo, que siga"); // two rounds are still to come
     expect(reviewed(active)).toHaveLength(4);
     expect(visible(active, "pp-slip")).toBe(false);
 
@@ -695,7 +737,18 @@ describe("the end of the game", () => {
     const { srv, host, guests, pages } = await playing({ slips: 1 });
     const first = await takeTurn(srv, pages, 4); // round 1
     await takeTurn(srv, pages, 4); // round 2, the other team
-    await takeTurn(srv, pages, 4); // round 3
+    // round 3: after the last slip of all there is no next turn to offer
+    await refresh(...pages);
+    const closer = (await around(srv, pages)).active;
+    await begin(closer);
+    for (let i = 0; i < 4; i++) await press(srv, closer);
+    expect(text(closer, "pp-done")).toBe("Ver el resultado");
+    closer.click("pp-undo");
+    await settle();
+    expect(visible(closer, "pp-slip")).toBe(true); // time was left, so the turn is back
+    await press(srv, closer);
+    await done(srv, closer);
+    await refresh(...pages);
     const view = await match(srv, host);
     const members = (index: number) =>
       view.teams[index].memberIds.map((id) => view.players.find((p) => p.memberId === id)!.displayName).join(", ");
@@ -728,7 +781,7 @@ describe("the end of the game", () => {
     await takeTurn(srv, pages, 4);
     await takeTurn(srv, pages, 2);
     await takeTurn(srv, pages, 2);
-    expect(text(host, "pp-winner")).toBe("¡Empate! Ganan Equipo 1, Equipo 2.");
+    expect(text(host, "pp-winner")).toBe("¡Empate! Ganan Equipo 1 y Equipo 2.");
     expect(scores(host).map((r) => r[4])).toEqual(["6", "6"]);
   });
 
