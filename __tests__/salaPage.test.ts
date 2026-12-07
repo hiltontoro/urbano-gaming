@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { JSDOM, VirtualConsole } from "jsdom";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -21,7 +22,7 @@ import { PartyService } from "../lib/party/service/partyService";
 import { InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
 
 /**
- * The Sala screen (S4). The shipped files — sala.html, sala.js, sessionSync.js and urbanoI18n.js — run in jsdom against the REAL
+ * The Sala screen (S4). The shipped files — sala.html, sala.js, sessionSync.js, urbanoI18n.js and the QR library — run in jsdom against the REAL
  * HTTP handlers and the in-memory repository, so no server answer is made up here. A "phone" is its own browser storage: opening a
  * page again with the same phone is a reload, a closed tab or a second scan of the QR. Layout is checked separately in a real browser.
  */
@@ -32,6 +33,8 @@ const SALA_HTML = read("public/sala.html");
 const SALA_JS = read("public/sala.js");
 const SYNC_JS = read("public/sessionSync.js");
 const I18N_JS = read("public/urbanoI18n.js");
+const QR_FILE = "/vendor/qrcode-generator-2.0.4.js";
+const QR_JS = read(`public${QR_FILE}`);
 
 const ROOM = "SALA22";
 
@@ -92,6 +95,8 @@ interface OpenOptions {
   phone?: Phone;
   /** false: the shared language module failed to load. */
   withI18n?: boolean;
+  /** false: the QR library failed to load. */
+  withQr?: boolean;
   accountToken?: string;
   prefillName?: string;
 }
@@ -164,6 +169,7 @@ function open(srv: Server, options: OpenOptions = {}) {
   if (options.withI18n !== false) win.eval(I18N_JS);
   win.eval(SYNC_JS);
   win.console.log = () => {}; // the poller narrates itself
+  if (options.withQr !== false) win.eval(QR_JS);
   win.eval(SALA_JS);
 
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
@@ -219,6 +225,35 @@ async function recoveryLinkFor(host: Page, name: string) {
 }
 
 const pathOf = (link: string) => link.replace("http://localhost", "");
+
+/** The squares the library itself says make up `text`, with the four white ones a camera needs on every side. */
+function expectedSquares(text: string) {
+  const context = vm.createContext({});
+  vm.runInContext(QR_JS, context);
+  const qr = (context as any).qrcode(0, "M");
+  qr.addData(text);
+  qr.make();
+  const count: number = qr.getModuleCount();
+  return Array.from({ length: count + 8 }, (_, y) =>
+    Array.from({ length: count + 8 }, (_, x) => (y >= 4 && x >= 4 && y < count + 4 && x < count + 4 && qr.isDark(y - 4, x - 4) ? "#" : ".")).join(""),
+  );
+}
+
+/** The picture in the page read back into squares. */
+function drawnSquares(node: Element) {
+  const svg = node.querySelector("svg")!;
+  const [, , width, height] = svg.getAttribute("viewBox")!.split(" ").map(Number);
+  const paper = svg.querySelector("rect")!;
+  expect([paper.getAttribute("width"), paper.getAttribute("height"), paper.getAttribute("fill")]).toEqual([String(width), String(height), "#fff"]);
+  const ink = svg.querySelector("path")!;
+  expect(ink.getAttribute("fill")).toBe("#000");
+  const grid = Array.from({ length: height }, () => Array<string>(width).fill("."));
+  const d = ink.getAttribute("d")!;
+  const squares = [...d.matchAll(/M(\d+) (\d+)h1v1h-1z/g)];
+  expect(squares.map((m) => m[0]).join("")).toBe(d); // nothing else is painted
+  for (const [, x, y] of squares) grid[Number(y)][Number(x)] = "#";
+  return grid.map((row) => row.join(""));
+}
 
 describe("creating and joining", () => {
   it("creates a room and shows its code, the host and the link to invite", async () => {
@@ -671,6 +706,118 @@ describe("getting a seat back (PR-6)", () => {
   });
 });
 
+describe("the QR codes", () => {
+  const INVITE = `http://localhost/sala.html?sala=${ROOM}`;
+
+  it("the library is the reviewed file, served by this app, and loads before the screen", () => {
+    expect(createHash("sha256").update(QR_JS).digest("hex")).toBe("79ec86f82856005b1c887905cfccfcfbec3821ca61c7fd5a952faa5f778f791c");
+    expect(read("public/vendor/qrcode-generator.LICENSE.txt")).toContain("Copyright (c) 2009 Kazuhiko Arase");
+    const scripts = [...new JSDOM(SALA_HTML).window.document.querySelectorAll("script")].map((n) => n.getAttribute("src"));
+    expect(scripts.indexOf(QR_FILE)).toBeGreaterThanOrEqual(0);
+    expect(scripts.indexOf(QR_FILE)).toBeLessThan(scripts.indexOf("/sala.js"));
+    expect(scripts.every((src) => src!.startsWith("/"))).toBe(true);
+  });
+
+  it("everybody in the room can show the way in: the QR is the invite link, drawn square by square", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv);
+    const guest = await guestJoins(srv, "Beto");
+    for (const page of [host, guest]) {
+      expect(page.$("room-qr").hidden).toBe(false);
+      expect(drawnSquares(page.$("room-qr"))).toEqual(expectedSquares(INVITE));
+      expect(page.$("room-qr").getAttribute("aria-label")).toBe(`Código QR para entrar a la sala ${ROOM}`);
+      expect(page.$("invite-hint").textContent).toContain("escaneen este código");
+      expect(page.$("room-link").textContent).toBe(INVITE);
+      expect(page.errors).toEqual([]);
+    }
+  });
+
+  it("is not redrawn by polling, and follows the room and the language", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv);
+    const picture = host.$("room-qr").querySelector("svg");
+
+    await guestJoins(srv, "Beto");
+    await host.refresh();
+    expect(host.names()).toEqual(["Ana", "Beto"]);
+    expect(host.$("room-qr").querySelector("svg")).toBe(picture);
+    expect(host.$("room-qr").getAttribute("aria-label")).toBe(`Código QR para entrar a la sala ${ROOM}`);
+
+    host.click(host.doc.querySelector('[data-lang="en"]')!);
+    expect(host.$("room-qr").querySelector("svg")).toBe(picture);
+    expect(host.$("room-qr").getAttribute("aria-label")).toBe(`QR code to join room ${ROOM}`);
+    expect(host.$("invite-hint").textContent).toContain("have them scan this");
+
+    host.click("btn-other");
+    host.type("create-name", "Ana");
+    host.submit("form-create");
+    await host.inRoom();
+    expect(host.$("room-code").textContent).toBe("SALA33");
+    expect(host.$("room-qr").querySelectorAll("svg")).toHaveLength(1);
+    expect(drawnSquares(host.$("room-qr"))).toEqual(expectedSquares("http://localhost/sala.html?sala=SALA33"));
+  });
+
+  it("the seat link has its own QR, which leaves the page with the dialog", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv);
+    await guestJoins(srv, "Beto");
+    const link = await recoveryLinkFor(host, "Beto");
+
+    expect(host.$("dialog-qr").hidden).toBe(false);
+    expect(drawnSquares(host.$("dialog-qr"))).toEqual(expectedSquares(link));
+    expect(host.$("dialog-qr").getAttribute("aria-label")).toBe("Código QR para devolver su lugar a Beto");
+    expect(host.$("dialog-body").textContent).toContain("Que escanee este código");
+    // The invitation behind it is out of the camera's way, with its space kept.
+    expect(host.$("room-qr").classList.contains("sala-qr--behind")).toBe(true);
+    expect(read("public/sala.css")).toMatch(/\.sala-qr--behind \{ visibility: hidden; \}/);
+
+    host.click("dialog-cancel");
+    expect(host.$("room-qr").classList.contains("sala-qr--behind")).toBe(false);
+    expect(host.$("dialog-qr").hidden).toBe(true);
+    expect(host.$("dialog-qr").childNodes).toHaveLength(0);
+    expect(host.$("dialog-qr").hasAttribute("aria-label")).toBe(false);
+
+    // The next question is not a link, so it shows no picture.
+    host.action("Beto", "remove");
+    expect(host.$("dialog").hidden).toBe(false);
+    expect(host.$("dialog-qr").hidden).toBe(true);
+    expect(host.$("room-qr").classList.contains("sala-qr--behind")).toBe(false);
+    expect(host.errors).toEqual([]);
+  });
+
+  it("also clears the seat QR when the room closes under the open dialog", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv);
+    await guestJoins(srv, "Beto");
+    await recoveryLinkFor(host, "Beto");
+    const { token } = host.seats().seats[ROOM];
+    await endSession(srv.env, new Request("http://localhost/api/party/room", { method: "DELETE", headers: { "x-party-token": token } }));
+
+    await host.refresh();
+    expect(host.view()).toBe("entry");
+    expect(host.$("dialog").hidden).toBe(true);
+    expect(host.$("dialog-qr").childNodes).toHaveLength(0);
+    expect(host.$("dialog-link").textContent).toBe("");
+  });
+
+  it("without the library the code and the link still work, and nothing mentions scanning", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv, "Ana", { withQr: false });
+    await guestJoins(srv, "Beto", { withQr: false });
+    await host.refresh();
+    expect(host.$("room-qr").hidden).toBe(true);
+    expect(host.$("room-code").textContent).toBe(ROOM);
+    expect(host.$("room-link").textContent).toBe(INVITE);
+    expect(host.$("invite-hint").textContent).toBe("Para invitar, pasales este enlace o que escriban el código en la página de la sala.");
+
+    const link = await recoveryLinkFor(host, "Beto");
+    expect(link).toContain("#recuperar=");
+    expect(host.$("dialog-qr").hidden).toBe(true);
+    expect(host.$("dialog-body").textContent).toBe("Pasale este enlace para que lo abra en el teléfono que va a usar. Sirve una sola vez y vence en 5 minutos.");
+    expect(host.errors).toEqual([]);
+  });
+});
+
 describe("two languages", () => {
   const strings = () => {
     const page = open(server());
@@ -688,7 +835,7 @@ describe("two languages", () => {
       expect(node.textContent!.trim(), node.getAttribute("data-sala")!).toBe(es[node.getAttribute("data-sala")!]);
     }
     const code = SALA_JS.slice(SALA_JS.indexOf("var state = {")); // after the dictionary
-    const used = [...code.matchAll(/(?:\bt\(|setNotice\(|showEntry\([^,]*, |\b(?:title|body|ok|status): )"([^"]+)"/g)].map((m) => m[1]);
+    const used = [...code.matchAll(/(?:\bt\(|setNotice\(|showEntry\([^,]*, |\b(?:title|body|bodyQr|ok|status): )"([^"]+)"/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(20);
     for (const key of used) expect(es[key], key).toBeDefined();
   });

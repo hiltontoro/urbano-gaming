@@ -50,6 +50,9 @@
       close: "Cerrar",
       "room.code": "Código de la sala",
       "room.invite": "Para invitar, pasales este enlace o que escriban el código en la página de la sala.",
+      "room.inviteQr": "Para invitar, que escaneen este código con la cámara del teléfono, o pasales el enlace. También pueden escribir el código de la sala.",
+      "qr.invite": "Código QR para entrar a la sala {code}",
+      "qr.recovery": "Código QR para devolver su lugar a {name}",
       "room.copy": "Copiar enlace",
       "room.copied": "Enlace copiado.",
       "room.copyManual": "No se pudo copiar solo. Mantené presionado el enlace para copiarlo.",
@@ -74,6 +77,7 @@
       "confirm.close.ok": "Cerrar la sala",
       "offer.title": "Devolver su lugar a {name}",
       "offer.body": "Pasale este enlace para que lo abra en el teléfono que va a usar. Sirve una sola vez y vence en 5 minutos.",
+      "offer.bodyQr": "Que escanee este código con la cámara del teléfono que va a usar, o pasale el enlace. Sirve una sola vez y vence en 5 minutos.",
       "gone.lost": "Ya no estás en esa sala. Puede que se haya cerrado, que te hayan sacado o que tu lugar haya pasado a otro teléfono.",
       "gone.closed": "Cerraste la sala. Se borró todo.",
       "err.code": "Escribí el código de 6 letras o números.",
@@ -116,6 +120,9 @@
       close: "Close",
       "room.code": "Room code",
       "room.invite": "To invite people, send them this link or have them type the code on the room page.",
+      "room.inviteQr": "To invite people, have them scan this with their phone camera, or send them the link. They can also type the room code.",
+      "qr.invite": "QR code to join room {code}",
+      "qr.recovery": "QR code to give {name} their seat back",
       "room.copy": "Copy link",
       "room.copied": "Link copied.",
       "room.copyManual": "Could not copy it for you. Press and hold the link to copy it.",
@@ -140,6 +147,7 @@
       "confirm.close.ok": "Close the room",
       "offer.title": "Give {name} their seat back",
       "offer.body": "Send them this link to open on the phone they will use. It works once and expires in 5 minutes.",
+      "offer.bodyQr": "Have them scan this with the camera of the phone they will use, or send them the link. It works once and expires in 5 minutes.",
       "gone.lost": "You are no longer in that room. It may have been closed, you may have been removed, or your seat may have moved to another phone.",
       "gone.closed": "You closed the room. Everything was erased.",
       "err.code": "Type the 6-character room code.",
@@ -405,6 +413,10 @@
     var focused = doc.activeElement && doc.activeElement.getAttribute && doc.activeElement.getAttribute("data-focus");
     $("room-code").textContent = room.code;
     $("room-link").textContent = inviteLink(room.code);
+    var scannable = drawQr("room-qr", inviteLink(room.code), t("qr.invite", { code: room.code }));
+    var invite = $("invite-hint");
+    invite.setAttribute("data-sala", scannable ? "room.inviteQr" : "room.invite");
+    invite.textContent = t(invite.getAttribute("data-sala"));
     $("members-title").textContent = t("members.title", { n: room.members.length });
 
     var list = $("members");
@@ -463,6 +475,62 @@
     if (state.view !== "room") show("room");
   }
 
+  // ---- QR codes ----------------------------------------------------------
+
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var QR_MARGIN = 4; // the white squares a camera needs around the code
+
+  /** The code as a picture, or null when it cannot be made: the link and the room code are still there. */
+  function qrPicture(text) {
+    if (typeof root.qrcode !== "function") return null;
+    var qr, count;
+    try {
+      qr = root.qrcode(0, "M"); // 0: the smallest size that holds the text
+      qr.addData(text);
+      qr.make();
+      count = qr.getModuleCount();
+    } catch (err) {
+      return null;
+    }
+    var size = count + QR_MARGIN * 2;
+    var dark = "";
+    for (var row = 0; row < count; row++) {
+      for (var col = 0; col < count; col++) {
+        if (qr.isDark(row, col)) dark += "M" + (col + QR_MARGIN) + " " + (row + QR_MARGIN) + "h1v1h-1z";
+      }
+    }
+    var svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 " + size + " " + size);
+    svg.setAttribute("shape-rendering", "crispEdges");
+    svg.setAttribute("aria-hidden", "true");
+    var paper = doc.createElementNS(SVG_NS, "rect");
+    paper.setAttribute("width", String(size));
+    paper.setAttribute("height", String(size));
+    paper.setAttribute("fill", "#fff"); // always dark on white, whatever the theme
+    var ink = doc.createElementNS(SVG_NS, "path");
+    ink.setAttribute("d", dark);
+    ink.setAttribute("fill", "#000");
+    svg.appendChild(paper);
+    svg.appendChild(ink);
+    return svg;
+  }
+
+  /** Shows `text` as a QR code in the element, or empties it when there is no text. Returns whether one is showing. */
+  function drawQr(id, text, label) {
+    var node = $(id);
+    if (node.qrText !== text) {
+      node.qrText = text; // kept in the script only, so that a poll does not redraw the same picture
+      node.textContent = "";
+      var picture = text ? qrPicture(text) : null;
+      if (picture) node.appendChild(picture);
+    }
+    var drawn = !!node.firstChild;
+    node.hidden = !drawn;
+    if (drawn) node.setAttribute("aria-label", label);
+    else node.removeAttribute("aria-label");
+    return drawn;
+  }
+
   // ---- dialog ------------------------------------------------------------
 
   var dialogReturnFocus = null;
@@ -471,7 +539,9 @@
     var dialog = state.dialog;
     if (!dialog) return;
     $("dialog-title").textContent = t(dialog.title, dialog.vars);
-    $("dialog-body").textContent = t(dialog.body, dialog.vars);
+    var scannable = drawQr("dialog-qr", dialog.link || "", dialog.link ? t("qr.recovery", dialog.vars) : "");
+    $("room-qr").classList.toggle("sala-qr--behind", scannable); // one code for the camera to find, not two
+    $("dialog-body").textContent = t(scannable && dialog.bodyQr ? dialog.bodyQr : dialog.body, dialog.vars);
     $("dialog-link").textContent = dialog.link || "";
     setHidden("dialog-link", !dialog.link);
     $("dialog-status").textContent = dialog.status ? t(dialog.status) : "";
@@ -492,7 +562,9 @@
     if (!state.dialog) return;
     state.dialog = null;
     setHidden("dialog", true);
-    $("dialog-link").textContent = ""; // a recovery link does not stay in the page
+    $("dialog-link").textContent = ""; // a recovery link does not stay in the page,
+    drawQr("dialog-qr", "", ""); // and neither does its picture
+    $("room-qr").classList.remove("sala-qr--behind");
     if (dialogReturnFocus && doc.contains(dialogReturnFocus)) dialogReturnFocus.focus();
     dialogReturnFocus = null;
   }
@@ -743,6 +815,7 @@
           openDialog({
             title: "offer.title",
             body: "offer.body",
+            bodyQr: "offer.bodyQr",
             ok: "room.copy",
             vars: { name: member.displayName },
             link: link,

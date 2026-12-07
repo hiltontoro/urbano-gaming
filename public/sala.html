@@ -90,7 +90,8 @@
     <div class="sala-card sala-codecard">
       <p class="sala-eyebrow" data-sala="room.code">Código de la sala</p>
       <p class="sala-code" id="room-code"></p>
-      <p class="sala-hint" data-sala="room.invite">Para invitar, pasales este enlace o que escriban el código en la página de la sala.</p>
+      <div class="sala-qr" id="room-qr" role="img" hidden></div>
+      <p class="sala-hint" id="invite-hint" data-sala="room.invite">Para invitar, pasales este enlace o que escriban el código en la página de la sala.</p>
       <p class="sala-link" id="room-link"></p>
       <button class="sala-secondary" id="btn-copy" type="button" data-sala="room.copy">Copiar enlace</button>
       <p class="sala-hint" id="copy-status" role="status" hidden></p>
@@ -113,6 +114,7 @@
   <div class="sala-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
     <h2 id="dialog-title"></h2>
     <p id="dialog-body"></p>
+    <div class="sala-qr" id="dialog-qr" role="img" hidden></div>
     <p class="sala-link" id="dialog-link" hidden></p>
     <p class="sala-hint" id="dialog-status" role="status" hidden></p>
     <div class="sala-dialog-actions">
@@ -131,6 +133,7 @@
 <script src="/urbanoI18n.js"></script>
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
+<script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script src="/sala.js"></script>
 </body>
 </html>

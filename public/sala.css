@@ -47,6 +47,11 @@
 .sala-codecard { text-align: center; }
 .sala-eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
 .sala-code { margin: 6px 0 0; font-size: 44px; font-weight: 800; letter-spacing: 0.18em; line-height: 1.15; overflow-wrap: anywhere; }
+/* Dark on white with its own margin, so a camera can read it from the dark page. */
+.sala-qr { width: min(220px, 68vw); margin: 14px auto 12px; border-radius: 12px; overflow: hidden; background: #fff; line-height: 0; }
+.sala-qr svg { display: block; width: 100%; height: auto; }
+.sala-card > .sala-link { margin-top: 10px; }
+.sala-qr--behind { visibility: hidden; } /* while another code is in front of it */
 .sala-link {
   margin: 10px 0 0; padding: 10px; border-radius: 8px; background: var(--bg-page); color: var(--ink);
   font-size: 12px; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all;
