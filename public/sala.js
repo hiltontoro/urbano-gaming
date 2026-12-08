@@ -27,11 +27,11 @@
 
   var STRINGS = {
     es: {
-      pageTitle: "Sala — URBANO Gaming",
-      title: "Sala",
+      pageTitle: "Papelitos — URBANO Gaming",
+      title: "URBANO Papelitos",
+      "game.lead": "Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.",
       loading: "Cargando…",
       offline: "Sin conexión. Reintentando…",
-      "entry.lead": "Juntá a tu grupo en una sala para jugar en persona.",
       "join.title": "Unirme a una sala",
       "join.code": "Código de la sala",
       "join.submit": "Entrar",
@@ -101,11 +101,11 @@
       "err.UNEXPECTED": "Algo salió mal. Probá de nuevo."
     },
     en: {
-      pageTitle: "Party room — URBANO Gaming",
-      title: "Party room",
+      pageTitle: "Papelitos — URBANO Gaming",
+      title: "URBANO Papelitos",
+      "game.lead": "Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.",
       loading: "Loading…",
       offline: "No connection. Retrying…",
-      "entry.lead": "Gather your group in a room to play in person.",
       "join.title": "Join a room",
       "join.code": "Room code",
       "join.submit": "Join",
@@ -413,6 +413,8 @@
     ["loading", "entry", "recover", "room"].forEach(function (name) {
       setHidden("view-" + name, name !== view);
     });
+    // Inside a room the game's header shrinks to one line, so the code and the turn stay on top.
+    $("sala-game").classList.toggle("sala-game--compact", view === "room");
     // A new screen starts at its top, wherever the button that led here was.
     if (changed && doc.documentElement) doc.documentElement.scrollTop = 0;
   }

@@ -66,6 +66,29 @@ function drawnSquares(node: Element) {
 }
 
 describe("creating and joining", () => {
+  it("names the game and shows its mark on the first screen, and keeps that to one line inside a room", async () => {
+    const page = open(server());
+    await until(() => page.view() === "entry", "entry");
+    const header = () => page.$("sala-game");
+    expect(header().querySelector("h1")!.textContent).toBe("URBANO Papelitos");
+    const mark = header().querySelector("img")!;
+    expect([mark.getAttribute("src"), mark.getAttribute("alt")]).toEqual(["/papelitos-mark.svg", ""]);
+    expect(header().querySelector("p")!.textContent).toBe("Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.");
+    expect(header().closest("[hidden]")).toBeNull();
+    expect(page.doc.title).toBe("Papelitos — URBANO Gaming");
+    expect(header().classList.contains("sala-game--compact")).toBe(false);
+
+    page.type("create-name", "Ana");
+    page.submit("form-create");
+    await page.inRoom();
+    expect(header().classList.contains("sala-game--compact")).toBe(true);
+
+    page.click("btn-other");
+    await until(() => page.view() === "entry", "entry again");
+    expect(header().classList.contains("sala-game--compact")).toBe(false);
+    expect(page.errors).toEqual([]);
+  });
+
   it("creates a room and shows its code, the host and the link to invite", async () => {
     const srv = server();
     const host = await hostWithRoom(srv);
@@ -690,7 +713,8 @@ describe("two languages", () => {
 
     host.click(host.doc.querySelector('[data-lang="en"]')!);
     expect(host.doc.documentElement.lang).toBe("en");
-    expect(host.doc.title).toBe("Party room — URBANO Gaming");
+    expect(host.doc.title).toBe("Papelitos — URBANO Gaming");
+    expect(host.doc.querySelector(".sala-game-lead")!.textContent).toBe("Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.");
     expect(host.$("members-title").textContent).toBe("In the room (2)");
     expect(host.memberItem("Ana").textContent).toContain("Host");
     expect(host.$("dialog-title").textContent).toBe("Remove Beto?");

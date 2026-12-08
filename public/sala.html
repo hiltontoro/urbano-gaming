@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title data-sala="pageTitle">Sala — URBANO Gaming</title>
+<title data-sala="pageTitle">Papelitos — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -42,7 +42,12 @@
 </nav>
 
 <main class="sala" id="content">
-  <h1 class="sala-title" data-sala="title">Sala</h1>
+  <!-- Papelitos is the only game a Party Room has today; with a second one this header has to follow the chosen game. -->
+  <div class="sala-game" id="sala-game">
+    <img class="sala-game-mark" src="/papelitos-mark.svg" alt="">
+    <h1 class="sala-title" data-sala="title">URBANO Papelitos</h1>
+    <p class="sala-game-lead" data-sala="game.lead">Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.</p>
+  </div>
   <p class="sala-offline" id="sala-offline" role="status" data-sala="offline" hidden>Sin conexión. Reintentando…</p>
   <p class="sala-notice" id="sala-notice" role="alert" hidden></p>
 
@@ -51,8 +56,6 @@
   </section>
 
   <section id="view-entry" hidden>
-    <p class="sala-lead" data-sala="entry.lead">Juntá a tu grupo en una sala para jugar en persona.</p>
-
     <form class="sala-card" id="form-join" novalidate>
       <h2 data-sala="join.title">Unirme a una sala</h2>
       <label for="join-code" data-sala="join.code">Código de la sala</label>
