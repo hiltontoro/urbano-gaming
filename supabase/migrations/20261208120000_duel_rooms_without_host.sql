@@ -628,8 +628,11 @@ begin
 end;
 $$;
 
--- Both must ask. HOME may also change the category for what comes next. The
--- request names the match it follows, so a late repeat cannot start another.
+-- Both must ask. Only HOME chooses a different category, and doing so withdraws
+-- a request AWAY had already made: AWAY agrees again, to what AWAY can now see.
+-- AWAY's request therefore names the category it agrees to (none means the one
+-- of the match just played) and is refused when that is no longer the room's.
+-- The request names the match it follows, so a late repeat cannot start another.
 create function public.request_duel_rematch_atomically(
   p_duel_room_id uuid,
   p_side         text,
@@ -665,17 +668,18 @@ begin
     raise exception 'DUEL_MATCH_IN_PROGRESS';
   end if;
 
-  if p_category is not null then
-    if p_side <> 'HOME' then
-      raise exception 'DUEL_NOT_HOME';
-    end if;
-    select category into v_category from duel_rooms where duel_room_id = p_duel_room_id;
-    if p_category <> v_category then
+  select category into v_category from duel_rooms where duel_room_id = p_duel_room_id;
+  if p_side = 'HOME' then
+    if p_category is not null and p_category <> v_category then
       if not duel_category_is_offered(p_category) then
         raise exception 'DUEL_CATEGORY_UNAVAILABLE';
       end if;
       update duel_rooms set category = p_category where duel_room_id = p_duel_room_id;
+      update duel_room_players set rematch_requested_at = null
+      where duel_room_id = p_duel_room_id and side = 'AWAY';
     end if;
+  elsif coalesce(p_category, v_match.category) <> v_category then
+    raise exception 'DUEL_CATEGORY_CHANGED';
   end if;
 
   update duel_room_players set rematch_requested_at = coalesce(rematch_requested_at, v_now)
@@ -804,6 +808,40 @@ begin
 end;
 $$;
 
+-- What someone holding the code may know before taking a seat: who is
+-- challenging, in which category and whether the other seat is still free, and
+-- nothing else. It only reads: no lock, no advance, no sign of activity.
+create function public.preview_duel_room(p_room_code text)
+returns jsonb
+language plpgsql
+stable
+security invoker
+set search_path = public
+as $$
+declare
+  v_room duel_rooms%rowtype;
+begin
+  select * into v_room from duel_rooms where room_code = p_room_code;
+  if not found then
+    raise exception 'DUEL_ROOM_NOT_FOUND';
+  end if;
+  if v_room.status = 'CLOSED' or v_room.last_activity_at < now() - interval '24 hours' then
+    raise exception 'DUEL_ROOM_CLOSED';
+  end if;
+  return jsonb_build_object(
+    'challenger', (
+      select p.display_name from duel_room_players p
+      where p.duel_room_id = v_room.duel_room_id and p.side = 'HOME'
+    ),
+    'category', v_room.category,
+    'open', not exists (
+      select 1 from duel_room_players p
+      where p.duel_room_id = v_room.duel_room_id and p.side = 'AWAY'
+    )
+  );
+end;
+$$;
+
 create function public.count_duel_questions_by_category()
 returns table (category text, active_questions integer)
 language sql
@@ -892,6 +930,9 @@ grant execute on function public.report_duel_question_atomically(uuid, text, uui
 revoke execute on function public.read_duel_room_atomically(uuid) from public, anon, authenticated;
 grant execute on function public.read_duel_room_atomically(uuid) to service_role;
 
+revoke execute on function public.preview_duel_room(text) from public, anon, authenticated;
+grant execute on function public.preview_duel_room(text) to service_role;
+
 revoke execute on function public.count_duel_questions_by_category() from public, anon, authenticated;
 grant execute on function public.count_duel_questions_by_category() to service_role;
 
@@ -910,7 +951,7 @@ declare
     'duel_start_match', 'create_duel_room_atomically', 'join_duel_room_atomically',
     'confirm_duel_player_atomically', 'submit_duel_room_answer_atomically',
     'request_duel_rematch_atomically', 'report_duel_question_atomically', 'read_duel_room_atomically',
-    'count_duel_questions_by_category', 'purge_idle_duel_rooms'];
+    'preview_duel_room', 'count_duel_questions_by_category', 'purge_idle_duel_rooms'];
 begin
   select string_agg(format('%s: %s', x.relname, x.problem), '; ') into v_bad from (
     select c.relname, case

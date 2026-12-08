@@ -10,6 +10,7 @@ import * as rematchModule from "../app/api/duel/room/rematch/route";
 import * as reportModule from "../app/api/duel/room/report/route";
 import * as readModule from "../app/api/duel/room/route";
 import * as joinModule from "../app/api/duel/rooms/[code]/join/route";
+import * as previewModule from "../app/api/duel/rooms/[code]/route";
 import * as createModule from "../app/api/duel/rooms/route";
 import {
   DUEL_TOKEN_HEADER,
@@ -18,6 +19,7 @@ import {
   createDuelRoom,
   joinDuelRoom,
   listCategories,
+  previewDuelRoom,
   readDuelRoom,
   reportDuelQuestion,
   requestDuelRematch,
@@ -91,6 +93,27 @@ describe("duel routes", () => {
     }
   });
 
+  it("shows whoever holds the code the challenger, the category and whether there is room, nothing more", async () => {
+    const { env, world } = setup();
+    const home = (await read(await createDuelRoom(env, post({ displayName: "Ana", category: "historia" })))).body;
+    const code = home.state.code as string;
+    const open = { challenger: "Ana", category: { key: "historia", label: "Historia" }, open: true };
+    expect(await read(await previewDuelRoom(env, code))).toEqual({ status: 200, body: open });
+    expect(await read(await previewDuelRoom(env, ` ${code.toLowerCase()} `))).toEqual({ status: 200, body: open });
+
+    await joinDuelRoom(env, post({ displayName: "Luis" }), code);
+    expect(await read(await previewDuelRoom(env, code))).toEqual({ status: 200, body: { ...open, open: false } });
+
+    for (const unknown of ["NADIE1", "../x", ""]) {
+      expect(await read(await previewDuelRoom(env, unknown))).toEqual({
+        status: 404,
+        body: { error: "ROOM_NOT_FOUND" },
+      });
+    }
+    world.advance(25 * 60 * 60 * 1000);
+    expect(await read(await previewDuelRoom(env, code))).toEqual({ status: 409, body: { error: "ROOM_CLOSED" } });
+  });
+
   it("plays a match, a report and a rematch with a new category", async () => {
     const { env, world } = setup();
     const { home, away } = await seated(env);
@@ -125,12 +148,21 @@ describe("duel routes", () => {
     });
     expect(world.repo.reports).toHaveLength(1);
 
-    const changeByAway = await read(
-      await requestDuelRematch(env, post({ matchNumber: 1, category: "ciencia" }, away.token))
-    );
-    expect(changeByAway).toEqual({ status: 403, body: { error: "NOT_HOME" } });
-    await requestDuelRematch(env, post({ matchNumber: 1 }, away.token));
-    const next = await read(await requestDuelRematch(env, post({ matchNumber: 1, category: "ciencia" }, home.token)));
+    const rematch = async (token: string, body: Record<string, unknown>) =>
+      read(await requestDuelRematch(env, post({ matchNumber: 1, ...body }, token)));
+    const changed = { status: 409, body: { error: "CATEGORY_CHANGED" } };
+    expect(await rematch(away.token, { category: "ciencia" })).toEqual(changed);
+    await rematch(away.token, {});
+    // HOME picks another category: the request AWAY had made no longer counts.
+    const proposed = await rematch(home.token, { category: "ciencia" });
+    expect(proposed.body.state).toMatchObject({
+      status: "FINISHED",
+      category: { key: "ciencia", label: "Ciencia" },
+      match: { number: 1, category: { key: "historia" } },
+    });
+    expect(proposed.body.state.players.map((p: any) => p.rematchRequested)).toEqual([true, false]);
+    expect(await rematch(away.token, {})).toEqual(changed);
+    const next = await rematch(away.token, { category: "ciencia" });
     expect(next.body.state).toMatchObject({
       status: "PLAYING",
       category: { key: "ciencia", label: "Ciencia" },
@@ -193,7 +225,8 @@ describe("duel routes", () => {
 const ROUTES = [
   ["categories", () => categoriesModule.GET()],
   ["rooms", () => createModule.POST(post({ displayName: "Ana", category: "historia" }))],
-  ["rooms/[code]/join", () => joinModule.POST(post({ displayName: "Luis" }), { params: { code: "ABC234" } })],
+  ["rooms/[code]", () => previewModule.GET(get(), { params: { code: "ABC234" } })],
+  ["rooms/[code]/join",() => joinModule.POST(post({ displayName: "Luis" }), { params: { code: "ABC234" } })],
   ["room", () => readModule.GET(get("a-token"))],
   ["room/confirm", () => confirmModule.POST(post(undefined, "a-token"))],
   ["room/answer", () => answerModule.POST(post({ roundId: "x", answer: 0 }, "a-token"))],
@@ -208,8 +241,9 @@ describe("the route files", () => {
     vi.restoreAllMocks();
   });
 
-  it("mark both reads as never prerendered", () => {
+  it("mark every read as never prerendered", () => {
     expect(categoriesModule.dynamic).toBe("force-dynamic");
+    expect(previewModule.dynamic).toBe("force-dynamic");
     expect(readModule.dynamic).toBe("force-dynamic");
   });
 
@@ -241,6 +275,7 @@ describe("the route files", () => {
     const files = [
       "categories",
       "rooms",
+      "rooms/[code]",
       "rooms/[code]/join",
       "room",
       "room/confirm",

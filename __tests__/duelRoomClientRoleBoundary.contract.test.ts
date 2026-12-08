@@ -84,6 +84,7 @@ const RPCS: Record<string, Record<string, unknown>> = {
   request_duel_rematch_atomically: { p_duel_room_id: id, p_side: "HOME", p_match_number: 1, p_category: null },
   report_duel_question_atomically: { p_duel_room_id: id, p_side: "HOME", p_round_id: id },
   read_duel_room_atomically: { p_duel_room_id: id },
+  preview_duel_room: { p_room_code: "ZZZZZZ-NO" },
   count_duel_questions_by_category: {},
   // A century: the server's own call below must not close anybody's room.
   purge_idle_duel_rooms: { p_idle: "100 years" },

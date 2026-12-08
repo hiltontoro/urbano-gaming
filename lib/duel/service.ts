@@ -5,7 +5,7 @@ import { generateRoomCode } from "../session/roomCode";
 import { findCategory, offeredCategories, type DuelCategory } from "./categories";
 import type { DuelRepository, DuelSeat } from "./db/duelRepository";
 import { hashPlayerToken, newPlayerToken } from "./playerToken";
-import { projectDuel, type DuelView } from "./projection";
+import { projectDuel, projectPreview, type DuelPreviewView, type DuelView } from "./projection";
 import { cleanPlayerName } from "./rules";
 import { DuelError, type DuelSide } from "./types";
 
@@ -39,6 +39,12 @@ function categoryKey(raw: unknown): string {
   const category = findCategory(raw);
   if (!category) throw new DuelError("INVALID_CATEGORY");
   return category.key;
+}
+
+function roomCodeOf(raw: unknown): string {
+  const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  if (!ROOM_CODE.test(code)) throw new DuelError("ROOM_NOT_FOUND");
+  return code;
 }
 
 function roundIdOf(raw: unknown): string {
@@ -91,9 +97,13 @@ export class DuelService {
     throw new DuelError("CODE_ALLOCATION_FAILED");
   }
 
+  /** For someone holding the link and no seat. Needs no token and changes nothing. */
+  async preview(roomCode: unknown): Promise<DuelPreviewView> {
+    return projectPreview(await this.repo.previewRoom(roomCodeOf(roomCode)));
+  }
+
   async joinRoom(input: { roomCode: unknown; displayName: unknown }): Promise<DuelEntry> {
-    const roomCode = typeof input.roomCode === "string" ? input.roomCode.trim().toUpperCase() : "";
-    if (!ROOM_CODE.test(roomCode)) throw new DuelError("ROOM_NOT_FOUND");
+    const roomCode = roomCodeOf(input.roomCode);
     const displayName = cleanPlayerName(input.displayName);
     const token = this.newToken();
     const { roomId } = await this.repo.joinRoom({ roomCode, displayName, tokenHash: hashPlayerToken(token) });

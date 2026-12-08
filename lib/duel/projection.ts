@@ -1,7 +1,7 @@
 /**
- * What one player may know about their duel. This is the only place a room
- * leaves the server, so every field is picked by name: nothing is spread and
- * nothing is copied wholesale.
+ * What one player may know about their duel, and what the code alone shows
+ * before joining. This is the only place a room leaves the server, so every
+ * field is picked by name: nothing is spread and nothing is copied wholesale.
  *
  * The rule it exists for: until a round is resolved, neither the correct answer
  * nor anything about the other player's answer (what they chose, whether they
@@ -15,11 +15,23 @@ import type {
   DuelMatch,
   DuelMatchStatus,
   DuelPhase,
+  DuelPreview,
   DuelRoomStatus,
   DuelRound,
   DuelSide,
   DuelSnapshot,
 } from "./types";
+
+/** For someone holding the link and no seat: these three things. */
+export interface DuelPreviewView {
+  challenger: string;
+  category: DuelCategory;
+  open: boolean;
+}
+
+export function projectPreview(preview: DuelPreview): DuelPreviewView {
+  return { challenger: preview.challenger, category: categoryView(preview.category), open: preview.open };
+}
 
 /** Waiting to open: when it will, and nothing about what it asks. */
 export interface PendingRoundView {

@@ -67,6 +67,14 @@ export interface DuelRoomData {
   match: DuelMatch | null;
 }
 
+/** What the code alone gives access to, before anybody takes the second seat. */
+export interface DuelPreview {
+  challenger: string;
+  category: string;
+  /** Whether the second seat is still free. */
+  open: boolean;
+}
+
 /** A room brought up to date, with the time at which that was true. */
 export interface DuelSnapshot {
   now: number;
@@ -85,7 +93,7 @@ export type DuelErrorCode =
   | "NOT_READY"
   | "MATCH_IN_PROGRESS"
   | "STALE_MATCH"
-  | "NOT_HOME"
+  | "CATEGORY_CHANGED"
   | "ROUND_NOT_FOUND"
   | "ROUND_NOT_OPEN"
   | "ROUND_CLOSED"

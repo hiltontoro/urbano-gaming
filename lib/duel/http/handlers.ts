@@ -23,7 +23,7 @@ const ERROR_STATUS: Record<DuelErrorCode, number> = {
   INVALID_CATEGORY: 400,
   INVALID_ANSWER: 400,
   INVALID_TOKEN: 401,
-  NOT_HOME: 403,
+  CATEGORY_CHANGED: 409,
   ROOM_NOT_FOUND: 404,
   PLAYER_NOT_FOUND: 404,
   ROUND_NOT_FOUND: 404,
@@ -85,6 +85,15 @@ export async function createDuelRoom(env: DuelHttpEnv, request: Request): Promis
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   } catch (err) {
     return errorResponse(env, "CREATE_DUEL_ROOM", err);
+  }
+}
+
+/** GET /api/duel/rooms/[code]: no token; challenger, category and whether there is room. */
+export async function previewDuelRoom(env: DuelHttpEnv, roomCode: string): Promise<Response> {
+  try {
+    return jsonResponse(await env.service.preview(roomCode), 200);
+  } catch (err) {
+    return errorResponse(env, "PREVIEW_DUEL_ROOM", err);
   }
 }
 

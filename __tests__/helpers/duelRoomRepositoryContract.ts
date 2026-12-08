@@ -224,6 +224,27 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
     });
 
     // -----------------------------------------------------------------------
+    describe("looking before joining", () => {
+      it("shows the challenger, the category and whether there is room, and nothing else", async () => {
+        const { code } = await create({ name: "Retadora Ficticia" });
+        expect(await repo.previewRoom(code)).toEqual({ challenger: "Retadora Ficticia", category, open: true });
+        await repo.joinRoom({ roomCode: code, displayName: "Visita Ficticia", tokenHash: seatKeys().tokenHash });
+        expect(await repo.previewRoom(code)).toEqual({ challenger: "Retadora Ficticia", category, open: false });
+        await expectRefusal(repo.previewRoom(duelCode()), "ROOM_NOT_FOUND");
+      });
+
+      it("is not activity, and shows nothing of a room that expired or was erased", async () => {
+        const { roomId, code } = await create();
+        await h.elapse(roomId, 23 * 60 * 60 * 1000);
+        expect((await repo.previewRoom(code)).open).toBe(true);
+        await h.elapse(roomId, 2 * 60 * 60 * 1000);
+        await expectRefusal(repo.previewRoom(code), "ROOM_CLOSED");
+        await repo.purgeIdleRooms();
+        await expectRefusal(repo.previewRoom(code), "ROOM_CLOSED");
+      });
+    });
+
+    // -----------------------------------------------------------------------
     describe("confirming", () => {
       it("waits for the rival before anybody can confirm", async () => {
         const { roomId } = await create();
@@ -511,16 +532,69 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
         const tooSmall = await h.seedCategory(3);
         const { roomId } = await started();
         await finishedMatch(roomId);
-        await expectRefusal(repo.requestRematch(roomId, "AWAY", 1, next), "NOT_HOME");
+        await expectRefusal(repo.requestRematch(roomId, "AWAY", 1, next), "CATEGORY_CHANGED");
         await expectRefusal(repo.requestRematch(roomId, "HOME", 1, tooSmall), "CATEGORY_UNAVAILABLE");
+        let { room } = await read(roomId);
+        expect(room.category).toBe(category);
+        expect(room.players.map((p) => p.rematchRequested)).toEqual([false, false]);
 
         await repo.requestRematch(roomId, "HOME", 1, next);
-        let { room } = await read(roomId);
+        ({ room } = await read(roomId));
         expect(room.category).toBe(next);
         expect(room.match!.category).toBe(category); // the match that was played keeps its own
-        await repo.requestRematch(roomId, "AWAY", 1, null);
+        await repo.requestRematch(roomId, "AWAY", 1, next);
         ({ room } = await read(roomId));
         expect(room.match).toMatchObject({ number: 2, category: next });
+      });
+
+      it("withdraws AWAY's pending request when HOME changes the category, until AWAY agrees to the new one", async () => {
+        const next = await h.seedCategory(10);
+        const { roomId } = await started();
+        await finishedMatch(roomId);
+        await repo.requestRematch(roomId, "AWAY", 1, category);
+        await repo.requestRematch(roomId, "HOME", 1, next);
+        let { room } = await read(roomId);
+        expect(room.status).toBe("FINISHED");
+        expect(room.match!.number).toBe(1);
+        expect(room.category).toBe(next);
+        expect(room.players.map((p) => p.rematchRequested)).toEqual([true, false]);
+
+        // A screen that still shows the old category cannot agree for its owner.
+        await expectRefusal(repo.requestRematch(roomId, "AWAY", 1, null), "CATEGORY_CHANGED");
+        await expectRefusal(repo.requestRematch(roomId, "AWAY", 1, category), "CATEGORY_CHANGED");
+        ({ room } = await read(roomId));
+        expect(room.players.map((p) => p.rematchRequested)).toEqual([true, false]);
+
+        await repo.requestRematch(roomId, "AWAY", 1, next);
+        ({ room } = await read(roomId));
+        expect(room.status).toBe("PLAYING");
+        expect(room.match).toMatchObject({ number: 2, category: next });
+      });
+
+      it("keeps AWAY's request when HOME names the category the room already has", async () => {
+        const { roomId } = await started();
+        await finishedMatch(roomId);
+        await repo.requestRematch(roomId, "AWAY", 1, null);
+        await repo.requestRematch(roomId, "HOME", 1, category);
+        expect((await read(roomId)).room.match).toMatchObject({ number: 2, status: "PLAYING", category });
+      });
+
+      it("never starts a category AWAY did not see, even when change and agreement cross", async () => {
+        const next = await h.seedCategory(10);
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const { roomId } = await started();
+          await finishedMatch(roomId);
+          const [change, agreement] = await Promise.all([
+            outcomeOf(repo.requestRematch(roomId, "HOME", 1, next)),
+            outcomeOf(repo.requestRematch(roomId, "AWAY", 1, category)),
+          ]);
+          expect(change).toBe("ok");
+          expect(["ok", "CATEGORY_CHANGED"]).toContain(agreement);
+          const { room } = await read(roomId);
+          expect(room.match).toMatchObject({ number: 1, category });
+          expect(room.category).toBe(next);
+          expect(room.players.map((p) => p.rematchRequested)).toEqual([true, false]);
+        }
       });
 
       it("starts a single match when both ask at once", async () => {

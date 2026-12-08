@@ -1,4 +1,4 @@
-import type { DuelSide, DuelSnapshot } from "../types";
+import type { DuelPreview, DuelSide, DuelSnapshot } from "../types";
 
 /**
  * The duel's persistence boundary, parallel to the Session and Poker Table
@@ -30,6 +30,12 @@ export interface DuelRepository {
     tokenHash: string;
   }): Promise<void>;
 
+  /**
+   * For someone with the code and no seat. Only reads: it moves no game along
+   * and does not count as activity.
+   */
+  previewRoom(roomCode: string): Promise<DuelPreview>;
+
   /** Takes the AWAY seat. A third person is refused. */
   joinRoom(input: { roomCode: string; displayName: string; tokenHash: string }): Promise<{ roomId: string }>;
 
@@ -43,7 +49,11 @@ export interface DuelRepository {
 
   confirm(roomId: string, side: DuelSide): Promise<void>;
   submitAnswer(roomId: string, side: DuelSide, roundId: string, answer: number): Promise<void>;
-  /** `category` is null to keep the current one; only HOME may set it. */
+  /**
+   * HOME: `category` null keeps the current one; a different one replaces it and
+   * withdraws AWAY's pending request. AWAY: `category` is the one agreed to
+   * (null: the one just played) and must still be the room's.
+   */
   requestRematch(roomId: string, side: DuelSide, matchNumber: number, category: string | null): Promise<void>;
   /** Once per player, question and room; repeating is harmless. */
   reportQuestion(roomId: string, side: DuelSide, roundId: string): Promise<void>;

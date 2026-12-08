@@ -17,7 +17,7 @@ import {
   type RoomState,
   type RuleDeps,
 } from "../rules";
-import { DuelError, type DuelSide, type DuelSnapshot } from "../types";
+import { DuelError, type DuelPreview, type DuelSide, type DuelSnapshot } from "../types";
 import type { DuelRepository, DuelSeat } from "./duelRepository";
 
 export interface InMemoryDuelOptions {
@@ -129,6 +129,17 @@ export class InMemoryDuelRepository implements DuelRepository {
       })
     );
     this.seats.set(input.tokenHash, { roomId: input.roomId, side: "HOME" });
+  }
+
+  async previewRoom(roomCode: string): Promise<DuelPreview> {
+    const state = [...this.rooms.values()].find((r) => r.code === roomCode);
+    if (!state) throw new DuelError("ROOM_NOT_FOUND");
+    assertLive(state, this.now());
+    return {
+      challenger: state.players.find((p) => p.side === "HOME")!.displayName,
+      category: state.category,
+      open: !state.players.some((p) => p.side === "AWAY"),
+    };
   }
 
   async joinRoom(input: { roomCode: string; displayName: string; tokenHash: string }): Promise<{ roomId: string }> {

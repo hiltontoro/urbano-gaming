@@ -3,7 +3,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
 import { playerNameKey } from "../rules";
-import { DuelError, type DuelErrorCode, type DuelRoomData, type DuelSide, type DuelSnapshot } from "../types";
+import {
+  DuelError,
+  type DuelErrorCode,
+  type DuelPreview,
+  type DuelRoomData,
+  type DuelSide,
+  type DuelSnapshot,
+} from "../types";
 import type { DuelRepository, DuelSeat } from "./duelRepository";
 
 interface PostgrestLikeError {
@@ -24,7 +31,7 @@ const NAMED_ERRORS: Record<string, DuelErrorCode> = {
   DUEL_CATEGORY_UNAVAILABLE: "CATEGORY_UNAVAILABLE",
   DUEL_MATCH_IN_PROGRESS: "MATCH_IN_PROGRESS",
   DUEL_STALE_MATCH: "STALE_MATCH",
-  DUEL_NOT_HOME: "NOT_HOME",
+  DUEL_CATEGORY_CHANGED: "CATEGORY_CHANGED",
   DUEL_ROUND_NOT_FOUND: "ROUND_NOT_FOUND",
   DUEL_ROUND_NOT_OPEN: "ROUND_NOT_OPEN",
   DUEL_ROUND_CLOSED: "ROUND_CLOSED",
@@ -94,6 +101,11 @@ export class SupabaseDuelRepository implements DuelRepository {
       p_display_name_key: playerNameKey(input.displayName),
       p_token_hash: input.tokenHash,
     });
+  }
+
+  async previewRoom(roomCode: string): Promise<DuelPreview> {
+    const data = (await this.call("preview_duel_room", { p_room_code: roomCode })) as DuelPreview;
+    return { challenger: data.challenger, category: data.category, open: data.open };
   }
 
   async joinRoom(input: { roomCode: string; displayName: string; tokenHash: string }): Promise<{ roomId: string }> {

@@ -361,6 +361,12 @@ export function submitAnswer(
   return next;
 }
 
+/**
+ * Only HOME chooses a different category, and doing so withdraws a request AWAY
+ * had already made: AWAY agrees again, to what AWAY can now see. AWAY's request
+ * therefore names the category it agrees to (null means the one of the match
+ * just played) and is refused when that is no longer the room's.
+ */
 export function requestRematch(
   state: RoomState,
   side: DuelSide,
@@ -376,12 +382,16 @@ export function requestRematch(
   if (!latest) throw new DuelError("NOT_READY");
   if (latest.number !== matchNumber) throw new DuelError("STALE_MATCH");
   if (latest.status === "PLAYING") throw new DuelError("MATCH_IN_PROGRESS");
-  if (category !== null) {
-    if (side !== "HOME") throw new DuelError("NOT_HOME");
-    if (category !== next.category) {
+  if (side === "HOME") {
+    if (category !== null && category !== next.category) {
       if (!isCategoryOffered(deps.bank(), category)) throw new DuelError("CATEGORY_UNAVAILABLE");
       next.category = category;
+      for (const other of next.players) {
+        if (other.side === "AWAY") other.rematchRequested = false;
+      }
     }
+  } else if ((category ?? latest.category) !== next.category) {
+    throw new DuelError("CATEGORY_CHANGED");
   }
   player.rematchRequested = true;
   next.lastActivityAt = now;
