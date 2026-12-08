@@ -65,7 +65,7 @@
       <button class="sala-primary" id="btn-join" type="submit" data-sala="join.submit">Entrar</button>
       <details class="sala-lost" id="lost-help">
         <summary data-sala="lost.summary">¿Ya estabas en la sala?</summary>
-        <p data-sala="lost.body">Si entraste con tu cuenta URBANO, volvé a entrar con ella. Si no, pedile al anfitrión que toque ⋯ junto a tu nombre, elija «Devolver su lugar» y te pase el enlace.</p>
+        <p data-sala="lost.body">Si entraste con tu cuenta URBANO, volvé a entrar con ella. Si no, pedile a quien maneja la sala que toque ⋯ junto a tu nombre, elija «Devolver su lugar» y te pase el enlace.</p>
       </details>
     </form>
 
@@ -73,7 +73,7 @@
 
     <form class="sala-card" id="form-create" novalidate>
       <h2 data-sala="create.title">Crear una sala</h2>
-      <p class="sala-hint" data-sala="create.lead">Vas a ser el anfitrión.</p>
+      <p class="sala-hint" data-sala="create.lead">Invitás a los demás y también podés jugar.</p>
       <label for="create-name" data-sala="name.label">Tu nombre</label>
       <input id="create-name" maxlength="40" autocomplete="nickname">
       <button class="sala-secondary" id="btn-create" type="submit" data-sala="create.submit">Crear sala</button>
@@ -85,7 +85,7 @@
       <h2 data-sala="recover.title">Recuperar tu lugar</h2>
       <p id="recover-body" data-sala="recover.body">Este teléfono va a tomar tu lugar en la sala. El teléfono anterior deja de funcionar.</p>
       <p class="sala-hint" id="recover-warning" data-sala="recover.warning" hidden>Este teléfono ya estuvo en una sala. Si es la misma, ese lugar se reemplaza por el tuyo.</p>
-      <p id="recover-host" data-sala="recover.host" hidden>Este es el teléfono del anfitrión de esa sala. Abrí el enlace en el teléfono de la persona que perdió su lugar: si lo usaras acá, la sala se quedaría sin anfitrión.</p>
+      <p id="recover-host" data-sala="recover.host" hidden>Desde este teléfono se maneja esa sala. Abrí el enlace en el teléfono de la persona que perdió su lugar: si lo usaras acá, nadie podría manejar la sala.</p>
       <button class="sala-primary" id="btn-claim" type="button" data-sala="recover.submit">Recuperar mi lugar</button>
       <button class="sala-quiet" id="btn-claim-cancel" type="button" data-sala="cancel">Cancelar</button>
     </div>
@@ -117,7 +117,7 @@
         <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
         <p class="sala-hint" data-pp="idle.lead">Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.</p>
         <button class="sala-primary" id="pp-prepare" type="button" data-pp="idle.prepare" hidden>Preparar partida</button>
-        <p class="sala-hint" id="pp-wait" data-pp="idle.wait" hidden>El anfitrión puede preparar una partida.</p>
+        <p class="sala-hint" id="pp-wait" data-pp="idle.wait" hidden>Esperando que preparen la partida.</p>
       </div>
 
       <form class="sala-card" id="pp-config" novalidate hidden>
@@ -175,7 +175,7 @@
           <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
           <p class="pp-winner" id="pp-winner" role="status"></p>
           <button class="sala-primary" id="pp-again" type="button" data-pp="final.again" hidden>Jugar otra partida</button>
-          <p class="sala-hint" id="pp-final-wait" data-pp="final.wait" hidden>El anfitrión puede preparar otra partida.</p>
+          <p class="sala-hint" id="pp-final-wait" data-pp="final.wait" hidden>Esperando que preparen otra partida.</p>
         </div>
 
         <div class="sala-card" id="pp-score" hidden>
@@ -254,7 +254,7 @@
 
         <div class="sala-card" id="pp-start-card">
           <ul class="pp-missing" id="pp-missing"></ul>
-          <p class="sala-hint" id="pp-start-wait" data-pp="start.wait" hidden>El anfitrión empieza cuando esté todo listo.</p>
+          <p class="sala-hint" id="pp-start-wait" data-pp="start.wait" hidden>La partida empieza cuando esté todo listo.</p>
           <button class="sala-primary" id="pp-start" type="button" data-pp="start.button" hidden>Empezar partida</button>
           <p class="sala-notice pp-error" id="pp-error-start" role="alert" hidden></p>
         </div>

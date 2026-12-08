@@ -808,7 +808,7 @@ describe("the end of the game", () => {
     expect(visible(host, "pp-final-wait")).toBe(false);
     for (const page of guests) {
       expect(visible(page, "pp-again")).toBe(false);
-      expect(text(page, "pp-final-wait")).toBe("El anfitrión puede preparar otra partida.");
+      expect(text(page, "pp-final-wait")).toBe("Esperando que preparen otra partida.");
     }
     expect(errors(pages)).toEqual([]);
   });
@@ -878,7 +878,7 @@ describe("the end of the game", () => {
     await refresh(...pages);
     expect(visible(host, "pp-again")).toBe(false);
     expect(visible(guests[0], "pp-again")).toBe(true);
-    expect(text(host, "pp-final-wait")).toBe("El anfitrión puede preparar otra partida.");
+    expect(text(host, "pp-final-wait")).toBe("Esperando que preparen otra partida.");
   });
 });
 

@@ -71,7 +71,7 @@ describe("opening a game", () => {
     expect(visible(host, "pp-prepare")).toBe(true);
     expect(visible(host, "pp-wait")).toBe(false);
     expect(visible(guest, "pp-prepare")).toBe(false);
-    expect(text(guest, "pp-wait")).toBe("El anfitrión puede preparar una partida.");
+    expect(text(guest, "pp-wait")).toBe("Esperando que preparen la partida.");
     // Without a game, nothing is read about one, and it sits under the people.
     expect(guest.calls.some((c) => c.path === "/api/party/match")).toBe(false);
     expect(host.$("game").nextElementSibling).toBe(host.$("room-actions"));
@@ -552,7 +552,7 @@ describe("starting", () => {
     expect(missing(host)).toEqual(["Todo listo: 4 jugadores en 2 equipos."]);
     expect(start().disabled).toBe(false);
     await refresh(guests[0]);
-    expect(text(guests[0], "pp-start-wait")).toBe("El anfitrión empieza cuando esté todo listo.");
+    expect(text(guests[0], "pp-start-wait")).toBe("La partida empieza cuando esté todo listo.");
   });
 
   it("asks first, then locks every phone into the game and takes the slips off every screen", async () => {
