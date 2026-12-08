@@ -195,10 +195,11 @@
   // ------------------------------------------------------------------ shared pieces
 
   function title(text) {
-    return el("h2", { tabindex: "-1", "data-heading": true }, el("img", { class: "duel-mark", src: "/duel-mark.svg", alt: "" }), " ", text);
+    var mark = el("img", { class: "duel-mark", src: "/duel-mark.svg", alt: "" });
+    return el("h2", { tabindex: "-1", "data-heading": true, "data-focus": "heading" }, mark, " ", text);
   }
   function hiddenTitle(text) {
-    return el("h2", { class: "sr-only", tabindex: "-1", "data-heading": true }, text);
+    return el("h2", { class: "sr-only", tabindex: "-1", "data-heading": true, "data-focus": "heading" }, text);
   }
   function card(extra) {
     var section = el("section", { class: "card" + (extra ? " " + extra : "") });
