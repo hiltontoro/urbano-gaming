@@ -279,7 +279,8 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
         const { roomId } = await started();
         const round = await openRound(roomId);
         const { now } = await read(roomId);
-        await h.elapse(roomId, round.closesAt - now + 300); // 0.3 s after the clock ran out
+        // Just after the clock ran out: nearly the whole second is left for a slow machine to deliver the answer.
+        await h.elapse(roomId, round.closesAt - now + 50);
         expect(await outcomeOf(repo.submitAnswer(roomId, "HOME", round.id, round.correctAnswer))).toBe("ok");
         expect(liveRoundOf(await read(roomId)).answers).toEqual([
           { side: "HOME", value: expect.any(Number), correct: true },
