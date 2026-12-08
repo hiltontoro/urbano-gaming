@@ -393,7 +393,7 @@ export class InMemoryPartyRepository implements PartyRepository {
           finishedAt: this.clock(),
         };
         row.version += 1;
-        row.updatedAt = this.clock();
+        // updatedAt stays: it is when somebody last played (PR-8).
         count += 1;
       }
     }

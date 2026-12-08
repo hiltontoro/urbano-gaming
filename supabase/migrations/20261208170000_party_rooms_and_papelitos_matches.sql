@@ -261,6 +261,14 @@ begin
     raise exception 'PARTY_NAME_TAKEN';
   end if;
 
+  -- The room row is locked above, so two last places cannot both be taken.
+  if (
+    select count(*) from party_members
+    where party_room_id = v_room.party_room_id and removed_at is null
+  ) >= 40 then
+    raise exception 'PARTY_ROOM_FULL';
+  end if;
+
   insert into party_members (
     party_member_id, party_room_id, display_name, display_name_key, gaming_member_id, token_hash
   )
@@ -626,8 +634,9 @@ begin
         'finishedAt', (extract(epoch from clock_timestamp()) * 1000)::bigint
       ),
       status = 'CANCELLED',
-      version = version + 1,
-      updated_at = now()
+      version = version + 1
+      -- updated_at stays: it is when somebody last played, and the room's
+      -- own 24 hours (PR-8) are counted from it.
   where status in ('SETUP', 'PLAYING')
     and updated_at < now() - p_idle;
   get diagnostics v_count = row_count;

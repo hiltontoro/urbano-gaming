@@ -381,7 +381,8 @@ export function startMatch(
       }
     }
   }
-  m.slips = Array.from(byKey.values());
+  // Shuffled so that the stored order says nothing about who wrote what (SL-5).
+  m.slips = shuffle(Array.from(byKey.values()), rng);
   m.submissions = {}; // SL-5: authorship is gone from here on
   m.status = "PLAYING";
   m.round = 1;

@@ -46,6 +46,7 @@
       "recover.body": "Este teléfono va a tomar tu lugar en la sala. El teléfono anterior deja de funcionar.",
       "recover.warning": "Este teléfono ya estuvo en una sala. Si es la misma, ese lugar se reemplaza por el tuyo.",
       "recover.submit": "Recuperar mi lugar",
+      "recover.host": "Este es el teléfono del anfitrión de esa sala. Abrí el enlace en el teléfono de la persona que perdió su lugar: si lo usaras acá, la sala se quedaría sin anfitrión.",
       cancel: "Cancelar",
       close: "Cerrar",
       "room.code": "Código de la sala",
@@ -86,6 +87,7 @@
       "err.INVALID_NAME": "Escribí un nombre de 1 a 40 caracteres.",
       "err.NAME_TAKEN": "Ese nombre ya está en la sala. Usá otro, o mirá «¿Ya estabas en la sala?».",
       "err.ROOM_NOT_FOUND": "No encontramos esa sala. Revisá el código.",
+      "err.ROOM_FULL": "La sala está llena: ya hay 40 personas.",
       "err.ROOM_CLOSED": "Esa sala ya se cerró.",
       "err.MATCH_IN_PROGRESS.join": "La partida ya empezó. Vas a poder entrar cuando termine.",
       "err.MATCH_IN_PROGRESS": "No se puede hacer eso mientras hay una partida en curso.",
@@ -118,6 +120,7 @@
       "recover.body": "This phone will take your seat in the room. The previous phone stops working.",
       "recover.warning": "This phone has been in a room before. If it is this one, that seat is replaced by yours.",
       "recover.submit": "Get my seat back",
+      "recover.host": "This is the host's phone for that room. Open the link on the phone of the person who lost their seat: using it here would leave the room without a host.",
       cancel: "Cancel",
       close: "Close",
       "room.code": "Room code",
@@ -158,6 +161,7 @@
       "err.INVALID_NAME": "Type a name of 1 to 40 characters.",
       "err.NAME_TAKEN": "That name is already in the room. Use another one, or see “Were you already in the room?”.",
       "err.ROOM_NOT_FOUND": "We could not find that room. Check the code.",
+      "err.ROOM_FULL": "The room is full: there are already 40 people.",
       "err.ROOM_CLOSED": "That room has already closed.",
       "err.MATCH_IN_PROGRESS.join": "The game has already started. You can join when it ends.",
       "err.MATCH_IN_PROGRESS": "That cannot be done while a game is being played.",
@@ -300,7 +304,8 @@
   }
 
   function recoveryLink(recoveryCode) {
-    return root.location.origin + "/sala.html#recuperar=" + encodeURIComponent(recoveryCode);
+    return root.location.origin + "/sala.html#recuperar=" + encodeURIComponent(recoveryCode) +
+      "&sala=" + encodeURIComponent(state.room.code);
   }
 
   function showAddress(code) {
@@ -311,10 +316,14 @@
     }
   }
 
+  var recoveryRoom = null; // the room a recovery link is for, when the link says
+  var claimHeld = false; // true while this phone may be that room's host
+
   /** Reads a recovery code from the fragment and takes it out of the address bar before anything else runs. */
   function takeRecoveryCode() {
-    var match = /^#recuperar=([^&]*)$/.exec(root.location.hash || "");
+    var match = /^#recuperar=([^&]*)(?:&sala=([^&]*))?$/.exec(root.location.hash || "");
     if (!match) return null;
+    recoveryRoom = ROOM_CODE.test(match[2] || "") ? match[2] : null;
     try {
       root.history.replaceState(null, "", root.location.pathname + root.location.search);
     } catch (err) {
@@ -696,6 +705,7 @@
       }
       if (result.status === 401) {
         dropSeat(code, token);
+        if (game) game.discard(); // LG-10: nothing half typed outlives the room
         return "gone";
       }
       setOffline(true);
@@ -902,13 +912,39 @@
     state.recovery = recoveryCode;
     setNotice(null);
     setHidden("recover-warning", Object.keys(loadStore().seats).length === 0);
+    setHidden("recover-host", true);
+    setHidden("recover-body", false);
+    setHidden("btn-claim", false);
     show("recover");
+    guardHostPhone(recoveryCode);
+  }
+
+  /**
+   * A host who opens, on their own phone, the link meant for somebody else would take that seat and leave the room with
+   * no host. When this phone holds a seat in the link's room, the server is asked who it is before the button is offered.
+   */
+  function guardHostPhone(recoveryCode) {
+    var seat = recoveryRoom ? seatFor(recoveryRoom) : null;
+    claimHeld = !!seat;
+    if (!seat) return;
+    setHidden("btn-claim", true);
+    request("GET", "/api/party/room", { token: seat.token }).then(function (result) {
+      if (state.recovery !== recoveryCode) return;
+      if (result.status === 200 && result.json.room.you.isHost) {
+        setHidden("recover-warning", true);
+        setHidden("recover-body", true);
+        setHidden("recover-host", false);
+        return;
+      }
+      claimHeld = false;
+      setHidden("btn-claim", false);
+    });
   }
 
   function claim() {
     return once("btn-claim", function () {
       var recoveryCode = state.recovery;
-      if (!recoveryCode) return;
+      if (!recoveryCode || claimHeld) return;
       setNotice(null);
       return request("POST", "/api/party/seats/claim", { body: { recoveryCode: recoveryCode } }).then(function (result) {
         if (result.status === 201) {

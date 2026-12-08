@@ -623,6 +623,24 @@ describe("starting", () => {
   });
 });
 
+describe("a half-typed slip when the room is gone (LG-10)", () => {
+  it("is erased when the tab reloads after the room was closed", async () => {
+    const { srv, host, guests, pages } = await table(["Ana", "Beto"]);
+    typeInto(guests[0], inputs(guests[0])[0], "a medias");
+    await refresh(...pages);
+    const tabKeeps = () => [...guests[0].phone.tab.values()].join();
+    expect(tabKeeps()).toContain("a medias");
+
+    host.click("btn-close-room");
+    host.click("dialog-confirm");
+    await until(() => host.view() === "entry", "closed");
+
+    const reloaded = open(srv, { phone: guests[0].phone, sameTab: true });
+    await until(() => reloaded.view() === "entry", "gone");
+    expect(tabKeeps()).not.toContain("a medias");
+  });
+});
+
 describe("changing the settings", () => {
   it("asks before a change that erases written slips, and keeps what is half typed", async () => {
     const { host, guests, pages } = await table(["Ana", "Beto"]);

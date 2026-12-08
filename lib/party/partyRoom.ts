@@ -10,7 +10,7 @@
  * returns a new PartyRoom and never mutates its input.
  */
 
-import { hasUnsafeCharacters } from "./safeText";
+import { hasUnsafeCharacters, visibleText } from "./safeText";
 
 export type PartyRoomStatus = "OPEN" | "CLOSED";
 export type PartyGame = "PAPELITOS";
@@ -46,6 +46,7 @@ export interface PartyRoom {
 export type PartyRoomErrorCode =
   | "INVALID_NAME"
   | "NAME_TAKEN"
+  | "ROOM_FULL"
   | "ROOM_CLOSED"
   | "MATCH_IN_PROGRESS"
   | "MATCH_ACTIVE"
@@ -68,6 +69,8 @@ export class PartyRoomError extends Error {
 }
 
 export const MAX_MEMBER_NAME_LENGTH = 40;
+/** People in a room at one time: twice the largest match, so spectators fit and a flood does not. */
+export const MAX_ROOM_MEMBERS = 40;
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -78,7 +81,7 @@ export function cleanMemberName(raw: unknown): string {
   if (typeof raw !== "string") {
     throw new PartyRoomError("INVALID_NAME", "not text");
   }
-  const text = raw.replace(/\s+/g, " ").trim();
+  const text = visibleText(raw);
   if (text.length === 0) {
     throw new PartyRoomError("INVALID_NAME", "empty");
   }
@@ -166,6 +169,9 @@ export function joinPartyRoom(
   const displayName = cleanMemberName(input.displayName);
   if (activeMembers(r).some((m) => memberNameKey(m.displayName) === memberNameKey(displayName))) {
     throw new PartyRoomError("NAME_TAKEN");
+  }
+  if (activeMembers(r).length >= MAX_ROOM_MEMBERS) {
+    throw new PartyRoomError("ROOM_FULL");
   }
   r.members.push({
     id: input.memberId,

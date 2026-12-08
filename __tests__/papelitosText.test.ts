@@ -68,7 +68,7 @@ describe("exactly-the-same key (SL-3)", () => {
     expect(slipKey("cristiano   ronaldo")).toBe(key);
     expect(slipKey("  CRISTIANO RONALDO ")).toBe(key);
     expect(slipKey("Café")).toBe(slipKey("cafe"));
-    expect(slipKey("Árbol  Ñandú")).toBe(slipKey("arbol nandu"));
+    expect(slipKey("Árbol  Ñandú")).toBe(slipKey("arbol ñandu"));
   });
 
   it("keeps similar slips different", () => {
@@ -102,5 +102,28 @@ describe("other user text", () => {
     expect(cleanTeamName(" Los   Rojos ")).toBe("Los Rojos");
     expect(cleanTeamName("n".repeat(30))).toHaveLength(30);
     expect(codeOf(() => cleanTeamName("n".repeat(31)))).toBe("INVALID_TEAMS");
+  });
+});
+
+describe("found by the pre-publication review", () => {
+  it("keeps ñ as its own letter, and still ignores accents (SL-3)", () => {
+    expect(slipKey("año")).not.toBe(slipKey("ano"));
+    expect(slipKey("Peña")).not.toBe(slipKey("Pena"));
+    expect(slipKey("PEÑA")).toBe(slipKey("peña"));
+    expect(slipKey("Peña".normalize("NFD"))).toBe(slipKey("peña"));
+    expect(slipKey("Árbol PINGÜINO")).toBe(slipKey("arbol pinguino"));
+  });
+
+  it("refuses text nobody can see, and drops hidden marks from the rest", () => {
+    for (const blank of ["\u200b", "\u2060\u200b", "\u3164", "\u00ad", "\u202e", "\u200d", "\u2800"]) {
+      expect(() => cleanSlipText(blank), JSON.stringify(blank)).toThrow();
+      expect(() => cleanDisplayName(blank), JSON.stringify(blank)).toThrow();
+      expect(cleanTopic(blank)).toBeNull();
+      expect(cleanTeamName(blank)).toBeNull();
+    }
+    expect(cleanSlipText("\u202eHola\u200b mundo\ufeff")).toBe("Hola mundo");
+    expect(cleanDisplayName("Ana\u200d")).toBe("Ana");
+    // Emoji joined into one picture stay as they were typed.
+    for (const emoji of ["👨‍👩‍👧", "🏳️‍🌈", "👩🏽‍🚀"]) expect(cleanSlipText(emoji)).toBe(emoji);
   });
 });

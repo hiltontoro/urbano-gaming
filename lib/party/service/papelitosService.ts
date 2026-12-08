@@ -186,9 +186,10 @@ export class PapelitosService {
     matchId: unknown,
     apply: (match: Match, who: Actor, now: number) => Match
   ): Promise<MatchView> {
-    const who = await this.party.authenticate(token);
-    // One instant for every retry: the press happened when it arrived (RT-8).
+    // The press happened when it arrived (RT-8): taken before looking anything
+    // up, and the same instant for every retry.
     const now = this.now();
+    const who = await this.party.authenticate(token);
     const saved = await saveWithRetry(
       this.repo,
       async () => {

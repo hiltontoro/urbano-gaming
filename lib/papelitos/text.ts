@@ -1,12 +1,12 @@
-import { hasUnsafeCharacters } from "../party/safeText";
+import { hasUnsafeCharacters, visibleText } from "../party/safeText";
 import { MAX_SLIP_LENGTH, MAX_TEAM_NAME_LENGTH, MAX_TOPIC_LENGTH, PapelitosError } from "./types";
 
 /**
- * Collapses whitespace runs to one space and trims. Used for every piece
- * of user text the game stores (SL-1).
+ * Collapses whitespace runs to one space, trims and drops what nobody can see.
+ * Used for every piece of user text the game stores (SL-1).
  */
 export function cleanText(raw: string): string {
-  return raw.replace(/\s+/g, " ").trim();
+  return visibleText(raw);
 }
 
 /**
@@ -34,12 +34,15 @@ export function cleanSlipText(raw: unknown): string {
  * The "exactly the same" key (SL-3): equal ignoring capitalization,
  * accents and extra spaces. Deliberately nothing else is ignored, so
  * "CR7" and "Cristiano Ronaldo" or a missing "!" stay different slips.
+ * The "ñ" is a letter of its own, not an accented "n": "año" is not "ano".
  */
 export function slipKey(text: string): string {
   return cleanText(text)
-    .normalize("NFKD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase();
+    .normalize("NFKC")
+    .toLowerCase()
+    .split("ñ")
+    .map((part) => part.normalize("NFKD").replace(/\p{M}/gu, ""))
+    .join("ñ");
 }
 
 export const MAX_DISPLAY_NAME_LENGTH = 40;

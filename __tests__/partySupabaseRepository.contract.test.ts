@@ -475,6 +475,21 @@ describe("Party Room scheduled purge of idle rooms (PR-8: nothing is kept)", () 
   });
 });
 
+describe("Party Room cleanup does not extend a room's life (PR-8)", () => {
+  it("cancelling an abandoned match leaves the match's last-touched time as it was", async () => {
+    const { roomId, host } = await directRoom();
+    const created = await repo.createMatch(rawMatchState(randomUUID(), roomId, host.memberId) as never);
+    const old = new Date(Date.now() - 25 * 60 * 60 * 1000).toISOString();
+    expect((await admin.from("papelitos_matches").update({ updated_at: old }).eq("match_id", created.match.id)).error).toBeNull();
+
+    expect((await admin.rpc("purge_abandoned_papelitos_matches", { p_idle: "24 hours" })).error).toBeNull();
+
+    const row = await admin.from("papelitos_matches").select("status, updated_at").eq("match_id", created.match.id).single();
+    expect(row.data!.status).toBe("CANCELLED");
+    expect(Date.parse(row.data!.updated_at as string)).toBe(Date.parse(old));
+  });
+});
+
 describe("Party Room server-only boundary: tables and functions are closed to anon and authenticated", () => {
   async function authenticatedClient() {
     const email = `party-privilege-${randomUUID()}@example.com`;

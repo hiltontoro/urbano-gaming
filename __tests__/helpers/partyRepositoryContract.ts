@@ -468,6 +468,18 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
 
     // ----- removeMember ----------------------------------------------------
 
+    describe("how many fit in a room", () => {
+      it("takes forty people, refuses the next, and frees the place of someone removed", async () => {
+        const { roomId, code, host } = await openRoom();
+        let last = await join(code, "Persona 1");
+        for (let i = 2; i < 40; i += 1) last = await join(code, `Persona ${i}`);
+        await expectRoomError(join(code, "Una más"), "ROOM_FULL");
+        expect((await repo.getRoom(roomId))!.members).toHaveLength(40);
+        await repo.removeMember(roomId, host.memberId, last.memberId);
+        expect((await join(code, "Una más")).result.outcome).toBe("JOINED");
+      });
+    });
+
     describe("removeMember (PR-4)", () => {
       it("lets only the host remove someone, frees their name and ends their token", async () => {
         const { roomId, code, host } = await openRoom();

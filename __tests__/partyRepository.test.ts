@@ -170,3 +170,24 @@ describe("in-memory only: the clock and the abandoned-match purge", () => {
     expect(await repo.getRoomByCode("ABC123")).toBeNull();
   });
 });
+
+describe("in-memory only: found by the pre-publication review", () => {
+  it("cancelling an abandoned match does not count as somebody touching the room (PR-8)", async () => {
+    let now = 1_800_000_000_000;
+    const repo = new InMemoryPartyRepository(new InMemoryRoomStore(), () => now);
+    const hour = 60 * 60 * 1000;
+    const day = 24 * hour;
+    const roomId = randomUUID();
+    const memberId = randomUUID();
+    const roomCode = "V" + randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase();
+    await repo.createRoom({ roomId, roomCode, memberId, displayName: "Ana", accountId: null, tokenHash: hashMemberToken(newMemberToken()) });
+    await repo.createMatch(createMatch({ id: randomUUID(), roomId, host: { memberId, displayName: "Ana" }, now }));
+    now += 10 * hour;
+    await repo.joinRoom({ roomCode, memberId: randomUUID(), displayName: "Beto", accountId: null, tokenHash: hashMemberToken(newMemberToken()) });
+    now += 14 * hour + 1; // a day after the last match save
+    expect(repo.purgeAbandonedMatches(day)).toBe(1);
+    expect(repo.purgeIdleRooms(day)).toBe(0);
+    now += 10 * hour; // a day after the last person arrived
+    expect(repo.purgeIdleRooms(day)).toBe(1);
+  });
+});

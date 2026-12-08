@@ -277,3 +277,20 @@ describe("PapelitosService: a full table of 20 acting at once", () => {
     expect(JSON.stringify(await ctx.repo.getLatestMatch(room.id))).not.toContain("Secreto");
   });
 });
+
+describe("found by the pre-publication review", () => {
+  it("times a press when it arrives, not after looking up who pressed (RT-8)", async () => {
+    const t = await started();
+    let view = await t.game.startTurn(t.active.token, t.matchId, 1);
+    const slip = view.turn!.currentSlip!.id;
+    t.clock.now = view.turn!.endsAt! + 1800; // inside the two seconds
+    const real = t.party.authenticate.bind(t.party);
+    vi.spyOn(t.party, "authenticate").mockImplementationOnce(async (token) => {
+      const who = await real(token);
+      t.clock.now += 400; // a slow lookup carries the clock past the two seconds
+      return who;
+    });
+    view = await t.game.guessed(t.active.token, t.matchId, slip);
+    expect(view.scores.reduce((sum, x) => sum + x.total, 0)).toBe(1);
+  });
+});

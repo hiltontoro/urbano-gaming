@@ -416,6 +416,8 @@ describe("late and parallel answers", () => {
     const link = await recoveryLinkFor(host, "Beto");
 
     const newTab = open(srv, { url: pathOf(link), phone });
+    // This phone already sits in that room, so the button appears once the server says it is not the host's.
+    await until(() => !newTab.$("btn-claim").hidden, "the button");
     newTab.click("btn-claim");
     await newTab.inRoom();
     const token = newTab.seats().seats[ROOM].token;
@@ -446,7 +448,7 @@ describe("getting a seat back (PR-6)", () => {
     const link = await recoveryLinkFor(host, "Beto");
 
     // The code travels in the fragment, never in the part of the address a server receives.
-    expect(link).toMatch(/^http:\/\/localhost\/sala\.html#recuperar=[A-Za-z0-9_-]{40,}$/);
+    expect(link).toMatch(/^http:\/\/localhost\/sala\.html#recuperar=[A-Za-z0-9_-]{40,}&sala=SALA22$/);
     host.click("dialog-confirm");
     await until(() => !host.$("dialog-status").hidden, "copied");
     expect(host.copied).toEqual([link]);
@@ -465,7 +467,7 @@ describe("getting a seat back (PR-6)", () => {
     expect(newPhone.names()).toEqual(["Ana", "Beto"]);
     expect(newPhone.memberItem("Beto").textContent).toContain("Vos");
     expect(newPhone.calls[0]).toMatchObject({ method: "POST", path: "/api/party/seats/claim" });
-    const code = link.split("=")[1];
+    const code = /recuperar=([^&]+)/.exec(link)![1];
     expect(newPhone.calls.every((c) => !c.path.includes(code))).toBe(true);
     expect([...newPhone.phone.storage.values()].join()).not.toContain(code);
 
@@ -492,6 +494,35 @@ describe("getting a seat back (PR-6)", () => {
     await borrowed.inRoom();
     expect(borrowed.memberItem("Carla").textContent).toContain("Vos");
     expect(borrowed.posts("/claim")).toEqual([]);
+  });
+
+  it("will not let the host's own phone take someone else's seat and leave the room without a host", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv);
+    const beto = await guestJoins(srv, "Beto");
+    const link = await recoveryLinkFor(host, "Beto");
+
+    const tapped = open(srv, { url: pathOf(link), phone: host.phone });
+    await until(() => !tapped.$("recover-host").hidden, "told it is the host's phone");
+    expect(tapped.$("btn-claim").hidden).toBe(true);
+    expect(tapped.$("recover-warning").hidden).toBe(true);
+    expect(tapped.$("recover-body").hidden).toBe(true); // no "this phone takes your seat" beside "do not do it here"
+    tapped.click("btn-claim");
+    await tick();
+    expect(tapped.posts("/claim")).toEqual([]);
+    tapped.click("btn-claim-cancel");
+    await tapped.inRoom();
+    expect(tapped.memberItem("Ana").textContent).toContain("Vos");
+    await beto.refresh();
+    expect(beto.view()).toBe("room");
+
+    // The person it was meant for is not affected.
+    const newPhone = open(srv, { url: pathOf(link) });
+    expect(newPhone.$("btn-claim").hidden).toBe(false);
+    expect(newPhone.$("recover-body").hidden).toBe(false);
+    newPhone.click("btn-claim");
+    await newPhone.inRoom();
+    expect(newPhone.memberItem("Beto").textContent).toContain("Vos");
   });
 
   it("also works when the link lands on a page that is already open", async () => {

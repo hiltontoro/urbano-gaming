@@ -377,8 +377,9 @@ describe("starting the match (SL-4, SL-5, TM-5)", () => {
     m = submitSlips(m, "p4", ["Say hello to my little friend", "cr7 "]);
     const started = startMatch(m, "p1", T0, makeDeps());
     const texts = started.slips.map((s) => s.text);
-    expect(texts).toEqual(["Cristiano Ronaldo", "Avengers", "Café", "CR7", "Say hello to my little friend"]);
-    expect(started.slips.map((s) => s.id)).toEqual(["id-1", "id-2", "id-3", "id-4", "id-5"]);
+    // The jar's order says nothing (SL-5), so only what is in it is compared.
+    expect([...texts].sort()).toEqual(["Cristiano Ronaldo", "Avengers", "Café", "CR7", "Say hello to my little friend"].sort());
+    expect(started.slips.map((s) => s.id).sort()).toEqual(["id-1", "id-2", "id-3", "id-4", "id-5"]);
   });
 
   it("keeps similar slips separate: CR7 and Cristiano Ronaldo are two", () => {
@@ -1063,5 +1064,16 @@ describe("forgetting what a moved seat had written (PR-6, VI-2)", () => {
     const m = build({ start: false });
     expect(forgetSlips(m, "nobody")).toEqual(m);
     expectCode(() => forgetSlips(build(), "p2"), "NOT_IN_SETUP");
+  });
+});
+
+describe("found by the pre-publication review", () => {
+  it("does not keep the slips in the order people wrote them (SL-5)", () => {
+    const ready = build({ players: 4, slips: 3, start: false });
+    const written = ready.players.flatMap((p) => ready.submissions[p.memberId]);
+    const live = startMatch(ready, ready.hostMemberId, T0, makeDeps([0]));
+    const stored = live.slips.map((s) => s.text);
+    expect([...stored].sort()).toEqual([...written].sort());
+    expect(stored).not.toEqual(written);
   });
 });
