@@ -1,0 +1,57 @@
+/*
+ * URBANO Gaming — duel without a host (/duelo). Page styles only: tokens, cards,
+ * buttons, option tiles and the red/blue arena come from session-shell.css.
+ * Phone first: one column that fits 375 px without sideways scrolling.
+ */
+.duel-page { max-width: 480px; }
+[hidden] { display: none !important; }
+
+.card { padding: 16px; }
+.card h2:focus { outline: none; } /* focus is moved there for screen readers when the screen changes */
+
+.wide { display: flex; align-items: center; justify-content: center; width: 100%; margin: 10px 0 0; text-align: center; }
+a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
+.wide-input { display: block; width: 100%; margin: 6px 0 4px; }
+
+.cats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
+.cats button { margin: 0; min-height: 44px; padding: 6px 8px; font-size: 12.5px; overflow-wrap: anywhere; }
+.cats button[aria-pressed="true"] { border-color: var(--gold); color: var(--ink); background: var(--gold-bg); }
+
+.meta { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 12px; font-weight: 700; color: var(--muted); margin: 10px 0 8px; overflow-wrap: anywhere; }
+.meta > span { min-width: 0; font-variant-numeric: tabular-nums; }
+.meta .caps { text-transform: uppercase; }
+.hint { font-size: 13px; color: var(--muted); text-align: center; margin: 12px 0 0; }
+.link { border: 1px dashed var(--line-strong); border-radius: 12px; padding: 12px; text-align: center; font-weight: 700; font-size: 13.5px; overflow-wrap: anywhere; user-select: all; }
+.rules { padding-left: 18px; font-size: 14px; line-height: 1.9; margin: 6px 0 4px; }
+.gap { height: 10px; }
+.countdown { text-align: center; font-size: 56px; font-weight: 800; line-height: 1.2; margin: 8px 0 0; font-variant-numeric: tabular-nums; }
+
+.prompt-text { font-size: 20px; padding: 16px; margin: 0; }
+.option-btn { min-height: 52px; padding: 10px 14px; font-size: 15.5px; }
+.option-btn-list { gap: 9px; }
+.progress-fill { transition: width 0.2s linear; }
+
+/* The arena of session-shell.css, in Spanish. */
+.duel-side.duel-home::before { content: "Local"; }
+.duel-side.duel-away::before { content: "Visita"; }
+.duel-side[data-you]::after { content: "Tú"; }
+.duel-side[data-won]::after { content: "Ganador"; }
+.duel-side[data-you][data-won]::after { content: "Ganaste"; }
+.duel-side .name { max-width: 100%; overflow-wrap: anywhere; }
+.duel-side .pts { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+.duel-side.ghost { border-style: dashed; font-size: 14px; color: var(--muted); }
+
+.winner-banner.top0 { margin-top: 0; font-size: 17px; padding: 12px; }
+
+.rev { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 5px; font-size: 12px; }
+.rev > div { min-width: 0; overflow-wrap: anywhere; }
+.rev .asked { display: block; color: var(--muted); }
+.rev strong { display: block; font-size: 13px; }
+.rev .who { flex: 0 1 40%; text-align: right; line-height: 1.5; }
+.ok { color: var(--done); }
+.no { color: var(--wrong); }
+
+/* Reporting a question is possible, not prominent. */
+.report-btn { background: none; border: 0; margin: 2px 0 0; padding: 6px 0; min-height: 32px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-decoration: underline; }
+.report-btn:disabled { text-decoration: none; }
+.report-row { text-align: center; }

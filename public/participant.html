@@ -3448,6 +3448,12 @@ async function joinSession() {
     return;
   }
 
+  // The host-less duel has its own screen too, which does the joining.
+  if (resolved.json.runtimeType === "DUEL_ROOM") {
+    window.location.assign(`/duelo/${encodeURIComponent(roomCode)}`);
+    return;
+  }
+
   if (resolved.json.runtimeType === "POKER_TABLE") {
     const r = await PokerParticipant.joinPokerTable(roomCode, displayName);
     show("JOIN_POKER_TABLE (" + r.status + ")", r.json);

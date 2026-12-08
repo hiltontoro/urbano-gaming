@@ -24,6 +24,13 @@ const nextConfig = {
       },
     ];
   },
+  // The host-less duel is one static page: /duelo creates, /duelo/CODE joins or continues (the page reads the code from the address).
+  async rewrites() {
+    return [
+      { source: "/duelo", destination: "/duelo.html" },
+      { source: "/duelo/:code", destination: "/duelo.html" },
+    ];
+  },
   // The redemption station page of the venue: never cached, never indexed, never framed, and it may only load its own script and talk to its own server.
   async headers() {
     return [

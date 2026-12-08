@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Duelo de preguntas — URBANO Gaming</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!-- Absolute paths: this page is also served at /duelo/CODE. -->
+<link rel="stylesheet" href="/session-shell.css">
+<link rel="stylesheet" href="/duelo.css">
+</head>
+<body class="duel-page">
+
+<header class="brand">
+  <span class="brand-identity">
+    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+    <span class="brand-word">URBANO</span>
+    <span class="brand-badge">Gaming</span>
+  </span>
+</header>
+
+<h1 class="sr-only">Duelo de preguntas</h1>
+<div id="status-banner" class="notice" role="alert" hidden></div>
+<p id="offline" class="notice notice-info" role="status" hidden></p>
+
+<main id="screen">
+  <section class="card"><p class="waiting">Cargando…</p></section>
+</main>
+
+<p id="announce" class="sr-only" aria-live="polite"></p>
+<noscript><p class="waiting">Para jugar el duelo hace falta activar JavaScript.</p></noscript>
+
+<script src="/duelo.js"></script>
+</body>
+</html>
