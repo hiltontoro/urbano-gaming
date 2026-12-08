@@ -3395,6 +3395,16 @@ function switchToJoinedPokerSeat(json) {
   pokerSync.start();
 }
 
+// The typed name travels in this tab's storage, never in the address.
+function openPartyRoom(roomCode, displayName) {
+  try {
+    sessionStorage.setItem("urbano.party.prefillName", displayName);
+  } catch (e) {
+    // without storage the person types the name again
+  }
+  window.location.assign(`/sala.html?sala=${encodeURIComponent(roomCode)}`);
+}
+
 // Participant Unified Entry Slice 002. The one unified join path: a
 // single room code + display name resolved through the Room Registry
 // (GET /api/rooms/[code]) before anything else is called, then
@@ -3429,6 +3439,12 @@ async function joinSession() {
         ? { category: "connectivity", message: "Could not reach the server. Check your connection and try again." }
         : { category: "unexpected", message: "Something went wrong. Please try again." }
     );
+    return;
+  }
+
+  // ADR-038: a Party Room has its own screen, which does the joining.
+  if (resolved.json.runtimeType === "PARTY_ROOM") {
+    openPartyRoom(roomCode, displayName);
     return;
   }
 

@@ -1,5 +1,5 @@
--- Migration: 20261208120000_duel_rooms_without_host
--- Host-less 1-vs-1 quiz duel, stage 1: engine and persistence (no screens).
+-- Migration: 20261208180000_duel_rooms_without_host
+-- Host-less 1-vs-1 quiz duel: engine and persistence.
 --
 -- A duel room is one Room Registry code, two players at most (HOME created it,
 -- AWAY joined with the code) and a series of matches. The platform knows every
@@ -28,9 +28,10 @@
 -- migration, so no window exists where a client role can reach any of it.
 --
 -- This migration also widens `rooms` with a nullable duel_room_id and replaces
--- the check rooms_exactly_one_runtime. Any other branch that adds a runtime
--- column to `rooms` replaces that same check: whichever is published second
--- must list every column in it.
+-- the check rooms_exactly_one_runtime. It runs after
+-- 20261208170000_party_rooms_and_papelitos_matches, which replaced that same
+-- check, so the one here lists all four runtime columns. A later runtime must
+-- list every column again.
 
 begin;
 set local lock_timeout = '5s';
@@ -215,7 +216,7 @@ alter table public.rooms
 alter table public.rooms
   drop constraint rooms_exactly_one_runtime,
   add constraint rooms_exactly_one_runtime
-    check (num_nonnulls(session_id, poker_table_id, duel_room_id) = 1);
+    check (num_nonnulls(session_id, poker_table_id, party_room_id, duel_room_id) = 1);
 
 create index rooms_duel_room_id_idx on public.rooms (duel_room_id) where duel_room_id is not null;
 

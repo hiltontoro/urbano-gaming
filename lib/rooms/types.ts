@@ -8,12 +8,13 @@
  * exactly as it is today.
  */
 
-export type RoomRuntimeType = "SESSION" | "POKER_TABLE" | "DUEL_ROOM";
+export type RoomRuntimeType = "SESSION" | "POKER_TABLE" | "PARTY_ROOM" | "DUEL_ROOM";
 
 /**
  * runtimeType is deliberately not a persisted column anywhere — it is
- * always derived from which of sessionId / pokerTableId / duelRoomId is
- * present (DUEL_ROOM: the host-less 1-vs-1 duel, lib/duel),
+ * always derived from which of sessionId / pokerTableId / partyRoomId /
+ * duelRoomId is present (PARTY_ROOM: ADR-038; DUEL_ROOM: the host-less
+ * 1-vs-1 duel, lib/duel),
  * mirroring point_awards' own "duel_id is not null is the provenance
  * signal" precedent rather than storing a second, driftable tag.
  */

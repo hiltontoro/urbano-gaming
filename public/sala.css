@@ -1,0 +1,102 @@
+/*
+ * URBANO Gaming — Sala (Party Room). Page styles only; the identity tokens and the
+ * shell (header, language selector, account controls, footer) come from experience.css.
+ * Phone first: one column, every control at least 44 px high.
+ */
+.sala { max-width: 480px; margin: 0 auto; padding: 22px 16px 0; }
+.sala-title { margin: 0 0 12px; font-size: 28px; font-weight: 800; letter-spacing: -0.01em; }
+.sala-lead { margin: 0 0 16px; color: var(--muted); font-size: 15px; line-height: 1.55; }
+.sala-hint { margin: 10px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.55; }
+.sala-notice, .sala-offline {
+  margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; font-size: 13.5px; line-height: 1.5;
+  background: var(--surface-2); border: 1px solid var(--gold);
+}
+.sala-offline { border-color: var(--line); color: var(--muted); }
+
+.sala-card {
+  background: var(--bg-card); border: 1px solid var(--line); border-radius: 16px;
+  padding: 18px 16px; margin: 0 0 14px;
+}
+.sala-card h2 { margin: 0 0 10px; font-size: 17px; font-weight: 700; }
+.sala-card > p { margin-top: 0; line-height: 1.55; }
+.sala label { display: block; margin: 12px 0 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.sala input {
+  display: block; width: 100%; min-height: 48px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg-page); color: var(--ink);
+  font-family: inherit; font-size: 16px; /* 16 px keeps iOS from zooming the page on focus */
+}
+.sala-code-input { text-transform: uppercase; letter-spacing: 0.3em; font-weight: 700; }
+
+.sala-primary, .sala-secondary, .sala-quiet, .sala-danger {
+  font-family: inherit; font-size: 14px; font-weight: 700; min-height: 46px; padding: 11px 20px;
+  border-radius: 999px; cursor: pointer; border: 1px solid transparent;
+}
+.sala-primary, .sala-secondary { display: block; width: 100%; margin-top: 16px; }
+.sala-primary { background: var(--primary-fill); color: var(--primary-ink); }
+.sala-secondary { background: transparent; color: var(--ink); border-color: var(--ink); }
+.sala-quiet { background: transparent; color: var(--muted); padding: 11px 10px; text-decoration: underline; }
+.sala-danger { background: transparent; color: var(--ruby); border-color: var(--line); }
+.sala button:disabled { opacity: 0.55; cursor: default; }
+#btn-show-create { display: block; margin: 0 auto 14px; }
+#btn-show-create[hidden] { display: none; }
+
+.sala-lost { margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.sala-lost summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; text-decoration: underline; }
+.sala-lost p { margin: 0 0 4px; line-height: 1.55; }
+
+.sala-codecard { text-align: center; }
+.sala-eyebrow { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.sala-code { margin: 6px 0 0; font-size: 44px; font-weight: 800; letter-spacing: 0.18em; line-height: 1.15; overflow-wrap: anywhere; }
+/* Dark on white with its own margin, so a camera can read it from the dark page. */
+.sala-qr { width: min(220px, 68vw); margin: 14px auto 12px; border-radius: 12px; overflow: hidden; background: #fff; line-height: 0; }
+.sala-qr svg { display: block; width: 100%; height: auto; }
+.sala-card > .sala-link { margin-top: 10px; }
+.sala-qr--behind { visibility: hidden; } /* while another code is in front of it */
+.sala-link {
+  margin: 10px 0 0; padding: 10px; border-radius: 8px; background: var(--bg-page); color: var(--ink);
+  font-size: 12px; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all;
+}
+
+.sala-members { list-style: none; margin: 0; padding: 0; }
+.sala-members li { border-top: 1px solid var(--line); }
+.sala-members li:first-child { border-top: 0; }
+.sala-member-row { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.sala-member-name { flex: 1 1 auto; min-width: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.sala-badge {
+  flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  padding: 4px 8px; border-radius: 999px; border: 1px solid var(--exp-purple); color: var(--exp-purple-soft);
+}
+.sala-badge--you { border-color: var(--line); color: var(--muted); }
+/* The seat options are deliberately small to look at and full size to touch (founder: not a big button, but always at hand). */
+.sala-more {
+  flex: none; width: 44px; height: 44px; border: 0; border-radius: 10px; background: transparent;
+  color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer;
+}
+.sala-more[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+.sala-actions { display: flex; flex-direction: column; padding: 0 0 8px; }
+.sala-actions button {
+  font-family: inherit; font-size: 13.5px; text-align: left; min-height: 44px; padding: 8px 12px;
+  border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer;
+}
+.sala-actions button:hover { background: var(--surface-2); }
+
+.sala-room-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+
+.sala-overlay {
+  position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px; background: rgba(0, 0, 0, 0.72);
+}
+.sala-overlay[hidden] { display: none; }
+.sala-dialog {
+  width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto;
+  background: var(--bg-card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 18px;
+}
+.sala-dialog h2 { margin: 0 0 10px; font-size: 18px; overflow-wrap: anywhere; }
+.sala-dialog p { line-height: 1.55; overflow-wrap: anywhere; }
+.sala-dialog-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
+.sala-dialog-actions button { font-family: inherit; }
+@media (min-width: 640px) { .sala-overlay { align-items: center; } }
+
+.sala button:focus-visible, .sala input:focus-visible, .sala summary:focus-visible, .sala-dialog button:focus-visible {
+  outline: 2px solid var(--gold); outline-offset: 2px;
+}
