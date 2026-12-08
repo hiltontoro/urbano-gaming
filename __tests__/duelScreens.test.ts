@@ -385,8 +385,10 @@ describe("playing", () => {
     await question(srv, home, away);
     expect(home.text("#duel-clock")).toMatch(/^0:1[0-5]$/);
     expect(home.screen()).toContain("Pregunta 1 de 5");
-    expect(home.doc.querySelector("#duelOptionsList")!.getAttribute("data-side")).toBe("home");
-    expect(away.doc.querySelector("#duelOptionsList")!.getAttribute("data-side")).toBe("away");
+    // The picked answer is marked as on the approved screens, not in the side's colour: the home red read as "wrong".
+    for (const phone of [home, away]) {
+      expect(phone.doc.querySelector(".option-btn-list")!.getAttribute("data-side")).toBeNull();
+    }
 
     // One answer, however many taps.
     const mine = rightOption(home);

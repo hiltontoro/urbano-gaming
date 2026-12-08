@@ -267,10 +267,10 @@
   }
 
   /** `marks[i]` says what option i is: "selected", "correct" or "wrong". */
-  function optionList(view, options, marks, onPick) {
+  function optionList(options, marks, onPick) {
     return el(
       "div",
-      { class: "option-btn-list", id: "duelOptionsList", "data-side": view.you === "HOME" ? "home" : "away", role: "group", "aria-label": "Opciones" },
+      { class: "option-btn-list", role: "group", "aria-label": "Opciones" },
       options.map(function (text, index) {
         var mark = marks[index];
         var spoken = mark === "correct" ? " (respuesta correcta)" : mark === "wrong" ? " (tu respuesta, incorrecta)" : mark === "selected" ? " (tu respuesta)" : "";
@@ -680,7 +680,6 @@
       el("div", { class: "prompt-text" }, round.prompt),
       el("div", { class: "gap" }),
       optionList(
-        view,
         round.options || [],
         marks,
         picked === null && !over
@@ -712,7 +711,7 @@
       el("div", { class: "correctness-banner " + (mine && mine.correct ? "correct" : "wrong") }, verdict),
       el("div", { class: "prompt-text" }, round.prompt),
       el("div", { class: "gap" }),
-      optionList(view, round.options || [], marks, null),
+      optionList(round.options || [], marks, null),
       meta(theirs ? rivalName(view) + " eligió «" + answerText(round, theirs.value) + "»" : rivalName(view) + " no respondió"),
       tie ? suddenDeathBanner(view) : null,
       hint("Siguiente pregunta en ", el("span", { "data-countdown": true }), "…"),
