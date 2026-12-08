@@ -236,13 +236,17 @@ describe("SupabaseSessionRepository contract — Math Duel migration-created sch
     const anonKey = env.SUPABASE_ANON_KEY;
     if (!anonKey) throw new Error("SUPABASE_ANON_KEY is required for this contract test.");
     const anonClient = createClient(supabaseUrl, anonKey);
+    // A client that signs in keeps the session and sends that user's token from then on,
+    // so signing in needs its own client: anonClient must stay anonymous.
+    const signInClient = createClient(supabaseUrl, anonKey);
     const email = `view-acl-${randomUUID()}@example.test`;
     const password = `Pw-${randomUUID()}`;
     const created = await cleanupClient.auth.admin.createUser({ email, password, email_confirm: true });
     expect(created.error).toBeNull();
     try {
-      const signedIn = await anonClient.auth.signInWithPassword({ email, password });
+      const signedIn = await signInClient.auth.signInWithPassword({ email, password });
       expect(signedIn.error).toBeNull();
+      expect(Boolean((await anonClient.auth.getSession()).data.session), "anon client holds a session").toBe(false);
       const authedClient = createClient(supabaseUrl, anonKey, {
         global: { headers: { Authorization: `Bearer ${signedIn.data.session!.access_token}` } },
       });
