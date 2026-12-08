@@ -136,6 +136,14 @@ async function loadPage(opts: LoadOptions = {}) {
         if (Date.now() > deadline) throw new Error("page did not reach the expected state: " + (doc.getElementById("app")?.textContent ?? "").slice(0, 200));
       }
     },
+    /**
+     * The page has finished deciding (`#app` is no longer busy), then `grace` ms more so that any later work it must not do can show.
+     * A fixed pause alone is not enough: on a loaded machine the answer can take longer than any number chosen here.
+     */
+    async answered(grace = 80) {
+      await this.until(() => doc.getElementById("app")!.getAttribute("aria-busy") === "false");
+      await this.settle(grace);
+    },
     /** Rendered text only: the page's own script source is not content. */
     text: () => { const c = doc.body.cloneNode(true) as HTMLElement; c.querySelectorAll("script").forEach((x) => x.remove()); return (c.textContent ?? "").replace(/\s+/g, " "); },
     markup: () => { const c = doc.body.cloneNode(true) as HTMLElement; c.querySelectorAll("script").forEach((x) => x.remove()); return c.innerHTML; },
@@ -199,7 +207,7 @@ describe("direct navigation while Become a Host is CLOSED", () => {
   it("flag ABSENT: the program is explained, the page says applications are not open yet, and nothing invites or starts an application", async () => {
     delete process.env[HOST_FLAG];
     const page = await loadPage();
-    await page.settle();
+    await page.answered();
     expectTruthfulClosedState(page);
     expectNothingActionable(page);
     expect(page.availabilityCalls).toHaveLength(1);
@@ -208,7 +216,7 @@ describe("direct navigation while Become a Host is CLOSED", () => {
   it("flag `false`: closed", async () => {
     process.env[HOST_FLAG] = "false";
     const page = await loadPage();
-    await page.settle();
+    await page.answered();
     expectTruthfulClosedState(page);
     expectNothingActionable(page);
   });
@@ -217,7 +225,7 @@ describe("direct navigation while Become a Host is CLOSED", () => {
     for (const value of ["", " ", "TRUE", "True", " true", "true ", "1", "yes", "on", "null"]) {
       process.env[HOST_FLAG] = value;
       const page = await loadPage();
-      await page.settle(30);
+      await page.answered(30);
       expectTruthfulClosedState(page);
       expectNothingActionable(page);
       page.win.close();
@@ -226,7 +234,7 @@ describe("direct navigation while Become a Host is CLOSED", () => {
 
   it("closed + a SIGNED-OUT visitor: no sign-in button in the page, and a click on the (hidden) header control cannot open the one-time-code panel", async () => {
     const page = await loadPage({ auth: signedOut });
-    await page.settle();
+    await page.answered();
     expectNothingActionable(page);
     page.headerButton().click(); // even a scripted click reaches no handler: it was never attached
     await page.settle(20);
@@ -238,7 +246,7 @@ describe("direct navigation while Become a Host is CLOSED", () => {
   it("closed + an ALREADY-AUTHENTICATED visitor: the page does not read their session, request their status, or show a form or a pilot step", async () => {
     for (const auth of [signedIn, noName]) {
       const page = await loadPage({ auth, respond: () => ({ status: 200, json: { phase: "NOT_APPLIED" } }) });
-      await page.settle();
+      await page.answered();
       expectTruthfulClosedState(page);
       expectNothingActionable(page); // calls: [] — no /host/status, no /host/applications, no /host/competition; getState never called
       page.win.close();
@@ -247,7 +255,7 @@ describe("direct navigation while Become a Host is CLOSED", () => {
 
   it("closed pages ignore later sign-in events: nothing re-renders, nothing is subscribed", async () => {
     const page = await loadPage({ auth: signedOut });
-    await page.settle();
+    await page.answered();
     const before = page.markup();
     page.setAuth(signedIn);
     page.fireAuthEvent();
@@ -266,7 +274,7 @@ describe("direct navigation when readiness CANNOT be established", () => {
     const failures: Reply[] = ["reject", { status: 500, json: { available: true } }, { status: 503, json: { available: true } }, { status: 404, json: { available: true } }, { status: 401, json: { available: true } }, { status: 302, json: { available: true } }, { status: 201, json: { available: true } }, { status: 204 }];
     for (const failure of failures) {
       const page = await loadPage({ availability: () => failure });
-      await page.settle(30);
+      await page.answered(30);
       expectTruthfulClosedState(page);
       expectNothingActionable(page);
       page.win.close();
@@ -294,7 +302,7 @@ describe("direct navigation when readiness CANNOT be established", () => {
     ];
     for (const reply of malformed) {
       const page = await loadPage({ availability: () => reply });
-      await page.settle(30);
+      await page.answered(30);
       expectTruthfulClosedState(page);
       expectNothingActionable(page);
       page.win.close();
@@ -304,7 +312,7 @@ describe("direct navigation when readiness CANNOT be established", () => {
   it("a page whose shared reader failed to load fails closed — it never opens on its own, and asks the server nothing", async () => {
     process.env[HOST_FLAG] = "true";
     const page = await loadPage({ readerSource: null });
-    await page.settle(60);
+    await page.answered(60);
     expectTruthfulClosedState(page);
     expectNothingActionable(page);
     expect(page.availabilityCalls).toHaveLength(0);
@@ -419,7 +427,7 @@ describe("what the browser can see", () => {
       if (flag === undefined) delete process.env[HOST_FLAG];
       else process.env[HOST_FLAG] = flag;
       const page = await loadPage({ auth: signedOut });
-      await page.settle();
+      await page.answered();
       const rendered = `${page.markup()}\n${page.text()}`;
       expect(rendered).not.toMatch(/BECOME_A_HOST|SCHEMA_READY|SUPABASE|service-role|127\.0\.0\.1/i);
       expect(rendered).not.toMatch(UUID_PATTERN);
@@ -479,7 +487,7 @@ describe("negative controls — removing any protection makes the closed page in
   it("control 1 — the header sign-in control attached at load (the previous order): a CLOSED page can still open the one-time-code panel", async () => {
     const html = mutatedPage('const signInButton = document.getElementById("btn-signin");', 'const signInButton = document.getElementById("btn-signin");\nUrbanoAuth.attachSignInButton(signInButton, document.getElementById("signin-status"));');
     const page = await loadPage({ html, availability: closedAnswer });
-    await page.settle();
+    await page.answered();
     expect(page.attachCalls.length).toBeGreaterThan(0);
     page.headerButton().hidden = false;
     page.headerButton().click();
@@ -525,7 +533,7 @@ describe("negative controls — removing any protection makes the closed page in
 
   it("the controls changed only their own copies: the shipped page, closed, still invites nothing", async () => {
     const page = await loadPage({ availability: closedAnswer });
-    await page.settle();
+    await page.answered();
     expectTruthfulClosedState(page);
     expectNothingActionable(page);
   });
