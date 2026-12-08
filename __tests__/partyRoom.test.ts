@@ -255,16 +255,16 @@ describe("a group plays one match, then another, without rejoining", () => {
 describe("found by the pre-publication review", () => {
   const fresh = () => createPartyRoom({ id: "r", code: "CODE22", host: { memberId: "h", displayName: "Host" }, now: T0 });
 
-  it("holds at most forty people at once, and still lets an account back in when full", () => {
+  it("holds at most twenty-four people at once, and still lets an account back in when full", () => {
     let room = fresh();
     room = joinPartyRoom(room, { memberId: "a", displayName: "Cuenta", accountId: "acc-1", now: T0 });
-    for (let i = room.members.length; i < 40; i += 1) {
+    for (let i = room.members.length; i < 24; i += 1) {
       room = joinPartyRoom(room, { memberId: `m${i}`, displayName: `P${i}`, now: T0 });
     }
     expectCode(() => joinPartyRoom(room, { memberId: "x", displayName: "Uno más", now: T0 }), "ROOM_FULL");
-    expect(joinPartyRoom(room, { memberId: "y", displayName: "Cuenta", accountId: "acc-1", now: T0 }).members).toHaveLength(40);
+    expect(joinPartyRoom(room, { memberId: "y", displayName: "Cuenta", accountId: "acc-1", now: T0 }).members).toHaveLength(24);
     const afterRemoval = removeMember(room, "h", "m5", T0);
-    expect(joinPartyRoom(afterRemoval, { memberId: "x", displayName: "Uno más", now: T0 }).members).toHaveLength(41);
+    expect(joinPartyRoom(afterRemoval, { memberId: "x", displayName: "Uno más", now: T0 }).members).toHaveLength(25);
   });
 
   it("cannot be tricked into a second person who looks the same", () => {

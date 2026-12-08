@@ -69,8 +69,8 @@ export class PartyRoomError extends Error {
 }
 
 export const MAX_MEMBER_NAME_LENGTH = 40;
-/** People in a room at one time: twice the largest match, so spectators fit and a flood does not. */
-export const MAX_ROOM_MEMBERS = 40;
+/** People in a room at one time (founder, December 8, 2026): the largest match (20) plus a referee and a few onlookers. */
+export const MAX_ROOM_MEMBERS = 24;
 
 function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;

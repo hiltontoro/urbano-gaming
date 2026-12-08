@@ -265,7 +265,7 @@ begin
   if (
     select count(*) from party_members
     where party_room_id = v_room.party_room_id and removed_at is null
-  ) >= 40 then
+  ) >= 24 then
     raise exception 'PARTY_ROOM_FULL';
   end if;
 
