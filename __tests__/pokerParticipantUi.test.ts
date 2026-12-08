@@ -2032,9 +2032,12 @@ describe("Poker styling", () => {
     expect(POKER_JS).not.toMatch(/\.style\b|\bstyle=|cssText|setAttribute\(\s*["']style/);
   });
 
-  it("the Session selectors beside the Poker block are still there", () => {
+  it("the Session selectors beside the Poker block are still there (in the page's own style or in the shared sheet it links)", () => {
     for (const html of [PARTICIPANT_HTML]) {
-      const selectors = rulesOf(styleOutsideBlock(html)).flatMap((r) => r.selectors);
+      // the shared sheet only counts while the page actually links it
+      const linksShell = html.includes('<link rel="stylesheet" href="/session-shell.css">');
+      const css = styleOutsideBlock(html) + (linksShell ? "\n" + read("public/session-shell.css") : "");
+      const selectors = rulesOf(css.replace(/\/\*[\s\S]*?\*\//g, "")).flatMap((r) => r.selectors);
       for (const sessionSelector of [".card", ".option-btn", ".stepper", ".prompt-text", ".sr-only", ".winner-banner.tone-neutral"]) {
         expect(selectors, sessionSelector).toContain(sessionSelector);
       }

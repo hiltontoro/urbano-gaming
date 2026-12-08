@@ -1,4 +1,4 @@
--- Migration: 20261205220000_party_rooms_and_papelitos_matches
+-- Migration: 20261208170000_party_rooms_and_papelitos_matches
 -- URBANO Papelitos S2 (ADR-038, Product/Papelitos_Minigame.md).
 --
 -- A Party Room is a persistent, host-owned group under one Room Registry

@@ -621,11 +621,15 @@ describe("Pulse server-only containment: RPC privilege matrix and table boundary
 
     const { data: link, error: linkErr } = await cleanupClient.auth.admin.generateLink({ type: "magiclink", email });
     if (linkErr) throw linkErr;
-    const { data: verified, error: verifyErr } = await anonClient.auth.verifyOtp({
+    // A client that signs in keeps the session and sends that user's token from then on,
+    // so signing in needs its own client: anonClient must stay anonymous.
+    const signInClient = createClient(supabaseUrl, supabaseAnonKey);
+    const { data: verified, error: verifyErr } = await signInClient.auth.verifyOtp({
       token_hash: link.properties.hashed_token,
       type: "magiclink",
     });
     if (verifyErr || !verified.session) throw verifyErr ?? new Error("Failed to establish an authenticated session.");
+    expect(Boolean((await anonClient.auth.getSession()).data.session), "anon client holds a session").toBe(false);
 
     return createClient(supabaseUrl, supabaseAnonKey, {
       global: { headers: { Authorization: `Bearer ${verified.session.access_token}` } },
@@ -763,15 +767,17 @@ describe("Pulse server-only containment: RPC privilege matrix and table boundary
         expect(error!.code).toBe("42501");
       });
 
+      // The payload must name a column: for an empty one PostgREST runs no UPDATE,
+      // so only the SELECT privilege would be exercised.
       it("denies direct UPDATE to the anon role (42501)", async () => {
-        const { error } = await anonClient.from(table).update({}).eq("duel_id", randomUUID());
+        const { error } = await anonClient.from(table).update({ duel_id: randomUUID() }).eq("duel_id", randomUUID());
         expect(error).not.toBeNull();
         expect(error!.code).toBe("42501");
       });
 
       it("denies direct UPDATE to a genuinely authenticated JWT client with the same 42501", async () => {
         const authedClient = await createAuthenticatedClient();
-        const { error } = await authedClient.from(table).update({}).eq("duel_id", randomUUID());
+        const { error } = await authedClient.from(table).update({ duel_id: randomUUID() }).eq("duel_id", randomUUID());
         expect(error).not.toBeNull();
         expect(error!.code).toBe("42501");
       });
