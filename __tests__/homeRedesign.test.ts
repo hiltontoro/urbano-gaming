@@ -874,10 +874,12 @@ describe("signing in from the header: what was started is neither lost nor misre
         await home.click(".account-btn"); // puts the panel away
         await home.click(".account-btn");
         await home.click(`#account-sheet [data-account-action="${action}"]`);
+        expect(home.panelShown(), `${out} ${action}`).toBe(true);
         expect(home.panelText(), `${out} ${action}`).toContain(LOG_IN_CODE);
         expect(verify().disabled, `${out} ${action}`).toBe(true);
       }
       await createAccount(home, "menu");
+      expect(home.panelShown(), out).toBe(true);
       expect(home.panelText(), out).toContain(LOG_IN_CODE);
       await release();
       await tick(80);
@@ -940,7 +942,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     }
   });
 
-  it("the second tap of a double tap on 'close' or 'sign out' does not follow the card behind", async () => {
+  it("the second tap of a double tap on 'close', 'sign out' or the menu's 'Experiencias' does not follow the card behind", async () => {
     const home = await boot({ who: "member" });
     let at = 10_000;
     home.win.performance.now = () => at; // the page measures only the time since a window or menu closed
@@ -960,6 +962,12 @@ describe("signing in from the header: what was started is neither lost nor misre
     expect(await home.pressLink(".xp-score .xp-cta", { detail: 0 })).toBe(true); // a keyboard press means what it says
     expect(await home.pressLink(".site-footer a[href]")).toBe(true); // only the page's cards are held back
     at += 500;
+    await home.click(".menu-btn");
+    await home.click('#menu a[href="/#experiences"]'); // the page jumps to the cards
+    expect(await card()).toBe(false);
+    at += 500;
+    await home.click('.primary-nav a[href="/#experiences"]'); // the computer header's, with nothing open: no hold
+    expect(await card()).toBe(true);
     await home.click(".account-btn");
     await home.click('#account-sheet [data-account-action="signout"]');
     await tick(80);

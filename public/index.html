@@ -1247,6 +1247,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     // (the browser's own jump comes after this handler and would take the focus away again, so the focus waits for the next frame).
     document.addEventListener("click", function (event) {
       if (!plain(event) || !event.target.closest('a[href="/#experiences"]')) return;
+      if (layer) closedAt = window.performance.now(); // from the menu: the page jumps and a card comes under the finger
       closeLayer(false);
       window.requestAnimationFrame(function () { $("#featured-title").focus({ preventScroll: true }); });
     });
