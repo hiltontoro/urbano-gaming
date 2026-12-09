@@ -33,6 +33,7 @@
     PLAYER_NOT_FOUND: "Tu lugar en este duelo ya no es válido.",
     CATEGORY_UNAVAILABLE: "Esa categoría ya no está disponible. Elige otra.",
     INVALID_CATEGORY: "Esa categoría ya no está disponible. Elige otra.",
+    INVALID_ANSWER: "Esa respuesta no es válida. Escribe un número entero.",
     CATEGORY_CHANGED: "La categoría cambió. Mira la nueva y decide.",
     ROUND_CLOSED: "Se acabó el tiempo para esa pregunta.",
     REPORT_FAILED: "No se pudo reportar la pregunta.",
@@ -54,7 +55,9 @@
     reading: false,
     readAgain: false,
     busy: null, // the command on its way, so it is not sent twice
-    picked: null, // {roundId, value}: the option tapped, until the server shows it
+    picked: null, // {roundId, value}: the option tapped (or the number sent), until the server shows it
+    draft: null, // {roundId, text}: what is typed for a number, kept when the screen is rebuilt
+    numberError: null, // {roundId, text}: why the number typed was not sent
     reported: {}, // roundId -> "sending" | "done"
     picker: null, // choosing another category for a rematch
     name: "",
@@ -264,6 +267,168 @@
   }
   function answerText(round, value) {
     return round.options ? String(round.options[value]) : String(value);
+  }
+
+  // ------------------------------------------------------------------ arithmetic rounds
+
+  var SPOKEN_SYMBOLS = [
+    [/ × /g, " por "],
+    [/ ÷ /g, " entre "],
+    [/ − /g, " menos "],
+    [/ \+ /g, " más "],
+    [/²/g, " al cuadrado"],
+    [/³/g, " al cubo"],
+  ];
+  /** The operation as it should be read aloud: a screen reader does not say "×" or "÷" the same way everywhere. */
+  function spokenOperation(prompt) {
+    var text = String(prompt);
+    SPOKEN_SYMBOLS.forEach(function (pair) {
+      text = text.replace(pair[0], pair[1]);
+    });
+    return text;
+  }
+  /** The operation on screen, large; screen readers get the spoken form instead. */
+  function operationBlock(round) {
+    return el(
+      "div",
+      { class: "prompt-text prompt-math", id: "duel-prompt" },
+      el("span", { "data-prompt": true, "aria-hidden": "true" }, round.prompt),
+      el("span", { class: "sr-only" }, spokenOperation(round.prompt))
+    );
+  }
+
+  var NUMBER_PROBLEMS = {
+    empty: "Escribe un número para responder.",
+    decimal: "Solo se aceptan números enteros, sin decimales.",
+    text: "Escribe solo cifras, por ejemplo 84.",
+    big: "Ese número es demasiado grande. Escribe uno más cercano a cero.",
+    small: "Ese número es demasiado pequeño. Escribe uno más cercano a cero.",
+  };
+  // The limits of a 32-bit whole number, as text: a number that long is judged by its digits, never rounded first.
+  var LIMIT_POSITIVE = "2147483647";
+  var LIMIT_NEGATIVE = "2147483648";
+
+  /** What was typed as a whole number of 32 bits, or why it is not one. Nothing is sent until it is. */
+  function readNumber(text) {
+    var typed = String(text).replace(/\u2212/g, "-").trim();
+    if (typed === "") return { problem: "empty" };
+    if (/^-?(\d+[.,]\d*|[.,]\d+)$/.test(typed)) return { problem: "decimal" };
+    var found = /^(-?)(\d+)$/.exec(typed);
+    if (!found) return { problem: "text" };
+    var negative = found[1] === "-";
+    var digits = found[2].replace(/^0+(?=\d)/, "");
+    var limit = negative ? LIMIT_NEGATIVE : LIMIT_POSITIVE;
+    if (digits.length > limit.length || (digits.length === limit.length && digits > limit)) return { problem: negative ? "small" : "big" };
+    var value = parseInt(found[1] + digits, 10);
+    return { value: value === 0 ? 0 : value };
+  }
+
+  function submitNumber(round, input, errorLine) {
+    var read = readNumber(input.value);
+    if (read.problem) {
+      app.numberError = { roundId: round.id, text: NUMBER_PROBLEMS[read.problem] };
+      errorLine.textContent = app.numberError.text;
+      errorLine.hidden = false;
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      return;
+    }
+    app.numberError = null;
+    answer(round.id, read.value);
+  }
+
+  /** The field a number is typed in. Its text survives the screen being rebuilt (the clock, a poll) because it lives in app.draft. */
+  function numberForm(round, over) {
+    var draft = app.draft && app.draft.roundId === round.id ? app.draft : null;
+    var problem = app.numberError && app.numberError.roundId === round.id ? app.numberError.text : "";
+    var input = el("input", {
+      id: "duel-number",
+      class: "number-input",
+      type: "text",
+      inputmode: "numeric",
+      enterkeyhint: "send",
+      autocomplete: "off",
+      autocapitalize: "off",
+      autocorrect: "off",
+      spellcheck: "false",
+      maxlength: "30",
+      "aria-describedby": "duel-prompt duel-number-error",
+      "aria-invalid": problem ? "true" : false,
+      "data-focus": "number",
+      disabled: over,
+      value: draft ? draft.text : "",
+    });
+    var errorLine = el("p", { id: "duel-number-error", class: "form-error", role: "alert", hidden: !problem }, problem);
+    input.addEventListener("input", function () {
+      app.draft = { roundId: round.id, text: input.value };
+      if (app.numberError) {
+        app.numberError = null;
+        errorLine.textContent = "";
+        errorLine.hidden = true;
+        input.removeAttribute("aria-invalid");
+      }
+    });
+    return el(
+      "form",
+      {
+        class: "number-form",
+        novalidate: true,
+        on: {
+          submit: function (event) {
+            event.preventDefault();
+            if (!over) submitNumber(round, input, errorLine);
+          },
+        },
+      },
+      el("label", { for: "duel-number" }, "Tu respuesta"),
+      el(
+        "div",
+        { class: "number-entry" },
+        input,
+        el("button", { type: "submit", class: "btn-primary", disabled: over }, "Enviar", el("span", { class: "sr-only" }, " respuesta"))
+      ),
+      errorLine
+    );
+  }
+
+  /** The number already sent: it stays on screen where the field was. */
+  function sentNumber(value) {
+    return el(
+      "div",
+      { class: "number-sent" },
+      el("span", { class: "caps" }, "Tu respuesta"),
+      " ",
+      el("strong", { class: "number-value" }, String(value))
+    );
+  }
+
+  /** The reveal of an arithmetic round: the right number and what each one wrote, with a mark that is not only color. */
+  function numberBoard(view, round, mine, theirs) {
+    function row(label, text, tone, spokenMark) {
+      return el(
+        "li",
+        { class: "number-row " + tone },
+        el("span", { class: "label" }, label),
+        " ",
+        el("strong", { class: "number-value" }, text, spokenMark ? el("span", { class: "sr-only" }, spokenMark) : null)
+      );
+    }
+    function wrote(given, silent) {
+      return given ? String(given.value) : silent;
+    }
+    function toneOf(given) {
+      return !given ? "is-silent" : given.correct ? "is-correct" : "is-wrong-selected";
+    }
+    function markOf(given) {
+      return !given ? " (sin respuesta)" : given.correct ? " (correcta)" : " (incorrecta)";
+    }
+    return el(
+      "ul",
+      { class: "number-board", "aria-label": "Respuestas" },
+      row("Respuesta correcta", String(round.correctAnswer), "is-correct", ""),
+      row("Tú", wrote(mine, "no respondiste"), toneOf(mine), markOf(mine)),
+      row(rivalName(view), wrote(theirs, "no respondió"), toneOf(theirs), markOf(theirs))
+    );
   }
 
   /** `marks[i]` says what option i is: "selected", "correct" or "wrong". */
@@ -657,8 +822,9 @@
     var sudden = round.phase === "SUDDEN_DEATH";
     var picked = round.yourAnswer !== null ? round.yourAnswer : app.picked && app.picked.roundId === round.id ? app.picked.value : null;
     var over = expired();
+    var numeric = round.answerType === "NUMBER";
     var marks = {};
-    if (picked !== null) marks[picked] = "selected";
+    if (picked !== null && !numeric) marks[picked] = "selected";
     var note =
       round.yourAnswer !== null
         ? "Respuesta enviada. Esperando a " + rivalName(view) + "…"
@@ -677,17 +843,21 @@
         el("span", { id: "duel-clock", role: "timer", "aria-label": "Tiempo restante" })
       ),
       el("div", { class: "progress-bar", "aria-hidden": "true" }, el("div", { class: "progress-fill", id: "duel-fill" })),
-      el("div", { class: "prompt-text" }, round.prompt),
+      numeric ? operationBlock(round) : el("div", { class: "prompt-text" }, round.prompt),
       el("div", { class: "gap" }),
-      optionList(
-        round.options || [],
-        marks,
-        picked === null && !over
-          ? function (index) {
-              answer(round.id, index);
-            }
-          : null
-      ),
+      numeric
+        ? picked !== null
+          ? sentNumber(picked)
+          : numberForm(round, over)
+        : optionList(
+            round.options || [],
+            marks,
+            picked === null && !over
+              ? function (index) {
+                  answer(round.id, index);
+                }
+              : null
+          ),
       note ? [el("div", { class: "gap" }), el("div", { class: "submitted-note", role: "status" }, note)] : null,
       over && round.yourAnswer === null ? hint("Se acabó el tiempo.") : null
     );
@@ -698,6 +868,7 @@
     var round = view.match.resolved[view.match.resolved.length - 1];
     var mine = round.answers[view.you];
     var theirs = round.answers[rivalSide(view)];
+    var numeric = round.answerType === "NUMBER";
     var marks = {};
     marks[round.correctAnswer] = "correct";
     if (mine && !mine.correct) marks[mine.value] = "wrong";
@@ -709,13 +880,14 @@
       roomArena(view, { score: view.match.score }),
       meta(questionLabel(round), null, true),
       el("div", { class: "correctness-banner " + (mine && mine.correct ? "correct" : "wrong") }, verdict),
-      el("div", { class: "prompt-text" }, round.prompt),
+      numeric ? operationBlock(round) : el("div", { class: "prompt-text" }, round.prompt),
       el("div", { class: "gap" }),
-      optionList(round.options || [], marks, null),
-      meta(theirs ? rivalName(view) + " eligió «" + answerText(round, theirs.value) + "»" : rivalName(view) + " no respondió"),
+      numeric ? numberBoard(view, round, mine, theirs) : optionList(round.options || [], marks, null),
+      numeric ? null : meta(theirs ? rivalName(view) + " eligió «" + answerText(round, theirs.value) + "»" : rivalName(view) + " no respondió"),
       tie ? suddenDeathBanner(view) : null,
       hint("Siguiente pregunta en ", el("span", { "data-countdown": true }), "…"),
-      el("div", { class: "report-row" }, reportButton(round, "Reportar pregunta"))
+      // An arithmetic round has no question of the bank behind it: nothing to report.
+      numeric ? null : el("div", { class: "report-row" }, reportButton(round, "Reportar pregunta"))
     );
   }
 
@@ -737,6 +909,7 @@
   }
 
   function reviewRow(view, round) {
+    var numeric = round.answerType === "NUMBER";
     function mark(side) {
       var given = round.answers[side];
       var right = !!given && given.correct;
@@ -755,8 +928,8 @@
         "div",
         {},
         el("span", { class: "asked" }, (round.phase === "SUDDEN_DEATH" ? "Extra: " : "") + round.prompt),
-        el("strong", {}, answerText(round, round.correctAnswer)),
-        reportButton(round, "Reportar")
+        el("strong", {}, (numeric ? "= " : "") + answerText(round, round.correctAnswer)),
+        numeric ? null : reportButton(round, "Reportar")
       ),
       el("div", { class: "who" }, mark("HOME"), mark("AWAY"))
     );
@@ -887,7 +1060,10 @@
     if (screen === "waiting") return "Duelo creado. Comparte el enlace con tu amigo.";
     if (screen === "confirm") return "Los dos están en la sala. Confirma para empezar.";
     if (screen === "countdown") return "El duelo está por empezar.";
-    if (screen === "question") return questionLabel(view.match.round) + ". " + view.match.round.prompt;
+    if (screen === "question") {
+      var open = view.match.round;
+      return questionLabel(open) + ". " + (open.answerType === "NUMBER" ? "Calcula: " + spokenOperation(open.prompt) : open.prompt);
+    }
     if (screen === "result") return verdictOf(view).text;
     var round = view.match.resolved[view.match.resolved.length - 1];
     var mine = round.answers[view.you];
@@ -911,8 +1087,10 @@
       var key = screenKey(view);
       var heading = main.querySelector("[data-heading]");
       if (key !== app.screen) {
-        // Not on the first screen of a visit: the page was just opened.
-        if (app.screen !== null && heading) heading.focus();
+        // Not on the first screen of a visit: the page was just opened. An arithmetic round opens with the field ready to type in.
+        var field = screen === "question" ? main.querySelector("#duel-number:not(:disabled)") : null;
+        if (app.screen !== null && field) field.focus({ preventScroll: true });
+        else if (app.screen !== null && heading) heading.focus();
         announce(spoken(view, screen));
         app.screen = key;
       } else if (focusKey) {

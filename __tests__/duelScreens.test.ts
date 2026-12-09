@@ -19,6 +19,7 @@ import {
   type DuelHttpEnv,
 } from "../lib/duel/http/handlers";
 import { DuelService } from "../lib/duel/service";
+import { evaluateStatement } from "./helpers/duelMathStatements";
 import { fictitiousQuestions, memoryDuelWorld } from "./helpers/duelRoomMemory";
 
 /**
@@ -163,16 +164,16 @@ async function joined(srv: Server, home: Phone, name = "Luis", options: Options 
   return phone;
 }
 
-async function pair(srv: Server, names: [string, string] = ["Ana", "Luis"], options: Options = {}) {
-  const home = await created(srv, names[0], "Historia", options);
+async function pair(srv: Server, names: [string, string] = ["Ana", "Luis"], options: Options = {}, category = "Historia") {
+  const home = await created(srv, names[0], category, options);
   const away = await joined(srv, home, names[1], options);
   home.look();
   await until(() => expect(home.screen()).toContain("Gana quien más acierte"));
   return { home, away };
 }
 
-async function started(srv: Server, names: [string, string] = ["Ana", "Luis"], options: Options = {}) {
-  const phones = await pair(srv, names, options);
+async function started(srv: Server, names: [string, string] = ["Ana", "Luis"], options: Options = {}, category = "Historia") {
+  const phones = await pair(srv, names, options, category);
   phones.home.button("¡Vamos!").click();
   await until(() => expect(phones.home.screen()).toContain("Esperando a"));
   phones.away.look();
@@ -669,6 +670,338 @@ describe("text from people is text", () => {
   it("has one way of putting text in the page, and none that parses it", () => {
     expect(SCRIPT).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|createContextualFragment|DOMParser|srcdoc|\beval\(|new Function/);
     expect(PAGE).not.toMatch(/\son[a-z]+=/i);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Arithmetic rounds (Matemáticas): the same duel, answered by typing a number.
+// ---------------------------------------------------------------------------
+
+const numberField = (phone: Phone) => phone.doc.querySelector<HTMLInputElement>("#duel-number")!;
+/** The operation on screen, as people read it: the visible one, not the text for screen readers. */
+const operation = (phone: Phone) => phone.text("[data-prompt]");
+const rightNumber = (phone: Phone) => evaluateStatement(operation(phone));
+const errorLine = (phone: Phone) => phone.text("#duel-number-error");
+
+function typeNumber(phone: Phone, value: string) {
+  const input = numberField(phone);
+  input.value = value;
+  input.dispatchEvent(new phone.win.Event("input"));
+}
+function sendNumber(phone: Phone) {
+  phone.button("Enviar respuesta").click();
+}
+
+/** Lets the pause or countdown go by, until both phones show the operation and its field. */
+async function mathQuestion(srv: Server, home: Phone, away: Phone) {
+  srv.world.advance(5_000);
+  home.look();
+  away.look();
+  await until(() => {
+    for (const phone of [home, away]) {
+      expect(phone.doc.querySelector("#duel-clock")).not.toBeNull();
+      expect(numberField(phone)).not.toBeNull();
+    }
+  });
+}
+
+/** Both phones write: `right` ones the right number, otherwise the right number plus one. The round resolves. */
+async function playMathRound(srv: Server, home: Phone, away: Phone, homeRight: boolean, awayRight: boolean) {
+  await mathQuestion(srv, home, away);
+  const right = rightNumber(home);
+  typeNumber(home, String(homeRight ? right : right + 1));
+  sendNumber(home);
+  await until(() => expect(home.screen()).toContain("Respuesta enviada"));
+  typeNumber(away, String(awayRight ? right : right + 1));
+  sendNumber(away);
+  await until(() => expect(away.doc.querySelector("#duel-clock")).toBeNull());
+  home.look();
+  await until(() => expect(home.doc.querySelector("#duel-clock")).toBeNull());
+}
+
+describe("arithmetic rounds (Matemáticas)", () => {
+  it("is offered, and starts without a question of the bank behind it", async () => {
+    const srv = server({ bank: [] });
+    const phone = open(srv);
+    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    expect([...phone.doc.querySelectorAll(".cats button")].map((b) => b.textContent)).toEqual(["Matemáticas"]);
+    expect(phone.errors).toEqual([]);
+  });
+
+  it("asks for a number: the field, its label, the operation, no options and nothing to report", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    expect(home.text("h2")).toBe("Matemáticas");
+    await mathQuestion(srv, home, away);
+
+    expect(home.screen()).toContain("Pregunta 1 de 5");
+    expect(operation(home)).toMatch(/^[\d²³ +−×÷]+$/);
+    const input = numberField(home);
+    expect(input.getAttribute("inputmode")).toBe("numeric");
+    expect(input.getAttribute("type")).toBe("text");
+    expect(input.getAttribute("autocomplete")).toBe("off");
+    expect(home.doc.querySelector('label[for="duel-number"]')!.textContent).toBe("Tu respuesta");
+    // The label and the operation are what a screen reader hears with the field: the operation in words.
+    expect(input.getAttribute("aria-describedby")).toBe("duel-prompt duel-number-error");
+    expect(home.doc.querySelector("#duel-prompt .sr-only")!.textContent).toMatch(/\b(por|entre|menos|más|al cuadrado|al cubo)\b|^\d+$/);
+    expect(home.doc.querySelector("#duel-prompt [aria-hidden]")!.textContent).toBe(operation(home));
+    expect(home.doc.querySelector('#screen [role="timer"]')).not.toBeNull();
+    expect(home.optionButtons()).toHaveLength(0);
+    expect(home.doc.querySelector(".report-btn")).toBeNull();
+    // It opens with the field ready, and says what was asked.
+    expect(home.doc.activeElement).toBe(input);
+    expect(home.text("#announce")).toMatch(/^Pregunta 1 de 5\. Calcula: /);
+    expect(home.errors).toEqual([]);
+  });
+
+  it("plays a whole arithmetic duel on two phones: reveal, sudden death, result", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    await mathQuestion(srv, home, away);
+
+    const right = rightNumber(home);
+    expect(rightNumber(away)).toBe(right);
+    typeNumber(home, `  ${right}  `);
+    const send = home.button("Enviar respuesta");
+    send.click();
+    send.click(); // the form is gone with the first tap: the second finds nothing to send
+    await until(() => expect(home.screen()).toContain("Respuesta enviada. Esperando a Luis…"));
+    expect(srv.count("POST", "/api/duel/room/answer")).toBe(1);
+    expect(srv.calls.find((c) => c.path === "/api/duel/room/answer")!.body).toEqual({ roundId: expect.any(String), answer: right });
+    expect(typeof srv.calls.find((c) => c.path === "/api/duel/room/answer")!.body.answer).toBe("number");
+    expect(home.doc.querySelector("#duel-number")).toBeNull();
+    expect(home.text(".number-sent")).toBe(`Tu respuesta ${right}`);
+    // Nothing about the rival, nor what is right, before the round is over.
+    expect(home.screen()).not.toContain("Respuesta correcta");
+    expect(home.doc.querySelector(".number-board, .correctness-banner")).toBeNull();
+
+    typeNumber(away, String(right + 1));
+    sendNumber(away);
+    await until(() => expect(away.text(".correctness-banner")).toBe("Fallaste"));
+    home.look();
+    await until(() => expect(home.text(".correctness-banner")).toBe("¡Acertaste! +1"));
+
+    // The reveal: the right number and what each one wrote, with a mark that is not only color.
+    for (const [phone, mine, theirs, who] of [
+      [home, right, right + 1, "Luis"],
+      [away, right + 1, right, "Ana"],
+    ] as const) {
+      const rows = [...phone.doc.querySelectorAll(".number-board li")].map((li) => li.textContent!.replace(/\s+/g, " ").trim());
+      expect(rows, phone.screen()).toEqual([
+        `Respuesta correcta ${right}`,
+        `Tú ${mine} (${mine === right ? "correcta" : "incorrecta"})`,
+        `${who} ${theirs} (${theirs === right ? "correcta" : "incorrecta"})`,
+      ]);
+      expect(phone.doc.querySelector(".report-btn, .report-row")).toBeNull();
+      expect(phone.doc.querySelector(".option-btn")).toBeNull();
+    }
+    expect(home.text("#announce")).toBe(`Acertaste. La respuesta era ${right}.`);
+    expect([...home.doc.querySelectorAll(".pts")].map((n) => n.textContent)).toEqual(["1", "0"]);
+
+    // Four more, all right: 5 - 4 for Ana after the five, so make it a tie first.
+    await playMathRound(srv, home, away, false, true);
+    for (let i = 0; i < 3; i++) await playMathRound(srv, home, away, true, true);
+    expect(home.text(".winner-banner")).toBe("Empate 4 – 4 · Muerte súbita");
+
+    await mathQuestion(srv, home, away);
+    expect(home.screen()).toContain("Pregunta extra 1");
+    expect(home.doc.querySelector(".card")!.classList.contains("card-gold")).toBe(true);
+    expect(operation(home)).toMatch(/^\d+ [×+−÷] \d+( − \d+)?$|^\d+ × \d+ − \d+$/);
+    expect(home.text("#announce")).toMatch(/^Pregunta extra 1\. Calcula: /);
+    // Silence is a miss: the rival writes nothing and the time runs out.
+    typeNumber(home, String(rightNumber(home)));
+    sendNumber(home);
+    await until(() => expect(home.screen()).toContain("Respuesta enviada"));
+    const closes = (await srv.view(home.token())).match.round.closesAt - (await srv.view(home.token())).serverNow;
+    srv.world.advance(closes + 1_500);
+    home.look();
+    away.look();
+    await until(() => expect(home.text(".winner-banner")).toBe("¡Ganaste 5 – 4!"));
+    await until(() => expect(away.text(".winner-banner")).toBe("Ganó Ana 5 – 4"));
+
+    const rows = [...home.doc.querySelectorAll(".rev")];
+    expect(rows).toHaveLength(6);
+    expect(rows[0].querySelector("strong")!.textContent).toMatch(/^= \d+$/);
+    expect(rows[0].querySelector(".who")!.textContent).toBe("Ana ✓acertóLuis ✗falló");
+    expect(rows[5].querySelector(".asked")!.textContent).toMatch(/^Extra: /);
+    expect(rows[5].querySelector(".who")!.textContent).toBe("Ana ✓acertóLuis ✗no respondió");
+    expect(home.doc.querySelector(".rev button, .report-btn")).toBeNull();
+    expect(home.errors).toEqual([]);
+    expect(away.errors).toEqual([]);
+  }, 60_000);
+
+  it.each([
+    ["nothing", "", "Escribe un número para responder."],
+    ["only spaces", "   ", "Escribe un número para responder."],
+    ["letters", "abc", "Escribe solo cifras, por ejemplo 84."],
+    ["digits and letters", "8a4", "Escribe solo cifras, por ejemplo 84."],
+    ["a sign alone", "-", "Escribe solo cifras, por ejemplo 84."],
+    ["a plus sign", "+5", "Escribe solo cifras, por ejemplo 84."],
+    ["digits apart", "12 34", "Escribe solo cifras, por ejemplo 84."],
+    ["two signs", "--5", "Escribe solo cifras, por ejemplo 84."],
+    ["an exponent", "1e5", "Escribe solo cifras, por ejemplo 84."],
+    ["an operation", "7*13", "Escribe solo cifras, por ejemplo 84."],
+    ["a decimal point", "1.5", "Solo se aceptan números enteros, sin decimales."],
+    ["a decimal comma", "1,5", "Solo se aceptan números enteros, sin decimales."],
+    ["a trailing point", "5.", "Solo se aceptan números enteros, sin decimales."],
+    ["a leading point", ".5", "Solo se aceptan números enteros, sin decimales."],
+    ["a negative decimal", "-0.5", "Solo se aceptan números enteros, sin decimales."],
+    ["one more than fits", "2147483648", "Ese número es demasiado grande. Escribe uno más cercano a cero."],
+    ["a huge number", "99999999999999999999", "Ese número es demasiado grande. Escribe uno más cercano a cero."],
+    ["a huge number with zeros before", "00000000009999999999", "Ese número es demasiado grande. Escribe uno más cercano a cero."],
+    ["one less than fits", "-2147483649", "Ese número es demasiado pequeño. Escribe uno más cercano a cero."],
+    ["a huge negative", "-99999999999", "Ese número es demasiado pequeño. Escribe uno más cercano a cero."],
+    ["a huge negative with the typographic minus", "−99999999999", "Ese número es demasiado pequeño. Escribe uno más cercano a cero."],
+  ])("explains %s and sends nothing", async (_, typed, message) => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    await mathQuestion(srv, home, away);
+    typeNumber(home, typed);
+    sendNumber(home);
+    await settle();
+    expect(errorLine(home)).toBe(message);
+    expect(home.doc.querySelector<HTMLElement>("#duel-number-error")!.hidden).toBe(false);
+    expect(numberField(home).getAttribute("aria-invalid")).toBe("true");
+    expect(home.doc.activeElement).toBe(numberField(home));
+    expect(numberField(home).value).toBe(typed); // what was written stays, to be fixed
+    expect(srv.count("POST", "/api/duel/room/answer")).toBe(0);
+    expect((await srv.view(home.token())).match.round.yourAnswer).toBeNull();
+
+    // Writing again takes the message away.
+    typeNumber(home, "84");
+    expect(errorLine(home)).toBe("");
+    expect(home.doc.querySelector<HTMLElement>("#duel-number-error")!.hidden).toBe(true);
+    expect(numberField(home).hasAttribute("aria-invalid")).toBe(false);
+    expect(home.errors).toEqual([]);
+  });
+
+  it("takes whole numbers of 32 bits as they are: signs, zeros before and the very limits", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    const sent = () => srv.calls.filter((c) => c.path === "/api/duel/room/answer").map((c) => c.body.answer);
+
+    await mathQuestion(srv, home, away);
+    typeNumber(home, "-5");
+    sendNumber(home);
+    typeNumber(away, "0007");
+    sendNumber(away);
+    await until(() => expect(away.doc.querySelector("#duel-clock")).toBeNull());
+    expect(sent()).toEqual([-5, 7]);
+
+    home.look();
+    await until(() => expect(home.doc.querySelector("#duel-clock")).toBeNull());
+    await mathQuestion(srv, home, away);
+    typeNumber(home, "2147483647");
+    sendNumber(home);
+    typeNumber(away, "−2147483648");
+    sendNumber(away);
+    await until(() => expect(away.doc.querySelector("#duel-clock")).toBeNull());
+    expect(sent()).toEqual([-5, 7, 2147483647, -2147483648]);
+    home.look();
+    await until(() => expect(home.screen()).toContain("2147483647"));
+    expect(home.text(".number-board")).toContain("-2147483648");
+    expect(home.errors).toEqual([]);
+  }, 30_000);
+
+  it("keeps what is typed when the screen is rebuilt, and closes the field when time is up", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    await mathQuestion(srv, home, away);
+    typeNumber(home, "12");
+    const before = numberField(home);
+
+    const view = await srv.view(home.token());
+    srv.world.advance(view.match.round.closesAt - view.serverNow + 300); // inside the network grace
+    home.look();
+    await until(() => expect(home.screen()).toContain("Se acabó el tiempo."));
+    const after = numberField(home);
+    expect(after).not.toBe(before); // rebuilt...
+    expect(after.value).toBe("12"); // ...around what was typed
+    expect(after.disabled).toBe(true);
+    expect(home.button("Enviar respuesta").disabled).toBe(true);
+    expect(srv.count("POST", "/api/duel/room/answer")).toBe(0);
+    expect(home.errors).toEqual([]);
+  });
+
+  it("sends the number again when it does not get through, and shows it meanwhile", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    await mathQuestion(srv, home, away);
+    const right = rightNumber(home);
+    srv.network.failOnce.add("/api/duel/room/answer");
+    typeNumber(home, String(right));
+    sendNumber(home);
+    await until(() => expect(home.text("#offline")).toBe("Sin conexión. Reintentando…"));
+    expect(home.text(".number-sent")).toBe(`Tu respuesta ${right}`);
+    await until(() => expect(home.screen()).toContain("Respuesta enviada"));
+    expect(srv.count("POST", "/api/duel/room/answer")).toBe(2);
+    expect((await srv.view(home.token())).match.round.yourAnswer).toBe(right);
+    expect(away.errors).toEqual([]);
+  });
+
+  it("goes between the arithmetic and the questions through a rematch, in both directions", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
+    for (let i = 0; i < 5; i++) await playMathRound(srv, home, away, true, false);
+    await until(() => expect(away.screen()).toContain("Ganó Ana 5 – 0"));
+    expect(home.doc.querySelector(".rev button")).toBeNull();
+
+    // Arithmetic -> the mix.
+    away.button("Revancha con preguntas nuevas").click();
+    await until(() => expect(away.screen()).toContain("Revancha pedida. Esperando a Ana…"));
+    home.look();
+    await until(() => expect(home.screen()).toContain("Luis quiere la revancha."));
+    home.button("Cambiar categoría").click();
+    await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(4));
+    home.button("Sorpréndeme").click();
+    home.button("Pedir revancha en esa categoría").click();
+    await until(() => expect(home.screen()).toContain("Revancha pedida en «Sorpréndeme». Esperando a Luis…"));
+    away.look();
+    await until(() => expect(away.screen()).toContain("Ana quiere la revancha en «Sorpréndeme»."));
+    away.button("Aceptar revancha en «Sorpréndeme»").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    home.look();
+    await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
+    await question(srv, home, away);
+    expect(home.doc.querySelector("#duel-number")).toBeNull();
+    expect(home.optionButtons()).toHaveLength(4);
+    expect(home.doc.querySelector(".report-btn")).toBeNull(); // nothing is reported before the reveal, as ever
+
+    // The mix -> arithmetic.
+    for (let i = 0; i < 5; i++) await playRound(srv, home, away, true, false);
+    await until(() => expect(away.screen()).toContain("Ganó Ana"));
+    away.button("Revancha con preguntas nuevas").click();
+    await until(() => expect(away.screen()).toContain("Revancha pedida"));
+    home.look();
+    await until(() => expect(home.screen()).toContain("Luis quiere la revancha."));
+    home.button("Cambiar categoría").click();
+    await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(4));
+    home.button("Matemáticas").click();
+    home.button("Pedir revancha en esa categoría").click();
+    await until(() => expect(home.screen()).toContain("Revancha pedida en «Matemáticas». Esperando a Luis…"));
+    away.look();
+    await until(() => expect(away.screen()).toContain("Ana quiere la revancha en «Matemáticas»."));
+    away.button("Aceptar revancha en «Matemáticas»").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    home.look();
+    await mathQuestion(srv, home, away);
+    expect(home.optionButtons()).toHaveLength(0);
+    expect((await srv.view(home.token())).match).toMatchObject({ number: 3, category: { key: "matematicas" } });
+    expect([...home.errors, ...away.errors]).toEqual([]);
+  }, 60_000);
+
+  it("shows a name that looks like markup as text on the reveal", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, HOSTILE_NAMES, {}, "Matemáticas");
+    await playMathRound(srv, home, away, true, false);
+    expect([...home.doc.querySelectorAll(".number-row .label")].map((n) => n.textContent)).toEqual([
+      "Respuesta correcta",
+      "Tú",
+      HOSTILE_NAMES[1],
+    ]);
+    expect(smuggled(home.doc)).toEqual([]);
+    expect(smuggled(away.doc)).toEqual([]);
+    expect((home.win as any).__xss).toBeUndefined();
   });
 });
 
