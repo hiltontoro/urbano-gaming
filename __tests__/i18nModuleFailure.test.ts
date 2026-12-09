@@ -260,31 +260,51 @@ const upcomingRows = (doc: Document, listSelector: string) => Array.from(doc.que
 
 function homeSnapshot(page: Page) {
   const { doc, text } = page;
+  const all = (selector: string) => Array.from(doc.querySelectorAll(selector));
+  const words = (selector: string) => all(selector).map((e) => norm(e.textContent));
   return {
     lang: doc.documentElement.lang, title: doc.title,
     hero: [text(".hero h1"), text(".hero p")],
-    // the four experience panels of the Home (since 2026-10-31), the strip of the ten crests on the Score panel and the sentence beside it
-    panels: Array.from(doc.querySelectorAll("article.xp")).map((c) => ({
-      cls: c.className, title: norm(c.querySelector(".xp-title")?.textContent), kicker: norm(c.querySelector(".xp-kicker")?.textContent), chip: norm(c.querySelector(".xp-chip")?.textContent),
+    // the redesigned Home (2026-12-07): header and menu words, the four experiences, the ways to play, the past event and Competitions
+    header: {
+      menu: doc.querySelector(".menu-btn")?.getAttribute("aria-label") ?? null,
+      account: doc.documentElement.getAttribute("data-account"),
+      shownForThisAccount: all("[data-account-when]").filter((e) => !(e as HTMLElement).hidden && !e.closest("[data-account-block][hidden], [data-account-open][hidden]")).map((e) => norm(e.textContent)),
+    },
+    featuredTitle: text("#featured-title"),
+    panels: all("article.xp").map((c) => ({
+      cls: c.className, title: norm(c.querySelector(".xp-title")?.textContent), kicker: norm(c.querySelector(".xp-kicker")?.textContent),
       desc: norm(c.querySelector(".xp-desc")?.textContent), cta: norm(c.querySelector(".xp-cta")?.textContent), href: c.querySelector("a.xp-cta")?.getAttribute("href") ?? null,
     })),
-    featured: {
-      label: text("#halloween-history .xf-label"), title: text("#halloween-history .xf-title"), meta: text("#halloween-history .xf-meta"), desc: text("#halloween-history .xf-desc"),
-      buttons: Array.from(doc.querySelectorAll("#halloween-history a")).map((e) => [e.tagName, norm(e.textContent), e.getAttribute("href")]),
+    play: {
+      title: text("#play-title"), lines: words(".panel-line"),
+      tabs: all('[role="tab"]').map((tab) => [norm(tab.textContent), tab.getAttribute("aria-selected")]),
+      games: all(".game").map((g) => [norm(g.querySelector(".game-name")?.textContent), norm(g.querySelector(".game-desc")?.textContent), norm(g.querySelector(".game-foot")?.textContent), g.querySelector("a")?.getAttribute("href") ?? null]),
     },
-    teams: Array.from(doc.querySelectorAll("article.xp-score li.crest-chip")).map((li) => [li.getAttribute("data-club"), norm(li.querySelector(".crest-name")?.textContent), li.querySelector("img.club-crest")?.getAttribute("data-crest") ?? null]),
-    teamsLabel: text("#featured-teams-label"), teamsLegal: text("article.xp-score .featured-legal"), choose: text(".xp-choose"),
-    nav: Array.from(doc.querySelectorAll(".primary-nav a")).map((a) => [a.textContent, a.getAttribute("href")]),
-    labels: Array.from(doc.querySelectorAll(".section-label")).map((e) => e.textContent),
-    cards: Array.from(doc.querySelectorAll(".exp-card")).map((c) => ({
-      // (the Halloween announcement is a static section above the Score card: its title is an h2 and it carries a date and an availability line of its own)
-      title: norm(c.querySelector("h2, h3")?.textContent), tag: c.tagName, href: c.getAttribute("href"), locked: c.className.includes("is-locked"),
-      pill: norm(c.querySelector(".status-pill")?.textContent), kicker: norm(c.querySelector(".art-kicker")?.textContent), sub: norm(c.querySelector(".exp-sub")?.textContent), action: norm(c.querySelector(".exp-action")?.textContent),
-      date: norm(c.querySelector(".halloween-date")?.textContent), availability: norm(c.querySelector(".halloween-availability")?.textContent),
-    })),
+    past: {
+      toggle: text(".past-toggle"), label: text("#halloween-history .xf-label"), title: text("#halloween-history .xf-title"), meta: text("#halloween-history .past-meta"),
+      buttons: all("#halloween-history a").map((e) => [e.tagName, norm(e.textContent), e.getAttribute("href")]),
+    },
+    competitions: [text("#comp-title"), text(".comp p"), text(".comp .chip")],
+    teams: all("article.xp-score li.crest-chip").map((li) => [li.getAttribute("data-club"), norm(li.querySelector(".crest-name")?.textContent), li.querySelector("img.club-crest")?.getAttribute("data-crest") ?? null]),
+    teamsLabel: text("#featured-teams-label"), teamsLegal: text("article.xp-score .featured-legal"),
+    nav: all(".primary-nav a").map((a) => [a.textContent, a.getAttribute("href")]),
+    menu: words(".menu-nav a, .menu-account > *, .menu-lang-label, .finish-line button"),
     footer: text("footer"),
-    links: Array.from(doc.querySelectorAll("a[href]")).map((a) => a.getAttribute("href")),
+    links: all("a[href]").map((a) => a.getAttribute("href")),
   };
+}
+/** The snapshot must be reading the page that exists: a renamed element would otherwise compare empty with empty and prove nothing. */
+function expectHomeSnapshotReadsThePage(snapshot: ReturnType<typeof homeSnapshot>) {
+  expect(snapshot.panels).toHaveLength(4);
+  expect(snapshot.play.tabs).toHaveLength(3);
+  expect(snapshot.play.lines).toHaveLength(3);
+  expect(snapshot.play.games).toHaveLength(4);
+  expect(snapshot.teams).toHaveLength(10);
+  expect(snapshot.past.buttons).toHaveLength(1);
+  expect(snapshot.menu.length).toBeGreaterThanOrEqual(5);
+  expect(snapshot.header.shownForThisAccount.length).toBeGreaterThan(0);
+  for (const value of [snapshot.header.menu, snapshot.header.account, snapshot.featuredTitle, snapshot.play.title, snapshot.past.toggle, snapshot.past.label, snapshot.past.title, snapshot.past.meta, ...snapshot.competitions]) expect(value).toBeTruthy();
 }
 const predictionsSnapshot = (page: Page) => ({
   lang: page.doc.documentElement.lang, title: page.doc.title, heading: page.text("h1"), descriptor: page.text(".score-descriptor"), scope: page.text(".score-scope"),
@@ -347,10 +367,13 @@ describe("Home without the module: the same content, the same behaviour", () => 
   for (const [label, options] of scenarios) {
     it(`identical to the working page — ${label}`, async () => {
       const reference = homeSnapshot(await open("index.html", "ok", options));
+      expectHomeSnapshotReadsThePage(reference);
       for (const mode of FAILURES) {
         const failed = await open("index.html", mode, options);
         expect(homeSnapshot(failed), mode).toEqual(reference);
         expect(visible(failed.doc)).not.toMatch(RAW_KEY);
+        // the page's own script runs to the end without the module: no uncaught error of its own
+        expect(failed.errors.filter((e) => /TypeError|ReferenceError|is not a function|is not defined/.test(e) && !/fetch failed|urbanoI18n\.js/.test(e)), mode).toEqual([]);
       }
     });
   }
@@ -369,10 +392,29 @@ describe("Home without the module: the same content, the same behaviour", () => 
     }
   });
 
-  it("the account link in the header names the signed-in person in Spanish", async () => {
+  it("the header's own account controls open the same panel in Spanish: account button, then 'Crear cuenta', with the module gone", async () => {
+    for (const mode of FAILURES) {
+      const page = await open("index.html", mode);
+      page.q(".account-btn")!.click();
+      await tick(30);
+      expect(page.q("#account-sheet")!.hidden, mode).toBe(false);
+      page.q('#account-sheet [data-account-action="register"]')!.click();
+      await tick(30);
+      expect(page.q("#account-sheet")!.hidden, mode).toBe(true);
+      const panel = norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
+      expect(panel, mode).toContain("Crear cuenta");
+      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+    }
+  });
+
+  it("the header, the account sheet and the menu name the signed-in person in Spanish", async () => {
     for (const mode of FAILURES) {
       const page = await open("index.html", mode, { session: "A" });
-      expect(page.text("#account-link"), mode).toBe("Hola, Persona A");
+      expect(page.doc.documentElement.getAttribute("data-account"), mode).toBe("signed-in");
+      expect(page.q('.enter-btn [data-account-when="signed-in"]')!.hidden, mode).toBe(false);
+      expect(page.text('.enter-btn [data-account-when="signed-in"]'), mode).toBe("Persona A");
+      expect(page.text('#account-title [data-account-when="signed-in"]'), mode).toBe("Hola, Persona A");
+      expect(page.text(".menu-hello"), mode).toBe("Hola, Persona A");
     }
   });
 });

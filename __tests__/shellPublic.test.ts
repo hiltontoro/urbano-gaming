@@ -97,7 +97,7 @@ function hostileSafeMatch(over: Record<string, unknown> = {}) {
   };
 }
 
-async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer?: () => Promise<unknown> } = {}) {
+async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer?: () => Promise<unknown>; account?: boolean } = {}) {
   const attach: Array<{ button: any; status: any; options: any }> = [];
   const calls: Array<{ url: string; method: string }> = [];
   const dom = new JSDOM(INDEX_HTML, {
@@ -105,7 +105,10 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
     beforeParse(window) {
       const w = window as any;
       prepareWindow(w, { now: HOME_NOW, ...opts });
-      w.UrbanoAuth = { attachSignInButton: (button: any, status: any, options: any) => { attach.push({ button, status, options }); } };
+      w.UrbanoAuth = {
+        attachSignInButton: (button: any, status: any, options: any) => { attach.push({ button, status, options }); },
+        ...(opts.account ? { getState: async () => ({ status: "unauthenticated" }), onIdentityChange: async () => () => {}, onIdentityReset: async () => () => {}, onAuthStateChange: async () => () => {} } : {}),
+      };
       w.fetch = async (url: string, init?: any) => {
         calls.push({ url: String(url), method: init?.method ?? "GET" });
         if (String(url) === MATCHES_URL) return opts.matchesAnswer ? opts.matchesAnswer() : { status: 200, json: async () => ({ matches: opts.matches ?? [] }) };
@@ -123,27 +126,30 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
 }
 type HomePage = Awaited<ReturnType<typeof loadHome>>;
 
-/** The Home offers nothing to play: no element anywhere on the page says "Jugar ahora" / "Play now", and the only links in its body are the four panels'
- *  "Descubrí más" / "Discover more", each to its experience's own page. (The featured card's two buttons are words in a dashed outline, not links, until the server
- *  says a contest is listed: see /featuredContest.js and __tests__/experienceHome.test.ts.) */
+/** The Home pushes nobody into a flow: no element anywhere on the page says "Jugar ahora" / "Play now"; the links in its body are the four experiences'
+ *  "Descubrí más" / "Discover more", the games open to play (Papelitos, Towers) and the past event; its only buttons there show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a")).map((a) => a.getAttribute("href")), label).toEqual(["/halloween-2026.html", "/score.html", "/trivia.html", "/poker.html", "/voting.html"]);
-  expect(page.doc.querySelectorAll("main button, main form, main input"), label).toHaveLength(0);
+  expect(Array.from(page.doc.querySelectorAll("main a")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past"]);
+  expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
 }
 
 describe("Home — Spanish first, never from the browser", () => {
-  it("opens in Spanish for a browser that says English: <html lang>, hero, navigation, the four experience panels and the footer", async () => {
+  it("opens in Spanish for a browser that says English: <html lang>, hero, navigation, the four experiences, the ways to play and the footer", async () => {
     const page = await loadHome();
     expect(page.doc.documentElement.lang).toBe("es");
     expect(page.text(".hero h1")).toBe("Jugá, predecí y competí con tu comunidad.");
-    expect(page.text(".hero p")).toBe("Votaciones, predicciones, trivia y poker: experiencias hechas para vivir juntos.");
+    expect(page.text(".hero p")).toBe("Predicciones, trivia, poker, votaciones y más juegos para vivir juntos.");
     expect(Array.from(page.doc.querySelectorAll(".primary-nav a")).map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Clasificaciones", "Premios"]);
-    expect(page.text(".xp-choose")).toBe("Elegí tu experiencia");
-    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Poker", "URBANO Voting"]);
+    expect(page.text("#featured-title")).toBe("Destacados");
+    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Descubrí más: URBANO Score", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Voting",
+      "Descubrí más: URBANO Score", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting",
     ]);
+    expect(page.text("#play-title")).toBe("¿Cómo querés jugar?");
+    expect(page.text(".past-toggle")).toBe("Ver eventos anteriores");
+    expect(page.text(".comp p")).toBe("Un espacio para organizar torneos.");
     expect(page.text("#halloween-history .xf-label")).toBe("Evento finalizado");
     expect(page.text("#halloween-history .xf-title")).toBe("Halloween 2026");
     expect(page.text("#halloween-history a")).toBe("Ver el evento");
@@ -163,16 +169,23 @@ describe("Home — Spanish first, never from the browser", () => {
 });
 
 describe("Home — the visible, accessible, remembered ES / EN selector", () => {
-  it("is a labelled group of two real buttons; Spanish is pressed; both are in the tab order", async () => {
+  it("each of its two places (the computer header's list and the menu) is a labelled group of two real buttons named by their own language; Spanish is pressed; both are in the tab order", async () => {
     const page = await loadHome();
-    const group = page.doc.querySelector(".lang-switch")!;
-    expect(group.getAttribute("role")).toBe("group");
-    expect(group.getAttribute("aria-label")).toBe("Idioma");
-    const buttons = Array.from(group.querySelectorAll("button")) as HTMLButtonElement[];
-    expect(buttons.map((b) => [b.textContent, b.getAttribute("data-lang"), b.getAttribute("aria-pressed"), b.type, b.tabIndex])).toEqual([
-      ["ES", "es", "true", "button", 0], ["EN", "en", "false", "button", 0],
-    ]);
-    expect(buttons[1].getAttribute("aria-label")).toBe("Cambiar a inglés");
+    const groups = Array.from(page.doc.querySelectorAll(".lang-switch"));
+    expect(groups.map((g) => g.className)).toEqual(["lang-menu lang-switch", "menu-lang lang-switch"]);
+    for (const group of groups) {
+      expect(group.getAttribute("role"), group.className).toBe("group");
+      expect(group.getAttribute("aria-label"), group.className).toBe("Idioma");
+      const buttons = Array.from(group.querySelectorAll("button[data-lang]")) as HTMLButtonElement[];
+      expect(buttons.map((b) => [b.textContent, b.getAttribute("data-lang"), b.getAttribute("lang"), b.getAttribute("aria-pressed"), b.type, b.tabIndex]), group.className).toEqual([
+        ["Español", "es", "es", "true", "button", 0], ["English", "en", "en", "false", "button", 0],
+      ]);
+      // the visible word is the button's name: no label that says something else
+      expect(buttons.some((b) => b.hasAttribute("aria-label")), group.className).toBe(false);
+    }
+    const trigger = page.doc.querySelector(".lang-trigger")!;
+    expect(trigger.textContent).toBe("Idioma: ES");
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
   });
 
   it("choosing English changes the page, the pressed state, <html lang> and the saved choice, and the four panels are redrawn in English", async () => {
@@ -181,13 +194,17 @@ describe("Home — the visible, accessible, remembered ES / EN selector", () => 
     expect(page.doc.documentElement.lang).toBe("en");
     expect(page.win.localStorage.getItem("urbano.lang")).toBe("en");
     expect(page.text(".hero h1")).toBe("Play, predict, and compete with your community.");
-    expect(page.text(".hero p")).toBe("Voting, predictions, trivia and poker: experiences made to enjoy together.");
-    expect(page.doc.querySelector('[data-lang="en"]')!.getAttribute("aria-pressed")).toBe("true");
-    expect(page.text(".xp-choose")).toBe("Choose your experience");
-    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Poker", "URBANO Voting"]);
+    expect(page.text(".hero p")).toBe("Predictions, trivia, poker, voting and more games to enjoy together.");
+    for (const button of page.doc.querySelectorAll("[data-lang]")) expect(button.getAttribute("aria-pressed")).toBe(String(button.getAttribute("data-lang") === "en"));
+    expect(page.text(".lang-trigger")).toBe("Language: EN");
+    expect(page.text("#featured-title")).toBe("Featured");
+    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Discover more: URBANO Score", "Discover more: URBANO Trivia", "Discover more: URBANO Poker", "Discover more: URBANO Voting",
+      "Discover more: URBANO Score", "Discover more: URBANO Poker", "Discover more: URBANO Trivia", "Discover more: URBANO Voting",
     ]);
+    expect(page.text("#play-title")).toBe("How do you want to play?");
+    expect(page.text(".past-toggle")).toBe("View past events");
+    expect(page.text(".comp p")).toBe("A space to organize tournaments.");
     expect(page.text("#halloween-history .xf-label")).toBe("Event ended");
     expect(page.text("#halloween-history .xf-title")).toBe("Halloween 2026");
     expect(page.text("#halloween-history a")).toBe("View the event");
@@ -247,29 +264,39 @@ describe("Home — header and footer", () => {
     expect(footer.querySelector('.footer-rights em')!.textContent).toBe('All rights reserved.');
   });
 
-  it("name and Sign out live together in ONE group on the right, beside the selector; the shared component is handed exactly those elements", async () => {
+  it("the header row holds the menu button, the brand, the navigation, the language and 'Entrar' of a computer, and the account button of a phone; the shared component is handed only its anchor and the status line, once", async () => {
     const page = await loadHome();
     const header = page.doc.querySelector("header.shell-header")!;
-    const tools = header.querySelector(".header-tools")!;
-    expect(header.firstElementChild!.classList.contains("brand")).toBe(true);
-    expect(header.lastElementChild).toBe(tools);
-    expect(Array.from(tools.children).map((c) => c.className)).toEqual(["lang-switch", "account-group"]);
-    const group = tools.querySelector(".account-group")!;
-    expect(Array.from(group.children).map((c) => c.id)).toEqual(["account-link", "btn-signin"]);
-    expect(group.querySelector("#account-link")!.hasAttribute("hidden")).toBe(true); // nobody is signed in on first paint
+    const row = header.querySelector(".header-row")!;
+    expect(header.firstElementChild).toBe(row);
+    expect(Array.from(row.children).map((c) => c.classList[c.classList.length - 1])).toEqual(["menu-btn", "brand", "primary-nav", "header-tools", "account-btn"]);
+    // the module draws its panel beside its own button and places it against that button's box: the box is outside the row (which goes inert
+    // while the menu or the sheet is open) and is never hidden; the button itself is not shown, the header's own controls open the panel
+    const anchor = header.querySelector(".auth-anchor")!;
+    expect(anchor.closest("[hidden]")).toBeNull();
+    expect(row.contains(anchor)).toBe(false);
+    expect((page.doc.getElementById("btn-signin") as HTMLButtonElement).hidden).toBe(true);
+    expect(anchor.contains(page.doc.getElementById("btn-signin"))).toBe(true);
     expect(page.attach).toHaveLength(1);
     expect(page.attach[0].button).toBe(page.doc.getElementById("btn-signin"));
     expect(page.attach[0].status).toBe(page.doc.getElementById("signin-status"));
-    expect(page.attach[0].options.accountLink).toBe(page.doc.getElementById("account-link"));
-    expect(page.doc.getElementById("account-link")!.getAttribute("href")).toBe("/profile.html");
+    expect(page.attach[0].options).toBeUndefined();
+    // a client that cannot say who is here shows no account control at all (as the old button stayed invisible until it knew)
+    expect(Array.from(page.doc.querySelectorAll("[data-account-open], [data-account-block]")).every((e) => (e as HTMLElement).hidden)).toBe(true);
   });
 
-  it("keyboard order through the header: logo, Gaming, ES, EN, then the account control; the primary navigation follows and is labelled", async () => {
-    const page = await loadHome();
-    const focusable = Array.from(page.doc.querySelectorAll("header a[href], header button, nav.primary-nav a[href]")).filter((e) => !e.closest("[hidden]") && !(e as HTMLElement).hasAttribute("hidden"));
-    expect(focusable.map((e) => e.getAttribute("aria-label") ?? e.textContent)).toEqual([
-      "URBANO — ir a urbanohn.com", "URBANO Gaming — inicio", "Cambiar a español", "Cambiar a inglés", "Iniciar sesión / Crear cuenta",
-      "Inicio", "Experiencias", "Clasificaciones", "Premios",
+  it("keyboard order through the header follows what is on screen (the phone's three, then the computer's), and the primary navigation is labelled", async () => {
+    const page = await loadHome({ account: true });
+    const named = (e: Element) => {
+      const label = e.getAttribute("aria-label");
+      if (label) return label;
+      const copy = e.cloneNode(true) as Element;
+      copy.querySelectorAll("[hidden]").forEach((hidden) => hidden.remove());
+      return copy.textContent;
+    };
+    const focusable = Array.from(page.doc.querySelectorAll("header a[href], header button")).filter((e) => !e.closest("[hidden]"));
+    expect(focusable.map(named)).toEqual([
+      "Menú", "URBANO — ir a urbanohn.com", "URBANO Gaming — inicio", "Inicio", "Experiencias", "Clasificaciones", "Premios", "Idioma: ES", "Entrar", "Iniciar sesión o crear cuenta",
     ]);
     expect(page.doc.querySelector("nav.primary-nav")!.getAttribute("aria-label")).toBe("Navegación principal");
     expect(page.doc.querySelector('nav a[aria-current="page"]')!.textContent).toBe("Inicio");
@@ -282,25 +309,35 @@ describe("Home — header and footer", () => {
 });
 
 describe("Home — honest panels", () => {
-  it("the Founder's order; every panel is informational: its one control is the link to its own page, and nothing on a panel is a status that promises availability", async () => {
+  it("the Founder's order; every experience card is informational: its one control is the link to its own page (Voting also opens its past event), and nothing on a card is a status that promises availability", async () => {
     const page = await loadHome();
     const panels = Array.from(page.doc.querySelectorAll("article.xp"));
-    expect(panels.map((c) => c.querySelector(".xp-title")!.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Poker", "URBANO Voting"]);
+    expect(panels.map((c) => c.querySelector(".xp-title")!.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     for (const panel of panels) {
-      expect(panel.querySelectorAll("a"), panel.className).toHaveLength(1);
-      expect(panel.querySelector("button, form, input, select, [tabindex]"), panel.className).toBeNull();
+      const voting = panel.classList.contains("xp-voting");
+      expect(Array.from(panel.querySelectorAll("a")).filter((a) => !a.closest("#history")), panel.className).toHaveLength(1);
+      expect(Array.from(panel.querySelectorAll("button")).map((b) => b.classList.contains("past-toggle")), panel.className).toEqual(voting ? [true] : []);
+      expect(panel.querySelector("form, input, select, [tabindex]"), panel.className).toBeNull();
       expect(panel.querySelector(".status-pill"), panel.className).toBeNull();
       expect(panel.textContent, panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
     }
-    // Quiz and Duel are not shown on the Home (their implementations are untouched); there is no Community Voting page linked in the markup: /featuredContest.js decides, from the server's own answer, whether the featured card's two buttons become links.
-    expect(visibleStrings(page.doc).join(" ")).not.toMatch(/\bQuiz\b|\bDuel\b/);
+    // Quiz is not shown on the Home; the one duel named is Math Duel, which is played inside a host's room and so has no link of its own.
+    expect(visibleStrings(page.doc).join(" ").replace(/Math Duel/g, "")).not.toMatch(/\bQuiz\b|\bDuel\b/);
     expect(page.doc.querySelector('a[href*="quiz"], a[href*="competitions"], a[href*="community-voting"]')).toBeNull();
   });
 
-  it("no panel (and no link anywhere) points at Rutas, Towers, Race or Pulse: a page that merely answers is not evidence that a product is available", async () => {
+  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are URBANO Papelitos, through its room (Founder, 2026-12-08), and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
     const page = await loadHome();
-    expect(page.doc.querySelector('a[href*="rutas"], a[href*="towers"], a[href*="race"], a[href*="pulse"]')).toBeNull();
-    expect(INDEX_HTML).not.toMatch(/rutas\.html|towers\.html|race\.html|pulse/i);
+    expect(page.doc.querySelector('a[href*="rutas"], a[href*="race"], a[href*="pulse"]')).toBeNull();
+    expect(INDEX_HTML).not.toMatch(/rutas\.html|race\.html|pulse/i);
+    const towers = page.doc.querySelectorAll('a[href*="towers"]');
+    expect(towers).toHaveLength(1);
+    expect(towers[0].getAttribute("href")).toBe("/towers.html");
+    expect(page.doc.getElementById(towers[0].getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
+    expect(towers[0].closest("article.xp")).toBeNull(); // not one of the four experiences
+    const room = page.doc.querySelectorAll('a[href*="sala"]');
+    expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html"]);
+    expect(room[0].closest("#panel-mini .game")).not.toBeNull();
   });
 
   it("the retired Level 33 is gone from the page and from every language, and URBANO Score is a panel of its own", async () => {
@@ -318,7 +355,7 @@ describe("Home — honest panels", () => {
   });
 });
 
-describe("Home — the layout contract for phones and tablets (CSS pinned here; measured in a real browser separately)", () => {
+describe("the shared header of the experience pages — the layout contract for phones and tablets (CSS pinned here; the Home carries its own header styles, covered by homeRedesign.test.ts)", () => {
   const css = readFileSync(path.join(ROOT, "public/experience.css"), "utf8"); // the shell rules moved, unchanged, from the Home's own <style> into the stylesheet the five pages share
   const rule = (selector: string) => {
     const m = css.match(new RegExp(`${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\{([^}]*)\\}`));
