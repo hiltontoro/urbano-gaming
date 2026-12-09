@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Calculadora con un signo de pregunta en la pantalla">
+  <g transform="translate(128 128) scale(0.95) translate(-128 -128)">
+    <g stroke="#0B0B0B" stroke-width="7.35" stroke-linejoin="round" stroke-linecap="round">
+      <rect x="41" y="15" width="174" height="226" rx="27" fill="#A7ABB3"/>
+      <path d="M53 46 L53 208" fill="none" stroke="#D9DBE0" stroke-width="7"/>
+      <g transform="translate(-2 0)">
+      <!-- screen with "?" -->
+      <rect x="65" y="34" width="130" height="57" rx="11" fill="#DCE2D0"/>
+      <g transform="translate(-41.5 0)">
+        <path d="M161 54 C161 48 166 45 171 45 C178 45 182 49 182 55 C182 63 171 62 171 69" fill="none" stroke="#0B0B0B" stroke-width="9"/>
+        <circle cx="171" cy="80" r="5.5" fill="#0B0B0B" stroke="none"/>
+      </g>
+      <!-- keys -->
+      <g stroke-width="6">
+        <rect x="65" y="103" width="59" height="55" rx="13" fill="#F5F1E8"/>
+        <rect x="136" y="103" width="59" height="55" rx="13" fill="#F5F1E8"/>
+        <rect x="65" y="170" width="59" height="55" rx="13" fill="#F5F1E8"/>
+        <rect x="136" y="170" width="59" height="55" rx="13" fill="#7C3AED"/>
+      </g>
+      <path d="M94.5 116 L94.5 145 M80 130.5 L109 130.5" fill="none" stroke="#0B0B0B" stroke-width="11"/>
+      <path d="M151 130.5 L180 130.5" fill="none" stroke="#0B0B0B" stroke-width="11"/>
+      <path d="M84.5 187.5 L104.5 207.5 M104.5 187.5 L84.5 207.5" fill="none" stroke="#0B0B0B" stroke-width="11"/>
+      <path d="M152 189 L179 189 M152 206 L179 206" fill="none" stroke="#FFFFFF" stroke-width="9"/>
+      </g>
+    </g>
+  </g>
+</svg>
