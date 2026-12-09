@@ -102,10 +102,11 @@ export function drawFixtureChallenge(lastUsed: ReadonlyMap<string, number>, rand
 
 /** A sudden-death operation that is not among `taken` (the match's own), if chance allows within a few tries. */
 export function generateSuddenDeathChallenge(random: () => number, taken: ReadonlySet<string>): MathChallenge {
-  let challenge = SUDDEN_DEATH_TEMPLATES[0](random);
-  for (let attempt = 0; attempt < 50; attempt++) {
+  let challenge: MathChallenge;
+  let attempts = 0;
+  do {
     challenge = SUDDEN_DEATH_TEMPLATES[Math.floor(random() * SUDDEN_DEATH_TEMPLATES.length)](random);
-    if (!taken.has(challenge.prompt)) break;
-  }
+    attempts++;
+  } while (taken.has(challenge.prompt) && attempts < 50);
   return challenge;
 }
