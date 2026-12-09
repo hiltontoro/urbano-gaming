@@ -3335,8 +3335,11 @@ function buildMatchesSection() {
     block.appendChild(drawNode("p", teamNameOf(teams, fixture.teamACompetitionTeamId) + " vs " +
       teamNameOf(teams, fixture.teamBCompetitionTeamId), "fixture-matchup"));
     if (entry.score) block.appendChild(drawNode("p", entry.score.teamAScore + " – " + entry.score.teamBScore));
+    if (fixture.state === "FORFEIT_FINALIZED" && entry.finalization) {
+      block.appendChild(drawNode("p", "Winner by forfeit: " + teamNameOf(teams, entry.finalization.winningCompetitionTeamId)));
+    }
     if (entry.matchRecord) block.appendChild(drawNode("p", matchPlayedText(entry.matchRecord)));
-    if (fixture.state === "ROSTER_DECLARED" && fixture.teamACompetitionTeamId && fixture.teamBCompetitionTeamId) {
+    if (["ROSTER_DECLARED", "FINALIZED", "CORRECTED_AND_FINALIZED"].includes(fixture.state) && fixture.teamACompetitionTeamId && fixture.teamBCompetitionTeamId) {
       if (!window.CompetitionCaptainResults) {
         block.appendChild(drawNode("p", "Match reports could not load. Reload this page to try again."));
         section.appendChild(block);

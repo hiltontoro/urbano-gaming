@@ -840,3 +840,46 @@ it("the shipped member page reports with four checked players and no scheduling 
     page.close();
   }
 });
+
+it("sends the selected no-show team with a reason and keeps the correction payload separate", async () => {
+  const dom = new JSDOM("<main></main>", { runScripts: "outside-only" });
+  try {
+    dom.window.eval(readFileSync("public/competitionCaptainResults.js", "utf8"));
+    const main = dom.window.document.querySelector("main")!;
+    const writes: unknown[] = [];
+    let closed = false;
+    const request = async (_path: string, options: RequestInit) => {
+      if (options.method === "POST") {
+        writes.push(JSON.parse(String(options.body)));
+        closed = true;
+        return { status: 200, json: { status: "CLOSED" } };
+      }
+      return { status: 200, json: closed ? { status: "CLOSED", canCorrect: true } : { status: "WAITING", canRecover: true } };
+    };
+    dom.window.CompetitionCaptainResults.mount(main, "fixture", "Alfa", "Bravo", request, async () => {});
+    const load = async () => {
+      main.querySelector("button")!.click();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    };
+    await load();
+    const forfeit = [...main.querySelectorAll("form")].find((form) => form.textContent?.includes("Record a no-show"))!;
+    forfeit.querySelector("select")!.value = "B";
+    forfeit.querySelector<HTMLInputElement>('input[type="text"]')!.value = "Confirmed the no-show";
+    forfeit.querySelector("button")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(writes).toEqual([{ forfeitingSide: "B", reason: "Confirmed the no-show" }]);
+    await load();
+    const correction = main.querySelector("form")!;
+    expect(correction.textContent).toContain("Correct the official score");
+    const scores = correction.querySelectorAll<HTMLInputElement>('input[type="number"]');
+    scores[0].value = "2";
+    scores[1].value = "1";
+    correction.querySelector<HTMLInputElement>('input[type="text"]')!.value = "Confirmed the correction";
+    correction.querySelector("button")!.click();
+    expect(writes[1]).toEqual({
+      correctedScore: { teamAScore: 2, teamBScore: 1, shootoutWinner: null }, reason: "Confirmed the correction",
+    });
+  } finally {
+    dom.window.close();
+  }
+});

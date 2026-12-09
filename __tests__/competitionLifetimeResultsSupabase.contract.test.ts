@@ -215,12 +215,19 @@ it("captain reports close on agreement and a host resolves a disputed semifinal"
   expect(await write(sf1, p.stranger, 2, 1, order[0].roster)).toBeNull();
   await expect(write(sf1, order[0].team.captain, 2, 1, order[0].roster.slice(0, 3))).rejects.toThrow("CAPTAIN_REPORT_ROSTER_INVALID");
   await expect(write(sf1, order[0].team.captain, 2, 1, [...order[0].roster.slice(0, 4), order[1].roster[0]])).rejects.toThrow("CAPTAIN_REPORT_ROSTER_INVALID");
-  const firstReport = await routeRequest(sf1, order[0].team.captain, {
+  const deputy = order[0].team.subCaptain!;
+  const body = { teamAScore: 2, teamBScore: 1, shootoutWinner: null, participantIds: order[0].roster.map(id) };
+  expect(await read(sf1, deputy)).toMatchObject({ canReport: true });
+  expect((await routeRequest(sf1, order[0].roster[3], body)).status).toBe(404);
+  const firstReport = await routeRequest(sf1, deputy, {
     teamAScore: 2, teamBScore: 1, shootoutWinner: null, participantIds: order[0].roster.map(id),
   });
   expect(firstReport.status).toBe(200);
   expect(await firstReport.json()).toEqual({ status: "WAITING" });
   await expect(write(sf1, order[0].team.captain, 2, 1, order[0].roster)).rejects.toThrow("CAPTAIN_REPORT_EXISTS");
+  expect(await read(sf1, deputy)).toMatchObject({ canReport: false });
+  expect(await rawQuery("select captain_id from competition_captain_match_reports where competition_fixture_id = $1", [sf1]))
+    .toEqual([{ captain_id: id(deputy) }]);
   expect(await write(sf1, order[1].team.captain, 2, 1, order[1].roster)).toEqual({ status: "CLOSED", winner: order[0].entryId });
   expect(await rawQuery("select assigned_date::text, played_local, played_at_utc from competition_lifetime_match_records where competition_fixture_id = $1", [sf1]))
     .toEqual([{ assigned_date: changed, played_local: null, played_at_utc: null }]);
@@ -267,6 +274,86 @@ it("captain reports close on agreement and a host resolves a disputed semifinal"
 }, 60_000);
 
 /** The people on a team's current roster for one fixture, as sorted ids. */
+it("a host recovers a missing report or records a no-show after the match date", async () => {
+  const p = await pilot("RECOVERY");
+  const order = await drawOrder(p);
+  const host = p.competition.organizer;
+  await createLifetimeMatches(h.compRepo, p.cid, id(host));
+  const fx = await fixtures(p.cid);
+  const one = fx.SEMIFINAL_1.competition_fixture_id;
+  const two = fx.SEMIFINAL_2.competition_fixture_id;
+  const token = await h.tokenFor(host);
+  const submit = (fixture: string, body: unknown) => captainRoute(new Request("http://localhost/captain-result", {
+    method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }), { params: { fixtureId: fixture } });
+  const official = { officialScore: { teamAScore: 3, teamBScore: 1, shootoutWinner: null }, reason: "Verified the match sheet" };
+  expect((await submit(one, official)).status).toBe(409);
+  await assignDate(one, id(host));
+  const today = (await rawQuery("select (now() at time zone 'America/Costa_Rica')::date::text as today"))[0].today;
+  expect((await submit(two, { dateAction: "ASSIGN", matchDate: today, reason: null, requestId: null })).status).toBe(200);
+  expect((await submit(two, { forfeitingSide: "B", reason: "Premature no-show" })).status).toBe(409);
+  await rawQuery("select write_competition_captain_match_date($1,$2,'REQUEST',$3,'Date arranged by teams',null)",
+    [two, id(order[2].team.captain), matchDate]);
+  const request = (await rawQuery("select read_competition_captain_match($1,$2) as result", [two, id(host)]))[0].result;
+  expect((await submit(two, { dateAction: "APPROVE", matchDate, reason: null, requestId: request.requestId })).status).toBe(200);
+  expect(await report(one, order[0], 2, 1)).toEqual({ status: "WAITING" });
+  expect((await submit(one, { ...official, reason: " " })).status).toBe(400);
+  const saved = await submit(one, official);
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual({ status: "CLOSED", winner: order[0].entryId });
+  expect(await reportsOf(one)).toEqual([{ score_a: 2, score_b: 1, shootout_side: null }]);
+  expect(await resultRows(one)).toMatchObject({ attestations: 5, finalizations: 1 });
+  const noShow = await submit(two, { forfeitingSide: "B", reason: "Team did not show" });
+  expect(noShow.status).toBe(200);
+  expect(await noShow.json()).toEqual({ status: "CLOSED", winner: order[2].entryId });
+  expect(await resultRows(two)).toMatchObject({ attestations: 0, finalizations: 1, state: "FORFEIT_FINALIZED" });
+  expect((await fixtures(p.cid)).FINAL).toMatchObject({ team_a_competition_team_id: order[0].entryId, team_b_competition_team_id: order[2].entryId });
+  const correction = (a: number, b: number) => ({
+    correctedScore: { teamAScore: a, teamBScore: b, shootoutWinner: null }, reason: "Corrected from the official sheet",
+  });
+  const fixed = await submit(one, correction(1, 2));
+  expect(fixed.status).toBe(200);
+  expect(await fixed.json()).toEqual({ status: "CLOSED", winner: order[1].entryId });
+  const final = (await fixtures(p.cid)).FINAL;
+  expect(final.team_a_competition_team_id).toBe(order[1].entryId);
+  expect(await rosterOf(final.competition_fixture_id, order[1].entryId)).toEqual(sortedIds(order[1].roster));
+  expect(await rawQuery("select team_a_score, team_b_score, is_current from competition_fixture_evidence where competition_fixture_id = $1 order by is_current",
+    [one])).toEqual([{ team_a_score: 3, team_b_score: 1, is_current: false }, { team_a_score: 1, team_b_score: 2, is_current: true }]);
+  expect(await rawQuery("select reason from competition_fixture_corrections where competition_fixture_id = $1", [one]))
+    .toEqual([{ reason: "Corrected from the official sheet" }]);
+  await assignDate(final.competition_fixture_id, id(host));
+  expect(await report(final.competition_fixture_id, order[1], 2, 0)).toEqual({ status: "WAITING" });
+  const blocked = await submit(one, correction(5, 1));
+  expect(blocked.status).toBe(409);
+  expect(await blocked.json()).toMatchObject({ error: expect.stringContaining("URBANO must review") });
+  expect((await fixtures(p.cid)).FINAL.team_a_competition_team_id).toBe(order[1].entryId);
+  expect(await reportsOf(one)).toHaveLength(1);
+});
+
+it("the pilot host cannot enter as a team leader or claim a roster spot", async () => {
+  const competition = await h.setUpCompetition("HOST-BOUNDARY");
+  mine.push(competition.competitionId);
+  const host = competition.organizer;
+  const team = await h.buildTeam("Independent", 4);
+  await h.addMember(team.teamId, team.captain, host);
+  const { entryId } = await h.enterTeam(competition, team);
+  await h.refused("propose_lifetime_entry_roster_claims_atomically", {
+    p_competition_team_id: entryId, p_actor_gaming_member_id: id(team.captain), p_gaming_member_ids: [id(host)],
+  }, "LIFETIME_PILOT_HOST_PARTICIPATION");
+  expect(await rawQuery("select status from competition_lifetime_roster_claims where competition_team_id = $1 and gaming_member_id = $2",
+    [entryId, id(host)])).toEqual([]);
+  const second = await h.setUpCompetition("HOST-LEADER");
+  mine.push(second.competitionId);
+  const led = await h.createTeam(second.organizer);
+  const member = await h.newPerson("Host Team Member");
+  await h.addMember(led.teamId, second.organizer, member);
+  await h.register(second, second.organizer);
+  await h.refused("enter_lifetime_team_into_competition_atomically", {
+    p_competition_id: second.competitionId, p_lifetime_team_id: led.teamId, p_actor_gaming_member_id: id(second.organizer),
+  }, "LIFETIME_PILOT_HOST_PARTICIPATION");
+});
+
 async function rosterOf(fixtureId: string, entryId: string): Promise<string[]> {
   return (await rawQuery(
     `select e.gaming_member_id from competition_roster_revisions r join competition_roster_revision_entries e on e.competition_roster_revision_id = r.competition_roster_revision_id

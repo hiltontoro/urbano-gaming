@@ -14,6 +14,8 @@ const failures: Record<string, [number, string]> = {
   CAPTAIN_REPORT_ROSTER_INVALID: [400, "Select at least four different players from your team's frozen roster."],
   CAPTAIN_DATE_INVALID: [409, "This date change could not be saved. Check the date or refresh the request."],
   CAPTAIN_DATE_REQUIRED: [409, "Reports open on the assigned match date once any date request is decided."],
+  CAPTAIN_CORRECTION_NEEDS_REVIEW: [409, "The next match already has a report or result. URBANO must review the correction."],
+  CAPTAIN_RECOVERY_UNAVAILABLE: [409, "The host can recover this match after its assigned date if a team has not reported."],
   CAPTAIN_RESOLUTION_INVALID: [409, "Confirm a disputed report or enter the official score and explain your decision."],
   CAPTAIN_GOAL_INVALID: [400, "Select a player who took part for your team."],
   CAPTAIN_GOAL_LIMIT: [409, "All of your team's official goals already have a scorer."],
@@ -57,21 +59,31 @@ async function handle(request: Request, fixtureId: string, write: boolean) {
         }
         name = "add_competition_captain_goal";
         args = { ...scope, p_goal: body.goalId, p_scorer: body.scorerId };
-      } else if (typeof body === "object" && body !== null && "officialScore" in body && "reason" in body) {
+      } else if (typeof body === "object" && body !== null && "forfeitingSide" in body && "reason" in body) {
+        if (Object.keys(body).length !== 2 || (body.forfeitingSide !== "A" && body.forfeitingSide !== "B")
+          || typeof body.reason !== "string" || !body.reason.trim() || Array.from(body.reason.trim()).length > 280) {
+          return json({ error: "Choose the team that did not show and give a short reason." }, 400);
+        }
+        name = "write_competition_captain_match";
+        args = { ...scope, p_a: null, p_b: null, p_shootout: null, p_participants: null,
+          p_resolution: "FORFEIT_" + body.forfeitingSide, p_reason: body.reason.trim() };
+      } else if (typeof body === "object" && body !== null && ("officialScore" in body || "correctedScore" in body) && "reason" in body) {
+        const correction = "correctedScore" in body;
+        const scoreInput = correction ? body.correctedScore : "officialScore" in body ? body.officialScore : null;
         if (Object.keys(body).length !== 2 || typeof body.reason !== "string" || !body.reason.trim()
-          || Array.from(body.reason.trim()).length > 280 || typeof body.officialScore !== "object"
-          || body.officialScore === null || Object.keys(body.officialScore).length !== 3) {
+          || Array.from(body.reason.trim()).length > 280 || typeof scoreInput !== "object"
+          || scoreInput === null || Object.keys(scoreInput).length !== 3) {
           return json({ error: "Enter the official score and a short reason." }, 400);
         }
         let score;
         try {
-          score = parseCaptainMatchScore(body.officialScore as Record<string, unknown>);
+          score = parseCaptainMatchScore(scoreInput as Record<string, unknown>);
         } catch {
           return json({ error: "Enter a valid official score and select the shootout winner if tied." }, 400);
         }
-        name = "write_competition_captain_match";
+        name = correction ? "correct_competition_captain_match" : "write_competition_captain_match";
         args = { ...scope, p_a: score.teamAScore, p_b: score.teamBScore, p_shootout: score.shootoutWinner,
-          p_participants: null, p_resolution: "OFFICIAL", p_reason: body.reason.trim() };
+          p_reason: body.reason.trim(), ...(correction ? {} : { p_participants: null, p_resolution: "OFFICIAL" }) };
       } else if (typeof body === "object" && body !== null && "selectedReport" in body && "reason" in body) {
         if (Object.keys(body).length !== 2 || (body.selectedReport !== "A" && body.selectedReport !== "B")
           || typeof body.reason !== "string" || !body.reason.trim() || Array.from(body.reason.trim()).length > 280) {

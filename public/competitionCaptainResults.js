@@ -159,8 +159,11 @@
           form.append(button);
         });
         form.append(message);
+        output.append(form);
+      }
+      if (view.canResolve === true || view.canRecover === true || view.canCorrect === true) {
         const official = node("form");
-        official.append(node("h4", "Enter a different official score"));
+        official.append(node("h4", view.canCorrect ? "Correct the official score" : view.canResolve ? "Enter a different official score" : "Enter the official score"));
         const { a, b, shootout } = scoreFields(official, teamA, teamB);
         const officialReason = input(official, "Reason for the official score", "text");
         officialReason.maxLength = 280;
@@ -170,10 +173,35 @@
         official.addEventListener("submit", (event) => {
           event.preventDefault();
           if (!official.isConnected || submit.disabled) return;
-          post({ officialScore: { teamAScore: a.valueAsNumber, teamBScore: b.valueAsNumber,
+          post({ [view.canCorrect ? "correctedScore" : "officialScore"]: { teamAScore: a.valueAsNumber, teamBScore: b.valueAsNumber,
             shootoutWinner: shootout.value || null }, reason: officialReason.value }, submit, officialMessage);
         });
-        output.append(form, official);
+        output.append(official);
+      }
+      if (view.canRecover === true) {
+        const form = node("form");
+        form.append(node("h4", "Record a no-show"));
+        const label = node("label", "Team that did not show ");
+        const team = node("select");
+        team.required = true;
+        for (const [value, name] of [["", "Select team"], ["A", teamA], ["B", teamB]]) {
+          const option = node("option", name);
+          option.value = value;
+          team.append(option);
+        }
+        label.append(team);
+        form.append(label, node("br"));
+        const reason = input(form, "Reason for declaring forfeit", "text");
+        reason.maxLength = 280;
+        const submit = node("button", "Record forfeit");
+        const message = node("p");
+        form.append(submit, message);
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          if (!form.isConnected || submit.disabled) return;
+          post({ forfeitingSide: team.value, reason: reason.value }, submit, message);
+        });
+        output.append(form);
       }
       if (view.canAddGoal === true && Array.isArray(view.scorers) && view.scorers.length) {
         const form = node("form");

@@ -386,7 +386,7 @@ async function ensureContexts() {
 
 describe("inventory: the entrypoints that can write roster revisions and official evidence are exactly the ones this suite covers", () => {
   const ROSTER_WRITERS = ["competition_lifetime_match_rosters", "correct_competition_fixture_atomically", "declare_competition_roster_atomically"];
-  const EVIDENCE_WRITERS = ["correct_competition_fixture_atomically", "submit_competition_fixture_evidence_atomically", "write_competition_captain_match"];
+  const EVIDENCE_WRITERS = ["correct_competition_captain_match", "correct_competition_fixture_atomically", "submit_competition_fixture_evidence_atomically", "write_competition_captain_match"];
 
   it("the catalog finds exactly those writers, each with exactly one signature (no overload, no legacy copy)", async () => {
     const db = await connectRaw();
