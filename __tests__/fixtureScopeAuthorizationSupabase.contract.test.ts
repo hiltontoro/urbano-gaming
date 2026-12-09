@@ -123,7 +123,7 @@ async function expectRejection<T extends Error>(promise: Promise<unknown>, Error
 
 afterAll(async () => {
   if (operationalMemberIds.length > 0) await serviceClient.from("authority_grants").delete().in("gaming_member_id", operationalMemberIds);
-  await serviceClient.from("authority_grants").delete().eq("gaming_member_id", reviewer.gamingMemberId);
+  if (reviewer) await serviceClient.from("authority_grants").delete().eq("gaming_member_id", reviewer.gamingMemberId);
   for (const id of createdAuthUserIds) await serviceClient.auth.admin.deleteUser(id); // an error object (not thrown) when history references the member
 }, 120000);
 
@@ -385,8 +385,8 @@ async function ensureContexts() {
 // =================================================================================================================
 
 describe("inventory: the entrypoints that can write roster revisions and official evidence are exactly the ones this suite covers", () => {
-  const ROSTER_WRITERS = ["correct_competition_fixture_atomically", "declare_competition_roster_atomically"];
-  const EVIDENCE_WRITERS = ["correct_competition_fixture_atomically", "submit_competition_fixture_evidence_atomically"];
+  const ROSTER_WRITERS = ["competition_lifetime_match_rosters", "correct_competition_fixture_atomically", "declare_competition_roster_atomically"];
+  const EVIDENCE_WRITERS = ["correct_competition_fixture_atomically", "submit_competition_fixture_evidence_atomically", "write_competition_captain_match"];
 
   it("the catalog finds exactly those writers, each with exactly one signature (no overload, no legacy copy)", async () => {
     const db = await connectRaw();
@@ -407,11 +407,11 @@ describe("inventory: the entrypoints that can write roster revisions and officia
       for (const name of new Set([...ROSTER_WRITERS, ...EVIDENCE_WRITERS])) {
         expect(rows.filter((r) => r.proname === name), `${name} must have exactly one signature`).toHaveLength(1);
       }
-      // The table the scope guard protects can only be written by the two functions above and, structurally, by nothing else.
+      // The table the scope guard protects can only be written by the functions above and, structurally, by nothing else.
       const { rows: direct } = await db.query(
         `select count(*)::int as n from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-          where n.nspname = 'public' and p.prokind = 'f' and p.proname not in ('declare_competition_roster_atomically', 'correct_competition_fixture_atomically')
-            and pg_get_functiondef(p.oid) ~* 'insert\\s+into\\s+(public\\.)?competition_roster_revisions'`
+          where n.nspname = 'public' and p.prokind = 'f' and not (p.proname = any($1))
+            and pg_get_functiondef(p.oid) ~* 'insert\\s+into\\s+(public\\.)?competition_roster_revisions'`, [ROSTER_WRITERS]
       );
       expect(direct[0].n).toBe(0);
     } finally {

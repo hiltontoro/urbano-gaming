@@ -906,12 +906,16 @@ describe("past registration, the member page", () => {
       const world = captain(newWorld());
       world.registration = lifetimeState("FROZEN");
       const page = openPastMember(world, state);
-      const shown = watch(page, [...V1_PAST_MEMBER, ...LIFETIME_MEMBER, "#btn-register"]);
+      // UG-CR-GATE-CFM-027: the scorekeeping entry is the appointment's own contract, not V1's: an invite-only pilot holds fixtures once its organizer opens its matches, so a member the
+      // server says is appointed is offered it under a lifetime answer too (and nothing else of the V1 journey).
+      const shown = watch(page, [...V1_PAST_MEMBER.filter((s) => s !== "#scorekeeper-card"), ...LIFETIME_MEMBER, "#btn-register"]);
       await page.settle(() => (region(page)?.textContent ?? "").includes("The entries are frozen and can no longer change."), `${state}: the frozen surface`);
       await page.idle(60);
       expect(shown(), state).toEqual([]);
+      expect(usable(page, ["#scorekeeper-action"]), state).toEqual(["#scorekeeper-action"]);
       expect(region(page)!.textContent, state).toContain("Los Halcones");
-      expect(pill(page), state).toBe("Entries frozen");
+      // A pilot whose final has been played says so; its stage label ends with it.
+      expect(pill(page), state).toBe(state === "COMPLETE" ? "Complete" : "Entries frozen");
       expect(line(page), state).toBe("Registration is closed and the entries are frozen.");
       expect(v1Reads(page.requests), state).toEqual([]);
       page.close();
@@ -977,7 +981,8 @@ describe("past registration, the organizer page", () => {
       await page.idle(60);
       expect(shown(), state).toEqual([]);
       expect(page.$("#entries-organizer .ce-frozen").textContent, state).toContain("Recorded: 1 entry and 5 accepted players.");
-      expect(adminPill(page), state).toBe("Entries frozen");
+      // A pilot whose final has been played says so; its stage label ends with it.
+      expect(adminPill(page), state).toBe(state === "COMPLETE" ? "Complete" : "Entries frozen");
       expect(v1Filled(page), state).toBe(0);
       expect(v1Reads(page.requests), state).toEqual([]);
       // A token refresh rebuilds the same read-only summary: the state is read again whatever the competition's lifecycle says.

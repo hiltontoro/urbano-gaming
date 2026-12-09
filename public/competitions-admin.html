@@ -378,6 +378,10 @@
     <p class="msg" id="schedule-read-note" tabindex="-1" aria-live="polite" hidden></p>
     <p class="msg" id="msg-schedule" tabindex="-1" aria-live="polite"></p>
     <div id="schedule-host"></div>
+
+    <!-- UG-CR-GATE-CFM-027: the invite-only pilot's matches section is BUILT by the script below into this empty host, only for the organizer view of a competition the server
+         says uses lifetime entries, and only once the server has confirmed what it needs (or its matches already exist); it is never shipped in this markup. -->
+    <div id="matches-host" hidden></div>
     </div>
 
     <div id="v1-fixtures">
@@ -391,6 +395,7 @@
 <script src="/urbanoAuth.js"></script>
 <script src="/competitionsLifecycle.js"></script>
 <script src="/competitionsEntries.js"></script>
+<script src="/competitionCaptainResults.js"></script>
 <script>
 UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("auth-status"));
 
@@ -671,7 +676,9 @@ function forgetAdministration() {
 
 /** UG-CR-GATE-CFM-017 — empties what a loaded competition put into the page, not only hides it. */
 function clearCompetitionData() {
-  for (const selector of ["#table-teams tbody", "#table-pending-teams tbody", "#table-rejected-teams tbody", "#fixtures-list", "#freeze-checklist", "#freeze-summary", "#lifecycle-rail"]) document.querySelector(selector).innerHTML = "";
+  for (const selector of ["#table-teams tbody", "#table-pending-teams tbody", "#table-rejected-teams tbody", "#fixtures-list", "#freeze-checklist", "#freeze-summary", "#lifecycle-rail", "#matches-host"]) document.querySelector(selector).innerHTML = "";
+  matchesBuiltFor = null;
+  matchesNote = null;
   for (const id of ["comp-title", "comp-state-pill", "capacity-badge", "freeze-deadline", "cancelled-reason-text", "lifecycle-blocker"]) document.getElementById(id).textContent = "";
 }
 
@@ -808,7 +815,8 @@ async function loadScorekeeperContext(code) {
   }
 
   // UG-CR-GATE-CFM-017A: this view answers to the appointment alone, which the server re-confirms on every read and write. The registration state neither opens nor closes
-  // it: a lifetime-flow competition can hold no fixture to be appointed to (the database refuses one).
+  // it. (UG-CR-GATE-CFM-027: an invite-only pilot holds fixtures once its organizer opens its matches, and its scorekeeper arrives here the same way; such a match has no
+  // scheduled time and its result is submitted with the date, time and venue it was played at.)
 
   currentAccess = { competitionId, access: "SCOREKEEPER" };
   currentView = null;                                   // there is no organizer view in this experience, so every organizer handler stays inert
@@ -1199,7 +1207,7 @@ function showStatePill(instead) {
   const cancelled = competition.state === "CANCELLED_WITHOUT_CHAMPION";
   const pill = document.getElementById("comp-state-pill");
   pill.textContent = instead && !cancelled ? instead
-    : !usesV1Flow() && currentRegistration && !cancelled ? STAGE_LABEL[currentRegistration.phase] : humanizeCompetitionState(competition.state);
+    : !usesV1Flow() && currentRegistration && !cancelled && competition.state !== "COMPLETE" ? STAGE_LABEL[currentRegistration.phase] : humanizeCompetitionState(competition.state);
   pill.className = "pill" + (competition.state === "COMPLETE" ? " good" : cancelled ? " bad" : "");
 }
 
@@ -1302,6 +1310,8 @@ function showRegistrationSections() {
     : currentRegistration ? "" : "The registration state of this competition could not be read, so no team, entry or fixture controls are offered. Load it again.";
   note.className = registrationPending ? "msg" : "msg error";
   note.hidden = !note.textContent;
+  // UG-CR-GATE-CFM-027: and so is the invite-only pilot's matches section: on screen only while an explicit lifetime answer is in force.
+  renderMatches();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -1607,17 +1617,25 @@ function readAttestationRows(container) {
 
 function renderFixtureBlock(entryOrFixture, teams, mode) {
   const f = entryOrFixture.fixture || entryOrFixture;
+  // UG-CR-GATE-CFM-027: a match the teams arranged themselves has no scheduled time (null). It says so, and says when and where it was played once its result is recorded.
+  const arranged = f.scheduledAt === null;
   const block = el(`<div class="fixture-block">
     <div class="fixture-header">
       <strong>${fixtureLabel(f.fixtureRole)}</strong>
       <span class="pill ${f.state === "FINALIZED" || f.state === "CORRECTED_AND_FINALIZED" || f.state === "FORFEIT_FINALIZED" ? "good" : f.state === "VOID" ? "bad" : ""}">${f.state.replace(/_/g, " ")}</span>
     </div>
-    <p class="msg"><span class="fixture-matchup"></span> — ${new Date(f.scheduledAt).toLocaleString()}</p>
+    <p class="msg"><span class="fixture-matchup"></span> — ${arranged ? MATCH_ARRANGED_COPY : new Date(f.scheduledAt).toLocaleString()}</p>
+    ${arranged ? `<p class="msg fixture-played" hidden></p>` : ""}
     <div id="detail-${f.competitionFixtureId}"><button class="secondary btn-load-detail" data-fixture="${f.competitionFixtureId}">Load Fixture Detail</button></div>
   </div>`);
   block.querySelector(".fixture-matchup").textContent = `${teamNameOf(teams, f.teamACompetitionTeamId)} vs ${teamNameOf(teams, f.teamBCompetitionTeamId)}`;
+  if (arranged && entryOrFixture.matchRecord) {
+    const played = block.querySelector(".fixture-played");
+    played.textContent = matchPlayedText(entryOrFixture.matchRecord);
+    played.hidden = false;
+  }
 
-  block.querySelector(".btn-load-detail").addEventListener("click", async () => {
+  const loadDetail = async (notice) => {
     const detailContainer = block.querySelector(`#detail-${f.competitionFixtureId}`);
     detailContainer.textContent = "Loading…";
     const res = await authedFetch(`/api/gaming/competitions/fixtures/${f.competitionFixtureId}/admin-detail`);
@@ -1630,15 +1648,32 @@ function renderFixtureBlock(entryOrFixture, teams, mode) {
       return;
     }
     detailContainer.innerHTML = "";
-    detailContainer.appendChild(renderFixtureDetail(f, res.json, teams, mode));
-  });
+    // A match the teams arranged is read again after each thing done to it, so what is shown is what the server holds.
+    detailContainer.appendChild(renderFixtureDetail(f, res.json, teams, mode, arranged ? loadDetail : null, notice));
+  };
+  block.querySelector(".btn-load-detail").addEventListener("click", () => { loadDetail(); });
 
   return block;
 }
 
-function renderFixtureDetail(f, detail, teams, mode) {
+function renderFixtureDetail(listed, detail, teams, mode, reload, notice) {
+  // UG-CR-GATE-CFM-027: for a match the teams arranged, what the server says NOW about it (its state, its teams, its scorekeeper) is what is shown and acted on.
+  const arranged = listed.scheduledAt === null;
+  const f = arranged && detail.fixture && typeof detail.fixture === "object" ? Object.assign({}, listed, detail.fixture) : listed;
   const wrap = el(`<div></div>`);
   const organizerMode = mode === "ORGANIZER";
+  if (notice) {
+    const noticeP = el(`<p class="msg success" role="status"></p>`);
+    noticeP.textContent = notice;
+    wrap.appendChild(noticeP);
+  }
+  if (arranged && detail.matchRecord) {
+    const playedP = el(`<p class="msg success"></p>`);
+    playedP.textContent = matchPlayedText(detail.matchRecord);
+    wrap.appendChild(playedP);
+  }
+  // The players a result may name: for an arranged match exactly the two frozen rosters of this match, each shown with its team; otherwise this competition's registrants.
+  const players = arranged ? matchPlayers(detail, f, teams) : detail.eligibleMembers;
 
   if (organizerMode) {
     const scorekeeperP = el(`<p class="msg"></p>`);
@@ -1685,14 +1720,18 @@ function renderFixtureDetail(f, detail, teams, mode) {
     <div class="row"><input class="ev-score-a" type="number" min="0" placeholder="Team A score" style="max-width:120px" />
     <input class="ev-score-b" type="number" min="0" placeholder="Team B score" style="max-width:120px" />
     <select class="ev-shootout-winner"><option value="">No shootout</option><option value="A">Team A wins shootout</option><option value="B">Team B wins shootout</option></select></div>
+    ${arranged ? `<div class="row ev-details-row"><label>Date played <input class="ev-played-on" type="date" /></label>
+    <label>Time <input class="ev-played-at" type="time" /></label>
+    <input class="ev-venue" maxlength="120" placeholder="Venue" aria-label="Venue" style="min-width:min(220px,100%)" /></div>
+    <p class="msg">${MATCH_DETAILS_HINT}</p>` : ""}
     <p class="msg">Goal events:</p><div class="ev-goals"></div><button type="button" class="secondary ev-add-goal">Add Goal Event</button>
     <p class="msg">Assist events (goal event index refers to the goal row above, 0-based):</p><div class="ev-assists"></div><button type="button" class="secondary ev-add-assist">Add Assist Event</button>
     <p class="msg">Participation attestations:</p><div class="ev-attestations"></div><button type="button" class="secondary ev-add-attestation">Add Attestation</button>
     <div class="row" style="margin-top:10px"><button class="btn-submit-evidence">Submit Evidence</button></div>
     <p class="msg ev-msg"></p></fieldset>`);
-  const goalsEditor = eventRowsEditor(evidenceForm.querySelector(".ev-goals"), detail.eligibleMembers, "goal");
-  const assistsEditor = eventRowsEditor(evidenceForm.querySelector(".ev-assists"), detail.eligibleMembers, "assist");
-  const attestationsEditor = eventRowsEditor(evidenceForm.querySelector(".ev-attestations"), detail.eligibleMembers, "attestation");
+  const goalsEditor = eventRowsEditor(evidenceForm.querySelector(".ev-goals"), players, "goal");
+  const assistsEditor = eventRowsEditor(evidenceForm.querySelector(".ev-assists"), players, "assist");
+  const attestationsEditor = eventRowsEditor(evidenceForm.querySelector(".ev-attestations"), players, "attestation");
   evidenceForm.querySelector(".ev-add-goal").addEventListener("click", () => goalsEditor.addRow(null));
   evidenceForm.querySelector(".ev-add-assist").addEventListener("click", () => assistsEditor.addRow(null));
   evidenceForm.querySelector(".ev-add-attestation").addEventListener("click", () => attestationsEditor.addRow(null));
@@ -1705,11 +1744,24 @@ function renderFixtureDetail(f, detail, teams, mode) {
     const participationAttestations = readAttestationRows(evidenceForm.querySelector(".ev-attestations"));
     const shootoutSide = evidenceForm.querySelector(".ev-shootout-winner").value;
     const penaltyShootoutWinningTeamId = shootoutSide ? (shootoutSide === "A" ? f.teamACompetitionTeamId : f.teamBCompetitionTeamId) : null;
+    const payload = { teamAScore, teamBScore, goalEvents, assistEvents, participationAttestations, penaltyShootoutWinningTeamId };
+    if (arranged) {
+      // The date, time and venue the match was played at travel with its result; the zone is never sent (it is the venue's own, and the server's).
+      const details = readMatchDetails(evidenceForm);
+      if (!details) { setFormMsg(evidenceForm, ".ev-msg", MATCH_DETAILS_NEEDED_COPY, "error"); return; }
+      payload.matchDetails = details;
+    }
     const res = await authedFetch(`/api/gaming/competitions/fixtures/${f.competitionFixtureId}/evidence`, {
-      method: "POST", body: JSON.stringify({ teamAScore, teamBScore, goalEvents, assistEvents, participationAttestations, penaltyShootoutWinningTeamId }),
+      method: "POST", body: JSON.stringify(payload),
     });
-    if (res.status === 200 || res.status === 201) { setFormMsg(evidenceForm, ".ev-msg", "Evidence submitted.", "success"); }
-    else { setFormMsg(evidenceForm, ".ev-msg", (res.json && res.json.error) || "Failed.", "error"); }
+    if (res.status === 200 || res.status === 201) {
+      if (reload) { reload(MATCH_RESULT_SUBMITTED_COPY); return; }
+      setFormMsg(evidenceForm, ".ev-msg", "Evidence submitted.", "success");
+    }
+    else {
+      const refused = (res.json && Array.isArray(res.json.problems) && res.json.problems.length > 0) ? res.json.problems.map((x) => x && x.message).filter(Boolean).join(" ") : "";
+      setFormMsg(evidenceForm, ".ev-msg", refused || (res.json && res.json.error) || "Failed.", "error");
+    }
   });
   if (!scoreEligible && !detail.evidence) evidenceForm.style.opacity = "0.6";
   wrap.appendChild(evidenceForm);
@@ -1732,8 +1784,8 @@ function renderFixtureDetail(f, detail, teams, mode) {
       <p class="msg">Assist events:</p><div class="cor-assists"></div><button type="button" class="secondary cor-add-assist">Add Assist Event</button>
       <div class="row" style="margin-top:10px"><button class="btn-correct">Submit Correction</button></div>
       <p class="msg cor-msg"></p></fieldset>`);
-    const corGoalsEditor = eventRowsEditor(correctForm.querySelector(".cor-goals"), detail.eligibleMembers, "goal");
-    const corAssistsEditor = eventRowsEditor(correctForm.querySelector(".cor-assists"), detail.eligibleMembers, "assist");
+    const corGoalsEditor = eventRowsEditor(correctForm.querySelector(".cor-goals"), players, "goal");
+    const corAssistsEditor = eventRowsEditor(correctForm.querySelector(".cor-assists"), players, "assist");
     correctForm.querySelector(".cor-add-goal").addEventListener("click", () => corGoalsEditor.addRow(null));
     correctForm.querySelector(".cor-add-assist").addEventListener("click", () => corAssistsEditor.addRow(null));
     correctForm.querySelector(".btn-correct").addEventListener("click", async () => {
@@ -1792,14 +1844,21 @@ function renderFixtureDetail(f, detail, teams, mode) {
       <p class="msg close-msg"></p></fieldset>`);
     const forfeitTeamSelect = closeForm.querySelector(".forfeit-team");
     for (const sideTeamId of [f.teamACompetitionTeamId, f.teamBCompetitionTeamId]) {
+      // A match whose teams are not both known yet (the final, before both semifinals are decided) has nobody to forfeit.
+      if (arranged && !sideTeamId) continue;
       const opt = document.createElement("option");
       opt.value = sideTeamId;
       opt.textContent = `${teamNameOf(teams, sideTeamId)} forfeits`;
       forfeitTeamSelect.appendChild(opt);
     }
+    if (arranged && forfeitTeamSelect.options.length < 2) closeForm.querySelector(".btn-forfeit").disabled = true;
     closeForm.querySelector(".btn-finalize").addEventListener("click", async () => {
       const res = await authedFetch(`/api/gaming/competitions/fixtures/${f.competitionFixtureId}/finalize`, { method: "POST" });
-      if (res.status === 200 || res.status === 201) { setFormMsg(closeForm, ".close-msg", `Finalized. Winner: ${teamNameOf(teams, res.json.result.winningCompetitionTeamId)}.`, "success"); }
+      if (res.status === 200 || res.status === 201) {
+        const winner = teamNameOf(teams, res.json.result.winningCompetitionTeamId);
+        if (arranged) { afterArrangedClose(f, `Finalized. Winner: ${winner}.` + (f.fixtureRole === "FINAL" ? ` ${winner} is the champion.` : ` ${winner} goes through to the final.`)); return; }
+        setFormMsg(closeForm, ".close-msg", `Finalized. Winner: ${winner}.`, "success");
+      }
       else { setFormMsg(closeForm, ".close-msg", (res.json && res.json.error) || "Failed.", "error"); }
     });
     closeForm.querySelector(".btn-forfeit").addEventListener("click", async () => {
@@ -1807,14 +1866,20 @@ function renderFixtureDetail(f, detail, teams, mode) {
       const reason = closeForm.querySelector(".forfeit-reason").value.trim();
       if (!reason) { setFormMsg(closeForm, ".close-msg", "Reason is required.", "error"); return; }
       const res = await authedFetch(`/api/gaming/competitions/fixtures/${f.competitionFixtureId}/forfeit`, { method: "POST", body: JSON.stringify({ forfeitingCompetitionTeamId, reason }) });
-      if (res.status === 200 || res.status === 201) { setFormMsg(closeForm, ".close-msg", "Forfeited.", "success"); }
+      if (res.status === 200 || res.status === 201) {
+        if (arranged) { afterArrangedClose(f, "Forfeited."); return; }
+        setFormMsg(closeForm, ".close-msg", "Forfeited.", "success");
+      }
       else { setFormMsg(closeForm, ".close-msg", (res.json && res.json.error) || "Failed.", "error"); }
     });
     closeForm.querySelector(".btn-void").addEventListener("click", async () => {
       const reason = closeForm.querySelector(".void-reason").value.trim();
       if (!reason) { setFormMsg(closeForm, ".close-msg", "Reason is required.", "error"); return; }
       const res = await authedFetch(`/api/gaming/competitions/fixtures/${f.competitionFixtureId}/void`, { method: "POST", body: JSON.stringify({ reason }) });
-      if (res.status === 200 || res.status === 201) { setFormMsg(closeForm, ".close-msg", "Voided — competition cancelled without a champion.", "success"); }
+      if (res.status === 200 || res.status === 201) {
+        if (arranged) { afterArrangedClose(f, "Voided — competition cancelled without a champion."); return; }
+        setFormMsg(closeForm, ".close-msg", "Voided — competition cancelled without a champion.", "success");
+      }
       else { setFormMsg(closeForm, ".close-msg", (res.json && res.json.error) || "Failed.", "error"); }
     });
     wrap.appendChild(closeForm);
@@ -3113,6 +3178,225 @@ async function withdrawAmendment(state) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
+// UG-CR-GATE-CFM-027 — the matches of the invite-only pilot, from its permanent draw to its champion.
+//
+// The teams of a pilot arrange their matches themselves, outside the application, so a match has no scheduled time: the date, the time (on the venue's own clock) and the
+// venue it was actually played at are given with its result and recorded with it. This section does three things and decides none of them. It lets the active organizer ask
+// the server to open the three matches from the permanent draw (nothing is chosen, named or sent: the server makes the semifinals from the draw's positions and the final from
+// their winners); it lists the matches with their teams, who plays whom, where each stands and what each result was; and it carries every match through the controls the
+// fixtures already have — the organizer appoints the scorekeeper, the scorekeeper submits the result (naming only players of the two frozen rosters, with the date, time and
+// venue), and the organizer finalizes it. The winner of each semifinal takes its place in the final, and the winner of the final is the champion: the server derives all of it.
+//
+// The section is built from the competition's own view, never from anything this page remembers, and it is on screen only while an explicit lifetime answer is in force for an
+// organizer view: for a competition whose matches exist, or whose permanent draw has just been confirmed. Every authorization event removes it in the same turn (see
+// suspendFlow). Every string from the server is placed with textContent, never as markup; a team is never shown by an identifier.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+const MATCH_ARRANGED_COPY = "arranged by the teams, outside the application";
+const MATCH_DETAILS_HINT = "The teams arranged this match themselves, so it has no scheduled time. Give the date, the time (on the venue's clock) and the venue it was actually played at.";
+const MATCH_DETAILS_NEEDED_COPY = "Give the date, the time and the venue the match was played at, with the result.";
+const MATCH_RESULT_SUBMITTED_COPY = "The result was submitted with the date, time and venue it was played at. It becomes final when the organizer finalizes it.";
+const MATCH_ROLE_ORDER = ["SEMIFINAL_1", "SEMIFINAL_2", "FINAL"];
+const MATCHES_COPY = {
+  heading: "Matches",
+  intro: "The host assigns the match date. Teams coordinate the time and court directly, outside the platform.",
+  offer: "The matches are made from the permanent draw. Positions 1 and 2 play Semifinal 1, positions 3 and 4 play Semifinal 2, and the winners of the two semifinals play the Final. Nothing is chosen: the server makes them.",
+  open: "Open the Matches",
+  opening: "Opening the matches…",
+  opened: "The matches were opened. Assign a date when both teams are known.",
+  openedAgain: "The matches had already been opened, so nothing new was made.",
+  unknown: "The server did not confirm whether the matches were opened. What it holds is shown here now.",
+  refused400: "The server did not accept the request. No matches were made.",
+  refused401: "Your session could not be confirmed, so no matches were made. Sign in again, then choose Load.",
+  refused404: "The matches are not available to you for this competition. None were made.",
+  refused409: "The server refused to open the matches. None were made.",
+  DRAW_REQUIRED: "The matches are made from the permanent draw, and no draw has been made yet. None were made.",
+  UNAVAILABLE: "The matches cannot be opened in this state of the competition. None were made.",
+  NOT_ENABLED: "This competition does not have team entries, so it has no draw to make matches from. None were made.",
+  CANCELLED: "This competition has been cancelled, so its matches are not opened. None were made.",
+};
+// The loaded view the section on screen was built from (null: none), the one note an action leaves for the section that is built next ({ competitionId, text, kind }), and whether
+// a request to open the matches is out (only one at a time).
+let matchesBuiltFor = null;
+let matchesNote = null;
+let matchesBusy = false;
+
+/** A match the teams arrange themselves has no scheduled time. */
+function matchIsArranged(entry) { return !!entry && !!entry.fixture && entry.fixture.scheduledAt === null; }
+
+/** When and where a match was played, in the page's words. The time is the venue's wall clock exactly as recorded; it is never converted. */
+function matchPlayedText(record) {
+  if (record && typeof record.assignedDate === "string" && typeof record.venue === "string") return "Match date: " + record.assignedDate + " · " + record.venue;
+  const parts = record && typeof record.playedLocal === "string" ? record.playedLocal.split("T") : [];
+  if (parts.length !== 2 || typeof record.venue !== "string") return "";
+  return "Played on " + parts[0] + " at " + parts[1] + " (venue time) at " + record.venue + ".";
+}
+
+/** The date, time and venue a scorekeeper typed with a result, or null when any is missing. The zone is never read or sent. */
+function readMatchDetails(form) {
+  const playedOn = form.querySelector(".ev-played-on").value.trim();
+  const playedAt = form.querySelector(".ev-played-at").value.trim().slice(0, 5);
+  const venue = form.querySelector(".ev-venue").value.trim();
+  return playedOn && playedAt && venue ? { playedOn, playedAt, venue } : null;
+}
+
+/** The players a result of an arranged match may name: exactly the two frozen rosters of this match, each shown with its team. Nobody else is ever offered. */
+function matchPlayers(detail, f, teams) {
+  const players = [];
+  const add = (roster, teamId) => {
+    if (!roster || !Array.isArray(roster.gamingMemberIds)) return;
+    const team = teamNameOf(teams, teamId);
+    for (const id of roster.gamingMemberIds) players.push({ gamingMemberId: id, displayName: ((detail.displayNames && detail.displayNames[id]) || "Unknown") + " — " + team });
+  };
+  add(detail.teamARoster, f.teamACompetitionTeamId);
+  add(detail.teamBRoster, f.teamBCompetitionTeamId);
+  return players.sort((a, b) => a.displayName.localeCompare(b.displayName));
+}
+
+/** After an organizer has closed an arranged match (finalized, forfeited, voided) the competition is read again: the final's teams, the champion and every state come from the server. */
+function afterArrangedClose(f, text) {
+  matchesNote = { competitionId: f.competitionId, text, kind: "success" };
+  return reloadIfShown(f.competitionId);
+}
+
+/**
+ * The section is offered for the organizer view of a pilot (an explicit lifetime answer, none being asked for) that is still running or has finished: for one whose matches exist,
+ * and for one with no matches only once its permanent draw has been confirmed by the draw section's own read.
+ */
+function matchesEligible() {
+  if (!isOrganizerView() || registrationPending || !currentView || !currentRegistration || currentRegistration.flow !== "LIFETIME") return false;
+  const competition = currentView.competition;
+  if (competition.state !== "TEAM_REGISTRATION_OPEN" && competition.state !== "COMPLETE") return false;
+  if (Array.isArray(currentView.fixtures) && currentView.fixtures.some(matchIsArranged)) return true;
+  return competition.state === "TEAM_REGISTRATION_OPEN" && currentRegistration.phase === "FROZEN"
+    && !!drawState && drawState.pilot === true && drawState.phase === "present" && !!drawState.draw && drawState.competitionId === competition.competitionId;
+}
+
+/** Builds, keeps or removes the section so that it is on screen exactly while its conditions hold. A section already built from the view on screen is kept as it is. */
+function renderMatches() {
+  const host = document.getElementById("matches-host");
+  if (!host) return;
+  if (!matchesEligible()) {
+    host.hidden = true;
+    if (matchesBuiltFor !== null) { host.textContent = ""; matchesBuiltFor = null; }
+    return;
+  }
+  if (matchesBuiltFor !== currentView) {
+    host.textContent = "";
+    host.appendChild(buildMatchesSection());
+    matchesBuiltFor = currentView;
+  }
+  host.hidden = false;
+}
+
+function buildMatchesSection() {
+  const { competition, teams } = currentView;
+  const entries = currentView.fixtures.filter(matchIsArranged).sort((a, b) => MATCH_ROLE_ORDER.indexOf(a.fixture.fixtureRole) - MATCH_ROLE_ORDER.indexOf(b.fixture.fixtureRole));
+  const section = document.createElement("div");
+  section.id = "matches-section";
+  section.className = "card matches-card";
+  section.setAttribute("role", "region");
+  section.setAttribute("aria-labelledby", "matches-heading");
+  const heading = drawNode("h3", MATCHES_COPY.heading);
+  heading.id = "matches-heading";
+  heading.tabIndex = -1;
+  section.appendChild(heading);
+  section.appendChild(drawNode("p", MATCHES_COPY.intro, "msg"));
+  const status = drawNode("p", "", "msg");
+  status.id = "matches-status";
+  status.tabIndex = -1;
+  status.setAttribute("aria-live", "polite");
+  const note = matchesNote && matchesNote.competitionId === competition.competitionId ? matchesNote : null;
+  matchesNote = null;
+  if (note) { status.className = "msg " + note.kind; status.textContent = note.text; }
+
+  if (entries.length === 0) {
+    section.appendChild(drawNode("p", MATCHES_COPY.offer, "msg"));
+    const actions = drawNode("div", undefined, "row");
+    const open = drawButton(MATCHES_COPY.open, "dominant", "matches-open");
+    open.addEventListener("click", () => { openMatches(open, status); });
+    actions.appendChild(open);
+    section.appendChild(actions);
+    section.appendChild(status);
+    return section;
+  }
+
+  section.appendChild(status);
+  const final = entries.find((e) => e.fixture.fixtureRole === "FINAL");
+  const championId = competition.state === "COMPLETE" && final && final.finalization && typeof final.finalization.winningCompetitionTeamId === "string" ? final.finalization.winningCompetitionTeamId : null;
+  if (championId) {
+    const champion = drawNode("p", "Champion: " + teamNameOf(teams, championId), "msg success");
+    champion.id = "matches-champion";
+    section.appendChild(champion);
+  }
+  for (const entry of entries) {
+    const fixture = entry.fixture;
+    const block = drawNode("div", "", "fixture-card fixture-block");
+    block.appendChild(drawNode("strong", fixtureLabel(fixture.fixtureRole), "fixture-heading"));
+    block.appendChild(drawNode("p", teamNameOf(teams, fixture.teamACompetitionTeamId) + " vs " +
+      teamNameOf(teams, fixture.teamBCompetitionTeamId), "fixture-matchup"));
+    if (entry.score) block.appendChild(drawNode("p", entry.score.teamAScore + " – " + entry.score.teamBScore));
+    if (entry.matchRecord) block.appendChild(drawNode("p", matchPlayedText(entry.matchRecord)));
+    if (fixture.state === "ROSTER_DECLARED" && fixture.teamACompetitionTeamId && fixture.teamBCompetitionTeamId) {
+      if (!window.CompetitionCaptainResults) {
+        block.appendChild(drawNode("p", "Match reports could not load. Reload this page to try again."));
+        section.appendChild(block);
+        continue;
+      }
+      window.CompetitionCaptainResults.mount(block, fixture.competitionFixtureId, teamNameOf(teams, fixture.teamACompetitionTeamId),
+        teamNameOf(teams, fixture.teamBCompetitionTeamId), authedFetch, () => reloadIfShown(competition.competitionId));
+    }
+    section.appendChild(block);
+  }
+  return section;
+}
+
+/** The answer a request to open the matches must be to be believed: exactly the three matches, new (201) or already there (200). */
+function matchesValidOpened(json, replay) {
+  return !!json && typeof json === "object" && json.alreadyCreated === replay && Array.isArray(json.fixtures) && json.fixtures.length === MATCH_ROLE_ORDER.length
+    && MATCH_ROLE_ORDER.every((role) => json.fixtures.some((f) => !!f && f.fixtureRole === role && typeof f.competitionFixtureId === "string" && f.competitionFixtureId !== ""));
+}
+
+/** The page's own sentence for a refusal, by what the server said. The server's words are never shown. */
+function matchesRefusal(status, code) {
+  if (status === 401) return MATCHES_COPY.refused401;
+  if (status === 404) return MATCHES_COPY.refused404;
+  if (status === 400) return MATCHES_COPY.refused400;
+  return Object.prototype.hasOwnProperty.call(MATCHES_COPY, code) && ["DRAW_REQUIRED", "UNAVAILABLE", "NOT_ENABLED", "CANCELLED"].indexOf(code) !== -1 ? MATCHES_COPY[code] : MATCHES_COPY.refused409;
+}
+
+async function openMatches(button, status) {
+  if (matchesBusy || !currentView) return;
+  const competitionId = currentView.competition.competitionId;
+  const stillShown = shownCompetition(competitionId);
+  matchesBusy = true;
+  button.disabled = true;
+  status.className = "msg";
+  status.textContent = MATCHES_COPY.opening;
+  let res = null;
+  try {
+    res = await authedFetch("/api/gaming/competitions/" + encodeURIComponent(competitionId) + "/lifetime-matches", { method: "POST", cache: "no-store" });
+  } catch (err) { res = null; }
+  matchesBusy = false;
+  if (!stillShown()) return;
+  if (res && (res.status === 201 || res.status === 200) && matchesValidOpened(res.json, res.status === 200)) {
+    matchesNote = { competitionId, text: res.status === 200 ? MATCHES_COPY.openedAgain : MATCHES_COPY.opened, kind: "success" };
+    await reloadIfShown(competitionId);
+    return;
+  }
+  const answered = res ? res.status : 0;
+  if ([400, 401, 404, 409].indexOf(answered) !== -1) {
+    // A definite refusal: nothing was made, and it may be asked again.
+    button.disabled = false;
+    status.className = "msg error";
+    status.textContent = matchesRefusal(answered, res.json && typeof res.json.code === "string" ? res.json.code : "");
+    return;
+  }
+  // Silence, a lost connection, a server error or an answer that cannot be read: nothing is claimed either way, and the competition is read again.
+  matchesNote = { competitionId, text: MATCHES_COPY.unknown, kind: "error" };
+  await reloadIfShown(competitionId);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
 // UG-CR-GATE-SSS-031 — "Make the draw": the organizer's server-backed way from a frozen four-team competition to its one permanent draw.
 //
 // UG-CR-GATE-CFM-025 — the invite-only pilot's competition freezes its team entries and stays open for team registration. For its organizer view, while the server says
@@ -3330,6 +3614,8 @@ function removeDrawSection() {
   if (existing) existing.remove();
   drawClearNote();
   removeScheduleSection();
+  // UG-CR-GATE-CFM-027: the pilot's matches are offered on the strength of the confirmed draw, so they are judged again whenever the draw section goes.
+  renderMatches();
 }
 
 /** The invite-only pilot's draw is considered for the organizer view of a competition whose entries the server says are frozen, and only while that answer is in force. */
@@ -3467,7 +3753,7 @@ function applyDrawRead(state, draw, message, kind, focusHeading) {
     const again = document.getElementById(activeId);
     if (again && !again.disabled) again.focus();
   }
-  if (draw) drawOfferSchedule(state);
+  if (draw) { drawOfferSchedule(state); renderMatches(); }
 }
 
 /** The schedule is asked for here, and only here: a fresh read has just confirmed a valid permanent draw for the competition this page is showing. */

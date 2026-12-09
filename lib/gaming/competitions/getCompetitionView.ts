@@ -1,5 +1,5 @@
 import type { CompetitionsRepository } from "./db/competitionsRepository";
-import type { CompetitionView, CompetitionFixtureViewEntry, FixtureState } from "./types";
+import type { CompetitionView, CompetitionFixtureViewEntry, FixtureState, LifetimeMatchRecord } from "./types";
 import { CompetitionNotFoundError } from "./types";
 import { isActiveOrganizer, toPublicCompetition } from "./organizerAccess";
 import { appointedFixtureIds } from "./administration";
@@ -136,6 +136,7 @@ export async function getCompetitionView(
       let assistProviders: CompetitionFixtureViewEntry["assistProviders"] = null;
       let finalization: CompetitionFixtureViewEntry["finalization"] = null;
       let myDisputableFacts: CompetitionFixtureViewEntry["myDisputableFacts"] = null;
+      let matchRecord: LifetimeMatchRecord | null = null;
 
       if (EVIDENCE_VISIBLE_STATES.includes(fixture.state)) {
         const [evidence, goalEvents, assistEvents, currentFinalization, attestations] = await Promise.all([
@@ -158,6 +159,10 @@ export async function getCompetitionView(
           .filter((a) => goalIdToIndex.has(a.assistedGoalEventId))
           .map((a) => ({ gamingMemberId: a.assistingGamingMemberId, goalEventIndex: goalIdToIndex.get(a.assistedGoalEventId)! }));
         finalization = currentFinalization;
+
+        // UG-CR-GATE-CFM-027: a match the teams arranged has no scheduled time; the date, time and venue it was played at are recorded with its result and are as visible as
+        // that result is. A scheduled fixture never asks.
+        if (fixture.scheduledAt === null) matchRecord = await repo.getLifetimeMatchRecord(fixture.competitionFixtureId);
 
         // UG-CR-GATE-033: the viewer's OWN disputable facts only — every
         // source here (goalEvents/assistEvents/attestations) already
@@ -182,6 +187,7 @@ export async function getCompetitionView(
         assistProviders,
         finalization,
         myDisputableFacts,
+        ...(matchRecord ? { matchRecord } : {}),
       };
     })
   );

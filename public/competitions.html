@@ -136,6 +136,7 @@
 <script src="/urbanoAuth.js"></script>
 <script src="/competitionsIntent.js"></script>
 <script src="/competitionsEntries.js"></script>
+<script src="/competitionCaptainResults.js"></script>
 <script>
 UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"));
 
@@ -315,6 +316,61 @@ function teamName(teams, teamId) {
   if (!teamId) return "TBD";
   const t = teams.find((x) => x.competitionTeamId === teamId);
   return t ? t.name : "?";
+}
+
+/**
+ * UG-CR-GATE-CFM-027 — the invite-only pilot's matches, as every registered member of the competition sees them: the three matches once the organizer has opened them, each with
+ * its teams, where it stands, its result and when and where it was played, and the champion once the final is finalized. A match has no scheduled time: its teams arrange it
+ * themselves, outside the application. Nothing here acts: every name and value is placed with textContent, and what is shown is exactly what the server's view says.
+ */
+function mountLifetimeMatches(wrap, competition, teams, fixtures) {
+  const arranged = (Array.isArray(fixtures) ? fixtures : []).filter((e) => e && e.fixture && e.fixture.scheduledAt === null);
+  if (arranged.length === 0) return;
+  const order = ["SEMIFINAL_1", "SEMIFINAL_2", "FINAL"];
+  arranged.sort((a, b) => order.indexOf(a.fixture.fixtureRole) - order.indexOf(b.fixture.fixtureRole));
+  const card = el(`<div class="card" id="lifetime-matches-card"><h2>Matches</h2><p class="msg">The host assigns the match date. Both teams arrange the time and court directly.</p><div class="lifetime-matches"></div></div>`);
+  const list = card.querySelector(".lifetime-matches");
+  const final = arranged.find((e) => e.fixture.fixtureRole === "FINAL");
+  if (competition.state === "COMPLETE" && final && final.finalization && typeof final.finalization.winningCompetitionTeamId === "string") {
+    const champion = el(`<p class="msg success" id="lifetime-champion"></p>`);
+    champion.textContent = "Champion: " + teamName(teams, final.finalization.winningCompetitionTeamId);
+    card.insertBefore(champion, list);
+  }
+  for (const entry of arranged) {
+    const f = entry.fixture;
+    const row = el(`<div class="fixture-card"><div class="fixture-title"></div><div class="fixture-matchup"></div><p class="msg match-played" hidden></p></div>`);
+    row.querySelector(".fixture-title").textContent = fixtureLabel(f.fixtureRole) + " — " + f.state.replace(/_/g, " ");
+    row.querySelector(".fixture-matchup").textContent = teamName(teams, f.teamACompetitionTeamId) + " vs " + teamName(teams, f.teamBCompetitionTeamId);
+    const rec = entry.matchRecord;
+    const parts = rec && typeof rec.playedLocal === "string" ? rec.playedLocal.split("T") : [];
+    if (rec && typeof rec.assignedDate === "string" && typeof rec.venue === "string") {
+      const played = row.querySelector(".match-played");
+      played.textContent = "Match date: " + rec.assignedDate + " · " + rec.venue;
+      played.hidden = false;
+    } else if (parts.length === 2 && typeof rec.venue === "string") {
+      const played = row.querySelector(".match-played");
+      played.textContent = "Played on " + parts[0] + " at " + parts[1] + " (venue time) at " + rec.venue + ".";
+      played.hidden = false;
+    }
+    if (entry.score) {
+      const score = document.createElement("div");
+      score.className = "fixture-score";
+      score.textContent = entry.score.teamAScore + " – " + entry.score.teamBScore;
+      row.appendChild(score);
+    }
+    if (entry.finalization && typeof entry.finalization.winningCompetitionTeamId === "string") {
+      const winner = document.createElement("p");
+      winner.className = "msg success";
+      winner.textContent = "Winner: " + teamName(teams, entry.finalization.winningCompetitionTeamId);
+      row.appendChild(winner);
+    }
+    if (window.CompetitionCaptainResults && f.teamACompetitionTeamId && f.teamBCompetitionTeamId && ["ROSTER_DECLARED", "FINALIZED"].includes(f.state)) {
+      window.CompetitionCaptainResults.mount(row, f.competitionFixtureId, teamName(teams, f.teamACompetitionTeamId),
+        teamName(teams, f.teamBCompetitionTeamId), authedFetch, () => location.reload());
+    }
+    list.appendChild(row);
+  }
+  wrap.appendChild(card);
 }
 
 /**
@@ -502,7 +558,8 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   </div>`);
   headerCard.querySelector(".competition-title").textContent = competition.name;
   const statePill = headerCard.querySelector(".status-pill");
-  const showStage = (stage) => { if (competition.state !== "CANCELLED_WITHOUT_CHAMPION") statePill.textContent = STAGE_LABEL[stage]; };
+  // UG-CR-GATE-CFM-027: a pilot whose final has been played says so; its stage labels end with it.
+  const showStage = (stage) => { if (competition.state !== "CANCELLED_WITHOUT_CHAMPION" && competition.state !== "COMPLETE") statePill.textContent = STAGE_LABEL[stage]; };
   if (usesEntries) showStage(registrationState.phase);
   if (competition.cancelledReason) headerCard.querySelector(".cancelled-reason").textContent = competition.cancelledReason;
   wrap.appendChild(headerCard);
@@ -516,10 +573,11 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   // this addressed competition for this signed-in member, says they are currently appointed to score at least one of its fixtures
   // (view.myScorekeeperFixtureIds). Anything else — missing, empty, malformed, a non-string entry — offers nothing. The action carries
   // only this competition's opaque public_code; the scoring page resolves it and the server re-confirms the appointment itself before
-  // returning a single fixture. There is no global scorekeeper entry anywhere. The appointment is its own contract (UG-CR-GATE-CFM-017A): a registration state
-  // that cannot be read takes nothing away; only an explicit lifetime answer, under which no fixture can exist, offers nothing. ---
+  // returning a single fixture. There is no global scorekeeper entry anywhere. The appointment is its own contract (UG-CR-GATE-CFM-017A): the registration state, whichever
+  // flow it names or that it cannot be read, neither gives nor takes it away. (UG-CR-GATE-CFM-027: an invite-only pilot holds fixtures once its organizer opens its
+  // matches, so its scorekeeper is offered the same entry.) ---
   const scorekeeperFixtureIds = view.myScorekeeperFixtureIds;
-  if (!usesEntries && Array.isArray(scorekeeperFixtureIds) && scorekeeperFixtureIds.length > 0 && scorekeeperFixtureIds.every((id) => typeof id === "string" && id.length > 0)
+  if (Array.isArray(scorekeeperFixtureIds) && scorekeeperFixtureIds.length > 0 && scorekeeperFixtureIds.every((id) => typeof id === "string" && id.length > 0)
       && CompetitionsIntent.isValidCompetitionCode(competition.publicCode)) {
     const skCard = el(`<div class="card" id="scorekeeper-card">
       <h2>Scorekeeping</h2>
@@ -809,6 +867,13 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
         }
       });
     }
+  }
+
+  // UG-CR-GATE-CFM-027: the invite-only pilot's matches: who plays whom, the result with when and where it was played, and the champion. Read-only: the roster, check-in and
+  // dispute controls below are the V1 tournament's, and a pilot's matches are arranged and scored through the organizer's and the scorekeeper's pages.
+  if (usesEntries) {
+    mountLifetimeMatches(wrap, competition, teams, fixtures);
+    return wrap;
   }
 
   // UG-CR-GATE-CFM-017: fixtures, with their roster, check-in and dispute controls, and the personal record are the V1 tournament's: the same explicit answer or nothing.

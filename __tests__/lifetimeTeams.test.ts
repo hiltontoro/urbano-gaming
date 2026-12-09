@@ -1867,8 +1867,10 @@ describe("no public surface", () => {
       const mentioning = surfaces.map(unix).filter((f) => f !== MEMBERSHIP_HTTP_ADAPTER && /lifetimeMembershipHttp/.test(read(f))).sort();
       expect(mentioning, "nothing but the nine routes reaches the adapter").toEqual(routes);
       // No broad exemption and no unbounded sibling: every route of the lifetime family (a path segment that starts with "lifetime-", hyphenated names included) imports exactly one
-      // of the three adapters and nothing else.
-      const family = competitionRoutes().filter((f) => /\/lifetime-[a-z-]+\//.test(f));
+      // of the three team and entry adapters and nothing else. Match opening has its own route contract.
+      const matchesRoute = "app/api/gaming/competitions/[competitionId]/lifetime-matches/route.ts";
+      expect(competitionRoutes()).toContain(matchesRoute);
+      const family = competitionRoutes().filter((f) => /\/lifetime-[a-z-]+\//.test(f) && f !== matchesRoute);
       expect(family).toHaveLength(24);
       for (const route of family) expect([["@/lib/gaming/competitions/lifetimeHttp"], [SPECIFIER], ["@/lib/gaming/competitions/lifetimeEntryHttp"]], route).toContainEqual(importsOf(route));
     });
@@ -2013,7 +2015,7 @@ describe("no public surface", () => {
     it("no V1 route, no discovery route and no page is touched: the routes of this adapter are all new, and every one of them is a lifetime route", () => {
       const all = competitionRoutes();
       const family = all.filter((f) => /\/lifetime-[a-z-]+\//.test(f));
-      expect(family).toHaveLength(24);
+      expect(family).toHaveLength(25);
       const entryRoutes = routesImporting("@/lib/gaming/competitions/lifetimeEntryHttp");
       expect(entryRoutes.filter((f) => !family.includes(f)), "every route of this adapter is in the lifetime family").toEqual([]);
       // the V1 routes under a competition keep importing what they always did: none of them imports an adapter of the lifetime family

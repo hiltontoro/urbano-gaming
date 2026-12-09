@@ -273,6 +273,8 @@ const TABLES = [
   "competition_lifetime_flows", "competition_lifetime_roster_claims", "competition_lifetime_freezes",
   // UG-CR-GATE-CFM-004: the two append-only audit tables (every decision about an entry; every enable and disable of the flow)
   "competition_lifetime_entry_decisions", "competition_lifetime_flow_events",
+  // UG-CR-GATE-CFM-027: when and where each match the teams arranged themselves was played (append-only; written only by the result operation)
+  "competition_lifetime_match_records",
 ] as const;
 
 const U = "00000000-0000-4000-8000-000000000001";
@@ -297,15 +299,22 @@ const RPC_ARGS: Record<string, Record<string, unknown>> = {
   // UG-CR-GATE-CFM-004 (the reason and the note have defaults: a well-formed call omits them)
   decide_lifetime_competition_entry_atomically: { p_competition_id: U, p_competition_team_id: U, p_organizer_gaming_member_id: U, p_decision: "APPROVE" },
   disable_lifetime_entry_flow_atomically: { p_competition_id: U, p_organizer_gaming_member_id: U },
+  // UG-CR-GATE-CFM-027: the three matches of a drawn pilot, and a scorekeeper's result with the date, time and venue it was played
+  create_lifetime_matches_atomically: { p_competition_id: U, p_organizer_gaming_member_id: U },
+  submit_lifetime_match_result_atomically: {
+    p_competition_fixture_id: U, p_scorekeeper_gaming_member_id: U, p_team_a_score: 0, p_team_b_score: 0, p_goal_events: [], p_assist_events: [], p_participation_attestations: [],
+    p_penalty_shootout_winning_team_id: null, p_played_local: "2026-01-01T00:00:00", p_venue: "Authz Probe",
+  },
 };
 const RPCS = Object.keys(RPC_ARGS);
 // UG-CR-GATE-CFM-025: the draw reads the lifetime freeze through one internal digest helper, executable by nobody.
-const INTERNAL = ["competition_lifetime_freeze_digest", "lifetime_clock", "lifetime_lock_people"];
+// UG-CR-GATE-CFM-027: and the two internal helpers of the matches (the frozen rosters of a match, and the trigger that keeps them current), likewise executable by nobody.
+const INTERNAL = ["competition_lifetime_freeze_digest", "lifetime_clock", "lifetime_lock_people", "competition_lifetime_match_rosters", "competition_fixtures_lifetime_rosters_trigger"];
 
 describe("[3] every new table and function is server-only", () => {
-  it("lists exactly the expected tables and functions, so nothing is added by accident (10 tables, 19 operations)", async () => {
-    expect(TABLES).toHaveLength(10);
-    expect(RPCS).toHaveLength(19);
+  it("lists exactly the expected tables and functions, so nothing is added by accident (11 tables, 21 operations)", async () => {
+    expect(TABLES).toHaveLength(11);
+    expect(RPCS).toHaveLength(21);
     const tables = await rawQuery("select relname from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and (relname like 'lifetime\\_%' or relname like 'competition\\_lifetime\\_%') order by relname");
     expect(tables.map((t) => t.relname)).toEqual([...TABLES].sort());
     const functions = await rawQuery(

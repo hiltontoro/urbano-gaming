@@ -137,7 +137,11 @@ export interface CompetitionFixtureRecord {
   competitionFixtureId: string;
   competitionId: string;
   fixtureRole: FixtureRole;
-  scheduledAt: string;
+  /**
+   * The instant (ISO-8601) a publication scheduled this fixture for. null for a match the teams arrange themselves (an invite-only pilot's, UG-CR-GATE-CFM-027):
+   * it has no scheduled time, and the date, time and venue it was actually played at are recorded with its result (see {@link LifetimeMatchRecord}).
+   */
+  scheduledAt: string | null;
   teamACompetitionTeamId: string | null;
   teamBCompetitionTeamId: string | null;
   teamASourceFixtureId: string | null;
@@ -258,6 +262,33 @@ export interface CompetitionMemberParticipationRecord {
   derivedFromFinalizationId: string;
   derivedAt: string;
   isCurrent: boolean;
+}
+
+/**
+ * UG-CR-GATE-CFM-027 — when and where a match its teams arranged themselves was actually played, as the scorekeeper submits it with the result: a calendar date
+ * and a wall-clock time on the venue's own clock, and the place. The zone is never sent: it is the competition's own plan's.
+ */
+export interface MatchDetailsInput {
+  /** A real calendar date, `YYYY-MM-DD`. */
+  playedOn: string;
+  /** A wall-clock time to the minute, `HH:MM`, 24-hour. */
+  playedAt: string;
+  /** The place, trimmed, 1 to 120 characters, no control characters. */
+  venue: string;
+}
+
+/** What was recorded for a match its teams arranged: the venue-local date and time (`YYYY-MM-DDTHH:MM`), the zone those are on, and the venue. Never rewritten. */
+export interface LifetimeMatchRecord {
+  playedLocal: string | null;
+  assignedDate?: string;
+  timeZone: string;
+  venue: string;
+}
+
+/** The three matches an invite-only pilot's draw makes, by role. The pairings are the draw's; the final's teams are filled by the semifinals' winners. */
+export interface CreateLifetimeMatchesResult {
+  alreadyCreated: boolean;
+  fixtures: Array<{ competitionFixtureId: string; fixtureRole: FixtureRole }>;
 }
 
 /** One goal-event input within an evidence submission or correction. */
@@ -501,6 +532,11 @@ export interface CompetitionFixtureViewEntry {
     goalEventIds: string[];
     assistEventIds: string[];
   } | null;
+  /**
+   * UG-CR-GATE-CFM-027 — present ONLY for a match its teams arranged (no scheduled time) and only once its result is visible, exactly as `score` is: the date, time
+   * and venue it was played at. The key is absent for every scheduled fixture, so a published four-team competition's view is exactly what it was.
+   */
+  matchRecord?: LifetimeMatchRecord;
 }
 
 // ---------------------------------------------------------------------
@@ -605,6 +641,13 @@ export class DuplicateRosterEntryError extends Error {
 export class ScorekeeperConflictOfInterestError extends Error {
   constructor(message = "This member has a scorekeeper conflict of interest for this fixture.") { super(message); this.name = "ScorekeeperConflictOfInterestError"; }
 }
+export class CaptainReportsRequiredError extends Error {
+  constructor() {
+    super("This match uses captain reports. Open Match reports to manage its result.");
+    this.name = "CaptainReportsRequiredError";
+  }
+}
+
 export class FixtureNotReadyForCheckinError extends Error {
   constructor() { super("This fixture is not currently open for check-in."); this.name = "FixtureNotReadyForCheckinError"; }
 }

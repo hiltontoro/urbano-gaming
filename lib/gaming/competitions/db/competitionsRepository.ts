@@ -58,6 +58,9 @@ import type {
   CreateScheduleProposalResult,
   ScheduleProposalRead,
   PublishScheduledCompetitionResult,
+  MatchDetailsInput,
+  LifetimeMatchRecord,
+  CreateLifetimeMatchesResult,
 } from "../types";
 
 /**
@@ -170,6 +173,8 @@ export interface CompetitionsRepository {
   getCurrentShootout(competitionFixtureId: string): Promise<SoccerPenaltyShootoutRecord | null>;
   getDisputes(competitionFixtureId: string): Promise<CompetitionDisputeRecord[]>;
   getCurrentFinalization(competitionFixtureId: string): Promise<CompetitionFixtureFinalizationRecord | null>;
+  /** UG-CR-GATE-CFM-027 — the date, time and venue recorded with a result of a match the teams arranged themselves; null before the result, and null for any scheduled fixture. */
+  getLifetimeMatchRecord(competitionFixtureId: string): Promise<LifetimeMatchRecord | null>;
   getMemberParticipationRecords(competitionId: string, gamingMemberId: string): Promise<CompetitionMemberParticipationRecord[]>;
 
   // UG-CR-GATE-SSS-007 — the two server-only reads the registration deadline and freeze are shown from. Each is for ONE addressed competition; neither is
@@ -280,4 +285,31 @@ export interface CompetitionScheduleProposalStore {
 export interface CompetitionSchedulePublicationStore {
   /** PUBLISH_COMPETITION from a schedule proposal: the publication, or the existing one for an exact replay (`alreadyPublished`). Any other call after publication is a conflict. */
   publishScheduledCompetition(competitionId: string, organizerGamingMemberId: string, scheduleProposalDigest: string): Promise<PublishScheduledCompetitionResult>;
+}
+
+/**
+ * UG-CR-GATE-CFM-027 — the two commands an invite-only pilot's matches are made of. Kept apart from {@link CompetitionsRepository} and the other stores for the same reason as
+ * they are: the pilot's matches are their own bounded surface, and they neither widen nor change any existing read or command.
+ *
+ * Each write is ONE atomic database operation that makes every decision itself. Opening the matches takes the competition and the verified caller and nothing else: the lock,
+ * who is acting (the competition's own ACTIVE organizer, exactly and null-safely, with the host-revocation guard), the lifecycle, the stored draw (reproduced from itself),
+ * the three matches and the frozen rosters of the teams in them. A result is the existing evidence submission — the lock, the appointed scorekeeper, every refusal — plus the
+ * date, time and venue, validated against the plan's venue clock and recorded once in the same transaction. Neither takes a team, a pairing, a roster, a role, a scheduled
+ * time, a zone or an actor beyond the verified caller, and neither relies on any caller having checked first.
+ */
+export interface CompetitionLifetimeMatchStore {
+  /** OPEN_LIFETIME_MATCHES: the three matches of the stored draw, or the existing ones for a replay (`alreadyCreated`). */
+  createLifetimeMatches(competitionId: string, organizerGamingMemberId: string): Promise<CreateLifetimeMatchesResult>;
+  /** SUBMIT_LIFETIME_MATCH_RESULT: the existing evidence bundle plus when and where the match was played, in one transaction. */
+  submitLifetimeMatchResult(
+    competitionFixtureId: string,
+    scorekeeperGamingMemberId: string,
+    teamAScore: number,
+    teamBScore: number,
+    goalEvents: GoalEventInput[],
+    assistEvents: AssistEventInput[],
+    participationAttestations: ParticipationAttestationInput[],
+    penaltyShootoutWinningTeamId: string | null,
+    matchDetails: MatchDetailsInput
+  ): Promise<SubmitFixtureEvidenceResult>;
 }

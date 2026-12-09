@@ -72,6 +72,7 @@ import {
   JoinRequestNotRejectedError,
   JoinRequestAlreadyReviewedError,
   FixtureNotOpenForRosterError,
+  CaptainReportsRequiredError,
   FixtureNotReadyForCheckinError,
   FixtureNotInEvidencePhaseError,
   FixtureNotReadyToFinalizeError,
@@ -204,6 +205,8 @@ function makeFakeRepository(): CompetitionsRepository {
     // UG-CR-GATE-SSS-007: the two server-only registration reads the addressed view and the close command are built on.
     getRegistrationStatus: vi.fn(),
     getRegistrationFreeze: vi.fn(),
+    // UG-CR-GATE-CFM-027: the read of when and where a match the teams arranged was played (only ever asked for a fixture with no scheduled time).
+    getLifetimeMatchRecord: vi.fn(),
   };
 }
 
@@ -349,6 +352,7 @@ describe("statusForCompetitionsError — complete domain-error to HTTP-status ma
     ["JoinRequestNotRejectedError", new JoinRequestNotRejectedError()],
     ["JoinRequestAlreadyReviewedError", new JoinRequestAlreadyReviewedError()],
     ["FixtureNotOpenForRosterError", new FixtureNotOpenForRosterError()],
+    ["CaptainReportsRequiredError", new CaptainReportsRequiredError()],
     ["FixtureNotReadyForCheckinError", new FixtureNotReadyForCheckinError()],
     ["FixtureNotInEvidencePhaseError", new FixtureNotInEvidencePhaseError()],
     ["FixtureNotReadyToFinalizeError", new FixtureNotReadyToFinalizeError()],
@@ -1628,11 +1632,11 @@ describe("Competitions production-availability guard (UG-CR-GATE-036)", () => {
       else process.env.COMPETITIONS_SCHEMA_READY = ORIGINAL;
     });
 
-    it("discovered exactly the 59 known route files (canary — bump this alongside the review if a route is genuinely added or removed; UG-CR-RPT-041/042 added open-team-registration, close-team-registration, teams/propose, teams/[teamId]/decide, and teams/[teamId]/invitation-preview; UG-CR-GATE-081 added resolve and [competitionId]/cancel; UG-CR-GATE-SSS-004 added [competitionId]/planning; UG-CR-GATE-SSS-011 added [competitionId]/plan-amendment, plan-amendment/decision and plan-amendment/withdraw; UG-CR-GATE-SSS-019 added [competitionId]/draw; UG-CR-GATE-SSS-022 added [competitionId]/schedule-proposal; UG-CR-GATE-CFM-007 added lifetime-teams and lifetime-teams/[lifetimeTeamId]/disband; UG-CR-GATE-CFM-010 added lifetime-teams/[lifetimeTeamId]/memberships, memberships/end, leadership-offers and leadership/end, lifetime-memberships/[membershipId]/decision, lifetime-offers/[offerId]/withdraw and lifetime-leaderships/[leadershipId]/decision; UG-CR-GATE-CFM-012 added lifetime-offers, the member's own offer inbox, GET only; UG-CR-GATE-CFM-014 added [competitionId]/lifetime-entry-flow/enable and disable, [competitionId]/lifetime-entries (GET and POST), lifetime-entries/freeze, lifetime-entries/[competitionTeamId]/decision, withdraw and roster-claims, [competitionId]/lifetime-roster-claims/[claimId]/decision and release, and the two member reads lifetime-entries and lifetime-roster-claims, GET only; UG-CR-GATE-CFM-016A added lifetime-teams/by-code/[teamCode] and [competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates (one GET each); UG-CR-GATE-CFM-017 added [competitionId]/lifetime-entry-flow, GET only)", () => {
-      expect(routeFiles).toHaveLength(59);
+    it("discovered exactly the 60 known route files (canary — bump this alongside the review if a route is genuinely added or removed; UG-CR-RPT-041/042 added open-team-registration, close-team-registration, teams/propose, teams/[teamId]/decide, and teams/[teamId]/invitation-preview; UG-CR-GATE-081 added resolve and [competitionId]/cancel; UG-CR-GATE-SSS-004 added [competitionId]/planning; UG-CR-GATE-SSS-011 added [competitionId]/plan-amendment, plan-amendment/decision and plan-amendment/withdraw; UG-CR-GATE-SSS-019 added [competitionId]/draw; UG-CR-GATE-SSS-022 added [competitionId]/schedule-proposal; UG-CR-GATE-CFM-007 added lifetime-teams and lifetime-teams/[lifetimeTeamId]/disband; UG-CR-GATE-CFM-010 added lifetime-teams/[lifetimeTeamId]/memberships, memberships/end, leadership-offers and leadership/end, lifetime-memberships/[membershipId]/decision, lifetime-offers/[offerId]/withdraw and lifetime-leaderships/[leadershipId]/decision; UG-CR-GATE-CFM-012 added lifetime-offers, the member's own offer inbox, GET only; UG-CR-GATE-CFM-014 added [competitionId]/lifetime-entry-flow/enable and disable, [competitionId]/lifetime-entries (GET and POST), lifetime-entries/freeze, lifetime-entries/[competitionTeamId]/decision, withdraw and roster-claims, [competitionId]/lifetime-roster-claims/[claimId]/decision and release, and the two member reads lifetime-entries and lifetime-roster-claims, GET only; UG-CR-GATE-CFM-016A added lifetime-teams/by-code/[teamCode] and [competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates (one GET each); UG-CR-GATE-CFM-017 added [competitionId]/lifetime-entry-flow, GET only; UG-CR-GATE-CFM-027 added [competitionId]/lifetime-matches, POST only)", () => {
+      expect(routeFiles).toHaveLength(61);
     });
 
-    it("with readiness disabled, every one of the 66 discovered handlers (GET+POST both counted on the base route, on [competitionId]/planning, on [competitionId]/plan-amendment, on [competitionId]/draw, on [competitionId]/schedule-proposal, on lifetime-teams and on [competitionId]/lifetime-entries; the lifetime-teams/[lifetimeTeamId]/disband route and the seven UG-CR-GATE-CFM-010 membership and leadership routes are POST only; the UG-CR-GATE-CFM-012 lifetime-offers inbox route is GET only; of the UG-CR-GATE-CFM-014 routes, the two member reads are GET only and every other one is POST only) returns 503 immediately, WITHOUT authenticating (including the deliberately-unauthenticated invitation-preview and resolve routes — the schema-readiness guard fires before either route's own intentional auth omission is reached), parsing the request body, or constructing a repository; UG-CR-GATE-CFM-016A added lifetime-teams/by-code/[teamCode] and [competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates (one GET each); UG-CR-GATE-CFM-017 added [competitionId]/lifetime-entry-flow, GET only", async () => {
+    it("with readiness disabled, every one of the 67 discovered handlers (GET+POST both counted on the base route, on [competitionId]/planning, on [competitionId]/plan-amendment, on [competitionId]/draw, on [competitionId]/schedule-proposal, on lifetime-teams and on [competitionId]/lifetime-entries; the lifetime-teams/[lifetimeTeamId]/disband route and the seven UG-CR-GATE-CFM-010 membership and leadership routes are POST only; the UG-CR-GATE-CFM-012 lifetime-offers inbox route is GET only; of the UG-CR-GATE-CFM-014 routes, the two member reads are GET only and every other one is POST only) returns 503 immediately, WITHOUT authenticating (including the deliberately-unauthenticated invitation-preview and resolve routes — the schema-readiness guard fires before either route's own intentional auth omission is reached), parsing the request body, or constructing a repository; UG-CR-GATE-CFM-016A added lifetime-teams/by-code/[teamCode] and [competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates (one GET each); UG-CR-GATE-CFM-017 added [competitionId]/lifetime-entry-flow, GET only", async () => {
       delete process.env.COMPETITIONS_SCHEMA_READY;
       let handlersTested = 0;
 
@@ -1669,7 +1673,7 @@ describe("Competitions production-availability guard (UG-CR-GATE-036)", () => {
         }
       }
 
-      expect(handlersTested).toBe(66);
+      expect(handlersTested).toBe(69);
     });
   });
 });
@@ -1733,11 +1737,13 @@ describe("Competitions UI — no raw gaming-member ID entry or display in match-
   it("the admin page builds every member selector from this competition's own eligibleMembers, via the shared populateMemberOptions helper (DOM APIs, UG-CR-GATE-083) — never free text", () => {
     expect(adminHtml).toContain("function populateMemberOptions(select, eligibleMembers, selectedId)");
     expect(adminHtml).toContain("populateMemberOptions(skForm.querySelector(\".sk-input\"), detail.eligibleMembers, f.scorekeeperGamingMemberId);");
-    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-goals"), detail.eligibleMembers, "goal")');
-    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-assists"), detail.eligibleMembers, "assist")');
-    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-attestations"), detail.eligibleMembers, "attestation")');
-    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-goals"), detail.eligibleMembers, "goal")');
-    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-assists"), detail.eligibleMembers, "assist")');
+    // UG-CR-GATE-CFM-027: the players a result may name are this competition's own eligibleMembers, or — for a match the teams arranged — exactly the two frozen rosters of that match.
+    expect(adminHtml).toContain("const players = arranged ? matchPlayers(detail, f, teams) : detail.eligibleMembers;");
+    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-goals"), players, "goal")');
+    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-assists"), players, "assist")');
+    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-attestations"), players, "attestation")');
+    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-goals"), players, "goal")');
+    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-assists"), players, "assist")');
   });
 
   it("the admin page renders the scorekeeper, both rosters, and check-ins by display name, never a raw gaming-member id", () => {

@@ -1,3 +1,4 @@
+import { LifetimeMatchError } from "../lib/gaming/competitions/lifetimeMatches";
 import { randomUUID } from "node:crypto";
 
 import { loadEnv } from "vite";
@@ -1361,6 +1362,7 @@ const ORGANIZER_CALLS: OrganizerCall[] = [
   { rpc: "withdraw_competition_plan_amendment_atomically", label: "withdraw a post-freeze plan change", call: (c, a) => compRepo.withdrawPlanAmendment(c.competitionId, a, "0".repeat(64)) },
   // UG-CR-GATE-SSS-019: the permanent four-team draw. A published matrix competition is past READY_TO_PUBLISH, so for its OWN active organizer this reports the draw's state
   // refusal (CompetitionDrawError, WRONG_STATE) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for it.
+  { rpc: "create_lifetime_matches_atomically", label: "open the lifetime matches", call: (c, a) => compRepo.createLifetimeMatches(c.competitionId, a) },
   { rpc: "create_competition_draw_atomically", label: "make the four-team draw", call: (c, a) => compRepo.createCompetitionDraw(c.competitionId, a, randomUUID()) },
   // UG-CR-GATE-SSS-022: the schedule proposal. A published matrix competition is past READY_TO_PUBLISH, so for its OWN active organizer this reports the proposal's state refusal
   // (ScheduleProposalError, WRONG_STATE) — after, never instead of, the ownership check, the host-revocation guard and the request's shape the rest of this matrix proves for it.
@@ -1567,7 +1569,7 @@ describe("[T14, T15, T16, T17] ownership and revocation hold on every organizer 
         expect(outcome, `${entry.label}: an active host must not be refused as a stranger or as revoked`).not.toBeInstanceOf(CompetitionAccessDeniedError);
         expect(outcome, `${entry.label}`).not.toBeInstanceOf(HostAccessRevokedError);
         // A state refusal is a known domain refusal: one the shared status table maps, or one of the plan-change, draw, proposal, publication or lifetime-entry operations' own typed refusals (their routes answer for them).
-        const known = statusForCompetitionsError(outcome) !== null || outcome instanceof PlanAmendmentError || outcome instanceof CompetitionDrawError || outcome instanceof ScheduleProposalError || outcome instanceof SchedulePublicationError || outcome instanceof LifetimeTeamError;
+        const known = statusForCompetitionsError(outcome) !== null || outcome instanceof PlanAmendmentError || outcome instanceof CompetitionDrawError || outcome instanceof ScheduleProposalError || outcome instanceof SchedulePublicationError || outcome instanceof LifetimeTeamError || outcome instanceof LifetimeMatchError;
         expect(known, `${entry.label}: expected a known domain refusal (state), got ${(outcome as Error)?.name}`).toBe(true);
       }
     }

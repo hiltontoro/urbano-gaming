@@ -1136,7 +1136,7 @@ describe("[10][11] one rejection terminates the proposal, and an unavailable cap
       await expectRejectsLazy(compRepo.decidePlanAmendment(ctx.competitionId, actor, p.digest, "CONFIRMED"), async () => PlanAmendmentNotAvailableError);
     }
     expect(await rawQuery("select proname from pg_proc where pronamespace = 'public'::regnamespace and proname ~ '(amend|override|replace_captain|captain)' and proname !~ '^competition_' order by proname")).toEqual(
-      [...AMENDMENT_RPCS].sort().map((proname) => ({ proname })));
+      [...AMENDMENT_RPCS, "add_competition_captain_goal", "read_competition_captain_match", "write_competition_captain_match", "write_competition_captain_match_date"].sort().map((proname) => ({ proname })));
     expect((await statusFor(ctx, ctx.organizer.gamingMemberId))!.amendment!.confirmedCount).toBe(3);
     expect(await resolutionOf(p.digest)).toBeNull();
     expect((await currentRevision(ctx.competitionId))!.revisionNumber).toBe(2);

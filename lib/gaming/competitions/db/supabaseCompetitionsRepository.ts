@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import type { CompetitionsRepository, CompetitionAdministrationReads, CompetitionPlanningStore, CompetitionPlanAmendmentStore, CompetitionDrawStore, CompetitionScheduleProposalStore, CompetitionSchedulePublicationStore } from "./competitionsRepository";
+import type { CompetitionsRepository, CompetitionAdministrationReads, CompetitionPlanningStore, CompetitionPlanAmendmentStore, CompetitionDrawStore, CompetitionScheduleProposalStore, CompetitionSchedulePublicationStore, CompetitionLifetimeMatchStore } from "./competitionsRepository";
 import type {
   CompetitionRecord, CompetitionTeamRecord, CompetitionRegistrationRecord, CompetitionJoinRequestRecord,
   CompetitionTeamMembershipRecord, CompetitionFixtureRecord, CompetitionRosterRevisionRecord,
@@ -10,11 +10,13 @@ import type {
   ParticipationAttestationInput, CompetitionPlanningPlan, CompetitionPlanningRevisionRecord, SavePlanningRevisionResult,
   RegistrationStatusRead, RegistrationFreezeRecord, PlanAmendmentFacts, PlanAmendmentDecision, PlanAmendmentStatusRecord, ProposePlanAmendmentResult,
   DecidePlanAmendmentResult, WithdrawPlanAmendmentResult, CompetitionDrawRead, CreateCompetitionDrawResult, ScheduleRequestPlacement, CreateScheduleProposalResult, ScheduleProposalRead, PublishScheduledCompetitionResult,
+  MatchDetailsInput, LifetimeMatchRecord, CreateLifetimeMatchesResult,
 } from "../types";
 import { PlanningIntentMismatchError, PlanningValidationError, formatUtcOffset, planToRpcPayload, planningValidationFromDatabase } from "../planning";
 import { PlanAmendmentValidationError, planAmendmentErrorFromDatabase, planAmendmentRpcPayload, planAmendmentStatusFromDatabase } from "../planAmendment";
 import { registrationFreezeErrorFromDatabase, registrationOpeningErrorFromDatabase } from "../registrationFreeze";
 import { assertDrawVerifies, drawErrorFromDatabase, drawRecordFromDatabase } from "../draw";
+import { lifetimeMatchErrorFromDatabase, lifetimeMatchesFromDatabase, matchLocalTimestamp } from "../lifetimeMatches";
 import { assertScheduleProposalVerifies, scheduleProposalErrorFromDatabase, scheduleProposalRecordFromDatabase, scheduleReadFromDatabase, scheduleRpcPlacements } from "../scheduleProposal";
 import { assertSchedulePublicationVerifies, schedulePublicationErrorFromDatabase, schedulePublicationRecordFromDatabase } from "../schedulePublication";
 import {
@@ -25,6 +27,7 @@ import {
   ReasonRequiredError, InvalidDecisionError, FixtureNotFoundError, FixtureNotOpenForRosterError, RosterMemberNotApprovedError, EmptyRosterError, DuplicateRosterEntryError,
   ScorekeeperConflictOfInterestError, FixtureNotReadyForCheckinError, NotOnRosterError, FixtureNotInEvidencePhaseError,
   InvalidScoreError, ShootoutRequiredError, InvalidShootoutWinnerError, InvalidGoalTeamError, EvidenceParticipantNotAttestedError,
+  CaptainReportsRequiredError,
   InvalidAssistError, RegulationScoreEventMismatchError, FixtureNotReadyToFinalizeError, EvidenceMissingError,
   InvalidForfeitingTeamError, UnsupportedActivityKeyError, MinimumParticipationNotMetError,
   UnsupportedTargetFactTypeError, TargetFactNotFoundError, TargetFactFixtureMismatchError,
@@ -48,6 +51,14 @@ function minimumParticipationFrom(message: string): number | null {
 export function translateError(error: { code?: string; message?: string }): Error {
   const msg = typeof error.message === "string" ? error.message : "";
   const table: Array<[string, () => Error]> = [
+    // UG-CR-GATE-CFM-027: the refusals about the date, time and venue of a match the teams arranged, and about a match whose teams are not both known yet, have their own typed
+    // error (the shared status table asks it for its status). They come first, as the entries below did: a code is matched by containment, in this order. Opening the matches
+    // is translated by its own method, so the pilot's own code (LIFETIME_FLOW_NOT_ENABLED) is never matched here.
+    ["MATCH_DETAILS_REQUIRED", () => lifetimeMatchErrorFromDatabase(msg)!],
+    ["MATCH_DETAILS_NOT_ACCEPTED", () => lifetimeMatchErrorFromDatabase(msg)!],
+    ["MATCH_DETAILS_INVALID", () => lifetimeMatchErrorFromDatabase(msg)!],
+    ["MATCH_PLAYED_IN_FUTURE", () => lifetimeMatchErrorFromDatabase(msg)!],
+    ["MATCH_TEAMS_NOT_KNOWN", () => lifetimeMatchErrorFromDatabase(msg)!],
     // UG-CR-GATE-SSS-025: the schedule publication's refusals — and the manual publication's retirement for a competition that belongs to the schedule journey — have their own
     // typed errors (the shared status table does not know them; the publish route answers for them). They come first, as the proposal, draw, amendment and freeze entries did:
     // a code is matched by containment, in this order. The not-publishable code carries the stable code of the rule it breaks.
@@ -136,6 +147,7 @@ export function translateError(error: { code?: string; message?: string }): Erro
     ["EMPTY_ROSTER", () => new EmptyRosterError()],
     ["DUPLICATE_ROSTER_ENTRY", () => new DuplicateRosterEntryError()],
     ["SCOREKEEPER_CONFLICT_OF_INTEREST", () => new ScorekeeperConflictOfInterestError(msg)],
+    ["CAPTAIN_MATCH_REQUIRES_REPORTS", () => new CaptainReportsRequiredError()],
     ["FIXTURE_NOT_READY_FOR_CHECKIN", () => new FixtureNotReadyForCheckinError()],
     ["NOT_ON_ROSTER", () => new NotOnRosterError()],
     ["FIXTURE_NOT_IN_EVIDENCE_PHASE", () => new FixtureNotInEvidencePhaseError()],
@@ -229,7 +241,7 @@ function mapPlanningRevision(row: any): CompetitionPlanningRevisionRecord {
   };
 }
 
-export class SupabaseCompetitionsRepository implements CompetitionsRepository, CompetitionAdministrationReads, CompetitionPlanningStore, CompetitionPlanAmendmentStore, CompetitionDrawStore, CompetitionScheduleProposalStore, CompetitionSchedulePublicationStore {
+export class SupabaseCompetitionsRepository implements CompetitionsRepository, CompetitionAdministrationReads, CompetitionPlanningStore, CompetitionPlanAmendmentStore, CompetitionDrawStore, CompetitionScheduleProposalStore, CompetitionSchedulePublicationStore, CompetitionLifetimeMatchStore {
   private client: SupabaseClient;
 
   constructor(supabaseUrl: string, supabaseServiceKey: string) {
@@ -596,6 +608,43 @@ export class SupabaseCompetitionsRepository implements CompetitionsRepository, C
     return { competitionFixtureEvidenceId: row.competition_fixture_evidence_id, fixtureState: row.fixture_state, alreadySubmitted: row.already_submitted };
   }
 
+  async createLifetimeMatches(competitionId: string, organizerGamingMemberId: string): Promise<CreateLifetimeMatchesResult> {
+    const { data, error } = await this.client.rpc("create_lifetime_matches_atomically", {
+      p_competition_id: competitionId, p_organizer_gaming_member_id: organizerGamingMemberId,
+    });
+    // The pilot's own codes first (LIFETIME_MATCHES_*, and LIFETIME_FLOW_NOT_ENABLED, which the shared table must never match), then the shared table.
+    if (error) throw (error.code === "P0001" ? lifetimeMatchErrorFromDatabase(typeof error.message === "string" ? error.message : "") : null) ?? translateError(error);
+    // The answer is judged strictly before it is handed on: a response that is not exactly the three matches is a failure, never "nothing yet".
+    return lifetimeMatchesFromDatabase(data);
+  }
+
+  async submitLifetimeMatchResult(
+    competitionFixtureId: string, scorekeeperGamingMemberId: string, teamAScore: number, teamBScore: number,
+    goalEvents: GoalEventInput[], assistEvents: AssistEventInput[], participationAttestations: ParticipationAttestationInput[],
+    penaltyShootoutWinningTeamId: string | null, matchDetails: MatchDetailsInput
+  ) {
+    const { data, error } = await this.client.rpc("submit_lifetime_match_result_atomically", {
+      p_competition_fixture_id: competitionFixtureId, p_scorekeeper_gaming_member_id: scorekeeperGamingMemberId,
+      p_team_a_score: teamAScore, p_team_b_score: teamBScore, p_goal_events: goalEvents, p_assist_events: assistEvents,
+      p_participation_attestations: participationAttestations, p_penalty_shootout_winning_team_id: penaltyShootoutWinningTeamId,
+      p_played_local: matchLocalTimestamp(matchDetails), p_venue: matchDetails.venue,
+    });
+    if (error) throw translateError(error);
+    const row = Array.isArray(data) ? data[0] : data;
+    return { competitionFixtureEvidenceId: row.competition_fixture_evidence_id, fixtureState: row.fixture_state, alreadySubmitted: row.already_submitted };
+  }
+
+  async getLifetimeMatchRecord(competitionFixtureId: string): Promise<LifetimeMatchRecord | null> {
+    const { data, error } = await this.client.from("competition_lifetime_match_records").select("played_local, time_zone, venue, assigned_date").eq("competition_fixture_id", competitionFixtureId).maybeSingle();
+    if (error) throw error;
+    if (!data) return null;
+    return {
+      playedLocal: typeof data.played_local === "string" ? data.played_local.slice(0, 16).replace(" ", "T") : null,
+      ...(typeof data.assigned_date === "string" ? { assignedDate: data.assigned_date } : {}),
+      timeZone: data.time_zone as string, venue: data.venue as string,
+    };
+  }
+
   async raiseDispute(competitionFixtureId: string, raisedByGamingMemberId: string, targetFactType: string, targetFactId: string, reason: string) {
     const { data, error } = await this.client.rpc("raise_competition_dispute_atomically", {
       p_competition_fixture_id: competitionFixtureId, p_raised_by_gaming_member_id: raisedByGamingMemberId,
@@ -918,7 +967,7 @@ function mapTeam(r: Record<string, unknown>): CompetitionTeamRecord {
 function mapFixture(r: Record<string, unknown>): CompetitionFixtureRecord {
   return {
     competitionFixtureId: r.competition_fixture_id as string, competitionId: r.competition_id as string,
-    fixtureRole: r.fixture_role as CompetitionFixtureRecord["fixtureRole"], scheduledAt: r.scheduled_at as string,
+    fixtureRole: r.fixture_role as CompetitionFixtureRecord["fixtureRole"], scheduledAt: (r.scheduled_at as string | null) ?? null,
     teamACompetitionTeamId: (r.team_a_competition_team_id as string | null) ?? null,
     teamBCompetitionTeamId: (r.team_b_competition_team_id as string | null) ?? null,
     teamASourceFixtureId: (r.team_a_source_fixture_id as string | null) ?? null,
