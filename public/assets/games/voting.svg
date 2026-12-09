@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Urna de votación con una boleta entrando por la ranura">
+  <g transform="translate(0 2)">
+    <g stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round" stroke-linecap="round">
+      <!-- top face of the lid -->
+      <path d="M56 94 L200 94 L228 136 L28 136 Z" fill="#E3E4E8"/>
+      <!-- slot -->
+      <rect x="68" y="108" width="120" height="14" rx="7" fill="#0B0B0B" stroke="none"/>
+      <!-- ballot going into the slot -->
+      <path d="M82 115 L95.5 18.5 L174.5 29.6 L162.5 115 Z" fill="#F5F1E8"/>
+      <path d="M108 66 L124 82 L151 49" fill="none" stroke="#7C3AED" stroke-width="15"/>
+      <!-- lid edge and body -->
+      <path d="M44 156 L212 156 L206 225 Q205 233 197 233 L59 233 Q51 233 50 225 Z" fill="#A7ABB3"/>
+      <rect x="28" y="136" width="200" height="22" rx="4" fill="#C3C6CD"/>
+      <path d="M65 174 L68 215" fill="none" stroke="#D9DBE0" stroke-width="8"/>
+      <path d="M42 147 L90 147" fill="none" stroke="#EEF0F3" stroke-width="6"/>
+      <!-- lock -->
+      <rect x="111" y="146" width="34" height="34" rx="8" fill="#D4AF37"/>
+      <circle cx="128" cy="159" r="5" fill="#0B0B0B" stroke="none"/>
+      <path d="M128 160 L128 170" fill="none" stroke="#0B0B0B" stroke-width="5"/>
+    </g>
+  </g>
+</svg>

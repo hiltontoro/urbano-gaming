@@ -5,7 +5,9 @@ import path from "node:path";
 import vm from "node:vm";
 
 /**
- * The Home and the four experience pages (Founder direction of 2026-10-31).
+ * The Home and the four experience pages (Founder direction of 2026-10-31; the Home was redesigned on the Founder's request of 2026-12-07:
+ * Score, Poker and Trivia first, then a "how do you want to play" card beside URBANO Voting, which now holds the past event, then Competitions.
+ * The header, menu, tabs and account controls of the new Home are covered by __tests__/homeRedesign.test.ts).
  *
  * The Home shows a featured card ("Destacado": the Halloween contest at The Pub by Beer Box, an URBANO Voting experience, with its TWO buttons "Votar por tu
  * disfraz favorito" and "Participar como concursante") and, below it, the four experiences of URBANO Gaming in this order: URBANO Voting, URBANO Score, URBANO
@@ -39,8 +41,10 @@ const PUBLIC = path.join(ROOT, "public");
 const read = (file: string) => readFileSync(path.join(PUBLIC, file), "utf8");
 
 const EXPERIENCES = ["voting", "score", "trivia", "poker"] as const;
-// The order of the panels on the Home (Founder, 2026-10-31): Voting is LAST because the featured card above it is already its Halloween experience.
-const PANEL_ORDER = ["score", "trivia", "poker", "voting"] as const;
+/** Words the Home does not use: to bet, to join or play right now, and promises of what is coming. */
+const PUSHY = /jugar ahora|play now|unirme|join now|votar ahora|vote now|inscrib|register|apost|\bbet\b|playtest|próximamente|coming soon/i;
+// The order of the four experience cards on the Home (Founder, 2026-12-07): Score on its own row, Poker and Trivia side by side, Voting in the lower block.
+const PANEL_ORDER = ["score", "poker", "trivia", "voting"] as const;
 type Experience = (typeof EXPERIENCES)[number];
 const PAGE_FILE: Record<Experience, string> = { voting: "voting.html", score: "score.html", trivia: "trivia.html", poker: "poker.html" };
 const ALL_PAGES = ["index.html", ...EXPERIENCES.map((k) => PAGE_FILE[k])];
@@ -69,18 +73,19 @@ const tick = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 // ----------------------------------------------------------------------------------------------------------------------------
 describe("the Home: a featured card, then four experiences with one way into each", () => {
   const doc = dom("index.html");
-  const panels = Array.from(doc.querySelectorAll("ul.xp-grid > li > article.xp"));
+  const panels = Array.from(doc.querySelectorAll("#experiences article.xp"));
 
-  it("shows exactly four panels, in the Founder's order: URBANO Score, URBANO Trivia, URBANO Poker, URBANO Voting (Voting last, since the featured card is already its Halloween experience; every name uniform)", () => {
+  it("shows exactly four experience cards, in the Founder's order: URBANO Score, URBANO Poker, URBANO Trivia, URBANO Voting (every name uniform)", () => {
     expect(panels.map((p) => EXPERIENCES.find((k) => p.classList.contains(`xp-${k}`)))).toEqual([...PANEL_ORDER]);
-    expect(panels.map((p) => visibleText(p.querySelector(".xp-title")!))).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Poker", "URBANO Voting"]);
+    expect(panels.map((p) => visibleText(p.querySelector(".xp-title")!))).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     for (const lang of [ES, EN]) for (const k of EXPERIENCES) expect(lang[`home.xp.${k}.title`], k).toMatch(/^URBANO [A-Z][a-z]+$/);
   });
 
-  it("each panel has exactly ONE link, to that experience's own page, and its words are 'Descubrí más' (and the experience's name for a screen reader)", () => {
+  it("each card has exactly ONE link to that experience's own page, and its words are 'Descubrí más' (and the experience's name for a screen reader); only Voting also holds the past event's link", () => {
     for (const [i, panel] of panels.entries()) {
       const k = PANEL_ORDER[i];
-      const anchors = Array.from(panel.querySelectorAll("a"));
+      const anchors = Array.from(panel.querySelectorAll("a")).filter((a) => !a.closest("#history"));
+      expect(links(panel).length - anchors.length, k).toBe(k === "voting" ? 1 : 0);
       expect(anchors, k).toHaveLength(1);
       expect(anchors[0].getAttribute("href"), k).toBe("/" + PAGE_FILE[k]);
       expect(anchors[0].classList.contains("xp-cta"), k).toBe(true);
@@ -91,14 +96,17 @@ describe("the Home: a featured card, then four experiences with one way into eac
     }
   });
 
-  it("keeps Halloween as Past events before the experiences, with one closed-event link and no active participation controls", () => {
+  it("keeps Halloween as a past event inside the URBANO Voting card, with one closed-event link and no active participation controls", () => {
     const card = doc.getElementById("halloween-history")!;
     expect(card).not.toBeNull();
     expect(visibleText(card.querySelector(".xf-label")!)).toBe("Evento finalizado");
     expect(visibleText(card.querySelector(".xf-title")!)).toBe("Halloween 2026");
     expect(card.querySelector(".xf-title")!.tagName).toBe("H3");
-    expect(doc.getElementById("history")!.nextElementSibling!.id).toBe("experiences");
-    expect(doc.getElementById("history-heading")!.textContent).toBe("Past events");
+    const history = doc.getElementById("history")!;
+    expect(history.contains(card)).toBe(true); // /halloween-2026.html links back to /#history: the anchor stays, and the list opens when someone arrives on it
+    expect(history.closest("article.xp-voting")).not.toBeNull();
+    expect(history.hidden).toBe(false);
+    expect(doc.getElementById("history-heading")).toBeNull(); // the section of its own, above the experiences, is gone
     expect(doc.getElementById("featured-contest")).toBeNull();
     expect(links(card)).toEqual(["/halloween-2026.html"]);
     expect(card.querySelectorAll("[data-feat], [data-feat-cats], [data-feat-status]")).toHaveLength(0);
@@ -111,33 +119,51 @@ describe("the Home: a featured card, then four experiences with one way into eac
     const card = doc.getElementById("halloween-history")!;
     expect(card.querySelectorAll("button, form, input")).toHaveLength(0);
     expect(card.querySelector("a")!.textContent).toBe("Ver el evento");
+    expect(card.closest("[hidden]")).toBeNull(); // the list is closed by the page script, never by the markup: without scripts it is simply there
     expect(existsSync(path.join(PUBLIC, "halloween-2026.html"))).toBe(true);
   });
 
-  it("has no 'play' control and no link into a flow: the only links in the page body are the four panels', the only buttons are the language selector and the account control, and there is no form", () => {
+  it("has no link into a flow: the page body links to the four experiences, to the room of URBANO Papelitos, to URBANO Towers and to the past event; its buttons only show and hide what is already written; there is no form", () => {
     const main = doc.querySelector("main")!;
-    expect(links(main)).toEqual(["/halloween-2026.html", ...PANEL_ORDER.map((k) => "/" + PAGE_FILE[k])]);
-    expect(Array.from(doc.querySelectorAll("button")).map((b) => b.id || b.getAttribute("data-lang"))).toEqual(["es", "en", "btn-signin"]);
+    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+    const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
+      || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
+    expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle"]);
+    expect(Array.from(doc.querySelectorAll("button")).map(name)).toEqual([
+      "menu-btn", "lang-trigger", "es", "en", "account-open", "account-open", "btn-signin", "account-close", "login", "register", "finish", "signout", // the header and its account sheet
+      "finish", // the line that offers to finish a half-made account
+      "tab-mini", "tab-duel", "tab-solo", "past-toggle", // the page body
+      "menu-close", "login", "register", "finish", "signout", "es", "en", // the full-screen menu
+    ]);
     expect(doc.querySelectorAll("form, input, select, textarea, [role='button'], [onclick]").length).toBe(0);
     for (const lang of [ES, EN]) {
       const words = [...EXPERIENCES.flatMap((k) => [lang[`home.xp.${k}.kicker`], lang[`home.xp.${k}.title`], lang[`home.xp.${k}.desc`]]), lang["home.xp.cta"], lang["home.xp.choose"], lang["home.hero.title"], lang["home.hero.sub"]].join(" | ");
-      expect(words).not.toMatch(/jugar ahora|play now|unirme|join now|votar ahora|vote now|inscrib|register|apost|\bbet\b|playtest|próximamente|coming soon/i);
+      expect(words).not.toMatch(PUSHY);
     }
+  });
+
+  it("no word of the page body, in either language, pushes to bet, join or hurry ('Coming soon' is the approved wording for what is not ready yet)", () => {
+    const keys = Array.from(new Set(Array.from(doc.querySelectorAll("main [data-i18n]"), (e) => e.getAttribute("data-i18n")!)));
+    expect(keys).toContain("home.play.duel.line");
+    expect(keys.length).toBeGreaterThan(35);
+    expect(EN["home.chip.soon"]).toBe("Coming soon"); // the one exception: it translates the approved "Pronto"
+    for (const key of keys.filter((k) => k !== "home.chip.soon")) for (const lang of [ES, EN]) expect(lang[key], key).not.toMatch(PUSHY);
   });
 
   it("is static where it matters: its own code makes no request (the featured card's one read is made by /featuredContest.js, the account control's by the shared client), and it carries none of the old Home's data scripts", () => {
     const html = HTML["index.html"];
     const scripts = Array.from(doc.querySelectorAll("script")).map((s) => s.getAttribute("src") ?? (s.id ? `inline#${s.id}` : "inline"));
-    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/halloween-memories.js", "inline#i18n-fallback", "/urbanoAuth.js", "inline"]);
+    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "inline"]);
     const inline = Array.from(doc.querySelectorAll("script:not([src])")).filter((s) => s.id !== "i18n-fallback").map((s) => s.textContent).join("\n");
     expect(inline).not.toMatch(/fetch\(|XMLHttpRequest|\/api\//);
-    for (const gone of ["hostAvailability.js", "homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/halloween.html"]) expect(html, gone).not.toContain(gone);
+    for (const gone of ["hostAvailability.js", "homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/halloween.html", "halloween-memories.js"]) expect(html, gone).not.toContain(gone);
+    expect(doc.querySelector('link[href="/experience.css"]'), "the Home carries its own styles").toBeNull();
   });
 
   it("every word of the featured card and of the four panels is in the first HTML (no script is needed to see them), in Spanish", () => {
     const text = visibleText(doc.querySelector("main")!);
     for (const k of EXPERIENCES) for (const part of ["kicker", "title", "desc"]) expect(text, `${k}.${part}`).toContain(ES[`home.xp.${k}.${part}`]);
-    for (const key of ["heading", "status", "title", "description", "link"]) expect(text, `history.${key}`).toContain(ES[`home.history.${key}`]);
+    for (const key of ["status", "title", "link", "toggle"]) expect(text, `history.${key}`).toContain(ES[`home.history.${key}`]);
     expect(doc.documentElement.getAttribute("lang")).toBe("es");
   });
 
@@ -181,7 +207,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
     expect(legal.closest(".xp-teams")).toBe(score.querySelector("ul.ten-crests")!.closest(".xp-teams"));
     expect(score.querySelector(".xp-teams a, .xp-teams button")).toBeNull();
     // the button still comes last in the panel's words
-    expect(Array.from(score.querySelector(".xp-body")!.children).map((e) => e.className)).toEqual(["xp-title", "xp-desc", "xp-teams", "xp-cta"]);
+    expect(Array.from(score.querySelector(".xp-body")!.children).map((e) => e.className)).toEqual(["xp-logo", "xp-title", "xp-desc", "xp-teams", "xp-cta"]);
     for (const other of ["voting", "trivia", "poker"]) expect(doc.querySelector(`article.xp-${other}`)!.querySelector("[data-club], .club-crest, .ten-crests")).toBeNull();
     expect(doc.getElementById("halloween-history")!.querySelector("[data-club], .club-crest, .ten-crests")).toBeNull();
   });
@@ -192,17 +218,21 @@ describe("the Home: a featured card, then four experiences with one way into eac
     }
   });
 
-  it("every picture is decoration: empty alt text, the size of its file, and no panel depends on a picture for its words", () => {
+  it("every picture is decoration: empty alt text, the size of its file, and no card depends on a picture for its words", () => {
     const imgs = Array.from(doc.querySelectorAll("main img"));
-    expect(imgs).toHaveLength(5); // the featured card and the four panels
-    for (const img of imgs) {
-      expect(img.getAttribute("alt")).toBe("");
+    for (const img of imgs) expect(img.getAttribute("alt"), img.getAttribute("src")!).toBe("");
+    const photos = imgs.filter((i) => i.getAttribute("src")!.startsWith("/assets/home/"));
+    expect(photos).toHaveLength(5); // the four experience cards and the past event
+    for (const img of photos) {
       expect(img.getAttribute("width")).toBe("1280");
       expect(img.getAttribute("height")).toBe("720");
     }
-    // the five pictures are five different files, except that the featured card and the URBANO Voting panel may not show the same one
-    const sources = imgs.map((i) => i.getAttribute("src"));
-    expect(new Set(sources).size).toBe(sources.length);
+    // five different files: no card shows the same photograph as another
+    expect(new Set(photos.map((i) => i.getAttribute("src"))).size).toBe(photos.length);
+    // the other pictures are the games' own marks, one per game, in page order
+    const marks = imgs.filter((i) => !photos.includes(i)).map((i) => i.getAttribute("src"));
+    expect(marks).toEqual(["score", "poker", "trivia"].map((k) => `/assets/games/${k}.svg`)
+      .concat(["/duel-mark.svg"], ["papelitos", "math-duel", "rutas", "towers", "voting", "competitions"].map((k) => `/assets/games/${k}.svg`)));
   });
 });
 
@@ -264,14 +294,49 @@ describe("the header's sign-in control works on all five pages, with the real sh
       const button = doc.getElementById("btn-signin") as HTMLElement;
       expect(button.style.visibility, "revealed by the shared client once it has attached").not.toBe("hidden");
       expect(button.textContent).toBe("Iniciar sesión / Crear cuenta");
-      button.click();
+      if (file === "index.html") {
+        // the Home keeps the client's own button out of sight: the way in is the header's account button, then the sheet
+        expect(button.hidden).toBe(true);
+        const opener = doc.querySelector(".account-btn") as HTMLButtonElement;
+        expect(opener.hidden).toBe(false);
+        opener.click();
+        (doc.querySelector('#account-sheet [data-account-action="login"]') as HTMLElement).click();
+      } else {
+        button.click();
+      }
       await new Promise((r) => setTimeout(r, 40));
       const panel = (doc.querySelector("[data-urbano-signin-panel]")?.textContent ?? "").replace(/\s+/g, " ");
-      expect(panel).toContain("Entrá a URBANO");
-      expect(panel).toContain("Iniciar sesión");
-      expect(panel).toContain("Crear cuenta");
+      if (file === "index.html") {
+        expect(panel).toContain("Iniciar sesión");
+        expect(panel).toContain("Elegí cómo recibir tu código.");
+      } else {
+        expect(panel).toContain("Entrá a URBANO");
+        expect(panel).toContain("Iniciar sesión");
+        expect(panel).toContain("Crear cuenta");
+      }
     });
   }
+
+  it("index.html: the new header's own controls appear once the shared client answers, and 'Iniciar sesión' and 'Crear cuenta' open that client's panel at the matching step", async () => {
+    const w = await boot("index.html");
+    const doc = w.document as Document;
+    const opener = doc.querySelector(".account-btn") as HTMLButtonElement;
+    const sheet = doc.getElementById("account-sheet") as HTMLElement;
+    const panel = () => doc.querySelector("[data-urbano-signin-panel]") as HTMLElement;
+    expect(opener.hidden).toBe(false);
+    expect(doc.documentElement.getAttribute("data-account")).toBe("signed-out");
+    for (const [action, note] of [["login", "Elegí cómo recibir tu código."], ["register", "Te enviaremos un código para confirmar que sos vos."]]) {
+      opener.click();
+      expect(sheet.hidden, action).toBe(false);
+      (sheet.querySelector(`[data-account-action="${action}"]`) as HTMLElement).click();
+      await new Promise((r) => setTimeout(r, 40));
+      expect(sheet.hidden, action).toBe(true);
+      expect(panel().style.display, action).toBe("block");
+      expect(panel().textContent, action).toContain(note);
+      doc.body.click(); // outside the panel: it closes, as on every page
+      expect(panel().style.display, action).toBe("none");
+    }
+  });
 });
 
 // ----------------------------------------------------------------------------------------------------------------------------
@@ -367,15 +432,16 @@ describe("the four experience pages", () => {
     });
   }
 
-  it("navigation and account controls remain shared; the Home alone has its requested brand/contact footer", () => {
-    const frame = (file: string) => {
-      const doc = dom(file);
-      const nav = doc.querySelector("nav.primary-nav")!.cloneNode(true) as Element;
+  it("the four experience pages share their navigation and account controls, and the Home's navigation offers the same four places (its header is its own since December 2026, as is its brand/contact footer)", () => {
+    const navOf = (file: string) => {
+      const nav = dom(file).querySelector("nav.primary-nav")!.cloneNode(true) as Element;
       nav.querySelectorAll("a").forEach((a) => { a.removeAttribute("aria-current"); a.classList.remove("is-active"); });
-      return doc.querySelector(".header-tools")!.outerHTML + nav.outerHTML;
+      return nav.outerHTML.replace(/>\s+</g, "><");
     };
-    const home = frame("index.html");
-    for (const file of ALL_PAGES.slice(1)) expect(frame(file), file).toBe(home);
+    const frame = (file: string) => dom(file).querySelector(".header-tools")!.outerHTML + navOf(file);
+    const [first, ...rest] = ALL_PAGES.slice(1);
+    for (const file of rest) expect(frame(file), file).toBe(frame(first));
+    expect(navOf("index.html")).toBe(navOf(first));
   });
 
   it("the URBANO Voting page states what is true and nothing more: no prize, sponsor, fee, capacity or rule is invented; the Halloween block repeats the featured card's two buttons", () => {
@@ -698,7 +764,7 @@ describe("the featured card: fixed read-only entry links, replaced by contest li
 // ----------------------------------------------------------------------------------------------------------------------------
 // the CSS contract of the layout
 // ----------------------------------------------------------------------------------------------------------------------------
-describe("the layout contract (experience.css)", () => {
+describe("the layout contract of the experience pages (experience.css; the Home carries its own styles, covered by __tests__/homeRedesign.test.ts and clubCrests.test.ts)", () => {
   const block = (source: string, header: string) => {
     const start = source.indexOf(header);
     expect(start, header).toBeGreaterThanOrEqual(0);
@@ -769,13 +835,12 @@ describe("the layout contract (experience.css)", () => {
     expect(block(CSS, ".lp-live-prizes {")).toMatch(/color:\s*var\(--ink\)/);
   });
 
-  it("the strip in the Score panel: two rows of five in a wide card, one row of ten in a stacked card (a phone), five again at 320 px, and the names' own layout still wins when no crest is drawn", () => {
-    const panel = (css: string) => css.match(/\.xp-teams \.ten-crests\s*\{[^}]*grid-template-columns:\s*repeat\((\d+)/g) ?? [];
-    expect(panel(CSS).map((r) => Number(/repeat\((\d+)/.exec(r)![1]))).toEqual([5, 10, 5]);
-    expect(block(CSS, "@media (max-width: 640px)")).toMatch(/\.xp-teams \.ten-crests\s*\{[^}]*repeat\(10/);
-    expect(block(CSS, "@media (max-width: 339px)")).toMatch(/\.xp-teams \.ten-crests\s*\{[^}]*repeat\(5/);
-    expect(CSS).toMatch(/\.xp-teams \.ten-crests:not\(:has\(\.club-crest\)\)\s*\{[^}]*repeat\(auto-fit,\s*minmax\(112px/);
-    expect(block(CSS, ".xp-teams {")).toMatch(/background:\s*rgba\(10,\s*10,\s*10,\s*0\.78\)/); // its own dark backing: the small words never depend on the picture behind them
+  it("the strip in the Home's Score card: one row of ten, two rows of five at 320 px, and the names' own layout still wins when no crest is drawn", () => {
+    const home = HTML["index.html"].slice(HTML["index.html"].indexOf("<style>"), HTML["index.html"].indexOf("</style>"));
+    const panel = home.match(/\.xp-teams \.ten-crests\s*\{[^}]*grid-template-columns:\s*repeat\((\d+)/g) ?? [];
+    expect(panel.map((r) => Number(/repeat\((\d+)/.exec(r)![1]))).toEqual([10, 5, 10]); // everywhere, at 320 px, and on a computer
+    expect(block(home, "@media (max-width: 339px)")).toMatch(/\.xp-teams \.ten-crests\s*\{[^}]*repeat\(5/);
+    expect(home).toMatch(/\.xp-teams \.ten-crests:not\(:has\(\.club-crest\)\)\s*\{[^}]*repeat\(auto-fit,\s*minmax\(110px/);
   });
 
   it("a dark scrim sits between every picture and its words, strongest where the words are (the left of a wide card, the foot of the picture on a phone), and the picture shows at its own brightness", () => {

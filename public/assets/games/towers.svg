@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Torre de piezas de mayor a menor en un poste">
+  <g stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round">
+    <!-- peg -->
+    <path d="M117 76 V31 Q117 20 128 20 Q139 20 139 31 V76 Z" fill="#B58C63"/>
+    <path d="M124 34 V50" fill="none" stroke="#DDBC96" stroke-width="5" stroke-linecap="round"/>
+    <!-- base -->
+    <rect x="20" y="210" width="216" height="26" rx="9" fill="#A57F57"/>
+    <path d="M34 220 H60" fill="none" stroke="#CDAA83" stroke-width="5" stroke-linecap="round"/>
+    <!-- piece 4, largest -->
+    <rect x="34" y="174" width="188" height="36" rx="15" fill="#84434F" stroke="none"/>
+    <rect x="34" y="174" width="188" height="27" rx="13" fill="#A45A6B" stroke="none"/>
+    <rect x="34" y="174" width="188" height="36" rx="15" fill="none"/>
+    <path d="M50 186 H96" fill="none" stroke="#CE92A1" stroke-width="6" stroke-linecap="round"/>
+    <!-- piece 3 -->
+    <rect x="54" y="138" width="148" height="36" rx="15" fill="#8F6535" stroke="none"/>
+    <rect x="54" y="138" width="148" height="27" rx="13" fill="#B5834A" stroke="none"/>
+    <rect x="54" y="138" width="148" height="36" rx="15" fill="none"/>
+    <path d="M70 150 H108" fill="none" stroke="#DEB380" stroke-width="6" stroke-linecap="round"/>
+    <!-- piece 2 -->
+    <rect x="74" y="102" width="108" height="36" rx="15" fill="#42734F" stroke="none"/>
+    <rect x="74" y="102" width="108" height="27" rx="13" fill="#5A9367" stroke="none"/>
+    <rect x="74" y="102" width="108" height="36" rx="15" fill="none"/>
+    <path d="M89 114 H118" fill="none" stroke="#93C59E" stroke-width="6" stroke-linecap="round"/>
+    <!-- piece 1, smallest -->
+    <rect x="94" y="66" width="68" height="36" rx="15" fill="#3A5F8A" stroke="none"/>
+    <rect x="94" y="66" width="68" height="27" rx="13" fill="#4F7CAC" stroke="none"/>
+    <rect x="94" y="66" width="68" height="36" rx="15" fill="none"/>
+    <path d="M108 78 H126" fill="none" stroke="#8DB2DA" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</svg>

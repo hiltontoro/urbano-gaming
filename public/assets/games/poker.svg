@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Dos ases: de corazones y de picas">
+  <defs>
+    <path id="poker-a2-heart" d="M0 33 C-8 23 -35 9 -35 -12 C-35 -25 -26 -33 -16 -33 C-8 -33 -3 -29 0 -22 C3 -29 8 -33 16 -33 C26 -33 35 -25 35 -12 C35 9 8 23 0 33 Z"/>
+    <path id="poker-a2-spade" d="M0 -39 C9 -26 35 -11 35 11 C35 23 27 31 17 31 C11 31 6 28 3 24 C4 31 7 36 13 41 L-13 41 C-7 36 -4 31 -3 24 C-6 28 -11 31 -17 31 C-27 31 -35 23 -35 11 C-35 -11 -9 -26 0 -39 Z"/>
+    <path id="poker-a2-as" fill-rule="evenodd" d="M-4.2 -15 L4.2 -15 L13.5 15 L5.8 15 L3.9 8.6 L-3.9 8.6 L-5.8 15 L-13.5 15 Z M-2.3 3 L2.3 3 L0 -5.4 Z"/>
+  </defs>
+  <g transform="translate(98 126) rotate(-15)">
+    <rect x="-56" y="-80" width="112" height="160" rx="15" fill="#CFCBC0" stroke="#0B0B0B" stroke-width="7"/>
+    <use href="#poker-a2-heart" transform="translate(-23 4) scale(0.68)" fill="#C0323F"/>
+    <use href="#poker-a2-as" transform="translate(-35 -55)" fill="#C0323F"/>
+  </g>
+  <g transform="translate(160 133) rotate(11)">
+    <rect x="-57" y="-81" width="114" height="162" rx="15" fill="#F3EFE5" stroke="#0B0B0B" stroke-width="7"/>
+    <path d="M-22 -69 L38 -69" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-linecap="round"/>
+    <use href="#poker-a2-spade" transform="translate(2 4) scale(1.02)" fill="#1B1B20"/>
+    <use href="#poker-a2-as" transform="translate(-36 -54)" fill="#1B1B20"/>
+    <use href="#poker-a2-as" transform="translate(36 56) rotate(180)" fill="#1B1B20"/>
+  </g>
+</svg>

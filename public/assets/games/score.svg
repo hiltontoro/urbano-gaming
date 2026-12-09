@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Marcador de tarjetas con el resultado dos a uno">
+  <g stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round">
+    <!-- feet -->
+    <rect x="42" y="198" width="54" height="32" rx="9" fill="#A7ABB3"/>
+    <rect x="160" y="198" width="54" height="32" rx="9" fill="#A7ABB3"/>
+    <path d="M53 221 H70 M171 221 H188" fill="none" stroke="#E4E6EA" stroke-width="5" stroke-linecap="round"/>
+    <!-- board -->
+    <rect x="22.5" y="45" width="211" height="167" rx="20" fill="#A67F58" stroke="none"/>
+    <path d="M22.5 183 H233.5 V192 Q233.5 212 213.5 212 H42.5 Q22.5 212 22.5 192 Z" fill="#86643F" stroke="none"/>
+    <rect x="22.5" y="45" width="211" height="167" rx="20" fill="none"/>
+    <path d="M32.5 66 V168" fill="none" stroke="#CBA77F" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <!-- card faces, two halves -->
+  <g fill="#F7F4EC">
+    <rect x="40" y="68" width="66" height="128" rx="9"/>
+    <rect x="150" y="68" width="66" height="128" rx="9"/>
+  </g>
+  <g fill="#DED7C8">
+    <path d="M40 132 H106 V187 Q106 196 97 196 H49 Q40 196 40 187 Z"/>
+    <path d="M150 132 H216 V187 Q216 196 207 196 H159 Q150 196 150 187 Z"/>
+  </g>
+  <!-- digits: 2 and 1 -->
+  <g fill="none" stroke="#16141C" stroke-width="15" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M55 113 C55 101 63 95 73 95 C84 95 91.5 102.5 91.5 114 C91.5 122.5 87 129 79.5 138 L55 173 H91.5"/>
+    <path d="M167.5 112 L184.5 96 V173 M165.5 173 H200.5"/>
+  </g>
+  <!-- flip seam and card outlines -->
+  <g fill="none" stroke="#0B0B0B" stroke-linejoin="round">
+    <path d="M40 132 H106 M150 132 H216" stroke-width="4"/>
+    <rect x="40" y="68" width="66" height="128" rx="9" stroke-width="7"/>
+    <rect x="150" y="68" width="66" height="128" rx="9" stroke-width="7"/>
+  </g>
+  <!-- colon -->
+  <g fill="#FFFDF6" stroke="#0B0B0B" stroke-width="4.5">
+    <circle cx="128" cy="111" r="13"/>
+    <circle cx="128" cy="153" r="13"/>
+  </g>
+  <!-- team tabs, one centred on each card -->
+  <g stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round">
+    <rect x="45" y="27" width="56" height="28" rx="10" fill="#7C3AED"/>
+    <rect x="155" y="27" width="56" height="28" rx="10" fill="#D4AF37"/>
+  </g>
+</svg>

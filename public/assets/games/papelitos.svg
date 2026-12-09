@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Papelito doblado dos veces">
+  <defs>
+    <linearGradient id="a" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFDF6"/><stop offset="1" stop-color="#FFF6DA"/></linearGradient>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#D2B878"/><stop offset="0.28" stop-color="#E8D6A0"/><stop offset="1" stop-color="#F3E5B9"/></linearGradient>
+    <linearGradient id="c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9AE6C"/><stop offset="0.3" stop-color="#E3CF97"/><stop offset="1" stop-color="#F0E0B0"/></linearGradient>
+    <linearGradient id="d" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BFA15D"/><stop offset="0.32" stop-color="#DBC48A"/><stop offset="1" stop-color="#E9D8A6"/></linearGradient>
+    <linearGradient id="lift" x1="1" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F1E1AF"/></linearGradient>
+  </defs>
+  <g transform="rotate(-8 128 128)">
+    <rect x="37.5" y="41.5" width="189.0" height="189.0" rx="16.5" fill="#000000" opacity="0.016"/>
+    <rect x="38.25" y="42.25" width="187.5" height="187.5" rx="15.75" fill="#000000" opacity="0.016"/>
+    <rect x="39.0" y="43.0" width="186.0" height="186.0" rx="15.0" fill="#000000" opacity="0.016"/>
+    <rect x="39.75" y="43.75" width="184.5" height="184.5" rx="14.25" fill="#000000" opacity="0.016"/>
+    <rect x="40.5" y="44.5" width="183.0" height="183.0" rx="13.5" fill="#000000" opacity="0.016"/>
+    <rect x="41.25" y="45.25" width="181.5" height="181.5" rx="12.75" fill="#000000" opacity="0.016"/>
+    <rect x="42.0" y="46.0" width="180.0" height="180.0" rx="12.0" fill="#000000" opacity="0.016"/>
+    <rect x="42.75" y="46.75" width="178.5" height="178.5" rx="11.25" fill="#000000" opacity="0.016"/>
+    <rect x="43.5" y="47.5" width="177.0" height="177.0" rx="10.5" fill="#000000" opacity="0.016"/>
+    <rect x="44.25" y="48.25" width="175.5" height="175.5" rx="9.75" fill="#000000" opacity="0.016"/>
+    <rect x="45.0" y="49.0" width="174.0" height="174.0" rx="9.0" fill="#000000" opacity="0.016"/>
+    <rect x="45.75" y="49.75" width="172.5" height="172.5" rx="8.25" fill="#000000" opacity="0.016"/>
+    <rect x="46.5" y="50.5" width="171.0" height="171.0" rx="7.5" fill="#000000" opacity="0.016"/>
+    <rect x="47.25" y="51.25" width="169.5" height="169.5" rx="6.75" fill="#000000" opacity="0.016"/>
+    <rect x="48.0" y="52.0" width="168.0" height="168.0" rx="6.0" fill="#000000" opacity="0.016"/>
+    <rect x="48.75" y="52.75" width="166.5" height="166.5" rx="5.25" fill="#000000" opacity="0.016"/>
+    <rect x="49.5" y="53.5" width="165.0" height="165.0" rx="4.5" fill="#000000" opacity="0.016"/>
+  </g>
+  <g transform="rotate(-8 128 128)">
+    <path d="M44 44 L128 40 L128 128 L40 128 Z" fill="url(#a)"/>
+    <path d="M128 40 L212 44 L216 128 L128 128 Z" fill="url(#b)"/>
+    <path d="M40 128 L128 128 L128 216 L44 212 Z" fill="url(#c)"/>
+    <path d="M128 128 L216 128 L213 184 L184 213 L128 216 Z" fill="url(#d)"/>
+    <path d="M213 184 L184 213 L170 170 Z" fill="#6B5424" opacity="0.18"/>
+    <path d="M213 184 Q190 178 178 182 Q182 196 184 213 Z" fill="url(#lift)"/>
+  </g>
+</svg>

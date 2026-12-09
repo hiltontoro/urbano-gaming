@@ -15,7 +15,13 @@ import path from "node:path";
  * The tests of THOSE cards (their availability, their wording, their CSS, their negative controls) were retired with them; they are in git history at
  * 98bb902, and the old Home is kept in archive/home.score-card-2026-10-29.html. What the cards' CSS tests protected, and still applies to the
  * panels (a dark scrim between a picture and its words, pictures shown at their own brightness, ivory words with a shadow over a picture, dark chips,
- * nothing faded, nothing that scrolls sideways), is pinned for the panels in __tests__/experienceHome.test.ts. The assets, and their provenance, stay here.
+ * nothing faded, nothing that scrolls sideways), is pinned for the panels of the pages that load /experience.css in __tests__/experienceHome.test.ts; since
+ * 2026-12-07 the Home carries its own styles, and its own pins (the picture under the words, the scrim, nothing dimmed) are in __tests__/homeRedesign.test.ts.
+ * The assets, and their provenance, stay here.
+ *
+ * Update of 2026-12-07 (Founder: the Home redesign, with the game logos they approved): besides the five photographs the Home now shows the games' own
+ * marks, nine small SVG files in public/assets/games/ copied byte for byte from the approved set (Design/Logos de juegos/Aprobados) and pinned by hash
+ * below, plus the Duel mark that was already published at /duel-mark.svg. The marks are logos, not pictures of anything: they sit beside names.
  *
  * Limits, stated plainly: jsdom does not lay a page out or paint it. Legibility over the pictures is measured in a real browser, not here.
  */
@@ -68,6 +74,18 @@ const ASSETS: Record<string, { sourceSha256?: string; sha256: string; maxBytes: 
     maxBytes: 70_000, width: 1280, height: 720,
   },
 };
+// The approved game marks (Founder, 2026-12-07), byte for byte.
+const GAME_MARKS: Record<string, string> = {
+  "competitions.svg": "c2f214ef0789bd82c35955f502efa25a8281a069e7a6d3f0e756e4359cd89f16",
+  "math-duel.svg": "69fbb7ef72eb6b97eded7bf4890f3e7506bca0edd95329f1f1b2f1ea29964f6d",
+  "papelitos.svg": "687792b3c34176701458964eb5bf28510a5d86c436a52d4fe8df682da0c79c24",
+  "poker.svg": "c722fac7658a7c07a82d2193a45ef22a722a8d4f2585bbd67bea45796667922a",
+  "rutas.svg": "c992281a6546c1a5d6583c37a59b0173af09b7c39db78fbc9ccbc4f747e0e6a7",
+  "score.svg": "1b5fd90b2f4f58647f9f9dd26979a86d48333b9a6a086e45eb97af1c3b22510c",
+  "towers.svg": "a6281c0879e8778b56b8c6c6a55c2acf01d166bc3e52e8ba533085e085e2c1cb",
+  "trivia.svg": "bfa7c38eabad956863ae99e6a55be6aae3f8aab9a3840244af0b147cf6bc5c8b",
+  "voting.svg": "f54105ce4508a231faa91cbf69deb1a59e67d1a9070a77964fed7f95de42c2b9",
+};
 const PHOTOS = Object.keys(ASSETS).filter((n) => n.endsWith(".webp"));
 const DRAWINGS = Object.keys(ASSETS).filter((n) => n.endsWith(".svg"));
 const TOTAL_PHOTO_BUDGET_BYTES = 300_000;
@@ -75,7 +93,7 @@ const TOTAL_PHOTO_BUDGET_BYTES = 300_000;
 describe("Home art — the five photographs", () => {
   it("public/assets/home holds exactly the reviewed assets: five photographs and nothing else; no drawing, no Level 33 art, no stadium photograph, no PNG original", () => {
     expect(readdirSync(ASSET_DIR).sort()).toEqual(Object.keys(ASSETS).sort());
-    expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "home"]); // official logos are separate from photographs and club crests
+    expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "games", "home"]); // official logos and game marks are separate from photographs and club crests
     expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/level|soccer-predictions|sports|stadium/i);
     expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
   });
@@ -122,13 +140,34 @@ describe("Home art — the five photographs", () => {
     for (const file of ["public/profile.html", "public/soccer-predictions.html"]) expect(readFileSync(path.join(ROOT, file), "utf8"), file).not.toMatch(IMAGE_OF_A_STADIUM);
   });
 
-  it("the page references exactly these five, each once, and nothing else: no other image file, no remote image, no preload", () => {
+  it("the game marks are exactly the nine approved files, byte for byte, small and self-contained: no script, no embedded or external picture, no text element, and every reference stays inside its own file", () => {
+    const dir = path.join(ROOT, "public/assets/games");
+    expect(readdirSync(dir).sort()).toEqual(Object.keys(GAME_MARKS).sort());
+    let total = 0;
+    for (const [name, hash] of Object.entries(GAME_MARKS)) {
+      const bytes = readFileSync(path.join(dir, name));
+      const svg = bytes.toString("utf8");
+      total += bytes.length;
+      expect(createHash("sha256").update(bytes).digest("hex"), name).toBe(hash);
+      expect(bytes.length, name).toBeLessThanOrEqual(12_000);
+      expect(svg.match(/^<svg\b[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/), name).not.toBeNull();
+      expect(svg, name).not.toMatch(/<script|<foreignObject|<text|<image|xlink:href|data:|javascript:|\son[a-z]+=|@import/i);
+      for (const reference of svg.match(/href="[^"]*"|url\([^)]*\)/g) ?? []) expect(reference, name).toMatch(/^(href="#|url\(#)/);
+    }
+    expect(total).toBeLessThanOrEqual(40_000);
+  });
+
+  it("the page references exactly these five, each once, and nothing else besides the brand and the game marks: no other image file, no remote image, no preload", () => {
     // (the explanatory comments may name a file; what is referenced is what the code references)
     for (const name of Object.keys(ASSETS)) expect(CODE.split(`/assets/home/${name}`).length - 1, name).toBe(1);
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?:webp|svg)/g)!.sort()).toEqual(Object.keys(ASSETS).map((n) => `/assets/home/${n}`).sort());
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?!webp|svg)\w+/g) ?? []).toEqual([]);
     const imageRefs = CODE.match(/[\w/.-]+\.(png|jpe?g|gif|svg|webp|avif)\b/gi) ?? [];
-    expect(imageRefs.filter((r) => !r.startsWith("/assets/home/")).sort()).toEqual(["/assets/brand/tecnomovi.svg", "/assets/brand/urbano-horizontal.png"]);
+    // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel mark is the one already published
+    expect(imageRefs.filter((r) => !r.startsWith("/assets/home/")).sort()).toEqual([
+      "/assets/brand/tecnomovi.svg", "/assets/brand/urbano-horizontal.png", "/assets/brand/urbano-horizontal.png",
+      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/duel-mark.svg",
+    ].sort());
     expect(INDEX_HTML).not.toMatch(/(?:src|href)=["']https?:[^"']*\.(png|jpe?g|gif|svg|webp|avif)/i);
     expect(INDEX_HTML).not.toMatch(/url\(\s*["']?https?:/i);
     expect(INDEX_HTML).not.toMatch(/rel=["']preload["']/i);
@@ -136,7 +175,7 @@ describe("Home art — the five photographs", () => {
   });
 
   it("brings nothing from the prototype and no external script besides language, crests and shared sign-in; the retired promotion no longer reads featured contests", () => {
-    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/halloween-memories.js", "/urbanoAuth.js"]);
+    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js"]);
     expect(CODE).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
   });
 });

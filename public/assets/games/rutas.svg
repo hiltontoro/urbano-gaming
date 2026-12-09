@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Tablero en tres dimensiones: cada pieza tiene su salida de color">
+  <defs>
+    <linearGradient id="rutas-c-rim" gradientUnits="userSpaceOnUse" x1="40" y1="60" x2="216" y2="200"><stop offset="0" stop-color="#FFFCF2"/><stop offset="1" stop-color="#E9DFC6"/></linearGradient>
+    <linearGradient id="rutas-c-left" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D8CCAD"/><stop offset="1" stop-color="#B9AC8C"/></linearGradient>
+    <linearGradient id="rutas-c-right" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#B3A585"/><stop offset="1" stop-color="#8F8266"/></linearGradient>
+    <linearGradient id="rutas-c-innerx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#938769"/><stop offset="1" stop-color="#A69A7C"/></linearGradient>
+    <linearGradient id="rutas-c-innery" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#BCAF8F"/><stop offset="1" stop-color="#CBBF9F"/></linearGradient>
+    <linearGradient id="rutas-c-floor" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#8C8472"/><stop offset="0.35" stop-color="#A39B87"/><stop offset="1" stop-color="#B9B19C"/></linearGradient>
+    <linearGradient id="rutas-c-ptop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#C79DFF"/><stop offset="1" stop-color="#9355F4"/></linearGradient>
+    <linearGradient id="rutas-c-pleft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8441F0"/><stop offset="1" stop-color="#6A2BD6"/></linearGradient>
+    <linearGradient id="rutas-c-pright" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5E25C2"/><stop offset="1" stop-color="#47189A"/></linearGradient>
+    <linearGradient id="rutas-c-gtop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FBE58C"/><stop offset="1" stop-color="#DDB93E"/></linearGradient>
+    <linearGradient id="rutas-c-gleft" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#CDA733"/><stop offset="1" stop-color="#AC8822"/></linearGradient>
+    <linearGradient id="rutas-c-gright" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9A7A1D"/><stop offset="1" stop-color="#7B6015"/></linearGradient>
+  </defs>
+  <path d="M128 60.7 L245.8 154.9 L128 249.2 L10.2 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 62.3 L243.8 154.9 L128 247.6 L12.2 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 64 L241.7 154.9 L128 245.9 L14.3 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 65.6 L239.7 154.9 L128 244.3 L16.3 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 67.3 L237.6 154.9 L128 242.6 L18.4 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 68.9 L235.5 154.9 L128 241 L20.5 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 70.6 L233.5 154.9 L128 239.3 L22.5 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M128 72.2 L231.4 154.9 L128 237.7 L24.6 154.9 Z" fill="#000000" opacity="0.06"/>
+  <path d="M20.9 128.2 L128 213.9 L128 230.4 L20.9 144.7 Z" fill="url(#rutas-c-left)" stroke="url(#rutas-c-left)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M235.1 128.2 L128 213.9 L128 230.4 L235.1 144.7 Z" fill="url(#rutas-c-right)" stroke="url(#rutas-c-right)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M128 62.3 L210.4 128.2 L128 194.2 L45.6 128.2 Z" fill="url(#rutas-c-floor)"/>
+  <path d="M168.4 160.5 L181.6 171.1 L140.4 204 L127.2 193.5 Z" fill="#B6AD97" stroke="#B6AD97" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M46.4 127.6 L87.6 160.5 L74.4 171.1 L33.2 138.1 Z" fill="#C4BCA6" stroke="#C4BCA6" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M165.9 97.9 L90.1 158.6" fill="none" stroke="#6F6857" stroke-width="3" opacity="0.85" stroke-linecap="round"/>
+  <path d="M168 99.6 L92.2 160.2" fill="none" stroke="#D4CDBB" stroke-width="1.8" opacity="0.75" stroke-linecap="round"/>
+  <path d="M90.1 97.9 L165.9 158.6" fill="none" stroke="#6F6857" stroke-width="3" opacity="0.85" stroke-linecap="round"/>
+  <path d="M88 99.6 L163.8 160.2" fill="none" stroke="#D4CDBB" stroke-width="1.8" opacity="0.75" stroke-linecap="round"/>
+  <path d="M128 43.4 L210.4 109.3 L210.4 128.2 L128 62.3 Z" fill="url(#rutas-c-innery)" stroke="url(#rutas-c-innery)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M128 43.4 L45.6 109.3 L45.6 128.2 L128 62.3 Z" fill="url(#rutas-c-innerx)" stroke="url(#rutas-c-innerx)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M128 23.6 L235.1 109.3 L222.8 119.2 L128 43.4 L45.6 109.3 L33.2 99.4 Z" fill="url(#rutas-c-rim)" stroke="url(#rutas-c-rim)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M128 62.3 L210.4 128.2 L208.8 129.6 L128 65 L47.2 129.6 L45.6 128.2 Z" fill="#3A321F" opacity="0.05"/>
+  <path d="M128 62.3 L210.4 128.2 L207.1 130.9 L128 67.6 L48.9 130.9 L45.6 128.2 Z" fill="#3A321F" opacity="0.05"/>
+  <path d="M128 62.3 L210.4 128.2 L205.5 132.2 L128 70.2 L50.5 132.2 L45.6 128.2 Z" fill="#3A321F" opacity="0.05"/>
+  <path d="M128 62.3 L210.4 128.2 L203.8 133.5 L128 72.9 L52.2 133.5 L45.6 128.2 Z" fill="#3A321F" opacity="0.05"/>
+  <path d="M128 62.3 L210.4 128.2 L202.2 134.8 L128 75.5 L53.8 134.8 L45.6 128.2 Z" fill="#3A321F" opacity="0.05"/>
+  <path d="M128 62.3 L210.4 128.2 L200.5 136.1 L128 78.1 L55.5 136.1 L45.6 128.2 Z" fill="#3A321F" opacity="0.05"/>
+  <path d="M130.1 68.6 L165.2 100 L128.7 129.3 L92.1 99 Z" fill="#2A2213" opacity="0.06"/><path d="M131.7 69.9 L166.2 103.5 L129.3 133 L92.4 101.3 Z" fill="#2A2213" opacity="0.06"/><path d="M133.4 71.2 L167.2 106.9 L130 136.7 L92.7 103.7 Z" fill="#2A2213" opacity="0.06"/><path d="M135 72.5 L168.2 110.3 L130.6 140.4 L93.1 106.1 Z" fill="#2A2213" opacity="0.06"/><path d="M136.7 73.9 L169.2 113.7 L131.3 144.1 L93.4 108.5 Z" fill="#2A2213" opacity="0.06"/><path d="M138.3 75.2 L170.2 117.2 L132 147.7 L93.7 110.8 Z" fill="#2A2213" opacity="0.06"/><path d="M91.7 68.6 L128 97.6 L128 125.6 L91.7 96.6 Z" fill="url(#rutas-c-gleft)" stroke="url(#rutas-c-gleft)" stroke-width="0.6" stroke-linejoin="round"/><path d="M164.3 68.6 L128 97.6 L128 125.6 L164.3 96.6 Z" fill="url(#rutas-c-gright)" stroke="url(#rutas-c-gright)" stroke-width="0.6" stroke-linejoin="round"/><path d="M128 39.6 L164.3 68.6 L128 97.6 L91.7 68.6 Z" fill="url(#rutas-c-gtop)" stroke="url(#rutas-c-gtop)" stroke-width="0.6" stroke-linejoin="round"/><path d="M94.7 68.6 L128 41.8 L161.3 68.6" fill="none" stroke="#FFFFFF" stroke-width="2.2" opacity="0.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M128 54.1 L146.1 68.6 L128 83.1 L109.9 68.6 Z" fill="#FFF6CF"/>
+  <path d="M235.1 109.3 L181.6 152.1 L181.6 187.6 L235.1 144.7 Z" fill="url(#rutas-c-right)" stroke="url(#rutas-c-right)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M169.2 142.2 L181.6 152.1 L181.6 171.1 L169.2 161.2 Z" fill="url(#rutas-c-innery)" stroke="url(#rutas-c-innery)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M222.8 99.4 L235.1 109.3 L181.6 152.1 L169.2 142.2 Z" fill="url(#rutas-c-rim)" stroke="url(#rutas-c-rim)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M183.2 131 L195.6 140.9 L181.6 152.1 L169.2 142.2 Z" fill="#9F67F5" stroke="#9F67F5" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M195.6 140.9 L181.6 152.1 L181.6 171.1 L195.6 159.9 Z" fill="#6B2FD0" stroke="#6B2FD0" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M165.1 160.5 L177.9 174.1 L140.4 204 L126.3 191.6 Z" fill="#2A2213" opacity="0.06"/><path d="M166.7 161.9 L176.2 175.4 L138.5 205.6 L126.6 194 Z" fill="#2A2213" opacity="0.06"/><path d="M168.4 163.2 L174.6 176.7 L136.5 207.1 L126.9 196.3 Z" fill="#2A2213" opacity="0.06"/><path d="M170 164.5 L172.9 178 L134.5 208.7 L127.3 198.7 Z" fill="#2A2213" opacity="0.06"/><path d="M171.7 165.8 L171.3 179.3 L132.5 210.3 L127.6 201.1 Z" fill="#2A2213" opacity="0.06"/><path d="M173.3 167.1 L169.6 180.6 L130.6 211.9 L127.9 203.5 Z" fill="#2A2213" opacity="0.06"/><path d="M125.9 156.3 L163.8 186.6 L163.8 219.5 L125.9 189.2 Z" fill="url(#rutas-c-pleft)" stroke="url(#rutas-c-pleft)" stroke-width="0.6" stroke-linejoin="round"/><path d="M200.9 156.9 L163.8 186.6 L163.8 219.5 L200.9 189.9 Z" fill="url(#rutas-c-pright)" stroke="url(#rutas-c-pright)" stroke-width="0.6" stroke-linejoin="round"/><path d="M163 126.6 L200.9 156.9 L163.8 186.6 L125.9 156.3 Z" fill="url(#rutas-c-ptop)" stroke="url(#rutas-c-ptop)" stroke-width="0.6" stroke-linejoin="round"/><path d="M128.9 156.3 L163 128.8 L197.9 156.9" fill="none" stroke="#FFFFFF" stroke-width="2.2" opacity="0.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <ellipse cx="163.4" cy="156.6" rx="14" ry="11.2" fill="#FBF7EC"/>
+  <path d="M20.9 109.3 L33.2 119.2 L33.2 138.1 L74.4 171.1 L74.4 152.1 L128 195 L128 230.4 L20.9 144.7 Z" fill="url(#rutas-c-left)" stroke="url(#rutas-c-left)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M45.6 109.3 L33.2 119.2 L33.2 138.1 L45.6 128.2 Z" fill="#8A6D18" stroke="#8A6D18" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M140.4 185.1 L128 195 L128 230.4 L140.4 220.5 Z" fill="url(#rutas-c-right)" stroke="url(#rutas-c-right)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M128 175.2 L140.4 185.1 L128 195 L115.6 185.1 Z" fill="url(#rutas-c-rim)" stroke="url(#rutas-c-rim)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M128 175.2 L140.4 185.1 L128 195 L115.6 185.1 Z" fill="#9F67F5" stroke="#9F67F5" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M33.2 99.4 L45.6 109.3 L33.2 119.2 L20.9 109.3 Z" fill="#E0BC41" stroke="#E0BC41" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M86.8 142.2 L128 175.2 L115.6 185.1 L74.4 152.1 Z" fill="url(#rutas-c-rim)" stroke="url(#rutas-c-rim)" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M86.8 142.2 L100.8 153.5 L88.4 163.3 L74.4 152.1 Z" fill="#E0BC41" stroke="#E0BC41" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M20.9 109.3 L33.2 119.2 L33.2 138.1 L20.9 128.2 Z" fill="#B8941F" stroke="#B8941F" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M74.4 152.1 L88.4 163.3 L88.4 182.3 L74.4 171.1 Z" fill="#B8941F" stroke="#B8941F" stroke-width="0.6" stroke-linejoin="round"/>
+  <path d="M140.4 185.1 L128 195 L128 213.9 L140.4 204 Z" fill="#6B2FD0" stroke="#6B2FD0" stroke-width="0.6" stroke-linejoin="round"/>
+</svg>
