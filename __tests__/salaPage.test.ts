@@ -66,6 +66,29 @@ function drawnSquares(node: Element) {
 }
 
 describe("creating and joining", () => {
+  it("names the game and shows its mark on the first screen, and keeps that to one line inside a room", async () => {
+    const page = open(server());
+    await until(() => page.view() === "entry", "entry");
+    const header = () => page.$("sala-game");
+    expect(header().querySelector("h1")!.textContent).toBe("URBANO Papelitos");
+    const mark = header().querySelector("img")!;
+    expect([mark.getAttribute("src"), mark.getAttribute("alt")]).toEqual(["/papelitos-mark.svg", ""]);
+    expect(header().querySelector("p")!.textContent).toBe("Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.");
+    expect(header().closest("[hidden]")).toBeNull();
+    expect(page.doc.title).toBe("Papelitos — URBANO Gaming");
+    expect(header().classList.contains("sala-game--compact")).toBe(false);
+
+    page.type("create-name", "Ana");
+    page.submit("form-create");
+    await page.inRoom();
+    expect(header().classList.contains("sala-game--compact")).toBe(true);
+
+    page.click("btn-other");
+    await until(() => page.view() === "entry", "entry again");
+    expect(header().classList.contains("sala-game--compact")).toBe(false);
+    expect(page.errors).toEqual([]);
+  });
+
   it("creates a room and shows its code, the host and the link to invite", async () => {
     const srv = server();
     const host = await hostWithRoom(srv);
@@ -74,7 +97,7 @@ describe("creating and joining", () => {
     expect(host.doc.documentElement.scrollTop).toBe(0);
     expect(host.$("room-link").textContent).toBe(`http://localhost/sala.html?sala=${ROOM}`);
     expect(host.names()).toEqual(["Ana"]);
-    expect([...host.memberItem("Ana").querySelectorAll(".sala-badge")].map((b) => b.textContent)).toEqual(["Anfitrión", "Vos"]);
+    expect([...host.memberItem("Ana").querySelectorAll(".sala-badge")].map((b) => b.textContent)).toEqual(["Vos"]);
     expect(host.$("members-title").textContent).toBe("En la sala (1)");
     expect(host.win.location.search).toBe(`?sala=${ROOM}`);
     expect(host.seats().current).toBe(ROOM);
@@ -681,6 +704,17 @@ describe("two languages", () => {
     for (const key of used) expect(es[key], key).toBeDefined();
   });
 
+  it("never names a host on screen, in either language: the role stays inside (D-11)", () => {
+    const page = open(server());
+    const room = page.win.UrbanoSala.strings as Record<string, Record<string, string>>;
+    const game = page.win.UrbanoPapelitos.strings as Record<string, Record<string, string>>;
+    const written = new JSDOM(SALA_HTML).window.document.body;
+    written.querySelectorAll("script").forEach((node) => node.remove());
+    const words = [room.es, room.en, game.es, game.en].flatMap((table) => Object.values(table));
+    expect(words.length).toBeGreaterThan(300);
+    for (const text of [...words, written.textContent!]) expect(text).not.toMatch(/anfitri|\bhost(s|ing)?\b/i);
+  });
+
   it("switching to English translates the room, including what was already drawn", async () => {
     const srv = server();
     const host = await hostWithRoom(srv);
@@ -690,9 +724,10 @@ describe("two languages", () => {
 
     host.click(host.doc.querySelector('[data-lang="en"]')!);
     expect(host.doc.documentElement.lang).toBe("en");
-    expect(host.doc.title).toBe("Party room — URBANO Gaming");
+    expect(host.doc.title).toBe("Papelitos — URBANO Gaming");
+    expect(host.doc.querySelector(".sala-game-lead")!.textContent).toBe("Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.");
     expect(host.$("members-title").textContent).toBe("In the room (2)");
-    expect(host.memberItem("Ana").textContent).toContain("Host");
+    expect([...host.memberItem("Ana").querySelectorAll(".sala-badge")].map((b) => b.textContent)).toEqual(["You"]);
     expect(host.$("dialog-title").textContent).toBe("Remove Beto?");
     expect(host.$("btn-close-room").textContent).toBe("Close the room");
     expect(host.errors).toEqual([]);
