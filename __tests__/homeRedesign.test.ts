@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import * as jsdomModule from "jsdom";
 
@@ -699,7 +699,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     expect(await home.pressLink(".xp-score .xp-cta")).toBe(false);
     expect(home.panelShown()).toBe(false);
     expect(await home.pressLink(".xp-score .xp-cta")).toBe(true); // nothing open: the link is followed
-    for (const card of [".xp-poker .xp-cta", ".xp-trivia .xp-cta", ".xp-voting .voting-actions a", '.game a[href="/towers.html"]']) {
+    for (const card of [".xp-poker .xp-cta", ".xp-trivia .xp-cta", ".xp-voting .voting-actions a", '.game a[href="/sala.html"]', '.game a[href="/towers.html"]']) {
       await openPanel();
       expect(await home.pressLink(card), card).toBe(false);
     }
@@ -1164,17 +1164,20 @@ describe("how do you want to play", () => {
     expect(home.focused().id).toBe("tab-solo");
   });
 
-  it("offers only what can be played: Towers has the one link (saying it is in English), Math Duel needs a host, and what is not ready has no link", async () => {
+  it("offers only what can be played: Papelitos opens its room, Towers says it is in English, Math Duel needs a host, and what is not ready has no link", async () => {
     const home = await boot();
     const games = home.$$(".game").map((game) => [
       home.words(game.querySelector(".game-name")), home.words(game.querySelector(".chip")), game.querySelector("a")?.getAttribute("href") ?? null, game.querySelectorAll("button").length,
     ]);
     expect(games).toEqual([
-      ["URBANO Papelitos", "Pronto", null, 0],
+      ["URBANO Papelitos", "", "/sala.html", 0],
       ["Math Duel", "Con anfitrión", null, 0],
       ["URBANO Rutas", "Pronto", null, 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);
+    expect(home.words(home.$('.game a[href="/sala.html"]'))).toBe("Jugar: URBANO Papelitos");
+    expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
+    for (const page of ["sala.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
     const towers = home.$('.game a[href="/towers.html"]');
     expect(home.doc.getElementById(towers.getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(home.words(towers)).toBe("Jugar: URBANO Towers");

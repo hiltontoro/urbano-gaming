@@ -107,7 +107,7 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
       prepareWindow(w, { now: HOME_NOW, ...opts });
       w.UrbanoAuth = {
         attachSignInButton: (button: any, status: any, options: any) => { attach.push({ button, status, options }); },
-        ...(opts.account ? { getState: async () => ({ status: "unauthenticated" }), onIdentityChange: async () => () => {}, onIdentityReset: async () => () => {} } : {}),
+        ...(opts.account ? { getState: async () => ({ status: "unauthenticated" }), onIdentityChange: async () => () => {}, onIdentityReset: async () => () => {}, onAuthStateChange: async () => () => {} } : {}),
       };
       w.fetch = async (url: string, init?: any) => {
         calls.push({ url: String(url), method: init?.method ?? "GET" });
@@ -127,10 +127,10 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
 type HomePage = Awaited<ReturnType<typeof loadHome>>;
 
 /** The Home pushes nobody into a flow: no element anywhere on the page says "Jugar ahora" / "Play now"; the links in its body are the four experiences'
- *  "Descubrí más" / "Discover more", URBANO Towers and the past event; its only buttons there show and hide what is already written. */
+ *  "Descubrí más" / "Discover more", the games open to play (Papelitos, Towers) and the past event; its only buttons there show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
   expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
 }
@@ -326,7 +326,7 @@ describe("Home — honest panels", () => {
     expect(page.doc.querySelector('a[href*="quiz"], a[href*="competitions"], a[href*="community-voting"]')).toBeNull();
   });
 
-  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); URBANO Towers is the one game linked directly (Founder, 2026-12-07), once, saying it is only in English", async () => {
+  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are URBANO Papelitos, through its room (Founder, 2026-12-08), and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
     const page = await loadHome();
     expect(page.doc.querySelector('a[href*="rutas"], a[href*="race"], a[href*="pulse"]')).toBeNull();
     expect(INDEX_HTML).not.toMatch(/rutas\.html|race\.html|pulse/i);
@@ -335,6 +335,9 @@ describe("Home — honest panels", () => {
     expect(towers[0].getAttribute("href")).toBe("/towers.html");
     expect(page.doc.getElementById(towers[0].getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(towers[0].closest("article.xp")).toBeNull(); // not one of the four experiences
+    const room = page.doc.querySelectorAll('a[href*="sala"]');
+    expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html"]);
+    expect(room[0].closest("#panel-mini .game")).not.toBeNull();
   });
 
   it("the retired Level 33 is gone from the page and from every language, and URBANO Score is a panel of its own", async () => {

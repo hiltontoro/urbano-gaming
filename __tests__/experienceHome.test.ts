@@ -123,9 +123,9 @@ describe("the Home: a featured card, then four experiences with one way into eac
     expect(existsSync(path.join(PUBLIC, "halloween-2026.html"))).toBe(true);
   });
 
-  it("has no link into a flow: the page body links to the four experiences, to URBANO Towers (the one game that can be played alone) and to the past event; its buttons only show and hide what is already written; there is no form", () => {
+  it("has no link into a flow: the page body links to the four experiences, to the room of URBANO Papelitos, to URBANO Towers and to the past event; its buttons only show and hide what is already written; there is no form", () => {
     const main = doc.querySelector("main")!;
-    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
     expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle"]);
