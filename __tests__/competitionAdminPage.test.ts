@@ -916,7 +916,7 @@ describe("UG-CR-GATE-SSS-004 — the draft planning editor (organizer-owned DRAF
       await new Promise((r) => setTimeout(r, 80));
       expect(page.doc.getElementById("planning-form"), label).toBeNull();
       expect(page.doc.querySelectorAll("#planning-section input, #planning-section textarea, #planning-section button"), label).toHaveLength(0);
-      expect(page.text(), label).not.toContain("Soccer 5v5");
+      expect(page.doc.getElementById("planning-section")?.textContent ?? "", label).not.toContain("Soccer 5v5");
       page.close();
     }
     for (const [label, reply] of [

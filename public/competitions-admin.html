@@ -273,7 +273,7 @@
   <h2>Create Competition</h2>
   <div class="row">
     <div class="field"><label for="c-name">Competition name</label><br /><input id="c-name" placeholder="Competition name" style="min-width:min(240px,100%)" /></div>
-    <div class="field"><label for="c-activity">Format</label><br /><select id="c-activity"><option value="SOCCER_5V5">SOCCER_5V5</option></select></div>
+    <div class="field"><label for="c-activity">Format</label><br /><select id="c-activity"><option value="SOCCER_5V5">Soccer 5v5</option></select></div>
     <button id="btn-create-competition" style="align-self:flex-end;">Create</button>
   </div>
   <p class="msg" id="msg-competition"></p>
@@ -848,7 +848,7 @@ document.getElementById("btn-create-competition").addEventListener("click", asyn
     await loadCompetitions();
   } else if (res.status === 403) {
     // An approved host who lands here is refused by the server; say so in plain words and point to where their one pilot is created.
-    setMsg("msg-competition", "Creating a competition here needs internal platform access. If you are an approved Competition Organizer, create your one pilot from Apply to Host Competitions.", "error");
+    setMsg("msg-competition", "Creating a competition here needs internal platform access. If you are an approved Competition Organizer, create your competition from Apply to Host Competitions.", "error");
   } else setMsg("msg-competition", (res.json && res.json.error) || "Failed to create competition.", "error");
 });
 

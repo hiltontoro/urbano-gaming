@@ -502,7 +502,7 @@
   function buildMember(region) {
     const model = region.model;
     const competition = region.options.competition;
-    const { root, head } = regionShell(region, "team-entries", "Team entries", "Invite-only pilot");
+    const { root, head } = regionShell(region, "team-entries", "Team entries", "Invitation only");
     const active = model.join !== null || (model.offers && model.offers.some((o) => o.kind === "MEMBERSHIP")) || (model.teams && model.teams.length > 0)
       || (model.entries && model.entries.length > 0) || (model.claims && model.claims.length > 0);
     if (region.ui.expanded === null) region.ui.expanded = keptOpen || !!active || !!region.status.text;
@@ -938,7 +938,7 @@
     const v1 = !!model.state && model.state.flow === "V1";
     // A freeze this surface has just had confirmed stands, whatever the next read manages to say.
     const stage = region.ui.frozen ? "FROZEN" : stageOf(model.state);
-    const { root, head } = regionShell(region, "entries-organizer", "Team entries", "Invite-only pilot");
+    const { root, head } = regionShell(region, "entries-organizer", "Team entries", "Invitation only");
     const refresh = button("Refresh", "secondary", "refresh");
     refresh.id = "entries-refresh";
     refresh.addEventListener("click", () => refreshSurface(region));

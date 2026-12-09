@@ -5,6 +5,7 @@ import type { CompetitionDrawRead, CompetitionDrawRecord, CreateCompetitionDrawR
 import { isActiveOrganizer } from "./organizerAccess";
 import { CompetitionAccessDeniedError, CompetitionNotFoundError, HostAccessRevokedError } from "./types";
 import type { PlanningViolation } from "./planning";
+import { buildKnockoutBracket } from "./knockoutBracket";
 
 /**
  * UG-CR-GATE-SSS-019 — the auditable four-team draw, backend foundation (application side).
@@ -130,12 +131,18 @@ export function canonicalTeamOrder(teamIds: readonly string[]): string[] {
   return lowered.sort(byteOrder);
 }
 
+const [firstSemifinal, secondSemifinal] = buildKnockoutBracket(DRAW_TEAM_COUNT);
+const teamAtDrawSlot = <T>(order: readonly T[], slot: typeof firstSemifinal.teamA): T => {
+  if (slot.kind !== "DRAW_POSITION") throw new Error("A semifinal in the four-team draw must use a drawn team.");
+  return order[slot.position - 1];
+};
+
 /** The two semifinals of a drawn order: positions 1–2 are Semifinal 1 (position 1 is team A), positions 3–4 are Semifinal 2. A position is a slot, never a rank. */
 export function deriveSemifinals<T>(drawnOrder: readonly T[]): [{ fixtureRole: "SEMIFINAL_1"; teamA: T; teamB: T }, { fixtureRole: "SEMIFINAL_2"; teamA: T; teamB: T }] {
   if (!Array.isArray(drawnOrder) || drawnOrder.length !== DRAW_TEAM_COUNT) throw new RangeError("Exactly four drawn teams form the two semifinals.");
   return [
-    { fixtureRole: "SEMIFINAL_1", teamA: drawnOrder[0], teamB: drawnOrder[1] },
-    { fixtureRole: "SEMIFINAL_2", teamA: drawnOrder[2], teamB: drawnOrder[3] },
+    { fixtureRole: "SEMIFINAL_1", teamA: teamAtDrawSlot(drawnOrder, firstSemifinal.teamA), teamB: teamAtDrawSlot(drawnOrder, firstSemifinal.teamB) },
+    { fixtureRole: "SEMIFINAL_2", teamA: teamAtDrawSlot(drawnOrder, secondSemifinal.teamA), teamB: teamAtDrawSlot(drawnOrder, secondSemifinal.teamB) },
   ];
 }
 

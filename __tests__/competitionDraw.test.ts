@@ -1,3 +1,4 @@
+import { buildKnockoutBracket } from "../lib/gaming/competitions/knockoutBracket";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
@@ -1201,5 +1202,26 @@ describe("the new tests are registered in the explicit lists", () => {
     expect(scripts.test).toContain("__tests__/competitionDraw.test.ts");
     expect(scripts["test:contract"]).toContain("__tests__/competitionDrawSupabase.contract.test.ts");
     expect(scripts["test:contract"]).not.toContain("competitionDraw.test.ts");
+  });
+});
+
+describe("single-elimination bracket topology", () => {
+  it.each([4, 8, 16])("uses all %i teams once and advances every winner to exactly one downstream slot", (count) => {
+    const matches = buildKnockoutBracket(count);
+    expect(matches).toHaveLength(count - 1);
+    const slots = matches.flatMap(({ teamA, teamB }) => [teamA, teamB]);
+    const drawPositions = slots.flatMap((slot) => slot.kind === "DRAW_POSITION" ? [slot.position] : []);
+    expect(drawPositions).toEqual(Array.from({ length: count }, (_, index) => index + 1));
+    const feeds = slots.flatMap((slot) => slot.kind === "WINNER" ? [`${slot.round}:${slot.match}`] : []);
+    expect(feeds).toEqual(matches.slice(0, -1).map(({ round, match }) => `${round}:${match}`));
+    expect(matches.at(-1)).toMatchObject({ round: Math.log2(count), match: 1 });
+  });
+
+  it("keeps concurrent tournament plans independent and rejects sizes that need byes", () => {
+    const eight = buildKnockoutBracket(8);
+    const four = buildKnockoutBracket(4);
+    expect(four).toHaveLength(3);
+    expect(buildKnockoutBracket(8)).toEqual(eight);
+    expect(() => buildKnockoutBracket(6)).toThrow(RangeError);
   });
 });
