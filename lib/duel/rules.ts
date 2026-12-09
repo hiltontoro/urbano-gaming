@@ -9,7 +9,8 @@
  * (__tests__/helpers/duelRoomRepositoryContract.ts): change them together.
  */
 
-import { MIN_ACTIVE_QUESTIONS, MIX_CATEGORY_KEY } from "./categories";
+import { MATH_CATEGORY_KEY, MIN_ACTIVE_QUESTIONS, MIX_CATEGORY_KEY } from "./categories";
+import { drawFixtureChallenge, generateSuddenDeathChallenge } from "./mathRounds";
 import {
   DuelError,
   type DuelAnswer,
@@ -33,6 +34,8 @@ export const DUEL_RULES = {
   standardRounds: 5,
   idleRoomMs: 24 * 60 * 60 * 1000,
   maxNameLength: 40,
+  /** A written answer must fit the 32-bit integer the database keeps it in. */
+  maxAnswer: 2_147_483_647,
 } as const;
 
 export interface BankQuestion {
@@ -114,6 +117,7 @@ function inCategory(question: BankQuestion, category: string): boolean {
 }
 
 export function isCategoryOffered(bank: readonly BankQuestion[], category: string): boolean {
+  if (category === MATH_CATEGORY_KEY) return true; // generated: it needs nothing from the bank
   return bank.filter((q) => inCategory(q, category)).length >= MIN_ACTIVE_QUESTIONS;
 }
 
@@ -160,8 +164,47 @@ function lastUsedByQuestion(state: RoomState): Map<string, number> {
   return lastUsed;
 }
 
+/** When each arithmetic operation of the room last opened a round, by its text. */
+function lastUsedByOperation(state: RoomState): Map<string, number> {
+  const lastUsed = new Map<string, number>();
+  for (const match of state.matches) {
+    for (const round of match.rounds) {
+      if (round.answerType !== "NUMBER") continue;
+      lastUsed.set(round.prompt, Math.max(round.opensAt, lastUsed.get(round.prompt) ?? 0));
+    }
+  }
+  return lastUsed;
+}
+
+/** An arithmetic round: written answer, no options, no question of the bank. */
+function openMathRound(state: RoomState, match: StoredMatch, number: number, opensAt: number, deps: RuleDeps): void {
+  const phase = number <= DUEL_RULES.standardRounds ? "STANDARD" : "SUDDEN_DEATH";
+  const challenge =
+    phase === "STANDARD"
+      ? drawFixtureChallenge(lastUsedByOperation(state), () => deps.random())
+      : generateSuddenDeathChallenge(() => deps.random(), new Set(match.rounds.map((r) => r.prompt)));
+  match.rounds.push({
+    id: deps.newId(),
+    number,
+    phase,
+    answerType: "NUMBER",
+    questionId: null,
+    prompt: challenge.prompt,
+    options: null,
+    correctAnswer: challenge.answer,
+    opensAt,
+    closesAt: opensAt + DUEL_RULES.roundMs,
+    resolvedAt: null,
+    answers: [],
+  });
+}
+
 /** Appends the next round to `match` (a part of the draft `state`). False when nothing can be asked. */
 function openRound(state: RoomState, match: StoredMatch, number: number, opensAt: number, deps: RuleDeps): boolean {
+  if (match.category === MATH_CATEGORY_KEY) {
+    openMathRound(state, match, number, opensAt, deps);
+    return true;
+  }
   const question = drawQuestion(deps.bank(), match.category, lastUsedByQuestion(state), () => deps.random());
   if (!question) return false;
   const shuffled = shuffleOptions(question.options, question.correctIndex, () => deps.random());
@@ -349,6 +392,8 @@ export function submitAnswer(
   if (now < round.opensAt) throw new DuelError("ROUND_NOT_OPEN");
   if (
     !Number.isInteger(value) ||
+    value < -DUEL_RULES.maxAnswer - 1 ||
+    value > DUEL_RULES.maxAnswer ||
     (round.answerType === "CHOICE" && (value < 0 || value >= round.options!.length))
   ) {
     throw new DuelError("INVALID_ANSWER");

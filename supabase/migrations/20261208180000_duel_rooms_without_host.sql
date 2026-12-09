@@ -7,6 +7,13 @@
 -- does not touch the hosted Duel (duels, duel_responses, duel_math_*), which
 -- stays exactly as it is.
 --
+-- Two categories are not bank categories. `sorprendeme` mixes every active
+-- question of the bank. `matematicas` asks generated arithmetic (the hosted
+-- Math Duel's operations and difficulty, copied into duel_math_fixture and
+-- duel_math_sudden_death): it is always offered, its rounds are answered with
+-- a number, and they have no bank question. The generation lives here because
+-- the next round opens inside duel_advance_room, in the same transaction.
+--
 -- Time belongs to the database. Every function that reads or changes a room
 -- first locks the room row, then brings it up to date with the clock
 -- (duel_advance_room): expired rounds are resolved and the next one opened, in
@@ -20,7 +27,7 @@
 --   countdown before round 1   3 s      standard rounds        5
 --   a round stays open        15 s      network grace          1 s
 --   pause before next round    4 s      idle room expires     24 h
---   a category is offered with at least 10 active questions
+--   a category is offered with at least 10 active questions (matematicas always)
 --
 -- Containment: row level security with no policy, every client role revoked,
 -- service_role granted, and every function's EXECUTE revoked from
@@ -55,6 +62,8 @@ create table public.duel_questions (
   created_at    timestamptz not null default now(),
 
   constraint duel_questions_category_check check (category ~ '^[a-z][a-z0-9_]{0,39}$'),
+  -- The mix and the arithmetic are not bank categories.
+  constraint duel_questions_reserved_category_check check (category not in ('sorprendeme', 'matematicas')),
   constraint duel_questions_prompt_check check (char_length(prompt) between 1 and 300),
   constraint duel_questions_options_check check (
     case when jsonb_typeof(options) = 'array'
@@ -142,7 +151,7 @@ create unique index duel_room_matches_one_playing_per_room
 -- A round keeps its own copy of what was asked: the prompt, the options as they
 -- were shuffled and which one is correct. Editing the bank never rewrites a
 -- game. answer_type NUMBER (no options, correct_answer is the number itself,
--- no bank question) is what generated arithmetic challenges will use.
+-- no bank question) is what the generated arithmetic challenges use.
 create table public.duel_room_rounds (
   round_id       uuid primary key default gen_random_uuid(),
   match_id       uuid not null references public.duel_room_matches (match_id) on delete cascade,
@@ -172,7 +181,9 @@ create table public.duel_room_rounds (
         end
       else options is null
     end
-  )
+  ),
+  -- A generated challenge has no question of the bank behind it.
+  constraint duel_room_rounds_number_has_no_question_check check (answer_type = 'CHOICE' or question_id is null)
 );
 
 create unique index duel_room_rounds_number_unique on public.duel_room_rounds (match_id, number);
@@ -252,9 +263,12 @@ stable
 security invoker
 set search_path = public
 as $$
-  select count(*) >= 10
-  from duel_questions q
-  where q.active and (p_category = 'sorprendeme' or q.category = p_category);
+  select p_category = 'matematicas'
+    or (
+      select count(*) >= 10
+      from duel_questions q
+      where q.active and (p_category = 'sorprendeme' or q.category = p_category)
+    );
 $$;
 
 -- Locks the room, refuses one that is gone or idle for a day, and returns the
@@ -282,9 +296,103 @@ begin
 end;
 $$;
 
--- Draws a question the room has not seen; once all have been seen, the one used
--- longest ago. Shuffles its options and stores them with the round. Returns
--- false when the bank has no active question for the category.
+-- The hosted Math Duel's standard operations (lib/session/mathDuelFixture.ts),
+-- with the same wording and answers: "a little tricky" integer arithmetic a
+-- person can do in fifteen seconds without a calculator, division always exact.
+-- The five standard rounds draw from here. lib/duel/mathRounds.ts holds the
+-- same list for the in-memory repository, and __tests__/duelMathParity.test.ts
+-- checks the two lists, the hosted one and every answer against each other.
+create function public.duel_math_fixture()
+returns table (prompt text, answer integer)
+language sql
+immutable
+security invoker
+set search_path = public
+as $$
+  select f.prompt, f.answer
+  from (values
+    ('14 × 6', 84),
+    ('23 + 58', 81),
+    ('144 ÷ 12', 12),
+    ('9 × 9 − 17', 64),
+    ('37 + 26 + 15', 78),
+    ('100 − 63', 37),
+    ('7 × 13', 91),
+    ('8² − 5²', 39),
+    ('156 ÷ 4', 39),
+    ('12 × 11 − 40', 92),
+    ('6 × 7 + 8 × 3', 66),
+    ('225 ÷ 15', 15),
+    ('19 + 24 × 2', 67),
+    ('13²', 169),
+    ('84 − 29', 55),
+    ('15 × 4 − 18', 42),
+    ('72 ÷ 8 + 11', 20),
+    ('9 × 12', 108),
+    ('48 + 37 − 22', 63),
+    ('16 × 5', 80),
+    ('11² − 21', 100),
+    ('132 ÷ 6', 22),
+    ('27 + 15 × 3', 72),
+    ('17 × 6 − 30', 72),
+    ('9 × 9 + 9', 90),
+    ('210 ÷ 7', 30),
+    ('45 − 18 + 26', 53),
+    ('14 × 8', 112),
+    ('6³ ÷ 4', 54),
+    ('33 + 29 + 18', 80)
+  ) as f(prompt, answer);
+$$;
+
+-- One sudden-death operation, from the hosted Math Duel's five templates over
+-- their own bounded ranges (multiplication, addition, subtraction, exact
+-- division and a product minus a number). Sudden death has no cap, so it
+-- cannot come from a finite list.
+create function public.duel_math_sudden_death()
+returns table (prompt text, answer integer)
+language plpgsql
+volatile
+security invoker
+set search_path = public
+as $$
+declare
+  v_a integer;
+  v_b integer;
+  v_c integer;
+begin
+  case floor(random() * 5)::integer
+    when 0 then
+      v_a := 12 + floor(random() * 76)::integer;
+      v_b := 2 + floor(random() * 11)::integer;
+      return query select format('%s × %s', v_a, v_b), v_a * v_b;
+    when 1 then
+      v_a := 20 + floor(random() * 180)::integer;
+      v_b := 10 + floor(random() * 90)::integer;
+      return query select format('%s + %s', v_a, v_b), v_a + v_b;
+    when 2 then
+      v_a := 50 + floor(random() * 150)::integer;
+      v_b := 5 + floor(random() * (v_a - 4))::integer;
+      return query select format('%s − %s', v_a, v_b), v_a - v_b;
+    when 3 then
+      v_b := 2 + floor(random() * 11)::integer;
+      v_c := 4 + floor(random() * 20)::integer; -- the quotient
+      return query select format('%s ÷ %s', v_b * v_c, v_b), v_c;
+    else
+      v_a := 6 + floor(random() * 15)::integer;
+      v_b := 6 + floor(random() * 15)::integer;
+      v_c := 2 + floor(random() * 20)::integer;
+      return query select format('%s × %s − %s', v_a, v_b, v_c), v_a * v_b - v_c;
+  end case;
+end;
+$$;
+
+-- Opens the next round. The category `matematicas` generates an arithmetic
+-- challenge: the standard rounds draw an operation the room has not seen (once
+-- all have been seen, the one used longest ago), sudden death generates one
+-- the match has not had. Any other category draws a bank question the room has
+-- not seen, or the one used longest ago, shuffles its options and stores them
+-- with the round. Returns false when the bank has no active question for the
+-- category.
 create function public.duel_open_round(
   p_duel_room_id uuid,
   p_match_id     uuid,
@@ -301,7 +409,42 @@ declare
   v_question duel_questions%rowtype;
   v_options  jsonb;
   v_correct  integer;
+  v_prompt   text;
+  v_answer   integer;
+  v_tries    integer := 0;
 begin
+  if p_category = 'matematicas' then
+    if p_number <= 5 then
+      select f.prompt, f.answer into v_prompt, v_answer
+      from duel_math_fixture() f
+      order by (
+        select max(r.opens_at) from duel_room_rounds r
+        where r.duel_room_id = p_duel_room_id and r.answer_type = 'NUMBER' and r.prompt = f.prompt
+      ) asc nulls first, random()
+      limit 1;
+    else
+      loop
+        select s.prompt, s.answer into v_prompt, v_answer from duel_math_sudden_death() s;
+        v_tries := v_tries + 1;
+        exit when v_tries >= 50 or not exists (
+          select 1 from duel_room_rounds r where r.match_id = p_match_id and r.prompt = v_prompt
+        );
+      end loop;
+    end if;
+
+    insert into duel_room_rounds (
+      match_id, duel_room_id, number, phase, answer_type, question_id,
+      prompt, options, correct_answer, opens_at, closes_at
+    )
+    values (
+      p_match_id, p_duel_room_id, p_number,
+      case when p_number <= 5 then 'STANDARD' else 'SUDDEN_DEATH' end,
+      'NUMBER', null,
+      v_prompt, null, v_answer, p_opens_at, p_opens_at + interval '15 seconds'
+    );
+    return true;
+  end if;
+
   select q.* into v_question
   from duel_questions q
   where q.active and (p_category = 'sorprendeme' or q.category = p_category)
@@ -893,6 +1036,12 @@ grant execute on function public.duel_category_is_offered(text) to service_role;
 revoke execute on function public.duel_lock_live_room(uuid) from public, anon, authenticated;
 grant execute on function public.duel_lock_live_room(uuid) to service_role;
 
+revoke execute on function public.duel_math_fixture() from public, anon, authenticated;
+grant execute on function public.duel_math_fixture() to service_role;
+
+revoke execute on function public.duel_math_sudden_death() from public, anon, authenticated;
+grant execute on function public.duel_math_sudden_death() to service_role;
+
 revoke execute on function public.duel_open_round(uuid, uuid, text, integer, timestamptz)
   from public, anon, authenticated;
 grant execute on function public.duel_open_round(uuid, uuid, text, integer, timestamptz) to service_role;
@@ -948,7 +1097,8 @@ do $$
 declare
   v_bad   text;
   v_names text[] := array[
-    'duel_category_is_offered', 'duel_lock_live_room', 'duel_open_round', 'duel_advance_room',
+    'duel_category_is_offered', 'duel_lock_live_room', 'duel_math_fixture', 'duel_math_sudden_death',
+    'duel_open_round', 'duel_advance_room',
     'duel_start_match', 'create_duel_room_atomically', 'join_duel_room_atomically',
     'confirm_duel_player_atomically', 'submit_duel_room_answer_atomically',
     'request_duel_rematch_atomically', 'report_duel_question_atomically', 'read_duel_room_atomically',

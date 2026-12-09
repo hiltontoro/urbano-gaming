@@ -2,10 +2,12 @@ import { randomUUID } from "node:crypto";
 
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { MATH_CATEGORY_KEY } from "../../lib/duel/categories";
 import type { DuelRepository } from "../../lib/duel/db/duelRepository";
 import { hashPlayerToken, newPlayerToken } from "../../lib/duel/playerToken";
 import { DuelError, type DuelErrorCode, type DuelRound, type DuelSide, type DuelSnapshot } from "../../lib/duel/types";
 import { RoomCodeRegistryCollisionError } from "../../lib/rooms/types";
+import { evaluateStatement, suddenDeathForm } from "./duelMathStatements";
 
 /**
  * The behavioral contract every DuelRepository must keep. It runs against the
@@ -657,6 +659,151 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
         const { room } = await read(roomId);
         expect(room.match).toMatchObject({ category: "sorprendeme", status: "PLAYING" });
         expect(room.match!.rounds[0].questionId).not.toBeNull();
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    // The values are random, so these check properties: what is stored is what the operation on
+    // screen gives, it fits 32 bits, and the right answer is not in the room's picture early.
+    describe("arithmetic rounds (matematicas)", () => {
+      const MATH = MATH_CATEGORY_KEY;
+      const checkedRound = (round: DuelRound) => {
+        expect(round.answerType).toBe("NUMBER");
+        expect(round.options).toBeNull();
+        expect(round.questionId).toBeNull();
+        expect(Number.isInteger(round.correctAnswer)).toBe(true);
+        expect(Math.abs(round.correctAnswer)).toBeLessThanOrEqual(2_147_483_647);
+        // What is stored is what the operation on screen gives.
+        expect(evaluateStatement(round.prompt), round.prompt).toBe(round.correctAnswer);
+      };
+
+      it("is created and started without any question of the bank behind it", async () => {
+        const { roomId } = await started({ category: MATH });
+        const { room } = await read(roomId);
+        expect(room).toMatchObject({ category: MATH, status: "PLAYING" });
+        expect(room.match).toMatchObject({ category: MATH, status: "PLAYING" });
+        checkedRound(room.match!.rounds[0]);
+      });
+
+      it("asks five different operations, each with the answer it gives, and scores a typed number", async () => {
+        const { roomId } = await started({ category: MATH });
+        const { room } = await playRounds(roomId, [
+          ["right", "wrong"],
+          ["right", "right"],
+          ["wrong", "wrong"],
+          ["right", "wrong"],
+          ["wrong", "right"],
+        ]);
+        expect(room.match).toMatchObject({ status: "FINISHED", winner: "HOME", score: { HOME: 3, AWAY: 2 } });
+        const rounds = room.match!.rounds;
+        rounds.forEach(checkedRound);
+        expect(new Set(rounds.map((r) => r.prompt)).size).toBe(5);
+        expect(rounds.map((r) => r.phase)).toEqual(Array(5).fill("STANDARD"));
+        // The answer is whatever number was written: the first round's two answers.
+        expect(rounds[0].answers.map((a) => [a.side, a.correct])).toEqual([["HOME", true], ["AWAY", false]]);
+        expect(rounds[0].answers[0].value).toBe(rounds[0].correctAnswer);
+      });
+
+      it("goes to sudden death on a tie, with a generated operation of the hosted forms each time", async () => {
+        const { roomId } = await started({ category: MATH });
+        let { room } = await playRounds(roomId, Array.from({ length: 5 }, () => ["right", "right"] as [Move, Move]));
+        expect(liveRoundOf({ now: 0, room })).toMatchObject({ number: 6, phase: "SUDDEN_DEATH" });
+        ({ room } = await playRounds(roomId, [["right", "right"], ["wrong", "wrong"]]));
+        ({ room } = await playRound(roomId, "right", "wrong"));
+        expect(room.match).toMatchObject({ status: "FINISHED", winner: "HOME", score: { HOME: 7, AWAY: 6 } });
+        const sudden = room.match!.rounds.slice(5);
+        expect(sudden).toHaveLength(3);
+        for (const round of sudden) {
+          checkedRound(round);
+          expect(round.phase).toBe("SUDDEN_DEATH");
+          expect(suddenDeathForm(round.prompt), round.prompt).not.toBeNull();
+        }
+        expect(new Set(sudden.map((r) => r.prompt)).size).toBe(3);
+      });
+
+      it("refuses a number that does not fit in 32 bits, and takes the edges of it", async () => {
+        const { roomId } = await started({ category: MATH });
+        const round = await openRound(roomId);
+        for (const value of [2_147_483_648, -2_147_483_649, 99_999_999_999]) {
+          await expectRefusal(repo.submitAnswer(roomId, "HOME", round.id, value), "INVALID_ANSWER");
+        }
+        expect(liveRoundOf(await read(roomId)).answers).toEqual([]);
+        await repo.submitAnswer(roomId, "HOME", round.id, 2_147_483_647);
+        await repo.submitAnswer(roomId, "AWAY", round.id, -2_147_483_648);
+        const { room } = await read(roomId);
+        expect(room.match!.rounds[0].answers).toEqual([
+          { side: "HOME", value: 2_147_483_647, correct: false },
+          { side: "AWAY", value: -2_147_483_648, correct: false },
+        ]);
+      });
+
+      it("takes any number, even one that is never right, and the right one is right", async () => {
+        const { roomId } = await started({ category: MATH });
+        const round = await openRound(roomId);
+        await repo.submitAnswer(roomId, "HOME", round.id, -7);
+        await repo.submitAnswer(roomId, "AWAY", round.id, round.correctAnswer);
+        const answers = (await read(roomId)).room.match!.rounds[0].answers;
+        expect(answers.map((a) => a.correct)).toEqual([false, true]);
+      });
+
+      it("has no question to report", async () => {
+        const { roomId } = await started({ category: MATH });
+        const round = await openRound(roomId);
+        await expectRefusal(repo.reportQuestion(roomId, "HOME", round.id), "NOT_REPORTABLE");
+        expect(await h.reportCount(roomId)).toBe(0);
+      });
+
+      it("does not repeat an operation within the room, rematches included, then reuses the one used longest ago", async () => {
+        const { roomId } = await started({ category: MATH });
+        const asked: string[] = [];
+        for (let match = 1; match <= 6; match++) {
+          const { room } = await finishedMatch(roomId);
+          asked.push(...room.match!.rounds.map((r) => r.prompt));
+          await repo.requestRematch(roomId, "HOME", match, null);
+          await repo.requestRematch(roomId, "AWAY", match, null);
+        }
+        // Thirty operations in the fixture, thirty rounds: every one was asked once.
+        expect(asked).toHaveLength(30);
+        expect(new Set(asked).size).toBe(30);
+        const { room } = await finishedMatch(roomId);
+        expect(room.match!.rounds.map((r) => r.prompt)).toEqual(asked.slice(0, 5));
+      });
+
+      it("changes between the arithmetic and the questions, in both directions, through a rematch", async () => {
+        const { roomId } = await started({ category: MATH });
+        await finishedMatch(roomId);
+
+        // Arithmetic -> the mix: HOME asks, AWAY sees it and agrees.
+        await repo.requestRematch(roomId, "HOME", 1, "sorprendeme");
+        await expectRefusal(repo.requestRematch(roomId, "AWAY", 1, MATH), "CATEGORY_CHANGED");
+        await repo.requestRematch(roomId, "AWAY", 1, "sorprendeme");
+        let { room } = await read(roomId);
+        expect(room.match).toMatchObject({ number: 2, category: "sorprendeme", status: "PLAYING" });
+        expect(room.match!.rounds[0]).toMatchObject({ answerType: "CHOICE" });
+        expect(room.match!.rounds[0].questionId).not.toBeNull();
+        expect(room.match!.rounds[0].options).toHaveLength(4);
+
+        // The mix -> arithmetic.
+        await finishedMatch(roomId);
+        await repo.requestRematch(roomId, "HOME", 2, MATH);
+        await repo.requestRematch(roomId, "AWAY", 2, MATH);
+        ({ room } = await read(roomId));
+        expect(room.match).toMatchObject({ number: 3, category: MATH, status: "PLAYING" });
+        checkedRound(room.match!.rounds[0]);
+        // The earlier matches keep what they asked.
+        expect(room.players.map((p) => p.seriesWins)).toEqual([2, 0]);
+      });
+
+      it("never lets the mix draw the arithmetic, nor the arithmetic a question", async () => {
+        const mix = await started({ category: "sorprendeme" });
+        const { room: mixRoom } = await finishedMatch(mix.roomId);
+        for (const round of mixRoom.match!.rounds) {
+          expect(round.answerType).toBe("CHOICE");
+          expect(round.questionId).not.toBeNull();
+        }
+        const math = await started({ category: MATH });
+        const { room: mathRoom } = await finishedMatch(math.roomId);
+        for (const round of mathRoom.match!.rounds) expect(round.questionId).toBeNull();
       });
     });
 

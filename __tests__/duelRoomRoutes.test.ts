@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -69,11 +70,90 @@ describe("duel routes", () => {
       body: {
         categories: [
           { key: "sorprendeme", label: "Sorpréndeme" },
+          { key: "matematicas", label: "Matemáticas" },
           { key: "historia", label: "Historia" },
           { key: "ciencia", label: "Ciencia" },
         ],
       },
     });
+  });
+
+  it("offers the arithmetic with an empty bank", async () => {
+    const world = memoryDuelWorld();
+    const env: DuelHttpEnv = { service: new DuelService({ repo: world.repo }), logError: () => {} };
+    expect(await read(await listCategories(env))).toEqual({
+      status: 200,
+      body: { categories: [{ key: "matematicas", label: "Matemáticas" }] },
+    });
+  });
+
+  it("plays an arithmetic match by typing numbers, and refuses what is not a whole number that fits", async () => {
+    const { env, world } = setup();
+    const home = (await read(await createDuelRoom(env, post({ displayName: "Ana", category: "matematicas" })))).body;
+    expect(home.state.category).toEqual({ key: "matematicas", label: "Matemáticas" });
+    const away = (await read(await joinDuelRoom(env, post({ displayName: "Luis" }), home.state.code))).body;
+    await confirmDuel(env, post(undefined, home.token));
+    await confirmDuel(env, post(undefined, away.token));
+    const state = async (token: string) => (await read(await readDuelRoom(env, get(token)))).body.state;
+
+    let view = await state(home.token);
+    world.advance(Math.max(0, view.match.round.opensAt - world.clock.now));
+    const open = (await state(home.token)).match.round;
+    expect(open).toMatchObject({ state: "OPEN", answerType: "NUMBER", options: null, yourAnswer: null });
+    expect(JSON.stringify(open)).not.toMatch(/correct/);
+
+    for (const answer of [1.5, "84", "", null, true, [1], {}, 2_147_483_648, -2_147_483_649, 1e21, NaN, Infinity]) {
+      const response = await read(await answerDuelRound(env, post({ roundId: open.id, answer }, home.token)));
+      expect(response, JSON.stringify(answer)).toEqual({ status: 400, body: { error: "INVALID_ANSWER" } });
+    }
+    expect((await state(home.token)).match.round.yourAnswer).toBeNull();
+
+    // The edges of 32 bits and a negative number are numbers like any other.
+    expect((await read(await answerDuelRound(env, post({ roundId: open.id, answer: -2_147_483_648 }, home.token)))).status).toBe(200);
+    expect((await read(await answerDuelRound(env, post({ roundId: open.id, answer: 2_147_483_647 }, away.token)))).status).toBe(200);
+    view = await state(home.token);
+    expect(view.match.resolved[0]).toMatchObject({
+      answerType: "NUMBER",
+      options: null,
+      answers: { HOME: { value: -2_147_483_648, correct: false }, AWAY: { value: 2_147_483_647, correct: false } },
+    });
+    expect(typeof view.match.resolved[0].correctAnswer).toBe("number");
+    expect(await read(await reportDuelQuestion(env, post({ roundId: open.id }, home.token)))).toEqual({
+      status: 409,
+      body: { error: "NOT_REPORTABLE" },
+    });
+  });
+
+  it("never hands the repository an answer that is not a whole number of 32 bits", async () => {
+    const world = memoryDuelWorld();
+    const handed: unknown[] = [];
+    const spy = new Proxy(world.repo, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        if (prop === "submitAnswer") {
+          return (roomId: string, side: "HOME" | "AWAY", roundId: string, answer: number) => {
+            handed.push(answer);
+            return target.submitAnswer(roomId, side, roundId, answer);
+          };
+        }
+        return value.bind(target);
+      },
+    });
+    const service = new DuelService({ repo: spy });
+    const { token } = await service.createRoom({ displayName: "Ana", category: "matematicas" });
+    const roundId = randomUUID();
+
+    for (const answer of [1.5, 0.1, "84", "", null, undefined, true, [], {}, NaN, Infinity, -Infinity, 2 ** 31, -(2 ** 31) - 1, 1e21, -1e21]) {
+      await expect(service.answer(token, { roundId, answer }), String(answer)).rejects.toMatchObject({ code: "INVALID_ANSWER" });
+    }
+    expect(handed).toEqual([]);
+
+    // The limits themselves are numbers; this round does not exist, which is all the repository has to say.
+    for (const answer of [2 ** 31 - 1, -(2 ** 31), 0, -0, -1]) {
+      await expect(service.answer(token, { roundId, answer })).rejects.toMatchObject({ code: expect.not.stringMatching(/^INVALID_ANSWER$/) });
+    }
+    expect(handed).toEqual([2 ** 31 - 1, -(2 ** 31), 0, -0, -1]);
   });
 
   it("creates and joins, handing each player a token that is stored only as a hash", async () => {

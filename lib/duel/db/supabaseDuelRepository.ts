@@ -42,6 +42,8 @@ const NAMED_ERRORS: Record<string, DuelErrorCode> = {
 
 export function translateDuelError(error: PostgrestLikeError): Error | null {
   const message = error.message ?? "";
+  // A written answer too large for the integer column: the service refuses it first, this is the backstop.
+  if (error.code === "22003") return new DuelError("INVALID_ANSWER");
   if (error.code === "P0001") {
     const code = NAMED_ERRORS[message];
     return code ? new DuelError(code) : null;

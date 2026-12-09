@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MIX_CATEGORY_KEY, offeredCategories } from "../lib/duel/categories";
+import { MATH_CATEGORY_KEY, MIX_CATEGORY_KEY, offeredCategories } from "../lib/duel/categories";
 import { loadQuestions } from "../lib/duel/db/loadQuestions";
 import { translateDuelError } from "../lib/duel/db/supabaseDuelRepository";
 import { assertLoopbackSupabaseUrl, parseQuestionFile } from "../lib/duel/questionFile";
@@ -10,6 +10,7 @@ import {
   confirmPlayer,
   createRoomState,
   drawQuestion,
+  isCategoryOffered,
   joinRoomState,
   playerNameKey,
   shuffleOptions,
@@ -115,12 +116,19 @@ describe("categories on offer", () => {
     offeredCategories(new Map(Object.entries(counts))).map((c) => c.key);
 
   it("needs ten active questions", () => {
-    expect(offered({ historia: 9 })).toEqual([]);
-    expect(offered({ historia: 10 })).toEqual([MIX_CATEGORY_KEY, "historia"]);
+    expect(offered({ historia: 9 })).toEqual([MATH_CATEGORY_KEY]);
+    expect(offered({ historia: 10 })).toEqual([MIX_CATEGORY_KEY, MATH_CATEGORY_KEY, "historia"]);
   });
 
   it("offers the mix when the whole bank adds up to ten", () => {
-    expect(offered({ historia: 5, ciencia: 5 })).toEqual([MIX_CATEGORY_KEY]);
+    expect(offered({ historia: 5, ciencia: 5 })).toEqual([MIX_CATEGORY_KEY, MATH_CATEGORY_KEY]);
+  });
+
+  it("always offers the arithmetic, with an empty bank too", () => {
+    expect(offered({})).toEqual([MATH_CATEGORY_KEY]);
+    expect(offeredCategories(new Map()).map((c) => c.label)).toEqual(["Matemáticas"]);
+    expect(isCategoryOffered([], MATH_CATEGORY_KEY)).toBe(true);
+    expect(isCategoryOffered([], MIX_CATEGORY_KEY)).toBe(false);
   });
 });
 
@@ -189,6 +197,11 @@ describe("database failures", () => {
     expect(translateDuelError({ code: "42501", message: "DUEL_ROOM_FULL" })).toBeNull();
   });
 
+  it("turns a number that does not fit in 32 bits into a refused answer", () => {
+    expect(translateDuelError({ code: "22003", message: "integer out of range" })).toEqual(refusal("INVALID_ANSWER"));
+    expect(translateDuelError({ code: "22003", message: "value out of range" })).toEqual(refusal("INVALID_ANSWER"));
+  });
+
   it("turns a taken code into the registry's own collision, so another is drawn", () => {
     for (const index of ["rooms_room_code_unique", "duel_rooms_room_code_unique"]) {
       const error = translateDuelError({ code: "23505", message: `duplicate key value violates "${index}"` });
@@ -232,6 +245,8 @@ describe("the private question file", () => {
   it.each([
     ["an unknown category", { categoria: "Astrología" }],
     ["the mix, which holds no questions of its own", { categoria: "Sorpréndeme" }],
+    ["the arithmetic, which is generated and holds no questions", { categoria: "Matemáticas" }],
+    ["the arithmetic by its key", { categoria: "matematicas" }],
     ["no text", { pregunta: "   " }],
     ["a text that is too long", { pregunta: "p".repeat(301) }],
     ["three options", { opciones: ["Uno", "Dos", "Tres"] }],

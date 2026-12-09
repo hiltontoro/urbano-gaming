@@ -69,6 +69,8 @@ const now = new Date().toISOString();
 const RPCS: Record<string, Record<string, unknown>> = {
   duel_category_is_offered: { p_category: "zz_no_existe" },
   duel_lock_live_room: { p_duel_room_id: id },
+  duel_math_fixture: {},
+  duel_math_sudden_death: {},
   duel_open_round: { p_duel_room_id: id, p_match_id: id, p_category: "zz_no_existe", p_number: 1, p_opens_at: now },
   duel_advance_room: { p_duel_room_id: id, p_now: now },
   duel_start_match: { p_duel_room_id: id, p_now: now },

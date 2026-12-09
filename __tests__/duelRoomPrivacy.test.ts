@@ -4,6 +4,7 @@ import { InMemoryDuelRepository } from "../lib/duel/db/inMemoryDuelRepository";
 import { DUEL_TOKEN_HEADER, answerDuelRound, readDuelRoom, type DuelHttpEnv } from "../lib/duel/http/handlers";
 import { DuelService } from "../lib/duel/service";
 import { InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
+import { evaluateStatement } from "./helpers/duelMathStatements";
 
 /**
  * Twin worlds. Two duels that are identical in every way except ONE secret are
@@ -20,6 +21,12 @@ interface Secrets {
   rival?: number | null;
   /** The words of the questions, to tell a not yet opened one apart. */
   wording?: string;
+  /** The category played; the arithmetic is generated, so it has no options to shuffle. */
+  category?: string;
+  /** Chance for the whole world: which operation the arithmetic draws. */
+  chance?: number;
+  /** What the rival writes in the first arithmetic round, given that round's right answer. */
+  rivalWrites?: (right: number) => number | null;
 }
 
 const letters = ["alfa", "bravo", "charlie", "delta"];
@@ -32,12 +39,19 @@ const RIGHT = 3;
 const WRONG = 1;
 const OTHER_WRONG = 2;
 
-async function world({ correctIndex = 0, rival = null, wording = "inventada" }: Secrets = {}) {
+async function world({
+  correctIndex = 0,
+  rival = null,
+  wording = "inventada",
+  category = "historia",
+  chance = 0,
+  rivalWrites,
+}: Secrets = {}) {
   const clock = { now: Date.UTC(2030, 0, 1) };
   let ids = 0;
   const newId = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`;
   // Chance is fixed, so both twins draw and shuffle identically.
-  const repo = new InMemoryDuelRepository(new InMemoryRoomStore(), { now: () => clock.now, newId, random: () => 0 });
+  const repo = new InMemoryDuelRepository(new InMemoryRoomStore(), { now: () => clock.now, newId, random: () => chance });
   repo.addQuestions(
     Array.from({ length: 10 }, (_, i) => ({
       id: `q-${i}`,
@@ -55,7 +69,7 @@ async function world({ correctIndex = 0, rival = null, wording = "inventada" }: 
     newToken: () => `token-${++tokens}`,
   });
   const env: DuelHttpEnv = { service };
-  const home = await service.createRoom({ displayName: "Ana", category: "historia" });
+  const home = await service.createRoom({ displayName: "Ana", category });
   const away = await service.joinRoom({ roomCode: "GEMELA", displayName: "Luis" });
   await service.confirm(home.token);
   const started = await service.confirm(away.token);
@@ -88,6 +102,10 @@ async function world({ correctIndex = 0, rival = null, wording = "inventada" }: 
     async play() {
       clock.now = opensAt + 2_000;
       if (rival !== null) await answer(away.token, rival);
+      if (rivalWrites) {
+        const written = rivalWrites(evaluateStatement((await state(away.token)).match.round.prompt));
+        if (written !== null) await answer(away.token, written);
+      }
       clock.now = opensAt + 3_000;
     },
     closeRound() {
@@ -197,5 +215,68 @@ describe("nothing about the secret leaves the server before the round is resolve
     expect(round.answers.HOME.value).toBe(0);
     expect(round.options[round.correctAnswer]).toMatch(/^alfa-/);
     expect(await a.sees(a.away)).toContain('"correctAnswer"');
+  });
+});
+
+describe("the arithmetic keeps its answer from the screen as well", () => {
+  const MATH = "matematicas";
+  const math = (secrets: Secrets = {}) => ({ category: MATH, ...secrets });
+
+  it.each<[string, (right: number) => number | null, (right: number) => number | null, [boolean | null, boolean | null]]>([
+    ["whether the rival wrote the right number", (r) => r, (r) => r + 1, [true, false]],
+    ["which wrong number the rival wrote", (r) => r + 1, (r) => r - 7, [false, false]],
+    ["whether the rival has answered at all", (r) => r, () => null, [true, null]],
+  ])("%s", async (_, first, second, rivalRight) => {
+    const [a, b] = await twins(math({ rivalWrites: first }), math({ rivalWrites: second }));
+    expect(await a.sees(a.home)).toBe(await b.sees(b.home));
+
+    const open = (await a.state(a.home)).match.round;
+    expect(open).toMatchObject({ state: "OPEN", answerType: "NUMBER", options: null, yourAnswer: null });
+    expect(Object.keys(open).sort()).toEqual(
+      ["answerType", "closesAt", "id", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
+    );
+    expect(await a.sees(a.home)).not.toMatch(/correct/);
+
+    a.closeRound();
+    b.closeRound();
+    expect(await a.sees(a.home)).not.toBe(await b.sees(b.home));
+    const outcome = async (w: typeof a) => (await w.state(w.home)).match.resolved[0].answers.AWAY?.correct ?? null;
+    expect([await outcome(a), await outcome(b)]).toEqual(rivalRight);
+  });
+
+  it("does not tell a player, in the answer to their own, whether the number was right", async () => {
+    // Two operations, 14 × 6 (84) and 33 + 29 + 18 (80). The same number is written in both:
+    // right for the first, wrong for the second. Only the operation's own text may differ.
+    const [a, b] = await Promise.all([world(math({ chance: 0 })), world(math({ chance: 0.999 }))]);
+    await Promise.all([a.play(), b.play()]);
+    const [one, two] = [(await a.state(a.home)).match.round.prompt, (await b.state(b.home)).match.round.prompt];
+    expect([evaluateStatement(one), evaluateStatement(two)]).toEqual([84, 80]);
+
+    const [fromA, fromB] = [await a.answer(a.home, 84), await b.answer(b.home, 84)];
+    expect(JSON.parse(fromA).state.match.round.yourAnswer).toBe(84);
+    const masked = (body: string, operation: string) => body.split(operation).join("<operation>");
+    expect(masked(fromA, one)).toBe(masked(fromB, two));
+    // The rival, who has not answered, sees the same about it in both.
+    expect(masked(await a.sees(a.away), one)).toBe(masked(await b.sees(b.away), two));
+
+    a.closeRound();
+    b.closeRound();
+    const outcome = async (w: typeof a) => (await w.state(w.home)).match.resolved[0].answers.HOME.correct;
+    expect([await outcome(a), await outcome(b)]).toEqual([true, false]);
+  });
+
+  it("reveals the right number and both answers once the round is resolved", async () => {
+    const [a] = await twins(math({ rivalWrites: (r) => r + 3 }), {});
+    const open = (await a.state(a.home)).match.round;
+    const right = evaluateStatement(open.prompt);
+    await a.answer(a.home, right);
+    const [round] = (await a.state(a.home)).match.resolved;
+    expect(round).toMatchObject({
+      id: open.id,
+      answerType: "NUMBER",
+      options: null,
+      correctAnswer: right,
+      answers: { HOME: { value: right, correct: true }, AWAY: { value: right + 3, correct: false } },
+    });
   });
 });

@@ -223,7 +223,7 @@ describe("creating a duel (/duelo)", () => {
     const phone = open(srv);
     await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
     const categories = [...phone.doc.querySelectorAll(".cats button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
-    expect(categories).toEqual([["Sorpréndeme", "true"], ["Historia", "false"], ["Ciencia", "false"]]);
+    expect(categories).toEqual([["Sorpréndeme", "true"], ["Matemáticas", "false"], ["Historia", "false"], ["Ciencia", "false"]]);
     expect(phone.doc.querySelector('label[for="duel-name"]')!.textContent).toBe("Tu nombre");
 
     phone.button("Crear duelo").click();
@@ -510,7 +510,7 @@ describe("rematch", () => {
     await until(() => expect(home.screen()).toContain("Luis quiere la revancha."));
 
     home.button("Cambiar categoría").click();
-    await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(3));
+    await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(4));
     home.button("Ciencia").click();
     home.button("Pedir revancha en esa categoría").click();
     await until(() => expect(home.screen()).toContain("Revancha pedida en «Ciencia». Esperando a Luis…"));
@@ -532,7 +532,7 @@ describe("rematch", () => {
     const { home, away } = await finished(srv);
     await until(() => expect(away.screen()).toContain("Ganó Ana"));
     home.button("Cambiar categoría").click();
-    await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(3));
+    await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(4));
     home.button("Ciencia").click();
     home.button("Pedir revancha en esa categoría").click();
     await until(() => expect(home.screen()).toContain("Revancha pedida en «Ciencia»"));

@@ -12,13 +12,16 @@ import { POST as reportRoute } from "../app/api/duel/room/report/route";
 import { GET as readRoute } from "../app/api/duel/room/route";
 import { POST as joinRoute } from "../app/api/duel/rooms/[code]/join/route";
 import { POST as createRoute } from "../app/api/duel/rooms/route";
+import { MATH_CATEGORY_KEY } from "../lib/duel/categories";
 import { loadQuestions } from "../lib/duel/db/loadQuestions";
 import { SupabaseDuelRepository } from "../lib/duel/db/supabaseDuelRepository";
 import { DUEL_TOKEN_HEADER } from "../lib/duel/http/handlers";
+import { MATH_FIXTURE } from "../lib/duel/mathRounds";
 import { SupabasePokerRepository } from "../lib/gaming/poker/db/supabasePokerRepository";
 import { SupabaseRoomRepository } from "../lib/rooms/db/supabaseRoomRepository";
 import { resolveRoom } from "../lib/rooms/resolveRoom";
 import { SupabaseSessionRepository } from "../lib/session/db/supabaseSessionRepository";
+import { evaluateStatement, suddenDeathForm } from "./helpers/duelMathStatements";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { describeDuelRepositoryContract, duelCode, liveRoundOf, seatKeys } from "./helpers/duelRoomRepositoryContract";
 import { fictitiousQuestions } from "./helpers/duelRoomMemory";
@@ -243,7 +246,7 @@ describe("duel room storage backstops (constraints under the rules)", () => {
   });
 
   it("admits a numeric round with no options and no bank question, answered as a number, with the same tables", async () => {
-    // What generated arithmetic challenges will need: no schema change.
+    // The shape the generated arithmetic uses, written by hand here.
     const { roomId, matchId, round } = await playingRoom();
     const opens = new Date(Date.now() - 1_000);
     const numeric = {
@@ -273,6 +276,46 @@ describe("duel room storage backstops (constraints under the rules)", () => {
     await expect(repo.reportQuestion(roomId, "HOME", inserted.round_id as string)).rejects.toMatchObject({
       code: "NOT_REPORTABLE",
     });
+  });
+
+  it("keeps the mix and the arithmetic out of the bank, and a numeric round free of any bank question", async () => {
+    const base = { prompt: "Pregunta inventada reservada", options: ["a", "b", "c", "d"], correct_index: 0 };
+    for (const reserved of ["sorprendeme", MATH_CATEGORY_KEY]) {
+      expect((await admin.from("duel_questions").insert({ ...base, category: reserved })).error?.code, reserved).toBe("23514");
+    }
+
+    const { roomId, matchId, round } = await playingRoom();
+    const opens = new Date(Date.now() - 1_000);
+    const numeric = {
+      match_id: matchId,
+      duel_room_id: roomId,
+      number: 9,
+      phase: "STANDARD",
+      answer_type: "NUMBER",
+      question_id: round.questionId,
+      prompt: "7 × 13",
+      options: null,
+      correct_answer: 91,
+      opens_at: opens.toISOString(),
+      closes_at: new Date(opens.getTime() + 15_000).toISOString(),
+    };
+    expect((await admin.from("duel_room_rounds").insert(numeric)).error?.code).toBe("23514");
+  });
+
+  it("generates in the database the operations the hosted Math Duel asks, each with the answer it gives", async () => {
+    const fixture = ok(await admin.rpc("duel_math_fixture")).data as Array<{ prompt: string; answer: number }>;
+    expect(fixture).toEqual(MATH_FIXTURE.map(({ prompt, answer }) => ({ prompt, answer })));
+
+    const seen = new Set<string>();
+    const sample = async (): Promise<void> => {
+      const [row] = ok(await admin.rpc("duel_math_sudden_death")).data as Array<{ prompt: string; answer: number }>;
+      const form = suddenDeathForm(row.prompt);
+      expect(form, row.prompt).not.toBeNull();
+      expect(evaluateStatement(row.prompt), row.prompt).toBe(row.answer);
+      seen.add(form!);
+    };
+    for (let batch = 0; batch < 10; batch++) await Promise.all(Array.from({ length: 40 }, sample));
+    expect(seen.size).toBe(5);
   });
 
   it("voids rather than hangs when the bank runs out of active questions mid-match", async () => {
@@ -347,6 +390,71 @@ describe("loading the bank", () => {
       correct_index: 3,
       active: false,
     });
+  });
+});
+
+describe("the arithmetic through the routes against the database", () => {
+  const request = (method: "GET" | "POST", token?: string, body?: unknown) =>
+    new Request("http://localhost/api/duel", {
+      method,
+      headers: { "content-type": "application/json", ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  const json = async (response: Response) => ({ status: response.status, body: (await response.json()) as any });
+
+  it("is listed whatever the bank holds, and a typed number is scored", async () => {
+    vi.stubEnv("SUPABASE_URL", supabaseUrl);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", serviceKey);
+    try {
+      const listed = await json(await categoriesRoute());
+      expect(listed.body.categories).toContainEqual({ key: "matematicas", label: "Matemáticas" });
+
+      const created = await json(await createRoute(request("POST", undefined, { displayName: "Ana", category: "matematicas" })));
+      expect(created.status).toBe(201);
+      const code = created.body.state.code as string;
+      roomCodes.push(code);
+      const joined = await json(
+        await joinRoute(request("POST", undefined, { displayName: "Luis" }), { params: { code } })
+      );
+      const home = created.body.token as string;
+      const away = joined.body.token as string;
+      await confirmRoute(request("POST", home));
+      const started = await json(await confirmRoute(request("POST", away)));
+      expect(started.body.state.match.category).toEqual({ key: "matematicas", label: "Matemáticas" });
+
+      const roomId = (await rooms.findByRoomCode(code))!.runtimeId;
+      await elapse(roomId, started.body.state.match.round.opensAt - started.body.state.serverNow + 100);
+      const open = (await json(await readRoute(request("GET", home)))).body.state.match.round;
+      expect(open).toMatchObject({ state: "OPEN", answerType: "NUMBER", options: null, yourAnswer: null });
+      // Before the round is over the view holds the operation and nothing of its answer.
+      expect(Object.keys(open).sort()).toEqual(
+        ["answerType", "closesAt", "id", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
+      );
+      const right = evaluateStatement(open.prompt);
+
+      // What is not a whole number that fits is refused before it reaches the database.
+      for (const answer of [1.5, "84", null, 2_147_483_648, -2_147_483_649, 1e21]) {
+        expect(await json(await answerRoute(request("POST", home, { roundId: open.id, answer }))), String(answer)).toEqual({
+          status: 400,
+          body: { error: "INVALID_ANSWER" },
+        });
+      }
+      expect((await json(await answerRoute(request("POST", home, { roundId: open.id, answer: right })))).status).toBe(200);
+      const resolved = await json(await answerRoute(request("POST", away, { roundId: open.id, answer: right + 1 })));
+      expect(resolved.body.state.match.resolved[0]).toMatchObject({
+        answerType: "NUMBER",
+        prompt: open.prompt,
+        options: null,
+        correctAnswer: right,
+        answers: { HOME: { value: right, correct: true }, AWAY: { value: right + 1, correct: false } },
+      });
+      expect(await json(await reportRoute(request("POST", home, { roundId: open.id })))).toEqual({
+        status: 409,
+        body: { error: "NOT_REPORTABLE" },
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
