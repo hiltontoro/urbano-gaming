@@ -11,6 +11,8 @@
   <link rel="stylesheet" href="/experience.css">
   <style>
     .event-history { max-width: 1100px; margin: 32px auto; padding: 0 20px; }
+    /* The shared .xp-cta stretches over the card around it. This page has no such card, so the stretch covered the first screen and sent every tap home. */
+    .event-history .xp-cta::before { content: none; }
     .event-history > section { margin-bottom: 32px; padding: 24px; background: var(--bg-card); border: 1px solid var(--line); border-radius: 20px; }
     .event-history h1 { font-size: clamp(32px, 6vw, 56px); line-height: 1.1; }
     .event-history p, .event-history li { line-height: 1.7; }

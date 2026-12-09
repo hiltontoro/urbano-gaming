@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Copa de campeón">
+  <!-- handles, behind the cup -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M76 56 H54 C40 56 35 66 38 80 C43 104 62 118 90 122" stroke="#0B0B0B" stroke-width="27"/>
+    <path d="M180 56 H202 C216 56 221 66 218 80 C213 104 194 118 166 122" stroke="#0B0B0B" stroke-width="27"/>
+    <path d="M76 56 H54 C40 56 35 66 38 80 C43 104 62 118 90 122" stroke="#D4AF37" stroke-width="13"/>
+    <path d="M180 56 H202 C216 56 221 66 218 80 C213 104 194 118 166 122" stroke="#B8942A" stroke-width="13"/>
+  </g>
+  <g stroke="#0B0B0B" stroke-width="7" stroke-linejoin="round">
+    <!-- stem and foot -->
+    <path d="M114 146 H142 L137 170 C148 174 150 180 148 186 H108 C106 180 108 174 119 170 Z" fill="#B8942A"/>
+    <path d="M90 204 C92 189 108 182 128 182 C148 182 164 189 166 204 Z" fill="#D4AF37"/>
+    <!-- pedestal -->
+    <rect x="76" y="202" width="104" height="34" rx="7" fill="#7C3AED"/>
+    <path d="M88 212 V222" fill="none" stroke="#B57CFF" stroke-width="6" stroke-linecap="round"/>
+    <rect x="105" y="212" width="46" height="14" rx="4" fill="#F5F1E8" stroke-width="5"/>
+    <!-- bowl -->
+    <path d="M66 38 H190 V80 C190 124 163 152 128 152 C93 152 66 124 66 80 Z" fill="#D4AF37" stroke="none"/>
+    <path d="M190 38 V80 C190 124 163 152 128 152 C151 141 166 118 166 80 V38 Z" fill="#B8942A" stroke="none"/>
+    <path d="M66 38 H190 V80 C190 124 163 152 128 152 C93 152 66 124 66 80 Z" fill="none"/>
+    <path d="M82 60 V82 C82 98 88 112 98 122" fill="none" stroke="#F8E7A4" stroke-width="8" stroke-linecap="round"/>
+    <!-- rim -->
+    <rect x="56" y="22" width="144" height="24" rx="10" fill="#E8C95E"/>
+    <path d="M70 32 H112" fill="none" stroke="#FFF2BE" stroke-width="6" stroke-linecap="round"/>
+    <!-- star -->
+    <path d="M128 66 L135.1 82.2 L152.7 84 L139.4 95.7 L143.3 113 L128 104 L112.7 113 L116.6 95.7 L103.3 84 L120.9 82.2 Z" fill="#FFF8E1" stroke-width="6"/>
+  </g>
+</svg>

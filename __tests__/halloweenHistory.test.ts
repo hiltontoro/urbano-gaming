@@ -20,6 +20,16 @@ describe("Halloween 2026 is a finalized history, not a voting flow", () => {
     expect(html).not.toMatch(/HAL-|public_name|public_code|@gmail|whatsapp|tel:|Beetlejuice|Anakin|alien|panda|\/photos\/|\d+ votos/i);
     expect(Array.from(doc.querySelectorAll("main img"), img => img.getAttribute("src"))).toEqual(["/assets/home/halloween-community.webp"]);
   });
+  // jsdom does no hit testing: this pins the rule that switches the overlay off. With the overlay on, a tap anywhere on the first screen went to "/".
+  it("switches off the shared button's stretched overlay, because no card surrounds the button on this page", () => {
+    const doc = new JSDOM(html).window.document;
+    const buttons = Array.from(doc.querySelectorAll(".xp-cta"));
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].closest(".xp")).toBeNull();
+    expect(buttons[0].closest(".event-history"), "the rule below reaches the button only inside this block").not.toBeNull();
+    const own = Array.from(doc.querySelectorAll("style"), style => style.textContent).join("\n");
+    expect(own).toMatch(/\.event-history \.xp-cta::before\s*\{\s*content:\s*none;\s*\}/);
+  });
   it.each(["index.html", "voting.html"])("%s cannot resurrect Halloween's active promotion from an old featured response", file => {
     const doc = new JSDOM(read(file)).window.document;
     expect(doc.querySelector('[src="/featuredContest.js"], [data-feat]')).toBeNull();
@@ -59,13 +69,17 @@ describe("temporary Halloween photos selected from the collages", () => {
     expect(w.document.querySelector<HTMLElement>("[data-memories-section]")!.hidden).toBe(false);
     expect(read("halloween-memories.js")).not.toMatch(/localStorage|sessionStorage|fetch\(|POST|innerHTML|HAL-/);
   });
-  it("shows three lightweight photos on the top Past events card without vote or registration controls", () => {
-    const w = boot("2026-11-01T20:00:00Z", "index.html");
-    const images = Array.from(w.document.querySelectorAll("[data-halloween-memories] img"));
-    expect(images).toHaveLength(3);
-    expect(images.every(i => i.getAttribute("src")!.endsWith("?v=thumb"))).toBe(true);
-    expect(w.document.querySelector("#history")!.nextElementSibling!.id).toBe("experiences");
-    expect(w.document.querySelector("[data-feat]")).toBeNull();
+  // The Home showed three of these photographs on its top "Past events" card until the redesign of 2026-12-07. They stopped loading on 2026-11-08
+  // (the deadline below), and the Founder asked for the event to move inside the URBANO Voting card, behind "View past events".
+  it("the Home carries none of the temporary photographs: no memories script, no photo endpoint, and the event sits inside the Voting card without vote or registration controls", () => {
+    const home = read("index.html");
+    expect(home).not.toMatch(/halloween-memories|data-halloween-memories|community-voting\/rounds/);
+    const doc = new JSDOM(home).window.document;
+    const past = doc.querySelector("#history")!;
+    expect(past.closest("article")!.classList.contains("xp-voting")).toBe(true);
+    expect(past.querySelector('a[href="/halloween-2026.html"]')).not.toBeNull();
+    expect(past.querySelectorAll("form, input, button, [data-feat]")).toHaveLength(0);
+    expect(doc.querySelector("[data-feat]")).toBeNull();
   });
   it.each(["2026-11-08T06:00:00Z", "2026-11-09T00:00:00Z"])("never loads photos after the seven-day deadline: %s", at => {
     const w = boot(at);

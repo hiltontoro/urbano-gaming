@@ -176,6 +176,7 @@ describe("the two languages carry the same table", () => {
       "lp.voting.pageTitle", "lp.score.pageTitle", "lp.trivia.pageTitle", "lp.poker.pageTitle", // (and the page titles made of them)
       "home.feat.product", "home.feat.title", "home.feat.venue", // the featured card: "URBANO Voting", "Halloween" and "The Pub by Beer Box" are names, the same in both languages
       "home.history.title", "home.history.heading", // event name and Founder's "Past events" label, unchanged across languages
+      "home.play.solo.title", // "Solo" is the same word in both languages (the games played by one person)
       "home.title", "pred.title", "pred.vs", "upcoming.vs", "home.status.playtest", "profile.soon.avatar", "profile.part.match", // "vs" is the same word in both languages (the separator between two teams)
     ]);
     for (const key of Object.keys(en)) {
@@ -314,7 +315,9 @@ describe("every public page is wired to the table", () => {
         }
       }
       const buttons = Array.from(doc.querySelectorAll("[data-lang]")).map((b) => `${b.getAttribute("data-lang")}:${b.getAttribute("aria-pressed")}:${b.tagName}`);
-      expect(buttons).toEqual(["es:true:BUTTON", "en:false:BUTTON"]);
+      // The Home has the selector twice: in the computer's header and in the phone's menu (only one of the two is on screen at a time).
+      const places = file === "public/index.html" ? 2 : 1;
+      expect(buttons).toEqual(Array.from({ length: places }, () => ["es:true:BUTTON", "en:false:BUTTON"]).flat());
       // The module is loaded before the page's own script, and the shared sign-in component after it.
       const html = read(file);
       expect(html.indexOf('<script src="/urbanoI18n.js"></script>')).toBeGreaterThan(-1);
