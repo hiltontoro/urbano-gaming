@@ -535,7 +535,7 @@ describe("terminology is pinned to the four accepted public labels", () => {
 
   it("the application page offers no Organizer Access link for a pilot that has ended — only for one still being run", () => {
     expect(BECOME_HTML).toContain('state === "COMPLETE" || state === "CANCELLED_WITHOUT_CHAMPION"');
-    expect(BECOME_HTML).toContain("This pilot has ended, so there is nothing left to administer.");
+    expect(BECOME_HTML).toContain("This competition has ended, so there is nothing left to administer.");
   });
 });
 
@@ -544,7 +544,7 @@ describe("controls: what the server's per-caller answer lets the page show (no c
   const ADMIN = "/api/gaming/competitions/administration";
   const organizerEntry = { competitionId: "c-mine", name: "My Cup", state: "DRAFT", access: "ORGANIZER" };
   const NAV = ["a[Explore Competitions]", "a[Apply to Host Competitions]"];
-  const CREATE_FORM = ["input#c-name", "select#c-activity", "button#btn-create-competition"];
+  const CREATE_FORM = ["input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"];
 
   async function controlsFor(body: unknown, status = 200) {
     const page = await openAdminPage({ auth: SIGNED, transport: (r) => (r.url === ADMIN ? { status, json: body } : { status: 404, json: { error: "unexpected" } }) });
@@ -1219,4 +1219,59 @@ describe("UG-CR-GATE-SSS-004 — the draft planning editor (organizer-owned DRAF
     expect(attempts[0].plan.pitches[0].supportedFormats).toEqual(["SOCCER_5V5", "SOCCER_7V7"]);
     page.close();
   });
+});
+
+it("offers the right team counts and posts the selected structure with the draft", async () => {
+  const page = await openAdminPage({ auth: SIGNED_IN, transport: r => r.url === ADMIN_SOURCE
+    ? { status: 200, json: { competitions: [], operations: { createCompetition: true } } }
+    : { status: 201, json: { competition: { state: "DRAFT" } } } });
+  try {
+    await page.settle(() => page.controls().includes("select#c-kind"), "creation controls");
+    const kind = page.doc.querySelector<HTMLSelectElement>("#c-kind")!;
+    const count = page.doc.querySelector<HTMLSelectElement>("#c-count")!;
+    const choices = () => Array.from(count.options, o => Number(o.value));
+    expect(choices()).toEqual([4, 8, 16]);
+    kind.value = "LEAGUE";
+    kind.dispatchEvent(new page.win.Event("change"));
+    expect(choices()).toEqual([5,6,7,8,9,10]);
+    count.value = "7";
+    count.dispatchEvent(new page.win.Event("change"));
+    expect(page.doc.getElementById("c-preview")!.textContent).toContain("7 rounds · 21 matches");
+    page.doc.querySelector<HTMLInputElement>("#c-name")!.value = "Club League";
+    page.doc.getElementById("btn-create-competition")!.click();
+    await page.settle(() => page.requests.some(r => r.method === "POST"), "create league");
+    expect(JSON.parse(page.requests.find(r => r.method === "POST")!.body!)).toEqual({
+      name: "Club League", activityKey: "SOCCER_5V5", structure: { kind: "LEAGUE", teamCount: 7 },
+    });
+    kind.value = "KNOCKOUT";
+    kind.dispatchEvent(new page.win.Event("change"));
+    expect(choices()).toEqual([4,8,16]);
+    expect(count.value).toBe("4");
+  } finally { page.close(); }
+});
+
+it("reopens a league with all rounds and registration, and clears the preview on change", async () => {
+  const { buildTournamentPlan } = await import("../lib/gaming/competitions/tournamentStructure");
+  const structure = { kind: "LEAGUE", teamCount: 7 } as const;
+  const original = viewFor("c-league", "Club League", "DRAFT").view;
+  const page = await loadAdmin({ respond: call => {
+    if (call.url === ADMIN_SOURCE) return { status: 200, json: { competitions: [
+      { competitionId: "c-league", name: "Club League", state: "DRAFT", access: "ORGANIZER" },
+    ], operations: NO_OPERATION } };
+    if (call.url === GENERAL_LIST + "/c-league") return { status: 200, json: { view: {
+      ...original, competition: { ...original.competition, structure }, teams: [], fixtures: [], structurePreview: buildTournamentPlan(structure),
+    } } };
+    return v1State(call.url);
+  } });
+  try {
+    await page.settle(() => page.doc.querySelectorAll("#comp-select option").length === 1, "league selector");
+    page.doc.getElementById("btn-load-competition")!.click();
+    await page.settle(() => page.visible(page.doc.getElementById("round-preview")), "round preview");
+    expect(page.doc.querySelectorAll("#round-list ol")).toHaveLength(7);
+    expect(page.doc.querySelectorAll("#round-list li")).toHaveLength(21);
+    expect(page.visible(page.doc.getElementById("btn-open-registration"))).toBe(true);
+    expect(page.doc.getElementById("comp-structure")!.textContent).toContain("7 teams");
+    page.doc.getElementById("comp-select")!.dispatchEvent(new page.win.Event("change"));
+    expect(page.visible(page.doc.getElementById("round-preview"))).toBe(false);
+  } finally { page.close(); }
 });

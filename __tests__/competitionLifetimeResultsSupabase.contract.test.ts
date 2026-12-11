@@ -99,8 +99,9 @@ afterAll(async () => {
 interface Side { team: BuiltTeam; entryId: string; roster: Person[]; extra: Person }
 interface Pilot { competition: LifetimeTestCompetition; cid: string; sides: Side[]; scorekeeper: Person; stranger: Person }
 
-async function pilot(label: string, opts: { draw?: boolean } = {}): Promise<Pilot> {
-  const competition = await h.setUpCompetition(label);
+async function pilot(label: string, opts: { draw?: boolean; configured?: boolean } = {}): Promise<Pilot> {
+  const competition = await h.setUpCompetition(label, opts.configured
+    ? { structure: { kind: "KNOCKOUT", teamCount: 4 }, lifetimeFlow: false } : {});
   mine.push(competition.competitionId);
   const sides: Side[] = [];
   for (let i = 0; i < 4; i++) {
@@ -139,7 +140,7 @@ async function fixtures(cid: string): Promise<Record<"SEMIFINAL_1" | "SEMIFINAL_
 const stateOf = async (fixtureId: string) => (await rawQuery("select state from competition_fixtures where competition_fixture_id = $1", [fixtureId]))[0].state as string;
 
 it("captain reports close on agreement and a host resolves a disputed semifinal", async () => {
-  const p = await pilot("CAPREPORT");
+  const p = await pilot("CAPREPORT", { configured: true });
   const order = await drawOrder(p);
   await createLifetimeMatches(h.compRepo, p.cid, id(p.competition.organizer));
   const fx = await fixtures(p.cid);
@@ -874,3 +875,80 @@ describe("[refusals] a pilot that is drawn and not opened", () => {
     expect((await rawQuery("select count(*)::int as n from competition_fixtures where competition_id = $1", [P.cid]))[0].n).toBe(0);
   });
 });
+
+it("runs configured knockouts and leagues through real registration, draw, reports and completion", async () => {
+  const api = await import("../app/api/gaming/competitions/[competitionId]/rounds/route");
+  const teams: BuiltTeam[] = [];
+  const tokens = new Map<string,string>();
+  const structures = [
+    ...([8,16] as const).map(teamCount => ({kind:"KNOCKOUT",teamCount} as const)),
+    ...([5,6,7,8,9,10] as const).map(teamCount => ({kind:"LEAGUE",teamCount} as const)),
+  ];
+  for (const structure of structures) {
+    const {teamCount} = structure;
+    const c = await h.setUpCompetition("Rounds"+teamCount,{structure});
+    const cid = c.competitionId;
+    const sides = new Map<string,BuiltTeam>();
+    while (teams.length < teamCount) teams.push(await h.buildTeam("Rounds"+teams.length,5));
+    for (const team of teams.slice(0,teamCount)) {
+      const {entryId} = await h.enterTeam(c,team);
+      await h.rosterUp(entryId,team.captain,c,team.everyone);
+      await h.approveEntries(c,entryId);
+      sides.set(entryId,team);
+    }
+    if (teamCount === 5) {
+      const extra = await h.enterTeam(c,teams[5]);
+      await expect(h.approveEntries(c,extra.entryId)).rejects.toThrow(/LIFETIME_SIZE_REQUIRED/);
+      await h.one("withdraw_lifetime_competition_entry_atomically",{p_competition_team_id:extra.entryId,p_actor_gaming_member_id:id(teams[5].captain)});
+    }
+    await h.passDeadline(cid);
+    await h.one("freeze_lifetime_competition_entries_atomically",{p_competition_id:cid,p_organizer_gaming_member_id:id(c.organizer)});
+    const call = async (actor:Person, match:string, body?:unknown, expected = 200) => {
+      if (!tokens.has(id(actor))) tokens.set(id(actor), await h.tokenFor(actor));
+      const req = new Request("http://localhost/rounds"+(match ? "?match="+match : ""),{
+        method:body ? "POST":"GET",headers:{authorization:"Bearer "+tokens.get(id(actor)),"content-type":"application/json"},
+        body:body ? JSON.stringify(body):undefined,
+      });
+      const response = await (body ? api.POST : api.GET)(req,{params:{competitionId:cid}});
+      const result = await response.json();
+      expect(response.status,JSON.stringify(result).slice(0,200)).toBe(expected);
+      return result;
+    };
+    const host = c.organizer;
+    await call(teams[0].captain,"",{draw:true},409);
+    await call(host,"",{draw:true});
+    await call(host,"",{draw:true},409);
+    let view = await call(host,"");
+    const league = structure.kind === "LEAGUE";
+    const total = league ? teamCount*(teamCount-1)/2 : teamCount-1;
+    expect(view.matches).toHaveLength(total);
+    for (let i=0;i<total;i++) {
+      const m = view.matches[i];
+      const a = sides.get(m.A)!;
+      const b = sides.get(m.B)!;
+      expect(a && b).toBeTruthy();
+      await call(host,m.id,{dateAction:"ASSIGN",matchDate:"2026-12-01",reason:null,requestId:null});
+      const report = (t:BuiltTeam) => ({teamAScore:1,teamBScore:league ? 1:0,shootoutWinner:null,participantIds:t.everyone.map(id)});
+      if (!i) {
+        await call(a.captain,m.id,report(b),409);
+        expect((await call(a.captain,m.id)).roster).toHaveLength(5);
+        expect((await call(host,m.id)).roster).toBeUndefined();
+      }
+      expect((await call(a.captain,m.id,report(a))).status).toBe("WAITING");
+      if (!i) {
+        await call(a.captain,m.id,report(a),409);
+        expect((await call(b.captain,m.id,{...report(b),teamAScore:3})).status).toBe("DISPUTED");
+        await call(host,m.id,{selectedReport:"A",reason:"Both teams confirmed"});
+      } else expect((await call(b.captain,m.id,report(b))).status).toBe("CLOSED");
+      if (!league || i === total-1) view = await call(host,"");
+    }
+    expect(view.complete).toBe(true);
+    expect(sides.has(view.champion)).toBe(true);
+    if (league) {
+      expect(view.table).toHaveLength(teamCount);
+      for (const row of view.table) expect(row).toMatchObject({played:teamCount-1,points:teamCount-1,byLot:true});
+    } else expect(view.champion).toBe(view.matches[0].A);
+    expect((await h.compRepo.getCompetitionById(cid))?.state).toBe("COMPLETE");
+    expect((await call(teams[0].captain,"")).champion).toBe(view.champion);
+  }
+}, 480000);

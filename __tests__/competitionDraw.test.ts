@@ -1,3 +1,5 @@
+import { buildLeagueSchedule } from "../lib/gaming/competitions/leagueSchedule";
+import { buildTournamentPlan } from "../lib/gaming/competitions/tournamentStructure";
 import { buildKnockoutBracket } from "../lib/gaming/competitions/knockoutBracket";
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -1224,4 +1226,62 @@ describe("single-elimination bracket topology", () => {
     expect(buildKnockoutBracket(8)).toEqual(eight);
     expect(() => buildKnockoutBracket(6)).toThrow(RangeError);
   });
+});
+
+describe("league scheduling", () => {
+  it.each([5, 6, 7, 8, 9, 10])("pairs each of %i teams with every other team once", (count) => {
+    const matches = buildLeagueSchedule(count);
+    expect(matches).toHaveLength(count * (count - 1) / 2);
+    const pairs = new Set(matches.map(({ home, away }) => `${Math.min(home, away)}:${Math.max(home, away)}`));
+    expect(pairs.size).toBe(matches.length);
+    const rounds = count % 2 === 0 ? count - 1 : count;
+    for (let round = 1; round <= rounds; round++) {
+      const teams = matches.filter((match) => match.round === round).flatMap(({ home, away }) => [home, away]);
+      expect(teams).toHaveLength(count - count % 2);
+      expect(new Set(teams).size).toBe(teams.length);
+      expect(teams.every((team) => team >= 1 && team <= count)).toBe(true);
+    }
+    for (let team = 1; team <= count; team++) {
+      const home = matches.filter((match) => match.home === team).length;
+      const away = matches.filter((match) => match.away === team).length;
+      expect(home + away).toBe(count - 1);
+      expect(Math.abs(home - away)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it.each([4, 11, 5.5])("rejects a league with a cup size of %s", (count) => {
+    expect(() => buildLeagueSchedule(count)).toThrow(RangeError);
+  });
+
+  it("keeps a seven-team league isolated from an eight-team knockout plan", () => {
+    const league = buildTournamentPlan({ kind: "LEAGUE", teamCount: 7 });
+    const knockout = buildTournamentPlan({ kind: "KNOCKOUT", teamCount: 8 });
+    expect(league.matches).toHaveLength(21);
+    expect(knockout.matches).toHaveLength(7);
+    expect(buildTournamentPlan({ kind: "LEAGUE", teamCount: 7 })).toEqual(league);
+  });
+});
+
+describe("tournament creation input", () => {
+  it("rejects malformed combinations and fields that could override the competition", async () => {
+    const { isTournamentStructure } = await import("../lib/gaming/competitions/tournamentStructure");
+    for (const value of [undefined, null, [], {}, { kind: "LEAGUE", teamCount: 4 }, { kind: "LEAGUE", teamCount: 11 },
+      { kind: "KNOCKOUT", teamCount: 6 }, { kind: "LEAGUE", teamCount: "7" }, { kind: "LEAGUE", teamCount: 6.5 },
+      { kind: "KNOCKOUT", teamCount: 8, state: "PUBLISHED" }, { kind: "CUP", teamCount: 8 }]) {
+      expect(isTournamentStructure(value)).toBe(false);
+    }
+  });
+});
+
+it("ranks by points then direct meetings ahead of overall goal difference", async () => {
+  const { standings } = await import("../lib/gaming/competitions/tournamentRounds");
+  const order = ["A","B","C","D","E"];
+  const game = (A:string,B:string,a:number,b:number) => ({
+    id:A+B, A,B,round:1,number:1,reports:{},goals:[], result:{a,b,shootout:null},
+  });
+  const rows = standings({order,lots:[...order].reverse(),matches:[
+    game("A","B",1,0),game("C","A",5,0),game("B","D",9,0),game("C","E",1,0),
+  ]});
+  expect(rows.map(r => r.id)).toEqual(["C","A","B","E","D"]);
+  expect(rows[1]).toMatchObject({points:3,gd:-4,byLot:false});
 });

@@ -383,7 +383,21 @@ describe("[3] every new table and function is server-only", () => {
   it("uses no name an existing negative-surface contract watches for, and no bare null-unsafe comparison of a member id (the GATE-094 form)", async () => {
     const names = await rawQuery("select proname from pg_proc where pronamespace = 'public'::regnamespace and (proname like '%lifetime%' or proname like 'backfill\\_legacy%')");
     expect(names.length, "the scan must actually have found the new functions").toBeGreaterThanOrEqual(RPCS.length + INTERNAL.length);
+    // The recovery migration added exactly two internal host-exclusion triggers.
+    // Check their bindings and deny any other host API, including overloads.
+    const guards = ["competition_lifetime_pilot_host_claim_guard", "competition_lifetime_pilot_host_entry_guard"];
+    expect(names.map(r => r.proname).filter(n => n.includes("host")).sort()).toEqual(guards);
+    const bindings = await rawQuery(`select p.proname, c.relname from pg_proc p
+      join pg_trigger t on t.tgfoid=p.oid join pg_class c on c.oid=t.tgrelid
+      where p.pronamespace='public'::regnamespace and c.relnamespace=p.pronamespace
+      and p.proname=any($1) and t.tgenabled='O' and t.tgtype=23
+      order by p.proname`, [guards]);
+    expect(bindings).toEqual([
+      {proname:guards[0], relname:"competition_lifetime_roster_claims"},
+      {proname:guards[1], relname:"competition_teams"},
+    ]);
     for (const { proname } of names) {
+      if (guards.includes(proname)) continue;
       expect(proname, proname).not.toMatch(/(amend|override|replace_captain|captain|schedule|host|competition_draw|plan_amendment)/);
       expect(proname, proname).not.toMatch(/^competition_planning_/);
     }

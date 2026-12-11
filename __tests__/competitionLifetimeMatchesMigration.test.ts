@@ -9,7 +9,7 @@ const code = sql.replace(/^\s*--.*$/gm, "");
 describe("lifetime match results migration", () => {
   it("appends the migration without destructive data statements or hosted URLs", () => {
     const migrations = readdirSync(directory).filter((name) => name.endsWith(".sql")).sort();
-    expect(migrations.slice(-2)).toEqual([filename, "20261206120000_competition_captain_match_reports.sql"]);
+    expect(migrations.slice(-4)).toEqual([filename, "20261206120000_competition_captain_match_reports.sql", "20261209120000_competition_captain_report_recovery.sql", "20261210120000_competition_tournament_structure.sql"]);
     expect(code).not.toMatch(/\b(?:drop\s+table|delete\s+from)\b|^\s*truncate\b/im);
     expect(sql).not.toMatch(/https?:\/\/|Level 33/i);
   });

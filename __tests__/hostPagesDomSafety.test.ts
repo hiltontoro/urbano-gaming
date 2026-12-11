@@ -225,11 +225,11 @@ describe("become-a-host.html — the program information (test 1: anyone can rea
     const dom = new JSDOM(BECOME_HTML);
     const info = dom.window.document.getElementById("program-info")!.textContent!.replace(/\s+/g, " ");
     expect(info).toMatch(/by application, not automatic/i);
-    expect(info).toMatch(/one private, invite-only pilot competition/i);
+    expect(info).toMatch(/one private, invite-only competition/i);
     expect(info).toMatch(/Known adults only/i);
-    expect(info).toMatch(/Four teams with at least four players each/i);
-    expect(info).toMatch(/Two semifinals and one final/i);
-    expect(info).toMatch(/Independent scorekeepers/i);
+    expect(info).toMatch(/Soccer 5v5 with at least five registered players per team/i);
+    expect(info).toMatch(/Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams/i);
+    expect(info).toMatch(/Both teams report each score/i);
     expect(info).toMatch(/invitation links yourself, by hand/i);
     for (const excluded of ["entry fees", "prizes", "sponsorships", "minors", "public statistics", "automated invitations", "open registration"]) {
       expect(info).toContain(excluded);
@@ -477,7 +477,7 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
     {
       phase: "PILOT_CREATED",
       application: { ...APPLICATION, state: "APPROVED", capabilityState: "CONSUMED", competitionName: "Riverside Pilot Cup", competitionState: "DRAFT" },
-      heading: /Your approved pilot has already been created/, pill: "Pilot created",
+      heading: /Your approved competition has already been created/, pill: "Competition created",
     },
     { phase: "NOT_APPROVED", application: { ...APPLICATION, state: "REJECTED" }, heading: /Your application was not approved/, pill: "Not approved" },
     { phase: "WITHDRAWN", application: { ...APPLICATION, state: "WITHDRAWN" }, heading: /You withdrew your application/, pill: "Withdrawn" },
@@ -524,7 +524,7 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
       await page.settle();
       const links = [...page.doc.querySelectorAll("#app a")].filter((a) => a.getAttribute("href") === "/competitions-admin.html");
       expect(links.map((a) => a.textContent), state).toEqual(offered ? ["Organizer Access"] : []);
-      expect(page.doc.getElementById("app")!.textContent, state).toContain(offered ? "Use Organizer Access" : "This pilot has ended, so there is nothing left to administer.");
+      expect(page.doc.getElementById("app")!.textContent, state).toContain(offered ? "Use Organizer Access" : "This competition has ended, so there is nothing left to administer.");
       expect(page.doc.getElementById("app")!.textContent, state).toContain("Riverside Pilot Cup");     // the pilot's name is still shown either way
       page.close();
     }
@@ -589,7 +589,7 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
     page.close();
   });
 
-  it("creating the pilot: validates the name, POSTs only the name, then shows the created state", async () => {
+  it("creating the pilot: validates the name, POSTs the name and structure, then shows the created state", async () => {
     let created = false;
     const page = await loadPage(BECOME_HTML, {
       auth: authenticated(),
@@ -613,7 +613,7 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
     await page.settle(() => /already been created/.test(page.text()));
     const posts = page.calls.filter((c) => c.method === "POST");
     expect(posts).toHaveLength(1);
-    expect(posts[0].body).toEqual({ name: "Riverside Pilot Cup" });
+    expect(posts[0].body).toEqual({ name: "Riverside Pilot Cup", structure: {kind:"KNOCKOUT",teamCount:4} });
     const link = page.doc.querySelector("#app a")!;
     expect(link.getAttribute("href")).toBe("/competitions-admin.html");
     page.close();
@@ -626,7 +626,7 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
       respond: (call) => {
         if (call.url.endsWith("/status")) return state === "APPROVED_READY" ? statusResponse(state, PHASES[1].application) : statusResponse("PILOT_CREATED", PHASES[2].application);
         state = "PILOT_CREATED";
-        return { status: 409, json: { error: "Your approved pilot has already been created." } };
+        return { status: 409, json: { error: "Your approved competition has already been created." } };
       },
     });
     await page.settle();

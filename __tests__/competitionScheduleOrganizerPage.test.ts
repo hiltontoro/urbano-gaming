@@ -143,7 +143,7 @@ describe("first paint, authority and visibility: the surface exists only for the
       await page.settle(() => scheduleRequests(page).length >= 1, `${label}: the schedule read`);
       await tick(page, 120);
       expect(page.$$('input[type="datetime-local"]'), label).toHaveLength(0);
-      expect(page.$$("select").map((s: Element) => s.id).filter((id: string) => !id.startsWith("schedule-") && id !== "comp-select" && id !== "c-activity"), label).toEqual([]);
+      expect(page.$$("select").map((s: Element) => s.id).filter((id: string) => !id.startsWith("schedule-") && id !== "comp-select" && !["c-activity", "c-kind", "c-count"].includes(id)), label).toEqual([]);
       expect(page.controls().filter((c) => /p-sf|p-final|btn-publish|datetime/.test(c)), label).toEqual([]);
       page.close();
     }
@@ -1646,7 +1646,7 @@ describe("everything else on the organizer page is exactly what it was", () => {
       transport: (r) => r.url === ADMIN_SOURCE ? { status: 200, json: { competitions: [{ competitionId: CID, name: "Frozen Cup", state: "READY_TO_PUBLISH", access: "ORGANIZER" }], operations: { createCompetition: true } } } : { status: 404, json: { error: "x" } },
     });
     await creation.settle(() => creation.visible(creation.$("#create-section")), "the creation form");
-    expect(creation.controls().slice(0, 3)).toEqual(["input#c-name", "select#c-activity", "button#btn-create-competition"]);
+    expect(creation.controls().slice(0, 5)).toEqual(["input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"]);
     creation.close();
   });
 

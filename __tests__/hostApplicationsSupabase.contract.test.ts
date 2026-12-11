@@ -2247,3 +2247,16 @@ describe("negative controls: the tests above FAIL when the core enforcement is r
     }
   }, 30000);
 });
+
+it("an approved host creates a configured league once and receives the lifetime entry flow atomically", async () => {
+  const {member} = await approvedHost("League");
+  const actor = member.gamingMemberId;
+  const structure = {kind:"LEAGUE",teamCount:9} as const;
+  const draft = await createHostCompetition(hostRepo,actor,"Club League","SOCCER_5V5",structure);
+  expect(await compRepo.getCompetitionById(draft.competitionId)).toMatchObject({structure,hostBound:true,organizerGamingMemberId:actor,state:"DRAFT"});
+  const db = await connectRaw();
+  try {
+    expect((await db.query("select 1 from competition_lifetime_flows where competition_id=$1",[draft.competitionId])).rowCount).toBe(1);
+  } finally { await db.end(); }
+  await expectRejection(createHostCompetition(hostRepo,actor,"Another League","SOCCER_5V5",structure),HostCapabilityAlreadyConsumedError);
+},30000);

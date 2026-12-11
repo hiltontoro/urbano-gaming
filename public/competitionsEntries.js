@@ -957,7 +957,7 @@
       if (isText(competition.deadline)) put(flow, make("p", "ce-msg ce-deadline", "Registration deadline: " + competition.deadline + "."));
     }
     // Switching off is possible only while nothing came of the flow: with a live entry the database always refuses it, so it is not offered.
-    if (v1 || ((stage === "NOT_OPEN" || stage === "OPEN" || stage === "AWAITING_FREEZE") && model.entries.length === 0)) {
+    if (!competition.structure && (v1 || ((stage === "NOT_OPEN" || stage === "OPEN" || stage === "AWAITING_FREEZE") && model.entries.length === 0))) {
       const toggle = button(v1 ? "Switch team entries on" : "Switch team entries off", v1 ? "" : "secondary", v1 ? "enable" : "disable");
       toggle.addEventListener("click", () => switchFlow(region, competition, v1));
       put(flow, registrationOnly(put(make("div", "ce-actions"), toggle)));
@@ -971,7 +971,8 @@
     // the entries
     const list = make("div");
     list.id = "entries-list";
-    put(list, make("h3", "", "Entries"));
+    const count = model.entries.filter(e => e.status === "ACCEPTED").length;
+    put(list, make("h3", "", competition.structure ? "Entries · " + count + " of " + competition.structure.teamCount + " approved" : "Entries"));
     if (model.entries.length === 0) put(list, make("p", "ce-msg ce-no-entries", stage === "OPEN" || stage === "NOT_OPEN" ? "There are no entries to decide on." : "There are no entries."));
     for (const entry of model.entries) list.appendChild(buildOrganizerEntry(region, entry, competition, stage));
     put(root, list);
@@ -999,6 +1000,10 @@
     if (pending.length > 0) {
       put(freeze, make("p", "ce-msg error ce-blockers", (pending.length === 1 ? "1 entry has no decision yet and blocks the freeze: " : pending.length + " entries have no decision yet and block the freeze: ")
         + pending.map((e) => e.name).join(", ") + "."));
+    }
+    if (competition.structure && model.entries.filter(e => e.status === "ACCEPTED").length !== competition.structure.teamCount) {
+      put(freeze, make("p", "ce-msg error", "Freezing requires exactly " + competition.structure.teamCount + " approved teams."));
+      return freeze;
     }
     const start = button("Freeze registration", "", "freeze");
     const panel = make("div", "ce-panel");

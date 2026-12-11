@@ -305,10 +305,10 @@ export function createHarness(tag: string) {
   }
 
   /** A five-a-side competition with a saved plan and registration open. The lifetime flow is enabled only when asked for. */
-  async function setUpCompetition(label: string, opts: { deadlineMs?: number; minimum?: number; maximum?: number; lifetimeFlow?: boolean; open?: boolean } = {}): Promise<LifetimeTestCompetition> {
+  async function setUpCompetition(label: string, opts: { structure?: import("../../lib/gaming/competitions/tournamentStructure").TournamentStructure; deadlineMs?: number; minimum?: number; maximum?: number; lifetimeFlow?: boolean; open?: boolean } = {}): Promise<LifetimeTestCompetition> {
     const deadlineMs = opts.deadlineMs ?? Date.now() + 2 * DAY;
     const organizer = await makeOperator(`${label} Organizer`);
-    const created = await createCompetition(compRepo, organizer.gamingMemberId, `CFM ${label} ${RUN}`, "SOCCER_5V5");
+    const created = await createCompetition(compRepo, organizer.gamingMemberId, `CFM ${label} ${RUN}`, "SOCCER_5V5", opts.structure);
     competitionIds.push(created.competitionId);
     const plan = parsePlanningPlan(rawPlan(deadlineMs, opts.minimum, opts.maximum), "SOCCER_5V5" as never);
     await compRepo.savePlanningRevision(created.competitionId, organizer.gamingMemberId, randomUUID(), plan);
@@ -434,6 +434,7 @@ export function createHarness(tag: string) {
       if (decisionTables.flow_events) await run("delete from competition_lifetime_flow_events where competition_id = any($1)", [competitionIds]);
       // $1 = the competitions of this run
       for (const sql of [
+        "delete from tournament_round_revisions where competition_id = any($1)",
         "delete from competition_lifetime_roster_claims where competition_id = any($1)",
         "delete from competition_lifetime_freezes where competition_id = any($1)",
         "delete from competition_lifetime_flows where competition_id = any($1)",

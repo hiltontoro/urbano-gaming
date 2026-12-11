@@ -827,8 +827,8 @@ describe("[direct page] what each caller can see and press — the real pages on
   }
 
   const NAV_ONLY = ["a[Explore Competitions]", "a[Apply to Host Competitions]"];
-  const CREATE_FORM = ["input#c-name", "select#c-activity", "button#btn-create-competition"];
-  const FORBIDDEN_FOR_NON_ADMINISTRATORS = ["#c-name", "#c-activity", "#btn-create-competition", "#comp-select", "#btn-load-competition", "#btn-open-registration", "#btn-publish", "#btn-open-cancel", "first-pilot"];
+  const CREATE_FORM = ["input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"];
+  const FORBIDDEN_FOR_NON_ADMINISTRATORS = ["#c-name", "#c-activity", "#c-kind", "#c-count", "#btn-create-competition", "#comp-select", "#btn-load-competition", "#btn-open-registration", "#btn-publish", "#btn-open-cancel", "first-pilot"];
 
   it("signed out: nothing administrative at all", async () => {
     expect(await initialControls(null)).toEqual([]);

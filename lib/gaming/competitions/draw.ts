@@ -5,7 +5,7 @@ import type { CompetitionDrawRead, CompetitionDrawRecord, CreateCompetitionDrawR
 import { isActiveOrganizer } from "./organizerAccess";
 import { CompetitionAccessDeniedError, CompetitionNotFoundError, HostAccessRevokedError } from "./types";
 import type { PlanningViolation } from "./planning";
-import { buildKnockoutBracket } from "./knockoutBracket";
+import { buildTournamentPlan } from "./tournamentStructure";
 
 /**
  * UG-CR-GATE-SSS-019 — the auditable four-team draw, backend foundation (application side).
@@ -131,7 +131,9 @@ export function canonicalTeamOrder(teamIds: readonly string[]): string[] {
   return lowered.sort(byteOrder);
 }
 
-const [firstSemifinal, secondSemifinal] = buildKnockoutBracket(DRAW_TEAM_COUNT);
+const legacyPlan = buildTournamentPlan({ kind: "KNOCKOUT", teamCount: DRAW_TEAM_COUNT });
+if (legacyPlan.kind !== "KNOCKOUT") throw new Error("The four-team draw requires a knockout bracket.");
+const [firstSemifinal, secondSemifinal] = legacyPlan.matches;
 const teamAtDrawSlot = <T>(order: readonly T[], slot: typeof firstSemifinal.teamA): T => {
   if (slot.kind !== "DRAW_POSITION") throw new Error("A semifinal in the four-team draw must use a drawn team.");
   return order[slot.position - 1];

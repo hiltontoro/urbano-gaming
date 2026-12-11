@@ -1,3 +1,4 @@
+import { buildTournamentPlan } from "./tournamentStructure";
 import type { CompetitionsRepository } from "./db/competitionsRepository";
 import type { CompetitionView, CompetitionFixtureViewEntry, FixtureState, LifetimeMatchRecord } from "./types";
 import { CompetitionNotFoundError } from "./types";
@@ -194,6 +195,8 @@ export async function getCompetitionView(
 
   return {
     competition: toPublicCompetition(competition),
+    ...(isOrganizer && competition.state === "DRAFT" && competition.structure
+      ? { structurePreview: buildTournamentPlan(competition.structure) } : {}),
     teams,
     pendingTeamProposals: pendingTeamProposalsNamed,
     rejectedTeamProposals: rejectedTeamProposalsNamed,

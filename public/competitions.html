@@ -666,6 +666,9 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   // membership (URBANO identity continuity: these must never be
   // visually conflated). ---
   if (!myRegistration) {
+    if (usesEntries && competition.structure?.teamCount > 4 && (registrationState.phase === "FROZEN" || competition.state === "COMPLETE")) {
+      window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp());
+    }
     if (!acceptingRegistration) {
       // DRAFT is the only pre-registration state that will ever genuinely
       // open later — COMPLETE and CANCELLED_WITHOUT_CHAMPION are terminal,
@@ -872,7 +875,11 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   // UG-CR-GATE-CFM-027: the invite-only pilot's matches: who plays whom, the result with when and where it was played, and the champion. Read-only: the roster, check-in and
   // dispute controls below are the V1 tournament's, and a pilot's matches are arranged and scored through the organizer's and the scorekeeper's pages.
   if (usesEntries) {
-    mountLifetimeMatches(wrap, competition, teams, fixtures);
+    if (competition.structure?.teamCount > 4) {
+      if (registrationState.phase === "FROZEN" || competition.state === "COMPLETE") {
+        window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp());
+      }
+    } else mountLifetimeMatches(wrap, competition, teams, fixtures);
     return wrap;
   }
 

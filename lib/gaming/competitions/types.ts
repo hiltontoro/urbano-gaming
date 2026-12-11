@@ -33,6 +33,7 @@ export interface CompetitionRecord {
    * the database now records formats through a foreign key to competition_format_rules (UG-CR-GATE-SSS-001).
    */
   activityKey: SoccerFormatKey;
+  structure?: import("./tournamentStructure").TournamentStructure;
   name: string;
   organizerGamingMemberId: string;
   state: CompetitionState;
@@ -474,6 +475,7 @@ export interface CancelCompetitionResult {
  * have one — never another team's roster of members.
  */
 export interface CompetitionView {
+  structurePreview?: import("./tournamentStructure").TournamentPlan;
   competition: CompetitionRecord;
   teams: CompetitionTeamRecord[];
   pendingTeamProposals: CompetitionTeamRecord[];

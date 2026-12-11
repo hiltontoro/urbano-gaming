@@ -431,9 +431,9 @@ describe("registry presence does not make 6v6–8v8 selectable, creatable or adv
     expect(readFileSync(path.join(dir, latest("create_host_competition_atomically")), "utf8")).toContain("p_activity_key is distinct from 'SOCCER_5V5'");
   });
 
-  it("the host creation path cannot select a format at all: the route passes only the name, and the helper defaults to 5v5", () => {
+  it("the host creation path cannot select a format at all: the route passes the name and structure without an activity override, and the helper defaults to 5v5", () => {
     const route = readFileSync(path.join(REPO_ROOT, "app/api/gaming/host/competition/route.ts"), "utf8");
-    expect(route).toMatch(/createHostCompetition\(buildHostRepo\(credentials\), auth\.gamingMemberId, body\.name\)/);
+    expect(route).toMatch(/createHostCompetition\(buildHostRepo\(credentials\), auth\.gamingMemberId, body\.name, undefined, structure\)/);
     expect(route).not.toContain("activityKey");
     expect(readFileSync(path.join(REPO_ROOT, "lib/gaming/host/createHostCompetition.ts"), "utf8")).toContain('activityKey: unknown = "SOCCER_5V5"');
   });

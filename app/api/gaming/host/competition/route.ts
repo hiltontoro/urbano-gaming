@@ -1,3 +1,4 @@
+import { isTournamentStructure } from "@/lib/gaming/competitions/tournamentStructure";
 import { NextResponse } from "next/server";
 import {
   getSupabaseCredentials,
@@ -44,8 +45,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body must be a JSON object." }, { status: 400 });
   }
 
+  const { structure } = body;
+  if (structure !== undefined && !isTournamentStructure(structure)) {
+    return NextResponse.json({ error: "Select a valid competition structure and team count." }, { status: 400 });
+  }
   try {
-    const competition = await createHostCompetition(buildHostRepo(credentials), auth.gamingMemberId, body.name);
+    const competition = await createHostCompetition(buildHostRepo(credentials), auth.gamingMemberId, body.name, undefined, structure);
     return NextResponse.json({ competition }, { status: 201 });
   } catch (err) {
     const code = statusForHostError(err);

@@ -15,7 +15,7 @@
     return field;
   };
 
-  function scoreFields(form, teamA, teamB) {
+  function scoreFields(form, teamA, teamB, league) {
     const a = input(form, teamA + " score", "number");
     const b = input(form, teamB + " score", "number");
     a.min = b.min = "0";
@@ -28,12 +28,12 @@
     }
     const tie = node("label", "Shootout winner ");
     tie.append(shootout);
-    form.append(tie, node("br"));
+    if (!league) form.append(tie, node("br"));
     return { a, b, shootout };
   }
 
-  function mount(container, fixtureId, teamA, teamB, request, refresh) {
-    const path = "/api/gaming/competitions/fixtures/" + encodeURIComponent(fixtureId) + "/captain-result";
+  function mount(container, fixtureId, teamA, teamB, request, refresh, roundPath) {
+    const path = roundPath || "/api/gaming/competitions/fixtures/" + encodeURIComponent(fixtureId) + "/captain-result";
     const open = node("button", "Match reports");
     const output = node("div");
     output.setAttribute("aria-live", "polite");
@@ -110,7 +110,7 @@
       }
       if (view.canReport === true && Array.isArray(view.roster)) {
         const form = node("form");
-        const { a, b, shootout } = scoreFields(form, teamA, teamB);
+        const { a, b, shootout } = scoreFields(form, teamA, teamB, view.league);
         const players = node("fieldset");
         players.append(node("legend", "Players who took part (select at least four)"));
         const choices = [];
@@ -164,7 +164,7 @@
       if (view.canResolve === true || view.canRecover === true || view.canCorrect === true) {
         const official = node("form");
         official.append(node("h4", view.canCorrect ? "Correct the official score" : view.canResolve ? "Enter a different official score" : "Enter the official score"));
-        const { a, b, shootout } = scoreFields(official, teamA, teamB);
+        const { a, b, shootout } = scoreFields(official, teamA, teamB, view.league);
         const officialReason = input(official, "Reason for the official score", "text");
         officialReason.maxLength = 280;
         const submit = node("button", "Save official score");
@@ -229,5 +229,78 @@
     }
     open.addEventListener("click", load);
   }
-  window.CompetitionCaptainResults = { mount };
+  // The same result controls serve knockout and league matches. A detached
+  // container cannot receive responses from the previous competition.
+  async function rounds(container, competition, request, refresh) {
+    const path = "/api/gaming/competitions/" + encodeURIComponent(competition.competitionId) + "/rounds";
+    const panel = node("section");
+    panel.className = "card";
+    container.append(panel);
+    const title = node("h3", competition.structure.kind === "LEAGUE" ? "League standings" : "Knockout bracket");
+    const reload = node("button", "Refresh results");
+    reload.className = "secondary";
+    reload.onclick = refresh;
+    panel.append(title, reload);
+    const note = node("p", "Loading matches…");
+    note.setAttribute("role", "status");
+    panel.append(note);
+    const response = await request(path, {cache:"no-store"}).catch(() => null);
+    if (!container.contains(panel)) return;
+    if (response?.status !== 200 || !Array.isArray(response.json?.matches)) {
+      note.textContent = "Could not load the matches for this account.";
+      return;
+    }
+    const data = response.json;
+    if (!data.matches.length) {
+      note.textContent = "Registration is frozen. The draw assigns the teams to their positions and cannot be repeated.";
+      if (data.canDraw === true) {
+        const draw = node("button", "Draw teams and create matches");
+        draw.onclick = async () => {
+          draw.disabled = true;
+          const saved = await request(path, { method:"POST", body:JSON.stringify({draw:true}) }).catch(() => null);
+          if (!panel.isConnected) return;
+          if (saved?.status === 200) await refresh();
+          else note.textContent = "Could not confirm the draw. Refresh results to check.";
+        };
+        panel.append(draw);
+      }
+      return;
+    }
+    const names = new Map(data.teams.map(t => [t.id,t.name]));
+    const name = id => names.get(id) || "To be decided";
+    note.textContent = data.champion ? "Champion: " + name(data.champion)
+      : data.matches.filter(m => m.result).length + " of " + data.matches.length + " matches completed";
+    if (data.table.length) {
+      const scroll = node("div");
+      scroll.style.overflowX = "auto";
+      const table = node("table");
+      table.append(node("caption", data.complete ? "Final standings" : "Live standings"));
+      const head = table.createTHead().insertRow();
+      for (const label of ["#", "Team", "P", "W", "D", "L", "GF", "GA", "GD", "Pts"]) head.append(node("th", label));
+      const body = table.createTBody();
+      data.table.forEach((t,i) => {
+        const tr = body.insertRow();
+        for (const value of [i+1,name(t.id),t.played,t.won,t.drawn,t.lost,t.gf,t.ga,t.gd,t.points]) tr.insertCell().textContent = String(value);
+      });
+      scroll.append(table);
+      panel.append(scroll, node("p","Win 3 · Draw 1 · Loss 0. Ties: head-to-head, goal difference, goals scored, then drawing lots."));
+      if (data.table.some(t => t.byLot)) panel.append(node("p","Positions decided by lot: " + data.table.filter(t => t.byLot).map(t => name(t.id)).join(", ")));
+    }
+    let round = 0;
+    for (const m of data.matches) {
+      if (round !== m.round) {
+        round = m.round;
+        panel.append(node("h4", !data.table.length && round === data.matches[data.matches.length-1].round ? "Final" : "Round " + round));
+      }
+      const row = node("article");
+      const label = m.result ? m.result.a + " – " + m.result.b : "vs";
+      row.append(node("strong", name(m.A) + " " + label + " " + name(m.B)));
+      const state = { OPEN:"", WAITING:"One report received", DISPUTED:"Reports differ", CLOSED:"Final score" };
+      row.append(node("p", [m.date, state[m.status], m.result?.shootout ? "Won on penalties: " + name(m.winner) : ""].filter(Boolean).join(" · ")));
+      if (m.controls) mount(row, m.id, name(m.A), name(m.B), request, refresh, path + "?match=" + encodeURIComponent(m.id));
+      panel.append(row, node("hr"));
+    }
+  }
+  window.CompetitionCaptainResults = { mount, rounds };
+
 })();

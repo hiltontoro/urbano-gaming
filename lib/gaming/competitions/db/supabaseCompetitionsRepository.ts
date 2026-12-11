@@ -1,3 +1,4 @@
+import { isTournamentStructure } from "../tournamentStructure";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { CompetitionsRepository, CompetitionAdministrationReads, CompetitionPlanningStore, CompetitionPlanAmendmentStore, CompetitionDrawStore, CompetitionScheduleProposalStore, CompetitionSchedulePublicationStore, CompetitionLifetimeMatchStore } from "./competitionsRepository";
@@ -420,8 +421,9 @@ export class SupabaseCompetitionsRepository implements CompetitionsRepository, C
     return { competitionId, alreadyPublished: data.already_published === true, publication };
   }
 
-  async createCompetition(organizerGamingMemberId: string, name: string, activityKey: string, publicCode: string) {
-    const { data, error } = await this.client.rpc("create_competition_atomically", {
+  async createCompetition(organizerGamingMemberId: string, name: string, activityKey: string, publicCode: string, structure?: import("../tournamentStructure").TournamentStructure) {
+    const { data, error } = await this.client.rpc(structure ? "create_structured_competition_atomically" : "create_competition_atomically", {
+      ...(structure ? { p_tournament_kind: structure.kind, p_team_count: structure.teamCount } : {}),
       p_organizer_gaming_member_id: organizerGamingMemberId, p_name: name, p_activity_key: activityKey,
       p_public_code: publicCode,
     });
@@ -756,6 +758,11 @@ export class SupabaseCompetitionsRepository implements CompetitionsRepository, C
       organizerGamingMemberId: data.organizer_gaming_member_id, state: data.state, cancelledReason: data.cancelled_reason ?? null,
       createdAt: data.created_at, publishedAt: data.published_at ?? null,
     };
+    if (data.managed_structure === true) {
+      const structure = { kind: data.tournament_kind, teamCount: data.tournament_team_count };
+      if (!isTournamentStructure(structure)) throw new Error("Invalid competition structure");
+      record.structure = structure;
+    }
     if (bindings.has(data.competition_id)) {
       record.hostBound = true;
       record.hostAccessRevoked = bindings.get(data.competition_id) === true;

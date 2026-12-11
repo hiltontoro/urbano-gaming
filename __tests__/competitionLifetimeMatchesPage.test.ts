@@ -883,3 +883,43 @@ it("sends the selected no-show team with a reason and keeps the correction paylo
     dom.window.close();
   }
 });
+
+describe("structured tournament organizer page", () => {
+  async function structured(phase: "OPEN" | "FROZEN") {
+    const { adminBase } = await import("./helpers/competitionEntriesPageHarness");
+    const view = competitionView({organizer:true});
+    Object.assign(view.view.competition,{structure:{kind:"LEAGUE",teamCount:5}});
+    const base = adminBase({view});
+    const world = newWorld();
+    world.registration = lifetimeState(phase);
+    let drawn = false;
+    world.base = req => {
+      if (!req.url.endsWith("/rounds")) return base(req);
+      if (req.method === "POST") {
+        drawn = req.json().draw === true;
+        return {status:200,json:{status:"DRAWN"}};
+      }
+      return {status:200,json:drawn ? {
+        complete:true,champion:"a",teams:[{id:"a",name:"Real Norte"},{id:"b",name:"Sur"}],
+        table:[{id:"a",played:4,won:4,lost:0,drawn:0,gf:7,ga:1,gd:6,points:12}],
+        matches:[{id:"m",round:1,A:"a",B:"b",result:{a:2,b:1},status:"CLOSED"}],
+      } : {matches:[],canDraw:true}};
+    };
+    return openAsOrganizer(world);
+  }
+  it("gives the host the public registration link without exposing a competition id", async () => {
+    const page = await structured("OPEN");
+    await page.settle(() => !!page.$("#competition-share input"), "registration link");
+    expect(new URL(page.$("#competition-share input").value).search).toBe("?c="+CODE);
+    expect(page.$("#rounds-host").textContent).toBe("");
+  });
+  it("draws through the organizer page and reloads the league standings", async () => {
+    const page = await structured("FROZEN");
+    await page.settle(() => said(page.$("#rounds-host")).includes("Draw teams"),"draw");
+    page.click(page.$$("#rounds-host button").find(btn => btn.textContent?.includes("Draw teams"))!);
+    await page.settle(() => !!page.$("#rounds-host table"),"table after draw");
+    expect(said(page.$("#rounds-host"))).toContain("Champion: Real Norte");
+    expect(said(page.$("#rounds-host caption"))).toBe("Final standings");
+    expect(said(page.$("#rounds-host tbody td:last-child"))).toBe("12");
+  });
+});

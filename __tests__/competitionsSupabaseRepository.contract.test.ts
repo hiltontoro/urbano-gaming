@@ -147,6 +147,8 @@ async function purgeAppendOnlyEvidence(competitionIds: string[]): Promise<void> 
     await db.query("set session_replication_role = replica");
     const revs = "(select planning_revision_id from competition_planning_revisions where competition_id = any($1))";
     for (const statement of [
+      "delete from competition_lifetime_flow_events where competition_id = any($1)",
+      "delete from competition_lifetime_flows where competition_id = any($1)",
       "delete from competition_registration_freeze_members where competition_id = any($1)",
       "delete from competition_registration_freeze_teams where competition_id = any($1)",
       "delete from competition_registration_freezes where competition_id = any($1)",
@@ -497,6 +499,33 @@ describe("SupabaseCompetitionsRepository contract", () => {
     },
     30000
   );
+
+  it("stores separate knockout and league drafts for the same organizer without leaking an invalid creation", async () => {
+    const member = await createRealGamingMember("Tournament Organizer");
+    const id = member.gamingMemberId;
+    const league = { kind: "LEAGUE", teamCount: 7 } as const;
+    await expect(createCompetition(repo, id, "No grant", "SOCCER_5V5", league)).rejects.toBeInstanceOf(OperationalAuthorityRequiredError);
+    await grantOperationalAuthority(id);
+    const structures = [
+      { kind: "KNOCKOUT", teamCount: 4 }, { kind: "KNOCKOUT", teamCount: 8 }, { kind: "KNOCKOUT", teamCount: 16 },
+      ...([5, 6, 7, 8, 9, 10] as const).map(teamCount => ({ kind: "LEAGUE", teamCount } as const)),
+    ] as const;
+    const drafts = await Promise.all(structures.map(async structure => {
+      const result = await createCompetition(repo, id, "Season " + structure.teamCount, "SOCCER_5V5", structure);
+      createdCompetitionIds.push(result.competitionId);
+      return result;
+    }));
+    for (const [i, draft] of drafts.entries()) {
+      expect(await repo.getCompetitionById(draft.competitionId)).toMatchObject({ state: "DRAFT", structure: structures[i] });
+    }
+    const args = { p_organizer_gaming_member_id: id, p_name: "Invalid count", p_activity_key: "SOCCER_5V5",
+      p_public_code: randomUUID().replace(/-/g, "").slice(0, 22), p_tournament_kind: "LEAGUE", p_team_count: 4 };
+    expect((await anonClient.rpc("create_structured_competition_atomically", args)).error?.code).toBe("42501");
+    expect((await cleanupClient.rpc("create_structured_competition_atomically", args)).error?.code).toBe("23514");
+    const rows = await cleanupClient.from("competitions").select("competition_id").eq("organizer_gaming_member_id", id);
+    expect(rows.data).toHaveLength(9);
+    expect((await cleanupClient.from("competitions").select("managed_structure").eq("competition_id", drafts[1].competitionId).single()).data?.managed_structure).toBe(true);
+  }, 30000);
 
   it("rejects creating a competition without active platform OPERATIONAL authority", async () => {
     const unauthorized = await createRealGamingMember("No Authority");

@@ -274,8 +274,13 @@
   <div class="row">
     <div class="field"><label for="c-name">Competition name</label><br /><input id="c-name" placeholder="Competition name" style="min-width:min(240px,100%)" /></div>
     <div class="field"><label for="c-activity">Format</label><br /><select id="c-activity"><option value="SOCCER_5V5">Soccer 5v5</option></select></div>
+    <div class="field"><label for="c-kind">Structure</label><br />
+      <select id="c-kind"><option value="KNOCKOUT">Knockout</option><option value="LEAGUE">League · single round-robin</option></select>
+    </div>
+    <div class="field"><label for="c-count">Teams</label><br /><select id="c-count" aria-describedby="c-preview"></select></div>
     <button id="btn-create-competition" style="align-self:flex-end;">Create</button>
   </div>
+  <p id="c-preview" aria-live="polite"></p>
   <p class="msg" id="msg-competition"></p>
   </div>
 
@@ -296,6 +301,12 @@
 
   <div id="competition-detail" style="display:none;">
     <h3 id="comp-title"></h3>
+    <p id="comp-structure"></p>
+    <details id="round-preview" hidden>
+      <summary>Preview the rounds</summary>
+      <p>Positions are provisional until registration is frozen.</p>
+      <div id="round-list"></div>
+    </details>
     <span class="pill" id="comp-state-pill"></span>
 
     <div id="cancelled-banner" class="cancelled-banner" style="display:none;">
@@ -355,7 +366,9 @@
 
     <!-- UG-CR-GATE-CFM-016: the invite-only pilot's team-entries section is BUILT by public/competitionsEntries.js into this empty host, only after the server has answered
          the organizer's entries read; it is never shipped in this markup. -->
+    <div id="competition-share"></div>
     <div id="entries-host"></div>
+    <div id="rounds-host"></div>
 
     <div id="v1-teams">
     <h3>Accepted Teams</h3>
@@ -617,6 +630,8 @@ async function reestablishEntries() {
  * memory. Returns the number of the question this opens.
  */
 function suspendFlow() {
+  document.getElementById("competition-share").replaceChildren();
+  document.getElementById("rounds-host").replaceChildren();
   registrationPending = true;
   showRegistrationSections();
   removeAmendmentSection(true);
@@ -679,7 +694,8 @@ function clearCompetitionData() {
   for (const selector of ["#table-teams tbody", "#table-pending-teams tbody", "#table-rejected-teams tbody", "#fixtures-list", "#freeze-checklist", "#freeze-summary", "#lifecycle-rail", "#matches-host"]) document.querySelector(selector).innerHTML = "";
   matchesBuiltFor = null;
   matchesNote = null;
-  for (const id of ["comp-title", "comp-state-pill", "capacity-badge", "freeze-deadline", "cancelled-reason-text", "lifecycle-blocker"]) document.getElementById(id).textContent = "";
+  renderRoundPreview(null);
+  for (const id of ["comp-title", "comp-structure", "comp-state-pill", "capacity-badge", "freeze-deadline", "cancelled-reason-text", "lifecycle-blocker"]) document.getElementById(id).textContent = "";
 }
 
 /** Shows nothing but one truthful sentence (and, for the "nothing to administer" case, the two other entries). Never a name, id or count. */
@@ -835,15 +851,49 @@ async function loadScorekeeperContext(code) {
   document.getElementById("competition-detail").style.display = "block";
 }
 
+const kindInput = document.getElementById("c-kind");
+const countInput = document.getElementById("c-count");
+function structureText({ kind, teamCount }) {
+  const league = kind === "LEAGUE";
+  const matches = league ? teamCount * (teamCount - 1) / 2 : teamCount - 1;
+  const rounds = league ? teamCount - 1 + teamCount % 2 : Math.log2(teamCount);
+  return (league ? "League" : "Knockout") + " · " + teamCount + " teams · " + rounds + " rounds · " + matches + " matches"
+    + (league && teamCount % 2 ? ". One team rests each round" : "")
+    + ".";
+}
+function previewStructure() {
+  const teamCount = Number(countInput.value);
+  document.getElementById("c-preview").textContent = structureText({ kind: kindInput.value, teamCount });
+  document.getElementById("btn-create-competition").textContent = "Create";
+}
+function populateCounts() {
+  countInput.replaceChildren();
+  for (const n of kindInput.value === "LEAGUE" ? [5,6,7,8,9,10] : [4,8,16]) {
+    const option = document.createElement("option");
+    option.value = option.textContent = String(n);
+    countInput.appendChild(option);
+  }
+  previewStructure();
+}
+kindInput.addEventListener("change", populateCounts);
+countInput.addEventListener("change", previewStructure);
+populateCounts();
+
 document.getElementById("btn-create-competition").addEventListener("click", async () => {
   const name = document.getElementById("c-name").value.trim();
   const activityKey = document.getElementById("c-activity").value;
   if (!name) { setMsg("msg-competition", "Name is required.", "error"); return; }
   const session = sessionSerial;
-  const res = await authedFetch("/api/gaming/competitions", { method: "POST", body: JSON.stringify({ name, activityKey }) });
+  const structure = { kind: kindInput.value, teamCount: Number(countInput.value) };
+  const createButton = document.getElementById("btn-create-competition");
+  if (createButton.disabled) return;
+  createButton.disabled = true;
+  const res = await authedFetch("/api/gaming/competitions", { method: "POST", body: JSON.stringify({ name, activityKey, structure }) })
+    .catch(() => ({ status: 0, json: { error: "Could not confirm creation. Refresh your list before trying again." } }))
+    .finally(() => { createButton.disabled = false; });
   if (session !== sessionSerial) return; // UG-CR-GATE-CFM-017: an answer for the previous session says nothing to the next
   if (res.status === 201) {
-    setMsg("msg-competition", "Competition created.", "success");
+    setMsg("msg-competition", "Competition created. " + structureText(structure), "success");
     document.getElementById("c-name").value = "";
     await loadCompetitions();
   } else if (res.status === 403) {
@@ -854,6 +904,10 @@ document.getElementById("btn-create-competition").addEventListener("click", asyn
 
 // UG-CR-GATE-SSS-014: changing the selection removes the plan-change section in the same turn (it is asked for again only when a competition is loaded).
 document.getElementById("comp-select").addEventListener("change", () => {
+  document.getElementById("competition-share").replaceChildren();
+  document.getElementById("rounds-host").replaceChildren();
+  renderRoundPreview(null);
+  document.getElementById("comp-structure").textContent = "";
   removeAmendmentSection(false);
   // UG-CR-GATE-SSS-028: so does the schedule section, with its requests and what it held; another competition's feedback and unsent request are not carried over.
   removeScheduleSection();
@@ -1144,13 +1198,15 @@ function makeCell(label, text) {
  * was waiting for; and a script that did not load leaves this page exactly as it was.
  */
 function removeEntriesSection() {
+  document.getElementById("competition-share").replaceChildren();
+  document.getElementById("rounds-host").replaceChildren();
   if (typeof CompetitionsEntries === "object") CompetitionsEntries.unmountAll();
 }
 function currentMemberId() {
   return UrbanoAuth.getState().then((state) => (state && state.status === "authenticated" && typeof state.gamingMemberId === "string" ? state.gamingMemberId : null));
 }
 function ensureEntries(competition, view) {
-  removeEntriesSection();
+  if (typeof CompetitionsEntries === "object") CompetitionsEntries.unmountAll();
   // UG-CR-GATE-CFM-017: without a confirmed registration state there is no entries section either.
   if (typeof CompetitionsEntries !== "object" || !isOrganizerView() || !currentRegistration) return;
   const host = document.getElementById("entries-host");
@@ -1160,7 +1216,7 @@ function ensureEntries(competition, view) {
   const deadline = validRegistrationFacts(facts) ? facts.deadlineLocal.replace("T", " ") + " (" + facts.timeZone + ")" : "";
   CompetitionsEntries.mountOrganizer({
     host, fetch: authedFetch, memberId: currentMemberId, v1InUse,
-    competition: { competitionId: competition.competitionId, name: competition.name, state: competition.state, deadline },
+    competition: { competitionId: competition.competitionId, name: competition.name, state: competition.state, deadline, structure: competition.structure },
     state: currentRegistration,
     // UG-CR-GATE-CFM-017A: the section's own re-read asks about the whole competition: the page's flow controls wait for the same answer and follow it.
     readState: () => (currentView && currentView.competition.competitionId === competition.competitionId ? askRegistration(competition.competitionId) : readRegistrationState(competition.competitionId)),
@@ -1175,6 +1231,33 @@ function ensureEntries(competition, view) {
   });
 }
 
+function renderRoundPreview(plan) {
+  const panel = document.getElementById("round-preview");
+  const list = document.getElementById("round-list");
+  panel.hidden = true;
+  panel.open = false;
+  list.replaceChildren();
+  if (!plan || !Array.isArray(plan.matches) || !plan.matches.length) return;
+  const slotLabel = slot => slot.kind === "DRAW_POSITION" ? "Team " + slot.position
+    : "Winner R" + slot.round + "–M" + slot.match;
+  let round = 0;
+  let games;
+  for (const match of plan.matches) {
+    if (match.round !== round) {
+      round = match.round;
+      const title = document.createElement("h4");
+      title.textContent = "Round " + round;
+      games = document.createElement("ol");
+      list.append(title, games);
+    }
+    const game = document.createElement("li");
+    game.textContent = plan.kind === "LEAGUE" ? "Team " + match.home + " vs Team " + match.away
+      : slotLabel(match.teamA) + " vs " + slotLabel(match.teamB);
+    games.appendChild(game);
+  }
+  panel.hidden = false;
+}
+
 function renderCompetitionDetail() {
   // Organizer administration only: a view opened under anything but ORGANIZER access renders nothing (fail closed).
   if (!isOrganizerView() || !currentView) return;
@@ -1182,6 +1265,8 @@ function renderCompetitionDetail() {
   document.getElementById("organizer-only").hidden = false;
   document.getElementById("scorekeeper-note").hidden = true;
   document.getElementById("comp-title").textContent = competition.name;
+  renderRoundPreview(currentView.structurePreview);
+  document.getElementById("comp-structure").textContent = competition.structure ? structureText(competition.structure) : "";
   renderRegistrationSections();
 
   // UG-CR-GATE-SSS-004: a DRAFT competition the organizer owns offers its draft plan; any other state offers none.
@@ -1195,10 +1280,10 @@ function renderCompetitionDetail() {
   // UG-CR-GATE-SSS-031: the permanent draw is asked for on the same terms (UG-CR-GATE-CFM-025: or, for the invite-only pilot, once its entries are frozen); it exists only
   // after the server has answered its read exactly. The schedule-and-publish section (UG-CR-GATE-SSS-028) is asked for from the draw section and from nowhere else: only
   // once a fresh read has confirmed that a valid permanent draw exists.
+  ensureEntries(competition, currentView);
   ensureDraw(competition, currentView);
 
-  // UG-CR-GATE-CFM-016: the team-entries section, on the same terms: only after the server has answered its read.
-  ensureEntries(competition, currentView);
+
 }
 
 /** The competition's pill: a lifetime stage, otherwise the lifecycle state. `instead` stands in while no answer vouches for either; a cancelled competition keeps its own. */
@@ -1226,7 +1311,7 @@ function renderRegistrationSections() {
 
   renderLifecycle(competition, teams.length);
 
-  document.getElementById("capacity-badge").textContent = `${teams.length} of 4 teams accepted`;
+  document.getElementById("capacity-badge").textContent = `${teams.length} of ${competition.structure?.teamCount ?? 4} teams accepted`;
 
   const tbody = document.querySelector("#table-teams tbody");
   tbody.innerHTML = "";
@@ -1298,13 +1383,31 @@ function renderRegistrationSections() {
 /** What of the flow is on screen for what is in force: V1's blocks and controls only under an explicit V1 answer, and none while the competition is being asked about. */
 function showRegistrationSections() {
   const { competition } = currentView;
-  const v1 = usesV1Flow();
+  const v1 = usesV1Flow() && !competition.structure;
   document.getElementById("capacity-badge").style.display = v1 ? "" : "none";
   document.getElementById("btn-open-registration").style.display = competition.state === "DRAFT" ? "" : "none";
   document.getElementById("btn-close-registration").style.display = v1 && competition.state === "TEAM_REGISTRATION_OPEN" ? "" : "none";
   document.getElementById("registration-controls").style.display =
-    (competition.state === "DRAFT" || (v1 && competition.state === "TEAM_REGISTRATION_OPEN")) ? "flex" : "none";
+    ((competition.state === "DRAFT") || (v1 && competition.state === "TEAM_REGISTRATION_OPEN")) ? "flex" : "none";
   for (const id of ["v1-lifecycle", "v1-freeze", "v1-teams", "v1-fixtures"]) document.getElementById(id).hidden = !v1;
+  const share = document.getElementById("competition-share");
+  share.replaceChildren();
+  if (!registrationPending && currentRegistration?.flow === "LIFETIME" && currentRegistration.phase === "OPEN"
+      && competition.structure && PUBLIC_CODE_PATTERN.test(competition.publicCode)) {
+    const url = new URL("/competitions.html", location.origin);
+    url.searchParams.set("c", competition.publicCode);
+    const link = document.createElement("input");
+    link.readOnly = true;
+    link.value = url.href;
+    link.setAttribute("aria-label", "Team registration link");
+    const copy = document.createElement("button");
+    copy.textContent = "Copy registration link";
+    copy.onclick = async () => {
+      if (await copyTextSafely(url.href)) copy.textContent = "Link copied";
+      else { link.select(); copy.textContent = "Copy the selected link"; }
+    };
+    share.append(link,copy);
+  }
   const note = document.getElementById("flow-note");
   note.textContent = registrationPending ? "Checking this competition's registration state…"
     : currentRegistration ? "" : "The registration state of this competition could not be read, so no team, entry or fixture controls are offered. Load it again.";
@@ -3641,6 +3744,16 @@ function drawContextHolds(state) {
 
 /** The section may be considered only for the organizer view of a READY_TO_PUBLISH competition whose view carries the server's organizer signal, or of a pilot competition whose entries are frozen. */
 function ensureDraw(competition, view) {
+  const rounds = document.getElementById("rounds-host");
+  rounds.replaceChildren();
+  if (competition.structure?.teamCount > 4) {
+    removeDrawSection();
+    if (isOrganizerView() && currentRegistration?.flow === "LIFETIME" &&
+        (currentRegistration.phase === "FROZEN" || competition.state === "COMPLETE")) {
+      window.CompetitionCaptainResults?.rounds?.(rounds, competition, authedFetch, () => reloadIfShown(competition.competitionId));
+    }
+    return;
+  }
   if (!drawEligible(competition, view)) { removeDrawSection(); return; }
   if (drawState && drawState.competitionId === competition.competitionId) return;
   if (drawState) removeDrawSection();

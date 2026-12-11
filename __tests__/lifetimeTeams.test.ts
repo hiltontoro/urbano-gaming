@@ -118,7 +118,8 @@ describe("the database code table", () => {
   it("maps EVERY coded refusal the lifetime migrations raise (a code added to the SQL but not to the table would reach a caller as UNAVAILABLE)", () => {
     expect(DECISIONS_MIGRATION_NAME, "the CFM-004 migration must exist").toBeTruthy();
     const pilotRules = readFileSync(path.join(MIGRATIONS_DIR, "20261209120000_competition_captain_report_recovery.sql"), "utf8");
-    const raised = [...new Set([CODE, DECISIONS_CODE, pilotRules].flatMap((sql) => [...sql.matchAll(/raise\s+exception\s+'(LIFETIME_[A-Z_]+):/g)].map((m) => m[1])))];
+    const structure = readFileSync(path.join(MIGRATIONS_DIR, "20261210120000_competition_tournament_structure.sql"), "utf8");
+    const raised = [...new Set([CODE, DECISIONS_CODE, pilotRules, structure].flatMap((sql) => [...sql.matchAll(/raise\s+exception\s+'(LIFETIME_[A-Z_]+):/g)].map((m) => m[1])))];
     expect(raised.length).toBeGreaterThan(50);
     const mapped = new Set(LIFETIME_DATABASE_CODES.map(([code]) => code));
     expect(raised.filter((code) => !mapped.has(code))).toEqual([]);

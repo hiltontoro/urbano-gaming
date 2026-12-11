@@ -72,7 +72,7 @@ import type {
  * itself — never a fast-path-only guarantee.
  */
 export interface CompetitionsRepository {
-  createCompetition(organizerGamingMemberId: string, name: string, activityKey: string, publicCode: string): Promise<StartCompetitionResult>;
+  createCompetition(organizerGamingMemberId: string, name: string, activityKey: string, publicCode: string, structure?: import("../tournamentStructure").TournamentStructure): Promise<StartCompetitionResult>;
   addCompetitionTeam(competitionId: string, organizerGamingMemberId: string, name: string, captainGamingMemberId: string, publicCode: string): Promise<AddCompetitionTeamResult>;
   openTeamRegistration(competitionId: string, organizerGamingMemberId: string): Promise<OpenTeamRegistrationResult>;
   proposeCompetitionTeam(competitionId: string, name: string, proposingGamingMemberId: string, publicCode: string): Promise<ProposeCompetitionTeamResult>;
