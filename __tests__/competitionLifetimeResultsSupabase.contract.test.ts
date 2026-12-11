@@ -1,3 +1,4 @@
+import { getSoccerFormatRule, SOCCER_FORMAT_KEYS } from "../lib/gaming/competitions/formats";
 import { randomUUID } from "node:crypto";
 
 import { Client } from "pg";
@@ -884,15 +885,23 @@ it("runs configured knockouts and leagues through real registration, draw, repor
     ...([8,16] as const).map(teamCount => ({kind:"KNOCKOUT",teamCount} as const)),
     ...([5,6,7,8,9,10] as const).map(teamCount => ({kind:"LEAGUE",teamCount} as const)),
   ];
-  for (const structure of structures) {
+  const scenarios = [
+    ...structures.map(structure => ({structure, format:SOCCER_FORMAT_KEYS[0]})),
+    ...SOCCER_FORMAT_KEYS.slice(1).flatMap(format => [
+      {format, structure:{kind:"KNOCKOUT",teamCount:4} as const},
+      {format, structure:{kind:"LEAGUE",teamCount:5} as const},
+    ]),
+  ];
+  for (const {structure,format} of scenarios) {
     const {teamCount} = structure;
-    const c = await h.setUpCompetition("Rounds"+teamCount,{structure});
+    const rules = getSoccerFormatRule(format);
+    const c = await h.setUpCompetition("Rounds"+teamCount,{structure,format});
     const cid = c.competitionId;
     const sides = new Map<string,BuiltTeam>();
-    while (teams.length < teamCount) teams.push(await h.buildTeam("Rounds"+teams.length,5));
+    while (teams.length < teamCount) teams.push(await h.buildTeam("Rounds"+teams.length,8));
     for (const team of teams.slice(0,teamCount)) {
       const {entryId} = await h.enterTeam(c,team);
-      await h.rosterUp(entryId,team.captain,c,team.everyone);
+      await h.rosterUp(entryId,team.captain,c,team.everyone.slice(0,rules.roster.defaultMinimum));
       await h.approveEntries(c,entryId);
       sides.set(entryId,team);
     }
@@ -928,10 +937,13 @@ it("runs configured knockouts and leagues through real registration, draw, repor
       const b = sides.get(m.B)!;
       expect(a && b).toBeTruthy();
       await call(host,m.id,{dateAction:"ASSIGN",matchDate:"2026-12-01",reason:null,requestId:null});
-      const report = (t:BuiltTeam) => ({teamAScore:1,teamBScore:league ? 1:0,shootoutWinner:null,participantIds:t.everyone.map(id)});
+      const report = (t:BuiltTeam) => ({teamAScore:1,teamBScore:league ? 1:0,shootoutWinner:null,participantIds:t.everyone.slice(0,rules.minimumActualParticipantsForNormalResult).map(id)});
       if (!i) {
         await call(a.captain,m.id,report(b),409);
-        expect((await call(a.captain,m.id)).roster).toHaveLength(5);
+        expect((await call(a.captain,m.id)).roster).toHaveLength(rules.roster.defaultMinimum);
+        const insufficient = report(a);
+        insufficient.participantIds.pop();
+        await call(a.captain,m.id,insufficient,409);
         expect((await call(host,m.id)).roster).toBeUndefined();
       }
       expect((await call(a.captain,m.id,report(a))).status).toBe("WAITING");

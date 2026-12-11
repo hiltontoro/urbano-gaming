@@ -2252,8 +2252,8 @@ it("an approved host creates a configured league once and receives the lifetime 
   const {member} = await approvedHost("League");
   const actor = member.gamingMemberId;
   const structure = {kind:"LEAGUE",teamCount:9} as const;
-  const draft = await createHostCompetition(hostRepo,actor,"Club League","SOCCER_5V5",structure);
-  expect(await compRepo.getCompetitionById(draft.competitionId)).toMatchObject({structure,hostBound:true,organizerGamingMemberId:actor,state:"DRAFT"});
+  const draft = await createHostCompetition(hostRepo,actor,"Club League","SOCCER_8V8",structure);
+  expect(await compRepo.getCompetitionById(draft.competitionId)).toMatchObject({structure,activityKey:"SOCCER_8V8",hostBound:true,organizerGamingMemberId:actor,state:"DRAFT"});
   const db = await connectRaw();
   try {
     expect((await db.query("select 1 from competition_lifetime_flows where competition_id=$1",[draft.competitionId])).rowCount).toBe(1);

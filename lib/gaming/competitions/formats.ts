@@ -5,9 +5,8 @@
  * mirror of the `competition_format_rules` table (migration `…_small_sided_soccer_format_rules_foundation.sql`): the database is what the
  * competition functions read, and a parity test proves the two are identical, so neither can drift on its own.
  *
- * This module is internal server authority. It is not a browser contract and is deliberately imported by nothing a browser can reach:
- * having a rule here does NOT make a format selectable, creatable or advertised. Every creation path still accepts only SOCCER_5V5;
- * enabling another format is a separate, later decision.
+ * Structured creation validates its selected format against this registry.
+ * Legacy creation remains five-a-side. The database validates the same keys.
  *
  * Reading the values:
  *  - `minimumToStartOrContinue` and `minimumActualParticipantsForNormalResult` are two separate facts, even where their numbers match.

@@ -227,7 +227,7 @@ describe("become-a-host.html — the program information (test 1: anyone can rea
     expect(info).toMatch(/by application, not automatic/i);
     expect(info).toMatch(/one private, invite-only competition/i);
     expect(info).toMatch(/Known adults only/i);
-    expect(info).toMatch(/Soccer 5v5 with at least five registered players per team/i);
+    expect(info).toMatch(/Soccer 5v5, 6v6, 7v7 or 8v8/i);
     expect(info).toMatch(/Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams/i);
     expect(info).toMatch(/Both teams report each score/i);
     expect(info).toMatch(/invitation links yourself, by hand/i);
@@ -608,12 +608,13 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
     expect(page.calls.filter((c) => c.method === "POST")).toEqual([]);
 
     (page.doc.getElementById("pilot-name") as HTMLInputElement).value = "  Riverside Pilot Cup  ";
+    (page.doc.getElementById("host-activity") as HTMLSelectElement).value = "SOCCER_8V8";
     page.submit(form);
     page.submit(form);
     await page.settle(() => /already been created/.test(page.text()));
     const posts = page.calls.filter((c) => c.method === "POST");
     expect(posts).toHaveLength(1);
-    expect(posts[0].body).toEqual({ name: "Riverside Pilot Cup", structure: {kind:"KNOCKOUT",teamCount:4} });
+    expect(posts[0].body).toEqual({ name: "Riverside Pilot Cup", activityKey: "SOCCER_8V8", structure: {kind:"KNOCKOUT",teamCount:4} });
     const link = page.doc.querySelector("#app a")!;
     expect(link.getAttribute("href")).toBe("/competitions-admin.html");
     page.close();

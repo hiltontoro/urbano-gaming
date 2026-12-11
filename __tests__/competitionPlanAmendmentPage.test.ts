@@ -285,7 +285,7 @@ describe("organizer proposal form", () => {
     page.click(page.$("#plan-change-submit"));
     await page.settle(() => page.requests.some((r) => r.method === "POST"), "the proposal request");
     expect(page.requests.find((r) => r.method === "POST")!.json().amendment.pitches[1].supportedFormats).toEqual(["SOCCER_5V5", "SOCCER_6V6"]);
-    expect(page.text()).not.toMatch(/6v6|SOCCER_6V6/i);
+    expect(page.$("#plan-change-section").textContent).not.toMatch(/6v6|SOCCER_6V6/i);
     page.close();
   });
 

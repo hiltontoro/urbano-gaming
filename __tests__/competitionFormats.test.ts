@@ -396,19 +396,13 @@ describe("registry presence does not make 6v6–8v8 selectable, creatable or adv
     return out;
   }
 
-  it("no public page or script mentions 6v6, 7v7 or 8v8", () => {
-    // Pages and scripts only: SVG path data legitimately contains sequences such as "7v7" (vertical line commands), which are not format names.
-    const files = walk(path.join(REPO_ROOT, "public"), (f) => /\.(html|js|css)$/.test(f));
-    expect(files.length).toBeGreaterThan(10);
-    for (const file of files) expect(readFileSync(file, "utf8"), path.relative(REPO_ROOT, file)).not.toMatch(NEW_FORMAT);
-  });
-
-  it("the organizer page's format select offers exactly SOCCER_5V5", () => {
-    const html = readFileSync(path.join(REPO_ROOT, "public/competitions-admin.html"), "utf8");
-    const select = /<select id="c-activity">([\s\S]*?)<\/select>/.exec(html);
-    expect(select).not.toBeNull();
-    expect([...select![1].matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(["SOCCER_5V5"]);
-  });
+  it.each([["competitions-admin.html", "c-activity"], ["become-a-host.html", "host-activity"]])(
+    "%s offers the four registry formats at creation", (file, id) => {
+      const html = readFileSync(path.join(REPO_ROOT, "public", file), "utf8");
+      const select = html.split('<select id="' + id + '">')[1]?.split("</select>")[0];
+      expect(select?.match(/SOCCER_[5-8]V[5-8]/g)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+    },
+  );
 
   it("no API route or application code names a non-5v5 format; only the registry itself does", () => {
     const files = [
@@ -431,10 +425,10 @@ describe("registry presence does not make 6v6–8v8 selectable, creatable or adv
     expect(readFileSync(path.join(dir, latest("create_host_competition_atomically")), "utf8")).toContain("p_activity_key is distinct from 'SOCCER_5V5'");
   });
 
-  it("the host creation path cannot select a format at all: the route passes the name and structure without an activity override, and the helper defaults to 5v5", () => {
+  it("host creation validates the selected format and defaults older clients to 5v5", () => {
     const route = readFileSync(path.join(REPO_ROOT, "app/api/gaming/host/competition/route.ts"), "utf8");
-    expect(route).toMatch(/createHostCompetition\(buildHostRepo\(credentials\), auth\.gamingMemberId, body\.name, undefined, structure\)/);
-    expect(route).not.toContain("activityKey");
+    expect(route).toMatch(/createHostCompetition\(buildHostRepo\(credentials\), auth\.gamingMemberId, body\.name, activityKey, structure\)/);
+    expect(route).toContain("isSoccerFormatKey(activityKey)");
     expect(readFileSync(path.join(REPO_ROOT, "lib/gaming/host/createHostCompetition.ts"), "utf8")).toContain('activityKey: unknown = "SOCCER_5V5"');
   });
 });

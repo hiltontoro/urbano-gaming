@@ -1,3 +1,4 @@
+import { getSoccerFormatRule, type SoccerFormatKey } from "../../lib/gaming/competitions/formats";
 import { randomUUID } from "node:crypto";
 
 import { loadEnv } from "vite";
@@ -293,10 +294,10 @@ export function createHarness(tag: string) {
   // Competitions
   // -------------------------------------------------------------------------------------------------------------------------------------------
 
-  function rawPlan(deadlineMs: number, minimum = 5, maximum = 8) {
+  function rawPlan(deadlineMs: number, minimum = 5, maximum = 8, format: SoccerFormatKey = "SOCCER_5V5") {
     return {
       venue: { name: `Cancha ${RUN}`, locationDescription: "Calle 5, San José, behind the central market", timeZone: "America/Costa_Rica", simultaneousMatchCapacity: 1, restrictionNotes: "No metal cleats." },
-      pitches: [{ label: "A", usable: true, supportedFormats: ["SOCCER_5V5"], restrictionNotes: "" }],
+      pitches: [{ label: "A", usable: true, supportedFormats: [format], restrictionNotes: "" }],
       dates: [{ date: localDate(deadlineMs + 3 * DAY), windows: [{ start: "09:00", end: "13:00" }] }],
       roster: { minimum, maximum },
       registrationDeadline: { local: localMinute(deadlineMs), timeZone: "America/Costa_Rica" },
@@ -305,12 +306,14 @@ export function createHarness(tag: string) {
   }
 
   /** A five-a-side competition with a saved plan and registration open. The lifetime flow is enabled only when asked for. */
-  async function setUpCompetition(label: string, opts: { structure?: import("../../lib/gaming/competitions/tournamentStructure").TournamentStructure; deadlineMs?: number; minimum?: number; maximum?: number; lifetimeFlow?: boolean; open?: boolean } = {}): Promise<LifetimeTestCompetition> {
+  async function setUpCompetition(label: string, opts: { format?: SoccerFormatKey; structure?: import("../../lib/gaming/competitions/tournamentStructure").TournamentStructure; deadlineMs?: number; minimum?: number; maximum?: number; lifetimeFlow?: boolean; open?: boolean } = {}): Promise<LifetimeTestCompetition> {
     const deadlineMs = opts.deadlineMs ?? Date.now() + 2 * DAY;
     const organizer = await makeOperator(`${label} Organizer`);
-    const created = await createCompetition(compRepo, organizer.gamingMemberId, `CFM ${label} ${RUN}`, "SOCCER_5V5", opts.structure);
+    const format = opts.format ?? "SOCCER_5V5";
+    const { roster } = getSoccerFormatRule(format);
+    const created = await createCompetition(compRepo, organizer.gamingMemberId, `CFM ${label} ${RUN}`, format, opts.structure);
     competitionIds.push(created.competitionId);
-    const plan = parsePlanningPlan(rawPlan(deadlineMs, opts.minimum, opts.maximum), "SOCCER_5V5" as never);
+    const plan = parsePlanningPlan(rawPlan(deadlineMs, opts.minimum ?? roster.defaultMinimum, opts.maximum ?? roster.defaultMaximum, format), format);
     await compRepo.savePlanningRevision(created.competitionId, organizer.gamingMemberId, randomUUID(), plan);
     if (opts.open !== false) await openTeamRegistration(compRepo, created.competitionId, organizer.gamingMemberId);
     const competition: LifetimeTestCompetition = { competitionId: created.competitionId, organizer, deadlineMs };

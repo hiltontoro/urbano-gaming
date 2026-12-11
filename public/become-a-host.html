@@ -132,7 +132,7 @@
       <p>The first program supports <strong>one private, invite-only competition</strong> per approved Competition Organizer.</p>
       <ul class="program-list">
         <li>Known adults only: everyone who plays, scores, or helps is an adult you know.</li>
-        <li>Soccer 5v5 with at least five registered players per team.</li>
+        <li>Soccer 5v5, 6v6, 7v7 or 8v8.</li>
         <li>Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams.</li>
         <li>Both teams report each score. The organizer resolves disagreements.</li>
         <li>You share the invitation links yourself, by hand. Nothing is sent automatically.</li>
@@ -508,7 +508,7 @@ function renderApproved(status) {
       <input id="pilot-name" name="name" type="text" required minlength="3" maxlength="80" autocomplete="off" aria-describedby="hint-pilot-name err-pilot-name" />
       <p class="field-error" id="err-pilot-name" hidden></p>
     </div>
-    <div class="field"><label for="host-kind">Soccer 5v5 · Structure</label>
+    <div class="field"><label for="host-activity">Format</label><select id="host-activity"><option value="SOCCER_5V5">Soccer 5v5</option><option value="SOCCER_6V6">Soccer 6v6</option><option value="SOCCER_7V7">Soccer 7v7</option><option value="SOCCER_8V8">Soccer 8v8</option></select><label for="host-kind">Structure</label>
       <select id="host-kind"><option value="KNOCKOUT">Knockout</option><option value="LEAGUE">League · single round-robin</option></select>
     </div>
     <div class="field"><label for="host-count">Teams</label><select id="host-count"></select></div>
@@ -558,7 +558,7 @@ function renderApproved(status) {
     submit.disabled = true;
     feedback.className = "msg";
     feedback.textContent = "Creating your competition…";
-    const res = await authedFetch("/api/gaming/host/competition", { method: "POST", body: JSON.stringify({ name, structure: { kind: kind.value, teamCount: Number(count.value) } }) });
+    const res = await authedFetch("/api/gaming/host/competition", { method: "POST", body: JSON.stringify({ name, activityKey: form.querySelector("#host-activity").value, structure: { kind: kind.value, teamCount: Number(count.value) } }) });
     if (res.status === 201 || res.status === 403 || res.status === 409) {
       // 201: created. 403/409: already created or access changed — show the truthful current state.
       await renderApp(true);

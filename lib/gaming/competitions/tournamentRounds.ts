@@ -15,7 +15,7 @@ type Match = {
 type Season = { order: string[]; lots: string[]; matches: Match[] };
 export type RoundContext = TournamentStructure & {
   host: boolean; admin: boolean; today: string; venue: string; revision: number;
-  teams: Team[]; season: Season | null; token: string; state: string;
+  teams: Team[]; season: Season | null; token: string; state: string; minimumParticipants: number;
 };
 
 export class TournamentError extends Error {}
@@ -122,7 +122,7 @@ export function roundView(ctx: RoundContext, actor: string, id?: string | null) 
     const score = (r: Score) => ({ a:r.a,b:r.b,shootout:r.shootout });
     return { ...flags, league: ctx.kind === "LEAGUE", status: status(m), venue:ctx.venue, matchDate:m.date,
       dateStatus:m.change ? "REQUEST" : m.decision, proposedDate:m.change?.date, dateReason:m.change?.reason, requestId:m.change?.id,
-      roster:team?.roster, scorers:team?.roster.filter(p => side && m.reports[side]?.players.includes(p.id)),
+      minimumParticipants:ctx.minimumParticipants, roster:team?.roster, scorers:team?.roster.filter(p => side && m.reports[side]?.players.includes(p.id)),
       scores:flags.canResolve ? [score(m.reports.A!),score(m.reports.B!)] : undefined };
   }
   const table = ctx.kind === "LEAGUE" ? standings(s) : [];
@@ -185,8 +185,8 @@ export function transition(ctx: RoundContext, actor:string, id:string|null, body
   let action = "REPORT";
   if ("participantIds" in body) {
     const players = body.participantIds;
-    check(f.canReport && side && team && Array.isArray(players) && players.length>=4 && new Set(players).size===players.length
-      && players.every(p => team.roster.some(t => t.id === p)), "Select at least four distinct players from your roster.");
+    check(f.canReport && side && team && Array.isArray(players) && players.length>=ctx.minimumParticipants && new Set(players).size===players.length
+      && players.every(p => team.roster.some(t => t.id === p)), `Select at least ${ctx.minimumParticipants} distinct players from your roster.`);
     result = score(body,league);
     const other = m.reports[side === "A" ? "B" : "A"];
     check(other?.actor !== actor);

@@ -1,3 +1,4 @@
+import { isSoccerFormatKey } from "@/lib/gaming/competitions/formats";
 import { isTournamentStructure } from "@/lib/gaming/competitions/tournamentStructure";
 import { NextResponse } from "next/server";
 import {
@@ -18,8 +19,7 @@ export const dynamic = "force-dynamic";
  * POST /api/gaming/host/competition — the approved host creates their ONE
  * private pilot. The capability is consumed in the same database transaction
  * that creates the competition, so a failed creation consumes nothing and
- * concurrent attempts yield exactly one competition. The activity is fixed to
- * the only supported one; the host is always the verified caller. This is a
+ * concurrent attempts yield exactly one competition. The host is always the verified caller. This is a
  * separate path from POST /api/gaming/competitions, whose OPERATIONAL-only
  * behavior for internal users is unchanged.
  */
@@ -45,12 +45,15 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body must be a JSON object." }, { status: 400 });
   }
 
-  const { structure } = body;
+  const { structure, activityKey = "SOCCER_5V5" } = body;
+  if (!isSoccerFormatKey(activityKey) || (activityKey !== "SOCCER_5V5" && structure === undefined)) {
+    return NextResponse.json({ error: "Select a valid soccer format and tournament structure." }, { status: 400 });
+  }
   if (structure !== undefined && !isTournamentStructure(structure)) {
     return NextResponse.json({ error: "Select a valid competition structure and team count." }, { status: 400 });
   }
   try {
-    const competition = await createHostCompetition(buildHostRepo(credentials), auth.gamingMemberId, body.name, undefined, structure);
+    const competition = await createHostCompetition(buildHostRepo(credentials), auth.gamingMemberId, body.name, activityKey, structure);
     return NextResponse.json({ competition }, { status: 201 });
   } catch (err) {
     const code = statusForHostError(err);

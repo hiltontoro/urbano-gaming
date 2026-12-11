@@ -1506,16 +1506,14 @@ describe("the schedule waits for the draw: nothing of it is asked for, offered o
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
-describe("nothing else changes: no format becomes selectable, no captain or member sees a draw, and the other pages are exactly what they were", () => {
-  it("30. no new format is exposed: the draw section names no format, the only format choice is still the creation form's, and the page names no format beyond five-a-side", async () => {
+describe("legacy draw controls stay isolated from format selection and member pages", () => {
+  it("30. the four format choices appear in creation only, outside the legacy draw section", async () => {
     const page = await drawPage();
     expect(page.$$("#draw-section [id*='format'], #draw-section [name*='format'], #draw-section [class*='format'], #draw-section select")).toHaveLength(0);
     expect(section(page).outerHTML).not.toMatch(/SOCCER_|\b[5-8]\s?v\s?[5-8]\b/i);
-    expect(ADMIN_HTML).not.toMatch(/SOCCER_[678]V[678]/i);
-    expect(ADMIN_HTML).not.toMatch(/\b[678]\s?v\s?[678]\b/i);
     const selects = [...ADMIN_HTML.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)].map((m) => m[1]).filter((s) => /SOCCER_/.test(s));
     expect(selects).toHaveLength(1);
-    expect([...selects[0].matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(["SOCCER_5V5"]);
+    expect([...selects[0].matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
     page.close();
   });
 

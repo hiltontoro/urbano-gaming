@@ -965,7 +965,7 @@ describe("UG-CR-GATE-SSS-004 — the draft planning editor (organizer-owned DRAF
     for (const el of $$(page, "#planning-section input, #planning-section textarea")) {
       expect(`${el.id} ${el.className} ${el.name}`, "no control may be named for the format or the fixed timing").not.toMatch(/timing|minutes|halves|halftime|transition|rest|shootout|activity/i);
     }
-    expect(page.text()).not.toMatch(/\b[678]v[678]\b|SOCCER_[678]V/i);
+    expect($(page, "#planning-section")?.textContent).not.toMatch(/\b[678]v[678]\b|SOCCER_[678]V/i);
     // The roster takes its bounds and defaults from the server's context and nothing is invented here.
     const min = $(page, "#planning-roster-min"), max = $(page, "#planning-roster-max");
     expect([min.value, min.min, min.max, max.value, max.min, max.max]).toEqual(["5", "5", "8", "8", "5", "10"]);
@@ -1213,7 +1213,7 @@ describe("UG-CR-GATE-SSS-004 — the draft planning editor (organizer-owned DRAF
     const revision = { ...REVISION, pitches: [{ label: "A", usable: true, supportedFormats: ["SOCCER_5V5", "SOCCER_7V7"], restrictionNotes: "" }, { label: "B", usable: true, supportedFormats: ["SOCCER_5V5"], restrictionNotes: "" }] };
     const page = await openPlanning({ get: () => ({ status: 200, json: { context: CONTEXT, revision } }), post: (body) => { attempts.push(body); return { status: 400, json: { error: "x", problems: [] } }; } });
     await openEditor(page);
-    expect(page.text()).not.toMatch(/7v7|SOCCER_7V7/i);
+    expect($(page, "#planning-section").textContent).not.toMatch(/7v7|SOCCER_7V7/i);
     save(page);
     await page.settle(() => attempts.length === 1, "the request");
     expect(attempts[0].plan.pitches[0].supportedFormats).toEqual(["SOCCER_5V5", "SOCCER_7V7"]);

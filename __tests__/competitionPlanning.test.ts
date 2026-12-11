@@ -892,10 +892,11 @@ function walk(dir: string, accept: (file: string) => boolean, out: string[] = []
 }
 
 describe("availability preservation", () => {
-  it("32. no public page or script mentions a 6v6, 7v7 or 8v8 option or key", () => {
+  it("32. extended formats are advertised only on the two creation pages", () => {
     const files = walk(path.join(REPO_ROOT, "public"), (f) => /\.(html|js|css|json|svg|txt)$/.test(f));
     expect(files.length).toBeGreaterThan(10);
     for (const file of files) {
+      if (["competitions-admin.html", "become-a-host.html"].includes(path.basename(file))) continue;
       const text = readFileSync(file, "utf8");
       expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/SOCCER_[678]V[678]/i);
       expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/\b[678]\s?v\s?[678]\b/i);
@@ -913,11 +914,11 @@ describe("availability preservation", () => {
     for (const file of files) expect(readFileSync(file, "utf8"), path.relative(REPO_ROOT, file)).not.toMatch(/approved[_\s-]?formats?|format[_\s-]?capabilit|supported[_\s-]?format[_\s-]?capabilit/i);
   });
 
-  it("31. the creation routes, domain and host path still know exactly one format: they take the activity from the request or fix it, never from the registry", () => {
+  it("31. planning stays separate from creation and the host route validates the selected format", () => {
     const create = read("lib/gaming/competitions/createCompetition.ts");
     expect(create).not.toMatch(/formats|SOCCER_FORMAT|planning/);
     const hostCreate = read("app/api/gaming/host/competition/route.ts");
-    expect(hostCreate).not.toMatch(/activityKey|formats|SOCCER_/);
+    expect(hostCreate).toContain("isSoccerFormatKey(activityKey)");
     const general = read("app/api/gaming/competitions/route.ts");
     expect(general).not.toMatch(/planning|formats/);
     const creationMigrations = readdirSync(path.join(REPO_ROOT, "supabase/migrations")).filter((f) => /create_competition|host_competition/i.test(f));
@@ -932,11 +933,11 @@ describe("availability preservation", () => {
   it("the admin page offers no format selector for planning and exposes no format other than the one read-only value", () => {
     const html = read("public/competitions-admin.html");
     expect(html).not.toMatch(/id="planning[^"]*format[^"]*"[^>]*>\s*<option/i);
-    // The only select that mentions a format is the pre-existing 5v5-only creation selector.
+    // Only the creation selector offers a format choice.
     const selects = [...html.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)].map((m) => m[1]).filter((s) => /SOCCER_/.test(s));
     expect(selects).toHaveLength(1);
     expect(selects[0]).toContain("SOCCER_5V5");
-    expect(selects[0]).not.toMatch(/SOCCER_[678]V/);
+    expect(selects[0].match(/SOCCER_[5-8]V[5-8]/g)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
   });
 });
 

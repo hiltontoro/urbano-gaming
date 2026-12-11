@@ -1663,9 +1663,7 @@ describe("everything else on the organizer page is exactly what it was", () => {
     page.close();
   });
 
-  it("29. no new format is exposed: the page names no format beyond five-a-side, the only format choice is the creation form's, and the schedule surface chooses no format", async () => {
-    expect(ADMIN_HTML).not.toMatch(/SOCCER_[678]V[678]/i);
-    expect(ADMIN_HTML).not.toMatch(/\b[678]\s?v\s?[678]\b/i);
+  it("29. the format choice is confined to creation and the legacy schedule uses the saved format", async () => {
     const selects = [...ADMIN_HTML.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)].map((m) => m[1]).filter((s) => /SOCCER_/.test(s));
     expect(selects).toHaveLength(1);
     const page = await sectionWith(seeded());

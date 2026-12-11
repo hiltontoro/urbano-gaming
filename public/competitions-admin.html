@@ -273,7 +273,7 @@
   <h2>Create Competition</h2>
   <div class="row">
     <div class="field"><label for="c-name">Competition name</label><br /><input id="c-name" placeholder="Competition name" style="min-width:min(240px,100%)" /></div>
-    <div class="field"><label for="c-activity">Format</label><br /><select id="c-activity"><option value="SOCCER_5V5">Soccer 5v5</option></select></div>
+    <div class="field"><label for="c-activity">Format</label><br /><select id="c-activity"><option value="SOCCER_5V5">Soccer 5v5</option><option value="SOCCER_6V6">Soccer 6v6</option><option value="SOCCER_7V7">Soccer 7v7</option><option value="SOCCER_8V8">Soccer 8v8</option></select></div>
     <div class="field"><label for="c-kind">Structure</label><br />
       <select id="c-kind"><option value="KNOCKOUT">Knockout</option><option value="LEAGUE">League · single round-robin</option></select>
     </div>
@@ -3746,7 +3746,7 @@ function drawContextHolds(state) {
 function ensureDraw(competition, view) {
   const rounds = document.getElementById("rounds-host");
   rounds.replaceChildren();
-  if (competition.structure?.teamCount > 4) {
+  if (competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5")) {
     removeDrawSection();
     if (isOrganizerView() && currentRegistration?.flow === "LIFETIME" &&
         (currentRegistration.phase === "FROZEN" || competition.state === "COMPLETE")) {

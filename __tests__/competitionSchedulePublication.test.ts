@@ -745,7 +745,7 @@ describe("[26][27] no page offers a publication control — except the organizer
 
   it("the creation routes and functions still take no format, no draw, no schedule and no publication from this gate", () => {
     expect(read("lib/gaming/competitions/createCompetition.ts")).not.toMatch(/formats|SOCCER_FORMAT|planning|draw|schedule/i);
-    expect(read("app/api/gaming/host/competition/route.ts")).not.toMatch(/activityKey|formats|SOCCER_|draw|schedule/i);
+    expect(read("app/api/gaming/host/competition/route.ts")).not.toMatch(/draw|schedule/i);
     expect(read("app/api/gaming/competitions/route.ts")).not.toMatch(/planning|formats|draw|schedule/i);
   });
 

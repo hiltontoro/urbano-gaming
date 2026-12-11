@@ -1345,10 +1345,10 @@ describe("[20] no page offers a schedule proposal — except the organizer page 
     }
   });
 
-  it("the registry still knows the same four formats, the creation routes still take no format from it, and the new module and route name none of them", () => {
+  it("the registry still knows the same four formats, legacy draw and schedule logic stay independent of creation, and the new module and route name none of them", () => {
     expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
     expect(read("lib/gaming/competitions/createCompetition.ts")).not.toMatch(/formats|SOCCER_FORMAT|planning|draw|schedule/i);
-    expect(read("app/api/gaming/host/competition/route.ts")).not.toMatch(/activityKey|formats|SOCCER_|draw|schedule/i);
+    expect(read("app/api/gaming/host/competition/route.ts")).not.toMatch(/draw|schedule/i);
     expect(read("app/api/gaming/competitions/route.ts")).not.toMatch(/planning|formats|draw|schedule/i);
     for (const file of SURFACE) expect(strip(read(file)), file).not.toMatch(/SOCCER_[5-8]V[5-8]/);
   });

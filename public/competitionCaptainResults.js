@@ -111,8 +111,10 @@
       if (view.canReport === true && Array.isArray(view.roster)) {
         const form = node("form");
         const { a, b, shootout } = scoreFields(form, teamA, teamB, view.league);
+        const minimum = roundPath ? view.minimumParticipants : 4;
+        if (!Number.isInteger(minimum) || minimum < 4) return;
         const players = node("fieldset");
-        players.append(node("legend", "Players who took part (select at least four)"));
+        players.append(node("legend", roundPath ? "Players who took part (select at least " + minimum + ")" : "Players who took part (select at least four)"));
         const choices = [];
         for (const member of view.roster) {
           const checkbox = node("input");
@@ -130,7 +132,7 @@
         players.addEventListener("change", () => {
           const selected = choices.filter((field) => field.checked).length;
           count.textContent = selected + " players selected";
-          submit.disabled = selected < 4;
+          submit.disabled = selected < minimum;
         });
         form.append(players, count, submit, message);
         form.addEventListener("submit", (event) => {
