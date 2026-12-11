@@ -1042,7 +1042,8 @@ describe("host routes (the HTTP boundary)", () => {
     vi.mocked(httpAuth.requireGamingMember).mockResolvedValue({ gamingMemberId: "applicant" });
     const code = await submitAndGetCode(repo);
     await decideHostApplication(repo, "reviewer", code, "APPROVE", null);
-    const first = await POST(request("POST", { name: "Riverside Pilot Cup", activityKey: "POKER", organizerGamingMemberId: "attacker" }));
+    expect((await POST(request("POST", { name: "Riverside Pilot Cup", activityKey: "POKER" }))).status).toBe(400);
+    const first = await POST(request("POST", { name: "Riverside Pilot Cup", organizerGamingMemberId: "attacker" }));
     expect(first.status).toBe(201);
     expect(repo.competitionCount()).toBe(1);
     const second = await POST(request("POST", { name: "Another Cup" }));

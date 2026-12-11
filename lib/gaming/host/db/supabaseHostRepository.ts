@@ -224,9 +224,11 @@ export class SupabaseHostRepository implements HostRepository {
     hostGamingMemberId: string,
     name: string,
     activityKey: string,
-    publicCode: string
+    publicCode: string,
+    structure?: import("../../competitions/tournamentStructure").TournamentStructure
   ): Promise<CreateHostCompetitionResult> {
-    const { data, error } = await this.client.rpc("create_host_competition_atomically", {
+    const { data, error } = await this.client.rpc(structure ? "create_structured_host_competition_atomically" : "create_host_competition_atomically", {
+      ...(structure ? { p_tournament_kind: structure.kind, p_team_count: structure.teamCount } : {}),
       p_host_gaming_member_id: hostGamingMemberId,
       p_name: name,
       p_activity_key: activityKey,

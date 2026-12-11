@@ -14,7 +14,8 @@ export async function createHostCompetition(
   repo: HostRepository,
   hostGamingMemberId: string,
   name: unknown,
-  activityKey: unknown = "SOCCER_5V5"
+  activityKey: unknown = "SOCCER_5V5",
+  structure?: import("../competitions/tournamentStructure").TournamentStructure
 ): Promise<CreateHostCompetitionResult> {
   if (
     typeof name !== "string" ||
@@ -25,5 +26,6 @@ export async function createHostCompetition(
     throw new InvalidHostCompetitionError("name");
   }
   if (typeof activityKey !== "string") throw new InvalidHostCompetitionError("activityKey");
+  if (structure) return repo.createHostCompetition(hostGamingMemberId, name.trim(), activityKey, generatePublicCode(), structure);
   return repo.createHostCompetition(hostGamingMemberId, name.trim(), activityKey, generatePublicCode());
 }
