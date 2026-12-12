@@ -247,7 +247,7 @@ describe("database failures", () => {
 describe("the private question file", () => {
   const entry = (patch: Record<string, unknown> = {}) => ({
     n: 1,
-    categoria: "Cine y TV",
+    categoria: "Cine y series",
     dificultad: "inventada",
     pregunta: "  Pregunta   inventada de prueba ",
     opciones: ["Uno", "Dos", "Tres", "Cuatro"],
