@@ -11,7 +11,7 @@ import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 /**
  * The host-less duel is server-only: the browser-public key, signed in or not,
  * can neither touch its tables nor execute its functions
- * (20261208180000). The server role keeps both. The hosted Duel has its own
+ * (20261211120000). The server role keeps both. The hosted Duel has its own
  * boundary in duelClientRoleBoundary.contract.test.ts.
  */
 const env = loadEnv("development", process.cwd(), "");
@@ -93,7 +93,7 @@ const RPCS: Record<string, Record<string, unknown>> = {
 };
 
 const migration = readFileSync(
-  resolve(__dirname, "../supabase/migrations/20261208180000_duel_rooms_without_host.sql"),
+  resolve(__dirname, "../supabase/migrations/20261211120000_duel_rooms_without_host.sql"),
   "utf8"
 );
 const declared = (pattern: RegExp) => [...migration.matchAll(pattern)].map((m) => m[1]).sort();
