@@ -1,3 +1,4 @@
+import { LifetimeMatchError } from "../lib/gaming/competitions/lifetimeMatches";
 import { randomUUID } from "node:crypto";
 
 import { loadEnv } from "vite";
@@ -52,10 +53,18 @@ import { getCompetitionView } from "../lib/gaming/competitions/getCompetitionVie
 import { resolveCompetitionByPublicCode } from "../lib/gaming/competitions/resolveCompetitionByPublicCode";
 import {
   CompetitionAccessDeniedError,
+  CompetitionNotDraftError,
   HostAccessRevokedError,
   OperationalAuthorityRequiredError,
   FixtureNotInEvidencePhaseError,
 } from "../lib/gaming/competitions/types";
+import { parsePlanningPlan, planToRpcPayload } from "../lib/gaming/competitions/planning";
+import { PlanAmendmentError } from "../lib/gaming/competitions/planAmendment";
+import { CompetitionDrawError } from "../lib/gaming/competitions/draw";
+import { ScheduleProposalError } from "../lib/gaming/competitions/scheduleProposal";
+import { SchedulePublicationError } from "../lib/gaming/competitions/schedulePublication";
+import { LifetimeTeamError } from "../lib/gaming/competitions/lifetimeTeams";
+import { SupabaseLifetimeTeamsRepository } from "../lib/gaming/competitions/db/supabaseLifetimeTeamsRepository";
 import { statusForCompetitionsError } from "../lib/gaming/competitions/httpAuth";
 import { isActiveOrganizer, isListedFor } from "../lib/gaming/competitions/organizerAccess";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
@@ -105,11 +114,16 @@ if (!/^postgresql:\/\/[^@]+@(127\.0\.0\.1|localhost|\[::1\]):\d+\//.test(supabas
 
 const hostRepo = new SupabaseHostRepository(supabaseUrl, supabaseServiceRoleKey);
 const compRepo = new SupabaseCompetitionsRepository(supabaseUrl, supabaseServiceRoleKey);
+const lifetimeRepo = new SupabaseLifetimeTeamsRepository(supabaseUrl, supabaseServiceRoleKey);
 const gamingRepo = new SupabaseGamingRepository(supabaseUrl, supabaseServiceRoleKey);
 const serviceClient = createClient(supabaseUrl, supabaseServiceRoleKey, { auth: { persistSession: false, autoRefreshToken: false } });
 const anonClient = createClient(supabaseUrl, supabaseAnonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+// UG-CR-GATE-SSS-007A: what a bearer token looks like — THREE dot-separated base64url segments, the first starting "eyJ" (the encoding of `{"`), the last possibly
+// empty (an unsigned token). The three letters "eyJ" alone are not a token: a random public code can contain them, and the earlier guard (`eyJ` plus ten
+// characters) failed a run whenever one did.
+const JWT_SHAPE = /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/;
 const RUN = randomUUID().slice(0, 8);
 
 interface Member {
@@ -1057,6 +1071,7 @@ describe("[T18] internal OPERATIONAL creation is unchanged", () => {
       expect(isActiveOrganizer(record, operator.gamingMemberId)).toBe(true);
       expect(isListedFor({ ...record, state: "TEAM_REGISTRATION_OPEN" }, "someone-else")).toBe(true);
     }
+    await saveFixturePlan(a.competitionId, operator.gamingMemberId); // UG-CR-GATE-SSS-007: opening needs a plan
     const open = await openTeamRegistration(compRepo, a.competitionId, operator.gamingMemberId);
     expect(open.state).toBe("TEAM_REGISTRATION_OPEN");
     // The legacy three-argument create signature keeps working too, with its OPERATIONAL-only rule.
@@ -1089,6 +1104,100 @@ describe("[T18] internal OPERATIONAL creation is unchanged", () => {
 // Competition scaffolding shared by the matrix: a fully published bracket
 // =============================================================================
 
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// UG-CR-GATE-SSS-007 fixtures. Opening team registration now needs a usable plan (a saved Organizer Planning revision whose deadline is still ahead), and the
+// freeze (CLOSE_TEAM_REGISTRATION) needs that deadline to have passed and every roster to be within the plan's bounds. These helpers give a competition a REAL
+// plan through the real save operation and — only when a flow needs "the deadline has passed" — record a LATER revision as the database owner (a service-side
+// fixture: the save operation itself needs a DRAFT) whose deadline is the first whole second after the competition's newest registration-related row, so every
+// row already written is stamped before it. Rosters are built through the real operations (register, ask to join, the captain approves), all BEFORE the
+// freeze: afterwards nobody can register, ask to join or be approved. Nothing here waits for a real deadline.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+const FIXTURE_DAY = 24 * 3600_000;
+const COSTA_RICA_OFFSET_MS = -6 * 3600_000; // America/Costa_Rica has no daylight saving: always UTC-06:00
+
+async function saveFixturePlan(competitionId: string, organizerId: string, deadlineInMs = 30 * FIXTURE_DAY) {
+  const { parsePlanningPlan } = await import("../lib/gaming/competitions/planning");
+  const deadlineMs = Date.now() + deadlineInMs;
+  const local = (ms: number) => new Date(ms + COSTA_RICA_OFFSET_MS).toISOString();
+  const plan = parsePlanningPlan({
+    venue: { name: "Cancha Contract", locationDescription: "Calle 5, San Jose, behind the central market", timeZone: "America/Costa_Rica", simultaneousMatchCapacity: 1, restrictionNotes: "" },
+    pitches: [{ label: "A", usable: true, supportedFormats: ["SOCCER_5V5"], restrictionNotes: "" }],
+    dates: [{ date: local(deadlineMs + 3 * FIXTURE_DAY).slice(0, 10), windows: [{ start: "09:00", end: "13:00" }] }],
+    roster: { minimum: 5, maximum: 8 },
+    registrationDeadline: { local: local(deadlineMs).slice(0, 16), timeZone: "America/Costa_Rica" },
+    rules: { version: "draft-1", snapshot: "Draft registration rules, version one." },
+  }, "SOCCER_5V5");
+  return compRepo.savePlanningRevision(competitionId, organizerId, randomUUID(), plan);
+}
+
+async function passDeadlineFixture(competitionId: string): Promise<void> {
+  const db = new Client({ connectionString: supabaseDbUrl, statement_timeout: 30000 });
+  await db.connect();
+  try {
+    const latest = (await db.query(
+      `select greatest(
+         coalesce((select max(registered_at) from competition_registrations where competition_id = $1), 'epoch'),
+         coalesce((select max(created_at) from competition_teams where competition_id = $1), 'epoch'),
+         coalesce((select max(created_at) from competition_join_requests where competition_id = $1), 'epoch'),
+         coalesce((select max(approved_at) from competition_team_memberships where competition_id = $1), 'epoch'),
+         coalesce((select max(created_at) from competition_planning_revisions where competition_id = $1), 'epoch')) as latest`, [competitionId])).rows[0].latest as Date;
+    const deadline = new Date((Math.floor(latest.getTime() / 1000) + 1) * 1000);
+    const wait = deadline.getTime() - Date.now() + 60;
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    await db.query("begin");
+    const cur = (await db.query("select * from competition_planning_revisions where competition_id = $1 order by revision_number desc limit 1", [competitionId])).rows[0];
+    const next = (await db.query(
+      `insert into competition_planning_revisions (competition_id, format_key, revision_number, supersedes_revision_id, authored_by_gaming_member_id, intent_id, payload_digest,
+         venue_name, venue_location_description, venue_time_zone, simultaneous_match_capacity, venue_restriction_notes, roster_minimum, roster_maximum,
+         registration_deadline_local, registration_deadline_time_zone, registration_deadline_utc_offset_minutes, registration_deadline_utc, rules_version, rules_snapshot, rules_snapshot_digest)
+       values ($1,$2,$3,$4,$5,gen_random_uuid(),$6,$7,$8,$9,$10,$11,$12,$13, ($14::timestamptz at time zone $15), $15, $16, $14::timestamptz, $17,$18,$19) returning planning_revision_id`,
+      [competitionId, cur.format_key, cur.revision_number + 1, cur.planning_revision_id, cur.authored_by_gaming_member_id, cur.payload_digest, cur.venue_name, cur.venue_location_description,
+        cur.venue_time_zone, cur.simultaneous_match_capacity, cur.venue_restriction_notes, cur.roster_minimum, cur.roster_maximum, deadline.toISOString(), cur.registration_deadline_time_zone,
+        cur.registration_deadline_utc_offset_minutes, cur.rules_version, cur.rules_snapshot, cur.rules_snapshot_digest])).rows[0].planning_revision_id;
+    await db.query("insert into competition_planning_pitches (planning_revision_id, position, label, is_usable, restriction_notes) select $2::uuid, position, label, is_usable, restriction_notes from competition_planning_pitches where planning_revision_id = $1::uuid", [cur.planning_revision_id, next]);
+    await db.query(
+      `insert into competition_planning_pitch_formats (planning_pitch_id, format_key)
+       select np.planning_pitch_id, f.format_key from competition_planning_pitches op join competition_planning_pitch_formats f on f.planning_pitch_id = op.planning_pitch_id
+         join competition_planning_pitches np on np.planning_revision_id = $2::uuid and np.position = op.position where op.planning_revision_id = $1::uuid`, [cur.planning_revision_id, next]);
+    await db.query("insert into competition_planning_dates (planning_revision_id, plan_date, position) select $2::uuid, plan_date, position from competition_planning_dates where planning_revision_id = $1::uuid", [cur.planning_revision_id, next]);
+    await db.query("insert into competition_planning_windows (planning_revision_id, plan_date, window_index, start_time, end_time) select $2::uuid, plan_date, window_index, start_time, end_time from competition_planning_windows where planning_revision_id = $1::uuid", [cur.planning_revision_id, next]);
+    await db.query("commit");
+  } finally {
+    await db.end().catch(() => undefined);
+  }
+}
+
+const TEAM_ROSTER_SIZE = 5; // the five-a-side roster minimum the fixture plan configures
+const ROSTER_POOL: Member[] = []; // shared people: a member belongs to one team per competition, so the same twenty fill the rosters of every bracket this file builds
+async function ensureRosterPool(): Promise<void> {
+  while (ROSTER_POOL.length < 4 * TEAM_ROSTER_SIZE) {
+    const base = ROSTER_POOL.length;
+    ROSTER_POOL.push(...(await Promise.all(Array.from({ length: 5 }, (_, i) => createMember(`Pool Player ${base + i}`)))));
+  }
+}
+
+/** Each team's roster, built through the real operations while registration is still open. Returns the members approved on each team, in order. */
+async function buildRosters(competitionId: string, teams: Array<{ competitionTeamId: string; captainId: string }>): Promise<string[][]> {
+  await ensureRosterPool();
+  return Promise.all(teams.map(async (team, t) => {
+    const members: string[] = [];
+    for (let k = 0; k < TEAM_ROSTER_SIZE; k++) {
+      const person = ROSTER_POOL[t * TEAM_ROSTER_SIZE + k];
+      await registerForCompetition(compRepo, competitionId, person.gamingMemberId, true);
+      const request = await requestJoinTeam(compRepo, competitionId, team.competitionTeamId, person.gamingMemberId);
+      await decideJoinRequest(compRepo, request.competitionJoinRequestId, team.captainId, "APPROVE", false);
+      members.push(person.gamingMemberId);
+    }
+    return members;
+  }));
+}
+
+/** The next member of a team's FROZEN roster (wrapping around): joining is a pre-freeze operation, so a flow that needs "a member approved on this team" afterwards takes one the freeze recorded. */
+function nextFrozenMember(rosters: string[][], cursor: number[], teamIndex: number): string {
+  const roster = rosters[teamIndex];
+  return roster[cursor[teamIndex]++ % roster.length];
+}
+
 interface CompetitionCtx {
   competitionId: string;
   publicCode: string;
@@ -1105,6 +1214,44 @@ interface CompetitionCtx {
 
 const iso = (ms: number) => new Date(Date.now() + ms).toISOString();
 
+// The dates are relative to the moment this file starts (computed ONCE, so every call in a run saves the same payload) and the deadline is in the future:
+// UG-CR-GATE-SSS-007 refuses to open registration for a plan whose deadline has passed, and a fixed calendar date would rot.
+const PLAN_START_MS = Date.now();
+const planLocal = (ms: number) => new Date(ms - 6 * 3600_000).toISOString(); // America/Costa_Rica: UTC-06:00, no daylight saving
+/** A valid Organizer Planning plan for a 5v5 competition (UG-CR-GATE-SSS-004): the one payload every planning call below saves. */
+const planningPlan = () => parsePlanningPlan({
+  venue: { name: `Matrix Venue ${RUN}`, locationDescription: "A fictional venue used only by the local contract suite.", timeZone: "America/Costa_Rica", simultaneousMatchCapacity: 1, restrictionNotes: "" },
+  pitches: [{ label: "A", usable: true, supportedFormats: ["SOCCER_5V5"], restrictionNotes: "" }],
+  dates: [{ date: planLocal(PLAN_START_MS + 33 * 24 * 3600_000).slice(0, 10), windows: [{ start: "09:00", end: "13:00" }] }],
+  roster: { minimum: 5, maximum: 8 },
+  registrationDeadline: { local: planLocal(PLAN_START_MS + 30 * 24 * 3600_000).slice(0, 16), timeZone: "America/Costa_Rica" },
+  rules: { version: "matrix-1", snapshot: "Planning evidence for the organizer matrix." },
+}, "SOCCER_5V5");
+
+/** A valid set of amendable facts for the post-freeze plan change calls below. */
+/** Three well-formed placements for the organizer matrix (UG-CR-GATE-SSS-022): they are never judged against a plan, because every matrix competition is refused for its state first. */
+const schedulePlacements = () => (["SEMIFINAL_1", "SEMIFINAL_2", "FINAL"] as const).map((fixtureRole, i) => ({
+  fixtureRole, planningPitchId: randomUUID(), planDate: "2026-12-01", startTime: ["09:00", "09:00", "10:08"][i],
+}));
+
+const amendmentFacts = () => ({
+  venue: { name: `Matrix Amended Venue ${RUN}`, locationDescription: "A fictional venue used only by the local contract suite.", restrictionNotes: "", simultaneousMatchCapacity: 1 },
+  pitches: [{ label: "A", usable: true, supportedFormats: ["SOCCER_5V5" as const], restrictionNotes: "" }],
+  dates: [{ date: planLocal(PLAN_START_MS + 34 * 24 * 3600_000).slice(0, 10), windows: [{ start: "09:00", end: "13:00" }] }],
+});
+
+/**
+ * UG-CR-GATE-SSS-025: the manual publication serves ONLY competitions outside the schedule journey - the database refuses it for every competition that has a registration freeze, a
+ * draw or a schedule proposal (competitionSchedulePublicationSupabase.contract.test.ts pins that). This suite exercises the host-revocation boundary of every operation on a PUBLISHED bracket, and publication here is only the set-up.
+ * So this set-up reaches READY_TO_PUBLISH the way a competition from before the registration freeze existed did: the rosters are built, the deadline has passed and the state is
+ * READY_TO_PUBLISH, with no freeze. A service-side fixture; the schedule journey itself is proved in competitionSchedulePublicationSupabase.contract.test.ts.
+ */
+async function reachReadyToPublishWithoutFreeze(competitionId: string): Promise<void> {
+  const { data, error } = await serviceClient.from("competitions").update({ state: "READY_TO_PUBLISH" }).eq("competition_id", competitionId).eq("state", "TEAM_REGISTRATION_OPEN").select("competition_id");
+  if (error || data?.length !== 1) throw error ?? new Error("The competition could not be put in READY_TO_PUBLISH for the legacy-shaped set-up.");
+}
+
+
 async function publishBracket(competitionId: string, organizerId: string, labelPrefix: string) {
   const captains: Member[] = [];
   for (let i = 0; i < 4; i++) captains.push(await createMember(`${labelPrefix} Captain ${i}`));
@@ -1113,15 +1260,20 @@ async function publishBracket(competitionId: string, organizerId: string, labelP
     const team = await addCompetitionTeam(compRepo, competitionId, organizerId, `${labelPrefix} Team ${i} ${RUN}`, captains[i].gamingMemberId);
     teams.push({ competitionTeamId: team.competitionTeamId, captainId: captains[i].gamingMemberId });
   }
-  await closeTeamRegistration(compRepo, competitionId, organizerId);
+  // UG-CR-GATE-SSS-007: closing is the FREEZE. The rosters are built first; the matrix still needs a registrant with a join request, but a PENDING request would
+  // (rightly) block the freeze, so the team's captain decides it (rejected) before the deadline passes — the organizer matrix then has a request to review.
+  await buildRosters(competitionId, teams);
+  const member = await createMember(`${labelPrefix} Registrant`);
+  await registerForCompetition(compRepo, competitionId, member.gamingMemberId, true);
+  const joinRequest = await requestJoinTeam(compRepo, competitionId, teams[0].competitionTeamId, member.gamingMemberId);
+  await decideJoinRequest(compRepo, joinRequest.competitionJoinRequestId, teams[0].captainId, "REJECT", false);
+  await passDeadlineFixture(competitionId);
+  await reachReadyToPublishWithoutFreeze(competitionId); // SSS-025: the manual publication below serves a legacy-shaped competition (see the helper)
   const published = await publishCompetition(
     compRepo, competitionId, organizerId,
     teams[0].competitionTeamId, teams[1].competitionTeamId, teams[2].competitionTeamId, teams[3].competitionTeamId,
     iso(3600_000), iso(7200_000), iso(10800_000)
   );
-  const member = await createMember(`${labelPrefix} Registrant`);
-  await registerForCompetition(compRepo, competitionId, member.gamingMemberId, true);
-  const joinRequest = await requestJoinTeam(compRepo, competitionId, teams[0].competitionTeamId, member.gamingMemberId);
   return { teams, published, joinRequestId: joinRequest.competitionJoinRequestId, someMemberId: member.gamingMemberId };
 }
 
@@ -1129,6 +1281,7 @@ async function publishBracket(competitionId: string, organizerId: string, labelP
 async function buildHostCompetition(label: string): Promise<CompetitionCtx> {
   const { member, code } = await approvedHost(label);
   const created = await createHostCompetition(hostRepo, member.gamingMemberId, `Pilot ${label} ${RUN}`);
+  await saveFixturePlan(created.competitionId, member.gamingMemberId);
   await openTeamRegistration(compRepo, created.competitionId, member.gamingMemberId);
   const built = await publishBracket(created.competitionId, member.gamingMemberId, label);
   const record = (await compRepo.getCompetitionById(created.competitionId))!;
@@ -1145,6 +1298,7 @@ async function buildInternalCompetition(label: string): Promise<CompetitionCtx> 
   const operator = await createMember(`${label} Operator`);
   await grantOperational(operator.gamingMemberId);
   const created = await createCompetition(compRepo, operator.gamingMemberId, `Internal ${label} ${RUN}`, "SOCCER_5V5");
+  await saveFixturePlan(created.competitionId, operator.gamingMemberId);
   await openTeamRegistration(compRepo, created.competitionId, operator.gamingMemberId);
   const built = await publishBracket(created.competitionId, operator.gamingMemberId, label);
   const record = (await compRepo.getCompetitionById(created.competitionId))!;
@@ -1199,9 +1353,39 @@ const ORGANIZER_CALLS: OrganizerCall[] = [
   { rpc: "finalize_competition_fixture_atomically", label: "finalize a fixture", call: (c, a) => finalizeFixture(compRepo, c.semifinal1FixtureId, a) },
   { rpc: "forfeit_competition_fixture_atomically", label: "forfeit a fixture", call: (c, a) => forfeitFixture(compRepo, c.semifinal1FixtureId, a, c.teams[0].competitionTeamId, "Testing the boundary.") },
   { rpc: "void_competition_fixture_atomically", label: "void a fixture (cancels the competition)", call: (c, a) => voidFixture(compRepo, c.semifinal2FixtureId, a, "Testing the boundary.") },
+  // UG-CR-GATE-SSS-004: the Organizer Planning save. A published matrix competition is no longer a DRAFT, so for its OWN active organizer this reports the state
+  // refusal (CompetitionNotDraftError) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for it.
+  { rpc: "save_competition_planning_revision_atomically", label: "save a draft planning revision", call: (c, a) => compRepo.savePlanningRevision(c.competitionId, a, randomUUID(), planningPlan()) },
+  // UG-CR-GATE-SSS-011: the post-freeze plan change. A published matrix competition is past the amendment window, so for its OWN active organizer these report the
+  // window refusal (PlanAmendmentWindowClosedError) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for them.
+  { rpc: "propose_competition_plan_amendment_atomically", label: "propose a post-freeze plan change", call: (c, a) => compRepo.proposePlanAmendment(c.competitionId, a, randomUUID(), amendmentFacts()) },
+  { rpc: "withdraw_competition_plan_amendment_atomically", label: "withdraw a post-freeze plan change", call: (c, a) => compRepo.withdrawPlanAmendment(c.competitionId, a, "0".repeat(64)) },
+  // UG-CR-GATE-SSS-019: the permanent four-team draw. A published matrix competition is past READY_TO_PUBLISH, so for its OWN active organizer this reports the draw's state
+  // refusal (CompetitionDrawError, WRONG_STATE) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for it.
+  { rpc: "create_lifetime_matches_atomically", label: "open the lifetime matches", call: (c, a) => compRepo.createLifetimeMatches(c.competitionId, a) },
+  { rpc: "create_competition_draw_atomically", label: "make the four-team draw", call: (c, a) => compRepo.createCompetitionDraw(c.competitionId, a, randomUUID()) },
+  // UG-CR-GATE-SSS-022: the schedule proposal. A published matrix competition is past READY_TO_PUBLISH, so for its OWN active organizer this reports the proposal's state refusal
+  // (ScheduleProposalError, WRONG_STATE) — after, never instead of, the ownership check, the host-revocation guard and the request's shape the rest of this matrix proves for it.
+  { rpc: "create_competition_schedule_proposal_atomically", label: "propose the four-team schedule", call: (c, a) => compRepo.createScheduleProposal(c.competitionId, a, randomUUID(), schedulePlacements()) },
+  // UG-CR-GATE-SSS-025: the schedule publication. A matrix competition has no schedule proposal, so for its OWN active organizer a well-formed digest reports the publication's
+  // refusal for a digest that names no proposal (SchedulePublicationError, PROPOSAL_NOT_FOUND) — after, never instead of, the ownership check and the host-revocation guard the
+  // rest of this matrix proves for it.
+  { rpc: "publish_competition_schedule_atomically", label: "publish the scheduled four-team bracket", call: (c, a) => compRepo.publishScheduledCompetition(c.competitionId, a, "0".repeat(64)) },
+  // UG-CR-GATE-CFM-001: the lifetime entry-flow switch. A published matrix competition is long past registration and already has legacy teams, so for its OWN active organizer this
+  // reports the switch's refusal (LifetimeTeamError, FLOW_CONFLICT) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for it.
+  { rpc: "enable_lifetime_entry_flow_atomically", label: "enable the lifetime entry flow", call: (c, a) => lifetimeRepo.enableEntryFlow(c.competitionId, a) },
+  // UG-CR-GATE-CFM-001: the lifetime entry freeze. A matrix competition never enabled the lifetime flow, so for its OWN active organizer this reports the freeze's refusal
+  // (LifetimeTeamError, FLOW_NOT_ENABLED) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for it.
+  { rpc: "freeze_lifetime_competition_entries_atomically", label: "freeze the lifetime entries", call: (c, a) => lifetimeRepo.freezeEntries(c.competitionId, a) },
+  // UG-CR-GATE-CFM-004: the organizer's decision about an entry. A matrix competition never enabled the lifetime flow, so for its OWN active organizer this reports the
+  // decision's refusal (LifetimeTeamError, FLOW_NOT_ENABLED) — after, never instead of, the ownership check and the host-revocation guard the rest of this matrix proves for it.
+  { rpc: "decide_lifetime_competition_entry_atomically", label: "decide a lifetime entry", call: (c, a) => lifetimeRepo.decideEntry(c.competitionId, c.teams[0].competitionTeamId, a, "APPROVE", null, null) },
+  // UG-CR-GATE-CFM-004: switching the lifetime flow off. A matrix competition has no flow, so for its OWN active organizer this answers "already disabled" and writes nothing —
+  // still only after the ownership check and the host-revocation guard, which a stranger and a revoked host meet first.
+  { rpc: "disable_lifetime_entry_flow_atomically", label: "disable the lifetime entry flow", call: (c, a) => lifetimeRepo.disableEntryFlow(c.competitionId, a) },
 ];
 
-/** Organizer-gated functions the catalog must find: exactly these 14 names, plus the scorekeeper evidence path. */
+/** Organizer-gated functions the catalog must find: exactly the names of the list above (the planning save included), plus the scorekeeper evidence path. */
 const ORGANIZER_RPC_NAMES = Array.from(new Set(ORGANIZER_CALLS.map((c) => c.rpc))).sort();
 const SCOREKEEPER_RPC = "submit_competition_fixture_evidence_atomically";
 
@@ -1384,7 +1568,9 @@ describe("[T14, T15, T16, T17] ownership and revocation hold on every organizer 
       if (outcome !== null) {
         expect(outcome, `${entry.label}: an active host must not be refused as a stranger or as revoked`).not.toBeInstanceOf(CompetitionAccessDeniedError);
         expect(outcome, `${entry.label}`).not.toBeInstanceOf(HostAccessRevokedError);
-        expect(statusForCompetitionsError(outcome), `${entry.label}: expected a known domain refusal (state), got ${(outcome as Error)?.name}`).not.toBeNull();
+        // A state refusal is a known domain refusal: one the shared status table maps, or one of the plan-change, draw, proposal, publication or lifetime-entry operations' own typed refusals (their routes answer for them).
+        const known = statusForCompetitionsError(outcome) !== null || outcome instanceof PlanAmendmentError || outcome instanceof CompetitionDrawError || outcome instanceof ScheduleProposalError || outcome instanceof SchedulePublicationError || outcome instanceof LifetimeTeamError || outcome instanceof LifetimeMatchError;
+        expect(known, `${entry.label}: expected a known domain refusal (state), got ${(outcome as Error)?.name}`).toBe(true);
       }
     }
     const view = await getCompetitionView(compRepo, ctxHostActive.competitionId, ctxHostActive.organizerId);
@@ -1709,13 +1895,44 @@ describe("[T21, T22] hostile text is data, and nothing identifying leaves the se
     for (const body of [status, review]) {
       expect(body).not.toMatch(UUID_PATTERN);
       expect(body).not.toContain("@example.com");
-      expect(body).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/); // no JWT
+      expect(body).not.toMatch(JWT_SHAPE); // no JWT
       expect(body).not.toContain(member.gamingMemberId);
       expect(body).not.toContain(member.authUserId);
     }
     expect(status).not.toContain(reviewer.gamingMemberId);
     void code;
   }, 60000);
+
+  // UG-CR-GATE-SSS-007A Correction C. The guard above must recognise a structurally plausible token — three dot-separated base64url segments whose first
+  // starts "eyJ" (the encoding of `{"`) — and not the three letters "eyJ" that a random 22-character public code happens to contain. These controls pin both.
+  // (Red-first: this block first ran against the previous guard, which flagged the incidental code; PREVIOUS_GUARD below keeps that fact checked.)
+  const GUARD = JWT_SHAPE;
+  const PREVIOUS_GUARD = /eyJ[A-Za-z0-9_-]{10,}/;
+  it("[T22] the JWT guard ignores the letters 'eyJ' inside an ordinary public code, wherever they fall", () => {
+    const filler = "A1b2C3d4E5f6G7h8I9j0K1";
+    for (let offset = 0; offset <= 9; offset++) {
+      const code = (filler.slice(0, offset) + "eyJ" + filler.slice(offset + 3)).slice(0, 22);
+      expect(code).toHaveLength(22);
+      expect(code).toContain("eyJ");
+      const body = JSON.stringify({ publicCode: `CR-p-${code}`, nested: [{ code }, { code: "eyJ" + filler.slice(3, 22) }] });
+      expect(body, `incidental eyJ at offset ${offset}`).not.toMatch(GUARD);
+      expect(body, `the control is meaningful: the previous guard flagged offset ${offset}`).toMatch(PREVIOUS_GUARD);
+    }
+    // Hyphens and underscores are legitimate inside a code and never make it a token.
+    expect(JSON.stringify({ publicCode: "CR-p-eyJ_abc-DEFGH12345" })).not.toMatch(GUARD);
+  });
+
+  it("[T22] the JWT guard still detects a complete JWT-shaped value, quoted, bearer-prefixed or unsigned", () => {
+    // Clearly synthetic: the header decodes to {"alg":"none","typ":"synthetic"}, the payload to {"sub":"synthetic-control-only"}; nothing here is a credential.
+    const header = "eyJhbGciOiJub25lIiwidHlwIjoic3ludGhldGljIn0";
+    const payload = "eyJzdWIiOiJzeW50aGV0aWMtY29udHJvbC1vbmx5In0";
+    const signature = "c3ludGhldGljLXNpZ25hdHVyZS1jb250cm9sLW9ubHk";
+    for (const value of [`${header}.${payload}.${signature}`, `${header}.${payload}.`]) {
+      expect(JSON.stringify({ token: value }), value).toMatch(GUARD);
+      expect(`Authorization: Bearer ${value}`, value).toMatch(GUARD);
+      expect(JSON.stringify({ a: "CR-p-AbCdEfGhIjKlMnOpQrStUv", nested: { deep: [value] } }), value).toMatch(GUARD);
+    }
+  });
 
   it("[T22] the typed errors a browser can receive never carry SQL text, ids or the caller's data", async () => {
     const member = await createMember("Applicant Messages");
@@ -1749,6 +1966,132 @@ async function mutateFunction(db: Client, name: string, argTypes: string, edit: 
   expect(edited, `the mutation of ${name} must actually change it (otherwise the control proves nothing)`).not.toBe(original);
   await db.query(edited);
 }
+
+describe("[SSS-004A] the Organizer Planning save holds to the same organizer boundary as every other organizer function", () => {
+  const FN = "save_competition_planning_revision_atomically";
+  const FIVE_TABLES = ["competition_planning_revisions", "competition_planning_pitches", "competition_planning_pitch_formats", "competition_planning_dates", "competition_planning_windows"];
+
+  async function draftPilot(label: string) {
+    const { member, code } = await approvedHost(label);
+    const created = await createHostCompetition(hostRepo, member.gamingMemberId, `Plan Pilot ${label} ${RUN}`);
+    return { member, code, competitionId: created.competitionId };
+  }
+
+  /** Every planning row this competition owns, counted table by table: a refusal must leave it exactly as it was. */
+  async function footprint(competitionId: string): Promise<number[]> {
+    const db = await connectRaw();
+    try {
+      const q = async (sql: string) => (await db.query(sql, [competitionId])).rows[0].n as number;
+      return [
+        await q("select count(*)::int as n from competition_planning_revisions where competition_id = $1"),
+        await q("select count(*)::int as n from competition_planning_pitches p join competition_planning_revisions r using (planning_revision_id) where r.competition_id = $1"),
+        await q("select count(*)::int as n from competition_planning_pitch_formats f join competition_planning_pitches p using (planning_pitch_id) join competition_planning_revisions r using (planning_revision_id) where r.competition_id = $1"),
+        await q("select count(*)::int as n from competition_planning_dates d join competition_planning_revisions r using (planning_revision_id) where r.competition_id = $1"),
+        await q("select count(*)::int as n from competition_planning_windows w join competition_planning_revisions r using (planning_revision_id) where r.competition_id = $1"),
+      ];
+    } finally {
+      await db.end();
+    }
+  }
+  const saveSql = "select * from save_competition_planning_revision_atomically($1, $2, $3, $4::jsonb)";
+
+  it("is service-role-only, SECURITY DEFINER and pinned to a safe search_path, per the catalog (and its five tables are server-only)", async () => {
+    const db = await connectRaw();
+    try {
+      const { rows } = await db.query(
+        `select p.oid, p.prosecdef, p.proconfig::text as cfg, pg_get_function_identity_arguments(p.oid) as args from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname = $1`, [FN]);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].prosecdef).toBe(true);
+      expect(rows[0].cfg).toContain("search_path=public");
+      expect(rows[0].args).toBe("p_competition_id uuid, p_organizer_gaming_member_id uuid, p_intent_id uuid, p_plan jsonb");
+      for (const role of ["anon", "authenticated"]) expect((await db.query("select has_function_privilege($1, $2::oid, 'EXECUTE') as ok", [role, rows[0].oid])).rows[0].ok, role).toBe(false);
+      expect((await db.query("select has_function_privilege('service_role', $1::oid, 'EXECUTE') as ok", [rows[0].oid])).rows[0].ok).toBe(true);
+      const pub = await db.query(`select count(*)::int as n from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = $1::oid and a.grantee = 0 and a.privilege_type = 'EXECUTE'`, [rows[0].oid]);
+      expect(pub.rows[0].n).toBe(0);
+      for (const table of FIVE_TABLES) {
+        const t = await db.query("select c.relrowsecurity, (select count(*)::int from pg_policies where tablename = c.relname) as policies from pg_class c where c.relname = $1 and c.relkind = 'r'", [table]);
+        expect(t.rows[0], table).toEqual({ relrowsecurity: true, policies: 0 });
+      }
+    } finally {
+      await db.end();
+    }
+  }, 60000);
+
+  it("a host's DRAFT pilot: the organizer saves; an unrelated organizer (even with OPERATIONAL) is denied; the refusal changes nothing", async () => {
+    const pilot = await draftPilot("plan-own");
+    const stranger = await createMember("Plan Stranger");
+    await grantOperational(stranger.gamingMemberId);
+    expect(await footprint(pilot.competitionId)).toEqual([0, 0, 0, 0, 0]);
+    await expectRejection(compRepo.savePlanningRevision(pilot.competitionId, stranger.gamingMemberId, randomUUID(), planningPlan()), CompetitionAccessDeniedError);
+    expect(await footprint(pilot.competitionId)).toEqual([0, 0, 0, 0, 0]);
+    const saved = await compRepo.savePlanningRevision(pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), planningPlan());
+    expect(saved.revision.revisionNumber).toBe(1);
+    expect(await footprint(pilot.competitionId)).toEqual([1, 1, 1, 1, 1]);
+  }, 120000);
+
+  it("DRAFT is required: once registration opens, the organizer is refused with the state error (neither a stranger nor revoked) and nothing changes", async () => {
+    const pilot = await draftPilot("plan-state");
+    await compRepo.savePlanningRevision(pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), planningPlan());
+    await openTeamRegistration(compRepo, pilot.competitionId, pilot.member.gamingMemberId);
+    const before = await footprint(pilot.competitionId);
+    await expectRejection(compRepo.savePlanningRevision(pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), planningPlan()), CompetitionNotDraftError);
+    expect(await footprint(pilot.competitionId)).toEqual(before);
+  }, 120000);
+
+  it("a REVOKED host organizer is refused as revoked — before the state and before the plan is read — and nothing changes", async () => {
+    const pilot = await draftPilot("plan-revoked");
+    await compRepo.savePlanningRevision(pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), planningPlan());
+    await revoke(pilot.code, "Planning matrix.");
+    const before = await footprint(pilot.competitionId);
+    await expectRejection(compRepo.savePlanningRevision(pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), planningPlan()), HostAccessRevokedError);
+    const viaRpc = await serviceClient.rpc(FN, { p_competition_id: pilot.competitionId, p_organizer_gaming_member_id: pilot.member.gamingMemberId, p_intent_id: randomUUID(), p_plan: { nonsense: true } });
+    expect(viaRpc.error?.message).toContain("HOST_ACCESS_REVOKED");
+    expect(await footprint(pilot.competitionId)).toEqual(before);
+  }, 120000);
+
+  it("takes the competition lock before it decides anything: a save waits behind the competition_scope lock, then completes", async () => {
+    const pilot = await draftPilot("plan-lock");
+    const holder = await connectRaw();
+    const actor = await connectRaw();
+    const observer = await connectRaw();
+    try {
+      await holder.query("begin");
+      await holder.query("select pg_advisory_xact_lock(hashtext('competition_scope:' || $1::text))", [pilot.competitionId]);
+      const { rows: pid } = await actor.query("select pg_backend_pid() as pid");
+      const pending = actor.query(saveSql, [pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), JSON.stringify(planToRpcPayload(planningPlan()))]).then(() => "completed", (e: Error) => e.message);
+      await waitUntilBlockedOnLock(observer, pid[0].pid);
+      expect(await footprint(pilot.competitionId)).toEqual([0, 0, 0, 0, 0]);          // nothing was decided or written while the lock was held elsewhere
+      await holder.query("commit");
+      expect(await pending).toBe("completed");
+      expect(await footprint(pilot.competitionId)).toEqual([1, 1, 1, 1, 1]);
+    } finally {
+      await holder.query("rollback").catch(() => {});
+      await Promise.all([holder.end(), actor.end(), observer.end()]);
+    }
+  }, 60000);
+
+  it("a revocation in flight makes a planning save WAIT, and the save then fails as revoked with nothing written", async () => {
+    const pilot = await draftPilot("plan-lock-revoke");
+    const revoker = await connectRaw();
+    const actor = await connectRaw();
+    const observer = await connectRaw();
+    try {
+      await withGovernance(async () => {
+        await revoker.query("begin");
+        await revoker.query("select * from revoke_host_capability_atomically($1, $2, $3)", [reviewer.gamingMemberId, pilot.code, "Revocation commits after the save starts."]);
+        const { rows: pid } = await actor.query("select pg_backend_pid() as pid");
+        const mutation = actor.query(saveSql, [pilot.competitionId, pilot.member.gamingMemberId, randomUUID(), JSON.stringify(planToRpcPayload(planningPlan()))]).then(() => "completed", (e: Error) => e.message);
+        await waitUntilBlockedOnLock(observer, pid[0].pid);
+        await revoker.query("commit");
+        expect(await mutation).toContain("HOST_ACCESS_REVOKED");
+      });
+      expect(await footprint(pilot.competitionId)).toEqual([0, 0, 0, 0, 0]);
+    } finally {
+      await revoker.query("rollback").catch(() => {});
+      await Promise.all([revoker.end(), actor.end(), observer.end()]);
+    }
+  }, 60000);
+});
 
 describe("negative controls: the tests above FAIL when the core enforcement is removed", () => {
   it("control 1 — remove the revocation guard: a revoked host's organizer call then SUCCEEDS (so [T17] would fail)", async () => {
@@ -1904,3 +2247,16 @@ describe("negative controls: the tests above FAIL when the core enforcement is r
     }
   }, 30000);
 });
+
+it("an approved host creates a configured league once and receives the lifetime entry flow atomically", async () => {
+  const {member} = await approvedHost("League");
+  const actor = member.gamingMemberId;
+  const structure = {kind:"LEAGUE",teamCount:9} as const;
+  const draft = await createHostCompetition(hostRepo,actor,"Club League","SOCCER_8V8",structure);
+  expect(await compRepo.getCompetitionById(draft.competitionId)).toMatchObject({structure,activityKey:"SOCCER_8V8",hostBound:true,organizerGamingMemberId:actor,state:"DRAFT"});
+  const db = await connectRaw();
+  try {
+    expect((await db.query("select 1 from competition_lifetime_flows where competition_id=$1",[draft.competitionId])).rowCount).toBe(1);
+  } finally { await db.end(); }
+  await expectRejection(createHostCompetition(hostRepo,actor,"Another League","SOCCER_5V5",structure),HostCapabilityAlreadyConsumedError);
+},30000);

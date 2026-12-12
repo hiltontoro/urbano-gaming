@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Become a Host — URBANO Gaming</title>
+<title>Apply to Host Competitions — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -122,29 +122,29 @@
 <a class="back-link" href="/">← Back to URBANO Gaming</a>
 
 <main class="content" id="main">
-  <h1 id="page-title">Become a Host</h1>
+  <h1 id="page-title">Apply to Host Competitions</h1>
   <p>Run a private, invite-only tournament at your venue for adults you know, with URBANO Gaming keeping the bracket, the rosters and the results.</p>
 
   <details class="program" id="program-info" open>
-    <summary>About the pilot program</summary>
+    <summary>About hosting</summary>
     <div class="program-body">
-      <p><strong>Hosting is by application, not automatic.</strong> URBANO reviews every application. Approval is at URBANO's discretion and may be revoked.</p>
-      <p>The first program supports <strong>one private, invite-only pilot competition</strong> per approved host.</p>
+      <p><strong>Becoming a Competition Organizer is by application, not automatic.</strong> URBANO reviews every application. Approval is at URBANO's discretion and may be revoked.</p>
+      <p>The first program supports <strong>one private, invite-only competition</strong> per approved Competition Organizer.</p>
       <ul class="program-list">
         <li>Known adults only: everyone who plays, scores, or helps is an adult you know.</li>
-        <li>Four teams with at least four players each.</li>
-        <li>Two semifinals and one final.</li>
-        <li>Independent scorekeepers: each match is scored by someone who is not playing in it.</li>
+        <li>Soccer 5v5, 6v6, 7v7 or 8v8.</li>
+        <li>Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams.</li>
+        <li>Both teams report each score. The organizer resolves disagreements.</li>
         <li>You share the invitation links yourself, by hand. Nothing is sent automatically.</li>
       </ul>
-      <p>The pilot does <strong>not</strong> include entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration.</p>
-      <p>Approval lets you create and run this one pilot. It does not make you an URBANO employee, partner, or certified organizer, and it is not a permanent affiliation.</p>
+      <p>The competition does <strong>not</strong> include entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration.</p>
+      <p>Approval lets you create and run this one tournament as a Competition Organizer. It does not make you an URBANO employee or partner, it gives you no other role in URBANO Gaming (for example hosting a game session or a poker table), and it is not a permanent affiliation.</p>
       <p id="apply-requirements" hidden>Anyone can read this page. To apply you need to sign in with URBANO and have a display name.</p>
     </div>
   </details>
 
   <div id="app" aria-busy="true">
-    <div class="empty-state" id="checking-state">Checking whether host applications are open…</div>
+    <div class="empty-state" id="checking-state">Checking whether applications to host competitions are open…</div>
   </div>
 </main>
 
@@ -200,7 +200,7 @@ async function authedFetch(path, options) {
 function messageFor(res, fallback) {
   if (res.status === 0) return "We could not reach URBANO. Check your connection and try again.";
   if (res.status === 401) return "Please sign in again to continue.";
-  if (res.status === 503) return "Become a Host is not open yet.";
+  if (res.status === 503) return "Applications to host competitions are not open yet.";
   if (res.json && typeof res.json.error === "string" && res.status >= 400 && res.status < 500) return res.json.error;
   return fallback;
 }
@@ -219,14 +219,14 @@ const FIELDS = [
   { key: "cityArea", label: "City or area", type: "text", minlength: 2, maxlength: 80, autocomplete: "address-level2", hint: "2–80 characters." },
   { key: "playingFields", label: "Number of playing fields", type: "number", min: 1, max: 50, inputmode: "numeric", hint: "A whole number from 1 to 50." },
   { key: "venueDescription", label: "Your venue and tournament experience", type: "textarea", minlength: 20, maxlength: 800, hint: "A few sentences about your venue and any tournaments you have run (20–800 characters)." },
-  { key: "expectedWindow", label: "When do you expect to run the pilot?", type: "text", minlength: 3, maxlength: 100, hint: "A date or a window, for example \"weekend of 14 November\" or \"late November\"." },
-  { key: "expectedTeamCount", label: "How many teams do you expect to invite?", type: "number", min: 4, max: 16, inputmode: "numeric", hint: "The pilot runs with four teams. Tell us how many you expect to invite (4–16)." },
+  { key: "expectedWindow", label: "When do you expect to run the tournament?", type: "text", minlength: 3, maxlength: 100, hint: "A date or a window, for example \"weekend of 14 November\" or \"late November\"." },
+  { key: "expectedTeamCount", label: "How many teams do you expect to invite?", type: "number", min: 4, max: 16, inputmode: "numeric", hint: "Knockout: 4, 8 or 16. League: 5 to 10." },
 ];
 
 const CONFIRMS = [
   { key: "confirmAllAdults", text: "Everyone who plays, scores, or helps in this tournament is an adult I know." },
   { key: "confirmIndependentScorekeepers", text: "Every match will be scored by someone who is not playing in it." },
-  { key: "confirmPilotExclusions", text: "I understand the pilot has no entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration." },
+  { key: "confirmPilotExclusions", text: "I understand the tournament has no entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration." },
 ];
 
 function fieldBlock(spec) {
@@ -311,7 +311,7 @@ function buildApplicationPayload(form) {
 
 function renderApplicationForm(authState, intro) {
   const card = el(`<section class="card accent" aria-labelledby="apply-title">
-    <h2 id="apply-title">Apply to host</h2>
+    <h2 id="apply-title">Apply to Host Competitions</h2>
     <p class="applying-as"></p>
     <p class="hint-required">All fields are required.</p>
     <form id="host-form" novalidate>
@@ -496,23 +496,46 @@ function renderUnderReview(status) {
 }
 
 function renderApproved(status) {
-  const card = statusCard("Your host application was approved", "Approved", "good");
+  const card = statusCard("Your Competition Organizer application was approved", "Approved", "good");
   const body = card.querySelector(".status-body");
-  addParagraph(body, "You can now create your one private pilot competition. Your access covers this single pilot. It does not make you an URBANO employee, partner, or certified organizer, and URBANO may revoke it.");
-  addParagraph(body, "Once you create the pilot, it cannot be replaced. Choose a name your teams will recognize.");
+  addParagraph(body, "You can now create one private soccer competition as a Competition Organizer. Your access covers this tournament. It does not make you an URBANO employee or partner, it gives you no other role in URBANO Gaming, and URBANO may revoke it.");
+  addParagraph(body, "Once you create the tournament, it cannot be replaced. Choose a name your teams will recognize.");
 
   const form = el(`<form id="pilot-form" novalidate>
     <div class="field">
-      <label for="pilot-name">Name of your pilot competition</label>
+      <label for="pilot-name">Competition name</label>
       <p class="hint" id="hint-pilot-name">3–80 characters.</p>
       <input id="pilot-name" name="name" type="text" required minlength="3" maxlength="80" autocomplete="off" aria-describedby="hint-pilot-name err-pilot-name" />
       <p class="field-error" id="err-pilot-name" hidden></p>
     </div>
-    <button type="submit" class="btn-primary" id="pilot-submit">Create my pilot competition</button>
+    <div class="field"><label for="host-activity">Format</label><select id="host-activity"><option value="SOCCER_5V5">Soccer 5v5</option><option value="SOCCER_6V6">Soccer 6v6</option><option value="SOCCER_7V7">Soccer 7v7</option><option value="SOCCER_8V8">Soccer 8v8</option></select><label for="host-kind">Structure</label>
+      <select id="host-kind"><option value="KNOCKOUT">Knockout</option><option value="LEAGUE">League · single round-robin</option></select>
+    </div>
+    <div class="field"><label for="host-count">Teams</label><select id="host-count"></select></div>
+    <p class="hint" aria-live="polite" id="host-summary"></p>
+    <button type="submit" class="btn-primary" id="pilot-submit">Create my competition</button>
     <p class="msg" id="pilot-status" role="status"></p>
   </form>`);
   body.appendChild(form);
 
+  const kind = form.querySelector("#host-kind");
+  const count = form.querySelector("#host-count");
+  function summary() {
+    const n = Number(count.value);
+    form.querySelector("#host-summary").textContent = (kind.value === "LEAGUE" ? n*(n-1)/2 : n-1) + " matches. Approve exactly " + n + " teams before the registration deadline.";
+  }
+  function populate() {
+    count.replaceChildren();
+    for (const n of kind.value === "LEAGUE" ? [5,6,7,8,9,10] : [4,8,16]) {
+      const option = document.createElement("option");
+      option.value = option.textContent = String(n);
+      count.appendChild(option);
+    }
+    summary();
+  }
+  populate();
+  kind.addEventListener("change", populate);
+  count.addEventListener("change", summary);
   const input = form.querySelector("#pilot-name");
   const err = form.querySelector("#err-pilot-name");
   const submit = form.querySelector("#pilot-submit");
@@ -534,8 +557,8 @@ function renderApproved(status) {
     busy = true;
     submit.disabled = true;
     feedback.className = "msg";
-    feedback.textContent = "Creating your pilot…";
-    const res = await authedFetch("/api/gaming/host/competition", { method: "POST", body: JSON.stringify({ name }) });
+    feedback.textContent = "Creating your competition…";
+    const res = await authedFetch("/api/gaming/host/competition", { method: "POST", body: JSON.stringify({ name, activityKey: form.querySelector("#host-activity").value, structure: { kind: kind.value, teamCount: Number(count.value) } }) });
     if (res.status === 201 || res.status === 403 || res.status === 409) {
       // 201: created. 403/409: already created or access changed — show the truthful current state.
       await renderApp(true);
@@ -544,24 +567,30 @@ function renderApproved(status) {
     busy = false;
     submit.disabled = false;
     feedback.className = "msg error";
-    feedback.textContent = messageFor(res, "We could not create your pilot. Please try again.");
+    feedback.textContent = messageFor(res, "We could not create your competition. Please try again.");
   });
   return card;
 }
 
 function renderPilotCreated(status) {
-  const card = statusCard("Your approved pilot has already been created", "Pilot created", "good");
+  const card = statusCard("Your approved competition has already been created", "Competition created", "good");
   const body = card.querySelector(".status-body");
   const name = status.application.competitionName;
   if (name) {
     const p = node("p");
-    p.appendChild(document.createTextNode("Your pilot: "));
+    p.appendChild(document.createTextNode("Your competition: "));
     p.appendChild(node("strong", null, name));
     body.appendChild(p);
   }
-  addParagraph(body, "Use the organizer tools to add teams and create the invitation links you share by hand. Your access covers this one pilot only.");
+  const state = status.application.competitionState;
+  if (state === "COMPLETE" || state === "CANCELLED_WITHOUT_CHAMPION") {
+    // A finished pilot is not administered any more, so no Organizer Access is offered for it.
+    addParagraph(body, "This competition has ended, so there is nothing left to administer. Your access covered this one tournament only.");
+    return card;
+  }
+  addParagraph(body, "Use Organizer Access to save your plan, open registration and review team entries. Your access covers this one tournament only.");
   const actions = node("div", "actions");
-  const link = node("a", "btn-link", "Open organizer tools");
+  const link = node("a", "btn-link", "Organizer Access");
   link.setAttribute("href", "/competitions-admin.html");
   actions.appendChild(link);
   body.appendChild(actions);
@@ -595,12 +624,12 @@ function renderWithdrawn() {
 }
 
 function renderRevoked(status) {
-  const card = statusCard("Your hosting access has been revoked", "Access revoked", "bad");
+  const card = statusCard("Your Competition Organizer access has been revoked", "Access revoked", "bad");
   const body = card.querySelector(".status-body");
-  addParagraph(body, "You can no longer administer the pilot or create a new one. The competition and its records are kept.");
+  addParagraph(body, "You can no longer administer the competition or create a new one. The competition and its records are kept.");
   if (status.application.competitionName) {
     const p = node("p");
-    p.appendChild(document.createTextNode("Your pilot: "));
+    p.appendChild(document.createTextNode("Your competition: "));
     p.appendChild(node("strong", null, status.application.competitionName));
     body.appendChild(p);
   }
@@ -632,7 +661,7 @@ function openSignInPanel(event) {
 function renderSignedOut() {
   const card = el(`<section class="card accent" aria-labelledby="signin-title">
     <h2 id="signin-title">Sign in to apply</h2>
-    <p>You can read everything about the pilot above. To apply, sign in with URBANO: we email you a one-time code, and you choose a display name.</p>
+    <p>You can read everything about hosting above. To apply, sign in with URBANO: we email you a one-time code, and you choose a display name.</p>
     <div class="actions"><button type="button" class="btn-primary" id="signin-to-apply">Sign in with URBANO to apply</button></div>
   </section>`);
   card.querySelector("#signin-to-apply").addEventListener("click", openSignInPanel);
@@ -773,7 +802,7 @@ async function renderApp(force) {
   // Check the status before reading any collection: an unavailable or failed
   // response must never be mistaken for "you have not applied".
   if (res.status !== 200 || !res.json) {
-    mountError(messageFor(res, "We could not load your host application."));
+    mountError(messageFor(res, "We could not load your application."));
     return;
   }
   const status = res.json;
@@ -796,7 +825,7 @@ async function renderApp(force) {
   else if (phase === "NOT_APPROVED") mount(renderNotApproved(), true);
   else if (phase === "WITHDRAWN") mount(renderWithdrawn(), true);
   else if (phase === "ACCESS_REVOKED") mount(renderRevoked(status), true);
-  else mountError("We could not load your host application.");
+  else mountError("We could not load your application.");
 }
 
 /** The closed state: the program is still explained above, but nothing here leads into an application. */
@@ -805,9 +834,9 @@ function showClosed() {
   document.getElementById("apply-requirements").hidden = true;
   programInfo.open = true;
   const card = el(`<section class="card accent" aria-labelledby="closed-title">
-    <h2 id="closed-title">Host applications are not open yet</h2>
+    <h2 id="closed-title">Applications to host competitions are not open yet</h2>
     <p><span class="status-pill gold">Not open yet</span></p>
-    <p>URBANO is not accepting host applications right now. You can read how the pilot program will work above. This page will open for applications when the program does.</p>
+    <p>URBANO is not accepting applications to host competitions right now. You can read how hosting works above. This page will open for applications when the program does.</p>
   </section>`);
   appEl.textContent = "";
   appEl.appendChild(card);

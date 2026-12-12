@@ -127,10 +127,12 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
 type HomePage = Awaited<ReturnType<typeof loadHome>>;
 
 /** The Home pushes nobody into a flow: no element anywhere on the page says "Jugar ahora" / "Play now"; the links in its body are the four experiences'
- *  "Descubrí más" / "Discover more", the games open to play (Papelitos, Towers) and the past event; its only buttons there show and hide what is already written. */
+ *  "Descubrí más" / "Discover more", the games open to play (Papelitos, Towers), the past event and "Explorar competencias" / "Explore Competitions"; the other two
+ *  Competitions doors (apply, organizer access) are written without an address, and its only buttons there show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual(["/become-a-host.html", "/competitions-admin.html"]);
   expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
 }
@@ -323,7 +325,9 @@ describe("Home — honest panels", () => {
     }
     // Quiz is not shown on the Home; the one duel named is Math Duel, which is played inside a host's room and so has no link of its own.
     expect(visibleStrings(page.doc).join(" ").replace(/Math Duel/g, "")).not.toMatch(/\bQuiz\b|\bDuel\b/);
-    expect(page.doc.querySelector('a[href*="quiz"], a[href*="competitions"], a[href*="community-voting"]')).toBeNull();
+    expect(page.doc.querySelector('a[href*="quiz"], a[href*="community-voting"]')).toBeNull();
+    // Competitions: Explore is the only door with an address on first paint; apply and organizer access have none until the server says so
+    expect(Array.from(page.doc.querySelectorAll('a[href*="competitions"], a[href*="become-a-host"]')).map((a) => a.getAttribute("href"))).toEqual(["/competitions.html"]);
   });
 
   it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are URBANO Papelitos, through its room (Founder, 2026-12-08), and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
@@ -348,7 +352,7 @@ describe("Home — honest panels", () => {
     expect(page.doc.querySelector("article.xp-score .xp-title")!.textContent).toBe("URBANO Score");
   });
 
-  it("the Home page's own code requests nothing from the application: no matches list, no host availability (the one request of the featured card is made by /featuredContest.js, and is tested in experienceHome.test.ts)", async () => {
+  it("the Home page's own code requests nothing from the application: no matches list (the one request of the featured card is made by /featuredContest.js, and is tested in experienceHome.test.ts; the two questions of the Competitions doors are made by their own readers, in homeCompetitionsEntries.test.ts)", async () => {
     const page = await loadHome();
     await tick(60);
     expect(page.calls).toEqual([]);

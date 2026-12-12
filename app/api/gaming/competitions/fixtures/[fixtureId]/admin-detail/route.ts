@@ -65,6 +65,8 @@ export async function GET(request: Request, { params }: { params: { fixtureId: s
       ...(fixture.scorekeeperGamingMemberId ? [fixture.scorekeeperGamingMemberId] : []),
     ]));
     const displayNames = await repo.getDisplayNames(allMemberIds);
+    // UG-CR-GATE-CFM-027: a match the teams arranged has no scheduled time; the date, time and venue recorded with its result are part of what the organizer and its scorekeeper see.
+    const matchRecord = fixture.scheduledAt === null ? await repo.getLifetimeMatchRecord(fixture.competitionFixtureId) : null;
     const eligibleMembers = registrations
       .map((r) => ({ gamingMemberId: r.gamingMemberId, displayName: displayNames[r.gamingMemberId] ?? "Unknown" }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
@@ -72,6 +74,7 @@ export async function GET(request: Request, { params }: { params: { fixtureId: s
     return NextResponse.json({
       fixture, teamARoster, teamBRoster, checkIns, attestations, evidence, goalEvents, assistEvents, shootout, disputes, finalization,
       eligibleMembers, displayNames,
+      ...(matchRecord ? { matchRecord } : {}),
     });
   } catch (err) {
     const status = statusForCompetitionsError(err);

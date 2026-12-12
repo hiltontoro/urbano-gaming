@@ -91,6 +91,28 @@
     .invite-actions { flex-direction: column; }
     .invite-actions button { width: 100%; }
   }
+  /* UG-CR-GATE-SSS-014: the captain's plan-change card (built only after the server confirms the captain role and a proposal). */
+  #plan-change-card [hidden] { display: none !important; }
+  #plan-change-card .msg, #plan-change-card li, #plan-change-card td { overflow-wrap: break-word; }
+  #plan-change-teams { list-style: none; margin: 8px 0; padding: 0; font-size: 14px; }
+  #plan-change-teams li { margin: 4px 0; }
+  table.plan-change-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; table-layout: fixed; }
+  table.plan-change-table th, table.plan-change-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.plan-change-table th:nth-child(1) { width: 30%; } table.plan-change-table th:nth-child(2), table.plan-change-table th:nth-child(3) { width: 35%; }
+  table.plan-change-table tr[data-changed="true"] td { background: var(--exp-purple-bg); }
+  table.plan-change-table tr[data-changed="false"] td { color: var(--muted); }
+  .plan-change-flag { display: block; margin-top: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  tr[data-changed="true"] .plan-change-flag { color: var(--gold); }
+  .plan-change-reject-panel { margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--bad); border-radius: 10px; background: rgba(248, 113, 113, 0.06); }
+  #plan-change-card .btn-secondary { min-height: 44px; }
+  @media (max-width: 640px) {
+    table.plan-change-table, table.plan-change-table tbody, table.plan-change-table tr, table.plan-change-table td { display: block; }
+    table.plan-change-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    table.plan-change-table tr { border: 1px solid var(--line); border-radius: 10px; background: var(--bg-card); padding: 6px 12px; margin: 0 0 10px; }
+    table.plan-change-table td { border-bottom: none; padding: 6px 0; font-size: 14px; }
+    table.plan-change-table td[data-label]::before { content: attr(data-label); content: attr(data-label) / ""; display: block; margin-bottom: 2px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+    #plan-change-card button { min-height: 44px; width: 100%; }
+  }
 </style>
 </head>
 <body>
@@ -113,6 +135,8 @@
 
 <script src="/urbanoAuth.js"></script>
 <script src="/competitionsIntent.js"></script>
+<script src="/competitionsEntries.js"></script>
+<script src="/competitionCaptainResults.js"></script>
 <script>
 UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"));
 
@@ -160,6 +184,30 @@ let currentTeamId = null;
 // can be re-written (e.g. on every detail render) without re-resolving.
 let currentCompetitionCode = CompetitionsIntent.getIntentCompetitionCodeFromSearch(window.location.search);
 let currentTeamCode = currentCompetitionCode ? CompetitionsIntent.getIntentTeamCodeFromSearch(window.location.search) : null;
+
+// UG-CR-GATE-CFM-016A — a team's join link, ?join=<team code>. Like an invitation's codes it is navigation only: it names a team to look at and grants nothing. It is
+// shape-checked once, kept across sign-in, shown by the team surface, and removed from the address when the person closes it.
+let currentJoinCode = (function () {
+  const raw = new URLSearchParams(window.location.search).get("join");
+  return CompetitionsIntent.isValidTeamCode(raw) ? raw : null;
+})();
+
+/** This page's address with the team's join code and nothing else. */
+function buildTeamJoinLink(teamCode) {
+  const url = new URL(window.location.href);
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("join", teamCode);
+  return url.toString();
+}
+
+function closeJoinLink() {
+  currentJoinCode = null;
+  const url = new URL(window.location.href);
+  url.searchParams.delete("join");
+  window.history.replaceState(null, "", url.pathname + url.search);
+  renderApp();
+}
 
 /** Human-readable label for a raw enum value this page renders (competition/fixture state, team status) — never the raw underscored string. */
 function humanizeState(kind, value) {
@@ -270,8 +318,109 @@ function teamName(teams, teamId) {
   return t ? t.name : "?";
 }
 
+/**
+ * UG-CR-GATE-CFM-027 — the invite-only pilot's matches, as every registered member of the competition sees them: the three matches once the organizer has opened them, each with
+ * its teams, where it stands, its result and when and where it was played, and the champion once the final is finalized. A match has no scheduled time: its teams arrange it
+ * themselves, outside the application. Nothing here acts: every name and value is placed with textContent, and what is shown is exactly what the server's view says.
+ */
+function mountLifetimeMatches(wrap, competition, teams, fixtures) {
+  const arranged = (Array.isArray(fixtures) ? fixtures : []).filter((e) => e && e.fixture && e.fixture.scheduledAt === null);
+  if (arranged.length === 0) return;
+  const order = ["SEMIFINAL_1", "SEMIFINAL_2", "FINAL"];
+  arranged.sort((a, b) => order.indexOf(a.fixture.fixtureRole) - order.indexOf(b.fixture.fixtureRole));
+  const card = el(`<div class="card" id="lifetime-matches-card"><h2>Matches</h2><p class="msg">The host assigns the match date. Both teams arrange the time and court directly.</p><div class="lifetime-matches"></div></div>`);
+  const list = card.querySelector(".lifetime-matches");
+  const final = arranged.find((e) => e.fixture.fixtureRole === "FINAL");
+  if (competition.state === "COMPLETE" && final && final.finalization && typeof final.finalization.winningCompetitionTeamId === "string") {
+    const champion = el(`<p class="msg success" id="lifetime-champion"></p>`);
+    champion.textContent = "Champion: " + teamName(teams, final.finalization.winningCompetitionTeamId);
+    card.insertBefore(champion, list);
+  }
+  for (const entry of arranged) {
+    const f = entry.fixture;
+    const row = el(`<div class="fixture-card"><div class="fixture-title"></div><div class="fixture-matchup"></div><p class="msg match-played" hidden></p></div>`);
+    row.querySelector(".fixture-title").textContent = fixtureLabel(f.fixtureRole) + " — " + f.state.replace(/_/g, " ");
+    row.querySelector(".fixture-matchup").textContent = teamName(teams, f.teamACompetitionTeamId) + " vs " + teamName(teams, f.teamBCompetitionTeamId);
+    const rec = entry.matchRecord;
+    const parts = rec && typeof rec.playedLocal === "string" ? rec.playedLocal.split("T") : [];
+    if (rec && typeof rec.assignedDate === "string" && typeof rec.venue === "string") {
+      const played = row.querySelector(".match-played");
+      played.textContent = "Match date: " + rec.assignedDate + " · " + rec.venue;
+      played.hidden = false;
+    } else if (parts.length === 2 && typeof rec.venue === "string") {
+      const played = row.querySelector(".match-played");
+      played.textContent = "Played on " + parts[0] + " at " + parts[1] + " (venue time) at " + rec.venue + ".";
+      played.hidden = false;
+    }
+    if (entry.score) {
+      const score = document.createElement("div");
+      score.className = "fixture-score";
+      score.textContent = entry.score.teamAScore + " – " + entry.score.teamBScore;
+      row.appendChild(score);
+    }
+    if (entry.finalization && typeof entry.finalization.winningCompetitionTeamId === "string") {
+      const winner = document.createElement("p");
+      winner.className = "msg success";
+      winner.textContent = "Winner: " + teamName(teams, entry.finalization.winningCompetitionTeamId);
+      row.appendChild(winner);
+    }
+    if (window.CompetitionCaptainResults && f.teamACompetitionTeamId && f.teamBCompetitionTeamId && ["ROSTER_DECLARED", "FINALIZED"].includes(f.state)) {
+      window.CompetitionCaptainResults.mount(row, f.competitionFixtureId, teamName(teams, f.teamACompetitionTeamId),
+        teamName(teams, f.teamBCompetitionTeamId), authedFetch, () => location.reload());
+    }
+    list.appendChild(row);
+  }
+  wrap.appendChild(card);
+}
+
+/**
+ * UG-CR-GATE-CFM-016 — the invite-only pilot's team surfaces (public/competitionsEntries.js): a member's team invitations and requests and their teams, and — inside ONE
+ * addressed competition — their team's entry and their own roster proposal. The surface is built only after the server has answered its reads, it is removed in the very
+ * turn any render starts (see renderApp), and a script that did not load leaves this page exactly as it was.
+ */
+function currentMemberId() {
+  return UrbanoAuth.getState().then((state) => (state && state.status === "authenticated" && typeof state.gamingMemberId === "string" ? state.gamingMemberId : null));
+}
+function mountTeamEntries(parent, competition, before, registration) {
+  if (typeof CompetitionsEntries !== "object") return;
+  const host = document.createElement("div");
+  host.id = "team-entries-host";
+  parent.insertBefore(host, before || null);
+  CompetitionsEntries.mountMember(Object.assign({ host, fetch: authedFetch, memberId: currentMemberId, competition,
+    joinCode: currentJoinCode, joinLink: buildTeamJoinLink, copy: copyTextSafely, onJoinClose: closeJoinLink }, registration || {}));
+}
+
+/**
+ * UG-CR-GATE-CFM-017 — which registration flow THIS competition uses and, for lifetime team entries, the stage the server says it is in. Every addressed competition is asked,
+ * whatever its lifecycle state: nothing in the lifecycle selects a flow. A failed, malformed or overdue answer is null, and null grants neither flow's controls. These two
+ * functions are kept identical on both Competitions pages.
+ */
+let REGISTRATION_READ_TIMEOUT_MS = 15000;
+const ENTRY_STAGES = ["NOT_OPEN", "OPEN", "AWAITING_FREEZE", "FROZEN", "CLOSED"];
+const STAGE_LABEL = { NOT_OPEN: "Not yet open", OPEN: "Open for team entries", AWAITING_FREEZE: "Registration closed", FROZEN: "Entries frozen", CLOSED: "Registration closed" };
+
+function parseRegistrationState(res, competitionId) {
+  const s = res && res.status === 200 && res.json && typeof res.json === "object" ? res.json.registrationState : null;
+  if (!s || typeof s !== "object" || typeof s.competitionId !== "string" || s.competitionId.toLowerCase() !== String(competitionId).toLowerCase()) return null;
+  if (s.flow === "V1") return s.phase === null && s.frozenAt === null ? { flow: "V1", phase: null, frozenAt: null } : null;
+  if (s.flow !== "LIFETIME" || ENTRY_STAGES.indexOf(s.phase) === -1) return null;
+  const dated = typeof s.frozenAt === "string" && !Number.isNaN(Date.parse(s.frozenAt));
+  if (s.phase === "FROZEN" ? !dated : s.frozenAt !== null) return null;
+  return { flow: "LIFETIME", phase: s.phase, frozenAt: s.frozenAt };
+}
+
+function readRegistrationState(competitionId) {
+  let timer;
+  const limit = new Promise((resolve) => { timer = setTimeout(() => resolve(null), REGISTRATION_READ_TIMEOUT_MS); });
+  const read = authedFetch(`/api/gaming/competitions/${encodeURIComponent(competitionId)}/lifetime-entry-flow`, { cache: "no-store" })
+    .then((res) => parseRegistrationState(res, competitionId));
+  return Promise.race([read, limit]).catch(() => null).finally(() => clearTimeout(timer));
+}
+
 async function renderCompetitionList() {
+  const generation = renderGeneration; // the render this list is for
   const res = await authedFetch("/api/gaming/competitions");
+  if (generation !== renderGeneration) return null;
   // A 503 (or any other non-200 — UG-CR-GATE-036) must never be mistaken
   // for a genuine, successful empty catalog: this branch is checked
   // BEFORE reading .competitions, so a database-not-ready guard response
@@ -285,7 +434,15 @@ async function renderCompetitionList() {
   }
   const competitions = (res.json && res.json.competitions) || [];
   if (competitions.length === 0) {
-    return el(`<div class="empty-state">No competitions have been created yet — ask an organizer to create one from the Competitions admin page.</div>`);
+    // Neutral on purpose (UG-CR-RPT-099B): it does not say that none exist (private, invitation-only tournaments are not listed to people who were not invited)
+    // and it does not send a member to an organizer's page they cannot use.
+    const none = el(`<div class="empty-state">There are no competitions to show right now.</div>`);
+    // A join link is about a team, not a competition: it is answered even when there is no competition to list.
+    if (!currentJoinCode) return none;
+    const alone = el(`<div></div>`);
+    mountTeamEntries(alone, null);
+    alone.appendChild(none);
+    return alone;
   }
   const wrap = el(`<div></div>`);
   wrap.appendChild(el(`<h2>Competitions</h2>`));
@@ -309,11 +466,50 @@ async function renderCompetitionList() {
     });
     wrap.appendChild(row);
   }
+  // A visitor who came by a join link sees the team surface first.
+  mountTeamEntries(wrap, null, currentJoinCode ? wrap.firstChild : null);
   return wrap;
 }
 
+/**
+ * UG-CR-GATE-SSS-007 — the registration status of THIS addressed competition, exactly as the server derived it (with the database clock). The page renders
+ * it; it never reads this browser's clock and never decides from it that a write is allowed — every write is judged again by the database. Anything but
+ * the expected shape is not a status at all.
+ */
+function isValidRegistrationStatus(r) {
+  return !!r && typeof r === "object" && !Array.isArray(r)
+    && typeof r.deadlineUtc === "string" && typeof r.timeZone === "string" && typeof r.deadlineLocal === "string"
+    && typeof r.deadlinePassed === "boolean" && typeof r.acceptingNewWrites === "boolean" && typeof r.frozen === "boolean";
+}
+
+function describeRegistrationStatus(r) {
+  const when = r.deadlineLocal.replace("T", " ") + " (" + r.timeZone + ")";
+  if (r.frozen) return "Registration is closed and the teams are locked.";
+  if (r.deadlinePassed || !r.acceptingNewWrites) return "Registration closed on " + when + ". The organizer is finalizing the teams.";
+  return "Registration is open until " + when + ".";
+}
+
+/** With no confirmed flow the registration card says only what is true of either: the date, as the server gave it, and whether it has passed. */
+function describeRegistrationDates(r) {
+  const when = r.deadlineLocal.replace("T", " ") + " (" + r.timeZone + ")";
+  return r.frozen || r.deadlinePassed || !r.acceptingNewWrites ? "Registration closed on " + when + "." : "Registration is open until " + when + ".";
+}
+
+/** What a lifetime competition's registration card says at each stage; the date, when the view carries a valid one, is the server's own. */
+function describeEntryStage(stage, r) {
+  const when = r ? r.deadlineLocal.replace("T", " ") + " (" + r.timeZone + ")" : "";
+  if (stage === "OPEN") return when ? "Registration is open until " + when + "." : "Registration is open.";
+  if (stage === "AWAITING_FREEZE") return (when ? "Registration closed on " + when + "." : "Registration has closed.") + " The entries are not frozen yet.";
+  if (stage === "FROZEN") return "Registration is closed and the entries are frozen.";
+  if (stage === "NOT_OPEN") return "Registration is not open yet.";
+  return "Registration is closed for this competition.";
+}
+
 async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
+  const generation = renderGeneration; // the render this detail is for: renderApp calls it in the very turn it confirmed it is still the latest
   const res = await authedFetch(`/api/gaming/competitions/${competitionId}`);
+  // UG-CR-GATE-CFM-017: an answer that arrives after another view or session took over changes nothing — not the page, not the address, not what is mounted.
+  if (generation !== renderGeneration) return null;
   if (res.status !== 200) {
     // A malformed, expired, or otherwise unresolvable intent (including
     // one that resolved to a real id this viewer can no longer access)
@@ -337,6 +533,10 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   } = view;
   const authState = await UrbanoAuth.getState();
   const myGamingMemberId = authState.gamingMemberId;
+  const registrationState = await readRegistrationState(competitionId);
+  if (generation !== renderGeneration) return null;
+  const usesEntries = !!registrationState && registrationState.flow === "LIFETIME";
+  const usesV1 = !!registrationState && registrationState.flow === "V1";
 
   // Reflect the server-CONFIRMED competition's own public_code (never the
   // real id) back into the URL, so a reload/bookmark/share of this exact
@@ -359,16 +559,118 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     ${competition.cancelledReason ? `<p class="msg error cancelled-reason"></p>` : ""}
   </div>`);
   headerCard.querySelector(".competition-title").textContent = competition.name;
+  const statePill = headerCard.querySelector(".status-pill");
+  // UG-CR-GATE-CFM-027: a pilot whose final has been played says so; its stage labels end with it.
+  const showStage = (stage) => { if (competition.state !== "CANCELLED_WITHOUT_CHAMPION" && competition.state !== "COMPLETE") statePill.textContent = STAGE_LABEL[stage]; };
+  if (usesEntries) showStage(registrationState.phase);
   if (competition.cancelledReason) headerCard.querySelector(".cancelled-reason").textContent = competition.cancelledReason;
   wrap.appendChild(headerCard);
 
-  const acceptingRegistration = competition.state === "TEAM_REGISTRATION_OPEN" || competition.state === "READY_TO_PUBLISH" || competition.state === "PUBLISHED";
-  const teamRegistrationOpen = competition.state === "TEAM_REGISTRATION_OPEN";
+  // --- Tournament plan change (UG-CR-GATE-SSS-014) — contextual to THIS one addressed competition. The card is asked for only when the server's view of this competition
+  // carries the exact captain signal, and it is built only after the amendment status has been read and judged; see mountPlanChangeCard. There is no card on the list.
+  // It concerns the frozen V1 tournament, so it also waits for the explicit V1 answer (UG-CR-GATE-CFM-017). ---
+  if (usesV1) mountPlanChangeCard(competitionId, view, headerCard);
+
+  // --- Scorekeeper action (UG-CR-GATE-100) — contextual to THIS one competition. It is offered only when the server, having just loaded
+  // this addressed competition for this signed-in member, says they are currently appointed to score at least one of its fixtures
+  // (view.myScorekeeperFixtureIds). Anything else — missing, empty, malformed, a non-string entry — offers nothing. The action carries
+  // only this competition's opaque public_code; the scoring page resolves it and the server re-confirms the appointment itself before
+  // returning a single fixture. There is no global scorekeeper entry anywhere. The appointment is its own contract (UG-CR-GATE-CFM-017A): the registration state, whichever
+  // flow it names or that it cannot be read, neither gives nor takes it away. (UG-CR-GATE-CFM-027: an invite-only pilot holds fixtures once its organizer opens its
+  // matches, so its scorekeeper is offered the same entry.) ---
+  const scorekeeperFixtureIds = view.myScorekeeperFixtureIds;
+  if (Array.isArray(scorekeeperFixtureIds) && scorekeeperFixtureIds.length > 0 && scorekeeperFixtureIds.every((id) => typeof id === "string" && id.length > 0)
+      && CompetitionsIntent.isValidCompetitionCode(competition.publicCode)) {
+    const skCard = el(`<div class="card" id="scorekeeper-card">
+      <h2>Scorekeeping</h2>
+      <p class="msg scorekeeper-summary"></p>
+      <a class="btn-secondary" id="scorekeeper-action" style="display:inline-block;margin-top:10px;">Score your fixtures</a>
+    </div>`);
+    skCard.querySelector(".scorekeeper-summary").textContent = scorekeeperFixtureIds.length === 1
+      ? "You are the appointed scorekeeper for 1 fixture in this competition."
+      : "You are the appointed scorekeeper for " + scorekeeperFixtureIds.length + " fixtures in this competition.";
+    skCard.querySelector("#scorekeeper-action").setAttribute("href", "/competitions-admin.html?c=" + encodeURIComponent(competition.publicCode));
+    wrap.appendChild(skCard);
+  }
+
+  // --- Registration status (UG-CR-GATE-SSS-007 and 007A). The SERVER's word decides which intake controls are offered, and only an exact valid status that
+  // says "accepting" — for a competition that is itself open, and that is neither past its deadline nor frozen — opens any. A missing, null, partial or
+  // malformed status is a CLOSED registration: never a guess, and never the older lifecycle rules (which offered registration with no deadline at all). A status
+  // that says "accepting" for a competition that is not itself open still offers nothing — a closed state is never turned into an open action. A draft has not
+  // opened registration, so there is nothing to gate and nothing to offer. ---
+  const isDraft = competition.state === "DRAFT";
+  const statusPresent = view.registration !== null && view.registration !== undefined;
+  const statusValid = statusPresent && isValidRegistrationStatus(view.registration);
+  const serverWritesOpen = !isDraft && statusValid
+    && view.registration.acceptingNewWrites === true && view.registration.deadlinePassed === false && view.registration.frozen === false
+    && competition.state === "TEAM_REGISTRATION_OPEN";
+  if (!isDraft && competition.state !== "CANCELLED_WITHOUT_CHAMPION") {
+    const statusCard = el(`<div class="card" id="registration-status"><h2>Registration</h2><p class="msg registration-line"></p></div>`);
+    statusCard.querySelector(".registration-line").textContent = usesEntries
+      ? describeEntryStage(registrationState.phase, statusValid ? view.registration : null)
+      : statusValid
+      ? (usesV1 ? describeRegistrationStatus(view.registration) : describeRegistrationDates(view.registration))
+      : statusPresent ? "Registration status is unavailable right now." : "Registration is closed for this competition.";
+    wrap.appendChild(statusCard);
+  }
+
+  // UG-CR-GATE-CFM-016 and 017: the lifetime team surface for THIS competition, only when the server says it uses lifetime entries. Mounted before the registration split
+  // below so that a member who must still register sees it too. It re-reads the state after every action; a change of stage updates the labels above, and a change of
+  // flow renders the page again.
+  if (usesEntries) {
+    // UG-CR-GATE-CFM-017A: while the surface asks about the stage again, the registration offered under the previous answer is withheld; only a new answer that still permits it brings it back.
+    const registrationCard = () => { const button = wrap.querySelector("#btn-register"); return button && button.closest(".card"); };
+    const withholdCard = () => { const card = registrationCard(); if (card) card.hidden = true; };
+    // The two labels that name the stage; a cancelled competition keeps its own.
+    const labelRegistration = (pillText, lineText) => {
+      if (competition.state !== "CANCELLED_WITHOUT_CHAMPION") statePill.textContent = pillText;
+      const line = wrap.querySelector(".registration-line");
+      if (line) line.textContent = lineText;
+    };
+    mountTeamEntries(wrap, { competitionId, name: competition.name, registered: !!myRegistration }, null, {
+      state: registrationState,
+      readState: () => {
+        withholdCard();
+        return readRegistrationState(competitionId);
+      },
+      // The surface's own Refresh: in the same turn the card goes and the labels stop naming the previous stage.
+      onRefresh: () => {
+        withholdCard();
+        labelRegistration("Checking registration…", "Checking the registration state…");
+      },
+      // A Refresh that could not be completed brings nothing back (the card stays gone). One that answered has already been shown by onState.
+      onRefreshed: (next) => {
+        if (generation !== renderGeneration || next) return;
+        labelRegistration("Registration not refreshed", "The registration could not be re-read. Use Refresh.");
+      },
+      onState: (next) => {
+        if (generation !== renderGeneration || !next) return;
+        if (next.flow !== "LIFETIME") { renderApp(); return; }
+        showStage(next.phase);
+        const line = wrap.querySelector(".registration-line");
+        if (line) line.textContent = describeEntryStage(next.phase, statusValid ? view.registration : null);
+        // Registration closes with the competition's own: once the stage is no longer open, the card that offered it goes too.
+        const card = registrationCard();
+        if (card) { if (next.phase === "OPEN") card.hidden = false; else card.remove(); }
+      },
+    });
+  } else if (!usesV1) {
+    const unknownCard = el(`<div class="card" id="team-options-unavailable"><p class="msg">Teams and fixtures for this competition could not be loaded, so none are shown.</p><button class="btn-secondary" type="button" id="btn-retry-state">Try again</button></div>`);
+    unknownCard.querySelector("#btn-retry-state").addEventListener("click", () => { renderApp(); });
+    wrap.appendChild(unknownCard);
+  }
+
+  // A lifetime stage that is no longer open closes registration too, even if the view was read just before the deadline (UG-CR-GATE-CFM-017).
+  const acceptingRegistration = serverWritesOpen && (!usesEntries || registrationState.phase === "OPEN");
+  const teamRegistrationOpen = serverWritesOpen;
 
   // --- Registration — a separate, distinct state from team proposal/
   // membership (URBANO identity continuity: these must never be
   // visually conflated). ---
   if (!myRegistration) {
+    if (usesEntries && competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5") && (registrationState.phase === "FROZEN" || competition.state === "COMPLETE")) {
+      window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp());
+    }
     if (!acceptingRegistration) {
       // DRAFT is the only pre-registration state that will ever genuinely
       // open later — COMPLETE and CANCELLED_WITHOUT_CHAMPION are terminal,
@@ -385,6 +687,7 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
         <button class="btn-primary" id="btn-register">Register</button>
         <p class="msg" id="reg-msg" aria-live="polite"></p>
       </div>`);
+      if (usesEntries) regCard.setAttribute("data-flow", "lifetime"); // offered only for the stage the server gave
       regCard.querySelector("#btn-register").addEventListener("click", async () => {
         const isAdultSelfAttested = regCard.querySelector("#reg-adult").checked;
         const r = await authedFetch(`/api/gaming/competitions/${competitionId}/register`, { method: "POST", body: JSON.stringify({ isAdultSelfAttested }) });
@@ -396,94 +699,100 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     return wrap;
   }
 
-  // --- Team proposal / pending / rejected — a separate, distinct state
-  // from confirmed team membership. myTeamProposals never includes an
-  // ACCEPTED row (that becomes myTeamMembership instead, via the SAME
-  // atomic organizer-acceptance call — never a second, separate step). ---
-  const myPendingProposal = myTeamProposals.find((t) => t.status === "PENDING_ORGANIZER_APPROVAL");
-  const myRejectedProposals = myTeamProposals.filter((t) => t.status === "REJECTED");
+  // UG-CR-GATE-CFM-017: every V1 team card below — creating, joining, invitations and a captain's decisions — exists only for a competition the server confirms is V1.
+  // The view lists a lifetime entry among its teams and proposals too; those belong to the lifetime surface above.
+  const v1From = wrap.children.length; // everything appended from here is V1's
+  if (usesV1) {
+    // --- Team proposal / pending / rejected — a separate, distinct state
+    // from confirmed team membership. myTeamProposals never includes an
+    // ACCEPTED row (that becomes myTeamMembership instead, via the SAME
+    // atomic organizer-acceptance call — never a second, separate step). ---
+    const myPendingProposal = myTeamProposals.find((t) => t.status === "PENDING_ORGANIZER_APPROVAL");
+    const myRejectedProposals = myTeamProposals.filter((t) => t.status === "REJECTED");
 
-  if (!myTeamMembership) {
-    for (const rejected of myRejectedProposals) {
-      const rejectedCard = el(`<div class="card">
+    if (!myTeamMembership) {
+      for (const rejected of myRejectedProposals) {
+        const rejectedCard = el(`<div class="card">
         <h2>Your Team Proposal</h2>
         <p class="msg">Your proposed team <strong class="rejected-team-name"></strong> was not accepted.</p>
         ${rejected.rejectionReason ? `<p class="msg error"><span class="rejected-reason-text"></span></p>` : ""}
       </div>`);
-      rejectedCard.querySelector(".rejected-team-name").textContent = rejected.name;
-      if (rejected.rejectionReason) rejectedCard.querySelector(".rejected-reason-text").textContent = "Reason: " + rejected.rejectionReason;
-      wrap.appendChild(rejectedCard);
-    }
+        rejectedCard.querySelector(".rejected-team-name").textContent = rejected.name;
+        if (rejected.rejectionReason) rejectedCard.querySelector(".rejected-reason-text").textContent = "Reason: " + rejected.rejectionReason;
+        wrap.appendChild(rejectedCard);
+      }
 
-    if (myPendingProposal) {
-      const pendingCard = el(`<div class="card"><h2>Your Team Proposal</h2><p class="msg">Your proposed team <strong class="pending-team-name"></strong> is pending the organizer's approval.</p></div>`);
-      pendingCard.querySelector(".pending-team-name").textContent = myPendingProposal.name;
-      wrap.appendChild(pendingCard);
-    } else if (myPendingJoinRequest) {
-      wrap.appendChild(el(`<div class="card"><p class="msg">Your request to join a team is pending the captain's approval.</p></div>`));
-    } else {
-      if (teamRegistrationOpen) {
-        const createCard = el(`<div class="card">
+      if (myPendingProposal) {
+        const pendingCard = el(`<div class="card"><h2>Your Team Proposal</h2><p class="msg">Your proposed team <strong class="pending-team-name"></strong> is pending the organizer's approval.</p></div>`);
+        pendingCard.querySelector(".pending-team-name").textContent = myPendingProposal.name;
+        wrap.appendChild(pendingCard);
+      } else if (myPendingJoinRequest) {
+        wrap.appendChild(el(`<div class="card"><p class="msg">Your request to join a team is pending the captain's approval.</p></div>`));
+      } else {
+        if (teamRegistrationOpen) {
+          const createCard = el(`<div class="card">
           <h2>Create Your Team</h2>
           <p class="msg">Propose a team for this tournament — you'll be its captain once the organizer accepts it.</p>
           <div class="field"><label for="new-team-name">Team name</label><input id="new-team-name" placeholder="Team name" /></div>
           <button class="btn-primary" id="btn-create-team">Propose Team</button>
           <p class="msg" id="create-team-msg" aria-live="polite"></p>
         </div>`);
-        createCard.querySelector("#btn-create-team").addEventListener("click", async () => {
-          const name = createCard.querySelector("#new-team-name").value.trim();
-          if (!name) { setFormMsg(createCard, "#create-team-msg", "A team name is required.", "error"); return; }
-          const r = await authedFetch(`/api/gaming/competitions/${competitionId}/teams/propose`, { method: "POST", body: JSON.stringify({ name }) });
-          if (r.status === 201) renderApp();
-          else setFormMsg(createCard, "#create-team-msg", (r.json && r.json.error) || "Failed to propose team.", "error");
-        });
-        wrap.appendChild(createCard);
-      }
+          createCard.querySelector("#btn-create-team").addEventListener("click", async () => {
+            const name = createCard.querySelector("#new-team-name").value.trim();
+            if (!name) { setFormMsg(createCard, "#create-team-msg", "A team name is required.", "error"); return; }
+            const r = await authedFetch(`/api/gaming/competitions/${competitionId}/teams/propose`, { method: "POST", body: JSON.stringify({ name }) });
+            if (r.status === 201) renderApp();
+            else setFormMsg(createCard, "#create-team-msg", (r.json && r.json.error) || "Failed to propose team.", "error");
+          });
+          wrap.appendChild(createCard);
+        }
 
-      const teamsCard = el(`<div class="card"><h2>Join a Team</h2><div class="team-list" id="teams-list"></div><p class="msg" id="join-msg" aria-live="polite"></p></div>`);
-      const list = teamsCard.querySelector("#teams-list");
-      if (teams.length === 0) {
-        list.appendChild(el(`<p class="msg">No accepted teams yet — check back soon, or create your own above.</p>`));
+        const teamsCard = el(`<div class="card"><h2>${serverWritesOpen ? "Join a Team" : "Teams"}</h2><div class="team-list" id="teams-list"></div><p class="msg" id="join-msg" aria-live="polite"></p></div>`);
+        const list = teamsCard.querySelector("#teams-list");
+        if (teams.length === 0) {
+          list.appendChild(el(`<p class="msg">${serverWritesOpen ? "No accepted teams yet — check back soon, or create your own above." : "No accepted teams."}</p>`));
+        }
+        for (const t of teams) {
+          const row = el(`<div class="team-row"><span class="team-name"></span><button class="btn-secondary" type="button">Request to Join</button></div>`);
+          row.querySelector(".team-name").textContent = t.name;
+          // When the server says registration is closed there is nothing to request: the team is listed by name only, with no control.
+          if (!serverWritesOpen) { row.querySelector("button").remove(); list.appendChild(row); continue; }
+          row.querySelector("button").addEventListener("click", async () => {
+            const r = await authedFetch(`/api/gaming/competitions/${competitionId}/join-requests`, { method: "POST", body: JSON.stringify({ competitionTeamId: t.competitionTeamId }) });
+            if (r.status === 201) renderApp();
+            else setFormMsg(teamsCard, "#join-msg", (r.json && r.json.error) || "Failed to request.", "error");
+          });
+          list.appendChild(row);
+        }
+        wrap.appendChild(teamsCard);
       }
-      for (const t of teams) {
-        const row = el(`<div class="team-row"><span class="team-name"></span><button class="btn-secondary" type="button">Request to Join</button></div>`);
-        row.querySelector(".team-name").textContent = t.name;
-        row.querySelector("button").addEventListener("click", async () => {
-          const r = await authedFetch(`/api/gaming/competitions/${competitionId}/join-requests`, { method: "POST", body: JSON.stringify({ competitionTeamId: t.competitionTeamId }) });
-          if (r.status === 201) renderApp();
-          else setFormMsg(teamsCard, "#join-msg", (r.json && r.json.error) || "Failed to request.", "error");
-        });
-        list.appendChild(row);
-      }
-      wrap.appendChild(teamsCard);
-    }
-  } else {
-    const myTeam = teams.find((t) => t.competitionTeamId === myTeamMembership.competitionTeamId);
-    const isCaptain = myTeam && myTeam.captainGamingMemberId === myGamingMemberId;
-    const teamCard = el(`<div class="card"><h2>Your Team</h2><p class="msg">You are a member of <strong class="my-team-name"></strong><span class="my-team-captain-suffix"></span></p>
+    } else {
+      const myTeam = teams.find((t) => t.competitionTeamId === myTeamMembership.competitionTeamId);
+      const isCaptain = myTeam && myTeam.captainGamingMemberId === myGamingMemberId;
+      const teamCard = el(`<div class="card"><h2>Your Team</h2><p class="msg">You are a member of <strong class="my-team-name"></strong><span class="my-team-captain-suffix"></span></p>
       <div id="team-members-list"></div>
     </div>`);
-    teamCard.querySelector(".my-team-name").textContent = myTeam ? myTeam.name : "?";
-    teamCard.querySelector(".my-team-captain-suffix").textContent = isCaptain ? " — you are the captain." : ".";
-    const membersList = teamCard.querySelector("#team-members-list");
-    if (myTeamMemberships && myTeamMemberships.length > 0) {
-      membersList.appendChild(el(`<h3>Confirmed Members</h3>`));
-      for (const m of myTeamMemberships) {
-        const memberRow = el(`<div class="record-row"><span class="member-name"></span>${m.gamingMemberId === myTeam.captainGamingMemberId ? '<span class="status-pill gold">Captain</span>' : ""}</div>`);
-        memberRow.querySelector(".member-name").textContent = m.gamingMemberDisplayName || "Member";
-        membersList.appendChild(memberRow);
+      teamCard.querySelector(".my-team-name").textContent = myTeam ? myTeam.name : "?";
+      teamCard.querySelector(".my-team-captain-suffix").textContent = isCaptain ? " — you are the captain." : ".";
+      const membersList = teamCard.querySelector("#team-members-list");
+      if (myTeamMemberships && myTeamMemberships.length > 0) {
+        membersList.appendChild(el(`<h3>Confirmed Members</h3>`));
+        for (const m of myTeamMemberships) {
+          const memberRow = el(`<div class="record-row"><span class="member-name"></span>${m.gamingMemberId === myTeam.captainGamingMemberId ? '<span class="status-pill gold">Captain</span>' : ""}</div>`);
+          memberRow.querySelector(".member-name").textContent = m.gamingMemberDisplayName || "Member";
+          membersList.appendChild(memberRow);
+        }
       }
-    }
-    wrap.appendChild(teamCard);
+      wrap.appendChild(teamCard);
 
-    // --- Invitation — captain (or the organizer, for any accepted team
-    // — accepted decisions §3) only, and only once the team is ACCEPTED
-    // (myTeamMembership existing already guarantees this). Navigation
-    // only, and now carries only opaque public_codes (UG-CR-GATE-081
-    // Phase 3A/3D) — never competitionId/competitionTeamId. ---
-    if (isCaptain && myTeam) {
-      const link = buildInvitationLink(competition.publicCode, myTeam.publicCode);
-      const inviteCard = el(`<div class="card">
+      // --- Invitation — captain (or the organizer, for any accepted team
+      // — accepted decisions §3) only, and only once the team is ACCEPTED
+      // (myTeamMembership existing already guarantees this). Navigation
+      // only, and now carries only opaque public_codes (UG-CR-GATE-081
+      // Phase 3A/3D) — never competitionId/competitionTeamId. ---
+      if (isCaptain && myTeam) {
+        const link = buildInvitationLink(competition.publicCode, myTeam.publicCode);
+        const inviteCard = el(`<div class="card">
         <h2>Invite Teammates</h2>
         <p class="msg"><strong class="invite-team-name"></strong> — ${humanizeState("competition", competition.state)}. Captain: you.</p>
         <p class="msg">Share this link so others can join. <strong>Opening it never adds anyone automatically</strong> — they still create their own URBANO identity, register, and request to join; you (or the organizer) still approve them.</p>
@@ -495,74 +804,89 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
         </div>
         <p class="msg" id="invite-msg" aria-live="polite"></p>
       </div>`);
-      inviteCard.querySelector(".invite-team-name").textContent = myTeam.name;
-      inviteCard.querySelector("#invite-link").textContent = link;
-      inviteCard.querySelector("#btn-copy-invite").addEventListener("click", async () => {
-        const ok = await copyTextSafely(link);
-        setFormMsg(inviteCard, "#invite-msg", ok ? "✓ Link copied — paste it anywhere you'd share it." : "Could not copy automatically — the link above is selected; press Ctrl/Cmd+C.", ok ? "success" : "error");
-        if (!ok) {
-          const sel = window.getSelection();
-          const range = document.createRange();
-          range.selectNodeContents(inviteCard.querySelector("#invite-link"));
-          sel.removeAllRanges();
-          sel.addRange(range);
-        }
-      });
-      if (typeof navigator.share === "function") {
-        const shareBtn = inviteCard.querySelector("#btn-share-invite");
-        shareBtn.style.display = "";
-        shareBtn.addEventListener("click", async () => {
-          try {
-            await navigator.share({ title: `Join ${myTeam.name} — ${competition.name}`, url: link });
-            setFormMsg(inviteCard, "#invite-msg", "✓ Share sheet opened.", "success");
-          } catch (err) {
-            // A cancelled share sheet is not an error — leave the message untouched.
+        inviteCard.querySelector(".invite-team-name").textContent = myTeam.name;
+        inviteCard.querySelector("#invite-link").textContent = link;
+        inviteCard.querySelector("#btn-copy-invite").addEventListener("click", async () => {
+          const ok = await copyTextSafely(link);
+          setFormMsg(inviteCard, "#invite-msg", ok ? "✓ Link copied — paste it anywhere you'd share it." : "Could not copy automatically — the link above is selected; press Ctrl/Cmd+C.", ok ? "success" : "error");
+          if (!ok) {
+            const sel = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(inviteCard.querySelector("#invite-link"));
+            sel.removeAllRanges();
+            sel.addRange(range);
           }
         });
+        if (typeof navigator.share === "function") {
+          const shareBtn = inviteCard.querySelector("#btn-share-invite");
+          shareBtn.style.display = "";
+          shareBtn.addEventListener("click", async () => {
+            try {
+              await navigator.share({ title: `Join ${myTeam.name} — ${competition.name}`, url: link });
+              setFormMsg(inviteCard, "#invite-msg", "✓ Share sheet opened.", "success");
+            } catch (err) {
+              // A cancelled share sheet is not an error — leave the message untouched.
+            }
+          });
+        }
+        wrap.appendChild(inviteCard);
       }
-      wrap.appendChild(inviteCard);
+    }
+
+    // Pending join requests for any team this viewer captains — shown
+    // independent of the captain's OWN membership status, since a captain
+    // is assigned by the organizer at team-creation time and may not have
+    // joined their own team's roster yet when applicants start arriving.
+    const captainedTeams = teams.filter((t) => t.captainGamingMemberId === myGamingMemberId);
+    for (const capTeam of captainedTeams) {
+      const captainCard = el(`<div class="card"><h2>Pending Join Requests — <span class="captain-team-name"></span></h2><div id="pending-list-${capTeam.competitionTeamId}"><p class="msg">Loading…</p></div></div>`);
+      captainCard.querySelector(".captain-team-name").textContent = capTeam.name;
+      wrap.appendChild(captainCard);
+      authedFetch(`/api/gaming/competitions/teams/${capTeam.competitionTeamId}/join-requests`).then((r) => {
+        const listEl = captainCard.querySelector(`#pending-list-${capTeam.competitionTeamId}`);
+        listEl.innerHTML = "";
+        // Same non-200-first check as renderCompetitionList (UG-CR-GATE-036) —
+        // a 503 must never be mistaken for a genuinely empty pending queue.
+        if (r.status !== 200) {
+          const errP = el(`<p class="msg error"></p>`);
+          errP.textContent = (r.json && r.json.error) || "Failed to load pending join requests.";
+          listEl.appendChild(errP);
+          return;
+        }
+        const pending = (r.json && r.json.joinRequests) || [];
+        if (pending.length === 0) { listEl.appendChild(el(`<p class="msg">No pending requests.</p>`)); return; }
+        for (const jr of pending) {
+          const row = el(`<div class="team-row"><span class="requester-name"></span>
+          <span><button class="btn-secondary" type="button">Approve</button> <button class="btn-secondary" type="button">Reject</button></span></div>`);
+          row.querySelector(".requester-name").textContent = jr.requestingGamingMemberDisplayName || "Member";
+          const [approveBtn, rejectBtn] = row.querySelectorAll("button");
+          approveBtn.addEventListener("click", async () => {
+            await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "APPROVE" }) });
+            renderApp();
+          });
+          rejectBtn.addEventListener("click", async () => {
+            await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "REJECT" }) });
+            renderApp();
+          });
+          listEl.appendChild(row);
+        }
+      });
     }
   }
 
-  // Pending join requests for any team this viewer captains — shown
-  // independent of the captain's OWN membership status, since a captain
-  // is assigned by the organizer at team-creation time and may not have
-  // joined their own team's roster yet when applicants start arriving.
-  const captainedTeams = teams.filter((t) => t.captainGamingMemberId === myGamingMemberId);
-  for (const capTeam of captainedTeams) {
-    const captainCard = el(`<div class="card"><h2>Pending Join Requests — <span class="captain-team-name"></span></h2><div id="pending-list-${capTeam.competitionTeamId}"><p class="msg">Loading…</p></div></div>`);
-    captainCard.querySelector(".captain-team-name").textContent = capTeam.name;
-    wrap.appendChild(captainCard);
-    authedFetch(`/api/gaming/competitions/teams/${capTeam.competitionTeamId}/join-requests`).then((r) => {
-      const listEl = captainCard.querySelector(`#pending-list-${capTeam.competitionTeamId}`);
-      listEl.innerHTML = "";
-      // Same non-200-first check as renderCompetitionList (UG-CR-GATE-036) —
-      // a 503 must never be mistaken for a genuinely empty pending queue.
-      if (r.status !== 200) {
-        const errP = el(`<p class="msg error"></p>`);
-        errP.textContent = (r.json && r.json.error) || "Failed to load pending join requests.";
-        listEl.appendChild(errP);
-        return;
+  // UG-CR-GATE-CFM-027: the invite-only pilot's matches: who plays whom, the result with when and where it was played, and the champion. Read-only: the roster, check-in and
+  // dispute controls below are the V1 tournament's, and a pilot's matches are arranged and scored through the organizer's and the scorekeeper's pages.
+  if (usesEntries) {
+    if (competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5")) {
+      if (registrationState.phase === "FROZEN" || competition.state === "COMPLETE") {
+        window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp());
       }
-      const pending = (r.json && r.json.joinRequests) || [];
-      if (pending.length === 0) { listEl.appendChild(el(`<p class="msg">No pending requests.</p>`)); return; }
-      for (const jr of pending) {
-        const row = el(`<div class="team-row"><span class="requester-name"></span>
-          <span><button class="btn-secondary" type="button">Approve</button> <button class="btn-secondary" type="button">Reject</button></span></div>`);
-        row.querySelector(".requester-name").textContent = jr.requestingGamingMemberDisplayName || "Member";
-        const [approveBtn, rejectBtn] = row.querySelectorAll("button");
-        approveBtn.addEventListener("click", async () => {
-          await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "APPROVE" }) });
-          renderApp();
-        });
-        rejectBtn.addEventListener("click", async () => {
-          await authedFetch(`/api/gaming/competitions/join-requests/${jr.competitionJoinRequestId}/decide`, { method: "POST", body: JSON.stringify({ decision: "REJECT" }) });
-          renderApp();
-        });
-        listEl.appendChild(row);
-      }
-    });
+    } else mountLifetimeMatches(wrap, competition, teams, fixtures);
+    return wrap;
   }
+
+  // UG-CR-GATE-CFM-017: fixtures, with their roster, check-in and dispute controls, and the personal record are the V1 tournament's: the same explicit answer or nothing.
+  if (!usesV1) return wrap;
 
   // --- Fixtures ---
   if (fixtures.length > 0) {
@@ -709,6 +1033,8 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
     wrap.appendChild(recCard);
   }
 
+  // UG-CR-GATE-CFM-017A: marked so that the next render can take it all off the screen while it asks again.
+  for (const node of Array.from(wrap.children).slice(v1From)) node.setAttribute("data-flow", "v1");
   return wrap;
 }
 
@@ -756,6 +1082,8 @@ function startIntentAuthPoll() {
 // own result instead of appending on top of one. Only ever the single
 // latest call's output is ever shown.
 let renderGeneration = 0;
+// UG-CR-GATE-CFM-017: the member whose content is on screen. When the session changes hands, what the previous one showed is removed before anything new is read.
+let shownFor;
 
 /**
  * The unauthenticated invitation landing: a visitor who opened a
@@ -802,10 +1130,26 @@ async function renderInvitationPreview(competitionCode, teamCode) {
   return previewCard;
 }
 
+/** Takes off the screen, in this turn, what the answer on screen offered: the V1 journey and a lifetime competition's registration card (both marked data-flow). */
+function withholdFlowContent() {
+  const offered = content.querySelectorAll("[data-flow]");
+  for (const node of offered) node.hidden = true;
+  if (offered.length > 0 && !document.getElementById("flow-checking")) offered[0].before(el(`<p class="msg" id="flow-checking">Updating this page…</p>`));
+}
+
 async function renderApp() {
   const myGeneration = ++renderGeneration;
+  // UG-CR-GATE-SSS-014: any new render (another competition, the list, a session change) removes the captain's plan-change card in this very turn and invalidates its answers.
+  removePlanChangeCard();
+  // UG-CR-GATE-CFM-016: so are the team surfaces: whatever they held for the previous view or session is removed, forgotten and aborted in this very turn.
+  if (typeof CompetitionsEntries === "object") CompetitionsEntries.unmountAll();
+  // UG-CR-GATE-CFM-017A: and what the previous registration answer offered: this render asks the server again, and only its new answer brings anything back.
+  withholdFlowContent();
   const authState = await UrbanoAuth.getState();
   if (myGeneration !== renderGeneration) return;
+  const member = authState.status === "authenticated" ? authState.gamingMemberId : null;
+  if (shownFor !== undefined && member !== shownFor) content.innerHTML = "";
+  shownFor = member;
 
   if (authState.status !== "authenticated") {
     // currentCompetitionCode/currentTeamCode, if present, came only from
@@ -826,7 +1170,7 @@ async function renderApp() {
     } else {
       const message = currentCompetitionCode
         ? "Sign in with URBANO to continue to this competition."
-        : "Sign in with URBANO to view and join Competitions.";
+        : currentJoinCode ? "Sign in with URBANO to see this team and ask to join it." : "Sign in with URBANO to view and join Competitions.";
       content.appendChild(el(`<div class="empty-state">${message}</div>`));
     }
     startIntentAuthPoll();
@@ -850,12 +1194,375 @@ async function renderApp() {
     }
   }
 
-  const rendered = currentCompetitionId
-    ? await renderCompetitionDetail(currentCompetitionId, currentCompetitionCode, currentTeamId)
-    : await renderCompetitionList();
+  let rendered;
+  try {
+    rendered = currentCompetitionId
+      ? await renderCompetitionDetail(currentCompetitionId, currentCompetitionCode, currentTeamId)
+      : await renderCompetitionList();
+  } catch (err) {
+    // UG-CR-GATE-SSS-007A: a request that cannot even be made (the network, the server) shows one bounded sentence and nothing else — never a stale or
+    // earlier-lifecycle page with write controls it cannot vouch for.
+    rendered = el(`<div class="empty-state"></div>`);
+    rendered.textContent = "This could not be loaded right now. Please try again in a moment.";
+  }
   if (myGeneration !== renderGeneration) return;
   content.innerHTML = "";
   content.appendChild(rendered);
+}
+
+/* The same read-only helpers the organizer page uses for the plan-change surfaces (kept identical so both pages judge a status the same way). */
+
+const AMEND_STATUS_TEXT = {
+  PENDING: "Waiting for all four captains to confirm",
+  ACTIVATED: "Approved by all four captains — the plan was changed",
+  REJECTED: "Rejected by a captain — the plan was not changed",
+  WITHDRAWN: "Withdrawn by the organizer — the plan was not changed",
+  SUPERSEDED: "Replaced by a newer proposal — the plan was not changed",
+  EXPIRED: "Expired before all four captains confirmed — the plan was not changed",
+};
+const AMEND_DECISION_TEXT = { CONFIRMED: "Confirmed", REJECTED: "Rejected" };
+const AMEND_DIGEST = /^[0-9a-f]{64}$/;
+const amendIsObject = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+const amendIsText = (v) => typeof v === "string";
+const amendIsCount = (v) => typeof v === "number" && Number.isInteger(v) && v >= 0;
+
+function amendValidFacts(f) {
+  return amendIsObject(f) && amendIsObject(f.venue) && amendIsText(f.venue.name) && amendIsText(f.venue.locationDescription) && amendIsText(f.venue.restrictionNotes)
+    && Number.isInteger(f.venue.simultaneousMatchCapacity)
+    && Array.isArray(f.pitches) && f.pitches.every((p) => amendIsObject(p) && amendIsText(p.label) && typeof p.usable === "boolean" && amendIsText(p.restrictionNotes) && Array.isArray(p.supportedFormats) && p.supportedFormats.every(amendIsText))
+    && Array.isArray(f.dates) && f.dates.every((d) => amendIsObject(d) && amendIsText(d.date) && Array.isArray(d.windows) && d.windows.every((w) => amendIsObject(w) && amendIsText(w.start) && amendIsText(w.end)));
+}
+
+function amendValidProposal(p) {
+  if (!amendIsObject(p) || !amendIsText(p.digest) || !AMEND_DIGEST.test(p.digest) || !Number.isInteger(p.sequenceNumber) || p.sequenceNumber < 1) return false;
+  if (!Object.prototype.hasOwnProperty.call(AMEND_STATUS_TEXT, p.status) || typeof p.actionable !== "boolean") return false;
+  if (!amendIsText(p.createdAt) || !amendIsText(p.expiresAt) || !(p.resolvedAt === null || amendIsText(p.resolvedAt))) return false;
+  if (p.requiredCount !== 4 || !amendIsCount(p.confirmedCount) || p.confirmedCount > 4) return false;
+  if (!Array.isArray(p.teams) || p.teams.length !== 4) return false;
+  if (!p.teams.every((t) => amendIsObject(t) && amendIsText(t.teamName) && (t.decision === null || t.decision === "CONFIRMED" || t.decision === "REJECTED"))) return false;
+  if (p.teams.filter((t) => t.decision === "CONFIRMED").length !== p.confirmedCount) return false;
+  if (!(p.myDecision === null || p.myDecision === "CONFIRMED" || p.myDecision === "REJECTED")) return false;
+  return amendValidFacts(p.proposed) && amendValidFacts(p.current);
+}
+
+function amendValidStatus(s) {
+  if (!amendIsObject(s) || !amendIsObject(s.role) || typeof s.role.organizer !== "boolean" || typeof s.role.captain !== "boolean" || typeof s.windowOpen !== "boolean") return false;
+  if (!(s.myTeamName === null || amendIsText(s.myTeamName))) return false;
+  if (s.amendment !== null && !amendValidProposal(s.amendment)) return false;
+  if (s.history !== null && !(Array.isArray(s.history) && s.history.every((h) => amendIsObject(h) && Number.isInteger(h.sequenceNumber) && Object.prototype.hasOwnProperty.call(AMEND_STATUS_TEXT, h.status) && amendIsText(h.createdAt) && (h.resolvedAt === null || amendIsText(h.resolvedAt))))) return false;
+  if (s.amendment !== null && s.amendment.actionable && (!s.windowOpen || s.amendment.status !== "PENDING")) return false;
+  return true;
+}
+
+function amendFormatUtc(iso) {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})[^Z]*Z$/.exec(iso);
+  return m ? m[1] + " " + m[2] + " UTC" : iso;
+}
+
+function amendFormatLabel(key) {
+  const m = /^SOCCER_(\d)V(\d)$/.exec(key);
+  return m ? "Soccer " + m[1] + "v" + m[2] : key;
+}
+
+function planChangeRows(current, proposed) {
+  const rows = [];
+  const add = (label, was, now) => rows.push({ label, current: was, proposed: now, changed: was !== now });
+  add("Venue name", current.venue.name, proposed.venue.name);
+  add("Location", current.venue.locationDescription, proposed.venue.locationDescription);
+  add("Venue restrictions", current.venue.restrictionNotes || "None", proposed.venue.restrictionNotes || "None");
+  add("Matches at the same time", String(current.venue.simultaneousMatchCapacity), String(proposed.venue.simultaneousMatchCapacity));
+  const describePitch = (p) => (p.usable ? "Usable" : "Not usable") + "; suitable for " + (p.supportedFormats.length > 0 ? p.supportedFormats.map(amendFormatLabel).join(", ") : "no format") + (p.restrictionNotes ? "; " + p.restrictionNotes : "");
+  const key = (label) => label.toLowerCase();
+  const was = new Map(current.pitches.map((p) => [key(p.label), p]));
+  const now = new Map(proposed.pitches.map((p) => [key(p.label), p]));
+  for (const p of proposed.pitches) add("Pitch " + p.label, was.has(key(p.label)) ? describePitch(was.get(key(p.label))) : "Not in the current plan", describePitch(p));
+  for (const p of current.pitches) if (!now.has(key(p.label))) add("Pitch " + p.label, describePitch(p), "Removed");
+  const windows = (d) => d.windows.map((w) => w.start + "–" + w.end).join(", ");
+  const wasDates = new Map(current.dates.map((d) => [d.date, d]));
+  const nowDates = new Map(proposed.dates.map((d) => [d.date, d]));
+  for (const date of [...new Set([...wasDates.keys(), ...nowDates.keys()])].sort()) {
+    add("Date " + date, wasDates.has(date) ? windows(wasDates.get(date)) : "Not in the current plan", nowDates.has(date) ? windows(nowDates.get(date)) : "Removed");
+  }
+  return rows;
+}
+
+function makeRow() {
+  const tr = document.createElement("tr");
+  tr.setAttribute("role", "row");
+  return tr;
+}
+
+function makeCell(label, text) {
+  const td = document.createElement("td");
+  td.setAttribute("role", "cell");
+  td.dataset.label = label;
+  if (text !== undefined) td.textContent = text;
+  return td;
+}
+
+function renderPlanChangeComparison(current, proposed, inForce) {
+  // Once the change was approved the server's current plan IS the proposal, so a table of "Unchanged" rows would mislead: it then shows only the plan now in force.
+  const approved = inForce === true;
+  const table = document.createElement("table");
+  table.id = "plan-change-comparison";
+  table.className = "stack-table plan-change-table";
+  const head = document.createElement("thead");
+  head.appendChild(makeRow());
+  for (const label of approved ? ["What", "Plan now in force"] : ["What", "Current", "Proposed"]) {
+    const th = document.createElement("th");
+    th.textContent = label;
+    head.firstChild.appendChild(th);
+  }
+  table.appendChild(head);
+  const body = document.createElement("tbody");
+  for (const row of planChangeRows(current, proposed)) {
+    body.appendChild(makeRow());
+    const line = body.lastChild;
+    const what = makeCell("What", row.label);
+    if (!approved) {
+      line.dataset.changed = row.changed ? "true" : "false";
+      const flag = document.createElement("span");
+      flag.className = "plan-change-flag";
+      flag.textContent = row.changed ? "Changed" : "Unchanged";
+      what.appendChild(flag);
+    }
+    line.appendChild(what);
+    if (approved) line.appendChild(makeCell("Plan now in force", row.current));
+    else {
+      line.appendChild(makeCell("Current", row.current));
+      line.appendChild(makeCell("Proposed", row.proposed));
+    }
+  }
+  table.appendChild(body);
+  return table;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// UG-CR-GATE-SSS-014 — "Tournament plan change": the frozen captain's reconfirmation card, in the context of ONE addressed competition.
+//
+// After registration is frozen the organizer may propose a change to the venue's description, the pitches or the tournament dates, and each of the four frozen
+// captains must confirm it. Everything that matters is decided by the server: who the captains are, whether the window is open, whether a proposal is pending,
+// expired or resolved, who has answered, and what an answer would do. This card only SHOWS those answers and sends the captain's own answer to the accepted
+// route; it holds no authority of its own, and the server re-judges every answer.
+//
+// It exists only inside the addressed competition's own page, after the server has confirmed both things: the addressed view carries the exact signal
+// `planAmendment.captain === true`, and the amendment status for that competition came back well formed with the captain role and a proposal. There is no card
+// before then, none while the status is being read, none for a read that fails, is refused, is silent, cannot be understood or contradicts itself, and none on the
+// competition list. Whenever the page renders again (another competition, back to the list, a session change) the card is removed in the same turn and every
+// outstanding answer is ignored and its request aborted.
+//
+// The two actions appear only for a PENDING proposal that the server calls actionable, in an open window, when this captain's team has not yet answered. A
+// recorded answer, a closed window, a lost authority or any resolved or expired proposal shows the history only. A rejection needs a final confirmation, because
+// one rejection ends the proposal for everyone. After every answer — whatever it was — the status is read again from the server; this card never concludes
+// from an answer that a change happened. The proposal's digest is held in this script only, to bind the answer to the exact proposal on screen. Every value from
+// the server is placed with textContent, never parsed as markup.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// A plan-change request that neither answers nor fails within this time is treated as FAILED (and aborted).
+let AMENDMENT_TIMEOUT_MS = 20000;
+let planChangeState = null;
+
+function removePlanChangeCard() {
+  const state = planChangeState;
+  planChangeState = null;
+  if (state) for (const controller of state.controllers) { try { controller.abort(); } catch (err) { /* already finished */ } }
+  const existing = (state && state.card) || document.getElementById("plan-change-card");
+  if (existing) existing.remove();
+}
+
+/** A card is stale once the page has rendered again, the card was removed, or another card replaced it. */
+function planChangeStale(state) { return planChangeState !== state || renderGeneration !== state.generation; }
+
+/** One uncached, abortable request through the existing authenticated fetch, bounded by AMENDMENT_TIMEOUT_MS. */
+function planChangeFetch(state, method, suffix, body) {
+  const controller = typeof AbortController === "function" ? new AbortController() : null;
+  if (controller) state.controllers.add(controller);
+  const path = "/api/gaming/competitions/" + encodeURIComponent(state.competitionId) + "/plan-amendment" + (suffix || "");
+  const options = { method, cache: "no-store" };
+  if (controller) options.signal = controller.signal;
+  if (body !== undefined) options.body = JSON.stringify(body);
+  let timer;
+  const timeout = new Promise((_resolve, reject) => { timer = setTimeout(() => { if (controller) { try { controller.abort(); } catch (err) { /* already finished */ } } reject(new Error("timeout")); }, AMENDMENT_TIMEOUT_MS); });
+  return Promise.race([authedFetch(path, options), timeout]).finally(() => { clearTimeout(timer); if (controller) state.controllers.delete(controller); });
+}
+
+/** Starts the card for the addressed competition when — and only when — its view carries the exact captain signal. The card itself appears only after the status is read. */
+function mountPlanChangeCard(competitionId, view, anchor) {
+  removePlanChangeCard();
+  if (!amendIsObject(view) || !amendIsObject(view.planAmendment) || view.planAmendment.captain !== true) return;
+  const state = { competitionId, anchor, generation: renderGeneration, controllers: new Set(), status: null, busy: false, card: null };
+  planChangeState = state;
+  refreshPlanChange(state, "", "", false);
+}
+
+/** Reads the status for this competition. Anything but a well-formed captain status with a proposal is a failure. */
+async function readPlanChange(state) {
+  let res;
+  try {
+    res = await planChangeFetch(state, "GET", "");
+  } catch (err) { return { ok: false }; }
+  if (planChangeStale(state)) return { ok: false };
+  const body = res.json;
+  if (res.status !== 200 || !amendIsObject(body) || !amendValidStatus(body.amendment)) return { ok: false };
+  if (body.amendment.role.captain !== true || body.amendment.amendment === null) return { ok: false };
+  return { ok: true, status: body.amendment };
+}
+
+/** Reads the server's state and (re)builds the card from it; anything but a good answer removes the card. */
+async function refreshPlanChange(state, message, kind, focusHeading) {
+  const result = await readPlanChange(state);
+  if (planChangeStale(state)) return;
+  if (!result.ok) { removePlanChangeCard(); return; }
+  state.status = result.status;
+  state.busy = false;
+  const built = buildPlanChangeCard(state);
+  if (state.card && state.card.parentNode) state.card.replaceWith(built);
+  else if (state.anchor && state.anchor.parentNode) state.anchor.after(built);
+  else return;
+  state.card = built;
+  setPlanChangeStatus(message, kind);
+  if (focusHeading) document.getElementById("plan-change-heading").focus();
+}
+
+function planChangeText(tag, text, className) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function setPlanChangeStatus(text, kind) {
+  const status = document.getElementById("plan-change-status");
+  if (!status) return;
+  status.className = "msg" + (kind ? " " + kind : "");
+  status.textContent = text;
+}
+
+/** While a request is out nothing on the card can start another. */
+function setPlanChangeBusy(busy) {
+  for (const button of document.querySelectorAll("#plan-change-card button")) button.disabled = busy;
+  const cardEl = document.getElementById("plan-change-card");
+  if (cardEl) { if (busy) cardEl.setAttribute("aria-busy", "true"); else cardEl.removeAttribute("aria-busy"); }
+}
+
+function buildPlanChangeCard(state) {
+  const status = state.status;
+  const a = status.amendment;
+  const cardEl = document.createElement("div");
+  cardEl.id = "plan-change-card";
+  cardEl.className = "card accent";
+  cardEl.setAttribute("role", "region");
+  cardEl.setAttribute("aria-labelledby", "plan-change-heading");
+
+  const heading = planChangeText("h2", "Tournament plan change");
+  heading.id = "plan-change-heading";
+  heading.tabIndex = -1;
+  cardEl.appendChild(heading);
+  cardEl.appendChild(planChangeText("p", "The organizer has proposed a change to the venue, the pitches or the tournament dates. It takes effect only if all four team captains confirm it. Dates and times are the venue's own, as the server gave them.", "msg"));
+  if (status.myTeamName) {
+    const team = planChangeText("p", "Your team: " + status.myTeamName, "msg");
+    team.id = "plan-change-team";
+    cardEl.appendChild(team);
+  }
+  const stateLine = planChangeText("p", AMEND_STATUS_TEXT[a.status], "msg");
+  stateLine.id = "plan-change-state";
+  cardEl.appendChild(stateLine);
+  if (a.status === "PENDING" || a.status === "EXPIRED") {
+    const expiry = planChangeText("p", (a.status === "PENDING" ? "Expires " : "Expired ") + amendFormatUtc(a.expiresAt), "msg");
+    expiry.id = "plan-change-expiry";
+    cardEl.appendChild(expiry);
+  }
+  const progress = planChangeText("p", a.confirmedCount + " of 4 captains have confirmed", "msg");
+  progress.id = "plan-change-progress";
+  cardEl.appendChild(progress);
+  const teams = document.createElement("ul");
+  teams.id = "plan-change-teams";
+  for (const t of a.teams) teams.appendChild(planChangeText("li", t.teamName + ": " + (t.decision ? AMEND_DECISION_TEXT[t.decision] : "No answer yet")));
+  cardEl.appendChild(teams);
+  cardEl.appendChild(renderPlanChangeComparison(a.current, a.proposed, a.status === "ACTIVATED"));
+
+  if (a.myDecision) {
+    const mine = planChangeText("p", a.myDecision === "CONFIRMED" ? "You confirmed this plan change." : "You rejected this plan change.", "msg");
+    mine.id = "plan-change-my-decision";
+    cardEl.appendChild(mine);
+  } else if (a.status === "PENDING" && !(a.actionable === true && status.windowOpen === true)) {
+    cardEl.appendChild(planChangeText("p", "This plan change can no longer be acted on.", "msg"));
+  }
+  if (a.status === "PENDING" && a.actionable === true && status.windowOpen === true && a.myDecision === null) cardEl.appendChild(buildPlanChangeActions(state));
+
+  const line = planChangeText("p", "", "msg");
+  line.id = "plan-change-status";
+  line.setAttribute("aria-live", "polite");
+  cardEl.appendChild(line);
+  return cardEl;
+}
+
+/** The two answers, and the final confirmation a rejection needs. */
+function buildPlanChangeActions(state) {
+  const wrap = document.createElement("div");
+  wrap.id = "plan-change-actions";
+  const row = document.createElement("div");
+  row.className = "invite-actions";
+  const confirm = document.createElement("button");
+  confirm.type = "button"; confirm.id = "plan-change-confirm"; confirm.className = "btn-primary"; confirm.textContent = "Confirm plan change";
+  const reject = document.createElement("button");
+  reject.type = "button"; reject.id = "plan-change-reject"; reject.className = "btn-secondary"; reject.textContent = "Reject plan change";
+  row.appendChild(confirm); row.appendChild(reject);
+  wrap.appendChild(row);
+
+  const panel = document.createElement("div");
+  panel.id = "plan-change-reject-panel";
+  panel.className = "plan-change-reject-panel";
+  panel.hidden = true;
+  panel.appendChild(planChangeText("p", "Rejecting ends this proposed change for everyone. It cannot be undone, and the organizer would have to propose a new change.", "msg"));
+  const yes = document.createElement("button");
+  yes.type = "button"; yes.id = "plan-change-reject-confirm"; yes.className = "btn-secondary"; yes.textContent = "Yes, reject the plan change";
+  const keep = document.createElement("button");
+  keep.type = "button"; keep.id = "plan-change-reject-keep"; keep.className = "btn-secondary"; keep.textContent = "Keep deciding";
+  const panelRow = document.createElement("div");
+  panelRow.className = "invite-actions";
+  panelRow.appendChild(yes); panelRow.appendChild(keep);
+  panel.appendChild(panelRow);
+  wrap.appendChild(panel);
+
+  const closePanel = () => { panel.hidden = true; row.hidden = false; reject.focus(); };
+  confirm.addEventListener("click", () => { decidePlanChange(state, "CONFIRMED"); });
+  reject.addEventListener("click", () => { if (state.busy) return; row.hidden = true; panel.hidden = false; keep.focus(); });
+  keep.addEventListener("click", () => { if (!state.busy) closePanel(); });
+  panel.addEventListener("keydown", (e) => { if (e.key === "Escape" && !state.busy) { e.preventDefault(); closePanel(); } });
+  yes.addEventListener("click", () => { decidePlanChange(state, "REJECTED"); });
+  return wrap;
+}
+
+async function decidePlanChange(state, decision) {
+  const a = state.status && state.status.amendment;
+  if (planChangeStale(state) || state.busy || !a || a.status !== "PENDING" || a.actionable !== true || state.status.windowOpen !== true || a.myDecision !== null) return;
+  state.busy = true;
+  setPlanChangeBusy(true);
+  setPlanChangeStatus("Sending…", "");
+  let res = null;
+  let lost = null;
+  try {
+    res = await planChangeFetch(state, "POST", "/decision", { amendmentDigest: a.digest, decision });
+  } catch (err) { lost = err; }
+  if (planChangeStale(state)) return;
+  let message;
+  let kind = "error";
+  if (lost) {
+    message = lost && lost.message === "timeout"
+      ? "The server did not answer in time. Your answer may not have been recorded — the status shown is what the server holds now."
+      : "Could not reach the server. Your answer was not confirmed as recorded — the status shown is what the server holds now.";
+  } else if (res.status === 200 && amendIsObject(res.json) && (res.json.decision === "CONFIRMED" || res.json.decision === "REJECTED")) {
+    message = res.json.decision === "CONFIRMED" ? "Your confirmation was sent. The status below is what the server holds now." : "Your rejection was sent. The status below is what the server holds now.";
+    kind = "success";
+  } else if (res.status === 200) {
+    message = "The server's answer could not be understood. The status shown is what the server holds now.";
+  } else if (res.status === 404) {
+    message = "Your answer could not be recorded. The status shown is what the server holds now.";
+  } else {
+    message = (amendIsObject(res.json) && amendIsText(res.json.error) && res.json.error) || "Your answer could not be recorded.";
+  }
+  // Whatever the answer was, what the card shows next is read from the server again; nothing is concluded here.
+  await refreshPlanChange(state, message, kind, true);
 }
 
 UrbanoAuth.onAuthStateChange(renderApp);
