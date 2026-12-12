@@ -520,7 +520,7 @@ describe("the arithmetic through the routes against the database", () => {
       expect(open).toMatchObject({ state: "OPEN", answerType: "NUMBER", options: null, yourAnswer: null });
       // Before the round is over the view holds the operation and nothing of its answer.
       expect(Object.keys(open).sort()).toEqual(
-        ["answerType", "closesAt", "id", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
+        ["answerType", "closesAt", "id", "image", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
       );
       const right = evaluateStatement(open.prompt);
 
