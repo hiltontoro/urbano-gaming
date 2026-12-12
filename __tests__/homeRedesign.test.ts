@@ -9,7 +9,7 @@ const { JSDOM, VirtualConsole, requestInterceptor } = jsdom as any;
 /**
  * The Home as redesigned on 2026-12-07 (Founder-approved mockup): a header with a menu and an account button on phones and a navigation,
  * language list and "Entrar" on computers; three featured experiences; the "how do you want to play" card with three tabs; URBANO Voting with
- * the past event inside it; and URBANO Gaming Competitions announced as coming.
+ * the past event inside it; and URBANO Gaming Competitions with its three separate doors (the doors themselves: __tests__/homeCompetitionsEntries.test.ts).
  *
  * The page is run as a browser runs it, with its REAL scripts (/urbanoI18n.js, /urbanoClubCrests.js, /urbanoAuth.js and its own inline code);
  * only the network and the Supabase client are fakes. What jsdom cannot do (lay out, paint, honour "inert", visibility or media queries) is
@@ -38,6 +38,8 @@ const SERVED: Record<string, string> = {
   "/urbanoI18n.js": read("urbanoI18n.js"),
   "/urbanoClubCrests.js": read("urbanoClubCrests.js"),
   "/urbanoAuth.js": read("urbanoAuth.js"),
+  "/hostAvailability.js": read("hostAvailability.js"),
+  "/organizerAccess.js": read("organizerAccess.js"),
 };
 
 // jsdom ignores @media rules and refuses focus inside a "display: none" box. The computer layout shows the navigation, the language list and
@@ -1189,8 +1191,10 @@ describe("how do you want to play", () => {
     const towers = home.$('.game a[href="/towers.html"]');
     expect(home.doc.getElementById(towers.getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(home.words(towers)).toBe("Jugar: URBANO Towers");
-    expect(home.$(".comp").querySelector("a, button")).toBeNull();
-    expect(home.words(home.$(".comp .chip"))).toBe("Pronto");
+    // Competitions: no button, one link written (Explore), and the other two doors written shut: no address and, for Apply, the word "Pronto" (the doors: homeCompetitionsEntries.test.ts)
+    expect(home.$(".comp").querySelector("button")).toBeNull();
+    expect(home.$$(".comp a[href]").map((a) => a.getAttribute("href"))).toEqual(["/competitions.html"]);
+    expect(home.words(home.$("#comp-apply .chip"))).toBe("Pronto");
   });
 });
 
@@ -1312,7 +1316,9 @@ describe("the style rules the layout and the keyboard depend on", () => {
 
   it("the game marks are drawn at the size approved (44 px), and the Competitions mark in the approved column", () => {
     expect(rules(".game-icon img")).toEqual([" width: 44px; height: 44px; "]);
-    for (const body of rules(".comp").filter((rule) => rule.includes("grid-template-columns"))) expect(body).toMatch(/grid-template-columns: 40px minmax\(0, 1fr\)/);
+    const head = rules(".comp-head");
+    expect(head.length).toBeGreaterThan(0);
+    for (const body of head.filter((rule) => rule.includes("grid-template-columns"))) expect(body).toMatch(/grid-template-columns: 40px minmax\(0, 1fr\)/);
     expect(rules(".comp-icon").join(" ")).toMatch(/width: 40px; height: 40px;/);
     expect(rules(".comp-icon img").join(" ")).toMatch(/width: 46px; height: 46px; max-width: none;/);
   });

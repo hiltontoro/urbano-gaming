@@ -434,7 +434,9 @@ async function renderCompetitionList() {
   }
   const competitions = (res.json && res.json.competitions) || [];
   if (competitions.length === 0) {
-    const none = el(`<div class="empty-state">No competitions have been created yet — ask an organizer to create one from the Competitions admin page.</div>`);
+    // Neutral on purpose (UG-CR-RPT-099B): it does not say that none exist (private, invitation-only tournaments are not listed to people who were not invited)
+    // and it does not send a member to an organizer's page they cannot use.
+    const none = el(`<div class="empty-state">There are no competitions to show right now.</div>`);
     // A join link is about a team, not a competition: it is answered even when there is no competition to list.
     if (!currentJoinCode) return none;
     const alone = el(`<div></div>`);

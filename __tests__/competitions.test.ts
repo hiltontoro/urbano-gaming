@@ -1788,7 +1788,7 @@ describe("Competitions UI — truthful unavailable state, never a masked empty/a
     const fnStart = html.indexOf("async function renderCompetitionList() {");
     expect(fnStart).toBeGreaterThan(-1);
     const statusCheckIndex = html.indexOf("res.status !== 200", fnStart);
-    const emptyMessageIndex = html.indexOf("No competitions have been created yet", fnStart);
+    const emptyMessageIndex = html.indexOf("There are no competitions to show right now", fnStart);
     expect(statusCheckIndex).toBeGreaterThan(fnStart);
     expect(emptyMessageIndex).toBeGreaterThan(statusCheckIndex);
   });

@@ -336,7 +336,10 @@ describe("[transition] activity_key is restricted by a foreign key to the regist
       await db.query("alter table competitions drop constraint competitions_activity_key_fkey");
       for (const d of dependents) await db.query(`alter table ${d.tbl} drop constraint ${d.conname}`);
       await db.query("drop table competition_format_rules");
-      await db.query("alter table competitions add constraint competitions_activity_key_check check (activity_key in ('SOCCER_5V5'))");
+      // NOT VALID: the real pre-migration table only ever held 5v5 rows, but other suites that share this database may have left 6v6–8v8 rows behind (competitions
+      // are created in those formats now), and a validated single-value CHECK would make this simulation depend on which files ran before it. The constraint still
+      // governs every new row; the six rows this test inserts are 5v5, and the migration under test drops it and validates every row against the registry instead.
+      await db.query("alter table competitions add constraint competitions_activity_key_check check (activity_key in ('SOCCER_5V5')) not valid");
       // Existing rows, in several lifecycle states, as they were before the migration.
       for (const [i, state] of (["DRAFT", "TEAM_REGISTRATION_OPEN", "READY_TO_PUBLISH", "PUBLISHED", "COMPLETE", "CANCELLED_WITHOUT_CHAMPION"] as const).entries()) {
         await db.query(
@@ -546,7 +549,7 @@ describe("[participation] the minimum actual participants for a normal result is
   }, 60000);
 });
 
-describe("[creation paths] the existing HTTP and RPC creation paths still cannot create or select 6v6–8v8", () => {
+describe("[creation paths] the general HTTP and RPC creation paths still cannot create 6v6–8v8; an approved host chooses a format only together with a structure", () => {
   const NON_5V5 = ["SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"] as const;
 
   it("the general create route accepts 5v5 as before and refuses every other registry format — creating nothing", async () => {
@@ -571,7 +574,10 @@ describe("[creation paths] the existing HTTP and RPC creation paths still cannot
     expect(data).toEqual([{ activity_key: "SOCCER_5V5" }]);
   }, 120000);
 
-  it("an approved host cannot select a format: whatever activityKey the request carries, the one pilot is 5v5, and the capability is spent once", async () => {
+  // UG-CR integration (Competitions × main): this test used to pin the SSS-001 rule «an approved host cannot select a format; the one pilot is 5v5». The accepted
+  // product now lets the host choose the format together with a structure (cups of 4/8/16 teams, leagues of 5–10). What stays pinned here is what did not change:
+  // a format other than 5v5 without its structure creates nothing and spends nothing, the host's choice is stored exactly, and the capability is spent once.
+  it("an approved host chooses the format with a structure; a format without a structure creates nothing and spends nothing; the capability is spent once", async () => {
     const host = await newPerson("Host");
     const application = {
       venueName: `Venue ${RUN}`, cityArea: "Fictional Heights", playingFields: 2,
@@ -584,17 +590,24 @@ describe("[creation paths] the existing HTTP and RPC creation paths still cannot
     process.env.BECOME_A_HOST_SCHEMA_READY = "true";
     try {
       const token = await tokenFor(host);
-      const first = await hostCreateRoute(bearer(token, { name: `Host Pilot ${RUN}`, activityKey: "SOCCER_8V8" }));
+      // A format other than 5v5 needs its structure: without one the route refuses and nothing is created or spent.
+      for (const key of NON_5V5) {
+        const bare = await hostCreateRoute(bearer(token, { name: `Bare ${key} ${RUN}`, activityKey: key }));
+        expect(bare.status, key).toBe(400);
+      }
+      const { data: untouched } = await service.from("competitions").select("name").eq("organizer_gaming_member_id", host.gamingMemberId);
+      expect(untouched).toEqual([]);
+      const first = await hostCreateRoute(bearer(token, { name: `Host Pilot ${RUN}`, activityKey: "SOCCER_8V8", structure: { kind: "KNOCKOUT", teamCount: 4 } }));
       expect(first.status).toBe(201);
       for (const key of NON_5V5) {
-        const again = await hostCreateRoute(bearer(token, { name: `Second ${key} ${RUN}`, activityKey: key }));
+        const again = await hostCreateRoute(bearer(token, { name: `Second ${key} ${RUN}`, activityKey: key, structure: { kind: "LEAGUE", teamCount: 5 } }));
         expect(again.status, key).toBe(409);
       }
     } finally {
       delete process.env.BECOME_A_HOST_SCHEMA_READY;
     }
     const { data } = await service.from("competitions").select("name, activity_key").eq("organizer_gaming_member_id", host.gamingMemberId);
-    expect(data).toEqual([{ name: `Host Pilot ${RUN}`, activity_key: "SOCCER_5V5" }]);
+    expect(data).toEqual([{ name: `Host Pilot ${RUN}`, activity_key: "SOCCER_8V8" }]);
   }, 120000);
 });
 

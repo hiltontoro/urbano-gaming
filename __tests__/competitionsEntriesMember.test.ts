@@ -755,12 +755,12 @@ describe("a team's join link (UG-CR-GATE-CFM-016A)", () => {
     }
     const world = newWorld(memberBase({ list: [] }));
     const page = await visit(world);
-    expect(page.text()).toContain("No competitions have been created yet");
+    expect(page.text()).toContain("There are no competitions to show right now");
     expect(joinCard(page)!.querySelector(".ce-join-name")!.textContent).toBe("Los Halcones");
     page.close();
     // without a link the empty catalog is exactly as before: no team surface
     const none = openMemberPage({ auth: signedIn(SAM, "Sam"), transport: transportOf(newWorld(memberBase({ list: [] }))), search: "" });
-    await none.settle(() => none.text().includes("No competitions have been created yet"), "the empty list");
+    await none.settle(() => none.text().includes("There are no competitions to show right now"), "the empty list");
     await none.idle(60);
     expect(none.$("#team-entries-host")).toBeNull();
     expect(none.requests.filter((r) => r.url.includes("/lifetime-"))).toEqual([]);

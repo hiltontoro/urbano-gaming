@@ -253,17 +253,20 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .past-row .xf-label::before { content: ""; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
 .past-row .past-link { grid-column: 1 / -1; min-height: 44px; }
 
-/* ---------- Competitions: a slim row that is not pressable ---------- */
-.comp {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; column-gap: 12px; row-gap: 6px;
-  margin-top: 12px; padding: 12px 14px; border: 1px dashed rgba(245, 241, 232, 0.2); border-radius: 16px; background: var(--inset);
-}
-/* the mark is a little larger than its box, as in the approved design: it must not make the row taller */
+/* ---------- Competitions: what it is, then its three doors (explore, apply, organizer access) ---------- */
+.comp { margin-top: 12px; padding: 12px 14px 2px; border: 1px solid var(--line); border-radius: 16px; background: var(--inset); }
+.comp-head { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; column-gap: 12px; }
+/* the mark is a little larger than its box, as in the approved design: it must not make the head taller */
 .comp-icon { width: 40px; height: 40px; }
 .comp-icon img { width: 46px; height: 46px; max-width: none; }
 .comp h2 { font-size: 14px; font-weight: 700; line-height: 1.35; }
-.comp p { margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.45; }
-.comp .chip { grid-column: 2; justify-self: start; }
+.comp-head p { margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.comp-list { margin-top: 10px; }
+.comp-item { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.comp-item h3 { font-size: 15px; font-weight: 700; line-height: 1.35; }
+.comp-item p { margin-top: 2px; color: var(--ink-soft); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+.comp-item .btn { justify-self: start; min-width: 104px; min-height: 44px; padding-block: 8px; }
+.comp-item .chip { justify-self: start; }
 
 /* ---------- footer ---------- */
 .site-footer { max-width: 1120px; margin: 32px auto 0; padding: 0 var(--gutter) 28px; color: var(--muted); font-size: 14px; }
@@ -396,8 +399,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .past-thumb { width: 104px; height: 78px; }
   .past-row .past-link { grid-column: auto; }
 
-  .comp { grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; padding: 14px 18px; }
-  .comp .chip { grid-column: 3; }
+  .comp { padding: 14px 18px 4px; }
+  .comp-item { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
+  .comp-item .btn, .comp-item .chip { justify-self: end; }
 }
 /* below the computer layout the card sits right above Voting: same left and right edges for their content */
 @media (min-width: 360px) and (max-width: 899px) {
@@ -502,7 +506,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .past-row { grid-template-columns: 76px minmax(0, 1fr); gap: 14px; }
   .past-thumb { width: 76px; height: 84px; }
   .past-row .past-link { grid-column: 1 / -1; }
-  .comp { margin-top: 14px; padding: 16px 20px; }
+  .comp { margin-top: 14px; padding: 16px 20px 4px; }
   .comp h2 { font-size: 15px; }
 
   .site-footer { margin-top: 44px; padding-inline: 24px; }
@@ -778,13 +782,44 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         </article>
       </div>
 
+      <!-- Competitions: three SEPARATE doors, each answering a different question, none implying another (UG-CR-RPT-099B).
+           Explore: for everyone, one link; the page it opens handles signing in. It never names a tournament here: private ones are by invitation.
+           Apply: written LOCKED, with no link at all; it is opened only when /hostAvailability.js reads exactly { "available": true } from the server.
+           Organizer Access: written HIDDEN, with no link at all; it is shown only to a signed-in person for whom /organizerAccess.js reads exactly
+           { "organizerAccess": true }, and put away the moment that person changes. Neither answer is kept, and nothing else is read from the server. -->
       <article class="comp" aria-labelledby="comp-title">
-        <span class="comp-icon" aria-hidden="true"><img src="/assets/games/competitions.svg" alt="" width="46" height="46"></span>
-        <div>
-          <h2 id="comp-title">URBANO Gaming Competitions</h2>
-          <p data-i18n="home.competitions.teaser">Un espacio para organizar torneos.</p>
+        <div class="comp-head">
+          <span class="comp-icon" aria-hidden="true"><img src="/assets/games/competitions.svg" alt="" width="46" height="46"></span>
+          <div>
+            <h2 id="comp-title">URBANO Gaming Competitions</h2>
+            <p data-i18n="home.competitions.teaser">Un espacio para organizar torneos.</p>
+          </div>
         </div>
-        <span class="chip" data-i18n="home.chip.soon">Pronto</span>
+        <ul class="comp-list" role="list">
+          <li class="comp-item" id="comp-explore">
+            <div>
+              <h3 data-i18n="home.competitions.explore.title">Explorar competencias</h3>
+              <p data-i18n="home.competitions.explore.desc">Las competencias de tu comunidad y en las que participás. Los torneos privados solo se ven con invitación.</p>
+            </div>
+            <a class="btn btn-secondary" href="/competitions.html"><span data-i18n="home.competitions.explore.action">Explorar</span><span class="sr-only"> <span data-i18n="home.competitions.explore.sr">competencias</span></span></a>
+          </li>
+          <li class="comp-item" id="comp-apply" data-apply="closed">
+            <div>
+              <h3 data-i18n="home.competitions.apply.title">Postularme para organizar competencias</h3>
+              <p data-apply-when="closed" data-i18n="home.competitions.apply.closed">Las postulaciones para organizar competencias todavía no están abiertas.</p>
+              <p data-apply-when="open" data-i18n="home.competitions.apply.open" hidden>Postulate para organizar un torneo privado, solo por invitación, en tu local, para adultos que conocés.</p>
+            </div>
+            <span class="chip" data-apply-when="closed" data-i18n="home.chip.soon">Pronto</span>
+            <a class="btn btn-secondary" data-apply-when="open" data-href="/become-a-host.html" hidden><span data-i18n="home.competitions.apply.action">Postularme</span><span class="sr-only"> <span data-i18n="home.competitions.apply.sr">para organizar competencias</span></span></a>
+          </li>
+          <li class="comp-item" id="comp-organizer" hidden>
+            <div>
+              <h3 data-i18n="home.competitions.organizer.title">Acceso de organizador</h3>
+              <p data-i18n="home.competitions.organizer.desc">Administrá tu competencia: equipos, partidos y resultados.</p>
+            </div>
+            <a class="btn btn-secondary" data-href="/competitions-admin.html"><span data-i18n="home.competitions.organizer.action">Abrir</span><span class="sr-only"> <span data-i18n="home.competitions.organizer.sr">acceso de organizador</span></span></a>
+          </li>
+        </ul>
       </article>
     </div>
   </section>
@@ -918,10 +953,19 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "home.trivia.sub": "Organizá o unite a una sesión en vivo — probá el playtest actual de Trivia.",
     "home.rutas.sub": "Deslizá cada pieza hasta su salida. Elegí un escenario para empezar.",
     "home.towers.sub": "Llevá toda la pila a la torre objetivo. Una pieza grande nunca queda sobre una más pequeña.",
-    "home.host.title": "Ser anfitrión",
-    "home.host.closed": "Las solicitudes para ser anfitrión todavía no están abiertas.",
-    "home.host.open": "Postulate para organizar un torneo privado, solo por invitación, en tu local, para adultos que conocés.",
-    "home.host.action": "Postularme →",
+    "home.competitions.explore.title": "Explorar competencias",
+    "home.competitions.explore.desc": "Las competencias de tu comunidad y en las que participás. Los torneos privados solo se ven con invitación.",
+    "home.competitions.explore.action": "Explorar",
+    "home.competitions.explore.sr": "competencias",
+    "home.competitions.apply.title": "Postularme para organizar competencias",
+    "home.competitions.apply.closed": "Las postulaciones para organizar competencias todavía no están abiertas.",
+    "home.competitions.apply.open": "Postulate para organizar un torneo privado, solo por invitación, en tu local, para adultos que conocés.",
+    "home.competitions.apply.action": "Postularme",
+    "home.competitions.apply.sr": "para organizar competencias",
+    "home.competitions.organizer.title": "Acceso de organizador",
+    "home.competitions.organizer.desc": "Administrá tu competencia: equipos, partidos y resultados.",
+    "home.competitions.organizer.action": "Abrir",
+    "home.competitions.organizer.sr": "acceso de organizador",
     "home.halloween.title": "Concurso de disfraces",
     "home.halloween.event": "Halloween · Beer Box",
     "home.halloween.date": "Sábado 31 de octubre",
@@ -1107,12 +1151,15 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 })(window);
 </script>
 <script src="/urbanoAuth.js"></script>
+<script src="/hostAvailability.js"></script>
+<script src="/organizerAccess.js"></script>
 <script>
   // The crests of the Score panel: decoration drawn by the central module (absent or switched off, the strip is the same without them: every team is named in text).
   if (window.UrbanoClubCrests) window.UrbanoClubCrests.decorate(document);
 
-  // The rest of this script only shows and hides what is already written in the page. Nothing here is read from a server: the account
-  // controls ask /urbanoAuth.js, which is the only thing on this page that talks to the application.
+  // The rest of this script only shows and hides what is already written in the page. Nothing here is drawn from a server's words: the
+  // account controls ask /urbanoAuth.js, and the two Competitions doors below ask one yes-or-no question each, through
+  // /hostAvailability.js and /organizerAccess.js, which are the only other things on this page that talk to the application.
   (function () {
     "use strict";
     var root = document.documentElement;
@@ -1270,6 +1317,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       if (!event.persisted) return;
       closeLayer(false);
       closeLang(false);
+      organizer.refresh();
     });
 
     // ---------- how do you want to play: three tabs ----------
@@ -1340,6 +1388,81 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 
     // ---------- the account ----------
     // The header shows who /urbanoAuth.js says is here, and its controls open that module's own panel: this page signs nobody in by itself.
+    // ---------- Competitions: the two doors that depend on the server's answer ----------
+    // Both only show or hide what is written in the page. A "no", a slow or late answer, a missing script, a network error: the page stays
+    // exactly as it was written (Apply locked, Organizer Access away). Neither answer is kept anywhere.
+    function setDoor(link, on) {
+      if (on) link.setAttribute("href", link.getAttribute("data-href"));
+      else link.removeAttribute("href"); // a door that is shut has no address at all
+    }
+
+    // Apply to Host Competitions: opened only when the server says, strictly, that applications are open.
+    (function wireApply() {
+      var card = $("#comp-apply");
+      var reader = window.HostAvailability;
+      if (!card || !reader || typeof reader.resolve !== "function") return;
+      reader.resolve().then(function (open) {
+        if (open !== true) return;
+        card.setAttribute("data-apply", "open");
+        $$("[data-apply-when]", card).forEach(function (element) {
+          var on = element.getAttribute("data-apply-when") === "open";
+          element.hidden = !on;
+          if (element.hasAttribute("data-href")) setDoor(element, on);
+        });
+      }, function () {});
+    })();
+
+    // Organizer Access: shown only to the signed-in person the server says holds it, and away the moment that person changes. A person is
+    // asked about once (their Auth user id is what the answer belongs to); an answer that arrives after the person changed, or that is
+    // for somebody else than who is signed in when it arrives, is thrown away.
+    var organizer = (function () {
+      var item = $("#comp-organizer");
+      var link = item ? $("a[data-href]", item) : null;
+      var epoch = 0;
+      var asked = ""; // the Auth user id the request on its way, or the answer on screen, belongs to
+      var request = null; // the AbortController of the request on its way
+      var last = null; // the last state the account reported
+      function put(on) {
+        if (!item || !link) return;
+        item.hidden = !on;
+        setDoor(link, on);
+      }
+      function reset() {
+        epoch += 1;
+        asked = "";
+        if (request) { request.abort(); request = null; }
+        put(false);
+      }
+      function sync(state) {
+        last = state;
+        var who = state && state.status === "authenticated" && typeof state.authUserId === "string" ? state.authUserId : "";
+        if (!who) { reset(); return; } // nobody, an unfinished account, or a person not yet known: no door and no question
+        if (who === asked) return; // the same person again (the page can hear about them twice at start-up): no new question, and no flicker if the door is already shown
+        reset();
+        var reader = window.OrganizerAccess;
+        if (!item || !reader || typeof reader.resolve !== "function" || typeof UrbanoAuth === "undefined" || typeof UrbanoAuth.getAccessToken !== "function") return;
+        var mine = epoch;
+        asked = who;
+        request = typeof AbortController === "function" ? new AbortController() : null;
+        var signal = request ? request.signal : undefined;
+        Promise.resolve(UrbanoAuth.getAccessToken())
+          .then(function (token) { return mine === epoch ? reader.resolve(token, signal) : false; })
+          .then(function (yes) {
+            if (mine !== epoch || yes !== true) return null;
+            // Still the same person? The client is asked once more, so that a change it has not announced yet cannot show this door to someone else.
+            return UrbanoAuth.getState().then(function (now) {
+              if (mine === epoch && now && now.status === "authenticated" && now.authUserId === who) put(true);
+            });
+          })
+          .catch(function () {});
+      }
+      return {
+        sync: sync,
+        // Back from the browser's cache: the page may be as it was left, and what the person organizes may have changed meanwhile.
+        refresh: function () { var state = last; reset(); if (state) sync(state); },
+      };
+    })();
+
     function wireAccount() {
       var state = null;
       var reads = 0;
@@ -1371,6 +1494,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           if (open && !$("[data-welcome-continue], [data-send]:disabled, [data-verify]:disabled, [data-continue]:disabled", open)) $("#btn-signin").click();
         }
         paint();
+        organizer.sync(next);
       }
       function read() {
         var mine = ++reads;
@@ -1459,6 +1583,8 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       UrbanoAuth.onIdentityReset(function () {
         departures += 1;
         note.hidden = true;
+        // The placeholder is nobody who can be asked about: show() puts the previous person's Organizer Access door away with it, at once,
+        // before anything is known about who is here now.
         if (state && state.status === "authenticated") show({ status: "authenticated", displayName: "…" });
       }).catch(ignore);
       UrbanoAuth.onIdentityChange(show).catch(ignore);
