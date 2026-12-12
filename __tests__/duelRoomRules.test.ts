@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { MATH_CATEGORY_KEY, MIX_CATEGORY_KEY, offeredCategories } from "../lib/duel/categories";
+import { BANK_CATEGORIES, DUEL_CATEGORIES, MATH_CATEGORY_KEY, MIX_CATEGORY_KEY, offeredCategories } from "../lib/duel/categories";
 import { loadQuestions } from "../lib/duel/db/loadQuestions";
 import { translateDuelError } from "../lib/duel/db/supabaseDuelRepository";
 import { assertLoopbackSupabaseUrl, parseQuestionFile } from "../lib/duel/questionFile";
 import {
+  DEFAULT_QUESTION_COUNT,
   DUEL_RULES,
+  assertQuestionCount,
   cleanPlayerName,
   confirmPlayer,
   createRoomState,
@@ -33,7 +35,7 @@ async function confirmedRoom() {
   const category = world.seedCategory(12);
   const roomId = "room-1";
   const roomCode = duelCode();
-  await world.repo.createRoom({ roomId, roomCode, category, displayName: "Ana", tokenHash: seatKeys().tokenHash });
+  await world.repo.createRoom({ roomId, roomCode, category, questionCount: 5, displayName: "Ana", tokenHash: seatKeys().tokenHash });
   await world.repo.joinRoom({ roomCode, displayName: "Luis", tokenHash: seatKeys().tokenHash });
   await world.repo.confirm(roomId, "HOME");
   const confirmedAt = world.clock.now;
@@ -52,7 +54,7 @@ describe("duel timings, to the millisecond", () => {
       roundMs: 15_000,
       graceMs: 1_000,
       revealMs: 4_000,
-      standardRounds: 5,
+      questionCounts: [5, 10],
       idleRoomMs: 86_400_000,
     });
   });
@@ -91,6 +93,16 @@ describe("duel timings, to the millisecond", () => {
   });
 });
 
+describe("the number of questions", () => {
+  it("is 5 unless another is chosen, and only 5 or 10", () => {
+    expect(DEFAULT_QUESTION_COUNT).toBe(5);
+    for (const count of [5, 10]) expect(() => assertQuestionCount(count)).not.toThrow();
+    for (const count of [0, 4, 6, 7, 11, "5", "10", null, undefined, 10.5]) {
+      expect(() => assertQuestionCount(count), String(count)).toThrowError(refusal("INVALID_QUESTION_COUNT"));
+    }
+  });
+});
+
 describe("player names", () => {
   it("are trimmed, collapsed and composed", () => {
     expect(cleanPlayerName("  Ana   María  ")).toBe("Ana María");
@@ -122,6 +134,18 @@ describe("categories on offer", () => {
 
   it("offers the mix when the whole bank adds up to ten", () => {
     expect(offered({ historia: 5, ciencia: 5 })).toEqual([MIX_CATEGORY_KEY, MATH_CATEGORY_KEY]);
+  });
+
+  it("offers Banderas like any other category of the bank, and names Cine y series", () => {
+    expect(offered({ banderas: 9 })).toEqual([MATH_CATEGORY_KEY]);
+    expect(offered({ banderas: 10 })).toEqual([MIX_CATEGORY_KEY, MATH_CATEGORY_KEY, "banderas"]);
+    const labels = new Map(DUEL_CATEGORIES.map((c) => [c.key, c.label]));
+    expect(labels.get("banderas")).toBe("Banderas");
+    expect(labels.get("cine_tv")).toBe("Cine y series");
+    expect(labels.has("logos")).toBe(false);
+    expect(DUEL_CATEGORIES).toHaveLength(17);
+    expect(BANK_CATEGORIES).toHaveLength(15);
+    expect(new Set(DUEL_CATEGORIES.map((c) => c.key)).size).toBe(17);
   });
 
   it("always offers the arithmetic, with an empty bank too", () => {
@@ -164,7 +188,7 @@ describe("choosing a question", () => {
 describe("the rules leave their input alone", () => {
   it("returns a new room from every transition", () => {
     const bank = fictitiousQuestions("historia", 10).map((q, i) => ({ ...q, id: `q${i}`, active: true }));
-    const created = createRoomState({ id: "r", code: "ABC234", category: "historia", displayName: "Ana", now: 1_000 });
+    const created = createRoomState({ id: "r", code: "ABC234", category: "historia", questionCount: 5, displayName: "Ana", now: 1_000 });
     const untouched = JSON.stringify(created);
     const joined = joinRoomState(created, "Luis", 2_000);
     const afterJoin = JSON.stringify(joined);
@@ -195,6 +219,12 @@ describe("database failures", () => {
     expect(translateDuelError({ code: "P0001", message: "DUEL_ROOM_FULL and more" })).toBeNull();
     expect(translateDuelError({ code: "P0001", message: "SOMETHING_ELSE" })).toBeNull();
     expect(translateDuelError({ code: "42501", message: "DUEL_ROOM_FULL" })).toBeNull();
+  });
+
+  it("include a number of questions the database refuses", () => {
+    expect(translateDuelError({ code: "P0001", message: "DUEL_INVALID_QUESTION_COUNT" })).toEqual(
+      refusal("INVALID_QUESTION_COUNT")
+    );
   });
 
   it("turns a number that does not fit in 32 bits into a refused answer", () => {
@@ -237,9 +267,54 @@ describe("the private question file", () => {
         prompt: "Pregunta inventada de prueba",
         options: ["Uno", "Dos", "Tres", "Cuatro"],
         correct_index: 2,
+        image: null,
       },
-      { category: "refranes", prompt: "Otra inventada", options: ["Uno", "Dos", "Tres", "Cuatro"], correct_index: 2 },
+      { category: "refranes", prompt: "Otra inventada", options: ["Uno", "Dos", "Tres", "Cuatro"], correct_index: 2, image: null },
     ]);
+  });
+
+  it("takes the label Cine y series, the one it had before and Banderas", () => {
+    for (const [given, key] of [["Cine y series", "cine_tv"], ["cine y tv", "cine_tv"], ["cine_tv", "cine_tv"], ["Banderas", "banderas"]]) {
+      expect(parse([entry({ categoria: given })]).questions.map((q) => q.category), given).toEqual([key]);
+    }
+  });
+
+  it("takes an optional picture by its opaque file name", () => {
+    const parsed = parse([
+      entry({ categoria: "banderas", imagen: "a1b2c3d4.svg" }),
+      entry({ categoria: "banderas", imagen: "0f9e8d7c6b5a.png" }),
+      entry({ categoria: "banderas", imagen: "figura0001.webp" }),
+      entry({ categoria: "banderas", imagen: null }),
+    ]);
+    // The same words four times: each picture makes it another question.
+    expect(parsed.problems).toEqual([]);
+    expect(parsed.questions.map((q) => q.image)).toEqual(["a1b2c3d4.svg", "0f9e8d7c6b5a.png", "figura0001.webp", null]);
+    expect(parse([entry({ imagen: "a1b2c3d4.svg" }), entry({ imagen: "a1b2c3d4.svg" })]).problems).toEqual([
+      "entry 2: repeats an earlier question of the same category",
+    ]);
+  });
+
+  it.each([
+    ["a country code", "hn.svg"],
+    ["a brand", "toyota.svg"],
+    ["a word long enough, with no digit", "honduras.svg"],
+    ["a name that is too short", "a1b2.svg"],
+    ["a path", "img/a1b2c3d4.svg"],
+    ["a way up", "../a1b2c3d4.svg"],
+    ["an absolute path", "/duel/img/a1b2c3d4.svg"],
+    ["an address", "https://example.test/a1b2c3d4.svg"],
+    ["capitals", "A1B2C3D4.svg"],
+    ["a dash", "a1b2-c3d4.svg"],
+    ["another extension", "a1b2c3d4.jpg"],
+    ["no extension", "a1b2c3d4"],
+    ["a space around it", " a1b2c3d4.svg"],
+    ["an empty name", ""],
+    ["something that is not text", 7],
+  ])("loads nothing when a picture is %s", (_, imagen) => {
+    const parsed = parse([entry({ pregunta: "Una que está bien" }), entry({ imagen })]);
+    expect(parsed.questions).toEqual([]);
+    expect(parsed.problems).toEqual([expect.stringMatching(/^entry 2: "imagen" must be an opaque file name/)]);
+    if (typeof imagen === "string" && imagen.length > 0) expect(parsed.problems[0]).not.toContain(imagen);
   });
 
   it.each([
@@ -289,7 +364,7 @@ describe("the private question file", () => {
     }
   });
 
-  it("is written in one upsert by category and text, without touching whether a question is active", async () => {
+  it("is written in one upsert by category, text and picture, without touching whether a question is active", async () => {
     const calls: unknown[] = [];
     const client = {
       from: (table: string) => ({
@@ -303,7 +378,7 @@ describe("the private question file", () => {
     expect(await loadQuestions(client, [])).toBe(0);
     expect(await loadQuestions(client, questions)).toBe(1);
     expect(calls).toEqual([
-      { table: "duel_questions", rows: questions, options: { onConflict: "category,prompt" } },
+      { table: "duel_questions", rows: questions, options: { onConflict: "category,prompt,image" } },
     ]);
     expect(Object.keys(questions[0])).not.toContain("active");
   });

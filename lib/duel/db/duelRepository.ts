@@ -26,6 +26,8 @@ export interface DuelRepository {
     roomId: string;
     roomCode: string;
     category: string;
+    /** 5 or 10; anything else is refused (INVALID_QUESTION_COUNT). */
+    questionCount: number;
     displayName: string;
     tokenHash: string;
   }): Promise<void>;

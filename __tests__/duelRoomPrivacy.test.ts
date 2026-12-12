@@ -27,6 +27,8 @@ interface Secrets {
   chance?: number;
   /** What the rival writes in the first arithmetic round, given that round's right answer. */
   rivalWrites?: (right: number) => number | null;
+  /** The questions carry a picture each and all read the same, like a set of flags. */
+  pictures?: boolean;
 }
 
 const letters = ["alfa", "bravo", "charlie", "delta"];
@@ -46,6 +48,7 @@ async function world({
   category = "historia",
   chance = 0,
   rivalWrites,
+  pictures = false,
 }: Secrets = {}) {
   const clock = { now: Date.UTC(2030, 0, 1) };
   let ids = 0;
@@ -56,9 +59,10 @@ async function world({
     Array.from({ length: 10 }, (_, i) => ({
       id: `q-${i}`,
       category: "historia",
-      prompt: `Pregunta ${wording} ${i}`,
+      prompt: pictures ? `Figura ${wording}` : `Pregunta ${wording} ${i}`,
       options: letters.map((l) => `${l}-${i}`),
       correctIndex,
+      image: pictures ? `figura000${i}.svg` : null,
     }))
   );
   let tokens = 0;
@@ -147,12 +151,14 @@ describe("nothing about the secret leaves the server before the round is resolve
   it("sends an open round with exactly the fields a player needs", async () => {
     const [a] = await twins({ rival: 1 }, {});
     const view = await a.state(a.home);
-    expect(Object.keys(view).sort()).toEqual(["category", "code", "match", "players", "serverNow", "status", "you"]);
+    expect(Object.keys(view).sort()).toEqual(
+      ["category", "code", "match", "players", "questionCount", "serverNow", "status", "you"]
+    );
     expect(Object.keys(view.match).sort()).toEqual(
       ["category", "number", "resolved", "round", "score", "status", "winner"]
     );
     expect(Object.keys(view.match.round).sort()).toEqual(
-      ["answerType", "closesAt", "id", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
+      ["answerType", "closesAt", "id", "image", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
     );
     expect(view.match).toMatchObject({ score: { HOME: 0, AWAY: 0 }, winner: null, resolved: [] });
     expect(view.match.round.yourAnswer).toBeNull();
@@ -218,6 +224,44 @@ describe("nothing about the secret leaves the server before the round is resolve
   });
 });
 
+describe("a question with a picture keeps its answer too", () => {
+  const pictured = (secrets: Secrets = {}) => ({ pictures: true, ...secrets });
+
+  it.each<[string, Secrets, Secrets]>([
+    ["which option goes with the picture", { correctIndex: 0 }, { correctIndex: 1 }],
+    ["whether the rival picked the right one", { rival: RIGHT }, { rival: WRONG }],
+  ])("%s", async (_, first, second) => {
+    const [a, b] = await twins(pictured(first), pictured(second));
+    const shown = await a.sees(a.home);
+    expect(shown).toBe(await b.sees(b.home));
+    expect(shown).not.toMatch(/correct/i);
+    const open = JSON.parse(shown).state.match.round;
+    expect(open).toMatchObject({ state: "OPEN", prompt: "Figura inventada", image: expect.stringMatching(/^figura000\d\.svg$/) });
+    expect(Object.keys(open).sort()).toEqual(
+      ["answerType", "closesAt", "id", "image", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
+    );
+
+    a.closeRound();
+    b.closeRound();
+    expect(await a.sees(a.home)).not.toBe(await b.sees(b.home));
+    const [round] = (await a.state(a.home)).match.resolved;
+    expect(round.image).toBe(open.image);
+    expect(typeof round.correctAnswer).toBe("number");
+  });
+
+  it("sends neither the picture nor its name before the question opens, the first or any later one", async () => {
+    const a = await world(pictured());
+    const counting = await a.sees(a.home);
+    expect(counting).not.toMatch(/figura000|image|Figura/);
+    a.clock.now = a.opensAt + 17_000;
+    const between = await a.state(a.home);
+    expect(between.match.round).toMatchObject({ state: "PENDING", number: 2 });
+    expect(between.match.round).not.toHaveProperty("image");
+    // Only the picture of the round already played.
+    expect(JSON.stringify(between).match(/figura000\d\.svg/g)).toEqual([between.match.resolved[0].image]);
+  });
+});
+
 describe("the arithmetic keeps its answer from the screen as well", () => {
   const MATH = "matematicas";
   const math = (secrets: Secrets = {}) => ({ category: MATH, ...secrets });
@@ -231,9 +275,9 @@ describe("the arithmetic keeps its answer from the screen as well", () => {
     expect(await a.sees(a.home)).toBe(await b.sees(b.home));
 
     const open = (await a.state(a.home)).match.round;
-    expect(open).toMatchObject({ state: "OPEN", answerType: "NUMBER", options: null, yourAnswer: null });
+    expect(open).toMatchObject({ state: "OPEN", answerType: "NUMBER", options: null, image: null, yourAnswer: null });
     expect(Object.keys(open).sort()).toEqual(
-      ["answerType", "closesAt", "id", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
+      ["answerType", "closesAt", "id", "image", "number", "opensAt", "options", "phase", "prompt", "state", "yourAnswer"]
     );
     expect(await a.sees(a.home)).not.toMatch(/correct/);
 

@@ -21,6 +21,7 @@ export interface DuelHttpEnv {
 const ERROR_STATUS: Record<DuelErrorCode, number> = {
   INVALID_NAME: 400,
   INVALID_CATEGORY: 400,
+  INVALID_QUESTION_COUNT: 400,
   INVALID_ANSWER: 400,
   INVALID_TOKEN: 401,
   CATEGORY_CHANGED: 409,
@@ -76,19 +77,23 @@ export async function listCategories(env: DuelHttpEnv): Promise<Response> {
   }
 }
 
-/** POST /api/duel/rooms { displayName, category } */
+/** POST /api/duel/rooms { displayName, category, questionCount? } */
 export async function createDuelRoom(env: DuelHttpEnv, request: Request): Promise<Response> {
   const body = await readBody(request);
   if (!body) return fail("INVALID_BODY", 400);
   try {
-    const entry = await env.service.createRoom({ displayName: body.displayName, category: body.category });
+    const entry = await env.service.createRoom({
+      displayName: body.displayName,
+      category: body.category,
+      questionCount: body.questionCount,
+    });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   } catch (err) {
     return errorResponse(env, "CREATE_DUEL_ROOM", err);
   }
 }
 
-/** GET /api/duel/rooms/[code]: no token; challenger, category and whether there is room. */
+/** GET /api/duel/rooms/[code]: no token; challenger, category, number of questions and whether there is room. */
 export async function previewDuelRoom(env: DuelHttpEnv, roomCode: string): Promise<Response> {
   try {
     return jsonResponse(await env.service.preview(roomCode), 200);

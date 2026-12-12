@@ -24,15 +24,27 @@
 -- repository; __tests__/helpers/duelRoomRepositoryContract.ts holds both to
 -- one behaviour. Change them together.
 --
---   countdown before round 1   3 s      standard rounds        5
+--   countdown before round 1   3 s      standard rounds        5 or 10 (the creator's choice)
 --   a round stays open        15 s      network grace          1 s
 --   pause before next round    4 s      idle room expires     24 h
 --   a category is offered with at least 10 active questions (matematicas always)
+--
+-- A match cannot run out of questions, however long it goes: once the room has
+-- seen every active question of the category, the one used longest ago is asked
+-- again, and the arithmetic of sudden death is generated.
+--
+-- A bank question may carry a picture: only its file name is stored (the file is
+-- served from public/duel/img/), and the name must be opaque, 8 to 64 lowercase
+-- letters and digits with at least one digit, then .svg, .png or .webp. The same
+-- shape is written in lib/duel/images.ts and public/duelo.js.
 --
 -- Containment: row level security with no policy, every client role revoked,
 -- service_role granted, and every function's EXECUTE revoked from
 -- public/anon/authenticated and granted to service_role, all in THIS
 -- migration, so no window exists where a client role can reach any of it.
+--
+-- It is dated after 20261208215947_restrict_poker_server_objects_to_service_role
+-- so that it applies in order on a database that already has that file.
 --
 -- This migration also widens `rooms` with a nullable duel_room_id and replaces
 -- the check rooms_exactly_one_runtime. It runs after
@@ -59,6 +71,8 @@ create table public.duel_questions (
   options       jsonb not null,
   correct_index integer not null,
   active        boolean not null default true,
+  -- File name of the question's picture, or none.
+  image         text null,
   created_at    timestamptz not null default now(),
 
   constraint duel_questions_category_check check (category ~ '^[a-z][a-z0-9_]{0,39}$'),
@@ -72,10 +86,16 @@ create table public.duel_questions (
       else false
     end
   ),
-  constraint duel_questions_correct_index_check check (correct_index between 0 and 3)
+  constraint duel_questions_correct_index_check check (correct_index between 0 and 3),
+  constraint duel_questions_image_check check (
+    image is null or (image ~ '^[a-z0-9]{8,64}\.(svg|png|webp)$' and image ~ '[0-9]')
+  )
 );
 
-create unique index duel_questions_category_prompt_unique on public.duel_questions (category, prompt);
+-- What makes two questions the same one. Many share their words and differ by
+-- their picture; two without a picture and with the same words are one.
+create unique index duel_questions_identity_unique
+  on public.duel_questions (category, prompt, image) nulls not distinct;
 create index duel_questions_active_category_idx on public.duel_questions (category) where active;
 
 create table public.duel_rooms (
@@ -83,6 +103,8 @@ create table public.duel_rooms (
   room_code        text not null,
   -- The category the NEXT match will use; each match keeps its own.
   category         text not null,
+  -- Questions per match before sudden death: chosen at creation, kept by every rematch.
+  question_count   integer not null default 5,
   status           text not null default 'WAITING_OPPONENT',
   created_at       timestamptz not null default now(),
   -- Moved by commands only, never by reads: a screen left open does not keep a room alive.
@@ -92,6 +114,7 @@ create table public.duel_rooms (
   constraint duel_rooms_status_check
     check (status in ('WAITING_OPPONENT', 'CONFIRMING', 'PLAYING', 'FINISHED', 'CLOSED')),
   constraint duel_rooms_category_check check (category ~ '^[a-z][a-z0-9_]{0,39}$'),
+  constraint duel_rooms_question_count_check check (question_count in (5, 10)),
   constraint duel_rooms_closed_at_check check ((status = 'CLOSED') = (closed_at is not null))
 );
 
@@ -162,6 +185,8 @@ create table public.duel_room_rounds (
   question_id    uuid null references public.duel_questions (question_id) on delete set null,
   prompt         text not null,
   options        jsonb null,
+  -- The round's own copy of the question's picture.
+  image          text null,
   -- CHOICE: index into options. NUMBER: the number.
   correct_answer integer not null,
   opens_at       timestamptz not null,
@@ -183,7 +208,11 @@ create table public.duel_room_rounds (
     end
   ),
   -- A generated challenge has no question of the bank behind it.
-  constraint duel_room_rounds_number_has_no_question_check check (answer_type = 'CHOICE' or question_id is null)
+  constraint duel_room_rounds_number_has_no_question_check check (answer_type = 'CHOICE' or question_id is null),
+  constraint duel_room_rounds_image_check check (
+    image is null
+    or (answer_type = 'CHOICE' and image ~ '^[a-z0-9]{8,64}\.(svg|png|webp)$' and image ~ '[0-9]')
+  )
 );
 
 create unique index duel_room_rounds_number_unique on public.duel_room_rounds (match_id, number);
@@ -407,14 +436,19 @@ set search_path = public
 as $$
 declare
   v_question duel_questions%rowtype;
+  v_standard integer;
+  v_phase    text;
   v_options  jsonb;
   v_correct  integer;
   v_prompt   text;
   v_answer   integer;
   v_tries    integer := 0;
 begin
+  select question_count into v_standard from duel_rooms where duel_room_id = p_duel_room_id;
+  v_phase := case when p_number <= v_standard then 'STANDARD' else 'SUDDEN_DEATH' end;
+
   if p_category = 'matematicas' then
-    if p_number <= 5 then
+    if v_phase = 'STANDARD' then
       select f.prompt, f.answer into v_prompt, v_answer
       from duel_math_fixture() f
       order by (
@@ -437,9 +471,7 @@ begin
       prompt, options, correct_answer, opens_at, closes_at
     )
     values (
-      p_match_id, p_duel_room_id, p_number,
-      case when p_number <= 5 then 'STANDARD' else 'SUDDEN_DEATH' end,
-      'NUMBER', null,
+      p_match_id, p_duel_room_id, p_number, v_phase, 'NUMBER', null,
       v_prompt, null, v_answer, p_opens_at, p_opens_at + interval '15 seconds'
     );
     return true;
@@ -469,13 +501,11 @@ begin
 
   insert into duel_room_rounds (
     match_id, duel_room_id, number, phase, answer_type, question_id,
-    prompt, options, correct_answer, opens_at, closes_at
+    prompt, options, image, correct_answer, opens_at, closes_at
   )
   values (
-    p_match_id, p_duel_room_id, p_number,
-    case when p_number <= 5 then 'STANDARD' else 'SUDDEN_DEATH' end,
-    'CHOICE', v_question.question_id,
-    v_question.prompt, v_options, v_correct, p_opens_at, p_opens_at + interval '15 seconds'
+    p_match_id, p_duel_room_id, p_number, v_phase, 'CHOICE', v_question.question_id,
+    v_question.prompt, v_options, v_question.image, v_correct, p_opens_at, p_opens_at + interval '15 seconds'
   );
   return true;
 end;
@@ -502,7 +532,10 @@ declare
   v_away_score  integer;
   v_winner      text;
   v_void        boolean;
+  v_standard    integer;
 begin
+  select question_count into v_standard from duel_rooms where duel_room_id = p_duel_room_id;
+
   loop
     select * into v_match from duel_room_matches
     where duel_room_id = p_duel_room_id and status = 'PLAYING';
@@ -548,7 +581,7 @@ begin
 
     v_winner := null;
     if not v_void then
-      if (v_round.phase = 'STANDARD' and v_round.number >= 5 and v_home_score <> v_away_score)
+      if (v_round.phase = 'STANDARD' and v_round.number >= v_standard and v_home_score <> v_away_score)
          or (v_round.phase = 'SUDDEN_DEATH' and v_home <> v_away) then
         v_winner := case when v_home_score > v_away_score then 'HOME' else 'AWAY' end;
       elsif duel_open_round(
@@ -616,7 +649,8 @@ create function public.create_duel_room_atomically(
   p_category         text,
   p_display_name     text,
   p_display_name_key text,
-  p_token_hash       text
+  p_token_hash       text,
+  p_question_count   integer
 )
 returns void
 language plpgsql
@@ -624,12 +658,15 @@ security invoker
 set search_path = public
 as $$
 begin
+  if p_question_count is null or p_question_count not in (5, 10) then
+    raise exception 'DUEL_INVALID_QUESTION_COUNT';
+  end if;
   if not duel_category_is_offered(p_category) then
     raise exception 'DUEL_CATEGORY_UNAVAILABLE';
   end if;
 
-  insert into duel_rooms (duel_room_id, room_code, category)
-  values (p_duel_room_id, p_room_code, p_category);
+  insert into duel_rooms (duel_room_id, room_code, category, question_count)
+  values (p_duel_room_id, p_room_code, p_category, p_question_count);
 
   insert into duel_room_players (duel_room_id, side, display_name, display_name_key, token_hash)
   values (p_duel_room_id, 'HOME', p_display_name, p_display_name_key, p_token_hash);
@@ -896,6 +933,7 @@ begin
       'id', r.duel_room_id,
       'code', r.room_code,
       'category', r.category,
+      'questionCount', r.question_count,
       'status', r.status,
       'players', (
         select jsonb_agg(jsonb_build_object(
@@ -923,6 +961,7 @@ begin
               'questionId', d.question_id,
               'prompt', d.prompt,
               'options', d.options,
+              'image', d.image,
               'correctAnswer', d.correct_answer,
               'opensAt', floor(extract(epoch from d.opens_at) * 1000)::bigint,
               'closesAt', floor(extract(epoch from d.closes_at) * 1000)::bigint,
@@ -953,8 +992,8 @@ end;
 $$;
 
 -- What someone holding the code may know before taking a seat: who is
--- challenging, in which category and whether the other seat is still free, and
--- nothing else. It only reads: no lock, no advance, no sign of activity.
+-- challenging, in which category, with how many questions and whether the other
+-- seat is still free, and nothing else. It only reads: no lock, no advance, no sign of activity.
 create function public.preview_duel_room(p_room_code text)
 returns jsonb
 language plpgsql
@@ -978,6 +1017,7 @@ begin
       where p.duel_room_id = v_room.duel_room_id and p.side = 'HOME'
     ),
     'category', v_room.category,
+    'questionCount', v_room.question_count,
     'open', not exists (
       select 1 from duel_room_players p
       where p.duel_room_id = v_room.duel_room_id and p.side = 'AWAY'
@@ -1052,9 +1092,9 @@ grant execute on function public.duel_advance_room(uuid, timestamptz) to service
 revoke execute on function public.duel_start_match(uuid, timestamptz) from public, anon, authenticated;
 grant execute on function public.duel_start_match(uuid, timestamptz) to service_role;
 
-revoke execute on function public.create_duel_room_atomically(uuid, text, text, text, text, text)
+revoke execute on function public.create_duel_room_atomically(uuid, text, text, text, text, text, integer)
   from public, anon, authenticated;
-grant execute on function public.create_duel_room_atomically(uuid, text, text, text, text, text)
+grant execute on function public.create_duel_room_atomically(uuid, text, text, text, text, text, integer)
   to service_role;
 
 revoke execute on function public.join_duel_room_atomically(text, text, text, text)
@@ -1150,6 +1190,27 @@ begin
   if (select count(*) from pg_proc
       where pronamespace = 'public'::regnamespace and proname = any (v_names)) <> cardinality(v_names) then
     raise exception 'duel room function boundary postcondition failed: unexpected number of functions';
+  end if;
+
+  -- The room is created with its number of questions, and no other way.
+  if to_regprocedure('public.create_duel_room_atomically(uuid, text, text, text, text, text, integer)') is null then
+    raise exception 'duel room function boundary postcondition failed: create does not take the number of questions';
+  end if;
+
+  -- The guards on stored values, each validated: 5 or 10 questions, opaque picture names, one identity per question.
+  if (select count(*) from pg_constraint
+      where convalidated and contype = 'c' and (conrelid, conname) in (
+        ('public.duel_rooms'::regclass, 'duel_rooms_question_count_check'),
+        ('public.duel_questions'::regclass, 'duel_questions_image_check'),
+        ('public.duel_room_rounds'::regclass, 'duel_room_rounds_image_check'))) <> 3 then
+    raise exception 'duel room postcondition failed: a value constraint is missing';
+  end if;
+  if not exists (
+    select 1 from pg_index
+    where indexrelid = 'public.duel_questions_identity_unique'::regclass
+      and indisunique and indnullsnotdistinct and indisvalid
+  ) then
+    raise exception 'duel room postcondition failed: the question identity index is not as expected';
   end if;
 end;
 $$;

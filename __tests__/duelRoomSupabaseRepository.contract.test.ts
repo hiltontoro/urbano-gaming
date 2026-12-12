@@ -24,7 +24,7 @@ import { SupabaseSessionRepository } from "../lib/session/db/supabaseSessionRepo
 import { evaluateStatement, suddenDeathForm } from "./helpers/duelMathStatements";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { describeDuelRepositoryContract, duelCode, liveRoundOf, seatKeys } from "./helpers/duelRoomRepositoryContract";
-import { fictitiousQuestions } from "./helpers/duelRoomMemory";
+import { fictitiousImageQuestions, fictitiousQuestions } from "./helpers/duelRoomMemory";
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -68,12 +68,14 @@ function ok<T extends { error: unknown }>(result: T): T {
 
 const freshCategory = () => `t_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
 
-async function seed(category: string, count: number): Promise<void> {
-  const rows = fictitiousQuestions(category, count).map((q) => ({
+async function seed(category: string, count: number, pictures = false): Promise<void> {
+  const questions = pictures ? fictitiousImageQuestions(category, count) : fictitiousQuestions(category, count);
+  const rows = questions.map((q) => ({
     category: q.category,
     prompt: q.prompt,
     options: q.options,
     correct_index: q.correctIndex,
+    image: "image" in q ? (q.image as string) : null,
   }));
   ok(await admin.from("duel_questions").insert(rows));
 }
@@ -82,6 +84,13 @@ async function seedCategory(count: number): Promise<string> {
   const category = freshCategory();
   categories.push(category);
   await seed(category, count);
+  return category;
+}
+
+async function seedImageCategory(count: number): Promise<string> {
+  const category = freshCategory();
+  categories.push(category);
+  await seed(category, count, true);
   return category;
 }
 
@@ -168,6 +177,7 @@ afterAll(async () => {
 describeDuelRepositoryContract("Supabase", () => ({
   repo: recordingRepo,
   seedCategory,
+  seedImageCategory,
   elapse,
   async registryLookup(code) {
     const row = await rooms.findByRoomCode(code);
@@ -192,7 +202,7 @@ async function playingRoom() {
   const roomCode = duelCode();
   const home = seatKeys();
   const away = seatKeys();
-  await recordingRepo.createRoom({ roomId, roomCode, category, displayName: "Local", tokenHash: home.tokenHash });
+  await recordingRepo.createRoom({ roomId, roomCode, category, questionCount: 5, displayName: "Local", tokenHash: home.tokenHash });
   await repo.joinRoom({ roomCode, displayName: "Visita", tokenHash: away.tokenHash });
   await repo.confirm(roomId, "HOME");
   await repo.confirm(roomId, "AWAY");
@@ -235,6 +245,63 @@ describe("duel room storage backstops (constraints under the rules)", () => {
     expect(await refused({ category: "Con Espacios" })).toBe("23514");
     ok(await admin.from("duel_questions").insert(base));
     expect((await admin.from("duel_questions").insert(base)).error?.code).toBe("23505");
+  });
+
+  it("keeps a room to 5 or 10 questions, whoever writes to the table", async () => {
+    const { roomId } = await playingRoom();
+    for (const count of [0, 4, 7, 11]) {
+      const update = await admin.from("duel_rooms").update({ question_count: count }).eq("duel_room_id", roomId);
+      expect(update.error?.code, String(count)).toBe("23514");
+      const insert = await admin
+        .from("duel_rooms")
+        .insert({ room_code: duelCode(), category: MATH_CATEGORY_KEY, question_count: count });
+      expect(insert.error?.code, String(count)).toBe("23514");
+    }
+    ok(await admin.from("duel_rooms").update({ question_count: 10 }).eq("duel_room_id", roomId));
+    expect((await repo.readRoom(roomId)).room.questionCount).toBe(10);
+  });
+
+  it("keeps a picture to an opaque file name, in the bank and in a round", async () => {
+    const category = freshCategory();
+    categories.push(category);
+    const base = { category, options: ["a", "b", "c", "d"], correct_index: 0 };
+    const refused = [
+      "hn.svg", "toyota.svg", "honduras.svg", "abcdefgh.svg", "a1b2.svg", `${"a1".repeat(33)}.svg`,
+      "A1B2C3D4.svg", "a1b2-c3d4.svg", "a1b2c3d4.jpg", "a1b2c3d4.SVG", "a1b2c3d4", "../a1b2c3d4.svg",
+      "img/a1b2c3d4.svg", "/duel/img/a1b2c3d4.svg", "https://example.test/a1b2c3d4.svg", "a1b2c3d4.svg?x=1",
+      "a1b2c3d4.svg\n", "a1b2c3d4.svg.exe", "",
+    ];
+    for (const image of refused) {
+      const insert = await admin.from("duel_questions").insert({ ...base, prompt: `Inventada ${image}`, image });
+      expect(insert.error?.code, JSON.stringify(image)).toBe("23514");
+    }
+    for (const image of ["a1b2c3d4.svg", "0f9e8d7c6b5a.png", "figura0001.webp", null]) {
+      ok(await admin.from("duel_questions").insert({ ...base, prompt: "Inventada con figura", image }));
+    }
+
+    const { matchId, round } = await playingRoom();
+    const opens = new Date();
+    const stored = {
+      match_id: matchId,
+      duel_room_id: (await admin.from("duel_room_matches").select("duel_room_id").eq("match_id", matchId).single()).data!
+        .duel_room_id as string,
+      number: 9,
+      phase: "STANDARD",
+      answer_type: "CHOICE",
+      question_id: round.questionId,
+      prompt: "Inventada",
+      options: ["a", "b", "c", "d"],
+      correct_answer: 0,
+      opens_at: opens.toISOString(),
+      closes_at: new Date(opens.getTime() + 15_000).toISOString(),
+      resolved_at: opens.toISOString(),
+    };
+    for (const image of ["hn.svg", "../a1b2c3d4.svg"]) {
+      expect((await admin.from("duel_room_rounds").insert({ ...stored, image })).error?.code, image).toBe("23514");
+    }
+    const numeric = { ...stored, answer_type: "NUMBER", question_id: null, options: null };
+    expect((await admin.from("duel_room_rounds").insert({ ...numeric, image: "a1b2c3d4.svg" })).error?.code).toBe("23514");
+    ok(await admin.from("duel_room_rounds").insert({ ...stored, image: "a1b2c3d4.svg" }));
   });
 
   it("keeps a room code pointing at exactly one runtime", async () => {
@@ -367,10 +434,12 @@ describe("the room registry", () => {
 });
 
 describe("loading the bank", () => {
-  it("adds and replaces by category and text, keeping the id and whether it was switched off", async () => {
+  it("adds and replaces a question, keeping the id and whether it was switched off", async () => {
     const category = freshCategory();
     categories.push(category);
-    const first = { category, prompt: "Pregunta inventada de carga", options: ["a", "b", "c", "d"], correct_index: 0 };
+    const first = {
+      category, prompt: "Pregunta inventada de carga", options: ["a", "b", "c", "d"], correct_index: 0, image: null,
+    };
     await loadQuestions(admin, [first]);
     const read = async () =>
       ok(await admin.from("duel_questions").select("question_id, options, correct_index, active").eq("category", category))
@@ -390,6 +459,29 @@ describe("loading the bank", () => {
       correct_index: 3,
       active: false,
     });
+  });
+});
+
+describe("telling questions apart", () => {
+  it("is by category, words and picture: the same words with another picture are another question", async () => {
+    const category = freshCategory();
+    categories.push(category);
+    const base = { category, prompt: "¿De qué figura se trata?", options: ["a", "b", "c", "d"], correct_index: 0 };
+    const stored = async () =>
+      ok(await admin.from("duel_questions").select("image, correct_index").eq("category", category).order("image")).data!;
+
+    const entries = [{ ...base, image: "figura0001.svg" }, { ...base, image: "figura0002.svg" }, { ...base, image: null }];
+    await loadQuestions(admin, entries);
+    await loadQuestions(admin, entries.map((q) => ({ ...q, correct_index: 2 })));
+    // Loading again replaces each of the three; none is added, the one without a picture included.
+    expect(await stored()).toEqual([
+      { image: "figura0001.svg", correct_index: 2 },
+      { image: "figura0002.svg", correct_index: 2 },
+      { image: null, correct_index: 2 },
+    ]);
+    for (const image of ["figura0001.svg", null]) {
+      expect((await admin.from("duel_questions").insert({ ...base, image })).error?.code, String(image)).toBe("23505");
+    }
   });
 });
 
@@ -467,6 +559,61 @@ describe("the routes against the database", () => {
     });
   const json = async (response: Response) => ({ status: response.status, body: (await response.json()) as any });
 
+  it("plays ten questions with pictures, the picture arriving with its words and the answer only afterwards", async () => {
+    vi.stubEnv("SUPABASE_URL", supabaseUrl);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", serviceKey);
+    try {
+      const prompt = `¿Qué figura es? ${randomUUID()}`;
+      promptsToDelete.push(prompt);
+      await loadQuestions(
+        admin,
+        fictitiousImageQuestions("banderas", 10).map((q) => ({
+          category: q.category,
+          prompt,
+          options: q.options,
+          correct_index: 0,
+          image: q.image,
+        }))
+      );
+      expect((await json(await categoriesRoute())).body.categories).toContainEqual({ key: "banderas", label: "Banderas" });
+
+      for (const questionCount of [7, "10", null]) {
+        expect(
+          await json(await createRoute(request("POST", undefined, { displayName: "Ana", category: "banderas", questionCount })))
+        ).toEqual({ status: 400, body: { error: "INVALID_QUESTION_COUNT" } });
+      }
+      const created = await json(
+        await createRoute(request("POST", undefined, { displayName: "Ana", category: "banderas", questionCount: 10 }))
+      );
+      expect(created.status).toBe(201);
+      expect(created.body.state.questionCount).toBe(10);
+      const code = created.body.state.code as string;
+      roomCodes.push(code);
+      expect((await repo.previewRoom(code)).questionCount).toBe(10);
+      const joined = await json(await joinRoute(request("POST", undefined, { displayName: "Luis" }), { params: { code } }));
+      const home = created.body.token as string;
+      const away = joined.body.token as string;
+      await confirmRoute(request("POST", home));
+      const started = await json(await confirmRoute(request("POST", away)));
+      expect(started.body.state.match.round).not.toHaveProperty("image");
+
+      const roomId = (await rooms.findByRoomCode(code))!.runtimeId;
+      await elapse(roomId, started.body.state.match.round.opensAt - started.body.state.serverNow + 100);
+      const body = await (await readRoute(request("GET", home))).text();
+      const open = JSON.parse(body).state.match.round;
+      expect(open).toMatchObject({ state: "OPEN", prompt, image: expect.stringMatching(/^figura\d{4}\.svg$/) });
+      expect(body).not.toMatch(/correct/i);
+
+      await answerRoute(request("POST", home, { roundId: open.id, answer: 0 }));
+      const resolved = await json(await answerRoute(request("POST", away, { roundId: open.id, answer: 1 })));
+      const [first] = resolved.body.state.match.resolved;
+      expect(first.image).toBe(open.image);
+      expect(first.options[first.correctAnswer]).toBe(`Cierta ${Number(open.image.slice(6, 10))}`);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("plays from the category list to a first resolved round", async () => {
     vi.stubEnv("SUPABASE_URL", supabaseUrl);
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", serviceKey);
@@ -477,6 +624,7 @@ describe("the routes against the database", () => {
         prompt: `${q.prompt} ${randomUUID()}`,
         options: q.options,
         correct_index: 0,
+        image: null,
       }));
       promptsToDelete.push(...questions.map((q) => q.prompt));
       await loadQuestions(admin, questions);

@@ -22,15 +22,21 @@ import type {
   DuelSnapshot,
 } from "./types";
 
-/** For someone holding the link and no seat: these three things. */
+/** For someone holding the link and no seat: these four things. */
 export interface DuelPreviewView {
   challenger: string;
   category: DuelCategory;
+  questionCount: number;
   open: boolean;
 }
 
 export function projectPreview(preview: DuelPreview): DuelPreviewView {
-  return { challenger: preview.challenger, category: categoryView(preview.category), open: preview.open };
+  return {
+    challenger: preview.challenger,
+    category: categoryView(preview.category),
+    questionCount: preview.questionCount,
+    open: preview.open,
+  };
 }
 
 /** Waiting to open: when it will, and nothing about what it asks. */
@@ -50,6 +56,8 @@ export interface OpenRoundView {
   answerType: DuelAnswerType;
   prompt: string;
   options: string[] | null;
+  /** The question's picture: handed out together with its words, never before. */
+  image: string | null;
   opensAt: number;
   closesAt: number;
   /** The viewer's own answer, once given. */
@@ -68,6 +76,7 @@ export interface ResolvedRoundView {
   answerType: DuelAnswerType;
   prompt: string;
   options: string[] | null;
+  image: string | null;
   correctAnswer: number;
   resolvedAt: number;
   /** null: that player did not answer. */
@@ -101,6 +110,7 @@ export interface DuelView {
   status: DuelRoomStatus;
   /** What the next match will use. */
   category: DuelCategory;
+  questionCount: number;
   you: DuelSide;
   players: DuelPlayerView[];
   match: DuelMatchView | null;
@@ -125,6 +135,7 @@ function liveRound(round: DuelRound, viewer: DuelSide, now: number): PendingRoun
     answerType: round.answerType,
     prompt: round.prompt,
     options: round.options ? [...round.options] : null,
+    image: round.image,
     opensAt: round.opensAt,
     closesAt: round.closesAt,
     yourAnswer: own ? own.value : null,
@@ -143,6 +154,7 @@ function resolvedRound(round: DuelRound): ResolvedRoundView {
     answerType: round.answerType,
     prompt: round.prompt,
     options: round.options ? [...round.options] : null,
+    image: round.image,
     correctAnswer: round.correctAnswer,
     resolvedAt: round.resolvedAt!,
     answers: { HOME: answerOf("HOME"), AWAY: answerOf("AWAY") },
@@ -169,6 +181,7 @@ export function projectDuel(snapshot: DuelSnapshot, viewer: DuelSide): DuelView 
     code: room.code,
     status: room.status,
     category: categoryView(room.category),
+    questionCount: room.questionCount,
     you: viewer,
     players: room.players.map((p) => ({
       side: p.side,

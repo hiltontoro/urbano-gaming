@@ -26,6 +26,11 @@ export interface DuelHarness {
    * uses and returns its key. In each, the correct option starts with "Cierta".
    */
   seedCategory(count: number): Promise<string>;
+  /**
+   * The same with a picture for each question and the very same words for all: the correct option "Cierta N"
+   * goes with the picture whose name has the number N.
+   */
+  seedImageCategory(count: number): Promise<string>;
   /** As if `ms` had gone by for this room. */
   elapse(roomId: string, ms: number): Promise<void>;
   registryLookup(code: string): Promise<{ runtimeType: string; runtimeId: string } | null>;
@@ -81,7 +86,7 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
       expect(await outcomeOf(promise)).toBe(code);
     };
 
-    async function create(options: { category?: string; name?: string; code?: string } = {}) {
+    async function create(options: { category?: string; name?: string; code?: string; questionCount?: number } = {}) {
       const roomId = randomUUID();
       const code = options.code ?? duelCode();
       const home = seatKeys();
@@ -89,20 +94,21 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
         roomId,
         roomCode: code,
         category: options.category ?? category,
+        questionCount: options.questionCount ?? 5,
         displayName: options.name ?? "Local Ficticia",
         tokenHash: home.tokenHash,
       });
       return { roomId, code, home };
     }
 
-    async function pair(options: { category?: string } = {}) {
+    async function pair(options: { category?: string; questionCount?: number } = {}) {
       const room = await create(options);
       const away = seatKeys();
       await repo.joinRoom({ roomCode: room.code, displayName: "Visita Ficticia", tokenHash: away.tokenHash });
       return { ...room, away };
     }
 
-    async function started(options: { category?: string } = {}) {
+    async function started(options: { category?: string; questionCount?: number } = {}) {
       const room = await pair(options);
       await repo.confirm(room.roomId, "HOME");
       await repo.confirm(room.roomId, "AWAY");
@@ -169,7 +175,9 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
         await h.occupyCode(code);
         const home = seatKeys();
         await expect(
-          repo.createRoom({ roomId: randomUUID(), roomCode: code, category, displayName: "A", tokenHash: home.tokenHash })
+          repo.createRoom({
+            roomId: randomUUID(), roomCode: code, category, questionCount: 5, displayName: "A", tokenHash: home.tokenHash,
+          })
         ).rejects.toBeInstanceOf(RoomCodeRegistryCollisionError);
         expect(await repo.findSeatByTokenHash(home.tokenHash)).toBeNull();
         expect((await h.registryLookup(code))?.runtimeType).toBe("SESSION");
@@ -229,9 +237,13 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
     describe("looking before joining", () => {
       it("shows the challenger, the category and whether there is room, and nothing else", async () => {
         const { code } = await create({ name: "Retadora Ficticia" });
-        expect(await repo.previewRoom(code)).toEqual({ challenger: "Retadora Ficticia", category, open: true });
+        expect(await repo.previewRoom(code)).toEqual(
+          { challenger: "Retadora Ficticia", category, questionCount: 5, open: true }
+        );
         await repo.joinRoom({ roomCode: code, displayName: "Visita Ficticia", tokenHash: seatKeys().tokenHash });
-        expect(await repo.previewRoom(code)).toEqual({ challenger: "Retadora Ficticia", category, open: false });
+        expect(await repo.previewRoom(code)).toEqual(
+          { challenger: "Retadora Ficticia", category, questionCount: 5, open: false }
+        );
         await expectRefusal(repo.previewRoom(duelCode()), "ROOM_NOT_FOUND");
       });
 
@@ -808,6 +820,124 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
     });
 
     // -----------------------------------------------------------------------
+    describe("how many questions", () => {
+      const ties = (n: number) => Array.from({ length: n }, () => ["right", "right"] as [Move, Move]);
+      const decided = (n: number) => Array.from({ length: n }, () => ["right", "wrong"] as [Move, Move]);
+      const EXTRAS: Array<[Move, Move]> = [["right", "right"], ["wrong", "wrong"], ["right", "wrong"]];
+
+      it("is kept by the room and shown to whoever holds the code", async () => {
+        for (const questionCount of [5, 10]) {
+          const { roomId, code } = await create({ questionCount });
+          expect((await read(roomId)).room.questionCount).toBe(questionCount);
+          expect((await repo.previewRoom(code)).questionCount).toBe(questionCount);
+        }
+      });
+
+      it("is 5 or 10 and nothing else, leaving nothing behind", async () => {
+        for (const questionCount of [0, 1, 4, 6, 9, 11, 15, 20, -5, null]) {
+          const code = duelCode();
+          const home = seatKeys();
+          await expectRefusal(
+            repo.createRoom({
+              roomId: randomUUID(), roomCode: code, category, questionCount: questionCount as number,
+              displayName: "A", tokenHash: home.tokenHash,
+            }),
+            "INVALID_QUESTION_COUNT"
+          );
+          expect(await repo.findSeatByTokenHash(home.tokenHash)).toBeNull();
+          expect(await h.registryLookup(code)).toBeNull();
+        }
+      });
+
+      it("plays ten standard questions before anything is decided", async () => {
+        const { roomId } = await started({ questionCount: 10 });
+        let { room } = await playRounds(roomId, decided(5));
+        // Five up with five to go: the match goes on.
+        expect(room.match).toMatchObject({ status: "PLAYING", score: { HOME: 5, AWAY: 0 } });
+        expect(liveRoundOf({ now: 0, room })).toMatchObject({ number: 6, phase: "STANDARD" });
+        ({ room } = await playRounds(roomId, decided(5)));
+        expect(room.match).toMatchObject({ status: "FINISHED", winner: "HOME", score: { HOME: 10, AWAY: 0 } });
+        expect(room.match!.rounds.map((r) => [r.number, r.phase])).toEqual(
+          Array.from({ length: 10 }, (_, i) => [i + 1, "STANDARD"])
+        );
+      });
+
+      it("never runs out, sudden death included, with only the minimum of ten questions", async () => {
+        const ten = await h.seedCategory(10);
+        const { roomId } = await started({ category: ten, questionCount: 10 });
+        let { room } = await playRounds(roomId, ties(10));
+        expect(room.match!.status).toBe("PLAYING");
+        expect(liveRoundOf({ now: 0, room })).toMatchObject({ number: 11, phase: "SUDDEN_DEATH" });
+        ({ room } = await playRounds(roomId, EXTRAS));
+        expect(room.match).toMatchObject({ status: "FINISHED", winner: "HOME" });
+        const asked = room.match!.rounds.map((r) => r.questionId);
+        expect(asked).toHaveLength(13);
+        expect(new Set(asked.slice(0, 10)).size).toBe(10);
+        // All ten seen: the extra ones ask again, the one used longest ago first.
+        expect(asked.slice(10)).toEqual(asked.slice(0, 3));
+      });
+
+      it("never runs out of arithmetic either", async () => {
+        const { roomId } = await started({ category: MATH_CATEGORY_KEY, questionCount: 10 });
+        let { room } = await playRounds(roomId, ties(10));
+        expect(liveRoundOf({ now: 0, room })).toMatchObject({ number: 11, phase: "SUDDEN_DEATH" });
+        ({ room } = await playRounds(roomId, EXTRAS));
+        expect(room.match).toMatchObject({ status: "FINISHED", winner: "HOME" });
+        const rounds = room.match!.rounds;
+        expect(rounds).toHaveLength(13);
+        expect(new Set(rounds.slice(0, 10).map((r) => r.prompt)).size).toBe(10);
+        for (const round of rounds) expect(evaluateStatement(round.prompt), round.prompt).toBe(round.correctAnswer);
+        for (const round of rounds.slice(10)) expect(suddenDeathForm(round.prompt), round.prompt).not.toBeNull();
+      });
+
+      it("is kept by every rematch, a change of category included", async () => {
+        const next = await h.seedCategory(10);
+        const { roomId, code } = await started({ questionCount: 10 });
+        await playRounds(roomId, decided(10));
+
+        await repo.requestRematch(roomId, "HOME", 1, null);
+        await repo.requestRematch(roomId, "AWAY", 1, null);
+        let { room } = await playRounds(roomId, decided(5));
+        expect(room.questionCount).toBe(10);
+        expect(room.match).toMatchObject({ number: 2, status: "PLAYING" });
+        ({ room } = await playRounds(roomId, decided(5)));
+        expect(room.match).toMatchObject({ number: 2, status: "FINISHED" });
+
+        await repo.requestRematch(roomId, "HOME", 2, next);
+        expect((await repo.previewRoom(code)).questionCount).toBe(10);
+        await repo.requestRematch(roomId, "AWAY", 2, next);
+        ({ room } = await playRounds(roomId, decided(5)));
+        expect(room.questionCount).toBe(10);
+        expect(room.match).toMatchObject({ number: 3, category: next, status: "PLAYING" });
+      });
+    });
+
+    // -----------------------------------------------------------------------
+    describe("questions with a picture", () => {
+      it("hands each round the picture of the very question it asks, though they all read the same", async () => {
+        const pictured = await h.seedImageCategory(10);
+        const { roomId } = await started({ category: pictured });
+        const { room } = await finishedMatch(roomId);
+        const rounds = room.match!.rounds;
+        expect(new Set(rounds.map((r) => r.prompt)).size).toBe(1);
+        expect(new Set(rounds.map((r) => r.questionId)).size).toBe(5);
+        expect(new Set(rounds.map((r) => r.image)).size).toBe(5);
+        for (const round of rounds) {
+          const number = Number(/^figura(\d{4})\.svg$/.exec(round.image!)![1]);
+          expect(round.options![round.correctAnswer]).toBe(`Cierta ${number}`);
+        }
+      });
+
+      it("gives a question of words and an arithmetic round no picture", async () => {
+        for (const played of [category, MATH_CATEGORY_KEY]) {
+          const { roomId } = await started({ category: played });
+          const { room } = await finishedMatch(roomId);
+          expect(room.match!.rounds.map((r) => r.image)).toEqual(Array(5).fill(null));
+        }
+      });
+    });
+
+    // -----------------------------------------------------------------------
     describe("reporting a question", () => {
       it("counts once per player, only for a round that player was shown", async () => {
         const mine = await started();
@@ -847,7 +977,9 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
         await expectRefusal(read(roomId), "ROOM_CLOSED");
         expect(await h.registryLookup(code)).toEqual({ runtimeType: "DUEL_ROOM", runtimeId: roomId });
         await expect(
-          repo.createRoom({ roomId: randomUUID(), roomCode: code, category, displayName: "A", tokenHash: seatKeys().tokenHash })
+          repo.createRoom({
+            roomId: randomUUID(), roomCode: code, category, questionCount: 5, displayName: "A", tokenHash: seatKeys().tokenHash,
+          })
         ).rejects.toBeInstanceOf(RoomCodeRegistryCollisionError);
         // A room in use is left alone.
         expect((await read(fresh.roomId)).room.status).toBe("CONFIRMING");

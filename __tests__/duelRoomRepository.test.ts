@@ -8,6 +8,9 @@ describeDuelRepositoryContract("In memory", () => {
     async seedCategory(count) {
       return world.seedCategory(count);
     },
+    async seedImageCategory(count) {
+      return world.seedImageCategory(count);
+    },
     async elapse(roomId, ms) {
       world.repo.rewind(roomId, ms);
     },

@@ -39,6 +39,8 @@ export interface DuelRound {
   prompt: string;
   /** Already shuffled; null when answerType is NUMBER. */
   options: string[] | null;
+  /** File name of the question's picture (lib/duel/images.ts), or null. */
+  image: string | null;
   correctAnswer: number;
   opensAt: number;
   closesAt: number;
@@ -60,6 +62,8 @@ export interface DuelRoomData {
   code: string;
   /** What the next match will use. */
   category: string;
+  /** Questions per match before sudden death: chosen at creation and kept by every rematch. */
+  questionCount: number;
   status: DuelRoomStatus;
   /** HOME first. */
   players: DuelPlayer[];
@@ -71,6 +75,7 @@ export interface DuelRoomData {
 export interface DuelPreview {
   challenger: string;
   category: string;
+  questionCount: number;
   /** Whether the second seat is still free. */
   open: boolean;
 }
@@ -85,6 +90,7 @@ export type DuelErrorCode =
   | "INVALID_NAME"
   | "INVALID_CATEGORY"
   | "CATEGORY_UNAVAILABLE"
+  | "INVALID_QUESTION_COUNT"
   | "NAME_TAKEN"
   | "ROOM_NOT_FOUND"
   | "ROOM_CLOSED"

@@ -5,6 +5,7 @@ import {
   DUEL_RULES,
   advanceRoom,
   assertLive,
+  assertQuestionCount,
   confirmPlayer,
   createRoomState,
   isCategoryOffered,
@@ -113,9 +114,11 @@ export class InMemoryDuelRepository implements DuelRepository {
     roomId: string;
     roomCode: string;
     category: string;
+    questionCount: number;
     displayName: string;
     tokenHash: string;
   }): Promise<void> {
+    assertQuestionCount(input.questionCount);
     if (!isCategoryOffered(this.questions, input.category)) throw new DuelError("CATEGORY_UNAVAILABLE");
     if (this.seats.has(input.tokenHash)) throw new Error("duplicate token hash");
     this.registry.register(input.roomCode, "DUEL_ROOM", input.roomId);
@@ -124,6 +127,7 @@ export class InMemoryDuelRepository implements DuelRepository {
         id: input.roomId,
         code: input.roomCode,
         category: input.category,
+        questionCount: input.questionCount,
         displayName: input.displayName,
         now: this.now(),
       })
@@ -138,6 +142,7 @@ export class InMemoryDuelRepository implements DuelRepository {
     return {
       challenger: state.players.find((p) => p.side === "HOME")!.displayName,
       category: state.category,
+      questionCount: state.questionCount,
       open: !state.players.some((p) => p.side === "AWAY"),
     };
   }

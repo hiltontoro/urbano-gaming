@@ -76,7 +76,7 @@ const RPCS: Record<string, Record<string, unknown>> = {
   duel_start_match: { p_duel_room_id: id, p_now: now },
   create_duel_room_atomically: {
     p_duel_room_id: id, p_room_code: "ZZ", p_category: "zz_no_existe", p_display_name: "x",
-    p_display_name_key: "x", p_token_hash: "x".repeat(64),
+    p_display_name_key: "x", p_token_hash: "x".repeat(64), p_question_count: 5,
   },
   join_duel_room_atomically: {
     p_room_code: "ZZZZZZ-NO", p_display_name: "x", p_display_name_key: "x", p_token_hash: "x".repeat(64),

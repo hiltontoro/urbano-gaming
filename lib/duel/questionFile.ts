@@ -7,15 +7,22 @@
  *     "categoria": "<category label or key>",
  *     "pregunta":  "<up to 300 characters>",
  *     "opciones":  ["<up to 120 characters>", x4, all different],
- *     "correcta":  0 | 1 | 2 | 3
+ *     "correcta":  0 | 1 | 2 | 3,
+ *     "imagen":    "<file name>"          optional
  *   }
  * Any other field is ignored.
+ *
+ * "imagen" is only the name of a file placed by hand (or by another script) in
+ * public/duel/img/; this loader copies nothing. Its shape is in ./images.ts. A
+ * question is told apart by category, text and picture, so many may share the
+ * same words ("¿De qué país es esta bandera?") with a picture each.
  *
  * All or nothing: one bad entry and nothing is loaded. Problems name entries by
  * position only, so no question text ends up in a log.
  */
 
 import { BANK_CATEGORIES } from "./categories";
+import { isImageName } from "./images";
 import { hasUnsafeCharacters } from "./rules";
 
 export const MAX_PROMPT_LENGTH = 300;
@@ -26,6 +33,7 @@ export interface QuestionRow {
   prompt: string;
   options: string[];
   correct_index: number;
+  image: string | null;
 }
 
 export interface ParsedQuestionFile {
@@ -33,9 +41,13 @@ export interface ParsedQuestionFile {
   problems: string[];
 }
 
+/** Labels a category had before: files written with them still load. */
+const FORMER_LABELS: Record<string, string> = { "cine y tv": "cine_tv" };
+
 function categoryKeyOf(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
-  const wanted = raw.trim().normalize("NFC").toLowerCase();
+  const given = raw.trim().normalize("NFC").toLowerCase();
+  const wanted = Object.prototype.hasOwnProperty.call(FORMER_LABELS, given) ? FORMER_LABELS[given] : given;
   const found = BANK_CATEGORIES.find((c) => c.key === wanted || c.label.toLowerCase() === wanted);
   return found ? found.key : null;
 }
@@ -75,6 +87,7 @@ export function parseQuestionFile(source: string): ParsedQuestionFile {
     const rawOptions = Array.isArray(entry.opciones) ? entry.opciones : [];
     const options = rawOptions.map((o) => text(o, MAX_OPTION_LENGTH));
     const correct = entry.correcta;
+    const image = entry.imagen ?? null;
 
     const before = problems.length;
     if (!category) problems.push(`${at}: unknown "categoria"`);
@@ -87,15 +100,24 @@ export function parseQuestionFile(source: string): ParsedQuestionFile {
     if (typeof correct !== "number" || !Number.isInteger(correct) || correct < 0 || correct > 3) {
       problems.push(`${at}: "correcta" must be 0, 1, 2 or 3`);
     }
+    if (image !== null && !isImageName(image)) {
+      problems.push(`${at}: "imagen" must be an opaque file name (8 to 64 of a-z and 0-9, with a digit, then .svg, .png or .webp)`);
+    }
     if (problems.length > before) return;
 
-    const identity = `${category}\n${prompt}`;
+    const identity = `${category}\n${prompt}\n${image ?? ""}`;
     if (seen.has(identity)) {
       problems.push(`${at}: repeats an earlier question of the same category`);
       return;
     }
     seen.add(identity);
-    questions.push({ category: category!, prompt: prompt!, options: options as string[], correct_index: correct as number });
+    questions.push({
+      category: category!,
+      prompt: prompt!,
+      options: options as string[],
+      correct_index: correct as number,
+      image: image as string | null,
+    });
   });
 
   return { questions: problems.length > 0 ? [] : questions, problems };

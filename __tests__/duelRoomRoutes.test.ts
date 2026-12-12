@@ -156,6 +156,55 @@ describe("duel routes", () => {
     expect(handed).toEqual([2 ** 31 - 1, -(2 ** 31), 0, -0, -1]);
   });
 
+  it("takes 5 or 10 questions, 5 when none is named, and shows the number before joining", async () => {
+    const { env } = setup();
+    for (const [sent, kept] of [[undefined, 5], [5, 5], [10, 10]] as const) {
+      const body = { displayName: "Ana", category: "historia", ...(sent === undefined ? {} : { questionCount: sent }) };
+      const created = await read(await createDuelRoom(env, post(body)));
+      expect(created.status).toBe(201);
+      expect(created.body.state.questionCount).toBe(kept);
+      expect((await read(await previewDuelRoom(env, created.body.state.code))).body.questionCount).toBe(kept);
+    }
+  });
+
+  it("never hands the repository a number of questions that is not 5 or 10", async () => {
+    const world = memoryDuelWorld();
+    const handed: unknown[] = [];
+    const spy = new Proxy(world.repo, {
+      get(target, prop, receiver) {
+        const value = Reflect.get(target, prop, receiver);
+        if (typeof value !== "function") return value;
+        if (prop === "createRoom") {
+          return (input: Parameters<typeof target.createRoom>[0]) => {
+            handed.push(input.questionCount);
+            return target.createRoom(input);
+          };
+        }
+        return value.bind(target);
+      },
+    });
+    const service = new DuelService({ repo: spy });
+    const env: DuelHttpEnv = { service, logError: () => {} };
+    const input = { displayName: "Ana", category: "matematicas" };
+
+    for (const questionCount of [0, 1, 4, 6, 7, 11, 20, -5, 5.5, "5", "10", "", null, true, [], [10], {}, NaN]) {
+      await expect(service.createRoom({ ...input, questionCount }), String(questionCount)).rejects.toMatchObject({
+        code: "INVALID_QUESTION_COUNT",
+      });
+    }
+    for (const questionCount of [7, "10", null]) {
+      expect(await read(await createDuelRoom(env, post({ ...input, questionCount })))).toEqual({
+        status: 400,
+        body: { error: "INVALID_QUESTION_COUNT" },
+      });
+    }
+    expect(handed).toEqual([]);
+
+    await service.createRoom(input);
+    await service.createRoom({ ...input, questionCount: 10 });
+    expect(handed).toEqual([5, 10]);
+  });
+
   it("creates and joins, handing each player a token that is stored only as a hash", async () => {
     const { env, world } = setup();
     const { home, away } = await seated(env);
@@ -177,7 +226,7 @@ describe("duel routes", () => {
     const { env, world } = setup();
     const home = (await read(await createDuelRoom(env, post({ displayName: "Ana", category: "historia" })))).body;
     const code = home.state.code as string;
-    const open = { challenger: "Ana", category: { key: "historia", label: "Historia" }, open: true };
+    const open = { challenger: "Ana", category: { key: "historia", label: "Historia" }, questionCount: 5, open: true };
     expect(await read(await previewDuelRoom(env, code))).toEqual({ status: 200, body: open });
     expect(await read(await previewDuelRoom(env, ` ${code.toLowerCase()} `))).toEqual({ status: 200, body: open });
 

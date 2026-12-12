@@ -6,7 +6,7 @@ import { findCategory, offeredCategories, type DuelCategory } from "./categories
 import type { DuelRepository, DuelSeat } from "./db/duelRepository";
 import { hashPlayerToken, newPlayerToken } from "./playerToken";
 import { projectDuel, projectPreview, type DuelPreviewView, type DuelView } from "./projection";
-import { cleanPlayerName } from "./rules";
+import { DEFAULT_QUESTION_COUNT, assertQuestionCount, cleanPlayerName } from "./rules";
 import { DuelError, type DuelSide } from "./types";
 
 /**
@@ -74,9 +74,12 @@ export class DuelService {
     return offeredCategories(await this.repo.activeQuestionCounts()).map(({ key, label }) => ({ key, label }));
   }
 
-  async createRoom(input: { displayName: unknown; category: unknown }): Promise<DuelEntry> {
+  /** `questionCount` left out means the default; anything else must be one of the offered numbers. */
+  async createRoom(input: { displayName: unknown; category: unknown; questionCount?: unknown }): Promise<DuelEntry> {
     const displayName = cleanPlayerName(input.displayName);
     const category = categoryKey(input.category);
+    const questionCount = input.questionCount === undefined ? DEFAULT_QUESTION_COUNT : input.questionCount;
+    assertQuestionCount(questionCount);
     const token = this.newToken();
     for (let attempt = 0; attempt < MAX_ROOM_CODE_RETRIES; attempt++) {
       const roomId = this.newId();
@@ -85,6 +88,7 @@ export class DuelService {
           roomId,
           roomCode: this.newRoomCode(),
           category,
+          questionCount,
           displayName,
           tokenHash: hashPlayerToken(token),
         });

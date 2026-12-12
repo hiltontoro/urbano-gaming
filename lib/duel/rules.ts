@@ -31,12 +31,22 @@ export const DUEL_RULES = {
   graceMs: 1_000,
   /** Time to see the answer before the next round opens. */
   revealMs: 4_000,
-  standardRounds: 5,
+  /** The questions per match the creator may choose, before sudden death. The first is the default. */
+  questionCounts: [5, 10],
   idleRoomMs: 24 * 60 * 60 * 1000,
   maxNameLength: 40,
   /** A written answer must fit the 32-bit integer the database keeps it in. */
   maxAnswer: 2_147_483_647,
 } as const;
+
+export const DEFAULT_QUESTION_COUNT: number = DUEL_RULES.questionCounts[0];
+
+/** Nothing but one of the offered numbers: not a string that looks like one, not a number in between. */
+export function assertQuestionCount(value: unknown): asserts value is number {
+  if (!(DUEL_RULES.questionCounts as readonly unknown[]).includes(value)) {
+    throw new DuelError("INVALID_QUESTION_COUNT");
+  }
+}
 
 export interface BankQuestion {
   id: string;
@@ -45,6 +55,8 @@ export interface BankQuestion {
   options: string[];
   correctIndex: number;
   active: boolean;
+  /** File name of its picture, if it has one. */
+  image?: string | null;
 }
 
 /** What a room needs from the outside world to open a round. */
@@ -70,6 +82,7 @@ export interface RoomState {
   id: string;
   code: string;
   category: string;
+  questionCount: number;
   status: DuelRoomStatus | "CLOSED";
   lastActivityAt: number;
   players: DuelPlayer[];
@@ -178,7 +191,7 @@ function lastUsedByOperation(state: RoomState): Map<string, number> {
 
 /** An arithmetic round: written answer, no options, no question of the bank. */
 function openMathRound(state: RoomState, match: StoredMatch, number: number, opensAt: number, deps: RuleDeps): void {
-  const phase = number <= DUEL_RULES.standardRounds ? "STANDARD" : "SUDDEN_DEATH";
+  const phase = number <= state.questionCount ? "STANDARD" : "SUDDEN_DEATH";
   const challenge =
     phase === "STANDARD"
       ? drawFixtureChallenge(lastUsedByOperation(state), () => deps.random())
@@ -191,6 +204,7 @@ function openMathRound(state: RoomState, match: StoredMatch, number: number, ope
     questionId: null,
     prompt: challenge.prompt,
     options: null,
+    image: null,
     correctAnswer: challenge.answer,
     opensAt,
     closesAt: opensAt + DUEL_RULES.roundMs,
@@ -212,11 +226,12 @@ function openRound(state: RoomState, match: StoredMatch, number: number, opensAt
   match.rounds.push({
     id: deps.newId(),
     number,
-    phase: number <= DUEL_RULES.standardRounds ? "STANDARD" : "SUDDEN_DEATH",
+    phase: number <= state.questionCount ? "STANDARD" : "SUDDEN_DEATH",
     answerType,
     questionId: question.id,
     prompt: question.prompt,
     options: shuffled.options,
+    image: question.image ?? null,
     correctAnswer: shuffled.correctIndex,
     opensAt,
     closesAt: opensAt + DUEL_RULES.roundMs,
@@ -238,13 +253,16 @@ export function createRoomState(input: {
   id: string;
   code: string;
   category: string;
+  questionCount: number;
   displayName: string;
   now: number;
 }): RoomState {
+  assertQuestionCount(input.questionCount);
   return {
     id: input.id,
     code: input.code,
     category: input.category,
+    questionCount: input.questionCount,
     status: "WAITING_OPPONENT",
     lastActivityAt: input.now,
     players: [newPlayer("HOME", input.displayName)],
@@ -315,7 +333,7 @@ function advanceDraft(state: RoomState, now: number, deps: RuleDeps): void {
     if (!voided) {
       const decidedAfterStandard =
         round.phase === "STANDARD" &&
-        round.number >= DUEL_RULES.standardRounds &&
+        round.number >= state.questionCount &&
         match.score.HOME !== match.score.AWAY;
       const decidedInSuddenDeath = round.phase === "SUDDEN_DEATH" && homeRight !== awayRight;
       if (decidedAfterStandard || decidedInSuddenDeath) {
@@ -472,6 +490,7 @@ export function roomData(state: RoomState): DuelRoomData {
     id: state.id,
     code: state.code,
     category: state.category,
+    questionCount: state.questionCount,
     status: state.status,
     players: state.players.map((player) => ({ ...player })),
     match,

@@ -13,6 +13,18 @@ export function fictitiousQuestions(category: string, count: number) {
   }));
 }
 
+/** An invented picture's file name; the number in it says which "Cierta" goes with it. */
+export const pictureName = (n: number) => `figura${String(n).padStart(4, "0")}.svg`;
+
+/** Invented questions with a picture each and, like a set of flags, the very same words. */
+export function fictitiousImageQuestions(category: string, count: number) {
+  return fictitiousQuestions(category, count).map((question, i) => ({
+    ...question,
+    prompt: "¿Qué figura es la de la imagen?",
+    image: pictureName(i + 1),
+  }));
+}
+
 /** The in-memory repository with a clock the test moves by hand. */
 export function memoryDuelWorld() {
   const registry = new InMemoryRoomStore();
@@ -27,6 +39,11 @@ export function memoryDuelWorld() {
     seedCategory(count: number): string {
       const category = `t_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
       seed(category, count);
+      return category;
+    },
+    seedImageCategory(count: number): string {
+      const category = `t_${randomUUID().replace(/-/g, "").slice(0, 16)}`;
+      repo.addQuestions(fictitiousImageQuestions(category, count));
       return category;
     },
     advance(ms: number): void {
