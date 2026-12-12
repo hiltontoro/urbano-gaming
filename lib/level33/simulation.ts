@@ -1,7 +1,19 @@
 import { STANDARD_BOARD } from "./board";
-import { chooseRoute, createGame, roll } from "./game";
+import { STANDARD_CONTENT, normalizeAngle, sectorAt } from "./content";
+import { duelKey } from "./events";
+import {
+  answerDuel,
+  chooseOption,
+  chooseRoute,
+  chooseTruthOrDare,
+  createGame,
+  finishTruthOrDare,
+  roll,
+  stopRoulette,
+  voteTruthOrDare,
+} from "./game";
 import { CHALLENGE_MATCH_POINTS, CHALLENGE_PODIUM_POINTS } from "./rules";
-import type { Board, Deps, Game, Space, SpaceKind } from "./types";
+import type { Board, Deps, Game, RouletteSector, Space } from "./types";
 
 /**
  * Balance simulation (spec BD-6, BD-7, RC-3, SP-6).
@@ -14,10 +26,11 @@ import type { Board, Deps, Game, Space, SpaceKind } from "./types";
  * 2. What decides a game: the round challenges, as the founder wants, or
  *    whoever happens to land on the Center?
  *
- * Interactive spaces and round challenges do not exist in the engine yet.
- * `modelSpecialPoints` and `makeRoundPoints` give them an assumed effect so
- * the balance is not blind to them. Those assumptions are the simulation's,
- * not rules, and a rehearsal with people must check them.
+ * The interactive spaces are played for real, by simple bots (`Bots`) that
+ * stand in for people: how often a dare is fulfilled, how well somebody
+ * stops the wheel. Round challenges do not exist in the engine yet;
+ * `makeRoundPoints` gives them an assumed effect. Those assumptions are
+ * the simulation's, not rules, and a rehearsal with people must check them.
  */
 
 export function seededRng(seed: number): () => number {
@@ -38,50 +51,137 @@ function gaussian(rng: () => number): number {
 }
 
 // ---------------------------------------------------------------------------
-// Assumed effects
+// Bots: how the people at the table are assumed to play the interactive spaces
 // ---------------------------------------------------------------------------
 
-/** Assumed effect of the interactive spaces (expected values in parentheses). */
-export function modelSpecialPoints(kind: SpaceKind, rng: () => number): number {
-  switch (kind) {
-    case "TRUTH_OR_DARE":
-      return rng() < 0.8 ? 3 : -3; // fulfilled 80% of the time (+1.8)
-    case "DUEL":
-      return rng() < 0.5 ? 3 : -1; // a coin flip (+1.0)
-    case "ROULETTE": {
-      const u = rng(); // sectors by width (+0.6)
-      if (u < 0.1) return 5;
-      if (u < 0.3) return 2;
-      if (u < 0.5) return 1;
-      if (u < 0.7) return 0;
-      if (u < 0.9) return -1;
-      return -3;
-    }
-    case "CHOICE":
-      return 1; // the safe option
-    default:
-      return 0;
-  }
+export interface Bots {
+  /** Truth or Dare: chance of passing, chance that it is really fulfilled, chance that a voter judges it right. */
+  pass: number;
+  fulfil: number;
+  judge: number;
+  /** Duel: chance of a right answer. */
+  duelAccuracy: number;
+  /** Roulette: how far from the intended moment the stop lands (standard deviation, milliseconds). */
+  rouletteSigmaMs: number;
+  /** Choice: chance of taking the risky option. */
+  risky: number;
 }
 
-/** Expected points of ending a move on a space, by the model above. */
+export const DEFAULT_BOTS: Bots = { pass: 0.05, fulfil: 0.85, judge: 0.9, duelAccuracy: 0.8, rouletteSigmaMs: 150, risky: 0.3 };
+
+/**
+ * What the careful route policy assumes an interactive space is worth to
+ * whoever lands on it, with the bots above. A test checks these against
+ * what the simulation measures.
+ */
+export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 1.0, ROULETTE: 1.6, CHOICE: 1.4 } as const;
+
+/** Expected points of ending a move on a space. */
 function spaceValue(space: Space): number {
   switch (space.kind) {
     case "POINTS":
     case "TRAP":
       return space.points;
     case "TRUTH_OR_DARE":
-      return 1.8;
     case "DUEL":
-      return 1.0;
     case "ROULETTE":
-      return 0.6;
     case "CHOICE":
-      return 1;
+      return ASSUMED_VALUES[space.kind];
     default:
       return 0;
   }
 }
+
+/** The angle a player with that timing error should aim at: the sector centre worth most on average. */
+export function rouletteTarget(sectors: readonly RouletteSector[], sigmaDegrees: number): number {
+  let best = 0;
+  let bestValue = -Infinity;
+  let edge = 0;
+  for (const sector of sectors) {
+    const centre = edge + sector.width / 2;
+    edge += sector.width;
+    let value = 0;
+    let weight = 0;
+    for (let i = -24; i <= 24; i += 1) {
+      const z = i / 8; // -3 to +3 standard deviations
+      const w = Math.exp(-0.5 * z * z);
+      value += w * sectorAt(sectors, centre + z * sigmaDegrees).points;
+      weight += w;
+    }
+    if (value / weight > bestValue) {
+      bestValue = value / weight;
+      best = centre;
+    }
+  }
+  return best;
+}
+
+/**
+ * Plays the event that is open, with real commands, until it closes.
+ * Returns the game and the clock after it.
+ */
+export function playEvent(
+  game: Game,
+  now: number,
+  deps: Partial<Deps>,
+  bots: Bots,
+  rng: () => number
+): { game: Game; now: number } {
+  const seq = game.turn?.seq;
+  const sectors = deps.content?.roulette ?? STANDARD_CONTENT.roulette;
+  let g = game;
+  let t = now;
+  let fulfilled: boolean | null = null;
+  let guard = 400;
+  while (g.status === "PLAYING" && g.turn && g.turn.seq === seq && g.turn.phase === "EVENT" && g.turn.event && guard > 0) {
+    guard -= 1;
+    const event = g.turn.event;
+    const actor = g.turn.playerId;
+    if (event.kind === "TRUTH_OR_DARE") {
+      if (event.step === "CHOOSE") {
+        t += 800;
+        g = chooseTruthOrDare(g, actor, seq as number, rng() < 0.5 ? "TRUTH" : "DARE", t, deps);
+      } else if (event.step === "PERFORM") {
+        t += 5000;
+        const outcome = rng() < bots.pass ? "PASS" : "DONE";
+        g = finishTruthOrDare(g, actor, seq as number, outcome, t, deps, { substitute: event.adult && rng() < 0.3 });
+      } else {
+        if (fulfilled === null) fulfilled = rng() < bots.fulfil;
+        const voter = event.voters.find((id) => !event.voted.includes(id)) as string;
+        t += 300;
+        g = voteTruthOrDare(g, voter, seq as number, rng() < bots.judge ? fulfilled : !fulfilled, t, deps);
+      }
+    } else if (event.kind === "DUEL") {
+      const index = event.index;
+      const key = duelKey(event.questions[index]);
+      const base = Math.max(t, event.openedAt);
+      const answers = [actor, event.opponentId]
+        .map((id) => ({ id, at: base + 1500 + rng() * 6000, value: rng() < bots.duelAccuracy ? key : key + 1 }))
+        .sort((x, y) => x.at - y.at);
+      for (const answer of answers) {
+        t = Math.max(t, answer.at);
+        g = answerDuel(g, answer.id, seq as number, index, answer.value, t, deps);
+      }
+    } else if (event.kind === "ROULETTE") {
+      const sigmaDegrees = (event.speed * bots.rouletteSigmaMs) / 1000;
+      const target = rouletteTarget(sectors, sigmaDegrees);
+      const turnMs = (360 / event.speed) * 1000;
+      let afterOpen = (normalizeAngle(target - event.startAngle) / event.speed) * 1000;
+      while (event.openedAt + afterOpen < t + 400) afterOpen += turnMs;
+      const claimed = event.openedAt + afterOpen + gaussian(rng) * bots.rouletteSigmaMs;
+      t = Math.max(t, claimed + 60);
+      g = stopRoulette(g, actor, seq as number, claimed, t, deps);
+    } else {
+      t += 1500;
+      g = chooseOption(g, actor, seq as number, rng() < bots.risky ? 1 : 0, t, deps);
+    }
+  }
+  return { game: g, now: t };
+}
+
+// ---------------------------------------------------------------------------
+// Assumed round challenges
+// ---------------------------------------------------------------------------
 
 export interface ChallengeValues {
   /** Points for 1st, 2nd and 3rd of a podium challenge. */
@@ -222,7 +322,8 @@ export interface PlayOptions {
   rounds: number;
   seed: number;
   board?: Board;
-  modelSpecials?: boolean;
+  /** How people are assumed to play the interactive spaces. */
+  bots?: Bots;
   /** Round challenge values; null plays without challenges. Defaults to the rules' values. */
   challenges?: ChallengeValues | null;
   challengeModel?: ChallengeModel;
@@ -238,7 +339,12 @@ export interface PlayedGame {
   trapHits: number[];
   routesTaken: number[];
   winners: number[];
+  /** For each interactive space: how many moves ended on it and the points it gave, all seats together. */
+  interactive: Record<InteractiveKind, { landings: number; points: number }>;
 }
+
+export type InteractiveKind = "TRUTH_OR_DARE" | "DUEL" | "ROULETTE" | "CHOICE";
+const INTERACTIVE: readonly InteractiveKind[] = ["TRUTH_OR_DARE", "DUEL", "ROULETTE", "CHOICE"];
 
 /** Plays one full game with the real engine. */
 export function playGame(options: PlayOptions): PlayedGame {
@@ -246,6 +352,8 @@ export function playGame(options: PlayOptions): PlayedGame {
   const policyRng = seededRng(options.seed ^ 0x9e3779b9);
   const skillRng = seededRng(options.seed ^ 0x51ed270b);
   const challengeRng = seededRng(options.seed ^ 0x2545f491);
+  const botRng = seededRng(options.seed ^ 0x7f4a7c15);
+  const bots = options.bots ?? DEFAULT_BOTS;
   const board = options.board ?? STANDARD_BOARD;
   const ids = options.policies.map((_, i) => `seat${i}`);
   const skills: Record<string, number> = {};
@@ -254,7 +362,7 @@ export function playGame(options: PlayOptions): PlayedGame {
   const deps: Partial<Deps> = {
     rng,
     board,
-    specialPoints: options.modelSpecials === false ? undefined : modelSpecialPoints,
+    inPlace: true, // this function owns the game it plays
     roundPoints: challenges ? makeRoundPoints(challenges, skills, challengeRng, options.challengeModel) : undefined,
   };
   let game = createGame({ playerIds: ids, rounds: options.rounds }, 0, deps);
@@ -265,13 +373,24 @@ export function playGame(options: PlayOptions): PlayedGame {
     const seat = Number(turn.playerId.slice(4));
     if (turn.phase === "AWAITING_ROLL") {
       game = roll(game, turn.playerId, turn.seq, now, deps);
-    } else {
+    } else if (turn.phase === "AWAITING_ROUTE") {
       const player = game.players.find((p) => p.id === turn.playerId)!;
       const policy = POLICIES[options.policies[seat]];
       const fork = board.spaces[player.position];
       const choice = policy({ game, playerId: turn.playerId, board, fork, stepsLeft: turn.stepsLeft }, policyRng);
       game = chooseRoute(game, turn.playerId, turn.seq, turn.forksDecided, choice, now, deps);
+    } else {
+      const played = playEvent(game, now, deps, bots, botRng);
+      game = played.game;
+      now = played.now;
     }
+  }
+  const interactive = {} as PlayedGame["interactive"];
+  for (const kind of INTERACTIVE) {
+    interactive[kind] = {
+      landings: game.players.reduce((sum, p) => sum + (p.stats.landed[kind] ?? 0), 0),
+      points: game.players.reduce((sum, p) => sum + p.stats.pointsBySource[kind], 0),
+    };
   }
   const bySeat = (id: string) => game.players.find((p) => p.id === id)!;
   return {
@@ -283,6 +402,7 @@ export function playGame(options: PlayOptions): PlayedGame {
     trapHits: ids.map((id) => bySeat(id).stats.landed.TRAP ?? 0),
     routesTaken: ids.map((id) => bySeat(id).stats.forks.filter((f) => f.choice === 1).length),
     winners: game.result!.winners.map((id) => Number(id.slice(4))),
+    interactive,
   };
 }
 
@@ -319,6 +439,12 @@ export interface TournamentReport {
   trappedShare: number;
   trappedWinRate: number;
   untrappedWinRate: number;
+  /**
+   * Mean points an interactive space gave per move that ended on it. For
+   * the Duel it counts both duelists, so it is the points the space puts
+   * into the game, not what the player who landed can expect.
+   */
+  interactiveMeans: Record<InteractiveKind, number>;
 }
 
 /** Plays `games` games of one lineup. Seats need no rotation: the engine shuffles the order. */
@@ -330,6 +456,7 @@ export function runTournament(options: {
   board?: Board;
   challenges?: ChallengeValues | null;
   challengeModel?: ChallengeModel;
+  bots?: Bots;
 }): TournamentReport {
   const n = options.policies.length;
   const zeros = () => new Array<number>(n).fill(0);
@@ -351,6 +478,8 @@ export function runTournament(options: {
   let trappedWins = 0;
   let untrappedSeats = 0;
   let untrappedWins = 0;
+  const landings = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
+  const eventPoints = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
   const baseSeed = options.seed ?? 1;
   for (let g = 0; g < options.games; g += 1) {
     const played = playGame({
@@ -360,7 +489,12 @@ export function runTournament(options: {
       board: options.board,
       challenges: options.challenges,
       challengeModel: options.challengeModel,
+      bots: options.bots,
     });
+    for (const kind of INTERACTIVE) {
+      landings[kind] += played.interactive[kind].landings;
+      eventPoints[kind] += played.interactive[kind].points;
+    }
     const share = 1 / played.winners.length;
     const topChallenge = Math.max(...played.challengePoints);
     for (const seat of played.winners) {
@@ -417,6 +551,12 @@ export function runTournament(options: {
     trappedShare: trappedSeats / (trappedSeats + untrappedSeats),
     trappedWinRate: trappedSeats > 0 ? trappedWins / trappedSeats : 0,
     untrappedWinRate: untrappedSeats > 0 ? untrappedWins / untrappedSeats : 0,
+    interactiveMeans: {
+      TRUTH_OR_DARE: landings.TRUTH_OR_DARE > 0 ? eventPoints.TRUTH_OR_DARE / landings.TRUTH_OR_DARE : 0,
+      DUEL: landings.DUEL > 0 ? eventPoints.DUEL / landings.DUEL : 0,
+      ROULETTE: landings.ROULETTE > 0 ? eventPoints.ROULETTE / landings.ROULETTE : 0,
+      CHOICE: landings.CHOICE > 0 ? eventPoints.CHOICE / landings.CHOICE : 0,
+    },
   };
 }
 
@@ -447,6 +587,10 @@ export function formatReport(label: string, report: TournamentReport): string {
       `the best at the challenges wins ${pct(report.topChallengerWins)}; ` +
       `landed on the Center: ${pct(report.hitterShare)} of players, who win ${pct(report.hitterWinRate)} (the rest ${pct(report.nonHitterWinRate)}); ` +
       `landed on a trap: ${pct(report.trappedShare)} of players, who win ${pct(report.trappedWinRate)} (the rest ${pct(report.untrappedWinRate)})`
+  );
+  const m = report.interactiveMeans;
+  lines.push(
+    `points per landing: Truth or Dare ${m.TRUTH_OR_DARE.toFixed(2)}, Roulette ${m.ROULETTE.toFixed(2)}, Choice ${m.CHOICE.toFixed(2)}, Duel ${m.DUEL.toFixed(2)} (both duelists together)`
   );
   return lines.join("\n");
 }

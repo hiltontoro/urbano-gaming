@@ -1,0 +1,615 @@
+import { normalizeAngle, sectorAt } from "./content";
+import { award, countMiss, endTurn, pick, playerOf, present } from "./core";
+import {
+  CHOICE_SECONDS,
+  DUEL_LOSS_POINTS,
+  DUEL_QUESTIONS,
+  DUEL_QUESTION_SECONDS,
+  DUEL_READY_SECONDS,
+  DUEL_WIN_POINTS,
+  ROULETTE_LATENCY_WINDOW_MS,
+  ROULETTE_MAX_SPEED,
+  ROULETTE_MIN_SPEED,
+  ROULETTE_SECONDS,
+  TRUTH_OR_DARE_CHOOSE_SECONDS,
+  TRUTH_OR_DARE_FAILED_POINTS,
+  TRUTH_OR_DARE_FULFILLED_POINTS,
+  TRUTH_OR_DARE_PERFORM_SECONDS,
+  TRUTH_OR_DARE_VOTE_SECONDS,
+} from "./rules";
+import { Level33Error } from "./types";
+import type {
+  CardKind,
+  ChoiceCard,
+  ChoiceEvent,
+  Deps,
+  DuelEvent,
+  DuelQuestion,
+  Game,
+  PlayerState,
+  RouletteEvent,
+  Space,
+  TruthOrDareCard,
+  TruthOrDareEvent,
+  Turn,
+  TurnEvent,
+} from "./types";
+
+/**
+ * URBANO Level 33 — the events an interactive space opens
+ * (Product/Level_33_Experience.md sections 8, 9, 10 and SP-5).
+ *
+ * A turn that lands on Truth or Dare, Duel, Roulette or Choice stays open
+ * until its event closes. Every function here mutates the Game it is
+ * given; the public transitions in `game.ts` clone first.
+ *
+ * Hidden material (votes, duel keys and answers) lives only under the
+ * event's `secret` key, and the event object is dropped when it closes, so
+ * a turn without an open event, and a finished game, hold no secrets.
+ */
+
+const SECOND = 1000;
+const DUEL_QUESTION_MS = DUEL_QUESTION_SECONDS * SECOND;
+
+function open(turn: Turn, event: TurnEvent, deadline: number): void {
+  turn.phase = "EVENT";
+  turn.event = event;
+  turn.deadline = deadline;
+}
+
+/** Does the open event wait for the player in turn, rather than for other people? */
+export function eventWaitsForTurnPlayer(turn: Turn): boolean {
+  const event = turn.event;
+  if (!event) return false;
+  if (event.kind === "TRUTH_OR_DARE") return event.step !== "VOTE";
+  return event.kind === "ROULETTE" || event.kind === "CHOICE";
+}
+
+function truthOrDareOf(turn: Turn): TruthOrDareEvent {
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "TRUTH_OR_DARE") {
+    throw new Level33Error("WRONG_PHASE", "there is no Truth or Dare now");
+  }
+  return turn.event;
+}
+
+function duelOf(turn: Turn): DuelEvent {
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "DUEL") {
+    throw new Level33Error("WRONG_PHASE", "there is no Duel now");
+  }
+  return turn.event;
+}
+
+function rouletteOf(turn: Turn): RouletteEvent {
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "ROULETTE") {
+    throw new Level33Error("WRONG_PHASE", "there is no Roulette now");
+  }
+  return turn.event;
+}
+
+function choiceOf(turn: Turn): ChoiceEvent {
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "CHOICE") {
+    throw new Level33Error("WRONG_PHASE", "there is no Choice now");
+  }
+  return turn.event;
+}
+
+// ---------------------------------------------------------------------------
+// Opening
+// ---------------------------------------------------------------------------
+
+/**
+ * Opens the event of the space the player landed on. Returns true when the
+ * turn stays open, false when the space opens nothing (or nothing could be
+ * opened) and the turn should end.
+ */
+export function beginEvent(game: Game, turn: Turn, player: PlayerState, space: Space, now: number, deps: Deps): boolean {
+  switch (space.kind) {
+    case "TRUTH_OR_DARE":
+      open(
+        turn,
+        {
+          kind: "TRUTH_OR_DARE",
+          step: "CHOOSE",
+          choice: null,
+          cardId: null,
+          adult: false,
+          replaced: 0,
+          substitute: false,
+          voters: [],
+          voted: [],
+          secret: null,
+        },
+        now + TRUTH_OR_DARE_CHOOSE_SECONDS * SECOND
+      );
+      return true;
+    case "DUEL":
+      return beginDuel(game, turn, player, now, deps);
+    case "ROULETTE":
+      open(
+        turn,
+        {
+          kind: "ROULETTE",
+          openedAt: now,
+          startAngle: deps.rng() * 360,
+          speed: ROULETTE_MIN_SPEED + deps.rng() * (ROULETTE_MAX_SPEED - ROULETTE_MIN_SPEED),
+        },
+        now + ROULETTE_SECONDS * SECOND
+      );
+      return true;
+    case "CHOICE":
+      open(turn, { kind: "CHOICE", cardId: drawChoice(game, deps).id }, now + CHOICE_SECONDS * SECOND);
+      return true;
+    default:
+      return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Truth or Dare (section 9)
+// ---------------------------------------------------------------------------
+
+/**
+ * TD-1: the next card of that kind, at random, without repeating in the
+ * game until the deck is used up. AD-3: adult cards only in adult mode,
+ * and never for a player who prefers not to drink.
+ */
+function drawCard(game: Game, player: PlayerState, kind: CardKind, deps: Deps): TruthOrDareCard | null {
+  const adultAllowed = game.adultMode && player.private.noAlcohol !== true;
+  const eligible = deps.content.truthOrDare.filter((card) => card.kind === kind && (!card.adult || adultAllowed));
+  if (eligible.length === 0) return null;
+  let unused = eligible.filter((card) => !game.usedCards[kind].includes(card.id));
+  if (unused.length === 0) {
+    const ids = new Set(eligible.map((card) => card.id));
+    game.usedCards[kind] = game.usedCards[kind].filter((id) => !ids.has(id));
+    unused = eligible;
+  }
+  const card = pick(unused, deps.rng);
+  game.usedCards[kind].push(card.id);
+  return card;
+}
+
+function resolveTruthOrDare(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  event: TruthOrDareEvent,
+  outcome: "FULFILLED" | "NOT_FULFILLED" | "PASSED" | "SKIPPED",
+  votesFor: number,
+  votesAgainst: number,
+  now: number,
+  deps: Deps
+): void {
+  const requested =
+    outcome === "FULFILLED" ? TRUTH_OR_DARE_FULFILLED_POINTS : outcome === "SKIPPED" ? 0 : TRUTH_OR_DARE_FAILED_POINTS;
+  const points = award(game, turn, player, "TRUTH_OR_DARE", requested, player.position);
+  const stats = player.stats.truthOrDare;
+  if (outcome === "FULFILLED") stats.fulfilled += 1;
+  if (outcome === "NOT_FULFILLED") stats.notFulfilled += 1;
+  if (outcome === "PASSED") stats.passed += 1;
+  if (outcome === "SKIPPED") stats.skipped += 1;
+  game.lastEvent = {
+    kind: "TRUTH_OR_DARE",
+    turnSeq: turn.seq,
+    playerId: player.id,
+    choice: event.choice,
+    cardId: event.cardId,
+    outcome,
+    votesFor,
+    votesAgainst,
+    substitute: event.substitute,
+    points,
+  };
+  endTurn(game, turn, now, deps);
+}
+
+/** TD-3: the majority of the votes cast decides; a tie, or nobody voting, counts as fulfilled. */
+function closeVote(game: Game, turn: Turn, player: PlayerState, event: TruthOrDareEvent, now: number, deps: Deps): void {
+  const votes = Object.values(event.secret?.votes ?? {});
+  const votesFor = votes.filter((v) => v).length;
+  const votesAgainst = votes.length - votesFor;
+  resolveTruthOrDare(game, turn, player, event, votesFor >= votesAgainst ? "FULFILLED" : "NOT_FULFILLED", votesFor, votesAgainst, now, deps);
+}
+
+/** TD-1: the player in turn chooses Truth or Dare, and the card is drawn. */
+export function applyTruthOrDareChoice(game: Game, turn: Turn, player: PlayerState, kind: unknown, now: number, deps: Deps): void {
+  const event = truthOrDareOf(turn);
+  if (event.step !== "CHOOSE") return; // replay of the choice
+  if (kind !== "TRUTH" && kind !== "DARE") throw new Level33Error("BAD_INPUT", "choose TRUTH or DARE");
+  present(player);
+  const card = drawCard(game, player, kind, deps);
+  if (!card) {
+    resolveTruthOrDare(game, turn, player, event, "SKIPPED", 0, 0, now, deps);
+    return;
+  }
+  if (kind === "TRUTH") player.stats.truthOrDare.truths += 1;
+  else player.stats.truthOrDare.dares += 1;
+  event.choice = kind;
+  event.cardId = card.id;
+  event.adult = card.adult;
+  event.step = "PERFORM";
+  turn.deadline = now + TRUTH_OR_DARE_PERFORM_SECONDS * SECOND;
+}
+
+/**
+ * TD-6: the host replaces the card for the group, without penalty.
+ * `replaced` is the event's count of replacements, so a repeated tap
+ * replaces once.
+ */
+export function applyCardReplacement(game: Game, turn: Turn, player: PlayerState, replaced: number, now: number, deps: Deps): void {
+  const event = truthOrDareOf(turn);
+  if (replaced < event.replaced) return; // replay
+  if (event.step !== "PERFORM" || event.choice === null || replaced !== event.replaced) {
+    throw new Level33Error("WRONG_PHASE", "there is no card to replace now");
+  }
+  const card = drawCard(game, player, event.choice, deps);
+  if (!card) return;
+  event.cardId = card.id;
+  event.adult = card.adult;
+  event.substitute = false;
+  event.replaced += 1;
+  turn.deadline = now + TRUTH_OR_DARE_PERFORM_SECONDS * SECOND;
+}
+
+/** TD-2: Done opens the table's vote; Pass counts as not fulfilled. */
+export function applyTruthOrDareFinish(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  outcome: unknown,
+  substitute: boolean,
+  now: number,
+  deps: Deps
+): void {
+  const event = truthOrDareOf(turn);
+  if (event.step === "VOTE") return; // replay of Done
+  if (event.step !== "PERFORM") throw new Level33Error("WRONG_PHASE", "choose Truth or Dare first");
+  if (outcome !== "DONE" && outcome !== "PASS") throw new Level33Error("BAD_INPUT", "DONE or PASS");
+  present(player);
+  if (outcome === "PASS") {
+    resolveTruthOrDare(game, turn, player, event, "PASSED", 0, 0, now, deps);
+    return;
+  }
+  event.substitute = substitute === true && event.adult; // AD-4
+  const voters = game.players.filter((p) => p.id !== player.id && !p.automatic).map((p) => p.id);
+  if (voters.length === 0) {
+    resolveTruthOrDare(game, turn, player, event, "FULFILLED", 0, 0, now, deps);
+    return;
+  }
+  event.step = "VOTE";
+  event.voters = voters;
+  event.voted = [];
+  event.secret = { votes: {} };
+  turn.deadline = now + TRUTH_OR_DARE_VOTE_SECONDS * SECOND;
+}
+
+/** TD-3: one secret vote per person; the vote closes when everybody has voted. */
+export function applyTruthOrDareVote(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  voterId: string,
+  fulfilled: unknown,
+  now: number,
+  deps: Deps
+): void {
+  const event = truthOrDareOf(turn);
+  if (event.step !== "VOTE" || !event.secret) throw new Level33Error("WRONG_PHASE", "there is no vote now");
+  if (!event.voters.includes(voterId)) throw new Level33Error("NOT_ALLOWED", "this player does not vote here");
+  if (event.voted.includes(voterId)) return; // each person votes once
+  if (typeof fulfilled !== "boolean") throw new Level33Error("BAD_INPUT", "vote true or false");
+  present(playerOf(game, voterId));
+  event.secret.votes[voterId] = fulfilled;
+  event.voted.push(voterId);
+  if (event.voted.length === event.voters.length) closeVote(game, turn, player, event, now, deps);
+}
+
+// ---------------------------------------------------------------------------
+// Duel (section 10)
+// ---------------------------------------------------------------------------
+
+function makeQuestion(rng: () => number): { question: DuelQuestion; key: number } {
+  const between = (low: number, high: number) => low + Math.min(high - low, Math.floor(rng() * (high - low + 1)));
+  const op = pick(["+", "-", "x"] as const, rng);
+  if (op === "x") {
+    const a = between(2, 12);
+    const b = between(2, 12);
+    return { question: { a, b, op }, key: a * b };
+  }
+  const x = between(10, 99);
+  const y = between(10, 99);
+  if (op === "+") return { question: { a: x, b: y, op }, key: x + y };
+  const a = Math.max(x, y);
+  const b = Math.min(x, y);
+  return { question: { a, b, op }, key: a - b };
+}
+
+/** The answer to a duel question; the client never receives it, this is for the server and for tests. */
+export function duelKey(question: DuelQuestion): number {
+  if (question.op === "+") return question.a + question.b;
+  if (question.op === "-") return question.a - question.b;
+  return question.a * question.b;
+}
+
+function noDuel(game: Game, turn: Turn, player: PlayerState): boolean {
+  game.lastEvent = {
+    kind: "DUEL",
+    turnSeq: turn.seq,
+    playerId: player.id,
+    opponentId: null,
+    outcome: "NO_OPPONENT",
+    correct: { player: 0, opponent: 0 },
+    ms: { player: 0, opponent: 0 },
+    points: { player: 0, opponent: 0 },
+  };
+  return false;
+}
+
+/**
+ * DU-1: a random other player who is not automatic, never the same one
+ * twice in a row for this player when three or more play. An automatic
+ * player who lands here duels nobody. If nobody qualifies the space gives
+ * nothing.
+ */
+function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, deps: Deps): boolean {
+  if (player.automatic) return noDuel(game, turn, player);
+  const others = game.players.filter((p) => p.id !== player.id && !p.automatic);
+  const candidates = game.players.length >= 3 ? others.filter((p) => p.id !== player.lastDuelOpponentId) : others;
+  if (candidates.length === 0) return noDuel(game, turn, player);
+  const opponent = pick(candidates, deps.rng);
+  player.lastDuelOpponentId = opponent.id;
+  const questions: DuelQuestion[] = [];
+  const keys: number[] = [];
+  for (let i = 0; i < DUEL_QUESTIONS; i += 1) {
+    const made = makeQuestion(deps.rng);
+    questions.push(made.question);
+    keys.push(made.key);
+  }
+  const openedAt = now + DUEL_READY_SECONDS * SECOND;
+  open(
+    turn,
+    {
+      kind: "DUEL",
+      opponentId: opponent.id,
+      questions,
+      index: 0,
+      openedAt,
+      answered: { [player.id]: 0, [opponent.id]: 0 },
+      secret: { keys, answers: { [player.id]: [], [opponent.id]: [] } },
+    },
+    openedAt + DUEL_QUESTION_MS
+  );
+  return true;
+}
+
+/** DU-3, DU-4: more correct answers wins, then less time; winner and loser score. */
+function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, now: number, deps: Deps): void {
+  const opponent = playerOf(game, event.opponentId);
+  const tally = (id: string) => {
+    const answers = event.secret.answers[id];
+    return {
+      correct: answers.filter((answer, i) => answer.value !== null && answer.value === event.secret.keys[i]).length,
+      ms: answers.reduce((sum, answer) => sum + answer.ms, 0),
+      silent: answers.every((answer) => answer.value === null),
+    };
+  };
+  const mine = tally(player.id);
+  const theirs = tally(opponent.id);
+  if (mine.silent) countMiss(player);
+  if (theirs.silent) countMiss(opponent);
+  const verdict = mine.correct !== theirs.correct ? mine.correct - theirs.correct : theirs.ms - mine.ms;
+  const outcome = verdict > 0 ? "WON" : verdict < 0 ? "LOST" : "DRAW";
+  const playerPoints = outcome === "WON" ? DUEL_WIN_POINTS : outcome === "LOST" ? DUEL_LOSS_POINTS : 0;
+  const opponentPoints = outcome === "LOST" ? DUEL_WIN_POINTS : outcome === "WON" ? DUEL_LOSS_POINTS : 0;
+  const space = player.position;
+  const points = {
+    player: award(game, turn, player, "DUEL", playerPoints, space),
+    opponent: award(game, turn, opponent, "DUEL", opponentPoints, space),
+  };
+  if (outcome === "WON") {
+    player.stats.duels.won += 1;
+    opponent.stats.duels.lost += 1;
+  } else if (outcome === "LOST") {
+    player.stats.duels.lost += 1;
+    opponent.stats.duels.won += 1;
+  } else {
+    player.stats.duels.drawn += 1;
+    opponent.stats.duels.drawn += 1;
+  }
+  game.lastEvent = {
+    kind: "DUEL",
+    turnSeq: turn.seq,
+    playerId: player.id,
+    opponentId: opponent.id,
+    outcome,
+    correct: { player: mine.correct, opponent: theirs.correct },
+    ms: { player: mine.ms, opponent: theirs.ms },
+    points,
+  };
+  endTurn(game, turn, now, deps);
+}
+
+function nextQuestion(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, now: number, deps: Deps): void {
+  event.index += 1;
+  if (event.index >= event.questions.length) {
+    closeDuel(game, turn, player, event, now, deps);
+    return;
+  }
+  event.openedAt = now;
+  turn.deadline = now + DUEL_QUESTION_MS;
+}
+
+/** DU-2: one answer per duelist per question, timed by the server; the next opens when both have answered. */
+export function applyDuelAnswer(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  actorId: string,
+  questionIndex: number,
+  value: unknown,
+  now: number,
+  deps: Deps
+): void {
+  const event = duelOf(turn);
+  if (actorId !== player.id && actorId !== event.opponentId) {
+    throw new Level33Error("NOT_ALLOWED", "this player is not in the duel");
+  }
+  if (questionIndex < event.index) return; // replay of an earlier question
+  if (questionIndex !== event.index) throw new Level33Error("WRONG_PHASE", "that question is not open");
+  if (now < event.openedAt) throw new Level33Error("WRONG_PHASE", "the question is not open yet");
+  const answers = event.secret.answers[actorId];
+  if (answers.length > event.index) return; // already answered
+  if (typeof value !== "number" || !Number.isInteger(value) || Math.abs(value) > 1_000_000) {
+    throw new Level33Error("BAD_INPUT", "answer with a whole number");
+  }
+  present(playerOf(game, actorId));
+  answers.push({ value, ms: Math.min(DUEL_QUESTION_MS, Math.max(0, now - event.openedAt)) });
+  event.answered[actorId] = answers.length;
+  const both = Object.values(event.secret.answers).every((list) => list.length > event.index);
+  if (both) nextQuestion(game, turn, player, event, now, deps);
+}
+
+/** DU-4: a question not answered in time is wrong. */
+function timeoutDuelQuestion(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, now: number, deps: Deps): void {
+  for (const [id, answers] of Object.entries(event.secret.answers)) {
+    if (answers.length <= event.index) {
+      answers.push({ value: null, ms: DUEL_QUESTION_MS });
+      event.answered[id] = answers.length;
+    }
+  }
+  nextQuestion(game, turn, player, event, now, deps);
+}
+
+// ---------------------------------------------------------------------------
+// Roulette (section 8)
+// ---------------------------------------------------------------------------
+
+function resolveRoulette(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  event: RouletteEvent,
+  stopAt: number,
+  automatic: boolean,
+  now: number,
+  deps: Deps
+): void {
+  const angle = normalizeAngle(event.startAngle + (event.speed * (stopAt - event.openedAt)) / SECOND);
+  const sector = sectorAt(deps.content.roulette, angle);
+  const points = award(game, turn, player, "ROULETTE", sector.points, player.position);
+  player.stats.roulette.spins += 1;
+  game.lastEvent = {
+    kind: "ROULETTE",
+    turnSeq: turn.seq,
+    playerId: player.id,
+    sectorId: sector.id,
+    angle: Math.round(angle * 100) / 100,
+    automatic,
+    points,
+  };
+  endTurn(game, turn, now, deps);
+}
+
+/**
+ * RL-3: the phone sends its estimate of the server's time at the tap. It
+ * is accepted only inside a small window before the request arrived, and
+ * the server computes the sector; the phone never reports a result.
+ */
+export function applyRouletteStop(game: Game, turn: Turn, player: PlayerState, claimedAt: unknown, now: number, deps: Deps): void {
+  const event = rouletteOf(turn);
+  present(player);
+  const earliest = Math.max(event.openedAt, now - ROULETTE_LATENCY_WINDOW_MS);
+  const claimed = typeof claimedAt === "number" && Number.isFinite(claimedAt) ? claimedAt : now;
+  const stopAt = Math.min(now, Math.max(earliest, claimed));
+  resolveRoulette(game, turn, player, event, stopAt, false, now, deps);
+}
+
+// ---------------------------------------------------------------------------
+// Choice (SP-5)
+// ---------------------------------------------------------------------------
+
+function drawChoice(game: Game, deps: Deps): ChoiceCard {
+  const all = deps.content.choices;
+  let unused = all.filter((card) => !game.usedCards.CHOICE.includes(card.id));
+  if (unused.length === 0) {
+    game.usedCards.CHOICE = [];
+    unused = [...all];
+  }
+  const card = pick(unused, deps.rng);
+  game.usedCards.CHOICE.push(card.id);
+  return card;
+}
+
+function resolveChoice(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  event: ChoiceEvent,
+  option: 0 | 1,
+  automatic: boolean,
+  now: number,
+  deps: Deps
+): void {
+  const card = deps.content.choices.find((c) => c.id === event.cardId);
+  const effect = card?.options[option];
+  let requested = 0;
+  if (effect?.kind === "POINTS") requested = effect.points;
+  if (effect?.kind === "GAMBLE") requested = deps.rng() < effect.chance ? effect.win : effect.lose;
+  const points = award(game, turn, player, "CHOICE", requested, player.position);
+  if (automatic) player.stats.choices.defaulted += 1;
+  else player.stats.choices.chosen += 1;
+  game.lastEvent = { kind: "CHOICE", turnSeq: turn.seq, playerId: player.id, cardId: event.cardId, option, automatic, points };
+  endTurn(game, turn, now, deps);
+}
+
+/** SP-5: the player in turn chooses one of the two options. */
+export function applyChoice(game: Game, turn: Turn, player: PlayerState, option: unknown, now: number, deps: Deps): void {
+  const event = choiceOf(turn);
+  if (option !== 0 && option !== 1) throw new Level33Error("BAD_INPUT", "choose option 0 or 1");
+  present(player);
+  resolveChoice(game, turn, player, event, option, false, now, deps);
+}
+
+// ---------------------------------------------------------------------------
+// Waits that ran out, and automatic players
+// ---------------------------------------------------------------------------
+
+/**
+ * Applies the default of the open event: because its wait ran out
+ * (`DEADLINE`), or at once because the player in turn is automatic
+ * (`AUTOMATIC`, TN-8). Only a run-out wait counts as a miss.
+ */
+export function expireEvent(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  now: number,
+  deps: Deps,
+  reason: "DEADLINE" | "AUTOMATIC"
+): void {
+  const event = turn.event;
+  if (!event) return;
+  switch (event.kind) {
+    case "TRUTH_OR_DARE":
+      if (event.step === "VOTE") {
+        closeVote(game, turn, player, event, now, deps);
+        return;
+      }
+      if (reason === "DEADLINE") countMiss(player);
+      resolveTruthOrDare(game, turn, player, event, "SKIPPED", 0, 0, now, deps); // TD-6
+      return;
+    case "DUEL":
+      timeoutDuelQuestion(game, turn, player, event, now, deps);
+      return;
+    case "ROULETTE":
+      if (reason === "DEADLINE") countMiss(player);
+      // RL-3: the wheel stops on its own, somewhere nobody chose.
+      resolveRoulette(game, turn, player, event, event.openedAt + deps.rng() * ROULETTE_SECONDS * SECOND, true, now, deps);
+      return;
+    case "CHOICE": {
+      if (reason === "DEADLINE") countMiss(player);
+      const card = deps.content.choices.find((c) => c.id === event.cardId);
+      resolveChoice(game, turn, player, event, card?.defaultOption ?? 0, true, now, deps);
+      return;
+    }
+  }
+}

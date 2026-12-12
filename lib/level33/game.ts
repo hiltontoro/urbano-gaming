@@ -1,35 +1,30 @@
-import { randomInt } from "crypto";
-import { STANDARD_BOARD } from "./board";
+import { award, clone, countMiss, endTurn, newTurn, playerOf, present, shuffle, withDeps } from "./core";
 import {
-  DEFAULT_ROUNDS,
-  DIE_SIDES,
-  MAX_PLAYERS,
-  MIN_PLAYERS,
-  MISSED_ACTIONS_TO_AUTOMATIC,
-  ROLL_SECONDS,
-  ROUND_OPTIONS,
-  ROUTE_SECONDS,
-  SCORE_FLOOR,
-} from "./rules";
+  applyCardReplacement,
+  applyChoice,
+  applyDuelAnswer,
+  applyRouletteStop,
+  applyTruthOrDareChoice,
+  applyTruthOrDareFinish,
+  applyTruthOrDareVote,
+  beginEvent,
+  eventWaitsForTurnPlayer,
+  expireEvent,
+} from "./events";
+import { DEFAULT_ROUNDS, DIE_SIDES, MAX_PLAYERS, MIN_PLAYERS, ROUND_OPTIONS, ROUTE_SECONDS } from "./rules";
 import { Level33Error } from "./types";
-import type {
-  Deps,
-  Game,
-  GameInput,
-  GameResult,
-  PlayerState,
-  PointSource,
-  Space,
-  Turn,
-} from "./types";
+import type { Deps, Game, GameInput, PlayerState, Turn } from "./types";
+
+export { defaultDeps } from "./core";
 
 /**
  * URBANO Level 33 rules engine (Product/Level_33_Experience.md).
  *
- * Slice S1: board, turns, the die, routes, the Center, points, rounds and
- * the result. Truth or Dare, Duel, Roulette, Choice, round challenges,
- * decrees and awards arrive in later slices (two temporary seams in `Deps`
- * let the balance simulation model the first five).
+ * Slices S1 and S5: board, turns, the die, routes, the Center, traps,
+ * points, rounds and the result, plus the four interactive spaces (Truth
+ * or Dare, Duel, Roulette, Choice; their rules are in `events.ts`). Round
+ * challenges, decrees and awards arrive in later slices; one temporary
+ * seam in `Deps` lets the balance simulation model the challenges.
  *
  * Every exported transition takes the current Game and returns a new one;
  * the input is never mutated. Time (`now`, epoch milliseconds, server
@@ -39,54 +34,30 @@ import type {
  * time any transition (or `tick`) sees it, so a persistence layer must save
  * whatever Game those return.
  *
- * Replays: every command names the turn it belongs to (and, for routes,
- * the fork), so a double tap returns the state unchanged and a late tap
- * can never act on a later turn (TN-3).
+ * Replays: every command names the turn it belongs to (and, where a turn
+ * can ask the same thing twice, which one it answers), so a double tap
+ * returns the state unchanged and a late tap can never act on a later
+ * turn (TN-3).
+ *
+ * This file does not decide who may see what. While an event is open its
+ * hidden material is under `turn.event.secret`, and each player's
+ * `private` object is theirs alone; the view sent to a phone (a later
+ * slice) must leave those out.
  */
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Creation
 // ---------------------------------------------------------------------------
 
-export function defaultDeps(): Deps {
-  return {
-    rng: () => randomInt(0, 2 ** 32) / 2 ** 32,
-    board: STANDARD_BOARD,
-  };
-}
-
-function withDeps(deps?: Partial<Deps>): Deps {
-  return { ...defaultDeps(), ...deps };
-}
-
-function clone<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
-}
-
-function shuffle<T>(items: readonly T[], rng: () => number): T[] {
-  const out = [...items];
-  for (let i = out.length - 1; i > 0; i -= 1) {
-    const j = Math.min(i, Math.floor(rng() * (i + 1)));
-    [out[i], out[j]] = [out[j], out[i]];
-  }
-  return out;
-}
-
-function playerOf(game: Game, playerId: string): PlayerState {
-  const player = game.players.find((p) => p.id === playerId);
-  if (!player) {
-    throw new Level33Error("NOT_YOUR_TURN", "unknown player");
-  }
-  return player;
-}
-
-function newPlayer(id: string, startId: number): PlayerState {
+function newPlayer(id: string, startId: number, noAlcohol: boolean): PlayerState {
   return {
     id,
     position: startId,
     score: 0,
     automatic: false,
     missedActions: 0,
+    lastDuelOpponentId: null,
+    private: noAlcohol ? { noAlcohol: true } : {},
     stats: {
       rolls: 0,
       totalSteps: 0,
@@ -94,28 +65,14 @@ function newPlayer(id: string, startId: number): PlayerState {
       centerPasses: 0,
       landed: {},
       forks: [],
-      pointsBySource: { SPACE: 0, CENTER: 0, SPECIAL: 0, CHALLENGE: 0 },
+      pointsBySource: { SPACE: 0, CENTER: 0, TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0, CHALLENGE: 0 },
+      truthOrDare: { truths: 0, dares: 0, fulfilled: 0, notFulfilled: 0, passed: 0, skipped: 0 },
+      duels: { won: 0, lost: 0, drawn: 0 },
+      roulette: { spins: 0 },
+      choices: { chosen: 0, defaulted: 0 },
     },
   };
 }
-
-function newTurn(game: Game, now: number): Turn {
-  return {
-    seq: game.turnSeq,
-    round: game.round,
-    playerId: game.order[game.turnIndex],
-    phase: "AWAITING_ROLL",
-    deadline: now + ROLL_SECONDS * 1000,
-    die: null,
-    stepsLeft: 0,
-    choice: null,
-    forksDecided: 0,
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Creation
-// ---------------------------------------------------------------------------
 
 /** CF-2: the order is drawn at random and fixed; everybody starts at Start with 0. */
 export function createGame(input: GameInput, now: number, deps?: Partial<Deps>): Game {
@@ -131,17 +88,24 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
   if (ids.some((id) => typeof id !== "string" || id.length === 0) || new Set(ids).size !== ids.length) {
     throw new Level33Error("BAD_CONFIG", "player ids must be unique, non-empty strings");
   }
+  const noAlcohol = new Set(input.noAlcohol ?? []);
+  if ([...noAlcohol].some((id) => !ids.includes(id))) {
+    throw new Level33Error("BAD_CONFIG", "a drinking preference names somebody who is not playing");
+  }
   const order = shuffle(ids, rng);
   const game: Game = {
     schema: 1,
     status: "PLAYING",
     rounds,
+    adultMode: input.adultMode === true,
     round: 1,
     order,
-    players: order.map((id) => newPlayer(id, board.startId)),
+    players: order.map((id) => newPlayer(id, board.startId, noAlcohol.has(id))),
     turnIndex: 0,
     turn: null,
     turnSeq: 1,
+    usedCards: { TRUTH: [], DARE: [], CHOICE: [] },
+    lastEvent: null,
     ledger: [],
     createdAt: now,
     finishedAt: null,
@@ -152,67 +116,16 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
 }
 
 // ---------------------------------------------------------------------------
-// Points
-// ---------------------------------------------------------------------------
-
-/** SC-1, SP-7: every change is a ledger entry; a score never goes below the floor. */
-function award(
-  game: Game,
-  turn: Turn,
-  player: PlayerState,
-  source: PointSource,
-  requested: number,
-  spaceId: number | null
-): void {
-  if (requested === 0) return;
-  const applied = Math.max(requested, SCORE_FLOOR - player.score);
-  player.score += applied;
-  player.stats.pointsBySource[source] += applied;
-  game.ledger.push({
-    n: game.ledger.length + 1,
-    round: turn.round,
-    turnSeq: turn.seq,
-    playerId: player.id,
-    source,
-    spaceId,
-    requested,
-    applied,
-    scoreAfter: player.score,
-  });
-}
-
-// ---------------------------------------------------------------------------
 // Movement
 // ---------------------------------------------------------------------------
-
-function landOn(
-  game: Game,
-  turn: Turn,
-  player: PlayerState,
-  space: Space,
-  endedOnCenter: boolean,
-  deps: Deps
-): void {
-  const kind = endedOnCenter ? "CENTER" : space.kind;
-  player.stats.landed[kind] = (player.stats.landed[kind] ?? 0) + 1;
-  if (endedOnCenter) return;
-  if (space.kind === "POINTS" || space.kind === "TRAP") {
-    award(game, turn, player, "SPACE", space.points, space.id);
-    return;
-  }
-  if (
-    deps.specialPoints &&
-    (space.kind === "TRUTH_OR_DARE" || space.kind === "DUEL" || space.kind === "ROULETTE" || space.kind === "CHOICE")
-  ) {
-    award(game, turn, player, "SPECIAL", deps.specialPoints(space.kind, deps.rng), space.id);
-  }
-}
 
 /**
  * TN-5, TN-6: walks the remaining steps. At a Crossroads with steps left the
  * walk pauses until a route is chosen. Only a move that ends exactly on the
  * Center cashes its bonus, and it sends the player back to Start; a move
  * that walks through the Center gets nothing and goes on through Start.
+ * TN-7: then the space the move ended on resolves; an interactive space
+ * keeps the turn open until its event closes.
  */
 function walk(game: Game, turn: Turn, player: PlayerState, now: number, deps: Deps): void {
   const { board } = deps;
@@ -242,7 +155,16 @@ function walk(game: Game, turn: Turn, player: PlayerState, now: number, deps: De
     player.stats.centerVisits += 1;
     player.position = board.startId;
   }
-  landOn(game, turn, player, board.spaces[player.position], endedOnCenter, deps);
+  const space = board.spaces[player.position];
+  const kind = endedOnCenter ? "CENTER" : space.kind;
+  player.stats.landed[kind] = (player.stats.landed[kind] ?? 0) + 1;
+  if (!endedOnCenter) {
+    if (space.kind === "POINTS" || space.kind === "TRAP") {
+      award(game, turn, player, "SPACE", space.points, space.id);
+    } else if (beginEvent(game, turn, player, space, now, deps)) {
+      return;
+    }
+  }
   endTurn(game, turn, now, deps);
 }
 
@@ -272,62 +194,31 @@ function performRoute(
 }
 
 // ---------------------------------------------------------------------------
-// Turn flow
+// Waits that ran out, and automatic players
 // ---------------------------------------------------------------------------
 
-function endTurn(game: Game, turn: Turn, now: number, deps: Deps): void {
-  game.turnIndex += 1;
-  if (game.turnIndex >= game.order.length) {
-    if (deps.roundPoints) {
-      const points = deps.roundPoints(game, game.round, deps.rng);
-      for (const player of game.players) {
-        award(game, turn, player, "CHALLENGE", points[player.id] ?? 0, null);
-      }
-    }
-    game.turnIndex = 0;
-    game.round += 1;
-  }
-  if (game.round > game.rounds) {
-    finish(game, now);
-    return;
-  }
-  game.turnSeq += 1;
-  game.turn = newTurn(game, now);
-}
-
-/** SC-4: most points wins; several on top is a tie and names nobody. */
-function finish(game: Game, now: number): void {
-  const top = Math.max(...game.players.map((p) => p.score));
-  const winners = game.players.filter((p) => p.score === top).map((p) => p.id);
-  const result: GameResult = {
-    winners,
-    tie: winners.length > 1,
-    scores: game.players.map((p) => ({ playerId: p.id, score: p.score })),
-  };
-  game.status = "FINISHED";
-  game.round = game.rounds;
-  game.turn = null;
-  game.finishedAt = now;
-  game.result = result;
-}
-
 /**
- * TN-4, TN-5, TN-8: applies every overdue wait, and plays at once for
- * automatic players (while at least one person is still playing).
+ * TN-4, TN-5, TN-8: applies every overdue wait, and plays at once for an
+ * automatic player in turn (while at least one person is still playing).
+ * A wait for other people (a vote, a duel) only ends by itself or by its
+ * deadline.
  */
 function settle(game: Game, now: number, deps: Deps): void {
-  let guard = game.rounds * game.players.length * 4 + 16;
+  let guard = game.rounds * game.players.length * 8 + 32;
   while (game.status === "PLAYING" && game.turn && guard > 0) {
     guard -= 1;
     const turn = game.turn;
     const player = playerOf(game, turn.playerId);
     const someonePlays = game.players.some((p) => !p.automatic);
     const overdue = now >= turn.deadline;
-    if (!overdue && !(player.automatic && someonePlays)) break;
-    if (overdue && !player.automatic) {
-      player.missedActions += 1;
-      if (player.missedActions >= MISSED_ACTIONS_TO_AUTOMATIC) player.automatic = true;
+    const turnPlayersMove = turn.phase !== "EVENT" || eventWaitsForTurnPlayer(turn);
+    const automaticNow = player.automatic && someonePlays && turnPlayersMove;
+    if (!overdue && !automaticNow) break;
+    if (turn.phase === "EVENT") {
+      expireEvent(game, turn, player, now, deps, overdue ? "DEADLINE" : "AUTOMATIC");
+      continue;
     }
+    if (overdue) countMiss(player);
     if (turn.phase === "AWAITING_ROLL") {
       performRoll(game, turn, player, now, deps);
     } else {
@@ -336,19 +227,41 @@ function settle(game: Game, now: number, deps: Deps): void {
   }
 }
 
-function present(player: PlayerState): void {
-  player.missedActions = 0;
-  player.automatic = false;
-}
-
 function prepare(game: Game, now: number, deps: Deps): Game {
-  const m = clone(game);
+  const m = deps.inPlace === true ? game : clone(game);
   settle(m, now, deps);
   return m;
 }
 
+/**
+ * The frame of every command: applies overdue waits, checks the turn the
+ * command names, runs it and applies whatever became due. A repeat of the
+ * action that ended the game returns that final state.
+ */
+function act(
+  game: Game,
+  turnSeq: number,
+  /** The player who must be in turn, or null when the command belongs to somebody else. */
+  actorInTurn: string | null,
+  now: number,
+  deps: Partial<Deps> | undefined,
+  body: (m: Game, turn: Turn, player: PlayerState, d: Deps) => void
+): Game {
+  const d = withDeps(deps);
+  const m = prepare(game, now, d);
+  if (m.status === "FINISHED" || !m.turn) {
+    if (turnSeq === m.turnSeq) return m;
+    throw new Level33Error("GAME_FINISHED");
+  }
+  if (turnSeq !== m.turn.seq) throw new Level33Error("STALE_TURN");
+  if (actorInTurn !== null && actorInTurn !== m.turn.playerId) throw new Level33Error("NOT_YOUR_TURN");
+  body(m, m.turn, playerOf(m, m.turn.playerId), d);
+  settle(m, now, d);
+  return m;
+}
+
 // ---------------------------------------------------------------------------
-// Commands
+// Commands: the turn
 // ---------------------------------------------------------------------------
 
 /** Materializes overdue waits; call it before saving a read. */
@@ -363,33 +276,34 @@ export function markPresent(game: Game, playerId: string): Game {
   return m;
 }
 
-function requireTurn(m: Game, actorId: string, turnSeq: number): Turn {
-  if (m.status === "FINISHED" || !m.turn) throw new Level33Error("GAME_FINISHED");
-  if (turnSeq !== m.turn.seq) throw new Level33Error("STALE_TURN");
-  if (actorId !== m.turn.playerId) throw new Level33Error("NOT_YOUR_TURN");
-  return m.turn;
+/** AD-3: a player says, for themselves and privately, whether they prefer not to drink. */
+export function setNoAlcohol(game: Game, playerId: string, noAlcohol: boolean): Game {
+  const m = clone(game);
+  if (m.status === "FINISHED") throw new Level33Error("GAME_FINISHED");
+  const player = playerOf(m, playerId);
+  present(player);
+  player.private = noAlcohol === true ? { noAlcohol: true } : {};
+  return m;
+}
+
+/**
+ * AD-6: adult mode is turned off for the rest of the game; adult cards
+ * leave the deck from the next card. It cannot be turned on during a game
+ * (AD-1). Whether the caller is the host is the room's business.
+ */
+export function turnAdultModeOff(game: Game): Game {
+  const m = clone(game);
+  m.adultMode = false;
+  return m;
 }
 
 /** TN-1, TN-2, TN-3: the player in turn rolls; the die is drawn now, by the server. */
-export function roll(
-  game: Game,
-  actorId: string,
-  turnSeq: number,
-  now: number,
-  deps?: Partial<Deps>
-): Game {
-  const d = withDeps(deps);
-  const m = prepare(game, now, d);
-  if (m.status === "FINISHED" && turnSeq === m.turnSeq && m.players.some((p) => p.id === actorId)) {
-    return m; // replay of the roll that ended the game
-  }
-  const turn = requireTurn(m, actorId, turnSeq);
-  if (turn.phase !== "AWAITING_ROLL") return m; // replay of Roll
-  const player = playerOf(m, actorId);
-  present(player);
-  performRoll(m, turn, player, now, d);
-  settle(m, now, d);
-  return m;
+export function roll(game: Game, actorId: string, turnSeq: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => {
+    if (turn.phase !== "AWAITING_ROLL") return; // replay of Roll
+    present(player);
+    performRoll(m, turn, player, now, d);
+  });
 }
 
 /**
@@ -406,25 +320,95 @@ export function chooseRoute(
   now: number,
   deps?: Partial<Deps>
 ): Game {
-  const d = withDeps(deps);
-  const m = prepare(game, now, d);
-  if (m.status === "FINISHED" && turnSeq === m.turnSeq && m.players.some((p) => p.id === actorId)) {
-    return m;
-  }
-  const turn = requireTurn(m, actorId, turnSeq);
-  if (forkNumber < turn.forksDecided) return m; // replay of a choice already taken
-  if (turn.phase !== "AWAITING_ROUTE" || forkNumber !== turn.forksDecided) {
-    throw new Level33Error("WRONG_PHASE", "there is no route to choose now");
-  }
-  const player = playerOf(m, actorId);
-  const here = d.board.spaces[player.position];
-  if (!Number.isInteger(routeIndex) || routeIndex < 0 || routeIndex >= here.next.length) {
-    throw new Level33Error("BAD_ROUTE");
-  }
-  present(player);
-  performRoute(m, turn, player, routeIndex, false, now, d);
-  settle(m, now, d);
-  return m;
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => {
+    if (forkNumber < turn.forksDecided) return; // replay of a choice already taken
+    if (turn.phase !== "AWAITING_ROUTE" || forkNumber !== turn.forksDecided) {
+      throw new Level33Error("WRONG_PHASE", "there is no route to choose now");
+    }
+    const here = d.board.spaces[player.position];
+    if (!Number.isInteger(routeIndex) || routeIndex < 0 || routeIndex >= here.next.length) {
+      throw new Level33Error("BAD_ROUTE");
+    }
+    present(player);
+    performRoute(m, turn, player, routeIndex, false, now, d);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Commands: interactive spaces
+// ---------------------------------------------------------------------------
+
+/** TD-1: the player in turn chooses Truth or Dare; the card is drawn now. */
+export function chooseTruthOrDare(
+  game: Game,
+  actorId: string,
+  turnSeq: number,
+  kind: "TRUTH" | "DARE",
+  now: number,
+  deps?: Partial<Deps>
+): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyTruthOrDareChoice(m, turn, player, kind, now, d));
+}
+
+/** TD-2: Done (the table votes) or Pass (not fulfilled). AD-4: `substitute` marks the non-alcoholic alternative. */
+export function finishTruthOrDare(
+  game: Game,
+  actorId: string,
+  turnSeq: number,
+  outcome: "DONE" | "PASS",
+  now: number,
+  deps?: Partial<Deps>,
+  options?: { substitute?: boolean }
+): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) =>
+    applyTruthOrDareFinish(m, turn, player, outcome, options?.substitute === true, now, d)
+  );
+}
+
+/**
+ * TD-6: the card is replaced for the group, without penalty. `replaced` is
+ * the event's count of replacements. Whether the caller is the host is the
+ * room's business.
+ */
+export function replaceTruthOrDareCard(game: Game, turnSeq: number, replaced: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, null, now, deps, (m, turn, player, d) => applyCardReplacement(m, turn, player, replaced, now, d));
+}
+
+/** TD-3: a secret vote by one of the other players. */
+export function voteTruthOrDare(
+  game: Game,
+  voterId: string,
+  turnSeq: number,
+  fulfilled: boolean,
+  now: number,
+  deps?: Partial<Deps>
+): Game {
+  return act(game, turnSeq, null, now, deps, (m, turn, player, d) => applyTruthOrDareVote(m, turn, player, voterId, fulfilled, now, d));
+}
+
+/** DU-2: a duelist answers the question now open. */
+export function answerDuel(
+  game: Game,
+  actorId: string,
+  turnSeq: number,
+  questionIndex: number,
+  value: number,
+  now: number,
+  deps?: Partial<Deps>
+): Game {
+  return act(game, turnSeq, null, now, deps, (m, turn, player, d) =>
+    applyDuelAnswer(m, turn, player, actorId, questionIndex, value, now, d)
+  );
+}
+
+/** RL-3: the player in turn stops the wheel; `claimedAt` is the phone's estimate of the server's time at the tap. */
+export function stopRoulette(game: Game, actorId: string, turnSeq: number, claimedAt: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyRouletteStop(m, turn, player, claimedAt, now, d));
+}
+
+/** SP-5: the player in turn chooses one of the two options of a Choice space. */
+export function chooseOption(game: Game, actorId: string, turnSeq: number, option: 0 | 1, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyChoice(m, turn, player, option, now, d));
 }
 
 // ---------------------------------------------------------------------------

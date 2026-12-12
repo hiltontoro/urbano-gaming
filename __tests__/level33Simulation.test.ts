@@ -1,30 +1,28 @@
 import { describe, expect, it } from "vitest";
 
 import { STANDARD_BOARD, STANDARD_PARAMS, buildBoard } from "../lib/level33/board";
-import { createGame } from "../lib/level33/game";
+import { STANDARD_CONTENT } from "../lib/level33/content";
+import { createGame, roll } from "../lib/level33/game";
 import { CHALLENGE_MATCH_POINTS, CHALLENGE_PODIUM_POINTS } from "../lib/level33/rules";
 import {
+  ASSUMED_VALUES,
+  DEFAULT_BOTS,
   POLICIES,
   lookAhead,
   makeRoundPoints,
-  modelSpecialPoints,
+  playEvent,
   playGame,
   policyMean,
   policyShare,
+  rouletteTarget,
   runTournament,
   seededRng,
 } from "../lib/level33/simulation";
 import type { Game } from "../lib/level33/types";
+import { playToEnd } from "./helpers/level33Driver";
 
 /** The balance tests play thousands of whole games; the default 5 s is not enough under a loaded suite. */
 const SLOW = 120_000;
-
-function mean(kind: Parameters<typeof modelSpecialPoints>[0], samples = 40_000): number {
-  const rng = seededRng(7);
-  let total = 0;
-  for (let i = 0; i < samples; i += 1) total += modelSpecialPoints(kind, rng);
-  return total / samples;
-}
 
 function table(ids: string[], rounds = 10): Game {
   return createGame({ playerIds: ids, rounds }, 0, { rng: () => 0.9999 });
@@ -53,13 +51,59 @@ describe("seededRng", () => {
   });
 });
 
-describe("the assumed effect of interactive spaces", () => {
-  it("has the expected values the report documents", () => {
-    expect(mean("TRUTH_OR_DARE")).toBeCloseTo(1.8, 1);
-    expect(mean("DUEL")).toBeCloseTo(1.0, 1);
-    expect(mean("ROULETTE")).toBeCloseTo(0.6, 1);
-    expect(modelSpecialPoints("CHOICE", () => 0.5)).toBe(1);
-    expect(modelSpecialPoints("START", () => 0.5)).toBe(0);
+describe("the bots that play the interactive spaces", () => {
+  const face = (n: number) => (n - 1) / 6 + 0.01;
+
+  function landed(spaceId: number): Game {
+    const game = table(["a", "b", "c"]);
+    game.players[0].position = spaceId - 1;
+    let i = 0;
+    return roll(game, "a", 1, 1000, { rng: () => (i++ === 0 ? face(1) : 0.4) });
+  }
+
+  it("close every kind of event with real commands", () => {
+    for (const [spaceId, kind] of [[2, "TRUTH_OR_DARE"], [5, "DUEL"], [7, "ROULETTE"], [14, "CHOICE"]] as const) {
+      const open = landed(spaceId);
+      expect(open.turn!.event?.kind).toBe(kind);
+      const played = playEvent(open, 1000, {}, DEFAULT_BOTS, seededRng(3));
+      expect(played.game.turn, kind).toMatchObject({ seq: 2, playerId: "b", phase: "AWAITING_ROLL", event: null });
+      expect(played.game.lastEvent?.kind).toBe(kind);
+      expect(played.now).toBeGreaterThan(1000);
+      expect(open.turn!.seq, "the game handed in is not changed").toBe(1);
+    }
+  });
+
+  it("aim at the best sector only when their timing is good enough", () => {
+    const wheel = STANDARD_CONTENT.roulette;
+    expect(rouletteTarget(wheel, 4)).toBe(42); // the centre of the narrow +5
+    expect(rouletteTarget(wheel, 30)).toBe(186); // the centre of the wide +2
+  });
+
+  it("are close to what the careful route policy assumes each space is worth", () => {
+    const report = runTournament({ policies: ["RING", "ROUTE", "COIN", "SMART", "PRO"], games: 500, rounds: 10, seed: 5 });
+    const m = report.interactiveMeans;
+    expect(Math.abs(m.TRUTH_OR_DARE - ASSUMED_VALUES.TRUTH_OR_DARE)).toBeLessThan(0.4);
+    expect(Math.abs(m.ROULETTE - ASSUMED_VALUES.ROULETTE)).toBeLessThan(0.4);
+    expect(Math.abs(m.CHOICE - ASSUMED_VALUES.CHOICE)).toBeLessThan(0.4);
+    expect(Math.abs(m.DUEL / 2 - ASSUMED_VALUES.DUEL)).toBeLessThan(0.3); // both duelists score in a duel
+  }, SLOW);
+});
+
+describe("in-place mode (simulation only)", () => {
+  it("plays exactly the same game as the default, which copies", () => {
+    const copied = playToEnd(table(["a", "b", "c", "d"], 5), 0, { rng: seededRng(9) }).game;
+    const inPlace = playToEnd(table(["a", "b", "c", "d"], 5), 0, { rng: seededRng(9), inPlace: true }).game;
+    expect(inPlace).toEqual(copied);
+    expect(copied.status).toBe("FINISHED");
+  });
+
+  it("is the only way a transition touches the game it was given", () => {
+    const game = table(["a", "b"]);
+    const before = JSON.stringify(game);
+    const next = roll(game, "a", 1, 10, { rng: () => 0.5 });
+    expect(next).not.toBe(game);
+    expect(JSON.stringify(game)).toBe(before);
+    expect(roll(game, "a", 1, 10, { rng: () => 0.5, inPlace: true })).toBe(game);
   });
 });
 

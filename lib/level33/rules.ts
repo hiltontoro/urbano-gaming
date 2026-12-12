@@ -34,3 +34,27 @@ export const SCORE_FLOOR = 0;
  */
 export const CHALLENGE_PODIUM_POINTS = [10, 6, 3] as const;
 export const CHALLENGE_MATCH_POINTS = 5;
+
+/** TD-1 to TD-4: Truth or Dare. */
+export const TRUTH_OR_DARE_CHOOSE_SECONDS = 15;
+export const TRUTH_OR_DARE_PERFORM_SECONDS = 120;
+export const TRUTH_OR_DARE_VOTE_SECONDS = 20;
+export const TRUTH_OR_DARE_FULFILLED_POINTS = 3;
+export const TRUTH_OR_DARE_FAILED_POINTS = -3;
+
+/** DU-2 to DU-4: the Duel. */
+export const DUEL_READY_SECONDS = 5;
+export const DUEL_QUESTIONS = 3;
+export const DUEL_QUESTION_SECONDS = 10;
+export const DUEL_WIN_POINTS = 3;
+export const DUEL_LOSS_POINTS = -1;
+
+/** RL-2, RL-3: the Roulette. Speeds are degrees per second. */
+export const ROULETTE_SECONDS = 10;
+export const ROULETTE_LATENCY_WINDOW_MS = 250;
+export const ROULETTE_MIN_SPEED = 150;
+export const ROULETTE_MAX_SPEED = 210;
+
+/** SP-5: a Choice space. */
+export const CHOICE_SECONDS = 15;
+

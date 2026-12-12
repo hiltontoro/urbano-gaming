@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { STANDARD_BOARD, STANDARD_PARAMS, buildBoard } from "../lib/level33/board";
 import { chooseRoute, createGame, markPresent, roll, scoreboard, tick } from "../lib/level33/game";
 import { Level33Error } from "../lib/level33/types";
+import { DEFAULT_BOTS, playEvent, seededRng } from "../lib/level33/simulation";
 import type { Deps, Game } from "../lib/level33/types";
+import { playToEnd, playTurn } from "./helpers/level33Driver";
 
 const T0 = 1_800_000_000_000;
 const ROLL_MS = 20_000;
@@ -121,11 +123,13 @@ describe("movement and points (TN-6, SC-1, SP-7)", () => {
     expect(next.turn!.deadline).toBe(T0 + 1000 + ROLL_MS);
   });
 
-  it("records spaces with no effect in this slice but still counts them", () => {
+  it("keeps the turn open when the space is interactive (TN-7)", () => {
     const next = rollNow(start(["a", "b"]), 2); // space 2: Truth or Dare
     expect(next.players[0]).toMatchObject({ position: 2, score: 0 });
     expect(next.ledger).toEqual([]);
     expect(next.players[0].stats.landed).toEqual({ TRUTH_OR_DARE: 1 });
+    expect(next.turn).toMatchObject({ seq: 1, playerId: "a", phase: "EVENT" });
+    expect(next.turn!.event).toMatchObject({ kind: "TRUTH_OR_DARE", step: "CHOOSE" });
   });
 
   it("never lets a score go below zero, yet keeps the ledger honest", () => {
@@ -235,13 +239,15 @@ describe("round points seam (temporary, for the balance simulation)", () => {
       },
     });
     let g = start(["a", "b"], 5);
-    g = roll(g, "a", 1, T0 + 100, deps(2)); // space 2: no effect
+    g = roll(g, "a", 1, T0 + 100, deps(1)); // space 1: +1
     expect(calls).toEqual([]);
-    expect(g.players.map((p) => p.score)).toEqual([0, 0]);
-    g = roll(g, "b", 2, T0 + 200, deps(2));
+    expect(g.players.map((p) => p.score)).toEqual([1, 0]);
+    g = roll(g, "b", 2, T0 + 200, deps(1));
     expect(calls).toEqual([1]);
-    expect(g.players.map((p) => p.score)).toEqual([10, 3]);
+    expect(g.players.map((p) => p.score)).toEqual([11, 4]);
     expect(g.ledger.map((e) => [e.playerId, e.source, e.spaceId, e.applied, e.round])).toEqual([
+      ["a", "SPACE", 1, 1, 1],
+      ["b", "SPACE", 1, 1, 1],
       ["a", "CHALLENGE", null, 10, 1],
       ["b", "CHALLENGE", null, 3, 1],
     ]);
@@ -255,7 +261,8 @@ describe("round points seam (temporary, for the balance simulation)", () => {
     while (g.status === "PLAYING") {
       now += 100;
       const turn = g.turn!;
-      const deps: Partial<Deps> = { rng: () => face(2), roundPoints: () => ({ b: 1 }) };
+      // a 3 every turn: spaces 3, 6, 9, 12, 15, none of them interactive
+      const deps: Partial<Deps> = { rng: () => face(3), roundPoints: () => ({ b: 1 }) };
       g =
         turn.phase === "AWAITING_ROLL"
           ? roll(g, turn.playerId, turn.seq, now, deps)
@@ -266,8 +273,9 @@ describe("round points seam (temporary, for the balance simulation)", () => {
   });
 
   it("changes nothing when the game has no such seam", () => {
-    const g = rollNow(rollNow(start(["a", "b"], 5), 2), 2);
-    expect(g.ledger).toEqual([]);
+    const g = rollNow(rollNow(start(["a", "b"], 5), 3), 3);
+    expect(g.turn).toMatchObject({ round: 2 });
+    expect(g.ledger.filter((e) => e.source === "CHALLENGE")).toEqual([]);
     expect(g.players.every((p) => p.stats.pointsBySource.CHALLENGE === 0)).toBe(true);
   });
 });
@@ -336,15 +344,15 @@ describe("two forks in one move (the engine is not limited to this board)", () =
 
   function atSecondFork(): Game {
     const g = place(start(["a", "b"]), "a", 7, 5);
-    const first = roll(g, "a", 1, T0 + 1000, deps(() => face(5)));
-    expect(first.turn).toMatchObject({ phase: "AWAITING_ROUTE", forksDecided: 0, stepsLeft: 4 });
+    const first = roll(g, "a", 1, T0 + 1000, deps(() => face(4)));
+    expect(first.turn).toMatchObject({ phase: "AWAITING_ROUTE", forksDecided: 0, stepsLeft: 3 });
     expect(first.players[0].position).toBe(8);
     return chooseRoute(first, "a", 1, 0, 0, T0 + 2000, deps());
   }
 
   it("asks again at the second fork and numbers each decision", () => {
     const second = atSecondFork();
-    expect(second.turn).toMatchObject({ seq: 1, phase: "AWAITING_ROUTE", forksDecided: 1, stepsLeft: 3 });
+    expect(second.turn).toMatchObject({ seq: 1, phase: "AWAITING_ROUTE", forksDecided: 1, stepsLeft: 2 });
     expect(second.players[0].position).toBe(9);
   });
 
@@ -380,8 +388,13 @@ describe("idempotency and stale taps (TN-3)", () => {
 
   it("a late tap can never act on the next turn", () => {
     const game = start(["a", "b"]);
-    // a is overdue: the engine auto-rolls for a first, so a's own late tap is stale
-    expectCode(() => roll(game, "a", 1, T0 + ROLL_MS, scripted([face(2)])), "STALE_TURN");
+    // a is overdue: the engine rolls for a first (a 1, space 1) and the turn passes, so a's own late tap is stale
+    expectCode(() => roll(game, "a", 1, T0 + ROLL_MS, scripted([face(1)])), "STALE_TURN");
+    // when the automatic roll opens an event the turn is still a's: the late tap is a repeat and rolls nothing
+    const late = roll(game, "a", 1, T0 + ROLL_MS, scripted([face(2), face(6)]));
+    expect(late.turn).toMatchObject({ seq: 1, playerId: "a", phase: "EVENT", die: 2 });
+    expect(late.players[0]).toMatchObject({ position: 2, missedActions: 1 });
+    expect(late.players[0].stats.rolls).toBe(1);
   });
 
   it("does not mutate its input", () => {
@@ -390,12 +403,17 @@ describe("idempotency and stale taps (TN-3)", () => {
     expect(() => tick(frozen, T0 + ROLL_MS * 5, scripted([0]))).not.toThrow();
   });
 
-  it("stays plain JSON through a whole game", () => {
-    let g = start(["a", "b", "c"]);
-    for (let i = 0; i < 9; i += 1) {
-      g = rollNow(g, (i % 6) + 1);
+  it("stays plain JSON through a whole game, events included", () => {
+    let g = start(["a", "b", "c"], 5);
+    let now = T0;
+    const rng = seededRng(4);
+    while (g.status === "PLAYING") {
+      const played = playTurn(g, now, { rng });
+      g = played.game;
+      now = played.now;
       expect(JSON.parse(JSON.stringify(g))).toEqual(g);
     }
+    expect(g.turnSeq).toBe(15);
   });
 });
 
@@ -417,10 +435,13 @@ describe("deadlines and automatic players (TN-4, TN-8)", () => {
     expect(g.turn).toMatchObject({ playerId: "a", seq: 4 });
     g = tick(g, g.turn!.deadline, scripted([face(1)])); // a misses #2
     expect(g.players[0]).toMatchObject({ missedActions: 2, automatic: true });
+    // a's second automatic roll ended on a Truth or Dare, which an automatic player skips at once (TN-8)
+    expect(g.players[0].stats.truthOrDare.skipped).toBe(1);
+    expect(g.turn).toMatchObject({ playerId: "b", phase: "AWAITING_ROLL" });
     // b rolls; c rolls; then a (automatic) is played by the game within the same call
-    g = rollNow(g, 1, g.turn!.deadline - 5_000);
+    g = rollNow(g, 2, g.turn!.deadline - 5_000); // b: 1 -> 3
     const before = g.players[0].stats.rolls;
-    g = rollNow(g, 1, g.turn!.deadline - 5_000);
+    g = rollNow(g, 2, g.turn!.deadline - 5_000); // c: 1 -> 3, then a: 2 -> 3
     expect(g.players[0].stats.rolls).toBe(before + 1);
     expect(g.turn).toMatchObject({ playerId: "b", round: 3 });
   });
@@ -457,18 +478,9 @@ describe("deadlines and automatic players (TN-4, TN-8)", () => {
 });
 
 describe("rounds and the result (TN-9, TN-10, SC-4)", () => {
+  /** Whole turns with the same die every time; forks stay on the ring and events are closed by the driver. */
   function playOut(game: Game, die = 1): Game {
-    let g = game;
-    let now = T0;
-    while (g.status === "PLAYING") {
-      now += 500;
-      const turn = g.turn!;
-      g =
-        turn.phase === "AWAITING_ROLL"
-          ? rollNow(g, die, now)
-          : chooseRoute(g, turn.playerId, turn.seq, turn.forksDecided, 0, now); // stay on the ring
-    }
-    return g;
+    return playToEnd(game, T0, { rng: () => face(die) }).game;
   }
 
   it("runs every player once per round and finishes after the last round", () => {
@@ -502,8 +514,10 @@ describe("rounds and the result (TN-9, TN-10, SC-4)", () => {
     let lastTurn = g.turn!;
     while (g.status === "PLAYING") {
       lastTurn = g.turn!;
-      now += 500;
-      g = rollNow(g, 1, now);
+      // a 3 every turn ends on spaces 3, 6, 9, 12, 15: the last command of the game is a Roll
+      const played = playTurn(g, now, { rng: () => face(3) });
+      g = played.game;
+      now = played.now;
     }
     expect(roll(g, lastTurn.playerId, lastTurn.seq, now + 10, scripted([face(3)]))).toEqual(g);
     expectCode(() => roll(g, "a", lastTurn.seq + 1, now + 10), "GAME_FINISHED");
@@ -529,25 +543,56 @@ describe("invariants over many seeded games", () => {
     };
   }
 
-  it("conserves points, keeps scores non-negative and ends in exactly rounds x players turns", () => {
-    for (let seed = 1; seed <= 150; seed += 1) {
+  /** VI-3, VI-5: hidden material exists only while an event is open, and only under its `secret` key. */
+  function expectNoStraySecrets(g: Game, label: string): void {
+    const text = JSON.stringify(g);
+    const open = g.turn?.event ?? null;
+    if (!open) {
+      expect(text.includes('"secret"'), `${label}: a secret outlived its event`).toBe(false);
+    } else {
+      const withoutEvent = JSON.stringify({ ...g, turn: { ...g.turn, event: null } });
+      expect(withoutEvent.includes('"secret"'), `${label}: a secret outside the open event`).toBe(false);
+    }
+    if (g.status === "FINISHED") {
+      expect(g.players.every((p) => Object.keys(p.private).length === 0), `${label}: private data after the end`).toBe(true);
+    }
+  }
+
+  it("conserves points, keeps secrets inside open events and ends in exactly rounds x players turns", () => {
+    const seen = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
+    for (let seed = 1; seed <= 120; seed += 1) {
       const rng = lcg(seed);
       const count = 2 + Math.floor(rng() * 11);
       const rounds = ([5, 10, 15] as const)[Math.floor(rng() * 3)];
       const ids = Array.from({ length: count }, (_, i) => `p${i}`);
-      let g = createGame({ playerIds: ids, rounds }, T0, { rng });
+      const adultMode = rng() < 0.5;
+      const noAlcohol = ids.filter(() => rng() < 0.3);
+      let g = createGame({ playerIds: ids, rounds, adultMode, noAlcohol }, T0, { rng });
+      const sober = new Set(noAlcohol);
       let now = T0;
-      let turns = 0;
+      let steps = 0;
       while (g.status === "PLAYING") {
         now += 300;
         const turn = g.turn!;
         if (turn.phase === "AWAITING_ROLL") {
           g = roll(g, turn.playerId, turn.seq, now, { rng });
-        } else {
+        } else if (turn.phase === "AWAITING_ROUTE") {
           g = chooseRoute(g, turn.playerId, turn.seq, turn.forksDecided, rng() < 0.5 ? 0 : 1, now, { rng });
+        } else {
+          const event = turn.event!;
+          // AD-2, AD-3: an adult card only in adult mode and never for somebody who prefers not to drink
+          if (event.kind === "TRUTH_OR_DARE" && event.adult) {
+            expect(adultMode, `seed ${seed}: adult card in a neutral game`).toBe(true);
+            expect(sober.has(turn.playerId), `seed ${seed}: adult card for a player who prefers not to drink`).toBe(false);
+          }
+          const played = playEvent(g, now, { rng }, DEFAULT_BOTS, rng);
+          g = played.game;
+          now = played.now;
+          if (g.lastEvent && g.lastEvent.turnSeq === turn.seq) seen[g.lastEvent.kind] += 1;
         }
-        turns += 1;
-        expect(turns).toBeLessThan(5000);
+        expectNoStraySecrets(g, `seed ${seed}`);
+        steps += 1;
+        expect(steps).toBeLessThan(20000);
       }
       expect(g.turnSeq).toBe(rounds * count);
       for (const p of g.players) {
@@ -560,11 +605,19 @@ describe("invariants over many seeded games", () => {
         expect(p.position).toBeGreaterThanOrEqual(0);
         expect(p.position).toBeLessThan(STANDARD_BOARD.spaces.length);
         expect(p.position).not.toBe(STANDARD_BOARD.centerId);
+        const tod = p.stats.truthOrDare;
+        expect(tod.fulfilled + tod.notFulfilled + tod.passed + tod.skipped).toBe(p.stats.landed.TRUTH_OR_DARE ?? 0);
+        expect(p.stats.roulette.spins).toBe(p.stats.landed.ROULETTE ?? 0);
+        expect(p.stats.choices.chosen + p.stats.choices.defaulted).toBe(p.stats.landed.CHOICE ?? 0);
       }
+      const duels = g.players.reduce((sum, p) => sum + p.stats.duels.won - p.stats.duels.lost, 0);
+      expect(duels, `seed ${seed}: every duel won is a duel lost`).toBe(0);
       g.ledger.forEach((entry, i) => expect(entry.n).toBe(i + 1));
       const top = Math.max(...g.players.map((p) => p.score));
       expect(g.result!.winners.sort()).toEqual(g.players.filter((p) => p.score === top).map((p) => p.id).sort());
       expect(JSON.parse(JSON.stringify(g))).toEqual(g);
     }
-  });
+    // the games really went through every kind of event
+    for (const kind of Object.keys(seen) as (keyof typeof seen)[]) expect(seen[kind], kind).toBeGreaterThan(50);
+  }, 120_000); // 120 whole games, every command on a copy: seconds on a loaded machine
 });
