@@ -20,7 +20,7 @@ import {
 } from "../lib/duel/http/handlers";
 import { DuelService } from "../lib/duel/service";
 import { evaluateStatement } from "./helpers/duelMathStatements";
-import { fictitiousQuestions, memoryDuelWorld } from "./helpers/duelRoomMemory";
+import { fictitiousImageQuestions, fictitiousQuestions, memoryDuelWorld } from "./helpers/duelRoomMemory";
 
 /**
  * The screens of the host-less duel (/duelo). The ACTUAL shipped page and script run in jsdom, one window per phone, against the
@@ -97,6 +97,8 @@ interface Options {
   storage?: Record<string, string>;
   script?: string;
   clipboard?: (text: string) => Promise<void>;
+  /** The number of questions to choose when creating; left alone, the screen's own default. */
+  count?: number;
 }
 
 /** One phone. */
@@ -149,6 +151,7 @@ async function created(srv: Server, name = "Ana", category = "Historia", options
   const phone = open(srv, options);
   await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
   phone.type(name);
+  if (options.count) phone.button(`${options.count} preguntas`).click();
   phone.button(category).click();
   phone.button("Crear duelo").click();
   await until(() => expect(phone.screen()).toContain("Duelo creado"));
@@ -223,7 +226,7 @@ describe("creating a duel (/duelo)", () => {
     const srv = server();
     const phone = open(srv);
     await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
-    const categories = [...phone.doc.querySelectorAll(".cats button")].map((b) => [b.textContent, b.getAttribute("aria-pressed")]);
+    const categories = [...phone.doc.querySelectorAll(".cats button")].map((b) => [b.textContent, b.getAttribute("aria-checked")]);
     expect(categories).toEqual([["Sorpréndeme", "true"], ["Matemáticas", "false"], ["Historia", "false"], ["Ciencia", "false"]]);
     expect(phone.doc.querySelector('label[for="duel-name"]')!.textContent).toBe("Tu nombre");
 
@@ -1002,6 +1005,236 @@ describe("arithmetic rounds (Matemáticas)", () => {
     expect(smuggled(home.doc)).toEqual([]);
     expect(smuggled(away.doc)).toEqual([]);
     expect((home.win as any).__xss).toBeUndefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// How many questions, and which category.
+// ---------------------------------------------------------------------------
+
+/** Every bank category the screen knows, each with just enough questions to be offered. */
+const EVERY_BANK = [
+  "refranes", "cultura_general", "honduras", "futbol", "otros_deportes", "historia", "geografia", "banderas",
+  "ciencia", "animales", "cine_tv", "musica", "videojuegos", "comida", "tecnologia",
+].flatMap((category) => fictitiousQuestions(category, 10));
+
+const radios = (phone: Phone, group: string) => [...phone.doc.querySelectorAll<HTMLButtonElement>(`${group} [role="radio"]`)];
+const checked = (phone: Phone, group: string) =>
+  radios(phone, group).filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent);
+const tabStops = (phone: Phone, group: string) =>
+  radios(phone, group).filter((r) => r.getAttribute("tabindex") === "0").map((r) => r.textContent);
+/** A key pressed on whatever has the focus. */
+function press(phone: Phone, key: string) {
+  const event = new phone.win.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  phone.doc.activeElement!.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+describe("choosing how many questions and which category", () => {
+  it("offers 5 (chosen) or 10 on the same screen as the categories", async () => {
+    const srv = server();
+    const phone = open(srv);
+    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5 preguntas", "10 preguntas"]);
+    expect(checked(phone, ".counts")).toEqual(["5 preguntas"]);
+    expect(phone.doc.querySelector(".counts")!.getAttribute("role")).toBe("radiogroup");
+    expect(phone.doc.querySelector(".counts")!.getAttribute("aria-label")).toBe("Cuántas preguntas");
+    expect(phone.doc.querySelector(".cats")!.getAttribute("role")).toBe("radiogroup");
+
+    phone.type("Ana");
+    phone.button("10 preguntas").click();
+    expect(checked(phone, ".counts")).toEqual(["10 preguntas"]);
+    phone.button("Crear duelo").click();
+    await until(() => expect(phone.screen()).toContain("Duelo creado"));
+    expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
+      displayName: "Ana",
+      category: "sorprendeme",
+      questionCount: 10,
+    });
+    expect((await srv.view(phone.token())).questionCount).toBe(10);
+  });
+
+  it("lists all seventeen categories, each group one tab stop that the arrows move and choose", async () => {
+    const srv = server({ bank: EVERY_BANK });
+    const phone = open(srv);
+    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    expect(radios(phone, ".cats")).toHaveLength(17);
+    expect(radios(phone, ".cats").map((r) => r.textContent)).toContain("Banderas");
+    expect(radios(phone, ".cats").map((r) => r.textContent)).toContain("Cine y series");
+    expect(phone.screen()).not.toContain("Logos");
+    for (const group of [".counts", ".cats"]) {
+      expect(tabStops(phone, group)).toEqual(checked(phone, group));
+      expect(radios(phone, group).filter((r) => r.getAttribute("tabindex") === "-1")).toHaveLength(radios(phone, group).length - 1);
+    }
+    // The button that creates is held at the foot of the form, after both groups.
+    const form = phone.doc.querySelector("form")!;
+    expect(form.lastElementChild!.className).toBe("foot");
+    expect(form.lastElementChild!.textContent).toBe("Crear duelo");
+
+    radios(phone, ".counts")[0].focus();
+    expect(press(phone, "ArrowRight")).toBe(true);
+    expect(checked(phone, ".counts")).toEqual(["10 preguntas"]);
+    expect(phone.doc.activeElement!.textContent).toBe("10 preguntas");
+    press(phone, "ArrowDown"); // around to the first
+    expect(checked(phone, ".counts")).toEqual(["5 preguntas"]);
+    press(phone, "ArrowLeft");
+    expect(checked(phone, ".counts")).toEqual(["10 preguntas"]);
+    expect(tabStops(phone, ".counts")).toEqual(["10 preguntas"]);
+
+    radios(phone, ".cats")[0].focus();
+    press(phone, "End");
+    expect(checked(phone, ".cats")).toEqual(["Tecnología"]);
+    expect(tabStops(phone, ".cats")).toEqual(["Tecnología"]);
+    press(phone, "ArrowRight");
+    expect(checked(phone, ".cats")).toEqual(["Sorpréndeme"]);
+    press(phone, "ArrowUp");
+    press(phone, "Home");
+    press(phone, "ArrowDown");
+    expect(checked(phone, ".cats")).toEqual(["Matemáticas"]);
+    expect(phone.doc.activeElement!.textContent).toBe("Matemáticas");
+    expect(press(phone, "Tab")).toBe(false); // the Tab key is left to the browser
+
+    phone.type("Ana");
+    phone.button("Crear duelo").click();
+    await until(() => expect(phone.screen()).toContain("Duelo creado · Matemáticas"));
+    expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
+      displayName: "Ana",
+      category: "matematicas",
+      questionCount: 10,
+    });
+    expect(phone.errors).toEqual([]);
+  });
+
+  it("plays ten questions then sudden death: the rival sees the number first, and the rematch keeps it", async () => {
+    const srv = server();
+    const home = await created(srv, "Ana", "Historia", { count: 10 });
+    expect(home.screen()).toContain("10 preguntas"); // the waiting room
+
+    const away = open(srv, { address: `/duelo/${home.code()}` });
+    await until(() => expect(away.screen()).toContain("te retó a un duelo"));
+    expect(away.screen()).toContain("10 preguntas");
+    away.type("Luis");
+    away.button("Aceptar el reto").click();
+    await until(() => expect(away.screen()).toContain("Gana quien más acierte de las 10."));
+    home.look();
+    await until(() => expect(home.screen()).toContain("Gana quien más acierte de las 10."));
+    home.button("¡Vamos!").click();
+    away.button("¡Vamos!").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    home.look();
+    await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
+
+    for (let i = 0; i < 10; i++) {
+      await question(srv, home, away);
+      expect(home.screen()).toContain(`Pregunta ${i + 1} de 10`);
+      await playRound(srv, home, away, true, true);
+    }
+    await question(srv, home, away);
+    expect(home.screen()).toContain("Pregunta extra 1");
+    expect(home.text("#announce")).toMatch(/^Pregunta extra 1\. /);
+    await playRound(srv, home, away, true, false);
+    await until(() => expect(away.screen()).toContain("Ganó Ana 11 – 10"));
+    expect(home.doc.querySelectorAll(".rev")).toHaveLength(11);
+
+    home.button("Revancha con preguntas nuevas").click();
+    await until(() => expect(home.screen()).toContain("Revancha pedida"));
+    away.look();
+    await until(() => expect(away.screen()).toContain("Ana quiere la revancha."));
+    away.button("Revancha con preguntas nuevas").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    home.look();
+    await question(srv, home, away);
+    expect(home.screen()).toContain("Pregunta 1 de 10");
+    expect([...home.errors, ...away.errors]).toEqual([]);
+  }, 60_000);
+});
+
+// ---------------------------------------------------------------------------
+// Questions with a picture.
+// ---------------------------------------------------------------------------
+
+const pictures = (phone: Phone, selector = "#screen img:not(.duel-mark)") =>
+  [...phone.doc.querySelectorAll<HTMLImageElement>(selector)];
+const fails = (phone: Phone, image: Element) => image.dispatchEvent(new phone.win.Event("error"));
+
+describe("questions with a picture", () => {
+  const flags = () => server({ bank: fictitiousImageQuestions("banderas", 10) });
+  /** The number in the picture's name is the number of its right option. */
+  const numberOf = (image: HTMLImageElement) => Number(/figura(\d{4})\.svg$/.exec(image.getAttribute("src")!)![1]);
+
+  it("shows the picture with its question and never before, then in the recap of every round", async () => {
+    const srv = flags();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Banderas");
+    // Counting down: no picture, no address of one anywhere in the page.
+    expect(pictures(home)).toEqual([]);
+    expect(home.doc.documentElement.outerHTML).not.toContain("/duel/img/");
+
+    const seen: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      await question(srv, home, away);
+      const [image, ...more] = pictures(home);
+      expect(more).toEqual([]);
+      expect(image.getAttribute("src")).toMatch(/^\/duel\/img\/figura\d{4}\.svg$/);
+      expect(image.getAttribute("alt")).toBe("Imagen de la pregunta");
+      expect(image.parentElement!.className).toBe("q-image");
+      expect(rightOption(home).textContent).toContain(`Cierta ${numberOf(image)}`);
+      expect(pictures(away)[0].getAttribute("src")).toBe(image.getAttribute("src"));
+      seen.push(image.getAttribute("src")!);
+      await playRound(srv, home, away, true, false);
+      // The correction keeps the picture; the next question's is not there yet.
+      if (i < 4) {
+        await until(() => expect(home.screen()).toContain("Siguiente pregunta"));
+        expect(pictures(home).map((p) => p.getAttribute("src"))).toEqual([seen[i]]);
+      }
+    }
+    await until(() => expect(home.screen()).toContain("¡Ganaste 5 – 0!"));
+    const thumbs = pictures(home, ".rev .q-thumb img");
+    expect(thumbs.map((t) => t.getAttribute("src"))).toEqual(seen);
+    expect(new Set(seen).size).toBe(5);
+    expect(thumbs.every((t) => t.getAttribute("alt") === "Imagen de la pregunta")).toBe(true);
+    expect(home.doc.querySelectorAll(".rev")).toHaveLength(5);
+
+    // One thumbnail that does not load says so, and the rest of the recap stands.
+    fails(home, thumbs[0]);
+    expect(home.doc.querySelector(".rev .q-thumb")!.textContent).toBe("Sin imagen");
+    expect(pictures(home, ".rev .q-thumb img")).toHaveLength(4);
+    expect([...home.errors, ...away.errors]).toEqual([]);
+  }, 30_000);
+
+  it("says so when a picture does not load, and the question can still be answered", async () => {
+    const srv = flags();
+    const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Banderas");
+    await question(srv, home, away);
+    fails(home, pictures(home)[0]);
+    expect(pictures(home)).toEqual([]);
+    expect(home.text(".q-image.is-missing")).toBe("No se pudo cargar la imagen.");
+    expect(home.doc.querySelector('.q-image [role="status"]')).not.toBeNull();
+    expect(home.optionButtons().every((b) => !b.disabled)).toBe(true);
+    rightOption(home).click();
+    await until(() => expect(home.screen()).toContain("Respuesta enviada"));
+    // The screen was built again: the picture is asked for once more.
+    expect(pictures(home)).toHaveLength(1);
+    expect((await srv.view(home.token())).match.round.yourAnswer).not.toBeNull();
+    expect(home.errors).toEqual([]);
+  });
+
+  it("never makes an address out of anything but an opaque file name", async () => {
+    for (const image of ["../secreto1.svg", "https://example.test/a1b2c3d4.svg", "toyota.svg", "a1b2c3d4.svg?x=1", '"><img src=x1']) {
+      const srv = server({ bank: fictitiousImageQuestions("banderas", 10).map((q) => ({ ...q, image })) });
+      const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Banderas");
+      await question(srv, home, away);
+      expect(pictures(home), image).toEqual([]);
+      expect(home.text(".q-image.is-missing"), image).toBe("No se pudo cargar la imagen.");
+      expect(home.optionButtons()).toHaveLength(4);
+    }
+  }, 30_000);
+
+  it("shows no picture box for a question of words", async () => {
+    const srv = server();
+    const { home, away } = await started(srv);
+    await question(srv, home, away);
+    expect(home.doc.querySelector(".q-image")).toBeNull();
+    expect(pictures(home)).toEqual([]);
   });
 });
 

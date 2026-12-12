@@ -15,7 +15,11 @@
   var STORE_PREFIX = "urbano.duel.v1:";
   var TOKEN_HEADER = "x-duel-token";
   var ROOM_CODE = /^[A-Z0-9]{1,12}$/;
-  var STANDARD_ROUNDS = 5;
+  // How many questions a match may have; the first is the default. The server refuses anything else.
+  var QUESTION_COUNTS = [5, 10];
+  // A question's picture is only a file name of this shape (lib/duel/images.ts): nothing else is ever put in an address.
+  var IMAGE_NAME = /^(?=[a-z]*[0-9])[a-z0-9]{8,64}\.(?:svg|png|webp)$/;
+  var IMAGE_PATH = "/duel/img/";
   var GRACE_MS = 1000;
   var PLAY_POLL_MS = 1200;
   var IDLE_POLL_MS = 2500;
@@ -33,6 +37,7 @@
     PLAYER_NOT_FOUND: "Tu lugar en este duelo ya no es válido.",
     CATEGORY_UNAVAILABLE: "Esa categoría ya no está disponible. Elige otra.",
     INVALID_CATEGORY: "Esa categoría ya no está disponible. Elige otra.",
+    INVALID_QUESTION_COUNT: "Elige 5 o 10 preguntas.",
     INVALID_ANSWER: "Esa respuesta no es válida. Escribe un número entero.",
     CATEGORY_CHANGED: "La categoría cambió. Mira la nueva y decide.",
     ROUND_CLOSED: "Se acabó el tiempo para esa pregunta.",
@@ -63,6 +68,7 @@
     name: "",
     categories: [],
     category: null,
+    questionCount: QUESTION_COUNTS[0],
     signature: null,
     screen: null,
     expiredShown: false,
@@ -262,11 +268,33 @@
     return arena(options);
   }
 
-  function questionLabel(round) {
-    return round.phase === "SUDDEN_DEATH" ? "Pregunta extra " + (round.number - STANDARD_ROUNDS) : "Pregunta " + round.number + " de " + STANDARD_ROUNDS;
+  function questionLabel(view, round) {
+    return round.phase === "SUDDEN_DEATH" ? "Pregunta extra " + (round.number - view.questionCount) : "Pregunta " + round.number + " de " + view.questionCount;
   }
   function answerText(round, value) {
     return round.options ? String(round.options[value]) : String(value);
+  }
+
+  // ------------------------------------------------------------------ pictures
+
+  /**
+   * The picture of a question on a light plate, so that a dark flag is seen, or null for a question without one. What it says of
+   * itself is the same for every picture: the words never hint at the answer. One that does not load leaves a notice in its
+   * place and the question can still be answered; the next time the screen is built it is asked for again.
+   */
+  function picture(round, small) {
+    if (!round.image) return null;
+    var plate = el("div", { class: small ? "q-thumb" : "q-image" });
+    function failed() {
+      plate.textContent = "";
+      plate.className += " is-missing";
+      append(plate, small ? el("span", {}, "Sin imagen") : el("p", { role: "status" }, "No se pudo cargar la imagen."));
+    }
+    if (IMAGE_NAME.test(round.image)) {
+      // The listener goes on before the address, so no failure can slip past it.
+      append(plate, el("img", { on: { error: failed }, alt: "Imagen de la pregunta", src: IMAGE_PATH + round.image }));
+    } else failed();
+    return plate;
   }
 
   // ------------------------------------------------------------------ arithmetic rounds
@@ -538,32 +566,61 @@
     });
   }
 
-  function categoryGrid(categories, chosen, onChoose) {
-    var grid = el(
-      "div",
-      { class: "cats", role: "group", "aria-label": "Categoría" },
-      categories.map(function (category) {
-        return el(
-          "button",
-          {
-            type: "button",
-            class: "btn-ghost",
-            "aria-pressed": category.key === chosen ? "true" : "false",
-            "data-key": category.key,
-            "data-focus": "category-" + category.key,
-            on: {
-              click: function () {
-                var all = grid.querySelectorAll("button");
-                for (var i = 0; i < all.length; i++) all[i].setAttribute("aria-pressed", all[i].getAttribute("data-key") === category.key ? "true" : "false");
-                onChoose(category.key);
-              },
+  /**
+   * One choice out of several, as an ARIA radio group: a single stop for the Tab key, arrows (and Home, End) move and choose.
+   * `options` are {key, text}; `name` starts each control's data-focus, so a rebuilt screen keeps the keyboard where it was.
+   */
+  function choiceGroup(name, label, kind, options, chosen, onChoose) {
+    var current = 0;
+    for (var i = 0; i < options.length; i++) if (options[i].key === chosen) current = i;
+    var radios = options.map(function (option, index) {
+      return el(
+        "button",
+        {
+          type: "button",
+          role: "radio",
+          class: "btn-ghost",
+          "aria-checked": option.key === chosen ? "true" : "false",
+          tabindex: index === current ? "0" : "-1",
+          "data-key": option.key,
+          "data-focus": name + "-" + option.key,
+          on: {
+            click: function () {
+              choose(index);
             },
           },
-          category.label
-        );
-      })
-    );
-    return grid;
+        },
+        option.text
+      );
+    });
+    function choose(index) {
+      radios.forEach(function (radio, i) {
+        radio.setAttribute("aria-checked", i === index ? "true" : "false");
+        radio.setAttribute("tabindex", i === index ? "0" : "-1");
+      });
+      onChoose(options[index].key);
+    }
+    var group = el("div", { class: kind, role: "radiogroup", "aria-label": label }, radios);
+    group.addEventListener("keydown", function (event) {
+      var at = radios.indexOf(event.target);
+      if (at < 0 || event.altKey || event.ctrlKey || event.metaKey) return;
+      var steps = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+      var next = steps[event.key] ? (at + steps[event.key] + radios.length) % radios.length : event.key === "Home" ? 0 : event.key === "End" ? radios.length - 1 : -1;
+      if (next < 0) return;
+      event.preventDefault();
+      choose(next);
+      radios[next].focus();
+      // Clear of the button that stays at the foot of the screen (see .cats button in duelo.css).
+      if (radios[next].scrollIntoView) radios[next].scrollIntoView({ block: "nearest" });
+    });
+    return group;
+  }
+
+  function categoryGrid(categories, chosen, onChoose) {
+    var options = categories.map(function (category) {
+      return { key: category.key, text: category.label };
+    });
+    return choiceGroup("category", "Categoría", "cats", options, chosen, onChoose);
   }
 
   function nameField() {
@@ -597,12 +654,25 @@
       { novalidate: true, "data-form": "create" },
       el("label", { for: "duel-name" }, "Tu nombre"),
       name,
+      meta("Cuántas preguntas", "15 s cada una", true),
+      choiceGroup(
+        "count",
+        "Cuántas preguntas",
+        "counts",
+        QUESTION_COUNTS.map(function (count) {
+          return { key: String(count), text: count + " preguntas" };
+        }),
+        String(app.questionCount),
+        function (key) {
+          app.questionCount = Number(key);
+        }
+      ),
       meta("Elige categoría", null, true),
       categoryGrid(app.categories, app.category, function (key) {
         app.category = key;
       }),
-      meta("5 preguntas", "15 s cada una"),
-      submit
+      // Stays in sight however long the list of categories is.
+      el("div", { class: "foot" }, submit)
     );
     form.addEventListener("submit", function (event) {
       event.preventDefault();
@@ -622,7 +692,7 @@
     app.busy = "create";
     submit.disabled = true;
     var sentAt = monotonic();
-    api("POST", "/api/duel/rooms", { displayName: input.value, category: app.category }).then(function (result) {
+    api("POST", "/api/duel/rooms", { displayName: input.value, category: app.category, questionCount: app.questionCount }).then(function (result) {
       app.busy = null;
       submit.disabled = false;
       if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
@@ -671,7 +741,7 @@
         title(preview.challenger + " te retó a un duelo"),
         arena({ home: preview.challenger, away: "Tú" }),
         el("div", { class: "prompt-text" }, preview.category.label),
-        meta("5 preguntas", "15 s cada una"),
+        meta(preview.questionCount + " preguntas", "15 s cada una"),
         form
       )
     );
@@ -733,6 +803,7 @@
       "card-glow",
       title("Duelo creado · " + view.category.label),
       roomArena(view),
+      meta(view.questionCount + " preguntas", "15 s cada una"),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),
       el(
         "a",
@@ -784,7 +855,7 @@
       el(
         "ul",
         { class: "rules" },
-        el("li", {}, "Gana quien más acierte de las 5."),
+        el("li", {}, "Gana quien más acierte de las " + view.questionCount + "."),
         el("li", {}, "Si empatan, muerte súbita."),
         el("li", {}, "Sin respuesta a tiempo cuenta como error."),
         el("li", {}, "La app corrige y marca los puntos.")
@@ -833,17 +904,18 @@
           : null;
     return card(
       sudden ? "card-gold" : "card-glow",
-      hiddenTitle(questionLabel(round)),
+      hiddenTitle(questionLabel(view, round)),
       roomArena(view, { score: view.match.score }),
       sudden ? suddenDeathBanner(view) : null,
       el(
         "div",
         { class: "meta" },
-        el("span", { class: "caps", "aria-hidden": "true" }, questionLabel(round)),
+        el("span", { class: "caps", "aria-hidden": "true" }, questionLabel(view, round)),
         el("span", { id: "duel-clock", role: "timer", "aria-label": "Tiempo restante" })
       ),
       el("div", { class: "progress-bar", "aria-hidden": "true" }, el("div", { class: "progress-fill", id: "duel-fill" })),
       numeric ? operationBlock(round) : el("div", { class: "prompt-text" }, round.prompt),
+      picture(round),
       el("div", { class: "gap" }),
       numeric
         ? picked !== null
@@ -876,11 +948,12 @@
     var tie = next.phase === "SUDDEN_DEATH" && round.phase === "STANDARD";
     return card(
       next.phase === "SUDDEN_DEATH" ? "card-gold" : "",
-      hiddenTitle(questionLabel(round) + ": resultado"),
+      hiddenTitle(questionLabel(view, round) + ": resultado"),
       roomArena(view, { score: view.match.score }),
-      meta(questionLabel(round), null, true),
+      meta(questionLabel(view, round), null, true),
       el("div", { class: "correctness-banner " + (mine && mine.correct ? "correct" : "wrong") }, verdict),
       numeric ? operationBlock(round) : el("div", { class: "prompt-text" }, round.prompt),
+      picture(round),
       el("div", { class: "gap" }),
       numeric ? numberBoard(view, round, mine, theirs) : optionList(round.options || [], marks, null),
       numeric ? null : meta(theirs ? rivalName(view) + " eligió «" + answerText(round, theirs.value) + "»" : rivalName(view) + " no respondió"),
@@ -924,9 +997,10 @@
     return el(
       "div",
       { class: "rev" },
+      picture(round, true),
       el(
         "div",
-        {},
+        { class: "what" },
         el("span", { class: "asked" }, (round.phase === "SUDDEN_DEATH" ? "Extra: " : "") + round.prompt),
         el("strong", {}, (numeric ? "= " : "") + answerText(round, round.correctAnswer)),
         numeric ? null : reportButton(round, "Reportar")
@@ -1007,26 +1081,28 @@
       })
     );
     out.push(
-      button(
-        "Pedir revancha en esa categoría",
-        "btn-primary",
-        function () {
-          var chosen = app.picker.chosen;
-          app.picker = null;
-          rematch(chosen);
-        },
-        { disabled: sending, "data-focus": "rematch-category" }
-      )
-    );
-    out.push(
-      button(
-        "Cancelar",
-        "btn-ghost",
-        function () {
-          app.picker = null;
-          render();
-        },
-        { "data-focus": "cancel-category" }
+      el(
+        "div",
+        { class: "foot" },
+        button(
+          "Pedir revancha en esa categoría",
+          "btn-primary",
+          function () {
+            var chosen = app.picker.chosen;
+            app.picker = null;
+            rematch(chosen);
+          },
+          { disabled: sending, "data-focus": "rematch-category" }
+        ),
+        button(
+          "Cancelar",
+          "btn-ghost",
+          function () {
+            app.picker = null;
+            render();
+          },
+          { "data-focus": "cancel-category" }
+        )
       )
     );
     return out;
@@ -1062,7 +1138,7 @@
     if (screen === "countdown") return "El duelo está por empezar.";
     if (screen === "question") {
       var open = view.match.round;
-      return questionLabel(open) + ". " + (open.answerType === "NUMBER" ? "Calcula: " + spokenOperation(open.prompt) : open.prompt);
+      return questionLabel(view, open) + ". " + (open.answerType === "NUMBER" ? "Calcula: " + spokenOperation(open.prompt) : open.prompt);
     }
     if (screen === "result") return verdictOf(view).text;
     var round = view.match.resolved[view.match.resolved.length - 1];
