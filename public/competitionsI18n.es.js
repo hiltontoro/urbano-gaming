@@ -1196,7 +1196,7 @@ window.CompetitionsI18nEs = {
   "Tournament plan change": "Cambio del plan del torneo",
   "Try again": "Intentar de nuevo",
   "UNDER REVIEW": "EN REVISIÓN",
-  "URBANO": "URBANO",
+  "URBANO Gaming": "URBANO Gaming",
   "URBANO is not accepting applications to host competitions right now. You can read how hosting works above. This page will open for applications when the program does.": "Por ahora URBANO no está aceptando postulaciones para organizar competencias. Arriba podés leer cómo funciona. Esta página se va a abrir a las postulaciones cuando el programa abra.",
   "URBANO only": "Solo URBANO",
   "URBANO only. Change a match score or date when there is enough proof. The earlier decision stays on record with your reason. Files are deleted 30 days after the tournament ends.": "Solo para URBANO. Cambiá el marcador o la fecha de un partido cuando haya prueba suficiente. La decisión anterior queda registrada con tu motivo. Los archivos se borran 30 días después de que termine el torneo.",

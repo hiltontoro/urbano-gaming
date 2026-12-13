@@ -1,0 +1,22 @@
+/*
+ * Sign-in only: the URBANO (lifestyle) look — gold button with black text, system type, URBANO wordmark (Founder, 2026-12-13).
+ * The shared sign-in panel styles itself inline, hence !important. This file restyles it on these pages without touching urbanoAuth.js;
+ * delete it when the panel carries this design by itself.
+ */
+body .signin-btn, body #btn-signin { background: #d4af37; border: 1px solid #d4af37; color: #0a0a0a; font-weight: 700; border-radius: 99px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+body .signin-btn:hover, body #btn-signin:hover { background: #e0bd49; }
+/* Signed in, the same button only says who you are: that is not sign-in, so it goes back to the Gaming look. */
+body .signin-btn:has(+ a[data-urbano-signout]:not([style*="display: none"])), body #btn-signin:has(+ a[data-urbano-signout]:not([style*="display: none"])) { background: transparent; border-color: #3d3a47; color: #f5f1e8; font-family: inherit; font-weight: 600; }
+
+[data-urbano-signin-panel] { background: #101010 !important; color: #f5f1e8 !important; border: 1px solid rgba(212, 175, 55, .35) !important; border-radius: 20px !important; padding: 18px !important; box-shadow: 0 20px 50px rgba(0, 0, 0, .7) !important; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif !important; font-size: 14px !important; }
+[data-urbano-signin-panel]::before { content: ""; display: block; height: 28px; margin: 0 0 14px; background: url("/urbano-logo.png") left center / contain no-repeat; }
+[data-urbano-signin-panel] div, [data-urbano-signin-panel] p { color: #f5f1e8 !important; }
+[data-urbano-signin-panel] [data-msg][style*="179, 38, 30"] { color: #ff8a80 !important; }
+[data-urbano-signin-panel] input { background: #1a1a1a !important; color: #f5f1e8 !important; border: 1px solid #3d3a33 !important; border-radius: 12px !important; min-height: 46px; padding: 10px 12px !important; font-size: 16px !important; color-scheme: dark; }
+[data-urbano-signin-panel] button { font-family: inherit !important; min-height: 44px; }
+[data-urbano-signin-panel] :is([data-send], [data-verify], [data-continue], [data-choose-login], [data-welcome-continue]) { background: #d4af37 !important; color: #0a0a0a !important; border: 1px solid #d4af37 !important; border-radius: 12px !important; font-weight: 800 !important; }
+[data-urbano-signin-panel] [data-choose-register] { background: #1c1c1c !important; color: #f5f1e8 !important; border: 1px solid #3d3a33 !important; border-radius: 12px !important; font-weight: 700 !important; }
+[data-urbano-signin-panel] :is([data-method-email], [data-method-phone]) { background: #1c1c1c !important; color: #9b9689 !important; border: 1px solid #3d3a33 !important; border-radius: 12px !important; }
+[data-urbano-signin-panel] :is([data-method-email], [data-method-phone])[aria-pressed="true"] { color: #d4af37 !important; border-color: #d4af37 !important; }
+[data-urbano-signin-panel] :is([data-back], [data-switch-mode], [data-resend], [data-change], [data-create-instead]) { color: #d4af37 !important; background: transparent !important; border: 0 !important; }
+[data-urbano-signin-panel] button:disabled { opacity: .5; }

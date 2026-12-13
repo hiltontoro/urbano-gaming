@@ -1,39 +1,48 @@
 /*
- * URBANO look for the Competitions pages (Founder approved the proposal of 2026-12-12): gold, dark rounded cards, system type, no purple.
+ * URBANO Gaming look for the Competitions pages (Founder, 2026-12-13): Gaming purple #7C3AED / #B57CFF over charcoal, ivory primary
+ * action, Montserrat, pixel lockup and arcade frame; gold only for the logo dot and winners (URBANO Gaming Brandbook v1.0).
+ * The URBANO gold style belongs to sign-in alone (competitions-signin.css).
  * Loaded after each page's own <style>, so these tokens and shapes win. Colours and layout only: nothing here decides who may see or do anything.
  */
 :root {
   --bg-page: #0a0a0a; --bg-card: #101010; --surface-2: #161616;
-  --ink: #f5f1e8; --muted: #9b9689; --line: #262626; --line-strong: #3d3a33;
+  --ink: #f5f1e8; --muted: #9b9689; --line: #262626; --line-strong: #3d3a47;
   --gold: #d4af37; --gold-bg: rgba(212, 175, 55, .12);
-  --primary-fill: #d4af37; --primary-ink: #0a0a0a;
-  --exp-purple: #d4af37; --exp-purple-glow: rgba(212, 175, 55, .22); --exp-purple-bg: rgba(212, 175, 55, .12);
+  --purple: #7c3aed; --purple-soft: #b57cff;
+  --primary-fill: #f5f1e8; --primary-ink: #0a0a0a;
+  --exp-purple: #7c3aed; --exp-purple-glow: rgba(124, 58, 237, .45); --exp-purple-bg: rgba(124, 58, 237, .12);
   --wait: #f0b35a;
 }
-body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+body { font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 
-.brand-logo { display: block; height: 26px; width: auto; }
+.brand-logo { display: block; height: 46px; width: auto; filter: drop-shadow(0 0 10px rgba(124, 58, 237, .55)); }
 .signin-btn { border-radius: 99px; border-color: var(--line-strong); }
 .lang-switch { background: #1c1c1c; border-color: var(--line); padding: 2px; }
 .lang-switch button { border-radius: 99px; }
-.back-link:hover { color: var(--gold); }
+.back-link:hover { color: var(--purple-soft); }
 
 h1 { font-size: 28px; line-height: 1.12; letter-spacing: -.025em; font-weight: 800; }
 h2 { letter-spacing: -.02em; font-weight: 800; }
 .card, details.program { border-radius: 20px; border: 1px solid var(--line); background: var(--surface-2); }
-.card.accent, .card.hero { border-color: rgba(212, 175, 55, .32); box-shadow: none; background: linear-gradient(160deg, #1d180b, #141414 62%); }
-.eyebrow { color: var(--gold); text-transform: uppercase; letter-spacing: .2em; font-size: 11px; font-weight: 700; margin: 0 0 6px; }
+/* The arcade frame of the lockup, on the one card that heads a screen: cut corners, a purple edge and a fine second line. */
+.card.accent, .card.hero { position: relative; isolation: isolate; border-color: transparent; background: transparent; box-shadow: none; filter: drop-shadow(0 0 14px rgba(124, 58, 237, .28)); }
+.card.accent::before, .card.hero::before, .card.accent::after, .card.hero::after { content: ""; position: absolute; pointer-events: none; z-index: -1;
+  clip-path: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px); }
+.card.accent::before, .card.hero::before { inset: -1px; background: var(--purple); }
+.card.accent::after, .card.hero::after { inset: 1px; background: linear-gradient(160deg, #1b1230, #131217 62%); box-shadow: inset 0 0 0 4px #0f0c18, inset 0 0 0 5px rgba(181, 124, 255, .28); }
+.eyebrow::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 8px; background: var(--gold); clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%); }
+.eyebrow { color: var(--purple-soft); text-transform: uppercase; letter-spacing: .2em; font-size: 11px; font-weight: 700; margin: 0 0 6px; }
 .sub { color: var(--muted); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; margin: -1px; }
 
 /* Controls. :where keeps these weak, so a page's own classes still win; they exist for the controls that had no design at all. */
 :where(.content, .reports) :where(button:not([class]), button.secondary) { font: inherit; font-weight: 700; font-size: 14px; min-height: 46px; padding: 11px 16px; border-radius: 14px; border: 1px solid var(--line-strong); background: #1c1c1c; color: var(--ink); cursor: pointer; }
 :where(.content, .reports) :where(input:not([type="checkbox"]):not([type="radio"]):not([type="button"]), select, textarea) { font: inherit; font-size: 16px; min-height: 48px; max-width: 100%; padding: 11px 14px; border-radius: 14px; border: 1px solid var(--line-strong); background: #1a1a1a; color: var(--ink); color-scheme: dark; }
-:where(.content, .reports) input[type="checkbox"] { accent-color: var(--gold); }
+:where(.content, .reports) input[type="checkbox"] { accent-color: var(--purple); }
 :where(.content, .reports) button:disabled { opacity: .45; cursor: not-allowed; }
 .btn-primary, .btn-secondary, .btn-share, .btn-link, .btn-danger, .tab-btn { border-radius: 14px; }
-.btn-primary, .btn-link, body button.btn-gold { background: var(--gold); border: 1px solid var(--gold); color: #0a0a0a; font-weight: 800; }
-body button.btn-gold { font: inherit; font-weight: 800; font-size: 15px; min-height: 50px; padding: 12px 18px; border-radius: 14px; cursor: pointer; width: 100%; }
+.btn-primary, .btn-link, body button.btn-main { background: var(--primary-fill); border: 1px solid var(--primary-fill); color: var(--primary-ink); font-weight: 800; }
+body button.btn-main { font: inherit; font-weight: 800; font-size: 15px; min-height: 50px; padding: 12px 18px; border-radius: 14px; cursor: pointer; width: 100%; }
 .btn-secondary { border-color: var(--line-strong); background: #1c1c1c; }
 .field input, .field select, .field textarea { border-radius: 14px; border-color: var(--line-strong); background: #1a1a1a; }
 .status-pill { letter-spacing: .14em; }
@@ -44,18 +53,18 @@ body button.btn-gold { font: inherit; font-weight: 800; font-size: 15px; min-hei
 .fact small { display: block; color: #85817a; text-transform: uppercase; letter-spacing: .14em; font-size: 9.5px; font-weight: 700; }
 .fact strong { font-size: 16px; overflow-wrap: break-word; }
 .bar { height: 6px; background: var(--line); border-radius: 9px; margin-top: 14px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--gold); }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--purple), var(--purple-soft)); box-shadow: 0 0 10px var(--purple); }
 .tournament-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tournament-head h3 { margin: 0; }
-.chips { display: flex; gap: 8px; overflow-x: auto; margin: 16px 0 4px; padding-bottom: 4px; }
+.chips { display: flex; gap: 8px; overflow-x: auto; margin: 8px -16px 0; padding: 10px 16px; }
 body button.chip { font: inherit; font-weight: 700; font-size: 13.5px; min-height: 44px; padding: 10px 17px; border-radius: 99px; background: #1c1c1c; border: 1px solid var(--line); color: var(--ink); white-space: nowrap; cursor: pointer; }
-body button.chip[aria-pressed="true"] { background: var(--gold); border-color: var(--gold); color: #0a0a0a; }
+body button.chip[aria-pressed="true"] { background: var(--purple); border-color: var(--purple-soft); color: #fff; box-shadow: 0 0 14px rgba(124, 58, 237, .55); }
 .round h4, .section-title { font-size: 17px; letter-spacing: -.01em; margin: 18px 0 10px; }
 .match { border: 1px solid var(--line); border-radius: 20px; background: var(--surface-2); padding: 14px 16px; margin: 0 0 12px; }
-.match.yours { border-color: rgba(212, 175, 55, .45); background: #17130a; }
+.match.yours { border-color: var(--purple); background: #16111f; box-shadow: 0 0 18px rgba(124, 58, 237, .22); }
 .match-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12.5px; color: #85817a; }
 .pill { border: 1px solid var(--line-strong); border-radius: 99px; padding: 4px 10px; font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); text-align: right; }
-.pill.turn { color: var(--gold); border-color: rgba(212, 175, 55, .45); background: #0a0a0a; }
+.pill.turn { color: var(--purple-soft); border-color: var(--purple); background: #0a0a0a; }
 .pill.wait { color: var(--wait); border-color: rgba(240, 179, 90, .45); background: rgba(240, 179, 90, .08); }
 .team { display: flex; align-items: center; gap: 11px; padding: 6px 0; font-weight: 700; }
 .team .name { min-width: 0; overflow-wrap: break-word; }
@@ -65,14 +74,14 @@ body button.chip[aria-pressed="true"] { background: var(--gold); border-color: v
 .team.won .crest { border-color: var(--gold); }
 .crest { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: #0f0f0f; border: 1px solid var(--line-strong); flex: none; }
 .match-note { font-size: 13px; color: var(--muted); margin: 8px 0 0; }
-.match-note.corrected { color: var(--gold); font-weight: 700; }
+.match-note.corrected { color: var(--purple-soft); font-weight: 700; }
 .standings { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; margin-top: 14px; }
 .standings table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .standings caption { text-align: left; padding: 12px 12px 4px; font-weight: 800; }
 .standings th, .standings td { padding: 8px 9px; text-align: center; border-bottom: 1px solid var(--line); }
 .standings th:nth-child(2), .standings td:nth-child(2) { text-align: left; white-space: nowrap; }
 .standings th { color: #85817a; font-size: 10.5px; text-transform: uppercase; letter-spacing: .1em; }
-.standings td:last-child { color: var(--gold); font-weight: 800; }
+.standings td:last-child { color: var(--purple-soft); font-weight: 800; }
 .trail { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 8px; font-size: 14px; }
 .trail p { margin: 6px 0 0; color: var(--muted); overflow-wrap: anywhere; }
 
@@ -85,29 +94,29 @@ body .match-tools > button.open { width: 100%; min-height: 50px; margin-top: 4px
 .reports form label:not(.player):not(.sr-wrap) { display: block; margin: 10px 0 0; color: #85817a; text-transform: uppercase; letter-spacing: .12em; font-size: 10.5px; font-weight: 700; }
 .reports form label input, .reports form label select { display: block; width: 100%; margin-top: 6px; text-transform: none; letter-spacing: normal; }
 .reports form > button { margin: 12px 8px 0 0; }
-.reports form > button.btn-gold { margin-right: 0; }
+.reports form > button.btn-main { margin-right: 0; }
 
-.board { background: #17130a; border: 1px solid rgba(212, 175, 55, .32); border-radius: 20px; padding: 16px 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; text-align: center; gap: 6px; margin: 10px 0; }
+.board { background: #16111f; border: 1px solid rgba(124, 58, 237, .55); border-radius: 20px; padding: 16px 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: start; text-align: center; gap: 6px; margin: 10px 0; }
 .board > .dash { align-self: center; color: var(--muted); }
 .side .crest { width: 46px; height: 46px; margin: 0 auto 6px; font-size: 14px; }
 .side .name { display: block; font-size: 13px; min-height: 36px; overflow-wrap: break-word; color: var(--ink); }
 .stepper { display: flex; justify-content: center; align-items: center; gap: 4px; margin-top: 8px; }
 body .stepper input[type="button"] { width: 44px; height: 44px; flex: none; border-radius: 50%; background: #1c1c1c; border: 1px solid var(--line-strong); color: var(--ink); font-size: 22px; line-height: 1; cursor: pointer; padding: 0; -webkit-appearance: none; appearance: none; }
 body .stepper .sr-wrap { margin: 0; }
-body .stepper input[type="number"] { display: block; width: 52px; margin: 0; padding: 0; text-align: center; font-size: 36px; font-weight: 800; color: var(--gold); background: transparent; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: 0; -moz-appearance: textfield; appearance: textfield; }
+body .stepper input[type="number"] { display: block; width: 52px; margin: 0; padding: 0; text-align: center; font-size: 36px; font-weight: 800; color: var(--purple-soft); background: transparent; border: 0; border-bottom: 2px solid var(--line-strong); border-radius: 0; -moz-appearance: textfield; appearance: textfield; }
 body .stepper input[type="number"]::-webkit-inner-spin-button, body .stepper input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .players { border: 0; padding: 0; margin: 16px 0 0; display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .players legend { font-weight: 800; font-size: 15px; padding: 0; margin-bottom: 10px; float: left; width: 100%; }
 .player { position: relative; cursor: pointer; }
 .player input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .player span { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border-radius: 99px; background: #1c1c1c; border: 1px solid var(--line); font-weight: 700; font-size: 14px; }
-.player input:checked + span { background: var(--gold); border-color: var(--gold); color: #0a0a0a; }
-.player input:focus-visible + span { outline: 2px solid var(--gold); outline-offset: 2px; }
+.player input:checked + span { background: var(--purple); border-color: var(--purple-soft); color: #fff; }
+.player input:focus-visible + span { outline: 2px solid var(--purple-soft); outline-offset: 2px; }
 
 /* Forms in steps */
 .steps { display: flex; gap: 6px; margin: 4px 0 8px; }
 .steps i { height: 4px; flex: 1; border-radius: 9px; background: var(--line); }
-.steps i.on { background: var(--gold); }
+.steps i.on { background: var(--purple); box-shadow: 0 0 8px var(--purple); }
 .step-count { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
 .step-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
 .step-actions .btn-secondary { width: 100%; }
@@ -116,34 +125,34 @@ body .stepper input[type="number"]::-webkit-inner-spin-button, body .stepper inp
 .note { background: rgba(240, 179, 90, .08); border: 1px solid rgba(240, 179, 90, .35); border-radius: 14px; padding: 12px 14px; font-size: 14px; margin: 0 0 12px; }
 .reported { border: 1px solid var(--line); border-radius: 14px; padding: 4px 14px; margin-bottom: 12px; }
 .reported p { margin: 8px 0; font-size: 14px; }
-.drop { display: block; border: 1.5px dashed rgba(212, 175, 55, .5); border-radius: 14px; padding: 16px; text-align: center; color: var(--muted); font-size: 14px; cursor: pointer; }
+.drop { display: block; border: 1.5px dashed rgba(181, 124, 255, .55); border-radius: 14px; padding: 16px; text-align: center; color: var(--muted); font-size: 14px; cursor: pointer; }
 .drop input { display: block; width: 100%; margin-top: 10px; font-size: 13px; }
 .file-row { display: flex; justify-content: space-between; gap: 10px; background: #0f0f0f; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; margin-top: 8px; font-weight: 700; font-size: 13.5px; overflow-wrap: anywhere; }
 .file-row small { color: #85817a; font-weight: 600; white-space: nowrap; }
 
 @media (max-width: 640px) {
-  .brand-logo { height: 22px; }
+  .brand-logo { height: 40px; }
   .facts { gap: 6px; }
   .fact { padding: 9px 8px; }
 }
 
 /* On the member page the tournament's matches sit on the page itself, under the header card, not inside a second card. */
 .card.accent + .card.tournament { background: transparent; border: 0; border-radius: 0; padding: 0; }
-.card.accent + .card.tournament .tournament-head h3 { font-size: 11px; letter-spacing: .2em; color: var(--gold); }
+.card.accent + .card.tournament .tournament-head h3 { font-size: 11px; letter-spacing: .2em; color: var(--purple-soft); }
 body .tournament-head button.secondary { min-height: 40px; padding: 8px 14px; font-size: 12.5px; }
 a[data-urbano-signout] { font-size: 12.5px; color: var(--muted); }
 
 body .match-tools > button.open[hidden] { display: none; }
 .date-change { margin-top: 14px; }
-.date-change summary { cursor: pointer; color: var(--gold); font-weight: 700; font-size: 14px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
+.date-change summary { cursor: pointer; color: var(--purple-soft); font-weight: 700; font-size: 14px; min-height: 44px; display: flex; align-items: center; justify-content: center; }
 .reports .date-change form { margin-top: 0; }
 .reports form label[hidden] { display: none; }
 
 /* The whole dashed box is the file button; the system's own control, in the system's language, stays reachable but unseen. */
 .drop { position: relative; }
 .field.drop input[type="file"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.drop-hint { display: block; margin-top: 6px; color: var(--gold); font-weight: 700; }
-.drop:focus-within { outline: 2px solid var(--gold); outline-offset: 2px; }
+.drop-hint { display: block; margin-top: 6px; color: var(--purple-soft); font-weight: 700; }
+.drop:focus-within { outline: 2px solid var(--purple-soft); outline-offset: 2px; }
 @media (max-width: 480px) {
   .board { padding: 14px 6px; gap: 2px; }
   body .stepper { gap: 2px; }
@@ -153,6 +162,7 @@ body .match-tools > button.open[hidden] { display: none; }
 }
 
 /* Pages that paint every button (the organizer's administration) keep their own shapes; only the colours follow the new look. */
-body .signin-btn { background: transparent; color: var(--ink); border: 1px solid var(--line-strong); }
 body button.secondary { background: #1c1c1c; border: 1px solid var(--line-strong); color: var(--ink); }
 body button.dominant { color: #0a0a0a; }
+/* Gold is for winners and the logo dot; a status that is waiting on someone reads as waiting. */
+body .status-pill.gold { color: var(--wait); border-color: rgba(240, 179, 90, .45); }

@@ -109,7 +109,7 @@
   function mount(container, fixtureId, teamA, teamB, request, refresh, roundPath, correctionOnly, yourTurn) {
     const path = roundPath || "/api/gaming/competitions/fixtures/" + encodeURIComponent(fixtureId) + "/captain-result";
     const open = node("button", correctionOnly ? say("Correct the score") : yourTurn ? say("Report result →") : say("Match reports"));
-    open.className = yourTurn ? "btn-gold open" : "secondary open";
+    open.className = yourTurn ? "btn-main open" : "secondary open";
     const tools = node("div");
     tools.className = "match-tools";
     const output = node("div");
@@ -231,7 +231,7 @@
         }
         const count = node("p", say("0 players selected"));
         const submit = node("button", say("Submit team report"));
-        submit.className = "btn-gold";
+        submit.className = "btn-main";
         submit.disabled = true;
         const message = node("p");
         players.addEventListener("change", () => {
@@ -276,7 +276,7 @@
         const officialReason = input(official, say("Reason for the official score"), "text");
         officialReason.maxLength = 280;
         const submit = node("button", say("Save official score"));
-        submit.className = "btn-gold";
+        submit.className = "btn-main";
         const officialMessage = node("p");
         official.append(submit, officialMessage);
         official.addEventListener("submit", (event) => {
@@ -384,7 +384,7 @@
       note.textContent = say("Registration is frozen. The draw assigns the teams to their positions and cannot be repeated.");
       if (data.canDraw === true && !readOnly) {
         const draw = node("button", say("Draw teams and create matches"));
-        draw.className = "btn-gold";
+        draw.className = "btn-main";
         draw.onclick = async () => {
           draw.disabled = true;
           const saved = await request(path, { method:"POST", body:JSON.stringify({draw:true}) }).catch(() => null);
