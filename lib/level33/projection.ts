@@ -1,3 +1,4 @@
+import type { EntryInput } from "./types";
 import type { Challenge, ChallengeFormat, Color, Wheel, Game, PlayerState, PlayerStats, Turn, TurnEvent } from "./types";
 
 /**
@@ -69,11 +70,14 @@ interface ChallengeViewBase {
 export type ChallengeView =
   | (ChallengeViewBase & {
       mechanic: "WRITE_VOTE";
-      input: "TEXT" | "DRAWING";
-      step: "WRITE" | "VOTE";
+      input: EntryInput;
+      step: "SELFIE" | "WRITE" | "VOTE";
+      selfies: string[];
+      /** Whose selfie the viewer works on; nobody else's assignment is shown. */
+      yourSubjectId: string | null;
       submitted: string[];
       /** Anonymous: no entry says who wrote it until the result. */
-      entries: { entryId: number; text: string; hidden: boolean }[];
+      entries: { entryId: number; text: string; hidden: boolean; subjectId?: string }[];
       voted: string[];
       /** The viewer's own text, which entry is theirs, and their own vote. */
       yourText: string | null;
@@ -219,8 +223,12 @@ function challengeView(challenge: Challenge, viewerId: string | null, now: numbe
         mechanic: "WRITE_VOTE",
         input: challenge.input,
         step: challenge.step,
+        // a surprise: what the selfie is for shows only once it is in (a pose has to say what to pose)
+        ...(challenge.step === "SELFIE" && challenge.input !== "POSE" ? { promptId: null } : {}),
+        selfies: [...challenge.selfies],
+        yourSubjectId: (viewerId !== null ? challenge.subjects[viewerId] : undefined) ?? null,
         submitted: [...challenge.submitted],
-        entries: challenge.entries.map((e) => ({ entryId: e.entryId, text: e.text, hidden: e.hidden })),
+        entries: challenge.entries.map((e) => ({ entryId: e.entryId, text: e.text, hidden: e.hidden, ...(e.subjectId ? { subjectId: e.subjectId } : {}) })),
         voted: [...challenge.voted],
         yourText: typeof mineText === "string" ? mineText : null,
         yourEntryId: mineEntry !== undefined ? Number(mineEntry) : null,

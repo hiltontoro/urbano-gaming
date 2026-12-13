@@ -23,6 +23,8 @@ import {
   readyDuel,
   startChallenge,
   submitEntry,
+  submitSelfie,
+  removeSelfie,
   takeShot,
   tapClock,
   tick,
@@ -90,6 +92,8 @@ export interface Room {
   settings: RoomSettings;
   game: Game | null;
   createdAt: number;
+  /** Selfies by member id, in this process's memory only: never written to disk or to any service. */
+  photos: Map<string, { image: string; version: number }>;
 }
 
 export type RoomStore = Map<string, Room>;
@@ -142,7 +146,8 @@ function addMember(room: Room, rawName: unknown): { memberId: string; token: str
 }
 
 export function createRoom(store: RoomStore, name: unknown, now: number): { code: string; memberId: string; token: string } {
-  const room: Room = { code: newCode(store), hostId: "", members: [], settings: { ...DEFAULT_SETTINGS }, game: null, createdAt: now };
+  const room: Room = { code: newCode(store), hostId: "", members: [], settings: { ...DEFAULT_SETTINGS }, game: null,
+    photos: new Map(), createdAt: now };
   const joined = addMember(room, name);
   room.hostId = joined.memberId;
   store.set(room.code, room);
@@ -153,6 +158,25 @@ function roomOf(store: RoomStore, code: unknown): Room {
   const room = typeof code === "string" ? store.get(code.toUpperCase()) : undefined;
   if (!room) throw new RoomError("NOT_FOUND");
   return room;
+}
+
+const MAX_PHOTO_CHARACTERS = 200_000;
+
+/** A small JPEG the phone re-encoded itself (which also drops the camera's metadata), or nothing. */
+export function cleanPhoto(value: unknown): string {
+  if (typeof value !== "string" || value.length > MAX_PHOTO_CHARACTERS || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(value)) {
+    throw new RoomError("BAD_INPUT", "photo");
+  }
+  return value;
+}
+
+/** One selfie, for members of its room only. */
+export function readPhoto(store: RoomStore, code: unknown, token: unknown, memberId: unknown): { image: string } {
+  const room = roomOf(store, code);
+  memberOf(room, token);
+  const photo = typeof memberId === "string" ? room.photos.get(memberId) : undefined;
+  if (!photo) throw new RoomError("NOT_FOUND");
+  return { image: photo.image };
 }
 
 export function joinRoom(store: RoomStore, code: unknown, name: unknown): { code: string; memberId: string; token: string } {
@@ -187,6 +211,8 @@ export interface RoomView {
   board: typeof STANDARD_BOARD;
   wheels: typeof STANDARD_CONTENT.roulette;
   game: GameView | null;
+  /** Which members have a selfie, and which version of it: the pictures are fetched one by one. */
+  photos: Record<string, number>;
   /** Provisional rehearsal texts for what is on the table right now. */
   texts: Record<string, unknown>;
 }
@@ -237,6 +263,7 @@ export function readRoom(store: RoomStore, code: unknown, token: unknown, now: n
     board: STANDARD_BOARD,
     wheels: STANDARD_CONTENT.roulette,
     game,
+    photos: Object.fromEntries(Array.from(room.photos, ([id, photo]) => [id, photo.version])),
     texts: game && room.game ? textsFor(game, room.game) : {},
   };
 }
@@ -291,13 +318,21 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     if (room.game && room.game.status === "PLAYING") room.game = setNoAlcohol(room.game, member.id, member.noAlcohol);
     return;
   }
+  if (type === "removeSelfie") {
+    // whoever is in the picture may take it back at any time, also after the game it was for
+    room.photos.delete(member.id);
+    const open = room.game?.challenge;
+    if (room.game && open?.mechanic === "WRITE_VOTE" && open.selfies.includes(member.id)) room.game = removeSelfie(room.game, member.id, open.round, now);
+    return;
+  }
   if (type === "start") {
     requireHost(room, member);
     if (room.game && room.game.status === "PLAYING") throw new RoomError("ALREADY_STARTED");
     if (room.members.length < MIN_PLAYERS) throw new RoomError("BAD_INPUT", "at least two players");
+    room.photos.clear();
     room.game = createGame(
-      // the rehearsal opens with the drawing game so it is sure to be seen
-      { playerIds: room.members.map((m) => m.id), firstChallenge: "P-04", ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
+      // the rehearsal opens with the three selfie games and then the drawing one, so they are sure to be seen
+      { playerIds: room.members.map((m) => m.id), openingChallenges: ["P-20", "P-21", "P-22", "P-19"], ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
       now
     );
     return;
@@ -343,6 +378,13 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     case "shot":
       room.game = takeShot(game, me, n("turnSeq"), action.targetId as string | null, now);
       return;
+    case "selfie": {
+      const image = cleanPhoto(action.image);
+      // the engine says whether a selfie is wanted now, before the picture is kept
+      room.game = submitSelfie(game, me, n("round"), now);
+      room.photos.set(me, { image, version: now });
+      return;
+    }
     case "entry":
       room.game = submitEntry(game, me, n("round"), action.text as string, now);
       return;

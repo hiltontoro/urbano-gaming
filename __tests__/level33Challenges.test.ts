@@ -696,7 +696,7 @@ describe("challenge commands and their round (RC-1, TN-3)", () => {
 
   it("use the standard catalog of ten challenges over four mechanics", () => {
     const defs: readonly ChallengeDef[] = STANDARD_CONTENT.challenges;
-    expect(defs.map((d) => d.id)).toEqual(["P-01", "P-02", "P-03", "P-04", "P-06", "P-07", "P-09", "P-10", "P-11", "P-14", "P-15"]);
+    expect(defs.map((d) => d.id)).toEqual(["P-01", "P-02", "P-03", "P-06", "P-07", "P-09", "P-10", "P-11", "P-14", "P-19", "P-20", "P-21", "P-22", "P-15"]);
     expect(new Set(defs.map((d) => d.mechanic)).size).toBe(6); // write and vote, three kinds of pick, tap, quiz
     expect(defs.filter((d) => d.easy).map((d) => d.id)).toEqual(["P-06", "P-07", "P-09", "P-10", "P-11", "P-15"]);
   });

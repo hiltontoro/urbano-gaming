@@ -1,5 +1,5 @@
 import { applyDecreeReplacement } from "./decrees";
-import { applyEntry, applyEntryHide, applyEntryVote, applyPick, applyQuizAnswer, applyTap,
+import { applySelfie, applySelfieRemove, applyEntry, applyEntryHide, applyEntryVote, applyPick, applyQuizAnswer, applyTap,
   applyTapStart, expireChallenge, beginChallengeClock } from "./challenges";
 import { award, clone, countMiss, newTurn, playerOf, present, shuffle, withDeps } from "./core";
 import {
@@ -128,7 +128,7 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     usedCards: { TRUTH: [], DARE: [], CHOICE: [] },
     lastEvent: null,
     usedQuestions: [],
-    firstChallenge: input.firstChallenge ?? null,
+    openingChallenges: input.openingChallenges ?? [],
     lastMove: null,
     turnTimer: input.turnTimer === true,
     colors: {},
@@ -525,6 +525,15 @@ function actOnChallenge(
 /** Catalog M1: a player hands in their text (RC-5). */
 export function submitEntry(game: Game, playerId: string, round: number, text: string, now: number, deps?: Partial<Deps>): Game {
   return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyEntry(m, challenge, playerId, text, now, d));
+}
+
+/** A player hands in a selfie. The picture stays with the room; the engine only learns that it exists. */
+export function submitSelfie(game: Game, playerId: string, round: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applySelfie(m, challenge, playerId, now, d));
+}
+
+export function removeSelfie(game: Game, playerId: string, round: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applySelfieRemove(m, challenge, playerId, now, d));
 }
 
 /** Catalog M1: a player votes for an entry that is not their own. */

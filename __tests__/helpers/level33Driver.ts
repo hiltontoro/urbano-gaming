@@ -4,7 +4,7 @@ import {
   answerQuiz,
   chooseDuelOpponent,
   pickOption,
-  submitEntry,
+  submitEntry, submitSelfie,
   startClock,
   tapClock,
   voteEntry,
@@ -74,7 +74,8 @@ export function closeChallenge(game: Game, now: number, deps?: Partial<Deps>): {
     const c = g.challenge;
     t += 10;
     if (c.mechanic === "WRITE_VOTE") {
-      if (c.step === "WRITE") g = submitEntry(g, c.participants.find((id) => !c.submitted.includes(id)) as string, round, c.input === "DRAWING" ? "[[0,1,1,2,2]]" : "text", t, deps);
+      if (c.step === "SELFIE") g = submitSelfie(g, c.participants.find((id) => !c.selfies.includes(id)) as string, round, t, deps);
+      else if (c.step === "WRITE") g = submitEntry(g, c.participants.find((id) => !c.submitted.includes(id)) as string, round, c.input === "DRAWING" || c.input === "PAINT" ? "[[0,1,1,2,2]]" : "text", t, deps);
       else {
         const voter = c.participants.find((id) => !c.voted.includes(id)) as string;
         const entry = c.entries.find((e) => !e.hidden && c.secret.authors[String(e.entryId)] !== voter);

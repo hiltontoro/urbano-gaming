@@ -86,11 +86,19 @@ export interface RouletteSector {
 export type ChallengeMechanic = "WRITE_VOTE" | "MATCH_PICK" | "LONELY_NUMBER" | "SAFE_RISKY" | "TIMED_TAP" | "QUIZ";
 export type ChallengeCategory = "WIT" | "READ_THE_GROUP" | "RISK" | "REFLEXES" | "HEAD";
 
+/**
+ * WRITE_VOTE entries: words, a drawing from nothing, or one of the selfie
+ * games — paint on somebody's selfie, caption it, or pose for your own.
+ */
+export type EntryInput = "TEXT" | "DRAWING" | "PAINT" | "CAPTION" | "POSE";
+
 /** A prompt of a challenge. Its text lives in the story pack. */
 export interface ChallengePrompt {
   id: string;
   /** MATCH_PICK over authored options: how many there are. */
   options?: number;
+  /** Only drawn in adult mode. */
+  adult?: boolean;
   /** QUIZ of true or false: the right answer. It never leaves the server. */
   answer?: boolean;
 }
@@ -109,7 +117,7 @@ export interface ChallengeDef {
   /** QUIZ: generated arithmetic, or authored statements. */
   quiz?: "MULTIPLE" | "TRUE_FALSE";
   /** WRITE_VOTE: what each player hands in; text unless said otherwise. */
-  input?: "DRAWING";
+  input?: EntryInput;
   prompts: readonly ChallengePrompt[];
 }
 
@@ -374,12 +382,17 @@ interface ChallengeBase {
 
 export interface WriteVoteChallenge extends ChallengeBase {
   mechanic: "WRITE_VOTE";
-  input: "TEXT" | "DRAWING";
-  step: "WRITE" | "VOTE";
+  input: EntryInput;
+  step: "SELFIE" | "WRITE" | "VOTE";
+  /** Who has handed in a selfie and not taken it back. The pictures themselves live with the room, never here. */
+  selfies: string[];
+  /** PAINT and CAPTION: whose selfie each author works on; never their own. */
+  subjects: Record<string, string>;
   /** Who has handed in an entry. */
   submitted: string[];
   /** The entries, anonymous and in a drawn order, once writing closes. */
-  entries: { entryId: number; text: string; hidden: boolean }[];
+  /** `subjectId`: whose selfie the entry is about. */
+  entries: { entryId: number; text: string; hidden: boolean; subjectId?: string }[];
   voted: string[];
   secret: { texts: Record<string, string>; authors: Record<string, string>; votes: Record<string, number> };
 }
@@ -433,7 +446,7 @@ export interface ChallengeResult {
   /** With sides: the colour that won; null on a draw. */
   winner?: Color | null;
   /** WRITE_VOTE: every entry with its author and its votes. */
-  entries?: { playerId: string; text: string; votes: number; hidden: boolean }[];
+  entries?: { playerId: string; text: string; votes: number; hidden: boolean; subjectId?: string }[];
   /** Pick challenges: what each player picked. */
   picks?: Record<string, number>;
   /** TIMED_TAP: how far from the target each player stopped, in milliseconds. */
@@ -544,7 +557,7 @@ export interface Game {
   lastEvent: EventResult | null;
   usedQuestions: string[];
   /** The challenge asked to open the first round, when it can be played. */
-  firstChallenge: string | null;
+  openingChallenges: readonly string[];
   lastMove: LastMove | null;
   /** True: the game moves on by itself when a player takes too long. False (the default): it waits. */
   turnTimer: boolean;
@@ -602,7 +615,7 @@ export interface GameInput {
   stealDuels?: boolean;
   /** Off by default: nobody is hurried to roll or choose, and a round's game waits to be started. */
   turnTimer?: boolean;
-  firstChallenge?: string;
+  openingChallenges?: readonly string[];
   /** Tests and the simulation only: false plays without round challenges. */
   roundChallenges?: boolean;
 }

@@ -71,13 +71,17 @@ export const STANDARD_CHALLENGES: readonly ChallengeDef[] = [
   { id: "P-01", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-01", 30) },
   { id: "P-02", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-02", 30) },
   { id: "P-03", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-03", 30) },
-  { id: "P-04", category: "WIT", mechanic: "WRITE_VOTE", input: "DRAWING", minPlayers: 3, easy: false, prompts: prompts("P-04", 6) },
   { id: "P-06", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "OPTIONS", minPlayers: 3, easy: true, prompts: prompts("P-06", 30, (i) => ({ options: i % 2 === 0 ? 3 : 4 })) },
   { id: "P-07", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "PLAYERS", minPlayers: 4, easy: true, prompts: prompts("P-07", 30) },
   { id: "P-09", category: "RISK", mechanic: "LONELY_NUMBER", minPlayers: 4, easy: true, prompts: prompts("P-09", 1) },
   { id: "P-10", category: "RISK", mechanic: "SAFE_RISKY", minPlayers: 4, easy: true, prompts: prompts("P-10", 1) },
   { id: "P-11", category: "REFLEXES", mechanic: "TIMED_TAP", minPlayers: 3, easy: true, prompts: prompts("P-11", 1) },
   { id: "P-14", category: "HEAD", mechanic: "QUIZ", quiz: "MULTIPLE", minPlayers: 3, easy: false, prompts: [] },
+  // the drawing and selfie games use numbers the catalog document does not (yet) give away
+  { id: "P-19", category: "WIT", mechanic: "WRITE_VOTE", input: "DRAWING", minPlayers: 3, easy: false, prompts: prompts("P-19", 6) },
+  { id: "P-20", category: "WIT", mechanic: "WRITE_VOTE", input: "PAINT", minPlayers: 3, easy: false, prompts: prompts("P-20", 9, (i) => ({ adult: i >= 6 })) },
+  { id: "P-21", category: "WIT", mechanic: "WRITE_VOTE", input: "CAPTION", minPlayers: 3, easy: false, prompts: prompts("P-21", 8, (i) => ({ adult: i >= 5 })) },
+  { id: "P-22", category: "WIT", mechanic: "WRITE_VOTE", input: "POSE", minPlayers: 3, easy: false, prompts: prompts("P-22", 6, (i) => ({ adult: i >= 4 })) },
   { id: "P-15", category: "HEAD", mechanic: "QUIZ", quiz: "TRUE_FALSE", minPlayers: 3, easy: true, prompts: prompts("P-15", 60, (i) => ({ answer: i % 2 === 0 })) },
 ];
 

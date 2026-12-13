@@ -1,10 +1,10 @@
 import { cleanDrawing } from "../lib/level33/drawing";
-import type { DuelEvent } from "../lib/level33/types";
+import type { DuelEvent, WriteVoteChallenge } from "../lib/level33/types";
 import { describe, expect, it } from "vitest";
 
 import { sidesOf } from "../lib/level33/challenges";
 import { STANDARD_CONTENT } from "../lib/level33/content";
-import { createGame, roll, answerDuel, readyDuel, submitEntry, chooseOption, pickOption, skipWait, startChallenge, takeShot, tick } from "../lib/level33/game";
+import { createGame, roll, answerDuel, readyDuel, submitEntry, submitSelfie, removeSelfie, voteEntry, chooseOption, pickOption, skipWait, startChallenge, takeShot, tick } from "../lib/level33/game";
 import { projectGame } from "../lib/level33/projection";
 import { Level33Error } from "../lib/level33/types";
 import type { Color, Content, Game, GameInput } from "../lib/level33/types";
@@ -238,7 +238,7 @@ describe("a duel waits for both duelists (founder, 2026-12-13)", () => {
 });
 
 describe("the drawing challenge", () => {
-  const drawOnly: Content = { ...STANDARD_CONTENT, challenges: STANDARD_CONTENT.challenges.filter((d) => d.id === "P-04") };
+  const drawOnly: Content = { ...STANDARD_CONTENT, challenges: STANDARD_CONTENT.challenges.filter((d) => d.id === "P-19") };
   const opened = () => {
     let g = start(["a", "b", "c"]);
     for (let i = 0; i < 3; i += 1) g = landOn(g, 3, [], drawOnly);
@@ -247,7 +247,7 @@ describe("the drawing challenge", () => {
 
   it("takes strokes and nothing else", () => {
     const g = opened();
-    expect(g.challenge).toMatchObject({ id: "P-04", mechanic: "WRITE_VOTE", input: "DRAWING" });
+    expect(g.challenge).toMatchObject({ id: "P-19", mechanic: "WRITE_VOTE", input: "DRAWING" });
     const good = "[[0,1,1,500,500]]";
     for (const bad of ["<svg/>", "hola", "[]", "[[9,1,1]]", "[[0,1]]", "[[0,1,1001]]", "[[0,1.5,2]]", '[["0",1,1]]', `[[0,${"1,".repeat(40_000)}1]]`]) {
       expect(cleanDrawing(bad), bad.slice(0, 30)).toBe("");
@@ -258,8 +258,102 @@ describe("the drawing challenge", () => {
   });
 
   it("can be asked to open the first round", () => {
-    let g = createGame({ turnTimer: true, playerIds: ["a", "b", "c"], rounds: 5, firstChallenge: "P-04" }, T0, { rng: () => 0.9999 });
+    let g = createGame({ turnTimer: true, playerIds: ["a", "b", "c"], rounds: 5, openingChallenges: ["P-19"] }, T0, { rng: () => 0.9999 });
     for (let i = 0; i < 3; i += 1) g = landOn(g, 3, [], STANDARD_CONTENT);
-    expect(g.challenge!.id).toBe("P-04");
+    expect(g.challenge!.id).toBe("P-19");
+  });
+});
+
+describe("the selfie games (founder, 2026-12-13)", () => {
+  const only = (id: string): Content => ({ ...STANDARD_CONTENT, challenges: STANDARD_CONTENT.challenges.filter((d) => d.id === id) });
+  const STROKE = "[[1,1,1,500,500]]";
+  function opened(id: string, players = ["a", "b", "c"], extra = {}) {
+    let g = createGame({ turnTimer: true, playerIds: players, rounds: 5, ...extra }, T0, { rng: () => 0.9999 });
+    for (let i = 0; i < players.length; i += 1) g = landOn(g, 3, [], only(id));
+    return g;
+  }
+  const wv = (g: Game) => g.challenge as WriteVoteChallenge;
+  const deps = (id: string) => ({ content: only(id), rng: () => 0.3 });
+  const selfie = (g: Game, who: string, id = "P-20") => submitSelfie(g, who, 1, T0 + 2000, deps(id));
+  const all = (g: Game, id = "P-20") => wv(g).participants.reduce((game, who) => selfie(game, who, id), g);
+
+  it("asks for the selfie without saying what it is for", () => {
+    const g = opened("P-20");
+    expect(wv(g).step).toBe("SELFIE");
+    expect(projectGame(g, "a", T0 + 1000).challenge).toMatchObject({ step: "SELFIE", promptId: null });
+    expect((projectGame(all(g), "a", T0 + 3000).challenge as { promptId: string }).promptId).toMatch(/^P-20-/);
+    // a pose has to say what to pose
+    expect((projectGame(opened("P-22"), "a", T0 + 1000).challenge as { promptId: string }).promptId).toMatch(/^P-22-/);
+  });
+
+  it("gives everybody somebody else's selfie, and shows each player only their own assignment", () => {
+    const g = all(opened("P-20"));
+    expect(wv(g).step).toBe("WRITE");
+    for (const id of ["a", "b", "c"]) expect(wv(g).subjects[id]).not.toBe(id);
+    expect(new Set(Object.values(wv(g).subjects)).size).toBe(3);
+    const view = projectGame(g, "a", T0 + 3000);
+    expect((view.challenge as { yourSubjectId: string }).yourSubjectId).toBe(wv(g).subjects.a);
+    expect(JSON.stringify(view)).not.toContain('"subjects"');
+  });
+
+  it("lets those without a selfie play on somebody else's, and skips with fewer than two", () => {
+    const two = selfie(selfie(opened("P-20"), "a"), "b");
+    const late = tick(two, two.challenge!.deadline!, deps("P-20"));
+    expect(wv(late).step).toBe("WRITE");
+    expect(["a", "b"]).toContain(wv(late).subjects.c);
+    const one = selfie(opened("P-20"), "a");
+    expect(tick(one, one.challenge!.deadline!, deps("P-20")).lastChallenge).toMatchObject({ skipped: true });
+  });
+
+  it("takes paint as strokes, carries whose selfie it was into the vote and the result", () => {
+    let g = all(opened("P-20"));
+    expect(() => submitEntry(g, "a", 1, "bigote", T0 + 3000, deps("P-20"))).toThrow(Level33Error);
+    const subjects = { ...wv(g).subjects };
+    for (const id of ["a", "b", "c"]) g = submitEntry(g, id, 1, STROKE, T0 + 3000, deps("P-20"));
+    expect(wv(g).step).toBe("VOTE");
+    for (const e of wv(g).entries) expect(e.subjectId).toBe(subjects[wv(g).secret.authors[String(e.entryId)]]);
+    const done = tick(g, g.challenge!.deadline!, deps("P-20"));
+    expect(done.lastChallenge!.entries!.every((e) => e.subjectId === subjects[e.playerId])).toBe(true);
+  });
+
+  it("takes a caption as plain words", () => {
+    let g = all(opened("P-21"), "P-21");
+    g = submitEntry(g, "a", 1, "  se busca\npor bailar  ", T0 + 3000, deps("P-21"));
+    expect(wv(g).secret.texts.a).toBe("se busca por bailar");
+  });
+
+  it("sends a pose straight to the vote, and nobody votes for their own", () => {
+    const g = all(opened("P-22"), "P-22");
+    expect(wv(g).step).toBe("VOTE");
+    const own = wv(g).entries.find((e) => e.subjectId === "a")!;
+    expect(() => voteEntry(g, "a", 1, own.entryId, T0 + 3000, deps("P-22"))).toThrow(Level33Error);
+    expect(() => submitSelfie(g, "a", 1, T0 + 3000, deps("P-22"))).toThrow(Level33Error);
+  });
+
+  it("lets whoever is in a selfie take it back: what was made with it stops counting", () => {
+    let g = all(opened("P-20"));
+    for (const id of ["a", "b"]) g = submitEntry(g, id, 1, STROKE, T0 + 3000, deps("P-20"));
+    const gone = wv(g).subjects.a;
+    const after = removeSelfie(g, gone, 1, T0 + 4000, deps("P-20"));
+    expect(wv(after).selfies).not.toContain(gone);
+    expect(wv(after).submitted).not.toContain("a");
+    expect(wv(after).subjects.a).not.toBe(gone);
+    expect(wv(after).subjects.a).not.toBe("a");
+
+    const posing = all(opened("P-22"), "P-22");
+    const hidden = removeSelfie(posing, "b", 1, T0 + 4000, deps("P-22"));
+    expect(wv(hidden).entries.find((e) => e.subjectId === "b")).toMatchObject({ hidden: true });
+  });
+
+  it("keeps the spicy prompts for adult mode", () => {
+    const spicy = new Set(STANDARD_CONTENT.challenges.flatMap((d) => d.prompts).filter((p) => p.adult).map((p) => p.id));
+    expect(spicy.size).toBe(8);
+    for (const id of ["P-20", "P-21", "P-22"]) {
+      for (const u of [0, 0.5, 0.9999]) {
+        let g = createGame({ turnTimer: true, playerIds: ["a", "b", "c"], rounds: 5 }, T0, { rng: () => 0.9999 });
+        for (let i = 0; i < 3; i += 1) g = landOn(g, 3, [u, u, u], only(id));
+        expect(spicy.has(g.challenge!.promptId!), `${id} ${u}`).toBe(false);
+      }
+    }
   });
 });

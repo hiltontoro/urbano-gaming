@@ -85,7 +85,10 @@ const CHALLENGE_NAMES: Record<string, string> = {
   "P-01": "Chiste exprés",
   "P-02": "La excusa",
   "P-03": "Ponle nombre",
-  "P-04": "Dibújalo",
+  "P-19": "Dibújalo",
+  "P-20": "Píntale a la selfie",
+  "P-21": "Frase para la selfie",
+  "P-22": "Selfie en pose",
   "P-06": "Mayoría",
   "P-07": "Más probable",
   "P-09": "El número solitario",
@@ -97,7 +100,19 @@ const CHALLENGE_NAMES: Record<string, string> = {
 export const challengeName = (id: string): string => CHALLENGE_NAMES[id] ?? id;
 
 const PROMPTS: Record<string, readonly string[]> = {
-  "P-04": ["La torre Eiffel", "Un volcán en erupción", "Un gato", "Una pizza", "Un cohete", "Una palmera en la playa"],
+  "P-19": ["La torre Eiffel", "Un volcán en erupción", "Un gato", "Una pizza", "Un cohete", "Una palmera en la playa"],
+  "P-20": [
+    "El mejor peinado", "Conviértele en villano de película", "El mejor bigote", "El sombrero más épico", "Vístele de superhéroe", "Maquillaje de gala",
+    "El tatuaje más atrevido", "Vístele para una cita muy atrevida", "Cúbrele de besos: la noche fue intensa",
+  ],
+  "P-21": [
+    "El titular de su portada de revista", "Cartel de «Se busca»: ¿cuál es su delito?", "¿Qué está pensando?", "Sale en un anuncio: ¿qué vende?", "Lo que le acaba de decir a su jefe",
+    "Ponle una frase picante", "Su biografía para una app de citas, sin censura", "El mensaje que manda a las 3 de la mañana",
+  ],
+  "P-22": [
+    "Cara de «me escribió mi ex»", "Tu mejor pose de portada", "La cara más dramática", "Cara de «yo no fui»",
+    "La cara más seductora", "El mejor beso a la cámara",
+  ],
   "P-01": ["Escribe el peor chiste sobre ascensores.", "Escribe un chiste sobre lunes.", "Escribe un chiste sobre el wifi."],
   "P-02": ["Llegaste dos horas tarde a tu propio cumpleaños. ¿Tu excusa?", "Te comiste el pastel de otro. ¿Tu excusa?", "No contestaste el grupo en una semana. ¿Tu excusa?"],
   "P-03": ["Ponle nombre a un perro que solo ladra los domingos.", "Ponle nombre a una banda de tíos que tocan en bodas.", "Ponle nombre a un restaurante que solo vende sopa."],

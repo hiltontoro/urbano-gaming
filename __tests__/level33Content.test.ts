@@ -111,7 +111,7 @@ describe("validateContent can fail (negative controls)", () => {
 
 describe("the catalog of round challenges (RC-2)", () => {
   it("is valid and holds the ten of the starter set", () => {
-    expect(STANDARD_CONTENT.challenges).toHaveLength(11);
+    expect(STANDARD_CONTENT.challenges).toHaveLength(14);
     expect(validateContent(STANDARD_CONTENT)).toEqual([]);
   });
 

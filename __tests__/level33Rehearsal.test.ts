@@ -3,7 +3,7 @@ import { questionText } from "../lib/level33/rehearsal/texts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { handleAct, handleCreate, handleJoin, handleRead } from "../lib/level33/rehearsal/http";
-import { AVATARS, actInRoom, cleanName, createRoom, joinRoom, readRoom, RoomError } from "../lib/level33/rehearsal/room";
+import { AVATARS, actInRoom, cleanName, cleanPhoto, readPhoto, createRoom, joinRoom, readRoom, RoomError } from "../lib/level33/rehearsal/room";
 import type { RoomStore } from "../lib/level33/rehearsal/room";
 
 /**
@@ -255,5 +255,38 @@ describe("the rehearsal page", () => {
   it("is valid JavaScript", () => {
     const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
     expect(() => new (require("node:vm").Script)(script)).not.toThrow();
+  });
+});
+
+describe("selfies stay with the room (founder, 2026-12-13)", () => {
+  const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+
+  it("accepts a small JPEG the phone made and nothing else", () => {
+    expect(cleanPhoto(PHOTO)).toBe(PHOTO);
+    for (const bad of [
+      null,
+      "https://example.invalid/x.jpg",
+      "data:image/svg+xml;base64,PHN2Zz4=",
+      "data:image/jpeg;base64,PHNjcmlwdD4=",
+      "data:image/jpeg;base64,/9j/\"><script>",
+      "data:image/jpeg;base64,/9j/" + "A".repeat(200_001),
+    ]) {
+      expect(() => cleanPhoto(bad), String(bad).slice(0, 40)).toThrow(RoomError);
+    }
+  });
+
+  it("keeps a selfie only when the game asks for one, shows it to the room, and deletes it on request", () => {
+    const store: RoomStore = new Map();
+    const { code, token: host } = createRoom(store, "Hix", T0);
+    const ana = joinRoom(store, code, "Ana").token;
+    expect(() => actInRoom(store, code, ana, { type: "selfie", round: 1, image: PHOTO }, T0)).toThrow();
+    const me = readRoom(store, code, ana, T0).you.id;
+    store.get(code)!.photos.set(me, { image: PHOTO, version: 1 });
+    expect(readRoom(store, code, host, T0).photos).toEqual({ [me]: 1 });
+    expect(JSON.stringify(readRoom(store, code, host, T0))).not.toContain("base64");
+    expect(readPhoto(store, code, host, me)).toEqual({ image: PHOTO });
+    expect(() => readPhoto(store, code, "nobody", me)).toThrow(RoomError);
+    actInRoom(store, code, ana, { type: "removeSelfie" }, T0);
+    expect(() => readPhoto(store, code, host, me)).toThrow(RoomError);
   });
 });

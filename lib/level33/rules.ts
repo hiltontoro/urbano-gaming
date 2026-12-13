@@ -81,6 +81,11 @@ export const IMPOSTOR_MIN_PLAYERS = 8;
 export const CHALLENGE_READY_SECONDS = 3;
 export const CHALLENGE_WRITE_SECONDS = 45;
 export const CHALLENGE_DRAW_SECONDS = 120;
+export const CHALLENGE_SELFIE_SECONDS = 90;
+export const CHALLENGE_PAINT_SECONDS = 90;
+export const CHALLENGE_CAPTION_SECONDS = 60;
+/** A selfie game needs at least this many selfies to be worth playing. */
+export const SELFIE_MINIMUM = 2;
 /** The countdown once both duelists are ready. */
 export const DUEL_COUNTDOWN_SECONDS = 3;
 export const CHALLENGE_VOTE_SECONDS = 30;

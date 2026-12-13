@@ -15,7 +15,11 @@ import {
   CHALLENGE_TAP_TARGET_MS,
   CHALLENGE_TRUE_FALSE_QUESTIONS,
   CHALLENGE_VOTE_SECONDS,
+  CHALLENGE_CAPTION_SECONDS,
   CHALLENGE_DRAW_SECONDS,
+  CHALLENGE_PAINT_SECONDS,
+  CHALLENGE_SELFIE_SECONDS,
+  SELFIE_MINIMUM,
   CHALLENGE_WRITE_SECONDS,
   IMPOSTOR_MIN_PLAYERS,
   LONELY_NUMBER_MAX,
@@ -31,6 +35,7 @@ import type {
   ChallengeDef,
   ChallengeFormat,
   Color,
+  EntryInput,
   ChallengePrompt,
   ChallengeResult,
   Deps,
@@ -162,9 +167,9 @@ function bySides(challenge: Challenge, result: Outcome, deps: Deps): Outcome {
 function chooseChallenge(game: Game, active: number, deps: Deps): ChallengeDef | null {
   let pool = deps.content.challenges.filter((def) => def.minPlayers <= active);
   if (pool.length === 0) return null;
+  const asked = pool.find((def) => def.id === game.openingChallenges[game.round - 1]);
+  if (asked && !game.usedChallenges.includes(asked.id)) return asked;
   if (game.round === 1) {
-    const asked = pool.find((def) => def.id === game.firstChallenge);
-    if (asked) return asked;
     const easy = pool.filter((def) => def.easy);
     if (easy.length > 0) pool = easy;
   }
@@ -185,10 +190,11 @@ function drawPrompts(game: Game, def: ChallengeDef, count: number, deps: Deps): 
   const drawn: ChallengePrompt[] = [];
   for (let i = 0; i < count && def.prompts.length > 0; i += 1) {
     const used = game.usedPrompts[def.id] ?? [];
-    let unused = def.prompts.filter((p) => !used.includes(p.id) && !drawn.some((d) => d.id === p.id));
+    const allowed = def.prompts.filter((p) => !p.adult || game.adultMode);
+    let unused = allowed.filter((p) => !used.includes(p.id) && !drawn.some((d) => d.id === p.id));
     if (unused.length === 0) {
       game.usedPrompts[def.id] = [];
-      unused = def.prompts.filter((p) => !drawn.some((d) => d.id === p.id));
+      unused = allowed.filter((p) => !drawn.some((d) => d.id === p.id));
       if (unused.length === 0) break;
     }
     const prompt = pick(unused, deps.rng);
@@ -205,12 +211,22 @@ function skipped(round: number): ChallengeResult {
 /** A time in the future that never arrives: a clock that has not started. */
 const NOT_STARTED = Number.MAX_SAFE_INTEGER;
 
+const WRITE_SECONDS: Record<EntryInput, number> = {
+  TEXT: CHALLENGE_WRITE_SECONDS,
+  DRAWING: CHALLENGE_DRAW_SECONDS,
+  PAINT: CHALLENGE_PAINT_SECONDS,
+  CAPTION: CHALLENGE_CAPTION_SECONDS,
+  POSE: CHALLENGE_VOTE_SECONDS, // never written: a pose goes from the selfies to the vote
+};
+
+const asksSelfies = (input: EntryInput) => input === "PAINT" || input === "CAPTION" || input === "POSE";
+
 /** Sets the clocks of a challenge running. */
 export function beginChallengeClock(challenge: Challenge, now: number): void {
   const ready = now + CHALLENGE_READY_SECONDS * SECOND;
   switch (challenge.mechanic) {
     case "WRITE_VOTE":
-      challenge.deadline = now + (challenge.input === "DRAWING" ? CHALLENGE_DRAW_SECONDS : CHALLENGE_WRITE_SECONDS) * SECOND;
+      challenge.deadline = now + (challenge.step === "SELFIE" ? CHALLENGE_SELFIE_SECONDS : WRITE_SECONDS[challenge.input]) * SECOND;
       return;
     case "TIMED_TAP":
       // each player starts their own clock: nothing to get ready for
@@ -254,7 +270,9 @@ function drawChallenge(game: Game, now: number, deps: Deps): void {
         input: def.input ?? "TEXT",
         promptId: drawPrompts(game, def, 1, deps)[0]?.id ?? null,
         deadline: null,
-        step: "WRITE",
+        step: asksSelfies(def.input ?? "TEXT") ? "SELFIE" : "WRITE",
+        selfies: [],
+        subjects: {},
         submitted: [],
         entries: [],
         voted: [],
@@ -377,18 +395,88 @@ export function cleanEntry(text: unknown): string {
   return Array.from(oneLine).slice(0, CHALLENGE_ENTRY_MAX_LENGTH).join("").trim();
 }
 
+/** Deals the entries, anonymous and in a drawn order, and opens the vote. */
+function openVote(challenge: WriteVoteChallenge, authors: string[], now: number): void {
+  challenge.entries = authors.map((author, i) => {
+    const subjectId = challenge.input === "POSE" ? author : challenge.subjects[author];
+    return { entryId: i + 1, text: challenge.secret.texts[author] ?? "", hidden: false, ...(subjectId ? { subjectId } : {}) };
+  });
+  authors.forEach((author, i) => {
+    challenge.secret.authors[String(i + 1)] = author;
+  });
+  challenge.step = "VOTE";
+  challenge.deadline = now + CHALLENGE_VOTE_SECONDS * SECOND;
+}
+
 function closeWriting(game: Game, challenge: WriteVoteChallenge, now: number, deps: Deps): void {
   const authors = shuffle(challenge.submitted, deps.rng);
   if (authors.length < minimumOf(challenge, deps)) {
     close(game, challenge, { skipped: true, points: {} }, now, deps); // RC-6
     return;
   }
-  challenge.entries = authors.map((author, i) => ({ entryId: i + 1, text: challenge.secret.texts[author], hidden: false }));
-  authors.forEach((author, i) => {
-    challenge.secret.authors[String(i + 1)] = author;
-  });
-  challenge.step = "VOTE";
-  challenge.deadline = now + CHALLENGE_VOTE_SECONDS * SECOND;
+  openVote(challenge, authors, now);
+}
+
+/**
+ * The selfies are in. A pose goes straight to the vote; otherwise each
+ * player gets somebody else's selfie to work on. Those who handed none in
+ * still play, on one of the others'.
+ */
+function closeSelfies(game: Game, challenge: WriteVoteChallenge, now: number, deps: Deps): void {
+  if (challenge.selfies.length < SELFIE_MINIMUM) {
+    close(game, challenge, { skipped: true, points: {} }, now, deps); // RC-6
+    return;
+  }
+  const ring = shuffle(challenge.selfies, deps.rng);
+  if (challenge.input === "POSE") {
+    openVote(challenge, ring, now);
+    return;
+  }
+  for (const id of challenge.participants) {
+    const at = ring.indexOf(id);
+    challenge.subjects[id] = at >= 0 ? ring[(at + 1) % ring.length] : pick(ring, deps.rng);
+  }
+  challenge.step = "WRITE";
+  challenge.deadline = now + WRITE_SECONDS[challenge.input] * SECOND;
+}
+
+function selfieGame(challenge: Challenge, playerId: string): WriteVoteChallenge {
+  if (challenge.mechanic !== "WRITE_VOTE" || !asksSelfies(challenge.input)) throw new Level33Error("WRONG_PHASE", "this challenge takes no selfie");
+  if (!challenge.participants.includes(playerId)) throw new Level33Error("NOT_ALLOWED", "this player is not in the challenge");
+  return challenge;
+}
+
+/** A player hands in a selfie; sending it again replaces the picture while the step lasts. */
+export function applySelfie(game: Game, challenge: Challenge, playerId: string, now: number, deps: Deps): void {
+  const selfie = selfieGame(challenge, playerId);
+  if (selfie.step !== "SELFIE") throw new Level33Error("WRONG_PHASE", "the selfies are already in");
+  present(playerOf(game, playerId));
+  if (!selfie.selfies.includes(playerId)) selfie.selfies.push(playerId);
+  if (selfie.selfies.length === selfie.participants.length) closeSelfies(game, selfie, now, deps);
+}
+
+/**
+ * Whoever is in a selfie may take it back at any moment: what was made with
+ * it no longer counts, and whoever was still working on it gets another.
+ */
+export function applySelfieRemove(game: Game, challenge: Challenge, playerId: string, now: number, deps: Deps): void {
+  const selfie = selfieGame(challenge, playerId);
+  if (!selfie.selfies.includes(playerId)) return;
+  selfie.selfies = selfie.selfies.filter((id) => id !== playerId);
+  if (selfie.step === "VOTE") {
+    for (const entry of selfie.entries) if (entry.subjectId === playerId) applyEntryHide(selfie, entry.entryId);
+    return;
+  }
+  if (selfie.step !== "WRITE") return;
+  for (const [author, subject] of Object.entries(selfie.subjects)) {
+    if (subject !== playerId) continue;
+    delete selfie.secret.texts[author];
+    selfie.submitted = selfie.submitted.filter((id) => id !== author);
+    const others = selfie.selfies.filter((id) => id !== author);
+    if (others.length > 0) selfie.subjects[author] = pick(others, deps.rng);
+    else delete selfie.subjects[author];
+  }
+  if (selfie.selfies.length === 0) close(game, selfie, { skipped: true, points: {} }, now, deps);
 }
 
 function closeVoting(game: Game, challenge: WriteVoteChallenge, now: number, deps: Deps): void {
@@ -398,6 +486,7 @@ function closeVoting(game: Game, challenge: WriteVoteChallenge, now: number, dep
     text: entry.text,
     votes: votes.filter((v) => v === entry.entryId).length, // a hidden entry has none: hiding it returned them
     hidden: entry.hidden,
+    ...(entry.subjectId ? { subjectId: entry.subjectId } : {}),
   }));
   const voted = entries.filter((entry) => entry.votes > 0);
   const tookPart = entries.filter((entry) => !entry.hidden).length;
@@ -409,7 +498,10 @@ export function applyEntry(game: Game, challenge: Challenge, playerId: string, t
   if (challenge.mechanic !== "WRITE_VOTE") throw new Level33Error("WRONG_PHASE", "this challenge takes no text");
   if (!challenge.participants.includes(playerId)) throw new Level33Error("NOT_ALLOWED", "this player is not in the challenge");
   if (challenge.step !== "WRITE" || challenge.submitted.includes(playerId)) return; // the first entry counts
-  const drawing = challenge.input === "DRAWING";
+  if (challenge.input === "PAINT" || challenge.input === "CAPTION") {
+    if (!challenge.subjects[playerId]) throw new Level33Error("NOT_ALLOWED", "there is no selfie left for this player");
+  }
+  const drawing = challenge.input === "DRAWING" || challenge.input === "PAINT";
   const clean = drawing ? cleanDrawing(text) : cleanEntry(text);
   if (clean.length === 0) throw new Level33Error("BAD_INPUT", drawing ? "draw something" : "write something");
   present(playerOf(game, playerId));
@@ -606,7 +698,8 @@ export function applyQuizAnswer(
 export function expireChallenge(game: Game, challenge: Challenge, now: number, deps: Deps): void {
   switch (challenge.mechanic) {
     case "WRITE_VOTE":
-      if (challenge.step === "WRITE") closeWriting(game, challenge, now, deps);
+      if (challenge.step === "SELFIE") closeSelfies(game, challenge, now, deps);
+      else if (challenge.step === "WRITE") closeWriting(game, challenge, now, deps);
       else closeVoting(game, challenge, now, deps);
       return;
     case "MATCH_PICK":

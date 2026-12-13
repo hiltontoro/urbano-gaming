@@ -14,6 +14,7 @@ import {
   stopRoulette,
   takeShot,
   submitEntry,
+  submitSelfie,
   startClock,
   tapClock,
   voteEntry,
@@ -211,10 +212,14 @@ export function playChallenge(
     guard -= 1;
     const challenge = g.challenge;
     if (challenge.mechanic === "WRITE_VOTE") {
-      if (challenge.step === "WRITE") {
+      if (challenge.step === "SELFIE") {
+        const next = challenge.participants.find((id) => !challenge.selfies.includes(id)) as string;
+        t += 400;
+        g = submitSelfie(g, next, round as number, t, deps);
+      } else if (challenge.step === "WRITE") {
         const next = challenge.participants.find((id) => !challenge.submitted.includes(id)) as string;
         t += 400;
-        const hand = challenge.input === "DRAWING" ? JSON.stringify([[0, challenge.participants.indexOf(next), 0]]) : `entry of ${next}`;
+        const hand = challenge.input === "DRAWING" || challenge.input === "PAINT" ? JSON.stringify([[0, challenge.participants.indexOf(next), 0]]) : `entry of ${next}`;
         g = submitEntry(g, next, round as number, hand, t, deps);
       } else {
         const voter = challenge.participants.find((id) => !challenge.voted.includes(id)) as string;

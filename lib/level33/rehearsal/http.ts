@@ -1,4 +1,4 @@
-import { actInRoom, createRoom, errorResponse, isRehearsalEnabled, joinRoom, readRoom } from "./room";
+import { actInRoom, createRoom, errorResponse, isRehearsalEnabled, joinRoom, readRoom, readPhoto } from "./room";
 import type { RoomStore } from "./room";
 
 /**
@@ -51,3 +51,6 @@ export const handleAct = (request: Request, code: string, now = Date.now()): Pro
     actInRoom(store(), code, tokenOf(request), await body(request), now);
     return json(readRoom(store(), code, tokenOf(request), now));
   });
+
+export const handlePhoto = (request: Request, code: string, memberId: string): Promise<Response> =>
+  guarded(() => json(readPhoto(store(), code, tokenOf(request), memberId)));
