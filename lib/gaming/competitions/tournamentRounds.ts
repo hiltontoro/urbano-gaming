@@ -155,7 +155,10 @@ export function roundView(ctx: RoundContext, actor: string, id?: string | null) 
     overrides:(s.overrides ?? []).map(o => ({ ...o, filesDeleted:!!ctx.proofsKept && !ctx.proofsKept.includes(o.id) })),
     matches:s.matches.map(m => ({ id:m.id,round:m.round,number:m.number,A:m.A,B:m.B,date:m.date,status:status(m),
       result:m.result,winner:winner(m), controls:!!m.A && !!m.B && (ctx.host || !!access(ctx,m,actor).team || access(ctx,m,actor).flags.canResolve),
-      correctable:!!m.A && !!m.B && access(ctx,m,actor).flags.canCorrect, canOverride:access(ctx,m,actor).flags.canOverride })) };
+      correctable:!!m.A && !!m.B && access(ctx,m,actor).flags.canCorrect,
+      // For the reader's own screen only: whether they play in this match, and whether their team still owes its report.
+      mine:ctx.teams.some(t => (t.id === m.A || t.id === m.B) && (t.leader || t.roster.some(p => p.id === actor))),
+      yourTurn:!!m.A && !!m.B && access(ctx,m,actor).flags.canReport, canOverride:access(ctx,m,actor).flags.canOverride })) };
 }
 function validDate(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value))

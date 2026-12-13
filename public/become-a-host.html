@@ -4,9 +4,6 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Apply to Host Competitions — URBANO Gaming</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   /*
    * Become a Host — UG-CR-GATE-088. The application page for an external
@@ -110,14 +107,13 @@
   .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
   .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 </style>
+<link rel="stylesheet" href="/competitions-look.css">
 </head>
 <body>
 
 <div class="shell-header">
   <div class="brand">
-    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
-    <span class="brand-word">URBANO</span>
-    <span class="brand-badge">Gaming</span>
+    <img class="brand-logo" src="/urbano-logo.png" alt="URBANO" />
   </div>
   <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
     <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
@@ -247,18 +243,22 @@ function formatDate(iso) {
 // ---- Application form ---------------------------------------------------
 
 const FIELDS = [
-  { key: "venueName", label: say("Venue or organization name"), type: "text", minlength: 2, maxlength: 80, autocomplete: "organization", hint: say("2–80 characters.") },
-  { key: "cityArea", label: say("City or area"), type: "text", minlength: 2, maxlength: 80, autocomplete: "address-level2", hint: say("2–80 characters.") },
-  { key: "venueAddress", label: say("Venue address"), type: "text", minlength: 5, maxlength: 160, autocomplete: "street-address", hint: say("Street and number, so URBANO can find the venue (5–160 characters).") },
-  { key: "playingFields", label: say("Number of playing fields"), type: "number", min: 1, max: 50, inputmode: "numeric", hint: say("A whole number from 1 to 50.") },
-  { key: "venueDescription", label: say("Your venue and tournament experience"), type: "textarea", minlength: 20, maxlength: 800, hint: say("A few sentences about your venue and any tournaments you have run (20–800 characters).") },
-  { key: "expectedWindow", label: say("When do you expect to run the tournament?"), type: "text", minlength: 3, maxlength: 100, hint: say("A date or a window, for example \"weekend of 14 November\" or \"late November\".") },
-  { key: "expectedTeamCount", label: say("How many teams do you expect to invite?"), type: "number", min: 4, max: 16, inputmode: "numeric", hint: say("Knockout: 4, 8 or 16. League: 5 to 10.") },
   // Founder decision 2026-12-11: URBANO needs to reach the person responsible before it approves anything.
   { key: "contactName", label: say("Full name of the person responsible"), type: "text", minlength: 2, maxlength: 80, autocomplete: "name", hint: say("2–80 characters.") },
   { key: "contactPhone", label: say("Phone number"), type: "tel", minlength: 8, maxlength: 30, autocomplete: "tel", hint: say("With country and area code, for example +1 555 010 2030.") },
   { key: "contactEmail", label: say("Contact email"), type: "email", maxlength: 254, autocomplete: "email", hint: say("Where URBANO can write to you. Your contact details are visible to you and to URBANO reviewers.") },
+  { key: "venueAddress", label: say("Venue address"), type: "text", minlength: 5, maxlength: 160, autocomplete: "street-address", hint: say("Street and number, so URBANO can find the venue (5–160 characters).") },
+  { key: "venueName", label: say("Venue or organization name"), type: "text", minlength: 2, maxlength: 80, autocomplete: "organization", hint: say("2–80 characters.") },
+  { key: "cityArea", label: say("City or area"), type: "text", minlength: 2, maxlength: 80, autocomplete: "address-level2", hint: say("2–80 characters.") },
+  { key: "playingFields", label: say("Number of playing fields"), type: "number", min: 1, max: 50, inputmode: "numeric", hint: say("A whole number from 1 to 50.") },
+  { key: "venueDescription", label: say("Your venue and tournament experience"), type: "textarea", minlength: 20, maxlength: 800, hint: say("A few sentences about your venue and any tournaments you have run (20–800 characters).") },
+  { key: "expectedWindow", label: say("When do you expect to run the tournament?"), type: "text", minlength: 3, maxlength: 100, hint: say("A date or a window, for example \"weekend of 14 November\" or \"late November\".") },
+  { key: "expectedTeamCount", label: say("How many teams do you expect to invite?"), type: "number", min: 4, max: 16, inputmode: "numeric", hint: say("Knockout: 4, 8 or 16. League: 5 to 10.") },
 ];
+
+// Which of the three steps each answer is asked in: who to contact, the venue, the tournament.
+const STEPS = [["contactName", "contactPhone", "contactEmail", "venueAddress"], ["venueName", "cityArea", "playingFields", "venueDescription"], ["expectedWindow", "expectedTeamCount", "confirmations"]];
+const stepOf = (key) => STEPS.findIndex((keys) => keys.includes(key));
 
 const CONFIRMS = [
   { key: "confirmAllAdults", text: say("Everyone who plays, scores, or helps in this tournament is an adult I know.") },
@@ -317,16 +317,16 @@ function validateForm(form) {
   const phoneOk = (value) => value.length <= 30 && /^\+?[0-9 ().-]+$/.test(value) && digits(value) >= 8 && digits(value) <= 15;
   const emailOk = (value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   const rules = [
+    ["contactName", lengthOk(text("contactName"), 2, 80), say("Enter the name of the person responsible (2–80 characters).")],
+    ["contactPhone", phoneOk(text("contactPhone")), say("Enter a phone number with 8 to 15 digits, for example +1 555 010 2030.")],
+    ["contactEmail", emailOk(text("contactEmail")), say("Enter a valid email address.")],
+    ["venueAddress", lengthOk(text("venueAddress"), 5, 160), say("Enter the venue address (5–160 characters).")],
     ["venueName", lengthOk(text("venueName"), 2, 80), say("Enter the venue or organization name (2–80 characters).")],
     ["cityArea", lengthOk(text("cityArea"), 2, 80), say("Enter the city or area (2–80 characters).")],
-    ["venueAddress", lengthOk(text("venueAddress"), 5, 160), say("Enter the venue address (5–160 characters).")],
     ["playingFields", whole("playingFields") >= 1 && whole("playingFields") <= 50, say("Enter a whole number of playing fields from 1 to 50.")],
     ["venueDescription", lengthOk(text("venueDescription"), 20, 800), say("Describe your venue and experience in 20–800 characters.")],
     ["expectedWindow", lengthOk(text("expectedWindow"), 3, 100), say("Enter a date or window (3–100 characters).")],
     ["expectedTeamCount", whole("expectedTeamCount") >= 4 && whole("expectedTeamCount") <= 16, say("Enter how many teams you expect, from 4 to 16.")],
-    ["contactName", lengthOk(text("contactName"), 2, 80), say("Enter the name of the person responsible (2–80 characters).")],
-    ["contactPhone", phoneOk(text("contactPhone")), say("Enter a phone number with 8 to 15 digits, for example +1 555 010 2030.")],
-    ["contactEmail", emailOk(text("contactEmail")), say("Enter a valid email address.")],
   ];
   for (const [key, ok, message] of rules) {
     const input = setFieldError(form, key, ok ? "" : message);
@@ -364,22 +364,35 @@ function renderApplicationForm(authState, intro) {
     <p class="hint-required">All fields are required.</p>
     <form id="host-form" novalidate>
       <div id="form-error" class="error-summary" role="alert" tabindex="-1" hidden></div>
-      <div id="fields"></div>
-      <fieldset class="group" id="confirm-group" aria-describedby="err-confirmations">
-        <legend class="group-legend">Please confirm</legend>
-        <div id="confirms"></div>
-        <p class="field-error" id="err-confirmations" hidden></p>
-      </fieldset>
-      <button type="submit" class="btn-primary" id="submit-btn">Submit application</button>
+      <div class="steps" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+      <p class="step-count" id="step-count" role="status"></p>
+      <div class="step-page" data-step="1"></div>
+      <div class="step-page" data-step="2" hidden></div>
+      <div class="step-page" data-step="3" hidden>
+        <fieldset class="group" id="confirm-group" aria-describedby="err-confirmations">
+          <legend class="group-legend">Please confirm</legend>
+          <div id="confirms"></div>
+          <p class="field-error" id="err-confirmations" hidden></p>
+        </fieldset>
+      </div>
+      <div class="step-actions">
+        <button type="button" class="btn-primary" id="next-btn">Continue →</button>
+        <button type="submit" class="btn-primary" id="submit-btn" hidden>Submit application</button>
+        <button type="button" class="btn-secondary" id="back-btn" hidden>Back</button>
+      </div>
       <p class="msg" id="form-status" role="status"></p>
     </form>
   </section>`);
   card.querySelector(".applying-as").textContent = intro || (say("Applying as {0}. Your display name is shown to URBANO reviewers.", (authState.displayName || "")));
   const form = card.querySelector("#host-form");
-  const fields = card.querySelector("#fields");
-  for (const spec of FIELDS) fields.appendChild(fieldBlock(spec));
+  const pages = Array.from(card.querySelectorAll(".step-page"));
+  const confirmGroup = card.querySelector("#confirm-group");
+  for (const spec of FIELDS) {
+    const page = pages[stepOf(spec.key)];
+    page.insertBefore(fieldBlock(spec), page.querySelector("#confirm-group"));
+  }
   // The account's own address is the natural contact; the applicant can change it.
-  if (authState.email) fields.querySelector("#f-contactEmail").value = authState.email;
+  if (authState.email) form.querySelector("#f-contactEmail").value = authState.email;
   const confirms = card.querySelector("#confirms");
   for (const c of CONFIRMS) {
     const row = node("div", "checkbox-row");
@@ -399,6 +412,51 @@ function renderApplicationForm(authState, intro) {
   const statusEl = card.querySelector("#form-status");
   let submitting = false;
 
+  // Three short steps instead of one long list. All fields stay in the form; only the current step is shown.
+  const nextBtn = card.querySelector("#next-btn");
+  const backBtn = card.querySelector("#back-btn");
+  const stepCount = card.querySelector("#step-count");
+  let step = 0;
+  function showStep(index) {
+    step = index;
+    pages.forEach((page, i) => { page.hidden = i !== index; });
+    card.querySelectorAll(".steps i").forEach((mark, i) => { mark.className = i <= index ? "on" : ""; });
+    const names = [say("Contact"), say("Your venue"), say("The tournament")];
+    stepCount.textContent = say("Step {0} of 3 · {1}", index + 1, names[index]);
+    backBtn.hidden = index === 0;
+    nextBtn.hidden = index === 2;
+    submitBtn.hidden = index !== 2;
+  }
+  function refuse(problems, summary) {
+    if (summary) showSummary(summary);
+    else showSummary(problems.length === 1 ? say("Please fix the problem below and submit again.") : say("Please fix the {0} problems below and submit again.", problems.length));
+    const first = problems[0].input;
+    if (first) first.focus();
+  }
+  // Leaving a step checks that step only.
+  function advance() {
+    errorBox.hidden = true;
+    const all = validateForm(form);
+    const here = all.filter((problem) => stepOf(problem.key) === step);
+    // What belongs to a later step is not complained about yet.
+    for (const problem of all) if (stepOf(problem.key) > step) setFieldError(form, problem.key, "");
+    if (here.length) return refuse(here, say("Check the marked fields to continue."));
+    showStep(step + 1);
+    const first = pages[step].querySelector("input, textarea");
+    if (first) first.focus();
+  }
+  nextBtn.addEventListener("click", advance);
+  backBtn.addEventListener("click", () => { errorBox.hidden = true; showStep(step - 1); });
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.tagName === "INPUT" && step < 2) {
+      event.preventDefault();
+      advance();
+    }
+  });
+  showStep(0);
+  // With the form on screen the program's description is one tap away, not in front of it.
+  programInfo.open = false;
+
   function showSummary(message) {
     errorBox.textContent = message;
     errorBox.hidden = false;
@@ -411,9 +469,8 @@ function renderApplicationForm(authState, intro) {
     errorBox.hidden = true;
     const problems = validateForm(form);
     if (problems.length > 0) {
-      showSummary(problems.length === 1 ? say("Please fix the problem below and submit again.") : say("Please fix the {0} problems below and submit again.", problems.length));
-      const first = problems[0].input;
-      if (first) first.focus();
+      showStep(stepOf(problems[0].key));
+      refuse(problems);
       return;
     }
     submitting = true;
@@ -437,6 +494,7 @@ function renderApplicationForm(authState, intro) {
       const key = FIELDS.some((f) => f.key === res.json.field) ? res.json.field : (res.json.field === "confirmations" ? "confirmations" : null);
       if (key) {
         const input = setFieldError(form, key, key === "confirmations" ? say("Please confirm all three statements to apply.") : say("Please check this field and try again."));
+        showStep(stepOf(key));
         showSummary(say("Please fix the problem below and submit again."));
         if (input) input.focus();
         return;

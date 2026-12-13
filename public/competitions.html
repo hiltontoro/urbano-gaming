@@ -4,9 +4,6 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Competitions — URBANO Gaming</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   /*
    * Competitions — Soccer Slice 001, Member/Captain journeys. Organizer
@@ -118,14 +115,13 @@
   .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
   .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 </style>
+<link rel="stylesheet" href="/competitions-look.css">
 </head>
 <body>
 
 <div class="shell-header">
   <div class="brand">
-    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
-    <span class="brand-word">URBANO</span>
-    <span class="brand-badge">Gaming</span>
+    <img class="brand-logo" src="/urbano-logo.png" alt="URBANO" />
   </div>
   <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
     <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
@@ -586,11 +582,19 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   });
 
   const headerCard = el(`<div class="card accent">
+    <p class="eyebrow" hidden></p>
     <h1 class="competition-title"></h1>
     <span class="status-pill ${competition.state === "COMPLETE" ? "good" : competition.state === "CANCELLED_WITHOUT_CHAMPION" ? "bad" : ""}">${humanizeState("competition", competition.state)}</span>
     ${competition.cancelledReason ? `<p class="msg error cancelled-reason"></p>` : ""}
   </div>`);
   headerCard.querySelector(".competition-title").textContent = competition.name;
+  const size = /^SOCCER_(\d+V\d+)$/.exec(competition.activityKey || "");
+  if (size && competition.structure) {
+    const eyebrow = headerCard.querySelector(".eyebrow");
+    const format = competition.structure.kind === "LEAGUE" ? say("League") : say("Knockout");
+    eyebrow.textContent = say("Soccer {0} · {1}", size[1].toLowerCase(), format);
+    eyebrow.hidden = false;
+  }
   const statePill = headerCard.querySelector(".status-pill");
   // UG-CR-GATE-CFM-027: a pilot whose final has been played says so; its stage labels end with it.
   const showStage = (stage) => { if (competition.state !== "CANCELLED_WITHOUT_CHAMPION" && competition.state !== "COMPLETE") statePill.textContent = STAGE_LABEL[stage]; };
@@ -701,7 +705,7 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   // visually conflated). ---
   if (!myRegistration) {
     if (usesEntries && competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5") && (registrationState.phase === "FROZEN" || competition.state === "COMPLETE")) {
-      window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp());
+      window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp(), { summary: headerCard });
     }
     if (!acceptingRegistration) {
       // DRAFT is the only pre-registration state that will ever genuinely
@@ -911,7 +915,7 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   if (usesEntries) {
     if (competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5")) {
       if (registrationState.phase === "FROZEN" || competition.state === "COMPLETE") {
-        window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp());
+        window.CompetitionCaptainResults?.rounds?.(wrap, competition, authedFetch, () => renderApp(), { summary: headerCard });
       }
     } else mountLifetimeMatches(wrap, competition, teams, fixtures);
     return wrap;

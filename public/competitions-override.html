@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Override decisions — URBANO Gaming</title>
 <meta name="robots" content="noindex" />
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   /*
    * URBANO override (internal) - Founder decision 2026-12-12. This page does NOT decide who may override: knowing the address grants nothing.
@@ -89,14 +86,13 @@
   .field input, .field select { width: 100%; font-family: inherit; font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); min-height: 46px; }
   .match { border-top: 1px solid var(--line); padding: 12px 0; }
 </style>
+<link rel="stylesheet" href="/competitions-look.css">
 </head>
 <body>
 
 <div class="shell-header">
   <div class="brand">
-    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
-    <span class="brand-word">URBANO</span>
-    <span class="brand-badge">Gaming</span>
+    <img class="brand-logo" src="/urbano-logo.png" alt="URBANO" />
   </div>
   <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
     <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
@@ -109,8 +105,9 @@
 <a class="back-link" href="/">← Back to URBANO Gaming</a>
 
 <main class="content" id="main">
+  <p class="eyebrow">URBANO only</p>
   <h1 id="page-title" tabindex="-1">Override a decision</h1>
-  <p>URBANO only. Change a match score or date when there is enough proof. The earlier decision stays on record with your reason. Files are deleted 30 days after the tournament ends.</p>
+  <p class="sub">Change a match score or date when there is enough proof. The earlier decision stays on record with your reason. Files are deleted 30 days after the tournament ends.</p>
   <p class="msg" id="page-status" role="status" aria-live="polite"></p>
   <div id="app" aria-busy="true"><div class="empty-state">Loading…</div></div>
 </main>
@@ -119,6 +116,7 @@
 <script src="/competitionsI18n.es.js"></script>
 <script src="/competitionsI18n.js"></script>
 <script src="/urbanoAuth.js"></script>
+<script src="/competitionCaptainResults.js"></script>
 <script>
 // Server sentences are shown in the reader's language; codes, field names and sentences it does not know stay exactly as they are.
 function readable(json) {
@@ -348,14 +346,20 @@ async function overrideForm(slot, competition, match, versus, name, league, clos
     return;
   }
   const view = detail.json;
-  if (view.escalationReason) panel.appendChild(node("p", null, say("The organizer could not verify: {0}", view.escalationReason)));
+  if (view.escalationReason) panel.appendChild(node("p", "note", say("The organizer could not verify: {0}", view.escalationReason)));
+  const reportedBox = node("div", "reported");
   for (const side of ["A", "B"]) {
     const reported = view.reported && view.reported[side];
-    if (reported) panel.appendChild(node("p", null, say("{0} reported: {1}", name(match[side]), scoreText(reported))));
+    if (reported) reportedBox.appendChild(node("p", null, say("{0} reported: {1}", name(match[side]), scoreText(reported))));
   }
-  const scoreA = input(panel, say("{0} score", name(match.A)), "number");
-  const scoreB = input(panel, say("{0} score", name(match.B)), "number");
-  scoreA.min = scoreB.min = "0";
+  if (reportedBox.children.length) panel.appendChild(reportedBox);
+  panel.appendChild(node("h3", "section-title", say("1. Correct result")));
+  const board = window.CompetitionCaptainResults.scoreboard(name(match.A), name(match.B));
+  panel.appendChild(board.board);
+  const scoreA = board.a;
+  const scoreB = board.b;
+  // Unlike a captain's report, the score may stay empty here: URBANO can change the date alone.
+  scoreA.required = scoreB.required = false;
   let shootout = null;
   if (!league) {
     shootout = document.createElement("select");
@@ -368,12 +372,26 @@ async function overrideForm(slot, competition, match, versus, name, league, clos
   }
   const date = input(panel, say("New date"), "date");
   panel.appendChild(node("p", "msg", say("Leave the scores empty to change only the date.")));
+  panel.appendChild(node("h3", "section-title", say("2. Reason and proof")));
   const reason = document.createElement("textarea");
   reason.maxLength = 1000;
   field(panel, say("Reason for the decision"), reason);
   const files = input(panel, say("Proof: 1 to 3 photos or PDF files"), "file");
   files.multiple = true;
   files.accept = IMAGE_TYPES.concat("application/pdf").join(",");
+  files.parentNode.classList.add("drop");
+  files.parentNode.appendChild(node("span", "drop-hint", say("Tap to take a photo or choose a file")));
+  const chosen = node("div");
+  panel.appendChild(chosen);
+  const size = (bytes) => (bytes < 1024 * 1024 ? say("{0} KB", Math.max(1, Math.round(bytes / 1024))) : say("{0} MB", (bytes / 1024 / 1024).toFixed(1)));
+  files.addEventListener("change", () => {
+    chosen.textContent = "";
+    for (const file of Array.from(files.files)) {
+      const row = node("div", "file-row");
+      row.append(node("span", null, file.name), node("small", null, size(file.size)));
+      chosen.appendChild(row);
+    }
+  });
 
   const outcome = node("div");
   const status = node("p", "msg");
@@ -383,7 +401,7 @@ async function overrideForm(slot, competition, match, versus, name, league, clos
   // Any edit throws away the warning already shown: what is confirmed is always what the fields say.
   panel.addEventListener("input", () => { attempt += 1; outcome.textContent = ""; status.textContent = ""; });
 
-  const review = button("btn-primary", say("Review change"), async () => {
+  const review = button("btn-primary", say("Review before saving →"), async () => {
     const serial = ++attempt;
     outcome.textContent = "";
     status.className = "msg";

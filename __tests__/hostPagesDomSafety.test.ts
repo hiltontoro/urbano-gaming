@@ -361,7 +361,32 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
       expect(page.doc.getElementById("f-" + key)!.getAttribute("aria-invalid"), key).toBe("true");
     }
     expect(page.doc.getElementById("err-confirmations")!.hidden).toBe(false);
-    expect(page.doc.activeElement?.id).toBe("f-venueName");
+    // The form is in three steps (2026-12-13); the first problem is the first one of the first step, and that step is the one on screen.
+    expect(page.doc.activeElement?.id).toBe("f-contactName");
+    expect(Array.from(page.doc.querySelectorAll(".step-page")).map((p) => (p as HTMLElement).hidden)).toEqual([false, true, true]);
+    page.close();
+  });
+
+  it("continuing checks only the step on screen, and going back keeps what was typed", async () => {
+    const page = await formPage();
+    const next = page.doc.getElementById("next-btn") as HTMLButtonElement;
+    const hidden = () => Array.from(page.doc.querySelectorAll(".step-page")).map((p) => (p as HTMLElement).hidden);
+    next.click();
+    expect(hidden()).toEqual([false, true, true]);
+    expect(page.doc.getElementById("err-contactPhone")!.hidden).toBe(false);
+    expect(page.doc.getElementById("err-venueName")!.hidden).toBe(true);
+    fillForm(page.doc);
+    next.click();
+    expect(hidden()).toEqual([true, false, true]);
+    (page.doc.getElementById("back-btn") as HTMLButtonElement).click();
+    expect(hidden()).toEqual([false, true, true]);
+    expect((page.doc.getElementById("f-contactName") as HTMLInputElement).value).toBe("Alex Applicant");
+    next.click();
+    next.click();
+    expect(hidden()).toEqual([true, true, false]);
+    expect((page.doc.getElementById("submit-btn") as HTMLButtonElement).hidden).toBe(false);
+    expect(next.hidden).toBe(true);
+    expect(page.calls.filter((c) => c.method === "POST")).toEqual([]);
     page.close();
   });
 
