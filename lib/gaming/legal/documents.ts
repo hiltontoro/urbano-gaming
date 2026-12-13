@@ -11,6 +11,7 @@ import type { LegalBlock, LegalDocumentContent, LegalDocumentEntry, LegalDocumen
  * Drafts live outside this repository. Tests build their own registries; they never write here.
  */
 // Approved by the Founder; version 2026-10-25.1; pinned SHA-256: ACCOUNT_TERMS a98420db978325fe097a1c2e75bf38f0e15b8df38852abe846587f7d5a41d5b2 | PRIVACY_NOTICE b2542e59a508456e3a37d9d28279c5cea5f2186b4cf1a99efd480b98ac30677d | EVENT_RULES 0291684f8e9340cbcb411485afdaddfb2098b8ab4f8ed604e2ead4f1e2060b87
+// Approved by the Founder (2026-12-13); PRIVACY_NOTICE 2026-12-13.1 (writing to prize winners; the administrator sees their email), pinned SHA-256 7977b926817efdfe25da2871d2d5a4accf373e9a5d3fbdf7e61dfc130e8ccce8. 2026-10-25.1 stays, superseded.
 export const LEGAL_DOCUMENTS: ReadonlyArray<LegalDocumentEntry> = [
   {
     "key": "ACCOUNT_TERMS",
@@ -177,7 +178,7 @@ export const LEGAL_DOCUMENTS: ReadonlyArray<LegalDocumentEntry> = [
     "scope": {
       "kind": "GLOBAL"
     },
-    "current": true,
+    "current": false,
     "sha256": "b2542e59a508456e3a37d9d28279c5cea5f2186b4cf1a99efd480b98ac30677d",
     "content": {
       "title": "Aviso de privacidad de URBANO Gaming",
@@ -320,6 +321,258 @@ export const LEGAL_DOCUMENTS: ReadonlyArray<LegalDocumentEntry> = [
               "Administrador presencial de URBANO Gaming",
               "Opera el sistema el día del evento, confirma resultados y valida y registra los canjes",
               "Tu nombre visible, tu participación, tu nivel y tu premio"
+            ],
+            [
+              "The Pub (el local)",
+              "Presta el servicio y entrega físicamente el premio",
+              "Ve tu nombre visible y el premio cuando te presentas a recibirlo. No tiene acceso al sistema ni recibe tu correo"
+            ],
+            [
+              "Google Fonts, jsDelivr",
+              "Entregan fuentes y una librería técnica",
+              "Tu dirección IP"
+            ]
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": "Algunos de estos servicios operan fuera de Honduras. Fuera de estos casos no compartimos tus datos, salvo que una autoridad competente lo exija conforme a la ley."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Las clasificaciones públicas están cerradas. Si se abren, tu nombre visible podría mostrarse en ellas y se te avisará antes."
+        },
+        {
+          "kind": "heading",
+          "text": "6. Cuánto tiempo los conservamos"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Separamos lo que hace la aplicación de lo que garantiza la base de datos, porque no es lo mismo."
+        },
+        {
+          "kind": "list",
+          "items": [
+            "Datos de tu cuenta (correo y nombre visible): mientras tu cuenta esté activa.",
+            "Tu pronóstico (lo que hace la aplicación): la aplicación te deja cambiarlo mientras la participación esté abierta; cada cambio reemplaza el anterior. Al inicio del partido la participación se cierra y la aplicación ya no admite cambios. La aplicación no ofrece ninguna función para borrarlo.",
+            "Lo que la base de datos garantiza: la evaluación de tu pronóstico no se puede modificar ni borrar; el historial de tus premios ganados y canjeados no se puede borrar (solo avanza con estados nuevos, por ejemplo «canjeado»); y tus aceptaciones y confirmaciones de lectura no se pueden modificar. Mientras existan registros enlazados a tu cuenta, la base de datos tampoco permite eliminar la cuenta.",
+            "Lo que la base de datos no impide, y que nosotros no hacemos: borrar tus pronósticos y tus aceptaciones. La aplicación no ofrece ninguna función para hacerlo y no existe un procedimiento de borrado.",
+            "No hay plazo de borrado automático ni un proceso automático de eliminación o de anonimización. Estos registros se conservan mientras sean necesarios para atender reclamos y evitar canjes dobles."
+          ]
+        },
+        {
+          "kind": "heading",
+          "text": "7. Tus derechos y cómo ejercerlos"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Puedes pedirnos: ver qué datos tenemos tuyos, corregirlos, pedir su eliminación en lo que el sistema permite (ver más abajo), oponerte a algún uso y retirar un permiso que hayas dado (por ejemplo, desactivar el permiso de ubicación en tu navegador)."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Escribe a info@urbanohn.com desde el correo de tu cuenta, indicando qué pides. Te responderemos en 15 días hábiles. Responde Tecnomovi S.A., por medio del administrador. Hoy estas solicitudes se atienden manualmente; no existe un botón automático."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Si pides eliminar tu cuenta, esto es lo que se puede y lo que no:"
+        },
+        {
+          "kind": "list",
+          "items": [
+            "No borramos tus pronósticos, evaluaciones, premios y canjes, ni tus aceptaciones: la aplicación no ofrece ninguna función para ello y no existe un procedimiento de borrado. Además, la base de datos impide modificar o borrar las evaluaciones, impide borrar el historial de premios y canjes e impide modificar las aceptaciones (no impide borrar tus pronósticos ni tus aceptaciones; simplemente no lo hacemos). Esos registros están enlazados a tu cuenta mediante un identificador interno, y mientras existan la base de datos no permite eliminar tu cuenta de acceso.",
+            "El procedimiento manual que sí existe: (1) comprobamos que la solicitud viene del correo de tu cuenta; (2) cambiamos tu nombre visible por uno genérico; (3) desactivamos tu acceso, para que nadie pueda entrar con tu cuenta. Lo hace Tecnomovi S.A., por medio del administrador, en el plazo de arriba.",
+            "Esto no es anonimizar. Cambiar el nombre visible y desactivar el acceso reduce lo que se ve y quién puede entrar, pero permanecen: el identificador interno de tu cuenta y su fecha de creación; tus pronósticos, evaluaciones, premios y canjes, con sus fechas y horas; tus aceptaciones (qué texto, versión, fecha y hora, y tu declaración de tener 18 años o más); y tu correo, que sigue guardado en el sistema de acceso, desactivado. Un registro así, junto con otra información, podría relacionarse contigo."
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": "Tampoco podemos borrar lo que una ley o autoridad nos obligue a conservar."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Si crees que tus derechos no fueron atendidos puedes acudir a las instancias que la ley hondureña te reconozca, incluida la garantía constitucional de hábeas data."
+        },
+        {
+          "kind": "heading",
+          "text": "8. Seguridad"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Las conexiones al sitio usan HTTPS. Los datos del juego se leen y escriben desde nuestro servidor, no directamente desde tu teléfono. El panel con el que se registran los canjes exige una cuenta autorizada, y el personal del local no tiene acceso a él. Ningún sistema es infalible; si ocurriera una incidencia que te afecte, te lo comunicaremos por correo a las cuentas afectadas y en el sitio, sin demora injustificada."
+        },
+        {
+          "kind": "heading",
+          "text": "9. Menores de edad"
+        },
+        {
+          "kind": "paragraph",
+          "text": "El evento de URBANO Score del 25 de octubre de 2026 exige 18 años cumplidos o más. Este aviso no fija una edad mínima para la plataforma en general."
+        },
+        {
+          "kind": "heading",
+          "text": "10. Cambios a este aviso"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Si lo cambiamos, publicamos la nueva versión con su fecha y, antes de que sigas participando en juegos con premios, se te pedirá que confirmes que la leíste. No se considera que leíste una versión que no se te mostró."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Confirmación de lectura: antes de participar se te mostrará este texto completo y una casilla «Leí el Aviso de privacidad». Esa casilla confirma que tuviste acceso al texto y lo leíste; no es un consentimiento general para cualquier uso de tus datos y no amplía los usos de la sección 4. El sistema guarda qué versión confirmaste y cuándo. Puedes volver a leerlo en cualquier momento desde el sitio. Cualquier permiso de mercadeo sería una casilla distinta, opcional y nunca necesaria para participar."
+        }
+      ]
+    }
+  },
+  {
+    "key": "PRIVACY_NOTICE",
+    "version": "2026-12-13.1",
+    "locale": "es",
+    "scope": {
+      "kind": "GLOBAL"
+    },
+    "current": true,
+    "sha256": "7977b926817efdfe25da2871d2d5a4accf373e9a5d3fbdf7e61dfc130e8ccce8",
+    "content": {
+      "title": "Aviso de privacidad de URBANO Gaming",
+      "blocks": [
+        {
+          "kind": "heading",
+          "text": "1. Quién es responsable de tus datos"
+        },
+        {
+          "kind": "paragraph",
+          "text": "Tecnomovi S.A., operadora de URBANO Gaming."
+        },
+        {
+          "kind": "list",
+          "items": [
+            "Domicilio: Torre Nova 2, Piso 9, Centro Comercial Novacentro, Corporativo Los Próceres, 11101 Tegucigalpa, Francisco Morazán.",
+            "Contacto para consultas y solicitudes sobre tus datos: info@urbanohn.com."
+          ]
+        },
+        {
+          "kind": "heading",
+          "text": "2. Qué datos recogemos"
+        },
+        {
+          "kind": "table",
+          "header": [
+            "Dato",
+            "Cuándo",
+            "Para qué"
+          ],
+          "rows": [
+            [
+              "Correo electrónico",
+              "Al crear tu cuenta y al entrar",
+              "Verificar que la cuenta es tuya (código de un solo uso), comunicarte ese código y, si ganas un premio, escribirte para avisarte y coordinar la entrega"
+            ],
+            [
+              "Nombre visible (el que eliges)",
+              "Al crear tu cuenta",
+              "Identificar tu cuenta en el juego y ante quien entrega un premio"
+            ],
+            [
+              "Tus pronósticos (marcador, primer equipo, jugador, minuto) y la hora en que los enviaste",
+              "Cuando participas",
+              "Evaluar tu participación"
+            ],
+            [
+              "Resultado de la evaluación y premio ganado",
+              "Después del partido",
+              "Determinar y entregar tu premio"
+            ],
+            [
+              "Registro del canje (fecha, hora, premio entregado y qué cuenta de administración lo registró)",
+              "Cuando canjeas",
+              "Evitar canjes dobles y poder atender reclamos"
+            ],
+            [
+              "Comprobación de proximidad: hora de la comprobación, distancia en metros al punto definido para el local, precisión que reportó tu teléfono y el resultado",
+              "Cuando envías un pronóstico en un juego que exige estar cerca del local",
+              "Verificar que participas desde el área de proximidad del local"
+            ],
+            [
+              "Tus aceptaciones y confirmaciones de lectura: qué texto (versión y huella), cuándo, y en las reglas de un evento, tu declaración de tener 18 años o más",
+              "Antes de participar",
+              "Dejar constancia de lo que aceptaste o leíste"
+            ]
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": "Sobre tu ubicación: tu navegador te pide permiso. Al enviar un pronóstico, tu teléfono manda sus coordenadas a nuestro servidor solo para calcular la distancia al punto del local en ese momento. No guardamos las coordenadas: guardamos únicamente la distancia, la precisión, la hora y el resultado. No seguimos tu ubicación ni guardamos un historial de dónde estuviste. La comprobación se basa en GPS y no acredita que estés dentro del local."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Lo que no recogemos: no guardamos fotos de documentos, números de documentos de identidad, datos de pago, ni tu lista de contactos. Cuando un bono se usa en bebidas alcohólicas, el personal de The Pub revisa tu documento en persona para comprobar tu edad, y no lo fotografía ni anota su número."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Datos técnicos: los proveedores que hacen funcionar el sitio pueden registrar datos técnicos de conexión (por ejemplo la dirección IP) para operar y proteger el servicio. No los usamos para perfilarte."
+        },
+        {
+          "kind": "heading",
+          "text": "3. Qué guarda tu teléfono (sin cookies publicitarias)"
+        },
+        {
+          "kind": "list",
+          "items": [
+            "Tu sesión de URBANO Gaming y tu idioma preferido, en el almacenamiento local de tu navegador, para que no tengas que volver a entrar en cada visita.",
+            "El sitio no usa cookies de publicidad ni herramientas de analítica.",
+            "Algunas fuentes de texto y una librería técnica se cargan desde servidores de terceros (Google Fonts y jsDelivr), que reciben tu dirección IP como en cualquier página web."
+          ]
+        },
+        {
+          "kind": "heading",
+          "text": "4. Para qué usamos tus datos"
+        },
+        {
+          "kind": "list",
+          "items": [
+            "Crear y mantener tu cuenta.",
+            "Dejarte participar, comprobar tu proximidad al local, evaluar tus pronósticos y determinar tus premios.",
+            "Entregar premios y registrar que se entregaron.",
+            "Dejar constancia de lo que aceptaste o leíste.",
+            "Proteger el servicio contra fraude y abuso.",
+            "Atender tus consultas, solicitudes y reclamos."
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": "No enviamos mensajes de mercadeo ni vendemos ni cedemos tus datos para publicidad. Si en el futuro se quiere enviar promociones, se pedirá un permiso aparte, opcional, y este aviso se actualizará antes."
+        },
+        {
+          "kind": "heading",
+          "text": "5. Con quién se comparten o quién los procesa"
+        },
+        {
+          "kind": "table",
+          "header": [
+            "Quién",
+            "Qué hace",
+            "Qué datos ve"
+          ],
+          "rows": [
+            [
+              "Supabase",
+              "Base de datos y sistema de acceso (código por correo)",
+              "Los datos de la sección 2. Región del servidor: Estados Unidos (us-west-2)"
+            ],
+            [
+              "Vercel",
+              "Aloja y entrega el sitio; sus servidores atienden las solicitudes",
+              "Datos técnicos de conexión y las solicitudes que pasan por el sitio. Región: Estados Unidos"
+            ],
+            [
+              "Servicio de envío de correo electrónico",
+              "Entrega el correo con tu código",
+              "Tu correo y el contenido del mensaje"
+            ],
+            [
+              "Administrador presencial de URBANO Gaming",
+              "Opera el sistema el día del evento, confirma resultados y valida y registra los canjes",
+              "Tu nombre visible, tu participación, tu nivel, tu premio y, si ganas un premio, tu correo"
             ],
             [
               "The Pub (el local)",

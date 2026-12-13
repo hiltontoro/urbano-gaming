@@ -262,7 +262,11 @@
 
   async function refreshAuth() {
     try { const s = await UrbanoAuth.getState(); state.auth = { status: (s && s.status) || "unauthenticated", email: (s && s.email) || "" }; }
-    catch (e) { state.auth = { status: "unauthenticated", email: "" }; }
+    catch (e) {
+      let token = null;
+      try { token = await UrbanoAuth.getAccessToken(); } catch (x) { /* no usable session */ }
+      state.auth = { status: token ? "unverified" : "unauthenticated", email: "" };
+    }
   }
   async function afterIdentity() {
     await refreshAuth();
@@ -270,7 +274,15 @@
     render();
   }
 
+  /** A session that is open but whose account cannot be read: no sign-in form, so nothing can replace it. */
+  function renderUnverified() {
+    return h("section", { class: "card stack", id: "stepUnverified" },
+      h("p", { text: "No pudimos comprobar tu cuenta. Tu sesión sigue abierta." }),
+      h("button", { class: "btn primary", id: "retryIdentity", text: "Reintentar", onclick: async () => { state.error = null; await afterIdentity(); } }));
+  }
+
   function renderSignIn() {
+    if (state.auth.status === "unverified") return renderUnverified();
     const email = h("input", { type: "email", id: "email", autocomplete: "email", inputmode: "email", placeholder: "correo@ejemplo.com", "aria-label": "Correo electrónico", value: state.email });
     const code = h("input", { type: "text", id: "authCode", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "Código del correo", "aria-label": "Código del correo", maxlength: "10", value: state.code });
     const s = step();
@@ -297,8 +309,18 @@
           } })]
         : [h("p", { text: `Código enviado a ${state.email}` }), code, h("button", { class: "btn primary", id: "verifyEmail", disabled: state.busy, text: "Verificar y entrar", onclick: async () => {
             state.busy = true; state.code = code.value.trim(); state.error = null; render();
+            // Another tab may have signed in since this form was drawn: an open session is never replaced here.
+            await refreshAuth();
+            if (state.auth.status !== "unauthenticated") { state.busy = false; state.authStep = "email"; state.code = ""; await afterIdentity(); return; }
             const r = await UrbanoAuth.verifyOtp(state.email, state.code);
             state.busy = false;
+            if (r.kind === "profile_unavailable") {
+              // The code was accepted, so it is never called wrong here: the account is read again, and if it still cannot be, that is said.
+              state.authStep = "email"; state.code = ""; state.notice = null;
+              await afterIdentity();
+              if (step() === "SIGN_IN") { state.error = "Tu código fue aceptado, pero no pudimos cargar tu perfil. Recargá la página para continuar."; render(); }
+              return;
+            }
             if (r.status === "error") { state.error = "El código no es correcto o ya venció."; render(); return; }
             state.authStep = "email"; state.code = ""; state.notice = null;
             await afterIdentity();
@@ -832,7 +854,7 @@
         created ? h("button", { class: "btn", id: "backupKeys", text: "Guardar copia", onclick: backupKeys }) : null,
         h("button", { class: "btn", id: "restoreKeys", text: "Restaurar copia", onclick: () => document.getElementById("restoreInput").click() })),
       h("input", { type: "file", id: "restoreInput", accept: "application/json,.json", class: "hidden", onchange: (e) => restoreKeys(e.target.files && e.target.files[0]) })));
-    parts.push(h("button", { class: "btn link", id: "signOut", text: "Cerrar sesión", onclick: async () => { try { await UrbanoAuth.signOut(); } catch (e) { /* re-read below */ } await refreshAuth(); render(); } }));
+    parts.push(h("button", { class: "btn link", id: "signOut", text: "Cerrar sesión", onclick: async () => { let left = null; try { left = await UrbanoAuth.signOut(); } catch (e) { /* re-read below */ } if (left && left.status === "error") state.error = left.message || "No pudimos cerrar la sesión. Intentá de nuevo."; await refreshAuth(); render(); } }));
     return parts;
   }
 
