@@ -295,46 +295,67 @@ describe("the header's sign-in control works on all five pages, with the real sh
       expect(button.style.visibility, "revealed by the shared client once it has attached").not.toBe("hidden");
       expect(button.textContent).toBe("Iniciar sesión / Crear cuenta");
       if (file === "index.html") {
-        // the Home keeps the client's own button out of sight: the way in is the header's account button, then the sheet
+        // the Home keeps the client's own button out of sight: the way in is the header's account button, which opens the window itself
         expect(button.hidden).toBe(true);
         const opener = doc.querySelector(".account-btn") as HTMLButtonElement;
         expect(opener.hidden).toBe(false);
         opener.click();
-        (doc.querySelector('#account-sheet [data-account-action="login"]') as HTMLElement).click();
+        expect((doc.getElementById("account-sheet") as HTMLElement).hidden, "nothing to choose first").toBe(true);
       } else {
         button.click();
       }
       await new Promise((r) => setTimeout(r, 40));
       const panel = (doc.querySelector("[data-urbano-signin-panel]")?.textContent ?? "").replace(/\s+/g, " ");
-      if (file === "index.html") {
-        expect(panel).toContain("Iniciar sesión");
-        expect(panel).toContain("Elegí cómo recibir tu código.");
-      } else {
-        expect(panel).toContain("Entrá a URBANO");
-        expect(panel).toContain("Iniciar sesión");
-        expect(panel).toContain("Crear cuenta");
-      }
+      expect((doc.querySelector("[data-urbano-signin-panel]") as HTMLElement).style.display).toBe("block");
+      // The window opens on the log-in screen: an address and a password, the way to set or recover one, and 'Crear cuenta' under it. No code is offered.
+      expect(panel).toContain("Iniciar sesión");
+      expect(panel).toContain("Entrá con tu correo y tu contraseña.");
+      expect(panel).toContain("Establecer o recuperar mi contraseña");
+      expect(panel).toContain("¿Primera vez?");
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-switch-mode]")!.textContent).toBe("Crear cuenta");
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-contact]")).not.toBeNull();
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-password]")).not.toBeNull();
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-send]")).toBeNull();
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-code]")).toBeNull();
+      expect(panel).not.toContain("Elegí cómo recibir tu código.");
     });
   }
 
-  it("index.html: the new header's own controls appear once the shared client answers, and 'Iniciar sesión' and 'Crear cuenta' open that client's panel at the matching step", async () => {
+  it("index.html: the new header's own controls appear once the shared client answers; the account button opens that client's window at once, and 'Iniciar sesión' and 'Crear cuenta' (in the menu, and inside the window) reach the matching step", async () => {
     const w = await boot("index.html");
     const doc = w.document as Document;
     const opener = doc.querySelector(".account-btn") as HTMLButtonElement;
     const sheet = doc.getElementById("account-sheet") as HTMLElement;
+    const menu = doc.getElementById("menu") as HTMLElement;
     const panel = () => doc.querySelector("[data-urbano-signin-panel]") as HTMLElement;
     expect(opener.hidden).toBe(false);
     expect(doc.documentElement.getAttribute("data-account")).toBe("signed-out");
-    for (const [action, note] of [["login", "Elegí cómo recibir tu código."], ["register", "Te enviaremos un código para confirmar que sos vos."]]) {
-      opener.click();
-      expect(sheet.hidden, action).toBe(false);
-      (sheet.querySelector(`[data-account-action="${action}"]`) as HTMLElement).click();
+    const backdrop = () => doc.querySelector("[data-urbano-signin-backdrop]") as HTMLElement;
+    // log in is by address and password (the log-in screen), creating an account is by address and code (the registration form)
+    const LOGIN = ["Establecer o recuperar mi contraseña", "[data-password]"];
+    const REGISTER = ["Te enviaremos un código para confirmar que sos vos.", "[data-send]"];
+    const press = (selector: string) => (doc.querySelector(selector) as HTMLElement).click();
+    const ways: Array<[string, () => void, string[], () => void]> = [
+      // the header button: no sheet with two choices first, the window itself
+      ["header button", () => opener.click(), LOGIN, () => doc.body.click()],
+      ["header button, then 'Crear cuenta' in the window", () => { opener.click(); press("[data-urbano-signin-panel] [data-switch-mode]"); }, REGISTER, () => backdrop().click()],
+      ["menu 'Iniciar sesión'", () => { press(".menu-btn"); expect(menu.hidden).toBe(false); press('#menu [data-account-action="login"]'); }, LOGIN, () => press("[data-urbano-signin-panel] [data-close]")],
+      ["menu 'Crear cuenta'", () => { press(".menu-btn"); expect(menu.hidden).toBe(false); press('#menu [data-account-action="register"]'); }, REGISTER, () => doc.body.click()],
+    ];
+    for (const [way, open, [note, field], dismiss] of ways) {
+      open();
       await new Promise((r) => setTimeout(r, 40));
-      expect(sheet.hidden, action).toBe(true);
-      expect(panel().style.display, action).toBe("block");
-      expect(panel().textContent, action).toContain(note);
-      doc.body.click(); // outside the panel: it closes, as on every page
-      expect(panel().style.display, action).toBe("none");
+      expect(sheet.hidden, way).toBe(true);
+      expect(menu.hidden, way).toBe(true);
+      expect(panel().style.display, way).toBe("block");
+      expect(backdrop().style.display, way).toBe("block"); // the window is over a dimming layer that follows it
+      expect(panel().nextElementSibling, way).toBe(backdrop());
+      expect(panel().textContent, way).toContain(note);
+      expect(panel().querySelector(field), way).not.toBeNull();
+      expect(panel().querySelector("a[data-admin-access][href='/admin.html']"), way).not.toBeNull(); // the quiet way to the portal, on both first screens
+      dismiss(); // outside the panel, the dimmed page or its close button: it closes, as on every page
+      expect(panel().style.display, way).toBe("none");
+      expect(backdrop().style.display, way).toBe("none");
     }
   });
 });

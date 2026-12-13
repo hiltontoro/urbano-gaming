@@ -381,7 +381,11 @@
     try {
       const s = await UrbanoAuth.getState();
       setAuth({ status: (s && s.status) || "unauthenticated", email: (s && s.email) || "" });
-    } catch (e) { setAuth({ status: "unauthenticated", email: "" }); }
+    } catch (e) {
+      let token = null;
+      try { token = await UrbanoAuth.getAccessToken(); } catch (x) { /* no usable session */ }
+      setAuth({ status: token ? "unverified" : "unauthenticated", email: "" });
+    }
   }
 
   /** Once the person is a full voter (verified email + profile): bind in every category, read their own state, and come back to where they were. */
@@ -507,7 +511,15 @@
     return h("ol", { class: "steps", "aria-label": "Pasos" }, mk("Correo", s !== "SIGN_IN", s === "SIGN_IN"), mk("Perfil", false, s === "PROFILE"), mk("Listo", false, false));
   }
 
+  /** A session that is open but whose account cannot be read: no sign-in form, so nothing can replace it. */
+  function renderUnverified() {
+    return h("section", { class: "card stack", id: "stepUnverified" },
+      h("p", { text: "No pudimos comprobar tu cuenta. Tu sesión sigue abierta." }),
+      h("button", { class: "btn primary", id: "retryIdentity", text: "Reintentar", onclick: async () => { state.error = null; await afterIdentityChange(); } }));
+  }
+
   function renderSignIn() {
+    if (state.auth.status === "unverified") return renderUnverified();
     const email = h("input", { type: "email", id: "email", autocomplete: "email", inputmode: "email", placeholder: "tu@correo.com", "aria-label": "Correo electrónico", value: state.email });
     const code = h("input", { type: "text", id: "authCode", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "Código del correo", "aria-label": "Código del correo", maxlength: "10", value: state.code });
     const send = h("button", { class: "btn primary", id: "sendEmail", disabled: state.busy, text: state.busy ? "Enviando…" : "Enviar código al correo", onclick: async () => {
@@ -522,7 +534,7 @@
       // verifyOtp is reachable ONLY from this panel, which exists only when there is no session: an existing session is never replaced here.
       // The state is read again right before, because another tab may have signed in since this panel was drawn.
       await refreshAuth();
-      if (step() !== "SIGN_IN") {
+      if (step() !== "SIGN_IN" || state.auth.status === "unverified") {
         state.busy = false; state.authStep = "email"; state.code = "";
         state.notice = "Ya hay una sesión abierta en este navegador. Seguimos con esa cuenta; si querés usar otra, cambiala desde “Usar otra cuenta”.";
         await afterIdentityChange();
@@ -530,6 +542,13 @@
       }
       const r = await UrbanoAuth.verifyOtp(state.email, state.code);
       state.busy = false;
+      if (r.kind === "profile_unavailable") {
+        // The code was accepted, so it is never called wrong here: the account is read again, and if it still cannot be, that is said.
+        state.authStep = "email"; state.code = ""; state.notice = null;
+        await afterIdentityChange();
+        if (step() === "SIGN_IN") { state.error = "Tu código fue aceptado, pero no pudimos cargar tu perfil. Recargá la página para continuar."; render(); }
+        return;
+      }
       if (r.status === "error") { state.error = "El código no es correcto o ya venció. Pedí uno nuevo."; state.notice = null; render(); return; }
       state.authStep = "email"; state.code = ""; state.notice = null;
       await afterIdentityChange();
@@ -571,7 +590,9 @@
         h("button", { class: "btn primary", id: "switchConfirm", text: "Cerrar sesión", onclick: async () => {
           close();
           state.epoch += 1; state.castSeq += 1; state.busy = false; // a vote still in flight belongs to the person who is leaving
-          try { await UrbanoAuth.signOut(); } catch (e) { /* the page re-reads the state below */ }
+          let left = null;
+          try { left = await UrbanoAuth.signOut(); } catch (e) { /* the page re-reads the state below */ }
+          if (left && left.status === "error") { state.error = left.message || "No pudimos cerrar la sesión. Intentá de nuevo."; await refreshAuth(); render(); return; }
           state.entered = false; state.panel = "home"; state.current = null; state.after = null; state.mine = null; state.mineLoaded = false;
           for (const k of state.order) { const c = cat(k); c.bound = false; c.status = null; c.gallery = null; c.myCandidateId = null; c.retry = null; }
           await refreshAuth(); render();

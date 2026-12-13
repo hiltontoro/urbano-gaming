@@ -295,9 +295,16 @@ function humanizeCompetitionState(state) {
 }
 
 async function refreshAuthState() {
-  const state = await UrbanoAuth.getState();
   const statusEl = document.getElementById("auth-status");
   const sections = document.getElementById("admin-sections");
+  let state;
+  try {
+    state = await UrbanoAuth.getState();
+  } catch (err) {
+    statusEl.textContent = "We couldn't verify your session. Reload the page to try again.";
+    sections.style.display = "none";
+    return;
+  }
   if (state.status === "authenticated") {
     statusEl.textContent = "Signed in as " + state.displayName + ".";
     sections.style.display = "block";

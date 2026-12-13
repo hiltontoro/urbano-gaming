@@ -446,9 +446,19 @@
     "auth.profile.title": "Ver mi perfil",
     "auth.signOut": "Cerrar sesión",
     "auth.panel.aria": "Iniciar sesión o crear una cuenta",
-    "auth.entry.title": "Entrá a URBANO",
-    "auth.entry.note": "Iniciá sesión en tu cuenta o creá una.",
     "auth.login": "Iniciar sesión",
+    "auth.adminAccess": "Acceso admin",
+    "auth.close": "Cerrar",
+    "auth.login.note": "Entrá con tu correo y tu contraseña.",
+    "auth.login.firstTime": "¿Primera vez?",
+    "auth.code.hint": "El que llegó a tu correo",
+    "auth.name.passwordHint": "Al menos 10, con letras y números",
+    "auth.name.again": "Otra vez",
+    "auth.name.save": "Guardar y entrar",
+    "auth.password.show": "Mostrar contraseña",
+    "auth.password.hide": "Ocultar contraseña",
+    "auth.name.passwordNote": "Elegí una contraseña para ingresar la próxima vez.",
+    "auth.name.restart": "Empezar de nuevo con un código nuevo",
     "auth.register": "Crear cuenta",
     "auth.method.loginNote": "Elegí cómo recibir tu código.",
     "auth.method.registerNote": "Te enviaremos un código para confirmar que sos vos.",
@@ -463,7 +473,6 @@
     "auth.sendLogin": "Enviar código de acceso",
     "auth.sendVerification": "Enviar código de verificación",
     "auth.phoneHint": "Usá el código de país, por ejemplo +504 9999 9999.",
-    "auth.back": "Volver",
     "auth.switch.toRegister": "Crear una cuenta en su lugar",
     "auth.switch.toLogin": "Ya tengo una cuenta",
     "auth.code.title": "Ingresá tu código",
@@ -519,8 +528,9 @@
     "auth.err.profileFailed": "No se pudo completar el perfil.",
     "auth.srv.nameEmpty": "El nombre para mostrar no puede estar vacío.",
     "auth.srv.nameTooLong": "El nombre para mostrar no puede superar los 40 caracteres.",
-    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Pedí uno nuevo para iniciar sesión.",
-    "auth.link.retry": "Pedir un código nuevo",
+    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.",
+    "auth.link.retry": "Iniciar sesión",
+    "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación.",
     "pred.title": "URBANO Score — URBANO Gaming",
     "pred.back": "← Volver a URBANO Gaming",
     "pred.loading": "Cargando URBANO Score…",
@@ -2599,8 +2609,18 @@ function renderProgressive(card, body, match, mine, authState, kickoffPassed) {
   return card;
 }
 
+// Who is here, for painting only. When the account cannot be read the public list is still shown, as to a visitor, and said so.
+async function identityForPage() {
+  try {
+    return await UrbanoAuth.getState();
+  } catch (err) {
+    console.error("Soccer Predictions: the account could not be read:", err);
+    return { status: "unverified" };
+  }
+}
+
 async function renderMatch(match) {
-  const authState = await UrbanoAuth.getState();
+  const authState = await identityForPage();
   const kickoffPassed = new Date() >= new Date(match.kickoffAt);
 
   // Team names are data. When a team is missing the page falls back to a generic label (translated), never to a guessed name.
@@ -2942,14 +2962,15 @@ async function refresh() {
 
   // Local drafts belong to the signed-in member only: nobody signed in (or a profile not finished) leaves none, and another person's
   // are removed. A draft for a match that is no longer open is removed as well.
-  const identity = await UrbanoAuth.getState();
+  const identity = await identityForPage();
   const draftMember = identity && identity.status === "authenticated" && identity.gamingMemberId ? identity.gamingMemberId : null;
   const openMatchIds = new Set(
     (data.matches || [])
       .filter((m) => !m.cancelledAt && m.predictionContract === "PROGRESSIVE_LADDER_V1" && !m.finalized && new Date() < new Date(m.kickoffAt))
       .map((m) => m.matchId)
   );
-  purgeLadderDrafts(draftMember, openMatchIds);
+  // An unreadable account is not a signed-out one: its drafts stay.
+  if (identity.status !== "unverified") purgeLadderDrafts(draftMember, openMatchIds);
 
   // Two parts, in this order: the LINEUP (everything that is not finished: open, closed, waiting for its result, plus the preselection of the
   // matches that are only announced) and the HISTORY (finished matches). A finished match — the Clásico of 25 October is one — appears ONLY in the
@@ -3149,6 +3170,12 @@ if (typeof UrbanoAuth.onIdentityReset === "function") {
 }
 if (typeof UrbanoAuth.onIdentityChange === "function") {
   UrbanoAuth.onIdentityChange(onIdentityChanged).catch(() => {});
+}
+if (typeof UrbanoAuth.onIdentityUnavailable === "function") {
+  UrbanoAuth.onIdentityUnavailable(() => {
+    stopUpcoming();
+    refresh().catch(() => showLoadError("pred.err.refresh"));
+  }).catch(() => {});
 }
 
 // A change of language: everything with data-i18n is re-translated in place by UrbanoI18n itself; what remains is the parts that are

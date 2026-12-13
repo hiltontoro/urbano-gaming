@@ -735,8 +735,9 @@ function startIntentAuthPoll() {
   let attempts = 0;
   intentAuthPollTimer = setInterval(async () => {
     attempts += 1;
-    const state = await UrbanoAuth.getState();
-    if (state.status === "authenticated") {
+    let state = null;
+    try { state = await UrbanoAuth.getState(); } catch (err) { /* asked again at the next tick, within the same limit */ }
+    if (state && state.status === "authenticated") {
       stopIntentAuthPoll();
       renderApp();
     } else if (attempts >= 120) {
@@ -804,7 +805,17 @@ async function renderInvitationPreview(competitionCode, teamCode) {
 
 async function renderApp() {
   const myGeneration = ++renderGeneration;
-  const authState = await UrbanoAuth.getState();
+  let authState;
+  try {
+    authState = await UrbanoAuth.getState();
+  } catch (err) {
+    if (myGeneration !== renderGeneration) return;
+    const card = el(`<div class="empty-state"><p>We couldn't verify your session.</p><button type="button" data-retry-identity>Try again</button></div>`);
+    card.querySelector("button").addEventListener("click", () => renderApp());
+    content.innerHTML = "";
+    content.appendChild(card);
+    return;
+  }
   if (myGeneration !== renderGeneration) return;
 
   if (authState.status !== "authenticated") {
