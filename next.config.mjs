@@ -4,6 +4,14 @@ const nextConfig = {
   // reusable operator/API remain available for future Community Voting events.
   async redirects() {
     return [
+      // gaming.urbanohn.com is the official address. Pages opened on the Vercel address move there, keeping path and query.
+      // APIs stay, so a tab already open on the old address keeps working.
+      {
+        source: "/:path((?!api/|_next/).*)",
+        has: [{ type: "host", value: "urbano-gaming-playtest.vercel.app" }],
+        destination: "https://gaming.urbanohn.com/:path",
+        permanent: false,
+      },
       {
         source: "/community-voting-round.html",
         has: [{ type: "query", key: "c", value: "94297d45-986a-423c-a1e9-9438bf1127c5" }],
