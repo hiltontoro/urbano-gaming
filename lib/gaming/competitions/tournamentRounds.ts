@@ -27,6 +27,8 @@ export type RoundContext = TournamentStructure & {
   teams: Team[]; season: Season | null; token: string; state: string; minimumParticipants: number;
   /** Set by the database: the organizer may still correct a score (always while being played; 48 hours after it is complete). */
   correctionOpen: boolean;
+  /** Set by the database: the overrides whose proof files still exist. They are deleted 30 days after the tournament ends. */
+  proofsKept?: string[];
 };
 
 export class TournamentError extends Error {}
@@ -150,7 +152,7 @@ export function roundView(ctx: RoundContext, actor: string, id?: string | null) 
   const complete = s.matches.every(m => m.result);
   return { teams:ctx.teams.map(({id,name}) => ({id,name})), table, complete,
     champion:complete ? table[0]?.id ?? winner(s.matches[s.matches.length-1]) : null,
-    overrides:s.overrides ?? [],
+    overrides:(s.overrides ?? []).map(o => ({ ...o, filesDeleted:!!ctx.proofsKept && !ctx.proofsKept.includes(o.id) })),
     matches:s.matches.map(m => ({ id:m.id,round:m.round,number:m.number,A:m.A,B:m.B,date:m.date,status:status(m),
       result:m.result,winner:winner(m), controls:!!m.A && !!m.B && (ctx.host || !!access(ctx,m,actor).team || access(ctx,m,actor).flags.canResolve),
       correctable:!!m.A && !!m.B && access(ctx,m,actor).flags.canCorrect, canOverride:access(ctx,m,actor).flags.canOverride })) };

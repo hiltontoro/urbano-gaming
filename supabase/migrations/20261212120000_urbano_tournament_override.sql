@@ -5,6 +5,7 @@
 --    and only URBANO can read them back.
 --  * An override may empty later knockout matches, so it may reopen a complete tournament.
 --  * The organizer's own score correction closes 48 hours after the tournament is complete.
+--  * Proof files are deleted 30 days after the tournament ends; the written history stays.
 
 create table public.tournament_override_proofs (
   competition_id uuid not null,
@@ -20,24 +21,35 @@ create table public.tournament_override_proofs (
 alter table public.tournament_override_proofs enable row level security;
 revoke all on public.tournament_override_proofs from public, anon, authenticated, service_role;
 
--- The same context as before, plus `correctionOpen`. Wrapping keeps the existing access rules in exactly one place.
+-- When a tournament ended: the first revision after the last one that still had a match without a result, or when it was cancelled.
+-- NULL while it is being played, so a tournament that an override reopens starts counting again when it next finishes.
+create function public.tournament_ended_at(p_id uuid)
+returns timestamptz language sql stable security definer set search_path=public,pg_temp as $$
+  select case c.state
+    when 'CANCELLED_WITHOUT_CHAMPION' then c.cancelled_at
+    when 'COMPLETE' then (select min(r.recorded_at) from tournament_round_revisions r
+      where r.competition_id = p_id and r.revision > coalesce((
+        select max(o.revision) from tournament_round_revisions o
+         where o.competition_id = p_id
+           and exists (select from jsonb_array_elements(o.snapshot->'matches') item where item->>'result' is null)), 0))
+  end from competitions c where c.competition_id = p_id
+$$;
+revoke all on function public.tournament_ended_at(uuid) from public, anon, authenticated, service_role;
+
+-- The same context as before, plus `correctionOpen` and `proofsKept` (the overrides whose files still exist).
+-- Wrapping keeps the existing access rules in exactly one place.
 alter function public.tournament_round_context(uuid,uuid) rename to tournament_round_context_base;
 revoke all on function public.tournament_round_context_base(uuid,uuid) from public, anon, authenticated, service_role;
 
 create function public.tournament_round_context(p_id uuid, p_actor uuid)
 returns jsonb language plpgsql security definer set search_path=public,pg_temp as $$
-declare info jsonb; completed timestamptz;
+declare info jsonb;
 begin
   info := tournament_round_context_base(p_id, p_actor);
   if info is null then return null; end if;
-  if info->>'state' <> 'COMPLETE' then return info || jsonb_build_object('correctionOpen', true); end if;
-  -- "Complete since": the first revision after the last one that still had a match without a result.
-  select min(r.recorded_at) into completed from tournament_round_revisions r
-   where r.competition_id = p_id and r.revision > coalesce((
-     select max(o.revision) from tournament_round_revisions o
-      where o.competition_id = p_id
-        and exists (select from jsonb_array_elements(o.snapshot->'matches') item where item->>'result' is null)), 0);
-  return info || jsonb_build_object('correctionOpen', coalesce(clock_timestamp() < completed + interval '48 hours', false));
+  return info || jsonb_build_object(
+    'proofsKept', coalesce((select jsonb_agg(distinct f.override_id) from tournament_override_proofs f where f.competition_id = p_id), '[]'::jsonb),
+    'correctionOpen', info->>'state' <> 'COMPLETE' or coalesce(clock_timestamp() < tournament_ended_at(p_id) + interval '48 hours', false));
 end $$;
 revoke all on function public.tournament_round_context(uuid,uuid) from public, anon, authenticated;
 grant execute on function public.tournament_round_context(uuid,uuid) to service_role;
@@ -122,3 +134,21 @@ begin
 end $$;
 revoke all on function public.tournament_override_proof(uuid,uuid,uuid,integer) from public,anon,authenticated;
 grant execute on function public.tournament_override_proof(uuid,uuid,uuid,integer) to service_role;
+
+-- Files only: each override stays in the revision history with its reason and file names. A file attached after the tournament had already ended
+-- is kept 30 days from the day it was attached.
+create function public.purge_expired_tournament_proofs()
+returns integer language plpgsql security definer set search_path=public,pg_temp as $$
+declare gone integer;
+begin
+  delete from tournament_override_proofs f using tournament_round_revisions r
+   where r.competition_id = f.competition_id and r.revision = f.revision
+     and tournament_ended_at(f.competition_id) is not null
+     and greatest(tournament_ended_at(f.competition_id), r.recorded_at) + interval '30 days' <= clock_timestamp();
+  get diagnostics gone = row_count;
+  return gone;
+end $$;
+revoke all on function public.purge_expired_tournament_proofs() from public, anon, authenticated, service_role;
+
+create extension if not exists pg_cron;
+select cron.schedule('tournament-proof-thirty-day-retention', '23 * * * *', 'select public.purge_expired_tournament_proofs()');

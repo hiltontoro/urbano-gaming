@@ -191,4 +191,35 @@ describe("URBANO override against the database", () => {
     const [{ n }] = await h.rawQuery<{ n: number }>("select count(*)::int as n from tournament_override_proofs where competition_id = $1", [cid]);
     expect(n).toBe(3);
   });
+
+  it("deletes the proof files 30 days after the tournament ended and keeps the written history", async () => {
+    const kept = async () => (await h.rawQuery<{ n: number }>("select count(*)::int as n from tournament_override_proofs where competition_id = $1", [cid]))[0].n;
+    const age = (interval: string) => asOwner(`update tournament_round_revisions set recorded_at = recorded_at - interval '${interval}' where competition_id = $1`, [cid]);
+    const purge = () => h.rawQuery("select purge_expired_tournament_proofs()");
+    // The final was 49 hours ago by now, so 27 more days make it a little over 29.
+    await age("27 days");
+    await purge();
+    expect(await kept()).toBe(3);
+    // Past 30 days: the two files from before the end go; the one attached about 28 days ago, after the end, has its own 30 days.
+    await age("1 day");
+    await purge();
+    expect(await kept()).toBe(1);
+    const after = await view(host);
+    expect(after.overrides.map((o: any) => o.filesDeleted)).toEqual([true, true, false]);
+    expect(after.overrides[0]).toMatchObject({ reason: flip.reason, proof: ["planilla.jpg"] });
+    const url = (entry: number) => `/api/gaming/competitions/override?competition=${cid}&override=${after.overrides[entry].id}&file=1`;
+    expect((await call(urbano, "GET", url(0))).status).toBe(404);
+    expect((await call(urbano, "GET", url(2))).status).toBe(200);
+    await age("2 days");
+    await purge();
+    expect(await kept()).toBe(0);
+    expect((await view(host)).overrides).toHaveLength(3);
+  }, 120_000);
+
+  it("runs the deletion on a schedule that only the database can call", async () => {
+    const jobs = await h.rawQuery("select schedule, active from cron.job where jobname = 'tournament-proof-thirty-day-retention'");
+    expect(jobs).toEqual([{ schedule: "23 * * * *", active: true }]);
+    expect((await h.service.rpc("purge_expired_tournament_proofs")).error).not.toBeNull();
+    expect((await (await h.authenticatedClient()).rpc("purge_expired_tournament_proofs")).error).not.toBeNull();
+  });
 });

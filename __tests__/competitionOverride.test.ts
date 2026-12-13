@@ -180,6 +180,17 @@ describe("URBANO's override", () => {
   });
 });
 
+describe("proof files past their 30 days", () => {
+  it("says which overrides no longer have their files, and keeps what was written", () => {
+    const season = drawn();
+    const m = matchOf(season, 1, 1);
+    const { season: after, entry } = overrideMatch(context("urbano", season), "urbano", m.id,
+      { matchDate: "2026-12-10", reason: "The venue moved it" }, ["sheet.jpg"]);
+    expect(view("host", after, undefined, { proofsKept: [entry.id] }).overrides[0].filesDeleted).toBe(false);
+    expect(view("host", after, undefined, { proofsKept: [] }).overrides[0]).toMatchObject({ filesDeleted: true, reason: "The venue moved it", proof: ["sheet.jpg"] });
+  });
+});
+
 describe("the proof files", () => {
   const file = (bytes: number[], type: string, name = "sheet") => ({ name, type, data: Buffer.from(bytes).toString("base64") });
   const jpeg = [0xff, 0xd8, 0xff, 0x00];

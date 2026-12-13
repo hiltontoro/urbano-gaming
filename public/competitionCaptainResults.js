@@ -345,7 +345,8 @@
       row.append(node("strong", say("{0} vs {1}", name(entry.match.A), name(entry.match.B))));
       row.append(node("p", say("Before: {0}. Now: {1}.", said(entry.before), said(entry.after))));
       row.append(node("p", say("Reason: {0}", entry.reason)));
-      row.append(node("p", say("Proof kept by URBANO: {0}", entry.proof.join(", "))));
+      const files = entry.proof.join(", ");
+      row.append(node("p", entry.filesDeleted ? say("Proof files deleted 30 days after the tournament ended: {0}", files) : say("Proof kept by URBANO: {0}", files)));
       if (entry.voided.length) row.append(node("p", say("Matches to be played again: {0}", entry.voided.map(v => say("{0} vs {1}", name(v.A), name(v.B))).join("; "))));
       panel.append(row);
     }
