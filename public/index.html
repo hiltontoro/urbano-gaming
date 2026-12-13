@@ -93,6 +93,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .sheet-head .icon-btn { flex: none; }
 .sheet-title { min-width: 0; overflow-wrap: anywhere; font-size: 15px; font-weight: 700; line-height: 1.35; }
 .account-choices { display: grid; gap: 10px; }
+.account-admin { justify-self: center; grid-column: 1 / -1; padding: 8px 12px; color: #807b71; font-size: 12px; text-decoration: none; }
+.account-admin:hover, .account-admin:focus-visible { color: #f5f1e8; text-decoration: underline; }
+.account-admin[hidden] { display: none; }
 
 /* ---------- buttons, chips ---------- */
 .btn {
@@ -599,6 +602,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       <button type="button" class="btn btn-primary" data-account-when="incomplete" data-account-action="finish" data-i18n="auth.btn.finish" hidden>Terminá de crear tu cuenta</button>
       <a class="btn btn-primary" data-account-when="signed-in" href="/profile.html" data-i18n="auth.profile.title" hidden>Ver mi perfil</a>
       <button type="button" class="btn btn-secondary" data-account-when="signed-in" data-account-action="signout" data-i18n="auth.signOut" hidden>Cerrar sesión</button>
+      <a class="account-admin" data-account-when="signed-in" href="/admin.html" data-i18n="auth.adminAccess" data-admin-access hidden>Acceso admin</a>
     </div>
   </div>
 </header>
@@ -862,6 +866,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       <button type="button" class="btn btn-primary wide" data-account-when="incomplete" data-account-action="finish" data-i18n="auth.btn.finish" hidden>Terminá de crear tu cuenta</button>
       <a class="btn btn-primary" data-account-when="signed-in" href="/profile.html" data-i18n="auth.profile.title" hidden>Ver mi perfil</a>
       <button type="button" class="btn btn-secondary" data-account-when="signed-in" data-account-action="signout" data-i18n="auth.signOut" hidden>Cerrar sesión</button>
+      <a class="account-admin" data-account-when="signed-in" href="/admin.html" data-i18n="auth.adminAccess" data-admin-access hidden>Acceso admin</a>
     </div>
     <div class="menu-lang lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
       <p class="menu-lang-label" data-i18n="shell.lang.label">Idioma</p>
@@ -1044,9 +1049,19 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "auth.profile.title": "Ver mi perfil",
     "auth.signOut": "Cerrar sesión",
     "auth.panel.aria": "Iniciar sesión o crear una cuenta",
-    "auth.entry.title": "Entrá a URBANO",
-    "auth.entry.note": "Iniciá sesión en tu cuenta o creá una.",
     "auth.login": "Iniciar sesión",
+    "auth.adminAccess": "Acceso admin",
+    "auth.close": "Cerrar",
+    "auth.login.note": "Entrá con tu correo y tu contraseña.",
+    "auth.login.firstTime": "¿Primera vez?",
+    "auth.code.hint": "El que llegó a tu correo",
+    "auth.name.passwordHint": "Al menos 10, con letras y números",
+    "auth.name.again": "Otra vez",
+    "auth.name.save": "Guardar y entrar",
+    "auth.password.show": "Mostrar contraseña",
+    "auth.password.hide": "Ocultar contraseña",
+    "auth.name.passwordNote": "Elegí una contraseña para ingresar la próxima vez.",
+    "auth.name.restart": "Empezar de nuevo con un código nuevo",
     "auth.register": "Crear cuenta",
     "auth.method.loginNote": "Elegí cómo recibir tu código.",
     "auth.method.registerNote": "Te enviaremos un código para confirmar que sos vos.",
@@ -1061,7 +1076,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "auth.sendLogin": "Enviar código de acceso",
     "auth.sendVerification": "Enviar código de verificación",
     "auth.phoneHint": "Usá el código de país, por ejemplo +504 9999 9999.",
-    "auth.back": "Volver",
     "auth.switch.toRegister": "Crear una cuenta en su lugar",
     "auth.switch.toLogin": "Ya tengo una cuenta",
     "auth.code.title": "Ingresá tu código",
@@ -1117,8 +1131,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "auth.err.profileFailed": "No se pudo completar el perfil.",
     "auth.srv.nameEmpty": "El nombre para mostrar no puede estar vacío.",
     "auth.srv.nameTooLong": "El nombre para mostrar no puede superar los 40 caracteres.",
-    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Pedí uno nuevo para iniciar sesión.",
-    "auth.link.retry": "Pedir un código nuevo"
+    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.",
+    "auth.link.retry": "Iniciar sesión",
+    "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación."
   };
   var SERVER = {};
   function own(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
@@ -1252,10 +1267,14 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     var sheet = $("#account-sheet");
     var scrim = $("#sheet-scrim");
     var sheetClose = $("[data-account-close]");
+    var openSignInWindow = null; // set once the client is there: with nobody signed in, "Entrar" opens its window in the middle
+    var openedFrom = null; // the button that opened that window: the keyboard goes back to it when the window goes away
     $$("[data-account-open]").forEach(function (button) {
       button.addEventListener("click", function () {
         // With the sign-in panel up, this button only puts it away (the panel closes itself on any press outside it).
         if (signInPanel()) return;
+        // Nobody to show an account to: there is nothing to choose first, the sign-in window opens (it offers "create account" itself).
+        if (openSignInWindow && root.getAttribute("data-account") === "signed-out") { openedFrom = button; openSignInWindow(); return; }
         // Until the page knows who is here the choices are not shown: the keyboard goes to the close button instead of to something invisible.
         var known = root.getAttribute("data-account") !== "pending";
         var first = known && $$("[data-account-block] > [data-account-when]", sheet).filter(function (element) { return !element.hidden; })[0];
@@ -1269,7 +1288,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       if (event.key === "Escape") {
         // One thing at a time, the one on top first: a layer, then the language list, then the sign-in panel.
         if (layer) { event.preventDefault(); closeLayer(true); }
-        else if (!langList.hidden) closeLang(true);
+        else if (!langList.hidden) { event.preventDefault(); closeLang(true); }
         else if (signInPanel()) {
           // The client's own button opens and closes its panel, except on its "welcome back" screen: there only "continue" does.
           ($("[data-urbano-signin-panel] [data-welcome-continue]") || $("#btn-signin")).click();
@@ -1557,7 +1576,14 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       // The page knows when the client's panel is on screen (the client only changes its own style attribute to show and hide it).
       var box = $("[data-urbano-signin-panel]");
       if (box && typeof window.MutationObserver === "function") {
-        new window.MutationObserver(function () { root.classList.toggle("signin-open", box.style.display !== "none"); })
+        new window.MutationObserver(function () {
+          var shown = box.style.display !== "none";
+          root.classList.toggle("signin-open", shown);
+          if (shown || !openedFrom) return;
+          // Not left on a control of a window that is gone. A press that moved the keyboard elsewhere on the page is respected.
+          if (document.activeElement === document.body || box.contains(document.activeElement)) openedFrom.focus({ preventScroll: true });
+          openedFrom = null;
+        })
           .observe(box, { attributes: true, attributeFilter: ["style"] });
       }
       // "Finish creating your account" (the menu's) while the panel already asks for the name: only the menu is put away. Passing the
@@ -1571,6 +1597,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         field.focus();
       }, true);
 
+      openSignInWindow = function () { openPanel("login"); };
       $$("[data-account-open], [data-account-block]").forEach(function (element) { element.hidden = false; });
       paint();
       document.addEventListener("click", function (event) {

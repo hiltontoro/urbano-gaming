@@ -32,8 +32,8 @@ describe("the registry holds exactly the approved texts", () => {
       "sha256": "a98420db978325fe097a1c2e75bf38f0e15b8df38852abe846587f7d5a41d5b2"
     },
     "PRIVACY_NOTICE": {
-      "version": "2026-10-25.1",
-      "sha256": "b2542e59a508456e3a37d9d28279c5cea5f2186b4cf1a99efd480b98ac30677d"
+      "version": "2026-12-13.1",
+      "sha256": "7977b926817efdfe25da2871d2d5a4accf373e9a5d3fbdf7e61dfc130e8ccce8"
     },
     "EVENT_RULES": {
       "version": "2026-10-25.1",
@@ -43,9 +43,14 @@ describe("the registry holds exactly the approved texts", () => {
 
   it("has the three approved texts, each intact, with the hash that was approved, and the server's registry is that one", () => {
     expect(legalRegistry()).toBe(LEGAL_DOCUMENTS);
-    expect(LEGAL_DOCUMENTS.map((entry) => entry.key).sort()).toEqual(["ACCOUNT_TERMS", "EVENT_RULES", "PRIVACY_NOTICE"]);
-    for (const entry of LEGAL_DOCUMENTS) {
-      expect(entry.current, entry.key).toBe(true);
+    const current = LEGAL_DOCUMENTS.filter((entry) => entry.current);
+    expect(current.map((entry) => entry.key).sort()).toEqual(["ACCOUNT_TERMS", "EVENT_RULES", "PRIVACY_NOTICE"]);
+    // The superseded notice stays, unchanged, for the people whose recorded confirmation names it.
+    const superseded = LEGAL_DOCUMENTS.filter((entry) => !entry.current);
+    expect(superseded.map((entry) => [entry.key, entry.version, entry.sha256, isIntact(entry)])).toEqual([
+      ["PRIVACY_NOTICE", "2026-10-25.1", "b2542e59a508456e3a37d9d28279c5cea5f2186b4cf1a99efd480b98ac30677d", true],
+    ]);
+    for (const entry of current) {
       expect(entry.version, entry.key).toBe(PINNED[entry.key as keyof typeof PINNED].version);
       expect(entry.sha256, entry.key).toBe(PINNED[entry.key as keyof typeof PINNED].sha256);
       expect(isIntact(entry), entry.key).toBe(true);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { JSDOM } from "jsdom";
+import { JSDOM } from "./helpers/authBrowser";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -22,6 +22,7 @@ const ROOT = process.cwd();
 const SOURCE = readFileSync(path.join(ROOT, "public/urbanoAuth.js"), "utf8");
 const I18N_SOURCE = readFileSync(path.join(ROOT, "public/urbanoI18n.js"), "utf8");
 const CODE = "123456";
+const PASSWORD = "synthetic-password-12"; // 12+ characters: the minimum the panel enforces
 const SECRET_ACCESS = "SECRET-ACCESS-TOKEN-VALUE";
 const SECRET_REFRESH = "SECRET-REFRESH-TOKEN-VALUE";
 
@@ -53,6 +54,8 @@ function createHarness(options: Options = {}) {
       : (null as null | { access_token: string; user: Record<string, any> }),
     otpCalls: [] as Array<Record<string, any>>,
     verifyCalls: [] as Array<Record<string, any>>,
+    passwordCalls: [] as Array<Record<string, any>>,
+    signUpCalls: 0,
     hashAtClientCreation: null as null | string,
     getSessionCalls: 0,
     memberGets: 0,
@@ -75,6 +78,15 @@ function createHarness(options: Options = {}) {
         emit("SIGNED_IN");
         return { data: { session: state.session, user: state.session.user }, error: null };
       },
+      // Log in is by email and password.
+      async signInWithPassword(payload: Record<string, any>) {
+        state.passwordCalls.push(JSON.parse(JSON.stringify(payload)));
+        if (payload.password !== PASSWORD) return { data: { session: null, user: null }, error: { status: 400, message: "Invalid login credentials" } };
+        state.session = { access_token: "token-" + payload.email, user: { id: "uid-" + payload.email, email: payload.email, email_confirmed_at: "2026-10-01T00:00:00Z" } };
+        emit("SIGNED_IN");
+        return { data: { session: state.session, user: state.session.user }, error: null };
+      },
+      async signUp() { state.signUpCalls += 1; throw new Error("Forbidden signUp"); },
       async signOut() { state.session = null; emit("SIGNED_OUT"); return { error: null }; },
     },
   };
@@ -122,8 +134,8 @@ function createHarness(options: Options = {}) {
 }
 
 const LINK_ERROR_HASH = "#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired";
-const ES_MESSAGE = "Este enlace de acceso no es válido, ya se usó o venció. Pedí uno nuevo para iniciar sesión.";
-const EN_MESSAGE = "This sign-in link isn't valid, was already used, or has expired. Request a new one to sign in.";
+const ES_MESSAGE = "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.";
+const EN_MESSAGE = "This sign-in link isn't valid, was already used, or has expired. Log in with your password.";
 
 describe("a sign-in link that did not work (invalid, already used or expired)", () => {
   it("shows a plain Spanish message and ONE explicit action; sends nothing; the Auth error data leaves the address bar", async () => {
@@ -134,7 +146,7 @@ describe("a sign-in link that did not work (invalid, already used or expired)", 
     expect(line.getAttribute("role")).toBe("alert");
     expect(line.querySelector("[data-link-error-text]")!.textContent).toBe(ES_MESSAGE);
     const retry = line.querySelector("[data-link-error-retry]") as HTMLButtonElement;
-    expect(retry.textContent).toBe("Pedir un código nuevo");
+    expect(retry.textContent).toBe("Iniciar sesión");
     expect(retry.type).toBe("button");
     expect(h.win.location.href).toBe("http://localhost/"); // nothing of the Auth return is left in the address bar
     expect(h.win.location.hash).toBe("");
@@ -142,25 +154,52 @@ describe("a sign-in link that did not work (invalid, already used or expired)", 
     expect(h.state.verifyCalls).toHaveLength(0);
   });
 
-  it("the action only OPENS the log-in panel at the email step; a code is requested only when the person asks for it", async () => {
+  it("the action only OPENS the Log in screen (the password); nothing is sent until the person asks, and a code is only asked for from Create account below it", async () => {
     const h = createHarness({ url: `http://localhost/${LINK_ERROR_HASH}`, i18n: true });
     await h.flush();
     (h.status()!.querySelector("[data-link-error-retry]") as HTMLElement).click();
     await h.flush();
     expect(h.panel().style.display).toBe("block");
     expect(h.q("[data-contact]")).not.toBeNull();
-    expect(h.q("[data-send]")!.textContent).toBe("Enviar código de acceso"); // the log-in path, never creating an account
+    expect(h.q("[data-password-submit]")!.textContent).toBe("Iniciar sesión");
+    for (const gone of ["[data-send]", "[data-code]", "[data-verify]"]) expect(h.q(gone), gone).toBeNull(); // this is not a code screen
+    expect(h.q("[data-switch-mode]")!.textContent).toBe("Crear cuenta"); // a sign-up that never finished goes there
     expect(h.state.otpCalls).toHaveLength(0);
+    expect(h.state.passwordCalls).toHaveLength(0); // opening the panel sent nothing
+    await h.click("[data-switch-mode]");
+    expect(h.q("[data-send]")!.textContent).toBe("Enviar código de verificación");
+    for (const gone of ["[data-password]", "[data-password-submit]", "[data-code]", "[data-verify]"]) expect(h.q(gone), gone).toBeNull();
     h.type("[data-contact]", "ana@example.com");
+    expect(h.state.otpCalls).toHaveLength(0); // typing sent nothing either
     await h.click("[data-send]");
-    expect(h.state.otpCalls).toEqual([{ email: "ana@example.com", options: { shouldCreateUser: false } }]);
+    expect(h.state.otpCalls).toEqual([{ email: "ana@example.com", options: { shouldCreateUser: true } }]); // asked only now, as a verification
+    expect(h.state.passwordCalls).toHaveLength(0);
+    expect(h.q("[data-code]")).not.toBeNull();
+  });
+
+  it("a person who has a password logs in right there, and it never creates an account", async () => {
+    const h = createHarness({ url: `http://localhost/${LINK_ERROR_HASH}`, i18n: true });
+    await h.flush();
+    (h.status()!.querySelector("[data-link-error-retry]") as HTMLElement).click();
+    await h.flush();
+    expect(h.q("[data-password]")).not.toBeNull(); // the log-in path: email and password, and the way to set or recover a password
+    expect(h.q('a[href="/password.html"]')!.textContent).toBe("Establecer o recuperar mi contraseña");
+    for (const gone of ["[data-send]", "[data-code]", "[data-verify]"]) expect(h.q(gone), gone).toBeNull();
+    h.type("[data-contact]", "ana@example.com");
+    h.type("[data-password]", PASSWORD);
+    expect(h.state.passwordCalls).toHaveLength(0);
+    await h.click("[data-password-submit]");
+    expect(h.state.passwordCalls).toEqual([{ email: "ana@example.com", password: PASSWORD }]);
+    expect(h.state.otpCalls).toHaveLength(0);
+    expect(h.state.signUpCalls).toBe(0);
+    expect(h.header().textContent).toBe("Hola, Ana");
   });
 
   it("without the language module the same message and action appear in English (every existing consumer keeps working)", async () => {
     const h = createHarness({ url: `http://localhost/${LINK_ERROR_HASH}`, i18n: false });
     await h.flush();
     expect(h.status()!.querySelector("[data-link-error-text]")!.textContent).toBe(EN_MESSAGE);
-    expect(h.status()!.querySelector("[data-link-error-retry]")!.textContent).toBe("Request a new code");
+    expect(h.status()!.querySelector("[data-link-error-retry]")!.textContent).toBe("Log in");
   });
 
   it("changing language re-translates the message and the action in place", async () => {
@@ -168,7 +207,7 @@ describe("a sign-in link that did not work (invalid, already used or expired)", 
     await h.flush();
     await h.lang("en");
     expect(h.status()!.querySelector("[data-link-error-text]")!.textContent).toBe(EN_MESSAGE);
-    expect(h.status()!.querySelector("[data-link-error-retry]")!.textContent).toBe("Request a new code");
+    expect(h.status()!.querySelector("[data-link-error-retry]")!.textContent).toBe("Log in");
     await h.lang("es");
     expect(h.status()!.querySelector("[data-link-error-text]")!.textContent).toBe(ES_MESSAGE);
   });
@@ -227,16 +266,36 @@ describe("a sign-in link that did not work (invalid, already used or expired)", 
     expect(h.state.otpCalls).toHaveLength(0);
   });
 
-  it("the message goes away once the person signs in with a code", async () => {
+  it("the message goes away once the person signs in with a password", async () => {
+    const h = createHarness({ url: `http://localhost/${LINK_ERROR_HASH}`, i18n: true });
+    await h.flush();
+    (h.status()!.querySelector("[data-link-error-retry]") as HTMLElement).click();
+    await h.flush();
+    expect(h.status()!.style.display).toBe("block");
+    h.type("[data-contact]", "ana@example.com");
+    h.type("[data-password]", "not-the-password-1");
+    await h.click("[data-password-submit]");
+    expect(h.status()!.style.display).toBe("block"); // a refused password is not a sign-in: the message stays
+    h.type("[data-password]", PASSWORD);
+    await h.click("[data-password-submit]");
+    await h.flush();
+    expect(h.status()!.style.display).toBe("none");
+    expect(h.state.otpCalls).toHaveLength(0);
+  });
+
+  it("the message goes away once the person signs in with a code (creating an account for an address that already has one)", async () => {
     const h = createHarness({ url: `http://localhost/${LINK_ERROR_HASH}`, i18n: true, existingUsers: ["ana@example.com"] });
     await h.flush();
     (h.status()!.querySelector("[data-link-error-retry]") as HTMLElement).click();
     await h.flush();
+    await h.click("[data-switch-mode]"); // from Log in to Create account, where a code is asked for
     h.type("[data-contact]", "ana@example.com");
     await h.click("[data-send]");
+    expect(h.state.otpCalls).toEqual([{ email: "ana@example.com", options: { shouldCreateUser: true } }]);
     h.type("[data-code]", CODE);
     await h.click("[data-verify]");
     await h.flush();
+    expect(h.q("[data-welcome-continue]")).not.toBeNull(); // an address that already has an account is signed in, and told so
     expect(h.status()!.style.display).toBe("none");
   });
 
@@ -297,7 +356,11 @@ describe("the account link: the name is a real link to the profile while someone
     const signOut = h.doc.querySelector("[data-urbano-signout]") as HTMLElement;
     expect(signOut.textContent).toBe("Cerrar sesión");
     expect(signOut.style.display).toBe("inline");
-    expect(Array.from(h.doc.getElementById("group")!.children).map((c) => c.id || c.tagName.toLowerCase())).toEqual(["account-link", "btn-signin", "a", "div"]);
+    // The window and its dimming sit after the sign-out link, in this order: the panel, then its backdrop.
+    const group = Array.from(h.doc.getElementById("group")!.children);
+    expect(group.map((c) => c.id || c.tagName.toLowerCase())).toEqual(["account-link", "btn-signin", "a", "div", "div"]);
+    expect(group[3].hasAttribute("data-urbano-signin-panel")).toBe(true);
+    expect(group[4].hasAttribute("data-urbano-signin-backdrop")).toBe(true);
   });
 
   it("changing language relabels the link and Sign out", async () => {
@@ -344,55 +407,133 @@ describe("the account link: the name is a real link to the profile while someone
 });
 
 describe("the panel in the other language: nothing typed is lost, nothing closes, nothing is sent", () => {
-  it("method step: the typed address survives, every label changes, and the language buttons do not count as an outside click", async () => {
+  it("log-in screen: the typed address AND the typed password survive, every label changes, and the language buttons do not count as an outside click", async () => {
     const h = createHarness({ i18n: true });
     await h.flush();
     h.header().click();
     await h.flush();
-    expect(h.panel().textContent).toContain("Entrá a URBANO");
-    await h.click("[data-choose-login]");
+    expect(h.panel().textContent).toContain("Entrá con tu correo y tu contraseña.");
+    expect(h.panel().textContent).toContain("¿Primera vez?");
+    expect(h.q("[data-switch-mode]")!.textContent).toBe("Crear cuenta");
+    expect(h.q("[data-close]")!.getAttribute("aria-label")).toBe("Cerrar");
+    expect(h.q("[data-reveal]")!.getAttribute("aria-label")).toBe("Mostrar contraseña");
+    expect(h.q("[data-password]")).not.toBeNull(); // log in is by password: this is the window's first screen
+    expect(h.q("[data-send]")).toBeNull();
+    expect(h.q("[data-admin-access]")!.textContent).toBe("Acceso admin");
+    h.type("[data-contact]", "ana@example.com");
+    h.type("[data-password]", PASSWORD);
+    await h.lang("en");
+    expect(h.panel().style.display).toBe("block");
+    expect((h.q("[data-contact]") as HTMLInputElement).value).toBe("ana@example.com");
+    expect((h.q("[data-password]") as HTMLInputElement).value).toBe(PASSWORD); // a language change is not a reason to type it again
+    expect(h.q("[data-password-submit]")!.textContent).toBe("Log in");
+    expect(h.q('a[href="/password.html"]')!.textContent).toBe("Set or recover my password");
+    expect(h.q("[data-switch-mode]")!.textContent).toBe("Create account");
+    expect(h.q("[data-admin-access]")!.textContent).toBe("Admin access");
+    expect(h.panel().textContent).toContain("Log in");
+    expect(h.panel().textContent).toContain("Sign in with your email and password.");
+    expect(h.panel().textContent).toContain("First time here?");
+    expect(Array.from(h.panel().querySelectorAll("label"), (label) => label.textContent)).toEqual(["Email address", "Password"]);
+    expect(h.q("[data-close]")!.getAttribute("aria-label")).toBe("Close");
+    expect(h.q("[data-reveal]")!.getAttribute("aria-label")).toBe("Show password");
+    expect(h.panel().textContent).not.toMatch(/Entrá|Primera vez|Contraseña/);
+    expect(h.panel().getAttribute("aria-label")).toBe("Log in or create an account");
+    expect(h.header().textContent).toBe("Log in / Create account");
+    expect(h.state.otpCalls).toHaveLength(0);
+    expect(h.state.passwordCalls).toHaveLength(0); // nothing is sent by changing language
+  });
+
+  it("create-account email step: the typed address survives, every label changes, and the language buttons do not count as an outside click", async () => {
+    const h = createHarness({ i18n: true });
+    await h.flush();
+    h.header().click();
+    await h.flush();
+    await h.click("[data-switch-mode]");
+    expect(h.q("[data-send]")!.textContent).toBe("Enviar código de verificación");
+    expect(h.q("[data-admin-access]")!.textContent).toBe("Acceso admin");
     h.type("[data-contact]", "ana@example.com");
     await h.lang("en");
     expect(h.panel().style.display).toBe("block");
     expect((h.q("[data-contact]") as HTMLInputElement).value).toBe("ana@example.com");
-    expect(h.q("[data-send]")!.textContent).toBe("Send login code");
-    expect(h.panel().textContent).toContain("Log in");
+    expect(h.q("[data-send]")!.textContent).toBe("Send verification code");
+    expect(h.q("[data-admin-access]")!.textContent).toBe("Admin access");
+    expect(h.panel().textContent).toContain("Create account");
     expect(h.panel().getAttribute("aria-label")).toBe("Log in or create an account");
     expect(h.header().textContent).toBe("Log in / Create account");
     expect(h.state.otpCalls).toHaveLength(0);
   });
 
-  it("a validation message is redrawn in the new language (it was stored as a key, not as text)", async () => {
+  it("log-in: a refused password is redrawn in the new language (it was stored as a key, not as text), and nothing is requested again", async () => {
     const h = createHarness({ i18n: true });
     await h.flush();
     h.header().click();
     await h.flush();
-    await h.click("[data-choose-login]");
+    expect(h.q("[data-password-submit]")).not.toBeNull();
+    h.type("[data-contact]", "ana@example.com");
+    h.type("[data-password]", "not-the-password-1");
+    await h.click("[data-password-submit]");
+    expect(h.state.passwordCalls).toHaveLength(1);
+    expect(h.q("[data-msg]")!.textContent).toBe("No pudimos iniciar sesión. Revisá el correo y la contraseña. Si todavía no tenés una contraseña, usá «Establecer o recuperar mi contraseña».");
+    await h.lang("en");
+    expect(h.q("[data-msg]")!.textContent).toBe("Couldn't sign in. Check your email and password. If you haven't set a password yet, use \u201cSet or recover my password\u201d.");
+    expect(h.state.passwordCalls).toHaveLength(1); // the message was redrawn, not the request repeated
+    expect(h.state.otpCalls).toHaveLength(0);
+  });
+
+  it("create-account: a validation message is redrawn in the new language (it was stored as a key, not as text)", async () => {
+    const h = createHarness({ i18n: true });
+    await h.flush();
+    h.header().click();
+    await h.flush();
+    await h.click("[data-switch-mode]");
     h.type("[data-contact]", "not-an-email");
     await h.click("[data-send]");
     expect(h.q("[data-msg]")!.textContent).toBe("Eso no parece un correo electrónico. Revisalo e intentá de nuevo.");
     await h.lang("en");
     expect(h.q("[data-msg]")!.textContent).toBe("That doesn't look like an email address. Check it and try again.");
+    expect(h.state.otpCalls).toHaveLength(0);
   });
 
-  it("code step: the partly typed code survives, the wording changes, and no second code is requested", async () => {
+  it("create-account code step: the partly typed code survives, the wording changes, and no second code is requested", async () => {
     const h = createHarness({ i18n: true, existingUsers: ["ana@example.com"] });
     await h.flush();
     h.header().click();
     await h.flush();
-    await h.click("[data-choose-login]");
+    await h.click("[data-switch-mode]");
     h.type("[data-contact]", "ana@example.com");
     await h.click("[data-send]");
-    expect(h.state.otpCalls).toHaveLength(1);
-    expect(h.panel().textContent).toContain("Si ana@example.com tiene una cuenta");
+    expect(h.state.otpCalls).toEqual([{ email: "ana@example.com", options: { shouldCreateUser: true } }]);
+    expect(h.panel().textContent).toContain("Enviamos un código a ana@example.com");
     h.type("[data-code]", "12 34");
     await h.lang("en");
     expect((h.q("[data-code]") as HTMLInputElement).value).toBe("12 34");
-    expect(h.panel().textContent).toContain("If ana@example.com has an account");
+    expect(h.panel().textContent).toContain("We sent a code to ana@example.com");
     expect(h.q("[data-verify]")!.textContent).toBe("Verify");
     expect(h.q("[data-resend]")!.textContent).toMatch(/^Resend code in \d+s$/);
     expect(h.state.otpCalls).toHaveLength(1);
     expect(h.panel().style.display).toBe("block");
+  });
+
+  it("the name step: the typed name and both typed passwords survive a language change, and nothing is saved", async () => {
+    const h = createHarness({ i18n: true, lang: "es", session: { email: "ana@example.com", emailConfirmedAt: "2026-09-01T00:00:00Z", member: null } });
+    await h.flush();
+    h.header().click();
+    await h.flush();
+    h.type("[data-display-name]", "Ana Nueva");
+    h.type("[data-new-password]", PASSWORD);
+    h.type("[data-new-password-confirm]", PASSWORD);
+    expect(h.q("[data-continue]")!.textContent).toBe("Guardar y entrar");
+    await h.lang("en");
+    expect(h.panel().style.display).toBe("block");
+    expect((h.q("[data-display-name]") as HTMLInputElement).value).toBe("Ana Nueva");
+    expect((h.q("[data-new-password]") as HTMLInputElement).value).toBe(PASSWORD);
+    expect((h.q("[data-new-password-confirm]") as HTMLInputElement).value).toBe(PASSWORD);
+    expect(h.q("[data-continue]")!.textContent).toBe("Save and enter");
+    expect((h.q("[data-new-password]") as HTMLInputElement).placeholder).toBe("At least 10, with letters and numbers");
+    expect((h.q("[data-new-password-confirm]") as HTMLInputElement).placeholder).toBe("Once more");
+    expect(h.panel().textContent).toContain("Choose a password to log in with next time.");
+    expect(h.state.otpCalls).toHaveLength(0);
+    expect(h.state.passwordCalls).toHaveLength(0);
   });
 });
 

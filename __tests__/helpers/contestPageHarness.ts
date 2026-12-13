@@ -71,6 +71,8 @@ export async function loadPage(opts: PageOpts) {
   let auth: AuthState = opts.auth ?? { status: "unauthenticated" };
   const identity = { requested: [] as string[], verified: [] as string[][], profiles: [] as string[], signOuts: 0 };
   const geo = { getCurrentPosition: vi.fn(), watchPosition: vi.fn() };
+  let verifyAnswer: Json | null = null;
+  let authAfterVerify: AuthState | null = null;
   const clipboard: string[] = [];
   const dom = new JSDOM(inlineScripts(opts.html), {
     url: `http://localhost/page.html${opts.query ?? `?c=${CONTEST}`}`,
@@ -90,7 +92,7 @@ export async function loadPage(opts: PageOpts) {
         onIdentityReset: async () => () => {},
         attachSignInButton: () => {},
         requestOtp: async (email: string) => { identity.requested.push(email); return { status: "sent" }; },
-        verifyOtp: async (email: string, code: string) => { identity.verified.push([email, code]); auth = { status: "profile_incomplete", email }; return { status: "profile_incomplete", email }; },
+        verifyOtp: async (email: string, code: string) => { identity.verified.push([email, code]); if (verifyAnswer) { if (authAfterVerify) auth = authAfterVerify; return verifyAnswer; } auth = { status: "profile_incomplete", email }; return { status: "profile_incomplete", email }; },
         completeProfile: async (name: string) => { identity.profiles.push(name); auth = { status: "authenticated", email: auth.email }; return { status: "authenticated", email: auth.email, displayName: name }; },
         signOut: async () => { identity.signOuts++; auth = { status: "unauthenticated" }; return { status: "unauthenticated" }; },
       };
@@ -136,6 +138,8 @@ export async function loadPage(opts: PageOpts) {
     modal: () => (doc.getElementById("modalRoot")?.textContent ?? "").replace(/\s+/g, " ").trim(),
     settle,
     setAuth(next: AuthState) { auth = next; },
+    /** what the next code verification answers instead of signing the person in; `then` is what the account reads as afterwards */
+    answerVerify(answer: Json, then?: AuthState) { verifyAnswer = answer; authAfterVerify = then ?? null; },
     click: async (el: Element | null) => { if (!el) throw new Error("element not found"); (el as HTMLElement).click(); await settle(); },
     clickSel: async (sel: string) => { const el = doc.querySelector(sel); if (!el) throw new Error(`element not found: ${sel}`); (el as HTMLElement).click(); await settle(); },
     type: async (el: Element | null, value: string) => { if (!el) throw new Error("element not found"); const i = el as HTMLInputElement; i.value = value; i.dispatchEvent(new win.Event("input", { bubbles: true })); i.dispatchEvent(new win.Event("change", { bubbles: true })); },

@@ -23,6 +23,8 @@ interface Overrides {
   authenticated?: boolean;
   /** What getState reports when authenticated is false: "unauthenticated" (default) or "profile_incomplete". */
   authStatus?: string;
+  /** getState cannot be answered (the profile read fails). */
+  unreadable?: boolean;
   /** What the member's own route answers (default: a saved prediction with its evaluation and qualification). */
   mine?: Record<string, unknown>;
   /** The page language (default English; this file asserts English wording). */
@@ -89,7 +91,7 @@ async function loadPage(over: Overrides = {}) {
       window.eval(I18N_SOURCE); // jsdom does not load external scripts: the REAL shipped module is evaluated, as the script tag would
       w.UrbanoAuth = {
         attachSignInButton: () => {},
-        getState: async () => (over.authenticated === false ? { status: over.authStatus ?? "unauthenticated" } : { status: "authenticated", email: "m@example.com", gamingMemberId: "member-1", displayName: "Member" }),
+        getState: async () => { if (over.unreadable) throw new Error("profile unavailable"); return (over.authenticated === false ? { status: over.authStatus ?? "unauthenticated" } : { status: "authenticated", email: "m@example.com", gamingMemberId: "member-1", displayName: "Member" }); },
         // The panel is not run here: what the page ASKS for is recorded, and the stored intent is what a test hands back.
         openSignIn: (options: Record<string, any>) => { signIns.push(options); w.__intent = options && options.intent ? options.intent : null; return true; },
         consumeIntent: () => { const intent = w.__intent || null; w.__intent = null; return intent; },
@@ -114,6 +116,15 @@ async function loadPage(over: Overrides = {}) {
   const prizeLine = () => [...doc.querySelectorAll("p.msg")].find((p) => (p.textContent ?? "").startsWith("Prize qualified"));
   return { win, doc, calls, signIns, prizeLine, card: () => doc.querySelector("#content .card") as HTMLElement | null, close: () => dom.window.close() };
 }
+
+describe("an account that cannot be read", () => {
+  it("still shows the public list of matches, and asks for nothing of the member's", async () => {
+    const page = await loadPage({ unreadable: true });
+    expect(page.card()).not.toBeNull();
+    expect(page.calls.some((url) => url.endsWith("/mine"))).toBe(false);
+    page.close();
+  });
+});
 
 describe("D. Prize qualified line names the prize", () => {
   it("pending: shows the prize label resolved from the member's venue activation and the not-yet-redeemed instruction", async () => {

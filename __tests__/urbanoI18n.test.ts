@@ -273,7 +273,7 @@ describe("the table is tied to the strings it translates", () => {
   });
 
   it("the English fallback text written in the shared sign-in component equals the English table, so the two cannot drift", () => {
-    const auth = read("public/urbanoAuth.js");
+    const auth = read("public/urbanoAuth.js") + read("public/urbanoPassword.js") + read("public/password.html");
     // Both the direct calls (tr / urbanoAuthText) and the message descriptors (msg) carry an English fallback next to their key.
     const calls = Array.from(auth.matchAll(/(?:urbanoAuthText|\btr|\bmsg)\(\s*"([\w.]+)"\s*,\s*"((?:[^"\\]|\\.)*)"/g));
     expect(calls.length).toBeGreaterThanOrEqual(90);
