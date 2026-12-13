@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { JSDOM } from "jsdom";
+import { JSDOM } from "./helpers/authBrowser";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 

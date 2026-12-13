@@ -1093,8 +1093,9 @@ function startIntentAuthPoll() {
   let attempts = 0;
   intentAuthPollTimer = setInterval(async () => {
     attempts += 1;
-    const state = await UrbanoAuth.getState();
-    if (state.status === "authenticated") {
+    let state = null;
+    try { state = await UrbanoAuth.getState(); } catch (err) { /* asked again at the next tick, within the same limit */ }
+    if (state && state.status === "authenticated") {
       stopIntentAuthPoll();
       renderApp();
     } else if (attempts >= 120) {
@@ -1177,7 +1178,17 @@ async function renderApp() {
   if (typeof CompetitionsEntries === "object") CompetitionsEntries.unmountAll();
   // UG-CR-GATE-CFM-017A: and what the previous registration answer offered: this render asks the server again, and only its new answer brings anything back.
   withholdFlowContent();
-  const authState = await UrbanoAuth.getState();
+  let authState;
+  try {
+    authState = await UrbanoAuth.getState();
+  } catch (err) {
+    if (myGeneration !== renderGeneration) return;
+    const card = el(`<div class="empty-state"><p>${say("We couldn't verify your session.")}</p><button type="button" data-retry-identity>${say("Try again")}</button></div>`);
+    card.querySelector("button").addEventListener("click", () => renderApp());
+    content.innerHTML = "";
+    content.appendChild(card);
+    return;
+  }
   if (myGeneration !== renderGeneration) return;
   const member = authState.status === "authenticated" ? authState.gamingMemberId : null;
   if (shownFor !== undefined && member !== shownFor) content.innerHTML = "";

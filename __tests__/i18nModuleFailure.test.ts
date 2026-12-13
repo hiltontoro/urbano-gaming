@@ -385,25 +385,40 @@ describe("Home without the module: the same content, the same behaviour", () => 
       page.q("#btn-signin")!.click();
       await tick(30);
       const panel = norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
-      expect(panel, mode).toContain("Entrá a URBANO");
+      expect(panel, mode).toContain("Entrá con tu correo y tu contraseña.");
       expect(panel, mode).toContain("Iniciar sesión");
+      expect(panel, mode).toContain("¿Primera vez?");
       expect(panel, mode).toContain("Crear cuenta");
-      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO|Sign in|First time|Password|Email address/);
+      // the words that are only in attributes come from the page's fallback table too
+      expect(page.q("[data-urbano-signin-panel] [data-close]")!.getAttribute("aria-label"), mode).toBe("Cerrar");
+      expect(page.q("[data-urbano-signin-panel] [data-reveal]")!.getAttribute("aria-label"), mode).toBe("Mostrar contraseña");
     }
   });
 
-  it("the header's own account controls open the same panel in Spanish: account button, then 'Crear cuenta', with the module gone", async () => {
+  it("the header's own account controls open the same panel in Spanish: the account button opens it directly, and 'Crear cuenta' leads to registration, with the module gone", async () => {
     for (const mode of FAILURES) {
+      const panelText = (page: Page) => norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
+      // the account button, with nobody signed in: the window itself, no sheet with choices first
       const page = await open("index.html", mode);
       page.q(".account-btn")!.click();
       await tick(30);
-      expect(page.q("#account-sheet")!.hidden, mode).toBe(false);
-      page.q('#account-sheet [data-account-action="register"]')!.click();
-      await tick(30);
       expect(page.q("#account-sheet")!.hidden, mode).toBe(true);
-      const panel = norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
-      expect(panel, mode).toContain("Crear cuenta");
-      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+      expect(page.q("[data-urbano-signin-panel]")!.style.display, mode).toBe("block");
+      expect(page.q("[data-urbano-signin-panel] [data-password-submit]"), mode).not.toBeNull();
+      page.q("[data-urbano-signin-panel] [data-switch-mode]")!.click();
+      await tick(30);
+      expect(page.q("[data-urbano-signin-panel] [data-send]"), mode).not.toBeNull();
+      expect(panelText(page), mode).toContain("Crear cuenta");
+      expect(panelText(page), mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+      // and the page's own 'Crear cuenta' control opens the window on registration
+      const other = await open("index.html", mode);
+      other.q('[data-account-action="register"]')!.click();
+      await tick(30);
+      expect(other.q("#account-sheet")!.hidden, mode).toBe(true);
+      expect(other.q("[data-urbano-signin-panel] [data-send]"), mode).not.toBeNull();
+      expect(panelText(other), mode).toContain("Crear cuenta");
+      expect(panelText(other), mode).not.toMatch(/Log in|Create account|Enter URBANO/);
     }
   });
 
