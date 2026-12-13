@@ -36,6 +36,8 @@ interface OpenOptions {
   transport: PageTransport;
   /** The query string the page is opened with, e.g. "?c=abc". */
   search?: string;
+  /** Further shipped scripts the test needs running on the page, after the page's usual ones. */
+  scripts?: string[];
 }
 
 function open(html: string, pathname: string, opts: OpenOptions, extraScripts: string[]): AdminPage {
@@ -92,7 +94,7 @@ function open(html: string, pathname: string, opts: OpenOptions, extraScripts: s
     controls() {
       const found = Array.from(doc.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary"));
       return found
-        .filter((el) => !el.closest(".back-link") && el.id !== "btn-signin" && isVisible(el))
+        .filter((el) => !el.closest(".back-link") && !el.closest(".lang-switch") && el.id !== "btn-signin" && isVisible(el))
         .map(describe);
     },
     text: () => doc.body.textContent ?? "",
@@ -103,7 +105,7 @@ function open(html: string, pathname: string, opts: OpenOptions, extraScripts: s
 
 /** The organizer page, /competitions-admin.html. */
 export async function openAdminPage(opts: OpenOptions): Promise<AdminPage> {
-  return open(ADMIN_HTML, "/competitions-admin.html", opts, [LIFECYCLE_SOURCE]);
+  return open(ADMIN_HTML, "/competitions-admin.html", opts, [LIFECYCLE_SOURCE, ...(opts.scripts ?? [])]);
 }
 
 /** The member competition page, /competitions.html (the addressed-competition surface). */

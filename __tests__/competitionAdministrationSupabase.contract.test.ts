@@ -44,8 +44,11 @@ import { openAdminPage, openMemberPage, type PageTransport } from "./helpers/com
  * reproduce the defect that motivated the original gate (negative control).
  *
  * ACTIVE organizer authority is what Organizer Access and the default administrative source mean. An approved-but-unused capability, a
- * scorekeeper appointment, a captaincy, a registration, an application, the OPERATIONAL authority alone, and a COMPLETE or cancelled
- * competition are none of it; scorekeeper access exists only for ONE addressed competition, re-confirmed by the server.
+ * scorekeeper appointment, a captaincy, a registration, an application and the OPERATIONAL authority alone are none of it; scorekeeper
+ * access exists only for ONE addressed competition, re-confirmed by the server.
+ *
+ * Founder decision 2026-12-11 (replaces the earlier rule that a finished competition gives nothing): a COMPLETE or cancelled competition
+ * stays listed to its own organizer as ORGANIZER_VIEW_ONLY. It is not an active target, and a revoked host gets nothing.
  */
 
 const env = loadEnv("development", process.cwd(), "");
@@ -110,7 +113,7 @@ function application(label: string) {
     venueName: `Venue ${label} ${RUN}`, cityArea: "Fictional Heights", playingFields: 2,
     venueDescription: `A fictional venue (${label}) used only by the local contract suite; it runs imaginary leagues.`,
     expectedWindow: "weekend of 14 November", expectedTeamCount: 4,
-    confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
+    contactName: "Contract Person", contactPhone: "+504 9999 0000", contactEmail: "contact.contract@example.com", venueAddress: "Calle de contrato 1, Ciudad Ficticia", confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
   };
 }
 
@@ -415,8 +418,8 @@ describe("[signal] GET /api/gaming/competitions/organizer-access", () => {
       ["an internal organizer (b)", world.operatorB, true],
       ["an approved host with an active pilot", world.hostActive, true],
       ["an approved host whose one pilot is still to be created (capability unused)", world.hostUnused, false],
-      ["an approved host whose pilot was created and then cancelled (terminal only)", world.hostCancelled, false],
-      ["an internal organizer whose only competition is COMPLETE (terminal only)", world.operatorDone, false],
+      ["an approved host whose pilot was created and then cancelled (view only)", world.hostCancelled, true],
+      ["an internal organizer whose only competition is COMPLETE (view only)", world.operatorDone, true],
       ["a revoked host", world.hostRevoked, false],
       ["a revoked host who had appointed themselves scorekeeper", world.hostSelfScorer, false],
       ["an appointed scorekeeper only", world.scorer, false],
@@ -490,7 +493,6 @@ describe("[administration] GET /api/gaming/competitions/administration — the c
       ["an approved host whose capability is unused", world.hostUnused],
       ["a revoked host", world.hostRevoked],
       ["a revoked host who appointed themselves scorekeeper", world.hostSelfScorer],
-      ["a host whose only pilot was cancelled", world.hostCancelled],
       ["a scorekeeper whose appointment was replaced", world.scorerReplaced],
       ["a pending applicant", world.applicant],
       ["a rejected applicant", world.rejected],
@@ -503,12 +505,19 @@ describe("[administration] GET /api/gaming/competitions/administration — the c
     }
   }, 300000);
 
-  it("a COMPLETE competition is not an active target, and the OPERATIONAL authority that remains is independent of it", async () => {
-    const out = await administeredBy(world.operatorDone);
-    expect(out.competitions).toEqual([]);
-    expect(out.text).not.toContain(world.intDone.name);
-    expect(out.operations).toEqual({ createCompetition: true });
-  }, 60000);
+  it("a finished or cancelled competition is listed to its own organizer as view only, independently of the OPERATIONAL authority, and to nobody else", async () => {
+    const done = await administeredBy(world.operatorDone);
+    expect(done.competitions).toEqual([{ competitionId: world.intDone.competitionId, name: world.intDone.name, state: "COMPLETE", access: "ORGANIZER_VIEW_ONLY" }]);
+    expect(done.operations).toEqual({ createCompetition: true });
+    const cancelled = await administeredBy(world.hostCancelled);
+    expect(cancelled.competitions).toEqual([{ competitionId: world.pilotCancelled.competitionId, name: world.pilotCancelled.name, state: "CANCELLED_WITHOUT_CHAMPION", access: "ORGANIZER_VIEW_ONLY" }]);
+    expect(cancelled.operations).toEqual(NONE);
+    for (const person of [world.plain, world.scorer, world.operatorA, world.operatorB, world.hostActive, world.hostRevoked]) {
+      const other = await administeredBy(person);
+      expect(other.text).not.toContain(world.intDone.competitionId);
+      expect(other.text).not.toContain(world.pilotCancelled.competitionId);
+    }
+  }, 180000);
 
   it("Create Competition is offered only to the active OPERATIONAL authority — and to nobody for any other reason", async () => {
     for (const [label, person, expected] of [
@@ -752,7 +761,7 @@ describe("[lifecycle] from application to the first pilot and beyond, on the rea
       ["3b the same, applications closed", false, NONE, 0],
       ["3c the same, applications open", false, NONE, 0],
       ["4 pilot created, running", true, NONE, 1],
-      ["5 pilot cancelled", false, NONE, 0],
+      ["5 pilot cancelled", true, NONE, 1], // view only
       ["6 access revoked", false, NONE, 0],
     ]);
   }, 300000);
@@ -776,14 +785,14 @@ describe("[lifecycle] from application to the first pilot and beyond, on the rea
     expect(observed).toEqual({
       "approved, capability unused, no competition": false,
       "capability consumed, competition active": true,
-      "capability consumed, competition cancelled": false,
+      "capability consumed, competition cancelled": true,
       "capability revoked": false,
       "application rejected": false,
       "application withdrawn": false,
       "application pending": false,
       "plain authenticated member": false,
       "appointed scorekeeper only": false,
-      "internal organizer, competition complete": false,
+      "internal organizer, competition complete": true,
       "internal operator, no competition yet (no new policy: not an applicant, not an organizer)": false,
     });
   }, 300000);
@@ -839,7 +848,7 @@ describe("[direct page] what each caller can see and press — the real pages on
       ["plain member", world.plain], ["pending applicant", world.applicant], ["rejected applicant", world.rejected], ["withdrawn applicant", world.withdrawn],
       ["approved applicant whose capability is unused", world.hostUnused], ["scorekeeper only", world.scorer], ["replaced scorekeeper", world.scorerReplaced],
       ["revoked organizer", world.hostRevoked], ["revoked organizer who had appointed themselves scorekeeper", world.hostSelfScorer],
-      ["host whose only pilot was cancelled", world.hostCancelled], ["member whose OPERATIONAL authority was revoked", world.operatorRevoked],
+      ["member whose OPERATIONAL authority was revoked", world.operatorRevoked],
     ] as Array<[string, Person]>) {
       const controls = await initialControls(person);
       expect(controls, label).toEqual(NAV_ONLY);
@@ -859,9 +868,22 @@ describe("[direct page] what each caller can see and press — the real pages on
 
   it("the create form is for the OPERATIONAL authority only — with a running competition, with none, and with only a completed one — and for nobody else", async () => {
     expect(await initialControls(world.operatorEmpty)).toEqual(CREATE_FORM);
-    expect(await initialControls(world.operatorDone)).toEqual(CREATE_FORM);                       // the completed competition is not an active target
+    expect(await initialControls(world.operatorDone)).toEqual([...CREATE_FORM, "select#comp-select", "button#btn-load-competition"]); // the completed one can be opened, to look
     expect(await initialControls(world.operatorB)).toEqual([...CREATE_FORM, "select#comp-select", "button#btn-load-competition"]);
   }, 180000);
+
+  it("a host whose pilot was cancelled can open it to look: the reason and nothing that changes anything", async () => {
+    const page = await pageFor(world.hostCancelled);
+    await page.settle(() => page.doc.querySelectorAll("#comp-select option").length === 1, "the selector");
+    expect(page.doc.querySelector("#comp-select option")!.textContent).toBe(`${world.pilotCancelled.name} (Cancelled · view only)`);
+    expect(page.controls()).toEqual(["select#comp-select", "button#btn-load-competition"]);
+    (page.doc.getElementById("btn-load-competition") as HTMLButtonElement).click();
+    await page.settle(() => (page.doc.getElementById("finished-summary")?.textContent ?? "").includes("This tournament is over."), "the read-only summary");
+    expect(page.doc.getElementById("cancelled-reason-text")!.textContent).toBe("Cancelled by the contract suite.");
+    expect(page.controls()).toEqual(["select#comp-select", "button#btn-load-competition"]);
+    expect(page.requests.filter((r) => r.method !== "GET")).toEqual([]);
+    page.close();
+  }, 120000);
 
   it("an organizer's page lists no scorekeeper-only competition, even for an organizer who also scores elsewhere", async () => {
     const page = await pageFor(world.operatorA);

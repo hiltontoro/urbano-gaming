@@ -506,7 +506,7 @@ describe("[revocation] an approved host's invite-only pilot", () => {
     };
     const submitted = await submitHostApplication(hostRepo, id(host), {
       venueName: `Venue ${h.RUN}`, cityArea: "Fictional Heights", playingFields: 2, venueDescription: "A fictional venue used only by the local contract suite.",
-      expectedWindow: "a weekend", expectedTeamCount: 4, confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
+      expectedWindow: "a weekend", expectedTeamCount: 4, contactName: "Contract Person", contactPhone: "+504 9999 0000", contactEmail: "contact.contract@example.com", venueAddress: "Calle de contrato 1, Ciudad Ficticia", confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
     });
     await asGovernance(() => decideHostApplication(hostRepo, id(reviewer), submitted.publicCode, "APPROVE", null));
     process.env.BECOME_A_HOST_SCHEMA_READY = "true";

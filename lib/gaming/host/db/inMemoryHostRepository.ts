@@ -215,6 +215,10 @@ export class InMemoryHostRepository implements HostRepository {
       competitionName: comp?.name ?? null,
       competitionPublicCode: comp?.publicCode ?? null,
       competitionState: comp ? "DRAFT" : null,
+      contactName: row.contactName,
+      contactPhone: row.contactPhone,
+      contactEmail: row.contactEmail,
+      venueAddress: row.venueAddress,
     };
   }
 
@@ -252,6 +256,10 @@ export class InMemoryHostRepository implements HostRepository {
         capabilityRevokeReason: cap?.revokeReason ?? null,
         competitionName: comp?.name ?? null,
         competitionState: comp ? "DRAFT" : null,
+        contactName: a.contactName,
+        contactPhone: a.contactPhone,
+        contactEmail: a.contactEmail,
+        venueAddress: a.venueAddress,
       };
     });
   }

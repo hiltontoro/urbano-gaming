@@ -15,14 +15,20 @@
  * since it never gates anything itself.
  */
 (function (root) {
+  // The words here are English; /competitionsI18n.es.js holds the Spanish. Without it, say() just fills in the values.
+  function say(source) {
+    const values = Array.prototype.slice.call(arguments, 1);
+    const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+    return i18n ? i18n.t(source, values) : source.replace(/\{(\d+)\}/g, (whole, n) => (n < values.length ? String(values[n]) : whole));
+  }
   var TEAM_CAPACITY = 4;
 
   var STEP_DEFS = [
-    { key: "DRAFT", label: "Draft" },
-    { key: "TEAM_REGISTRATION_OPEN", label: "Team registration open" },
-    { key: "TEAMS_ACCEPTED", label: "Four teams accepted" },
-    { key: "READY_TO_PUBLISH", label: "Ready to publish" },
-    { key: "PUBLISHED", label: "Published" },
+    { key: "DRAFT", label: say("Draft") },
+    { key: "TEAM_REGISTRATION_OPEN", label: say("Team registration open") },
+    { key: "TEAMS_ACCEPTED", label: say("Four teams accepted") },
+    { key: "READY_TO_PUBLISH", label: say("Ready to publish") },
+    { key: "PUBLISHED", label: say("Published") },
   ];
 
   var STATE_STEP_INDEX = {
@@ -96,8 +102,8 @@
         } else {
           var remaining = TEAM_CAPACITY - count;
           blocker = remaining === 1
-            ? "Waiting for 1 more team to be accepted before registration can close."
-            : "Waiting for " + remaining + " more teams to be accepted before registration can close.";
+            ? say("Waiting for 1 more team to be accepted before registration can close.")
+            : say("Waiting for {0} more teams to be accepted before registration can close.", remaining);
         }
       } else if (state === "READY_TO_PUBLISH") {
         dominantActionKey = "PUBLISH";

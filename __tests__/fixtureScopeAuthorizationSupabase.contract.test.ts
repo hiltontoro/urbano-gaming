@@ -315,7 +315,7 @@ async function approvedHost(label: string) {
   const application = await submitHostApplication(hostRepo, member.gamingMemberId, {
     venueName: `Scope Venue ${label} ${RUN}`, cityArea: "Fictional Heights", playingFields: 1,
     venueDescription: "A fictional venue used only by the fixture-scope contract suite for local testing.",
-    expectedWindow: "soon", expectedTeamCount: 4, confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
+    expectedWindow: "soon", expectedTeamCount: 4, contactName: "Contract Person", contactPhone: "+504 9999 0000", contactEmail: "contact.contract@example.com", venueAddress: "Calle de contrato 1, Ciudad Ficticia", confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
   });
   await withGovernance(() => decideHostApplication(hostRepo, reviewer.gamingMemberId, application.publicCode, "APPROVE", null));
   return { member, code: application.publicCode };

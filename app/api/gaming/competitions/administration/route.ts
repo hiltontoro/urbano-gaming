@@ -12,14 +12,15 @@ function noStore<T extends Response>(response: T): T {
 }
 
 /**
- * GET /api/gaming/competitions/administration — the competitions the signed-in member ACTIVELY ORGANIZES (UG-CR-GATE-100): the
- * only data source of the default /competitions-admin.html experience.
+ * GET /api/gaming/competitions/administration — the competitions the signed-in member ORGANIZES (UG-CR-GATE-100): the only data
+ * source of the default /competitions-admin.html experience.
  *
  * It is not member discovery and shares nothing with GET /api/gaming/competitions. The scoping is decided here, on the server,
  * from the caller's own relationship to each competition: `access: "ORGANIZER"` for competitions the caller organizes that are still
- * being run. Nothing else is ever returned: not an unrelated open or internal competition, not a scorekeeper appointment (scorekeeper
+ * being run, and `access: "ORGANIZER_VIEW_ONLY"` for the finished and cancelled ones, which they keep read access to (Founder decision
+ * 2026-12-11). Nothing else is ever returned: not an unrelated open or internal competition, not a scorekeeper appointment (scorekeeper
  * access is contextual to ONE addressed competition — GET .../[competitionId]/scorekeeper-administration), not a captaincy or
- * registration, not an application or capability, not a revoked organizer's pilot, and not a completed or cancelled competition.
+ * registration, not an application or capability, and not a revoked organizer's pilot.
  *
  * `operations.createCompetition` tells the page whether THIS caller may start a general competition: true only for the active internal
  * OPERATIONAL authority that the create-competition function itself requires. A member with no administrative relationship receives

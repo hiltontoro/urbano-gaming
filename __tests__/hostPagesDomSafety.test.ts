@@ -156,8 +156,8 @@ async function loadPage(html: string, opts: { auth: AuthState; respond?: Respond
 }
 
 /** The scripts each shipped page authors, by source (null = inline). Nothing may add another. */
-const APPLICATION_PAGE_SCRIPTS = ["/urbanoAuth.js", "/hostAvailability.js", null]; // sign-in module, shared readiness reader, the page's own script
-const REVIEW_PAGE_SCRIPTS = ["/urbanoAuth.js", null];
+const APPLICATION_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/urbanoAuth.js", "/hostAvailability.js", null]; // language, sign-in, readiness reader, the page's own
+const REVIEW_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/urbanoAuth.js", null];
 
 function assertNoLiveInjection(doc: Document, authoredScripts: Array<string | null> = APPLICATION_PAGE_SCRIPTS) {
   expect(doc.querySelectorAll("script"), "an injected <script>").toHaveLength(authoredScripts.length);
@@ -195,6 +195,10 @@ const APPLICATION = {
   competitionName: null,
   competitionPublicCode: null,
   competitionState: null,
+  contactName: "Alex Applicant",
+  contactPhone: "+1 (555) 010-2030",
+  contactEmail: "alex.contact@example.com",
+  venueAddress: "12 Fictional Road, Riverside",
 };
 
 function statusResponse(phase: string, application: Record<string, unknown> | null) {
@@ -208,6 +212,10 @@ const VALID_FORM_VALUES: Record<string, string> = {
   venueDescription: "We run two small leagues at our venue each season and host a charity cup.",
   expectedWindow: "weekend of 14 November",
   expectedTeamCount: "6",
+  venueAddress: "12 Fictional Road, Riverside",
+  contactName: "Alex Applicant",
+  contactPhone: "+1 (555) 010-2030",
+  contactEmail: "alex.contact@example.com",
 };
 
 function fillForm(doc: Document, overrides: Record<string, string> = {}, confirm = true) {
@@ -315,7 +323,7 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     const form = page.doc.getElementById("host-form")!;
     const controls = Array.from(form.querySelectorAll("input, textarea")) as Array<HTMLInputElement | HTMLTextAreaElement>;
     expect(controls.map((c) => c.name).sort()).toEqual(
-      ["cityArea", "confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions", "expectedTeamCount", "expectedWindow", "playingFields", "venueDescription", "venueName"].sort()
+      ["cityArea", "confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions", "contactEmail", "contactName", "contactPhone", "expectedTeamCount", "expectedWindow", "playingFields", "venueAddress", "venueDescription", "venueName"].sort()
     );
     for (const control of controls) {
       const label = form.querySelector(`label[for="${control.id}"]`);
@@ -327,9 +335,13 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
         for (const id of described) expect(page.doc.getElementById(id), id).not.toBeNull();
       }
     }
-    // Nothing that is not needed to evaluate a pilot.
-    expect(form.querySelector('input[type="email"], input[type="tel"], input[type="file"], input[type="password"], input[type="date"]')).toBeNull();
-    expect(form.textContent).not.toMatch(/phone|passport|bank|card number|social security|date of birth|roster|medical/i);
+    // The contact fields the Founder required (2026-12-11), typed as what they are, with the account's own address offered; and nothing else that is not needed to evaluate a pilot.
+    expect((page.doc.getElementById("f-contactPhone") as HTMLInputElement).type).toBe("tel");
+    expect((page.doc.getElementById("f-contactEmail") as HTMLInputElement).type).toBe("email");
+    expect((page.doc.getElementById("f-contactEmail") as HTMLInputElement).value).toBe((authenticated() as Extract<AuthState, { status: "authenticated" }>).email);
+    expect(form.textContent).toContain("visible to you and to URBANO reviewers");
+    expect(form.querySelector('input[type="file"], input[type="password"], input[type="date"]')).toBeNull();
+    expect(form.textContent).not.toMatch(/passport|bank|card number|social security|date of birth|roster|medical/i);
     expect(page.text()).toMatch(/Applying as Alex Applicant/);
     page.close();
   });
@@ -343,7 +355,8 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     const summary = page.doc.getElementById("form-error")!;
     expect(summary.hidden).toBe(false);
     expect(summary.getAttribute("role")).toBe("alert");
-    for (const key of ["venueName", "cityArea", "playingFields", "venueDescription", "expectedWindow", "expectedTeamCount"]) {
+    // The email is prefilled from the account, so it is not among the empty ones; clearing it is covered at the boundaries below.
+    for (const key of ["venueName", "cityArea", "venueAddress", "playingFields", "venueDescription", "expectedWindow", "expectedTeamCount", "contactName", "contactPhone"]) {
       expect(page.doc.getElementById("err-" + key)!.hidden, key).toBe(false);
       expect(page.doc.getElementById("f-" + key)!.getAttribute("aria-invalid"), key).toBe("true");
     }
@@ -358,6 +371,8 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     const invalid: Array<[string, string]> = [
       ["venueName", "a"], ["cityArea", "a"], ["playingFields", "0"], ["playingFields", "51"], ["playingFields", "2.5"],
       ["venueDescription", "x".repeat(19)], ["venueDescription", "x".repeat(801)], ["expectedWindow", "ab"], ["expectedTeamCount", "3"], ["expectedTeamCount", "17"],
+      ["venueAddress", "Rd 1"], ["contactName", "A"], ["contactPhone", "555 0100"], ["contactPhone", "1234567890123456"], ["contactPhone", "call me at 12345678"], ["contactPhone", "12345678+"],
+      ["contactEmail", ""], ["contactEmail", "alex.example.com"], ["contactEmail", "alex@example"], ["contactEmail", "alex @example.com"],
     ];
     for (const [key, value] of invalid) {
       fillForm(page.doc, { [key]: value });
@@ -381,7 +396,7 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     page.close();
   });
 
-  it("a valid submission POSTs exactly the nine collected fields — no identity, no state, no email — then shows the pending state", async () => {
+  it("a valid submission POSTs exactly the collected fields — no identity, no state, not the account's address unless typed — then shows the pending state", async () => {
     let submitted = false;
     const page = await loadPage(BECOME_HTML, {
       auth: authenticated(),
@@ -398,9 +413,9 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     const post = page.calls.find((c) => c.method === "POST")!;
     expect(post.url).toBe("/api/gaming/host/applications");
     expect(Object.keys(post.body as object).sort()).toEqual(
-      ["cityArea", "confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions", "expectedTeamCount", "expectedWindow", "playingFields", "venueDescription", "venueName"].sort()
+      ["cityArea", "confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions", "contactEmail", "contactName", "contactPhone", "expectedTeamCount", "expectedWindow", "playingFields", "venueAddress", "venueDescription", "venueName"].sort()
     );
-    expect(post.body).toMatchObject({ venueName: "Riverside Five-a-Side", playingFields: 3, expectedTeamCount: 6, confirmAllAdults: true });
+    expect(post.body).toMatchObject({ venueName: "Riverside Five-a-Side", playingFields: 3, expectedTeamCount: 6, confirmAllAdults: true, contactPhone: "+1 (555) 010-2030", contactEmail: "alex.contact@example.com", venueAddress: "12 Fictional Road, Riverside", contactName: "Alex Applicant" });
     expect(typeof (post.body as any).playingFields).toBe("number");
     expect(JSON.stringify(post.body)).not.toMatch(/alex@example|11111111-2222|stub-access/);
     page.close();
@@ -639,10 +654,28 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
   });
 });
 
+describe("become-a-host.html — the applicant's own summary and the contact fields", () => {
+  const summaryOf = (doc: Document) => new Map(Array.from(doc.querySelectorAll("dl.summary dt")).map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]));
+
+  it("shows the applicant their contact details; an application from before they were required shows no empty rows", async () => {
+    for (const [application, expected] of [
+      [APPLICATION, ["Alex Applicant", "+1 (555) 010-2030", "alex.contact@example.com", "12 Fictional Road, Riverside"]],
+      [{ ...APPLICATION, contactName: null, contactPhone: null, contactEmail: null, venueAddress: null }, [undefined, undefined, undefined, undefined]],
+    ] as const) {
+      const page = await loadPage(BECOME_HTML, { auth: authenticated(), respond: () => statusResponse("UNDER_REVIEW", application) });
+      await page.settle();
+      const rows = summaryOf(page.doc);
+      expect(["Person responsible", "Phone number", "Contact email", "Venue address"].map((term) => rows.get(term))).toEqual(expected);
+      expect(rows.get("Venue or organization")).toBe("Riverside Five-a-Side");
+      page.close();
+    }
+  });
+});
+
 describe("become-a-host.html — hostile text renders literally (test 21)", () => {
   for (const { label, value } of HOSTILE_PAYLOADS) {
     it(`a hostile ${label} in the display name, the application and the competition name is plain text`, async () => {
-      const hostile = { ...APPLICATION, venueName: value, cityArea: value, venueDescription: value, expectedWindow: value, competitionName: value };
+      const hostile = { ...APPLICATION, venueName: value, cityArea: value, venueDescription: value, expectedWindow: value, competitionName: value, contactName: value, contactPhone: value, contactEmail: value, venueAddress: value };
       for (const phase of ["UNDER_REVIEW", "PILOT_CREATED", "ACCESS_REVOKED"]) {
         const application = phase === "UNDER_REVIEW" ? hostile : { ...hostile, state: "APPROVED", capabilityState: phase === "PILOT_CREATED" ? "CONSUMED" : "REVOKED" };
         const page = await loadPage(BECOME_HTML, { auth: authenticated(value), respond: () => statusResponse(phase, application) });
@@ -651,9 +684,9 @@ describe("become-a-host.html — hostile text renders literally (test 21)", () =
         assertNoLiveInjection(page.doc);
         expect(page.win.__xss).toBeUndefined();
         if (phase === "UNDER_REVIEW") {
-          // The five application values are present verbatim as text, in <dd> elements with no children.
+          // Every application and contact value is present verbatim as text, in <dd> elements with no children.
           const dds = Array.from(app.querySelectorAll("dd"));
-          expect(dds.some((dd) => dd.textContent === value)).toBe(true);
+          expect(dds.filter((dd) => dd.textContent === value)).toHaveLength(8);
           for (const dd of dds) expect(dd.children).toHaveLength(0);
         }
         expect(app.innerHTML).not.toContain("<img");
@@ -820,9 +853,35 @@ const PENDING_ROW = {
   submittedAt: "2026-10-07T12:00:00Z", decidedAt: null, decidedByDisplayName: null, decisionReason: null, withdrawnAt: null,
   capabilityState: null, capabilityGrantedAt: null, capabilityConsumedAt: null, capabilityRevokedAt: null, capabilityRevokeReason: null,
   competitionName: null, competitionState: null,
+  contactName: "Alex Applicant", contactPhone: "+1 (555) 010-2030", contactEmail: "alex.contact@example.com", venueAddress: "12 Fictional Road, Riverside",
 };
 
 describe("host-applications-admin.html — the internal review page", () => {
+  const factsOf = (card: Element) => new Map(Array.from(card.querySelectorAll("dl.facts dt")).map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]));
+
+  it("shows who to reach and where the venue is; an application from before these were required says so, and nothing is a link", async () => {
+    const legacy = { ...PENDING_ROW, contactName: null, contactPhone: null, contactEmail: null, venueAddress: null };
+    const page = await loadPage(REVIEW_HTML, { auth: authenticated(), respond: () => ({ status: 200, json: { applications: [PENDING_ROW, legacy] } }) });
+    await page.settle();
+    const [first, second] = Array.from(page.doc.querySelectorAll("article"));
+    expect([...factsOf(first).entries()].slice(0, 4)).toEqual([["Person responsible", "Alex Applicant"], ["Phone number", "+1 (555) 010-2030"], ["Contact email", "alex.contact@example.com"], ["Venue address", "12 Fictional Road, Riverside"]]);
+    for (const term of ["Person responsible", "Phone number", "Contact email", "Venue address"]) expect(factsOf(second).get(term), term).toBe("Not provided");
+    expect(page.doc.querySelectorAll("#app a")).toHaveLength(0);
+    page.close();
+  });
+
+  it("hostile contact values are text", async () => {
+    for (const { value } of HOSTILE_PAYLOADS) {
+      const row = { ...PENDING_ROW, contactName: value, contactPhone: value, contactEmail: value, venueAddress: value };
+      const page = await loadPage(REVIEW_HTML, { auth: authenticated(), respond: () => ({ status: 200, json: { applications: [row] } }) });
+      await page.settle();
+      const card = page.doc.querySelector("article")!;
+      for (const term of ["Person responsible", "Phone number", "Contact email", "Venue address"]) expect(factsOf(card).get(term)).toBe(value);
+      assertNoLiveInjection(page.doc, REVIEW_PAGE_SCRIPTS);
+      expect(page.win.__xss).toBeUndefined();
+      page.close();
+    }
+  });
   it("signed out: a sign-in prompt, and nothing is fetched (knowing the address grants nothing)", async () => {
     const page = await loadPage(REVIEW_HTML, { auth: { status: "unauthenticated" } });
     await page.settle();

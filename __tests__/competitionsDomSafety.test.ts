@@ -70,7 +70,8 @@ function makeRealm(functionSources: string[]) {
     [...src.matchAll(/^function (\w+)\(/gm)].map((m) => m[1])
   );
   const exposures = names.map((n) => `window.${n} = ${n};`).join("\n");
-  dom.window.eval(functionSources.join("\n\n") + "\n" + exposures);
+  // The page words its own text through say() (2026-12-11, Spanish), so every realm carries the page's own declaration of it, extracted like the rest.
+  dom.window.eval([extractFunction(adminHtml, "say"), ...functionSources].join("\n\n") + "\n" + exposures);
   return dom.window as unknown as Window & Record<string, any>;
 }
 

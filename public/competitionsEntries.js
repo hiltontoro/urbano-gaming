@@ -29,48 +29,54 @@
 // is discarded; nothing is sent for a member other than the one the surface was built for; and no private value is ever written to storage or to the address bar.
 (function (root) {
   "use strict";
+  // The words here are English; /competitionsI18n.es.js holds the Spanish. Without it, say() just fills in the values.
+  function say(source) {
+    const values = Array.prototype.slice.call(arguments, 1);
+    const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+    return i18n ? i18n.t(source, values) : source.replace(/\{(\d+)\}/g, (whole, n) => (n < values.length ? String(values[n]) : whole));
+  }
 
   const API = "/api/gaming/competitions";
   const DEFAULT_TIMEOUT_MS = 20000;
   const NOTE_MAX = 280;
 
   const COPY = {
-    distinct: "Three different things happen here, and none of them stands in for another: the organizer decides on a team's entry; each player accepts their own roster place; and no payment is requested or confirmed on this page.",
-    unavailable: "This could not be loaded right now.",
-    generic: "This could not be completed right now. Try again.",
-    signedOut: "Your session has ended. Sign in again.",
-    lost: "Could not reach the server. Your action was not confirmed as recorded; what is shown is what the server holds now.",
-    slow: "The server did not answer in time. Your action may not have been recorded; what is shown is what the server holds now.",
-    answerUnreadable: "The server's answer could not be understood; what is shown is what the server holds now.",
-    notRefreshed: "Could not refresh. What is shown may be out of date.",
-    checking: "Checking the registration state…",
-    withheld: "Registration controls stay hidden until a Refresh succeeds.",
+    distinct: say("Three different things happen here, and none of them stands in for another: the organizer decides on a team's entry; each player accepts their own roster place; and no payment is requested or confirmed on this page."),
+    unavailable: say("This could not be loaded right now."),
+    generic: say("This could not be completed right now. Try again."),
+    signedOut: say("Your session has ended. Sign in again."),
+    lost: say("Could not reach the server. Your action was not confirmed as recorded; what is shown is what the server holds now."),
+    slow: say("The server did not answer in time. Your action may not have been recorded; what is shown is what the server holds now."),
+    answerUnreadable: say("The server's answer could not be understood; what is shown is what the server holds now."),
+    notRefreshed: say("Could not refresh. What is shown may be out of date."),
+    checking: say("Checking the registration state…"),
+    withheld: say("Registration controls stay hidden until a Refresh succeeds."),
   };
 
   /** CFM-017: the stages of lifetime registration, exactly as the page's registration-state read names them. */
   const STAGES = new Set(["NOT_OPEN", "OPEN", "AWAITING_FREEZE", "FROZEN", "CLOSED"]);
   const MEMBER_STAGE_NOTE = {
-    NOT_OPEN: "Registration is not open yet. Team entries open when the organizer opens it.",
-    AWAITING_FREEZE: "The registration deadline has passed: nobody new can enter, be proposed or accept a place. Until the organizer freezes the entries, places can still be released and entries withdrawn.",
-    FROZEN: "The entries are frozen and can no longer change.",
-    CLOSED: "This competition takes no changes to team entries.",
-    UNKNOWN: "The registration state could not be read, so entry and roster controls are hidden. Use Refresh.",
+    NOT_OPEN: say("Registration is not open yet. Team entries open when the organizer opens it."),
+    AWAITING_FREEZE: say("The registration deadline has passed: nobody new can enter, be proposed or accept a place. Until the organizer freezes the entries, places can still be released and entries withdrawn."),
+    FROZEN: say("The entries are frozen and can no longer change."),
+    CLOSED: say("This competition takes no changes to team entries."),
+    UNKNOWN: say("The registration state could not be read, so entry and roster controls are hidden. Use Refresh."),
   };
   const ORGANIZER_STAGE_NOTE = {
-    NOT_OPEN: "Registration is not open yet. Teams can enter once you open team registration.",
-    OPEN: "Registration is open. Decide on each entry; the entries can be frozen after the deadline.",
-    AWAITING_FREEZE: "The registration deadline has passed. Nobody new can enter, be proposed or accept a place. An entry can no longer be approved or removed: a pending entry can only be rejected.",
-    FROZEN: "The entries are frozen. Nothing can change.",
-    CLOSED: "This competition takes no changes to its entries.",
+    NOT_OPEN: say("Registration is not open yet. Teams can enter once you open team registration."),
+    OPEN: say("Registration is open. Decide on each entry; the entries can be frozen after the deadline."),
+    AWAITING_FREEZE: say("The registration deadline has passed. Nobody new can enter, be proposed or accept a place. An entry can no longer be approved or removed: a pending entry can only be rejected."),
+    FROZEN: say("The entries are frozen. Nothing can change."),
+    CLOSED: say("This competition takes no changes to its entries."),
   };
 
   const REASONS = [
-    ["INELIGIBLE_TEAM", "The team is not eligible"],
-    ["INCOMPLETE_ENTRY", "The entry is incomplete"],
-    ["DUPLICATE_OR_MISTAKEN_ENTRY", "Duplicate or mistaken entry"],
-    ["COMPETITION_CAPACITY", "The competition has no more room"],
-    ["RULE_VIOLATION", "A rule was broken"],
-    ["OTHER_ORGANIZER_DECISION", "Another organizer decision"],
+    ["INELIGIBLE_TEAM", say("The team is not eligible")],
+    ["INCOMPLETE_ENTRY", say("The entry is incomplete")],
+    ["DUPLICATE_OR_MISTAKEN_ENTRY", say("Duplicate or mistaken entry")],
+    ["COMPETITION_CAPACITY", say("The competition has no more room")],
+    ["RULE_VIOLATION", say("A rule was broken")],
+    ["OTHER_ORGANIZER_DECISION", say("Another organizer decision")],
   ];
 
   // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -137,7 +143,7 @@
   /** An instant as the reader sees it: UTC, to the minute — computed from the value alone, never from this browser's clock. */
   function utc(value) {
     const ms = Date.parse(value);
-    return Number.isNaN(ms) ? "" : new Date(ms).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+    return Number.isNaN(ms) ? "" : say("{0} UTC", new Date(ms).toISOString().slice(0, 16).replace("T", " "));
   }
 
   /** What a refused or failed write says: the server's own bounded sentence when it gave one, otherwise one fixed sentence. */
@@ -366,14 +372,14 @@
       withhold(region);
       if (typeof region.options.onRefresh === "function") region.options.onRefresh();
     }
-    act(region, "Refreshing…", () => Promise.resolve({ status: 200, json: {} }), () => "Up to date as the server holds it.");
+    act(region, say("Refreshing…"), () => Promise.resolve({ status: 200, json: {} }), () => say("Up to date as the server holds it."));
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------------
   // The member surface
   // ---------------------------------------------------------------------------------------------------------------------------------------------
 
-  const roleWord = { CAPTAIN: "Captain", SUB_CAPTAIN: "Sub-captain", MEMBER: "Member" };
+  const roleWord = { CAPTAIN: say("Captain"), SUB_CAPTAIN: say("Sub-captain"), MEMBER: say("Member") };
   const isLeader = (team) => team.role === "CAPTAIN" || team.role === "SUB_CAPTAIN";
 
   /** CFM-017: the page read the registration state when it mounted this surface; every later read asks again. Nothing is addressed on the list, so nothing is read for it. */
@@ -452,7 +458,7 @@
     if (denied) {
       const host = region.options.host;
       dispose(region);
-      const note = make("p", "ce-msg ce-denied", "You do not currently organize this competition's team entries.");
+      const note = make("p", "ce-msg ce-denied", say("You do not currently organize this competition's team entries."));
       host.appendChild(note);
       notes.push(note);
       return false;
@@ -502,15 +508,15 @@
   function buildMember(region) {
     const model = region.model;
     const competition = region.options.competition;
-    const { root, head } = regionShell(region, "team-entries", "Team entries", "Invitation only");
+    const { root, head } = regionShell(region, "team-entries", say("Team entries"), say("Invitation only"));
     const active = model.join !== null || (model.offers && model.offers.some((o) => o.kind === "MEMBERSHIP")) || (model.teams && model.teams.length > 0)
       || (model.entries && model.entries.length > 0) || (model.claims && model.claims.length > 0);
     if (region.ui.expanded === null) region.ui.expanded = keptOpen || !!active || !!region.status.text;
-    const toggle = button(region.ui.expanded ? "Hide" : "Show", "secondary", "toggle");
+    const toggle = button(region.ui.expanded ? say("Hide") : say("Show"), "secondary", "toggle");
     toggle.id = "team-entries-toggle";
     toggle.setAttribute("aria-expanded", region.ui.expanded ? "true" : "false");
     toggle.setAttribute("aria-controls", "team-entries-body");
-    const refresh = button("Refresh", "secondary", "refresh");
+    const refresh = button(say("Refresh"), "secondary", "refresh");
     refresh.id = "team-entries-refresh";
     put(head, put(make("div", "ce-actions"), refresh, toggle));
     put(root, head);
@@ -524,7 +530,7 @@
     put(body, buildInvitations(region, model), buildTeams(region, model, competition));
     if (competition) put(body, buildOwnProposals(region, model, competition));
     else if (model.claims && model.claims.length > 0) {
-      put(body, make("p", "ce-msg", model.claims.length === 1 ? "A team proposed you for a roster. Open the competition it is for to answer." : "Teams proposed you for " + model.claims.length + " rosters. Open the competitions they are for to answer."));
+      put(body, make("p", "ce-msg", model.claims.length === 1 ? say("A team proposed you for a roster. Open the competition it is for to answer.") : say("Teams proposed you for {0} rosters. Open the competitions they are for to answer.", model.claims.length)));
     }
     put(body, statusLine(region));
     put(root, body);
@@ -533,7 +539,7 @@
       region.ui.expanded = !region.ui.expanded;
       keptOpen = region.ui.expanded;
       body.hidden = !region.ui.expanded;
-      toggle.textContent = region.ui.expanded ? "Hide" : "Show";
+      toggle.textContent = region.ui.expanded ? say("Hide") : say("Show");
       toggle.setAttribute("aria-expanded", region.ui.expanded ? "true" : "false");
     });
     refresh.addEventListener("click", () => refreshSurface(region));
@@ -546,7 +552,7 @@
   function buildJoin(region, model) {
     const card = make("div");
     card.id = "join-team";
-    put(card, make("h3", "", "Team link"));
+    put(card, make("h3", "", say("Team link")));
     const row = make("div", "ce-row ce-join");
     const main = make("div", "ce-main");
     const actions = make("div", "ce-actions");
@@ -558,18 +564,18 @@
       put(main, put(make("p", "ce-line"), make("strong", "ce-join-name", team.name)));
       const onIt = (model.teams || []).some((t) => same(t.lifetimeTeamId, team.lifetimeTeamId));
       const mine = (model.offers || []).filter((o) => o.kind === "MEMBERSHIP" && same(o.team.lifetimeTeamId, team.lifetimeTeamId));
-      if (onIt) put(main, make("p", "ce-line ce-join-state", "You are on this team."));
-      else if (mine.some((o) => o.direction === "OUTGOING" && o.counterparty === null)) put(main, make("p", "ce-line ce-join-state", "You have asked to join. A captain or sub-captain of the team answers."));
-      else if (mine.some((o) => o.direction === "INCOMING")) put(main, make("p", "ce-line ce-join-state", "This team has invited you. Answer the invitation below."));
+      if (onIt) put(main, make("p", "ce-line ce-join-state", say("You are on this team.")));
+      else if (mine.some((o) => o.direction === "OUTGOING" && o.counterparty === null)) put(main, make("p", "ce-line ce-join-state", say("You have asked to join. A captain or sub-captain of the team answers.")));
+      else if (mine.some((o) => o.direction === "INCOMING")) put(main, make("p", "ce-line ce-join-state", say("This team has invited you. Answer the invitation below.")));
       else {
-        put(main, make("p", "ce-line ce-fine ce-join-state", "You are not on this team, and opening this link has not changed that. A captain or sub-captain decides on a request to join."));
-        const ask = button("Ask to join", "", "ask-to-join", "Ask to join " + team.name);
+        put(main, make("p", "ce-line ce-fine ce-join-state", say("You are not on this team, and opening this link has not changed that. A captain or sub-captain decides on a request to join.")));
+        const ask = button(say("Ask to join"), "", "ask-to-join", say("Ask to join {0}", team.name));
         ask.addEventListener("click", () => askToJoin(region, team));
         put(actions, ask);
       }
     }
     if (typeof region.options.onJoinClose === "function") {
-      const close = button("Close the link", "secondary", "close-join");
+      const close = button(say("Close the link"), "secondary", "close-join");
       close.addEventListener("click", () => region.options.onJoinClose());
       put(actions, close);
     }
@@ -577,9 +583,9 @@
   }
 
   function askToJoin(region, team) {
-    return act(region, "Sending your request…",
+    return act(region, say("Sending your request…"),
       () => request(region, "POST", `${API}/lifetime-teams/${encodeURIComponent(team.lifetimeTeamId)}/memberships`, { gamingMemberId: region.me }),
-      (res) => (isObject(res.json) && isObject(res.json.membership) && res.json.membership.initiatedBySide === "PERSON" ? "Your request was sent. A captain or sub-captain of the team answers it." : null));
+      (res) => (isObject(res.json) && isObject(res.json.membership) && res.json.membership.initiatedBySide === "PERSON" ? say("Your request was sent. A captain or sub-captain of the team answers it.") : null));
   }
 
   // --- invitations and requests ---------------------------------------------------------------------------------------------------------------
@@ -587,10 +593,10 @@
   function buildInvitations(region, model) {
     const card = make("div");
     card.id = "team-invitations";
-    put(card, make("h3", "", "Team invitations and requests"));
+    put(card, make("h3", "", say("Team invitations and requests")));
     if (model.offers === null) return put(card, make("p", "ce-msg", COPY.unavailable));
     const offers = model.offers.filter((o) => o.kind === "MEMBERSHIP");
-    if (offers.length === 0) return put(card, make("p", "ce-msg", "No invitations or requests right now."));
+    if (offers.length === 0) return put(card, make("p", "ce-msg", say("No invitations or requests right now.")));
     const ledTeams = new Set((model.teams || []).filter(isLeader).map((t) => t.lifetimeTeamId.toLowerCase()));
     for (const offer of offers) card.appendChild(buildOffer(region, offer, model.teams === null ? null : ledTeams.has(offer.team.lifetimeTeamId.toLowerCase())));
     return card;
@@ -602,25 +608,25 @@
     const person = offer.counterparty ? offer.counterparty.displayName : null;
     let sentence;
     if (offer.direction === "OUTGOING") {
-      sentence = person ? "You invited " + person + " to join " + offer.team.name + ". Waiting for their answer." : "You asked to join " + offer.team.name + ". Waiting for the team's answer.";
+      sentence = person ? say("You invited {0} to join {1}. Waiting for their answer.", person, offer.team.name) : say("You asked to join {0}. Waiting for the team's answer.", offer.team.name);
     } else if (iLeadTheTeam === true) {
-      sentence = (person || "Someone") + " asked to join " + offer.team.name + ".";
+      sentence = say("{0} asked to join {1}.", (person || say("Someone")), offer.team.name);
     } else if (iLeadTheTeam === false) {
-      sentence = (person || "A team leader") + " invited you to join " + offer.team.name + ".";
+      sentence = say("{0} invited you to join {1}.", (person || say("A team leader")), offer.team.name);
     } else {
-      sentence = "A membership offer for " + offer.team.name + (person ? " (" + person + ")" : "") + " is waiting for your answer.";
+      sentence = say("A membership offer for {0}{1} is waiting for your answer.", offer.team.name, (person ? " (" + person + ")" : ""));
     }
-    put(main, make("p", "ce-line ce-offer-text", sentence), make("p", "ce-line ce-fine", "Valid until " + utc(offer.expiresAt) + "; the server decides whether it can still be answered."));
+    put(main, make("p", "ce-line ce-offer-text", sentence), make("p", "ce-line ce-fine", say("Valid until {0}; the server decides whether it can still be answered.", utc(offer.expiresAt))));
     put(row, main);
     const actions = make("div", "ce-actions");
     if (offer.direction === "INCOMING") {
-      const accept = button(iLeadTheTeam === true ? "Accept request" : "Accept invitation", "", "accept-offer", "Accept the offer for " + offer.team.name);
-      const decline = button("Decline", "secondary", "decline-offer", "Decline the offer for " + offer.team.name);
+      const accept = button(iLeadTheTeam === true ? say("Accept request") : say("Accept invitation"), "", "accept-offer", say("Accept the offer for {0}", offer.team.name));
+      const decline = button(say("Decline"), "secondary", "decline-offer", say("Decline the offer for {0}", offer.team.name));
       accept.addEventListener("click", () => answerOffer(region, offer, "ACCEPT"));
       decline.addEventListener("click", () => answerOffer(region, offer, "DECLINE"));
       put(actions, accept, decline);
     } else {
-      const withdraw = button("Withdraw", "secondary", "withdraw-offer", "Withdraw the offer for " + offer.team.name);
+      const withdraw = button(say("Withdraw"), "secondary", "withdraw-offer", say("Withdraw the offer for {0}", offer.team.name));
       withdraw.addEventListener("click", () => withdrawOffer(region, offer));
       put(actions, withdraw);
     }
@@ -628,15 +634,15 @@
   }
 
   function answerOffer(region, offer, decision) {
-    return act(region, decision === "ACCEPT" ? "Accepting…" : "Declining…",
+    return act(region, decision === "ACCEPT" ? say("Accepting…") : say("Declining…"),
       () => request(region, "POST", `${API}/lifetime-memberships/${encodeURIComponent(offer.offerId)}/decision`, { decision }),
-      (res) => (isObject(res.json) && isObject(res.json.membership) ? (decision === "ACCEPT" ? "Accepted. The membership is now what the server holds." : "Declined.") : null));
+      (res) => (isObject(res.json) && isObject(res.json.membership) ? (decision === "ACCEPT" ? say("Accepted. The membership is now what the server holds.") : say("Declined.")) : null));
   }
 
   function withdrawOffer(region, offer) {
-    return act(region, "Withdrawing…",
+    return act(region, say("Withdrawing…"),
       () => request(region, "POST", `${API}/lifetime-offers/${encodeURIComponent(offer.offerId)}/withdraw`, { kind: "MEMBERSHIP" }),
-      (res) => (isObject(res.json) && isObject(res.json.offer) ? "Withdrawn." : null));
+      (res) => (isObject(res.json) && isObject(res.json.offer) ? say("Withdrawn.") : null));
   }
 
   // --- teams -----------------------------------------------------------------------------------------------------------------------------------
@@ -644,9 +650,9 @@
   function buildTeams(region, model, competition) {
     const card = make("div");
     card.id = "my-teams";
-    put(card, make("h3", "", "Your teams"));
+    put(card, make("h3", "", say("Your teams")));
     if (model.teams === null) put(card, make("p", "ce-msg", COPY.unavailable));
-    else if (model.teams.length === 0) put(card, make("p", "ce-msg", "You are not on a team yet. Create one below, or accept an invitation when you receive one."));
+    else if (model.teams.length === 0) put(card, make("p", "ce-msg", say("You are not on a team yet. Create one below, or accept an invitation when you receive one.")));
     else for (const team of model.teams) card.appendChild(buildTeam(region, model, team, competition));
     if (model.teams !== null) put(card, buildCreateTeam(region));
     return card;
@@ -662,20 +668,20 @@
     const open = region.ui.openTeams.has(team.lifetimeTeamId);
     const details = make("div", "ce-team-details");
     details.hidden = !open;
-    put(details, make("p", "ce-line ce-fine", "Team code: " + team.publicCode), make("p", "ce-line ce-fine", "On the team since " + utc(team.joinedAt)));
+    put(details, make("p", "ce-line ce-fine", say("Team code: {0}", team.publicCode)), make("p", "ce-line ce-fine", say("On the team since {0}", utc(team.joinedAt))));
     if (team.role === "CAPTAIN" && typeof region.options.joinLink === "function") put(details, buildShare(region, team));
     put(main, details);
     // On an addressed competition the team's entry is the point of the page: it is never hidden behind the details.
     if (competition) put(main, buildEntryForTeam(region, model, team, competition));
-    const toggle = button(open ? "Close" : "Open", "secondary", "open-team", (open ? "Close " : "Open ") + team.name);
+    const toggle = button(open ? say("Close") : say("Open"), "secondary", "open-team", (open ? say("Close ") : say("Open ")) + team.name);
     toggle.setAttribute("aria-expanded", open ? "true" : "false");
     toggle.addEventListener("click", () => {
       const now = details.hidden;
       details.hidden = !now;
       if (now) region.ui.openTeams.add(team.lifetimeTeamId); else region.ui.openTeams.delete(team.lifetimeTeamId);
-      toggle.textContent = now ? "Close" : "Open";
+      toggle.textContent = now ? say("Close") : say("Open");
       toggle.setAttribute("aria-expanded", now ? "true" : "false");
-      toggle.setAttribute("aria-label", (now ? "Close " : "Open ") + team.name);
+      toggle.setAttribute("aria-label", (now ? say("Close ") : say("Open ")) + team.name);
     });
     put(block, main, put(make("div", "ce-actions"), toggle));
     return block;
@@ -690,15 +696,15 @@
     input.type = "text";
     input.readOnly = true;
     input.value = url;
-    put(wrap, labelled("Link to ask to join this team", input.id, input));
-    put(wrap, make("p", "ce-line ce-fine", "Anyone signed in who has this link can see the team's name and ask to join; you or your sub-captain decide. The link keeps working while the team exists."));
-    const copy = button("Copy the link", "secondary", "copy-join-link", "Copy the join link of " + team.name);
+    put(wrap, labelled(say("Link to ask to join this team"), input.id, input));
+    put(wrap, make("p", "ce-line ce-fine", say("Anyone signed in who has this link can see the team's name and ask to join; you or your sub-captain decide. The link keeps working while the team exists.")));
+    const copy = button(say("Copy the link"), "secondary", "copy-join-link", say("Copy the join link of {0}", team.name));
     copy.addEventListener("click", async () => {
       let copied = false;
       try { copied = typeof region.options.copy === "function" && (await region.options.copy(url)) === true; } catch (err) { copied = false; }
       if (region.disposed) return;
       if (!copied) { input.focus(); input.select(); }
-      setStatus(region, copied ? "Link copied." : "Select the link above and copy it.", copied ? "success" : "");
+      setStatus(region, copied ? say("Link copied.") : say("Select the link above and copy it."), copied ? "success" : "");
     });
     return put(wrap, copy);
   }
@@ -711,22 +717,22 @@
     input.type = "text";
     input.autocomplete = "off";
     input.setAttribute("maxlength", "120"); // a bound on the payload only: the server decides what a valid name is
-    put(form, labelled("Team name", "create-team-name", input));
-    const submit = button("Create team", "", "create-team");
+    put(form, labelled(say("Team name"), "create-team-name", input));
+    const submit = button(say("Create team"), "", "create-team");
     submit.id = "create-team-submit";
     put(form, submit);
     submit.addEventListener("click", () => {
       const name = input.value.trim();
-      if (!name) { setStatus(region, "A team name is required.", "error"); return; }
+      if (!name) { setStatus(region, say("A team name is required."), "error"); return; }
       createTeam(region, name);
     });
     return form;
   }
 
   function createTeam(region, name) {
-    return act(region, "Creating the team…",
+    return act(region, say("Creating the team…"),
       () => request(region, "POST", `${API}/lifetime-teams`, { name }),
-      (res) => (isObject(res.json) && isObject(res.json.team) && isUuid(res.json.team.lifetimeTeamId) ? "Team created. You are its captain." : null));
+      (res) => (isObject(res.json) && isObject(res.json.team) && isUuid(res.json.team.lifetimeTeamId) ? say("Team created. You are its captain.") : null));
   }
 
   // --- the addressed competition: a team's entry and its roster places ------------------------------------------------------------------------
@@ -734,17 +740,17 @@
   function buildEntryForTeam(region, model, team, competition) {
     const wrap = make("div", "ce-entry");
     const stage = stageOf(model.state);
-    put(wrap, make("h3", "", "In this competition"));
-    if (!isLeader(team)) return put(wrap, make("p", "ce-msg", stage === "OPEN" || stage === "NOT_OPEN" ? "Your captain or sub-captain enters the team in a competition." : "Your captain or sub-captain looks after the team's entry."));
+    put(wrap, make("h3", "", say("In this competition")));
+    if (!isLeader(team)) return put(wrap, make("p", "ce-msg", stage === "OPEN" || stage === "NOT_OPEN" ? say("Your captain or sub-captain enters the team in a competition.") : say("Your captain or sub-captain looks after the team's entry.")));
     if (model.entries === null) return put(wrap, make("p", "ce-msg", COPY.unavailable));
     const entry = model.entries.find((e) => same(e.competitionId, competition.competitionId) && same(e.lifetimeTeamId, team.lifetimeTeamId));
     if (!entry) {
       if (stage !== "OPEN") {
-        if (stage !== "UNKNOWN") put(wrap, make("p", "ce-msg ce-no-entry", stage === "NOT_OPEN" ? team.name + " can enter once the organizer opens registration." : team.name + " has no entry in this competition."));
+        if (stage !== "UNKNOWN") put(wrap, make("p", "ce-msg ce-no-entry", stage === "NOT_OPEN" ? say("{0} can enter once the organizer opens registration.", team.name) : say("{0} has no entry in this competition.", team.name)));
         return wrap;
       }
-      if (competition.registered === false) put(wrap, registrationOnly(make("p", "ce-msg", "Register for this competition first (the registration card on this page); then you can enter your team.")));
-      const enter = button("Enter this competition with " + team.name, "", "enter", "Enter this competition with " + team.name);
+      if (competition.registered === false) put(wrap, registrationOnly(make("p", "ce-msg", say("Register for this competition first (the registration card on this page); then you can enter your team."))));
+      const enter = button(say("Enter this competition with {0}", team.name), "", "enter", say("Enter this competition with {0}", team.name));
       enter.addEventListener("click", () => enterCompetition(region, team, competition));
       return put(wrap, registrationOnly(enter));
     }
@@ -752,33 +758,33 @@
   }
 
   function enterCompetition(region, team, competition) {
-    return act(region, "Entering…",
+    return act(region, say("Entering…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries`, { lifetimeTeamId: team.lifetimeTeamId }),
-      (res) => (isObject(res.json) && isObject(res.json.entry) ? "Entered. The organizer decides on the team's entry." : null));
+      (res) => (isObject(res.json) && isObject(res.json.entry) ? say("Entered. The organizer decides on the team's entry.") : null));
   }
 
   function buildEntry(region, entry, competition, stage) {
     const card = make("div", "ce-entry-card");
     card.setAttribute("data-entry", entry.publicCode);
     const decision = make("p", "ce-line ce-organizer-decision");
-    put(decision, make("strong", "", "The organizer's decision on the team: "),
-      pill("organizer", entry.status === "ACCEPTED" ? "Approved by the organizer" : "Waiting for the organizer"));
+    put(decision, make("strong", "", say("The organizer's decision on the team: ")),
+      pill("organizer", entry.status === "ACCEPTED" ? say("Approved by the organizer") : say("Waiting for the organizer")));
     put(card, decision);
-    put(card, make("p", "ce-line ce-fine", "The organizer's approval is about the team only. It does not accept anyone's roster place, and it is not a payment."));
-    if (stage === "AWAITING_FREEZE" && entry.status !== "ACCEPTED") put(card, make("p", "ce-line ce-fine ce-late", "Approval closed at the deadline: the organizer can now only reject this entry."));
+    put(card, make("p", "ce-line ce-fine", say("The organizer's approval is about the team only. It does not accept anyone's roster place, and it is not a payment.")));
+    if (stage === "AWAITING_FREEZE" && entry.status !== "ACCEPTED") put(card, make("p", "ce-line ce-fine ce-late", say("Approval closed at the deadline: the organizer can now only reject this entry.")));
 
-    put(card, make("p", "ce-line", "Roster places — each player answers for themselves:"));
-    if (entry.claims.length === 0) put(card, make("p", "ce-msg ce-no-places", stage === "OPEN" ? "No roster places have been proposed yet." : "No roster places are on this entry."));
+    put(card, make("p", "ce-line", say("Roster places — each player answers for themselves:")));
+    if (entry.claims.length === 0) put(card, make("p", "ce-msg ce-no-places", stage === "OPEN" ? say("No roster places have been proposed yet.") : say("No roster places are on this entry.")));
     for (const claim of entry.claims) put(card, buildPlace(region, entry, claim, competition, stage));
     if (stage === "OPEN") put(card, buildPicker(region, entry, competition));
     if (!stillChangeable(stage)) return card;
 
-    const withdraw = button("Withdraw the entry", "danger", "withdraw-entry", "Withdraw the entry of " + entry.name);
+    const withdraw = button(say("Withdraw the entry"), "danger", "withdraw-entry", say("Withdraw the entry of {0}", entry.name));
     const panel = make("div", "ce-panel");
     panel.hidden = true;
-    put(panel, make("p", "ce-line", "Withdrawing the entry releases every roster place on it. This cannot be undone here."));
-    const yes = button("Yes, withdraw the entry", "danger", "confirm-withdraw-entry");
-    const keep = button("Keep the entry", "secondary", "keep-entry");
+    put(panel, make("p", "ce-line", say("Withdrawing the entry releases every roster place on it. This cannot be undone here.")));
+    const yes = button(say("Yes, withdraw the entry"), "danger", "confirm-withdraw-entry");
+    const keep = button(say("Keep the entry"), "secondary", "keep-entry");
     put(panel, put(make("div", "ce-actions"), yes, keep));
     withdraw.addEventListener("click", () => { withdraw.hidden = true; panel.hidden = false; keep.focus(); });
     keep.addEventListener("click", () => { panel.hidden = true; withdraw.hidden = false; withdraw.focus(); });
@@ -787,9 +793,9 @@
   }
 
   function withdrawEntry(region, entry, competition) {
-    return act(region, "Withdrawing the entry…",
+    return act(region, say("Withdrawing the entry…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries/${encodeURIComponent(entry.competitionTeamId)}/withdraw`),
-      (res) => (isObject(res.json) && isObject(res.json.entry) ? "The entry was withdrawn." : null));
+      (res) => (isObject(res.json) && isObject(res.json.entry) ? say("The entry was withdrawn.") : null));
   }
 
   function buildPlace(region, entry, claim, competition, stage) {
@@ -797,20 +803,20 @@
     const main = make("div", "ce-main");
     // No proposal outlives the deadline (it lapses then, or after seven days if that comes first), so one still unanswered after it can no longer be accepted.
     put(main, make("span", "ce-person", claim.displayName), document.createTextNode(" "),
-      pill("player", claim.status === "ACCEPTED" ? "Accepted by the player" : stage === "AWAITING_FREEZE" ? "Lapsed" : "Waiting for the player"));
-    if (claim.status === "PROPOSED" && stage === "OPEN") put(main, registrationOnly(make("span", "ce-fine", " Open until " + utc(claim.expiresAt))));
+      pill("player", claim.status === "ACCEPTED" ? say("Accepted by the player") : stage === "AWAITING_FREEZE" ? say("Lapsed") : say("Waiting for the player")));
+    if (claim.status === "PROPOSED" && stage === "OPEN") put(main, registrationOnly(make("span", "ce-fine", say(" Open until {0}", utc(claim.expiresAt)))));
     put(row, main);
     if (!stillChangeable(stage)) return row;
-    const remove = button(claim.status === "ACCEPTED" ? "Remove from the roster" : "Withdraw the proposal", "secondary", "release-claim",
-      (claim.status === "ACCEPTED" ? "Remove " : "Withdraw the proposal for ") + claim.displayName);
+    const remove = button(claim.status === "ACCEPTED" ? say("Remove from the roster") : say("Withdraw the proposal"), "secondary", "release-claim",
+      (claim.status === "ACCEPTED" ? say("Remove ") : say("Withdraw the proposal for ")) + claim.displayName);
     remove.addEventListener("click", () => releaseClaim(region, claim, competition));
     return put(row, registrationOnly(remove));
   }
 
   function releaseClaim(region, claim, competition) {
-    return act(region, "Updating the roster…",
+    return act(region, say("Updating the roster…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-roster-claims/${encodeURIComponent(claim.claimId)}/release`),
-      (res) => (isObject(res.json) && isObject(res.json.claim) ? "The roster place was released." : null));
+      (res) => (isObject(res.json) && isObject(res.json.claim) ? say("The roster place was released.") : null));
   }
 
   // --- choosing players for the entry ----------------------------------------------------------------------------------------------------------
@@ -821,34 +827,34 @@
     const wrap = make("div", "ce-picker");
     const picker = region.ui.picker;
     if (!picker || !same(picker.entryId, entry.competitionTeamId)) {
-      const choose = button("Choose players to propose", "secondary", "choose-players", "Choose players to propose for " + entry.name);
+      const choose = button(say("Choose players to propose"), "secondary", "choose-players", say("Choose players to propose for {0}", entry.name));
       choose.addEventListener("click", () => openPicker(region, entry, competition));
       return registrationOnly(put(wrap, choose));
     }
     const group = make("fieldset", "ce-choices");
-    put(group, make("legend", "", "Players to propose"));
-    if (picker.members.length === 0) put(group, make("p", "ce-msg ce-no-candidates", "Everyone on the team already has an open proposal or a place on this entry."));
+    put(group, make("legend", "", say("Players to propose")));
+    if (picker.members.length === 0) put(group, make("p", "ce-msg ce-no-candidates", say("Everyone on the team already has an open proposal or a place on this entry.")));
     const choices = picker.members.map((member, index) => {
       const box = make("input");
       box.type = "checkbox";
       box.id = "ce-choice-" + index;
       const label = make("label", "ce-choice");
       label.setAttribute("for", box.id);
-      put(label, box, make("span", "ce-person", member.displayName + (same(member.gamingMemberId, region.me) ? " (you)" : "")));
+      put(label, box, make("span", "ce-person", member.displayName + (same(member.gamingMemberId, region.me) ? say(" (you)") : "")));
       put(group, label);
       return { box, member };
     });
     const actions = make("div", "ce-actions");
     if (choices.length > 0) {
-      const propose = button("Propose the chosen players", "", "propose-players");
+      const propose = button(say("Propose the chosen players"), "", "propose-players");
       propose.addEventListener("click", () => {
         const chosen = choices.filter((c) => c.box.checked).map((c) => c.member.gamingMemberId);
-        if (chosen.length === 0) { setStatus(region, "Choose at least one player.", "error"); return; }
+        if (chosen.length === 0) { setStatus(region, say("Choose at least one player."), "error"); return; }
         proposePlayers(region, entry, competition, chosen);
       });
       put(actions, propose);
     }
-    const cancel = button("Cancel", "secondary", "cancel-picker", "Close the list of players");
+    const cancel = button(say("Cancel"), "secondary", "cancel-picker", say("Close the list of players"));
     cancel.addEventListener("click", () => {
       region.ui.picker = null;
       render(region);
@@ -859,20 +865,20 @@
   }
 
   function openPicker(region, entry, competition) {
-    return act(region, "Reading your team…",
+    return act(region, say("Reading your team…"),
       () => request(region, "GET", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries/${encodeURIComponent(entry.competitionTeamId)}/roster-candidates`),
       (res) => {
         const members = readCandidates(res);
         if (members === null) return null;
         region.ui.picker = { entryId: entry.competitionTeamId, members };
-        return "Choose who to propose. Each person accepts or declines for themselves.";
+        return say("Choose who to propose. Each person accepts or declines for themselves.");
       });
   }
 
   function proposePlayers(region, entry, competition, ids) {
-    return act(region, "Proposing…",
+    return act(region, say("Proposing…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries/${encodeURIComponent(entry.competitionTeamId)}/roster-claims`, { gamingMemberIds: ids }),
-      (res) => (isObject(res.json) && Array.isArray(res.json.claims) ? "Proposed. Each person accepts or declines for themselves." : null));
+      (res) => (isObject(res.json) && Array.isArray(res.json.claims) ? say("Proposed. Each person accepts or declines for themselves.") : null));
   }
 
   // --- the member's own roster proposal -------------------------------------------------------------------------------------------------------
@@ -880,12 +886,12 @@
   function buildOwnProposals(region, model, competition) {
     const card = make("div");
     card.id = "my-roster-proposals";
-    put(card, make("h3", "", "Your roster proposal"));
+    put(card, make("h3", "", say("Your roster proposal")));
     if (model.claims === null) return put(card, make("p", "ce-msg", COPY.unavailable));
     const mine = model.claims.filter((c) => same(c.competitionId, competition.competitionId));
-    if (mine.length === 0) return put(card, make("p", "ce-msg", "No team has proposed you for this competition's roster."));
+    if (mine.length === 0) return put(card, make("p", "ce-msg", say("No team has proposed you for this competition's roster.")));
     const stage = stageOf(model.state);
-    if (competition.registered === false && stage === "OPEN") put(card, registrationOnly(make("p", "ce-msg", "Register for this competition first (the registration card on this page); then you can answer.")));
+    if (competition.registered === false && stage === "OPEN") put(card, registrationOnly(make("p", "ce-msg", say("Register for this competition first (the registration card on this page); then you can answer."))));
     for (const claim of mine) card.appendChild(buildOwnProposal(region, claim, competition, stage));
     return card;
   }
@@ -893,27 +899,27 @@
   function buildOwnProposal(region, claim, competition, stage) {
     const row = make("div", "ce-row ce-own-proposal");
     const main = make("div", "ce-main");
-    put(main, make("p", "ce-line", claim.team.name + " proposed you for this competition's roster."));
+    put(main, make("p", "ce-line", say("{0} proposed you for this competition's roster.", claim.team.name)));
     const state = make("p", "ce-line");
-    put(state, make("strong", "", "Your answer: "), pill("player", claim.status === "ACCEPTED" ? "You accepted this place" : stage === "AWAITING_FREEZE" ? "Lapsed" : "Waiting for your answer"));
+    put(state, make("strong", "", say("Your answer: ")), pill("player", claim.status === "ACCEPTED" ? say("You accepted this place") : stage === "AWAITING_FREEZE" ? say("Lapsed") : say("Waiting for your answer")));
     put(main, state);
-    const alone = make("p", "ce-line ce-fine", "This is your answer alone. The organizer's decision on the team does not accept this place for you, and no payment is part of it.");
-    if (claim.status === "PROPOSED" && stage === "OPEN") put(alone, registrationOnly(make("span", "", " Open until " + utc(claim.expiresAt) + "; the server decides whether it can still be answered.")));
+    const alone = make("p", "ce-line ce-fine", say("This is your answer alone. The organizer's decision on the team does not accept this place for you, and no payment is part of it."));
+    if (claim.status === "PROPOSED" && stage === "OPEN") put(alone, registrationOnly(make("span", "", say(" Open until {0}; the server decides whether it can still be answered.", utc(claim.expiresAt)))));
     put(main, alone);
     put(row, main);
     if (!stillChangeable(stage)) return row;
     const actions = make("div", "ce-actions");
     if (claim.status === "PROPOSED") {
       if (stage === "OPEN") {
-        const accept = button("Accept my roster place", "", "accept-claim", "Accept my roster place on " + claim.team.name);
+        const accept = button(say("Accept my roster place"), "", "accept-claim", say("Accept my roster place on {0}", claim.team.name));
         accept.addEventListener("click", () => answerClaim(region, claim, competition, "ACCEPT"));
         put(actions, accept);
       }
-      const decline = button("Decline", "secondary", "decline-claim", "Decline the roster proposal from " + claim.team.name);
+      const decline = button(say("Decline"), "secondary", "decline-claim", say("Decline the roster proposal from {0}", claim.team.name));
       decline.addEventListener("click", () => answerClaim(region, claim, competition, "REJECT"));
       put(actions, decline);
     } else {
-      const withdraw = button("Withdraw my place", "secondary", "withdraw-claim", "Withdraw my roster place on " + claim.team.name);
+      const withdraw = button(say("Withdraw my place"), "secondary", "withdraw-claim", say("Withdraw my roster place on {0}", claim.team.name));
       withdraw.addEventListener("click", () => releaseClaim(region, claim, competition));
       put(actions, withdraw);
     }
@@ -921,9 +927,9 @@
   }
 
   function answerClaim(region, claim, competition, decision) {
-    return act(region, decision === "ACCEPT" ? "Accepting your place…" : "Declining…",
+    return act(region, decision === "ACCEPT" ? say("Accepting your place…") : say("Declining…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-roster-claims/${encodeURIComponent(claim.claimId)}/decision`, { decision }),
-      (res) => (isObject(res.json) && isObject(res.json.claim) ? (decision === "ACCEPT" ? "You accepted your roster place." : "You declined the proposal.") : null));
+      (res) => (isObject(res.json) && isObject(res.json.claim) ? (decision === "ACCEPT" ? say("You accepted your roster place.") : say("You declined the proposal.")) : null));
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------------------
@@ -938,27 +944,27 @@
     const v1 = !!model.state && model.state.flow === "V1";
     // A freeze this surface has just had confirmed stands, whatever the next read manages to say.
     const stage = region.ui.frozen ? "FROZEN" : stageOf(model.state);
-    const { root, head } = regionShell(region, "entries-organizer", "Team entries", "Invitation only");
-    const refresh = button("Refresh", "secondary", "refresh");
+    const { root, head } = regionShell(region, "entries-organizer", say("Team entries"), say("Invitation only"));
+    const refresh = button(say("Refresh"), "secondary", "refresh");
     refresh.id = "entries-refresh";
     refresh.addEventListener("click", () => refreshSurface(region));
     put(head, put(make("div", "ce-actions"), refresh));
     put(root, head);
-    put(root, make("p", "ce-note", "Teams that already exist enter this competition themselves; you decide on each one. Your approval is about the team only: it does not accept any player's roster place (each player accepts their own) and it is not a payment. No payment is requested or confirmed here."));
+    put(root, make("p", "ce-note", say("Teams that already exist enter this competition themselves; you decide on each one. Your approval is about the team only: it does not accept any player's roster place (each player accepts their own) and it is not a payment. No payment is requested or confirmed here.")));
 
     // the flow
     const flow = make("div");
     flow.id = "entries-flow";
-    put(flow, make("h3", "", "Team entries"));
-    put(flow, make("p", "ce-msg ce-flow-state", v1 ? "Team entries are switched off for this competition. It uses the V1 team flow."
-      : stage === "UNKNOWN" ? "The registration state could not be read, so no control is offered. Use Refresh." : "Team entries are switched on for this competition."));
+    put(flow, make("h3", "", say("Team entries")));
+    put(flow, make("p", "ce-msg ce-flow-state", v1 ? say("Team entries are switched off for this competition. It uses the V1 team flow.")
+      : stage === "UNKNOWN" ? say("The registration state could not be read, so no control is offered. Use Refresh.") : say("Team entries are switched on for this competition.")));
     if (!v1 && stage !== "UNKNOWN") {
       put(flow, make("p", "ce-msg ce-stage", ORGANIZER_STAGE_NOTE[stage]));
-      if (isText(competition.deadline)) put(flow, make("p", "ce-msg ce-deadline", "Registration deadline: " + competition.deadline + "."));
+      if (isText(competition.deadline)) put(flow, make("p", "ce-msg ce-deadline", say("Registration deadline: {0}.", competition.deadline)));
     }
     // Switching off is possible only while nothing came of the flow: with a live entry the database always refuses it, so it is not offered.
     if (!competition.structure && (v1 || ((stage === "NOT_OPEN" || stage === "OPEN" || stage === "AWAITING_FREEZE") && model.entries.length === 0))) {
-      const toggle = button(v1 ? "Switch team entries on" : "Switch team entries off", v1 ? "" : "secondary", v1 ? "enable" : "disable");
+      const toggle = button(v1 ? say("Switch team entries on") : say("Switch team entries off"), v1 ? "" : "secondary", v1 ? "enable" : "disable");
       toggle.addEventListener("click", () => switchFlow(region, competition, v1));
       put(flow, registrationOnly(put(make("div", "ce-actions"), toggle)));
     }
@@ -972,8 +978,8 @@
     const list = make("div");
     list.id = "entries-list";
     const count = model.entries.filter(e => e.status === "ACCEPTED").length;
-    put(list, make("h3", "", competition.structure ? "Entries · " + count + " of " + competition.structure.teamCount + " approved" : "Entries"));
-    if (model.entries.length === 0) put(list, make("p", "ce-msg ce-no-entries", stage === "OPEN" || stage === "NOT_OPEN" ? "There are no entries to decide on." : "There are no entries."));
+    put(list, make("h3", "", competition.structure ? say("Entries · {0} of {1} approved", count, competition.structure.teamCount) : say("Entries")));
+    if (model.entries.length === 0) put(list, make("p", "ce-msg ce-no-entries", stage === "OPEN" || stage === "NOT_OPEN" ? say("There are no entries to decide on.") : say("There are no entries.")));
     for (const entry of model.entries) list.appendChild(buildOrganizerEntry(region, entry, competition, stage));
     put(root, list);
 
@@ -986,31 +992,32 @@
   function buildFreeze(region, model, competition, stage) {
     const freeze = make("div");
     freeze.id = "entries-freeze";
-    put(freeze, make("h3", "", "Freeze registration"));
+    put(freeze, make("h3", "", say("Freeze registration")));
     if (stage === "FROZEN") {
       // This surface's own freeze answer when there is one; otherwise what the server holds now (after a freeze the live entries are exactly the frozen ones).
       const f = region.ui.frozen || { at: model.state.frozenAt, entries: model.entries.length, players: model.entries.reduce((sum, e) => sum + e.acceptedPlayers, 0) };
-      put(freeze, make("p", "ce-msg success ce-frozen", "Registration is frozen" + (f.at ? " (" + utc(f.at) + ")" : "") + ". Recorded: "
-        + f.entries + (f.entries === 1 ? " entry" : " entries") + " and " + f.players + " accepted " + (f.players === 1 ? "player" : "players") + "."));
+      const entriesText = f.entries === 1 ? say("{0} entry", f.entries) : say("{0} entries", f.entries);
+      const playersText = f.players === 1 ? say("{0} accepted player", f.players) : say("{0} accepted players", f.players);
+      put(freeze, make("p", "ce-msg success ce-frozen", (f.at ? say("Registration is frozen ({0}).", utc(f.at)) : say("Registration is frozen.")) + " " + say("Recorded: {0} and {1}.", entriesText, playersText)));
       return freeze;
     }
-    put(freeze, make("p", "ce-msg", "After the registration deadline, freezing records the entries and the accepted roster places and expires every roster proposal still open. Every entry must be decided first."));
+    put(freeze, make("p", "ce-msg", say("After the registration deadline, freezing records the entries and the accepted roster places and expires every roster proposal still open. Every entry must be decided first.")));
     if (stage !== "AWAITING_FREEZE") return freeze;
     const pending = model.entries.filter((e) => e.status === "PENDING_ORGANIZER_APPROVAL");
     if (pending.length > 0) {
-      put(freeze, make("p", "ce-msg error ce-blockers", (pending.length === 1 ? "1 entry has no decision yet and blocks the freeze: " : pending.length + " entries have no decision yet and block the freeze: ")
+      put(freeze, make("p", "ce-msg error ce-blockers", (pending.length === 1 ? say("1 entry has no decision yet and blocks the freeze: ") : say("{0} entries have no decision yet and block the freeze: ", pending.length))
         + pending.map((e) => e.name).join(", ") + "."));
     }
     if (competition.structure && model.entries.filter(e => e.status === "ACCEPTED").length !== competition.structure.teamCount) {
-      put(freeze, make("p", "ce-msg error", "Freezing requires exactly " + competition.structure.teamCount + " approved teams."));
+      put(freeze, make("p", "ce-msg error", say("Freezing requires exactly {0} approved teams.", competition.structure.teamCount)));
       return freeze;
     }
-    const start = button("Freeze registration", "", "freeze");
+    const start = button(say("Freeze registration"), "", "freeze");
     const panel = make("div", "ce-panel");
     panel.hidden = true;
-    put(panel, make("p", "ce-line", "Freezing registration is permanent. No team can enter, withdraw or change its roster afterwards."));
-    const yes = button("Yes, freeze registration", "danger", "confirm-freeze");
-    const no = button("Not yet", "secondary", "keep-open");
+    put(panel, make("p", "ce-line", say("Freezing registration is permanent. No team can enter, withdraw or change its roster afterwards.")));
+    const yes = button(say("Yes, freeze registration"), "danger", "confirm-freeze");
+    const no = button(say("Not yet"), "secondary", "keep-open");
     put(panel, put(make("div", "ce-actions"), yes, no));
     start.addEventListener("click", () => { start.hidden = true; panel.hidden = false; no.focus(); });
     no.addEventListener("click", () => { panel.hidden = true; start.hidden = false; start.focus(); });
@@ -1023,10 +1030,10 @@
     row.setAttribute("data-entry", entry.publicCode);
     const main = make("div", "ce-main");
     const title = make("p", "ce-line");
-    put(title, make("strong", "ce-entry-name", entry.name), document.createTextNode(" "), pill("organizer", entry.status === "ACCEPTED" ? "Approved by you" : "Waiting for your decision"));
+    put(title, make("strong", "ce-entry-name", entry.name), document.createTextNode(" "), pill("organizer", entry.status === "ACCEPTED" ? say("Approved by you") : say("Waiting for your decision")));
     put(main, title);
     // Past the deadline a proposal still unanswered is not waiting for anyone: it can no longer be accepted.
-    put(main, make("p", "ce-line ce-fine ce-counts", "Players who accepted their place: " + entry.acceptedPlayers + (stage === "AWAITING_FREEZE" ? " · Unanswered roster proposals, now lapsed: " : " · Roster proposals waiting for a player: ") + entry.proposedPlayers));
+    put(main, make("p", "ce-line ce-fine ce-counts", say("Players who accepted their place: {0}{1}{2}", entry.acceptedPlayers, (stage === "AWAITING_FREEZE" ? say(" · Unanswered roster proposals, now lapsed: ") : say(" · Roster proposals waiting for a player: ")), entry.proposedPlayers)));
     put(row, main);
     // While registration is open every decision is available; past the deadline only a pending entry can still be rejected; nothing else at any other stage.
     const pending = entry.status === "PENDING_ORGANIZER_APPROVAL";
@@ -1035,8 +1042,8 @@
     const actions = make("div", "ce-actions");
     const decisionPanel = make("div", "ce-panel");
     decisionPanel.hidden = true;
-    const approve = stage === "OPEN" && pending ? button("Approve", "", "approve", "Approve the entry of " + entry.name) : null;
-    const against = button(entry.status === "ACCEPTED" ? "Remove…" : "Reject…", "danger", "open-reject", (entry.status === "ACCEPTED" ? "Remove the entry of " : "Reject the entry of ") + entry.name);
+    const approve = stage === "OPEN" && pending ? button(say("Approve"), "", "approve", say("Approve the entry of {0}", entry.name)) : null;
+    const against = button(entry.status === "ACCEPTED" ? say("Remove…") : say("Reject…"), "danger", "open-reject", (entry.status === "ACCEPTED" ? say("Remove the entry of ") : say("Reject the entry of ")) + entry.name);
     if (approve) { approve.addEventListener("click", () => sendDecision(region, competition, entry, "APPROVE")); put(actions, approve); }
     put(actions, against);
     put(row, registrationOnly(actions));
@@ -1044,17 +1051,17 @@
     const verb = entry.status === "ACCEPTED" ? "REMOVE" : "REJECT";
     const select = make("select");
     select.id = "reason-" + entry.publicCode;
-    put(select, Object.assign(make("option", "", "Choose a reason"), { value: "" }));
+    put(select, Object.assign(make("option", "", say("Choose a reason")), { value: "" }));
     for (const [code, label] of REASONS) put(select, Object.assign(make("option", "", label), { value: code }));
     const note = make("textarea");
     note.id = "note-" + entry.publicCode;
     note.setAttribute("maxlength", String(NOTE_MAX));
     note.rows = 2;
-    const confirm = button(verb === "REMOVE" ? "Confirm removal" : "Confirm rejection", "danger", "confirm-decision");
+    const confirm = button(verb === "REMOVE" ? say("Confirm removal") : say("Confirm rejection"), "danger", "confirm-decision");
     confirm.disabled = true;
-    const keep = button("Keep deciding", "secondary", "keep-deciding");
-    put(decisionPanel, make("p", "ce-line", verb === "REMOVE" ? "Removing an approved entry releases its roster places." : "Rejecting an entry releases its roster places."),
-      labelled("Reason (required)", select.id, select), labelled("Note (optional, up to " + NOTE_MAX + " characters)", note.id, note), put(make("div", "ce-actions"), confirm, keep));
+    const keep = button(say("Keep deciding"), "secondary", "keep-deciding");
+    put(decisionPanel, make("p", "ce-line", verb === "REMOVE" ? say("Removing an approved entry releases its roster places.") : say("Rejecting an entry releases its roster places.")),
+      labelled(say("Reason (required)"), select.id, select), labelled(say("Note (optional, up to {0} characters)", NOTE_MAX), note.id, note), put(make("div", "ce-actions"), confirm, keep));
     select.addEventListener("change", () => { confirm.disabled = region.busy || select.value === ""; });
     against.addEventListener("click", () => { actions.hidden = true; decisionPanel.hidden = false; select.focus(); });
     keep.addEventListener("click", () => { decisionPanel.hidden = true; actions.hidden = false; against.focus(); });
@@ -1067,37 +1074,37 @@
   }
 
   function switchFlow(region, competition, on) {
-    return act(region, on ? "Switching team entries on…" : "Switching team entries off…",
+    return act(region, on ? say("Switching team entries on…") : say("Switching team entries off…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entry-flow/${on ? "enable" : "disable"}`),
       (res) => {
         const flow = isObject(res.json) ? res.json.flow : null;
         if (!isObject(flow)) return null;
-        if (on) return flow.alreadyEnabled === true ? "Team entries were already switched on." : "Team entries are switched on. Teams can now enter.";
-        return flow.alreadyDisabled === true ? "Team entries were already switched off." : "Team entries are switched off.";
+        if (on) return flow.alreadyEnabled === true ? say("Team entries were already switched on.") : say("Team entries are switched on. Teams can now enter.");
+        return flow.alreadyDisabled === true ? say("Team entries were already switched off.") : say("Team entries are switched off.");
       });
   }
 
   function sendDecision(region, competition, entry, decision, reasonCode, note) {
     const body = { decision };
     if (decision !== "APPROVE") { body.reasonCode = reasonCode; if (note !== undefined) body.note = note; }
-    return act(region, "Sending your decision…",
+    return act(region, say("Sending your decision…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries/${encodeURIComponent(entry.competitionTeamId)}/decision`, body),
       (res) => {
         const said = isObject(res.json) ? res.json.entry : null;
         if (!isObject(said)) return null;
-        if (decision === "APPROVE") return "Approved. This approves the team only; each player still accepts their own roster place.";
-        return decision === "REMOVE" ? "The entry was removed." : "The entry was rejected.";
+        if (decision === "APPROVE") return say("Approved. This approves the team only; each player still accepts their own roster place.");
+        return decision === "REMOVE" ? say("The entry was removed.") : say("The entry was rejected.");
       });
   }
 
   function freezeEntries(region, competition) {
-    return act(region, "Freezing registration…",
+    return act(region, say("Freezing registration…"),
       () => request(region, "POST", `${API}/${encodeURIComponent(competition.competitionId)}/lifetime-entries/freeze`),
       (res) => {
         const frozen = isObject(res.json) ? res.json.freeze : null;
         if (!isObject(frozen) || !isCount(frozen.entryCount) || !isCount(frozen.claimCount) || !isInstant(frozen.frozenAt)) return null;
         region.ui.frozen = { at: frozen.frozenAt, entries: frozen.entryCount, players: frozen.claimCount };
-        return frozen.alreadyFrozen === true ? "Registration was already frozen." : "Registration is frozen.";
+        return frozen.alreadyFrozen === true ? say("Registration was already frozen.") : say("Registration is frozen.");
       });
   }
 

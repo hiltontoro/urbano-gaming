@@ -13,6 +13,7 @@ import {
   publicationWire, publishRequests, readWire, scheduleRequests, scheduleTransport, viewBody, writes,
 } from "./helpers/competitionScheduleOrganizerPageHarness";
 import type { SchedulePage, ScheduleReply, ScheduleRequest, ScheduleScenario } from "./helpers/competitionScheduleOrganizerPageHarness";
+import { SPANISH_DATA_FILE } from "./helpers/spanishData";
 
 /**
  * UG-CR-GATE-SSS-028 — the organizer's schedule-and-publish surface on the SHIPPED /competitions-admin.html, run whole in jsdom.
@@ -1676,7 +1677,7 @@ describe("everything else on the organizer page is exactly what it was", () => {
 
   it("30. no captain, member or public schedule view is added: no other public page carries any of this, the member page is unchanged and asks nothing, and the schedule has no public route", async () => {
     const files = walk(path.join(process.cwd(), "public"), (f) => /\.(html|js)$/.test(f));
-    const carrying = files.filter((f) => /schedule-proposal|scheduleProposal|schedule-section|Publish Competition Schedule/.test(readFileSync(f, "utf8"))).map((f) => path.relative(process.cwd(), f));
+    const carrying = files.filter((f) => /schedule-proposal|scheduleProposal|schedule-section|Publish Competition Schedule/.test(readFileSync(f, "utf8"))).map((f) => path.relative(process.cwd(), f)).filter((f) => f !== SPANISH_DATA_FILE);
     expect(carrying, "only the organizer page offers the schedule").toEqual(["public/competitions-admin.html"]);
     expect(MEMBER_HTML).not.toMatch(/schedule-proposal|scheduleProposalDigest|schedule-section|\/publish\b/);
     // a frozen captain who opens the addressed competition makes no schedule request and sees no schedule

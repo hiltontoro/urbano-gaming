@@ -21,8 +21,8 @@ function noStore<T extends Response>(response: T): T {
  * recognized. A static segment, it takes precedence over [competitionId] (as /resolve already does), and it mirrors the
  * public label "Organizer Access".
  *
- * True means: the caller currently holds ACTIVE organizer authority — they organize at least one competition that is still being run (and,
- * if it is a host's pilot, that access has not been revoked). A finished competition (COMPLETE, CANCELLED_WITHOUT_CHAMPION) gives none.
+ * True means: the caller organizes at least one competition they may still open — one that is being run, or a finished or cancelled one, which they keep read access to
+ * (Founder decision 2026-12-11; it replaces the GATE-100 rule that a finished competition gives none). A host's pilot counts only while that access has not been revoked.
  * Applicants, rejected applicants, approved members who have not yet created a pilot (an unused capability is not authority over any
  * competition), revoked organizers, scorekeepers (a scorekeeper is never global organizer access), captains, registrants and members who
  * merely hold the internal OPERATIONAL authority all receive false. The response never carries a name, identifier, count, role,

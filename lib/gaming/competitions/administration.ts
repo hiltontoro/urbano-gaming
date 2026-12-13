@@ -25,7 +25,11 @@ import type { CompetitionState } from "./types";
  * Everything here fails closed: an unrecognised or malformed record is not access.
  */
 
-export type AdministrativeAccess = "ORGANIZER";
+/**
+ * ORGANIZER: the competition is being run and the organizer may administer it. ORGANIZER_VIEW_ONLY: it is over (finished or cancelled) and the organizer keeps read access to it
+ * (Founder decision 2026-12-11, which replaces the UG-CR-GATE-100 rule that a finished competition gives no organizer access). The page offers no control on a view-only entry.
+ */
+export type AdministrativeAccess = "ORGANIZER" | "ORGANIZER_VIEW_ONLY";
 
 /** What the organizer page is told about one competition — nothing else (no organizer id, no public code, no counts). */
 export interface AdministrableCompetition {
@@ -40,6 +44,13 @@ const ACTIVE_STATES: ReadonlyArray<CompetitionState> = ["DRAFT", "TEAM_REGISTRAT
 
 export function isActiveCompetitionState(state: unknown): boolean {
   return typeof state === "string" && (ACTIVE_STATES as ReadonlyArray<string>).includes(state);
+}
+
+/** The states in which a competition is over. An explicit allowlist, like the active one: an unknown or malformed state is neither. */
+const FINISHED_STATES: ReadonlyArray<CompetitionState> = ["COMPLETE", "CANCELLED_WITHOUT_CHAMPION"];
+
+export function isFinishedCompetitionState(state: unknown): boolean {
+  return typeof state === "string" && (FINISHED_STATES as ReadonlyArray<string>).includes(state);
 }
 
 function isNonEmptyString(value: unknown): value is string {
@@ -82,21 +93,29 @@ export function holdsActiveOrganizerAuthority(competition: unknown, callerGaming
   return isActiveCompetitionState(asRecord(competition)?.state);
 }
 
+/** What the organizer may still do with a competition: administer it while it is run, only look at it once it is over, and nothing at all otherwise. */
+export function organizerAccessTo(competition: unknown, callerGamingMemberId: string): AdministrativeAccess | null {
+  if (!holdsOrganizerAccess(competition, callerGamingMemberId)) return null;
+  const state = asRecord(competition)?.state;
+  if (isActiveCompetitionState(state)) return "ORGANIZER";
+  return isFinishedCompetitionState(state) ? "ORGANIZER_VIEW_ONLY" : null;
+}
+
 /**
- * The organizer-access signal behind the Home entry. True only when the caller holds ACTIVE organizer authority over at least one
- * competition. It reads nothing about application availability, capabilities, appointments or operational authority, so a real organizer
+ * The organizer-access signal behind the Home entry. True only when the caller organizes at least one competition they may still open: one being run, or a finished or
+ * cancelled one they keep read access to. It reads nothing about application availability, capabilities, appointments or operational authority, so a real organizer
  * is recognized while applications are closed, and none of those alone is ever Organizer Access.
  */
 export async function hasOrganizerAccess(repo: Pick<CompetitionAdministrationReads, "listCompetitions">, callerGamingMemberId: string): Promise<boolean> {
   if (!isNonEmptyString(callerGamingMemberId)) return false;
   const competitions = await repo.listCompetitions();
-  return Array.isArray(competitions) && competitions.some((competition) => holdsActiveOrganizerAuthority(competition, callerGamingMemberId));
+  return Array.isArray(competitions) && competitions.some((competition) => organizerAccessTo(competition, callerGamingMemberId) !== null);
 }
 
 /**
- * The competitions the caller actively organizes, newest first (the repository's order). Nothing else: not a discovery competition, not a
- * scorekeeper appointment, not a captaincy or registration, not an application or capability, not a revoked organizer's pilot, and not a
- * terminal competition.
+ * The competitions the caller organizes and may open: the ones being run first (ORGANIZER), then the finished and cancelled ones (ORGANIZER_VIEW_ONLY), each group in the
+ * repository's order (newest first). Nothing else: not a discovery competition, not a scorekeeper appointment, not a captaincy or registration, not an application or
+ * capability, and not a revoked organizer's pilot.
  */
 export async function listAdministrableCompetitions(repo: Pick<CompetitionAdministrationReads, "listCompetitions">, callerGamingMemberId: string): Promise<AdministrableCompetition[]> {
   if (!isNonEmptyString(callerGamingMemberId)) return [];
@@ -106,10 +125,11 @@ export async function listAdministrableCompetitions(repo: Pick<CompetitionAdmini
   for (const raw of competitions) {
     const c = asRecord(raw);
     if (!c || !isNonEmptyString(c.name)) continue;
-    if (!holdsActiveOrganizerAuthority(c, callerGamingMemberId)) continue;
-    administrable.push({ competitionId: c.competitionId as string, name: c.name, state: c.state as CompetitionState, access: "ORGANIZER" });
+    const access = organizerAccessTo(c, callerGamingMemberId);
+    if (!access) continue;
+    administrable.push({ competitionId: c.competitionId as string, name: c.name, state: c.state as CompetitionState, access });
   }
-  return administrable;
+  return administrable.filter((c) => c.access === "ORGANIZER").concat(administrable.filter((c) => c.access !== "ORGANIZER"));
 }
 
 /** What the organizer page may offer THIS caller to create — decided on the server from the one relationship that governs it. */
@@ -125,7 +145,7 @@ export async function getAdministrativeOperations(repo: Pick<CompetitionAdminist
   return { createCompetition: (await repo.hasOperationalAuthority(callerGamingMemberId)) === true };
 }
 
-/** Everything the organizer page is told: the competitions the caller actively organizes, and the creation they may start. */
+/** Everything the organizer page is told: the competitions the caller organizes, and the creation they may start. */
 export async function describeAdministration(
   repo: CompetitionAdministrationReads,
   callerGamingMemberId: string

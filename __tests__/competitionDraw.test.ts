@@ -26,6 +26,7 @@ import { SupabaseCompetitionsRepository, translateError } from "../lib/gaming/co
 import { SOCCER_FORMAT_KEYS } from "../lib/gaming/competitions/formats";
 import type { CompetitionDrawRecord } from "../lib/gaming/competitions/types";
 import { CompetitionAccessDeniedError, CompetitionNotFoundError, HostAccessRevokedError } from "../lib/gaming/competitions/types";
+import { SPANISH_DATA_FILE } from "./helpers/spanishData";
 
 /**
  * UG-CR-GATE-SSS-019 — the auditable four-team draw, application side.
@@ -1018,12 +1019,12 @@ describe("[28][29] no page offers a draw — except the organizer page (UG-CR-GA
       expect(source, `${where}: a /draw path`).not.toMatch(/competitions\/[^\s"'`<>]*\/draw(?![A-Za-z])/);
       expect(source, `${where}: a control named draw`).not.toMatch(/\b(?:id|name|class|for|data-[a-z-]+)=["'][^"']*(?<![A-Za-z])draw(?![A-Za-z])[^"']*["']/i);
       expect(source, `${where}: a draw button`).not.toMatch(/<(?:button|a|summary)\b[^>]*>\s*(?:(?:make|run|do|start|request|perform)\s+(?:the\s+)?)?draw\s*</i);
-      if (where !== ORGANIZER_PAGE) expect(source, `${where}: the organizer's draw contract`).not.toMatch(NAMES_THE_DRAW_CONTRACT);
+      if (where !== ORGANIZER_PAGE && where !== SPANISH_DATA_FILE) expect(source, `${where}: the organizer's draw contract`).not.toMatch(NAMES_THE_DRAW_CONTRACT);
     }
   });
 
   it("the organizer page is the one exception: the only public file that names the draw route, once, as its bounded path constant, read only by the one request wrapper", () => {
-    const named = PUBLIC().filter((file) => NAMES_THE_DRAW_CONTRACT.test(readFileSync(file, "utf8"))).map((file) => path.relative(REPO_ROOT, file));
+    const named = PUBLIC().filter((file) => NAMES_THE_DRAW_CONTRACT.test(readFileSync(file, "utf8"))).map((file) => path.relative(REPO_ROOT, file)).filter((file) => file !== SPANISH_DATA_FILE);
     expect(named).toEqual([ORGANIZER_PAGE]);
     const page = readFileSync(path.join(REPO_ROOT, ORGANIZER_PAGE), "utf8");
     // Every line of the page that holds the route as a string is the one sanctioned line, exactly once (a filter would hide a duplicate).

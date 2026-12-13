@@ -39,6 +39,10 @@ const FIELD_NAMES: Record<string, string> = {
   expected_window: "expectedWindow",
   expected_team_count: "expectedTeamCount",
   confirmations: "confirmations",
+  contact_name: "contactName",
+  contact_phone: "contactPhone",
+  contact_email: "contactEmail",
+  venue_address: "venueAddress",
   name: "name",
 };
 
@@ -112,6 +116,10 @@ export class SupabaseHostRepository implements HostRepository {
       p_confirm_all_adults: input.confirmAllAdults,
       p_confirm_independent_scorekeepers: input.confirmIndependentScorekeepers,
       p_confirm_pilot_exclusions: input.confirmPilotExclusions,
+      p_contact_name: input.contactName,
+      p_contact_phone: input.contactPhone,
+      p_contact_email: input.contactEmail,
+      p_venue_address: input.venueAddress,
     });
     if (error) throw translateError(error);
     const row = firstRow<any>(data);
@@ -151,6 +159,10 @@ export class SupabaseHostRepository implements HostRepository {
       competitionName: row.competition_name ?? null,
       competitionPublicCode: row.competition_public_code ?? null,
       competitionState: row.competition_state ?? null,
+      contactName: row.contact_name ?? null,
+      contactPhone: row.contact_phone ?? null,
+      contactEmail: row.contact_email ?? null,
+      venueAddress: row.venue_address ?? null,
     };
   }
 
@@ -182,6 +194,10 @@ export class SupabaseHostRepository implements HostRepository {
       capabilityRevokeReason: row.capability_revoke_reason ?? null,
       competitionName: row.competition_name ?? null,
       competitionState: row.competition_state ?? null,
+      contactName: row.contact_name ?? null,
+      contactPhone: row.contact_phone ?? null,
+      contactEmail: row.contact_email ?? null,
+      venueAddress: row.venue_address ?? null,
     }));
   }
 

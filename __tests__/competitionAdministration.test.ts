@@ -31,9 +31,9 @@ import type { CompetitionRecord } from "../lib/gaming/competitions/types";
  * addressed-competition view field. Real-database behaviour is in competitionAdministrationSupabase.contract.test.ts, the pages in
  * competitionAdminPage.test.ts. Administration is not member discovery: nothing here changes the general list.
  *
- * ACTIVE organizer authority is the only thing the Home boolean and the default administrative source represent. An approved-but-unused
- * capability, a scorekeeper appointment, a captaincy, a registration, an application, the OPERATIONAL authority on its own, and a finished
- * (COMPLETE / CANCELLED_WITHOUT_CHAMPION) competition are none of it.
+ * The Home boolean and the default administrative source represent the organizer relationship only: ACTIVE authority over a competition that is being run, and, since the
+ * Founder decision of 2026-12-11, read access (ORGANIZER_VIEW_ONLY) to a finished or cancelled one (it replaces the GATE-100 rule that those give none). An
+ * approved-but-unused capability, a scorekeeper appointment, a captaincy, a registration, an application and the OPERATIONAL authority on its own are none of it.
  */
 
 type Appointment = { competitionId?: unknown; competitionFixtureId?: unknown };
@@ -162,25 +162,32 @@ describe("hasOrganizerAccess — the signal behind Organizer Access", () => {
       }
     });
 
-    it("becomes true only once the pilot exists and is running; false again when the pilot ends or the host's access is revoked", async () => {
+    it("becomes true once the pilot exists, stays true when it ends, and is false again only when the host's access is revoked", async () => {
       const pilot = (over: Partial<CompetitionRecord>) => competition({ competitionId: "pilot", organizerGamingMemberId: ME, hostBound: true, hostAccessRevoked: false, ...over });
       expect(await hasOrganizerAccess(adminRepo([pilot({ state: "DRAFT" })]), ME)).toBe(true);
-      expect(await hasOrganizerAccess(adminRepo([pilot({ state: "CANCELLED_WITHOUT_CHAMPION" })]), ME)).toBe(false);
-      expect(await hasOrganizerAccess(adminRepo([pilot({ state: "COMPLETE" })]), ME)).toBe(false);
+      expect(await hasOrganizerAccess(adminRepo([pilot({ state: "CANCELLED_WITHOUT_CHAMPION" })]), ME)).toBe(true);
+      expect(await hasOrganizerAccess(adminRepo([pilot({ state: "COMPLETE" })]), ME)).toBe(true);
       expect(await hasOrganizerAccess(adminRepo([pilot({ hostAccessRevoked: true })]), ME)).toBe(false);
+      expect(await hasOrganizerAccess(adminRepo([pilot({ state: "COMPLETE", hostAccessRevoked: true })]), ME)).toBe(false);
     });
   });
 
-  describe("a finished competition is not active Organizer Access", () => {
-    it.each(["COMPLETE", "CANCELLED_WITHOUT_CHAMPION"] as const)("a %s competition alone yields false (internal organizer and host pilot alike)", async (state) => {
-      expect(await hasOrganizerAccess(adminRepo([competition({ competitionId: "t", organizerGamingMemberId: ME, state })]), ME)).toBe(false);
-      expect(await hasOrganizerAccess(adminRepo([competition({ competitionId: "t", organizerGamingMemberId: ME, state, hostBound: true, hostAccessRevoked: false })]), ME)).toBe(false);
+  describe("a finished competition keeps Organizer Access (read-only, Founder decision 2026-12-11)", () => {
+    it.each(["COMPLETE", "CANCELLED_WITHOUT_CHAMPION"] as const)("a %s competition alone yields true (internal organizer and host pilot alike), and nothing for anyone else", async (state) => {
+      const ownInternal = competition({ competitionId: "t", organizerGamingMemberId: ME, state });
+      const ownPilot = competition({ competitionId: "t", organizerGamingMemberId: ME, state, hostBound: true, hostAccessRevoked: false });
+      expect(await hasOrganizerAccess(adminRepo([ownInternal]), ME)).toBe(true);
+      expect(await hasOrganizerAccess(adminRepo([ownPilot]), ME)).toBe(true);
+      expect(await hasOrganizerAccess(adminRepo([ownInternal, ownPilot]), OTHER)).toBe(false);
+      expect(await hasOrganizerAccess(adminRepo([{ ...ownPilot, hostAccessRevoked: true }]), ME)).toBe(false);
     });
 
-    it("one running competition among finished ones is enough — and finished ones alone are not", async () => {
-      const ended = (id: string) => competition({ competitionId: id, organizerGamingMemberId: ME, state: "COMPLETE" });
-      expect(await hasOrganizerAccess(adminRepo([ended("a"), ended("b")]), ME)).toBe(false);
-      expect(await hasOrganizerAccess(adminRepo([ended("a"), competition({ competitionId: "live", organizerGamingMemberId: ME, state: "DRAFT" })]), ME)).toBe(true);
+    it("an unknown or malformed state is neither running nor finished: no access", async () => {
+      for (const state of ["ARCHIVED", "", "complete", undefined, null, 7] as unknown[]) {
+        const odd = competition({ competitionId: "t", organizerGamingMemberId: ME, state: state as CompetitionRecord["state"] });
+        expect(await hasOrganizerAccess(adminRepo([odd]), ME), String(state)).toBe(false);
+        expect(await listAdministrableCompetitions(adminRepo([odd]), ME), String(state)).toEqual([]);
+      }
     });
   });
 });
@@ -213,10 +220,10 @@ describe("listAdministrableCompetitions — the organizer-only administrative so
     expect(await listAdministrableCompetitions(adminRepo([revoked], [{ competitionId: "revoked", competitionFixtureId: "f1" }]), ME)).toEqual([]);
   });
 
-  it.each(["COMPLETE", "CANCELLED_WITHOUT_CHAMPION"] as const)("excludes a %s competition: it is not an active administration target", async (state) => {
+  it.each(["COMPLETE", "CANCELLED_WITHOUT_CHAMPION"] as const)("lists a %s competition as view only, after the running ones whatever order the repository gave", async (state) => {
     const repo = adminRepo([competition({ competitionId: "ended", organizerGamingMemberId: ME, state }), competition({ competitionId: "live", organizerGamingMemberId: ME, state: "PUBLISHED" })]);
-    expect((await listAdministrableCompetitions(repo, ME)).map((c) => c.competitionId)).toEqual(["live"]);
-    expect(await listAdministrableCompetitions(adminRepo([competition({ competitionId: "ended", organizerGamingMemberId: ME, state })]), ME)).toEqual([]);
+    expect((await listAdministrableCompetitions(repo, ME)).map((c) => [c.competitionId, c.access])).toEqual([["live", "ORGANIZER"], ["ended", "ORGANIZER_VIEW_ONLY"]]);
+    expect((await listAdministrableCompetitions(adminRepo([competition({ competitionId: "ended", organizerGamingMemberId: ME, state })]), ME)).map((c) => c.access)).toEqual(["ORGANIZER_VIEW_ONLY"]);
   });
 
   it("ignores any malformed record, and returns exactly [] for a member with no relationship or for non-list or empty-caller input", async () => {
@@ -366,7 +373,7 @@ describe("GET /api/gaming/competitions/organizer-access, /administration and /[c
     expect(new Set(answers)).toEqual(new Set(['{"organizerAccess":true}']));
   });
 
-  it("organizer-access: exactly {\"organizerAccess\":false} for plain, scorekeeper-only, approved-unused, revoked, terminal-only, operator-only and malformed state", async () => {
+  it("organizer-access: exactly {\"organizerAccess\":false} for plain, scorekeeper-only, approved-unused, revoked, others' finished, operator-only and malformed state", async () => {
     const { GET } = await import("../app/api/gaming/competitions/organizer-access/route");
     const cases: Array<[string, unknown, unknown?, { unusedPilot?: unknown; operational?: unknown }?]> = [
       ["a member with no competitions", [competition({ competitionId: "a" })]],
@@ -374,8 +381,8 @@ describe("GET /api/gaming/competitions/organizer-access, /administration and /[c
       ["an approved member whose capability is unused", [competition({ competitionId: "a" })], [], { unusedPilot: true }],
       ["an internal operator with no competition of their own", [competition({ competitionId: "a" })], [], { operational: true }],
       ["a revoked organizer", [competition({ competitionId: "a", organizerGamingMemberId: ME, hostBound: true, hostAccessRevoked: true })]],
-      ["an organizer whose only competition is COMPLETE", [competition({ competitionId: "a", organizerGamingMemberId: ME, state: "COMPLETE" })]],
-      ["an organizer whose only competition is cancelled", [competition({ competitionId: "a", organizerGamingMemberId: ME, state: "CANCELLED_WITHOUT_CHAMPION", hostBound: true, hostAccessRevoked: false })]],
+      ["a revoked organizer of a finished competition", [competition({ competitionId: "a", organizerGamingMemberId: ME, state: "COMPLETE", hostBound: true, hostAccessRevoked: true })]],
+      ["someone else's finished competition", [competition({ competitionId: "a", state: "COMPLETE" })]],
       ["malformed state", [competition({ competitionId: "a", organizerGamingMemberId: ME, hostBound: true, hostAccessRevoked: "false" as unknown as boolean })]],
       ["a non-list answer", { competitions: "nope" }],
     ];
@@ -435,7 +442,7 @@ describe("GET /api/gaming/competitions/organizer-access, /administration and /[c
     expect(repo.hasOperationalAuthority).not.toHaveBeenCalled(); // operational authority is never part of this signal
   });
 
-  it("administration: the caller's own active competitions only, uncached; an unrelated open one, a scorekeeper appointment and a terminal one reveal nothing", async () => {
+  it("administration: the caller's own competitions only (the finished one as view only), uncached; an unrelated open one and a scorekeeper appointment reveal nothing", async () => {
     const repo = adminRepo(
       [
         competition({ competitionId: "unrelated-open" }), competition({ competitionId: "mine", organizerGamingMemberId: ME, state: "DRAFT" }),
@@ -449,8 +456,8 @@ describe("GET /api/gaming/competitions/organizer-access, /administration and /[c
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(NO_STORE);
     const body = (await res.json()) as { competitions: Array<{ competitionId: string; access: string }> };
-    expect(body.competitions.map((c) => [c.competitionId, c.access])).toEqual([["mine", "ORGANIZER"]]);
-    for (const hidden of ["unrelated-open", "scored", "mine-ended"]) expect(JSON.stringify(body)).not.toContain(hidden);
+    expect(body.competitions.map((c) => [c.competitionId, c.access])).toEqual([["mine", "ORGANIZER"], ["mine-ended", "ORGANIZER_VIEW_ONLY"]]);
+    for (const hidden of ["unrelated-open", "scored"]) expect(JSON.stringify(body)).not.toContain(hidden);
     expect(repo.listScorekeeperAppointments).not.toHaveBeenCalled();
   });
 
@@ -691,15 +698,16 @@ describe("UG-CR-GATE-100 correction — the nine required cases (unit)", () => {
     expect(repo.listScorekeeperAppointments).not.toHaveBeenCalled();
   });
 
-  it.each(TERMINAL)("CASE-4 a %s competition does not yield active Organizer Access (internal organizer and host pilot alike)", async (state) => {
-    expect(await hasOrganizerAccess(adminRepo([mine({ competitionId: "t", state })]), ME)).toBe(false);
-    expect(await hasOrganizerAccess(adminRepo([mine({ competitionId: "t", state, hostBound: true, hostAccessRevoked: false })]), ME)).toBe(false);
+  it.each(TERMINAL)("CASE-4 a %s competition keeps Organizer Access (read-only, Founder decision 2026-12-11), internal organizer and host pilot alike", async (state) => {
+    expect(await hasOrganizerAccess(adminRepo([mine({ competitionId: "t", state })]), ME)).toBe(true);
+    expect(await hasOrganizerAccess(adminRepo([mine({ competitionId: "t", state, hostBound: true, hostAccessRevoked: false })]), ME)).toBe(true);
+    expect(await hasOrganizerAccess(adminRepo([mine({ competitionId: "t", state, hostBound: true, hostAccessRevoked: true })]), ME)).toBe(false);
   });
 
-  it.each(TERMINAL)("CASE-5 a %s competition is not an active administration target — only the active one is returned", async (state) => {
+  it.each(TERMINAL)("CASE-5 a %s competition is not an administration target: it is listed as view only, after the running one", async (state) => {
     const repo = adminRepo([mine({ competitionId: "ended", state }), mine({ competitionId: "live", state: "PUBLISHED" })]);
-    expect((await listAdministrableCompetitions(repo, ME)).map((c) => c.competitionId)).toEqual(["live"]);
-    expect(await listAdministrableCompetitions(adminRepo([mine({ competitionId: "ended", state })]), ME)).toEqual([]);
+    expect((await listAdministrableCompetitions(repo, ME)).map((c) => [c.competitionId, c.access])).toEqual([["live", "ORGANIZER"], ["ended", "ORGANIZER_VIEW_ONLY"]]);
+    expect((await listAdministrableCompetitions(adminRepo([mine({ competitionId: "ended", state })]), ME)).map((c) => c.access)).toEqual(["ORGANIZER_VIEW_ONLY"]);
   });
 
   it("CASE-6 the addressed competition view carries the caller's own scorekeeper fixtures — and the bounded route returns only that competition and those fixtures", async () => {

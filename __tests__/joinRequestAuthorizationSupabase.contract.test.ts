@@ -199,7 +199,7 @@ async function buildHostPilot(label: string) {
   const application = await submitHostApplication(hostRepo, member.gamingMemberId, {
     venueName: `Join Venue ${label} ${RUN} ${hostNumber++}`, cityArea: "Fictional Heights", playingFields: 1,
     venueDescription: "A fictional venue used only by the join-request contract suite for local testing.",
-    expectedWindow: "soon", expectedTeamCount: 4, confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
+    expectedWindow: "soon", expectedTeamCount: 4, contactName: "Contract Person", contactPhone: "+504 9999 0000", contactEmail: "contact.contract@example.com", venueAddress: "Calle de contrato 1, Ciudad Ficticia", confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
   });
   await withGovernance(() => decideHostApplication(hostRepo, reviewer.gamingMemberId, application.publicCode, "APPROVE", null));
   const pilot = await createHostCompetition(hostRepo, member.gamingMemberId, `Join Pilot ${label} ${RUN}`);

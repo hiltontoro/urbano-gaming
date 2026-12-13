@@ -23,6 +23,7 @@ import { SupabaseCompetitionsRepository } from "../lib/gaming/competitions/db/su
 import { SOCCER_FORMAT_KEYS } from "../lib/gaming/competitions/formats";
 import { CompetitionAccessDeniedError, CompetitionNotFoundError, HostAccessRevokedError } from "../lib/gaming/competitions/types";
 import type { SchedulePublicationFixtureRecord, SchedulePublicationRecord } from "../lib/gaming/competitions/types";
+import { SPANISH_DATA_FILE } from "./helpers/spanishData";
 
 /**
  * UG-CR-GATE-SSS-025 — the atomic schedule publication, application side.
@@ -729,7 +730,7 @@ describe("[26][27] no page offers a publication control — except the organizer
       const where = path.relative(REPO_ROOT, file);
       const withoutKey = where === ORGANIZER_PAGE ? source.split("\n").filter((line) => line.trim() !== SANCTIONED_KEY).join("\n") : source;
       expect(withoutKey, `${where}: scheduleProposalDigest`).not.toMatch(/scheduleProposalDigest/);
-      expect(source, `${where}: a schedule publication name`).not.toMatch(/schedule[_ ]?publication|SchedulePublication|competition_schedule_publication/i);
+      if (where !== SPANISH_DATA_FILE) expect(source, `${where}: a schedule publication name`).not.toMatch(/schedule[_ ]?publication|SchedulePublication|competition_schedule_publication/i);
     }
   });
 

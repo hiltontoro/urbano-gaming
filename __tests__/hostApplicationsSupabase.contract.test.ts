@@ -190,6 +190,10 @@ function applicationInput(label: string, over: Partial<HostApplicationInput> = {
     confirmAllAdults: true,
     confirmIndependentScorekeepers: true,
     confirmPilotExclusions: true,
+    contactName: `Contact ${label}`,
+    contactPhone: "+1 (555) 010-2030",
+    contactEmail: `contact.${label}@example.com`,
+    venueAddress: "12 Fictional Road, Fictional Heights",
     ...over,
   };
 }
@@ -275,7 +279,7 @@ afterAll(async () => {
 
 const HOST_TABLES = ["competition_host_applications", "competition_host_capabilities"];
 const HOST_RPCS: Array<[string, string]> = [
-  ["submit_host_application_atomically", "uuid, text, text, integer, text, text, integer, boolean, boolean, boolean"],
+  ["submit_host_application_atomically", "uuid, text, text, integer, text, text, integer, boolean, boolean, boolean, text, text, text, text"],
   ["withdraw_host_application_atomically", "uuid, text"],
   ["decide_host_application_atomically", "uuid, text, text, text"],
   ["revoke_host_capability_atomically", "uuid, text, text"],
@@ -427,7 +431,7 @@ describe("[T20] RLS, privileges, function search paths and execute grants match 
     }
     const id = randomUUID();
     const calls: Array<[string, Record<string, unknown>]> = [
-      ["submit_host_application_atomically", { p_gaming_member_id: id, p_venue_name: "x", p_city_area: "x", p_playing_fields: 1, p_venue_description: "x", p_expected_window: "x", p_expected_team_count: 4, p_confirm_all_adults: true, p_confirm_independent_scorekeepers: true, p_confirm_pilot_exclusions: true }],
+      ["submit_host_application_atomically", { p_gaming_member_id: id, p_venue_name: "x", p_city_area: "x", p_playing_fields: 1, p_venue_description: "x", p_expected_window: "x", p_expected_team_count: 4, p_confirm_all_adults: true, p_confirm_independent_scorekeepers: true, p_confirm_pilot_exclusions: true , p_contact_name: "x", p_contact_phone: "x", p_contact_email: "x", p_venue_address: "x" }],
       ["withdraw_host_application_atomically", { p_gaming_member_id: id, p_public_code: "x" }],
       ["decide_host_application_atomically", { p_reviewer_gaming_member_id: id, p_public_code: "x", p_decision: "APPROVE", p_reason: null }],
       ["revoke_host_capability_atomically", { p_reviewer_gaming_member_id: id, p_public_code: "x", p_reason: "x" }],
@@ -546,6 +550,51 @@ describe("[T2, T3, T4] submission, duplicates, and privacy between applicants", 
     expect(data).toHaveLength(0);
   }, 30000);
 
+  it("[T3] an application from before the contact was required (all four null) can still be read and decided", async () => {
+    const member = await createMember("Applicant Legacy");
+    const { data, error } = await serviceClient.from("competition_host_applications").insert({
+      gaming_member_id: member.gamingMemberId, venue_name: "Older Venue", city_area: "Nowhere", playing_fields: 1,
+      venue_description: "An application stored before the contact details were asked for.", expected_window: "soon", expected_team_count: 4,
+      confirm_all_adults: true, confirm_independent_scorekeepers: true, confirm_pilot_exclusions: true,
+    }).select("public_code").single();
+    expect(error).toBeNull();
+    await approve(data!.public_code as string);
+    expect((await getHostStatus(hostRepo, member.gamingMemberId)).application).toMatchObject({ state: "APPROVED", contactName: null, contactPhone: null, contactEmail: null, venueAddress: null });
+  }, 30000);
+
+  it("[T3] the database itself requires the contact and the venue address, keeps them, and never lets them be edited", async () => {
+    const member = await createMember("Applicant Contact");
+    for (const [over, field] of [
+      [{ contactName: "A" }, "contactName"], [{ contactPhone: "555 0100" }, "contactPhone"], [{ contactPhone: "call 12345678" }, "contactPhone"],
+      [{ contactPhone: "1234567890123456" }, "contactPhone"], [{ contactEmail: "alex@example" }, "contactEmail"], [{ contactEmail: "" }, "contactEmail"], [{ venueAddress: "Rd 1" }, "venueAddress"],
+    ] as Array<[Partial<HostApplicationInput>, string]>) {
+      const err = await expectRejection(hostRepo.submitApplication(member.gamingMemberId, { ...applicationInput("contact"), ...over }), InvalidHostApplicationError);
+      expect(err.field, JSON.stringify(over)).toBe(field);
+    }
+    // The old ten-argument form is gone: nothing can submit without the contact.
+    const old = await serviceClient.rpc("submit_host_application_atomically", {
+      p_gaming_member_id: member.gamingMemberId, p_venue_name: "Old Form", p_city_area: "Nowhere", p_playing_fields: 1, p_venue_description: "A submission in the ten-argument form that was removed.",
+      p_expected_window: "soon", p_expected_team_count: 4, p_confirm_all_adults: true, p_confirm_independent_scorekeepers: true, p_confirm_pilot_exclusions: true,
+    });
+    expect(old.error?.code).toBe("PGRST202");
+
+    const code = await apply(member, "contact");
+    const row = await applicationRow(code);
+    expect([row.contact_name, row.contact_phone, row.contact_email, row.venue_address]).toEqual(["Contact contact", "+1 (555) 010-2030", "contact.contact@example.com", "12 Fictional Road, Fictional Heights"]);
+    expect((await getHostStatus(hostRepo, member.gamingMemberId)).application).toMatchObject({ contactPhone: "+1 (555) 010-2030", venueAddress: "12 Fictional Road, Fictional Heights" });
+    const queue = await withGovernance(() => listHostApplicationsForReview(hostRepo, reviewer.gamingMemberId, "PENDING"));
+    expect(queue.find((entry) => entry.publicCode === code)).toMatchObject({ contactName: "Contact contact", contactEmail: "contact.contact@example.com" });
+    for (const column of ["contact_name", "contact_phone", "contact_email", "venue_address"]) {
+      const edit = await serviceClient.from("competition_host_applications").update({ [column]: null }).eq("public_code", code);
+      expect(edit.error?.message, column).toMatch(/HOST_HISTORY_IMMUTABLE/);
+      // Nor can it be slipped in with the one change a pending application does allow.
+      const withDecision = await serviceClient.from("competition_host_applications").update({ [column]: null, state: "WITHDRAWN", withdrawn_at: new Date().toISOString() }).eq("public_code", code);
+      expect(withDecision.error?.message, column).toMatch(/HOST_HISTORY_IMMUTABLE/);
+    }
+    // Contact details never reach the audit trail.
+    expect(JSON.stringify(await auditFor(row.host_application_id))).not.toMatch(/555|@example\.com|Fictional Road|Contact contact/);
+  }, 60000);
+
   it("[T4] a member can read only their own application: status is keyed on the caller, and nobody else's code can be withdrawn or even detected", async () => {
     const alice = await createMember("Alice A");
     const bob = await createMember("Bob B");
@@ -571,7 +620,7 @@ describe("[T2, T3, T4] submission, duplicates, and privacy between applicants", 
     expect(json).not.toMatch(/INTERNAL-ONLY|Rita Reviewer|decision|reviewer|decided_by/i);
     const raw = await serviceClient.rpc("get_host_status", { p_gaming_member_id: member.gamingMemberId });
     expect(Object.keys((raw.data as Record<string, unknown>[])[0]).sort()).toEqual(
-      ["capability_state", "city_area", "competition_name", "competition_public_code", "competition_state", "decided_at", "expected_team_count", "expected_window", "playing_fields", "public_code", "state", "submitted_at", "venue_description", "venue_name", "withdrawn_at"].sort()
+      ["capability_state", "city_area", "competition_name", "competition_public_code", "competition_state", "contact_email", "contact_name", "contact_phone", "decided_at", "expected_team_count", "expected_window", "playing_fields", "public_code", "state", "submitted_at", "venue_address", "venue_description", "venue_name", "withdrawn_at"].sort()
     );
   }, 30000);
 });
@@ -1890,16 +1939,21 @@ describe("[T21, T22] hostile text is data, and nothing identifying leaves the se
   it("[T22] nothing the browser receives from the host surfaces holds a UUID, an email, a token, or a member name it should not", async () => {
     const { member, code } = await approvedHost("leak");
     await createHostCompetition(hostRepo, member.gamingMemberId, `Leak Pilot ${RUN}`);
+    // The one email either surface may carry is the contact the applicant typed for URBANO (Founder decision 2026-12-11): never an account's address.
     const status = JSON.stringify(await getHostStatus(hostRepo, member.gamingMemberId));
     const review = JSON.stringify(await withGovernance(() => listHostApplicationsForReview(hostRepo, reviewer.gamingMemberId, "HISTORY")));
     for (const body of [status, review]) {
       expect(body).not.toMatch(UUID_PATTERN);
-      expect(body).not.toContain("@example.com");
+      const emails: string[] = body.match(/[^\s"]+@[^\s"]+/g) ?? [];
+      expect(emails.filter((address) => !/^contact\.[A-Za-z0-9-]+@example\.com$/.test(address))).toEqual([]);
+      expect(body).not.toContain(member.email);
+      expect(body).not.toContain(reviewer.email);
       expect(body).not.toMatch(JWT_SHAPE); // no JWT
       expect(body).not.toContain(member.gamingMemberId);
       expect(body).not.toContain(member.authUserId);
     }
     expect(status).not.toContain(reviewer.gamingMemberId);
+    expect(status).toContain("contact.leak@example.com");
     void code;
   }, 60000);
 

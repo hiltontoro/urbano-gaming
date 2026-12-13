@@ -583,7 +583,7 @@ describe("[creation paths] the general HTTP and RPC creation paths still cannot 
       venueName: `Venue ${RUN}`, cityArea: "Fictional Heights", playingFields: 2,
       venueDescription: "A fictional venue used only by the local contract suite; it runs imaginary leagues.",
       expectedWindow: "weekend of 14 November", expectedTeamCount: 4,
-      confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
+      contactName: "Contract Person", contactPhone: "+504 9999 0000", contactEmail: "contact.contract@example.com", venueAddress: "Calle de contrato 1, Ciudad Ficticia", confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
     };
     const submitted = await submitHostApplication(hostRepo, host.gamingMemberId, application);
     await asGovernance(() => decideHostApplication(hostRepo, reviewer.gamingMemberId, submitted.publicCode, "APPROVE", null));

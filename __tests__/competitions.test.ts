@@ -1852,17 +1852,17 @@ describe("public/competitions.html — dispute UI does not expose an obviously u
   const adminHtml = readFileSync("public/competitions-admin.html", "utf-8");
 
   it("the SCORE dispute control is gated behind isCaptainOfFixtureTeam, the same variable already used to gate roster declaration to the fixture's own team captain — an ordinary member never sees it", () => {
-    const gateIndex = html.indexOf('if (isCaptainOfFixtureTeam && entry.score) {\n          actions.appendChild(buildDisputeControl("the Score", "SCORE"');
+    const gateIndex = html.indexOf('if (isCaptainOfFixtureTeam && entry.score) {\n          actions.appendChild(buildDisputeControl(say("the Score"), "SCORE"');
     expect(gateIndex).toBeGreaterThan(-1);
   });
 
   it("never sends the fixture's own id as a dispute target — SCORE always targets the real evidence record's own id", () => {
     expect(html).not.toMatch(/targetFactId:\s*f\.competitionFixtureId/);
-    expect(html).toContain('buildDisputeControl("the Score", "SCORE", entry.score.competitionFixtureEvidenceId)');
+    expect(html).toContain('buildDisputeControl(say("the Score"), "SCORE", entry.score.competitionFixtureEvidenceId)');
   });
 
   it("the member's own participation/goal/assist dispute controls read exclusively from entry.myDisputableFacts (the role-aware projection's own caller-scoped ids) — never an id sourced from anywhere else", () => {
-    expect(html).toContain('buildDisputeControl("Your Participation", "PARTICIPATION_ATTESTATION", entry.myDisputableFacts.participationAttestationId)');
+    expect(html).toContain('buildDisputeControl(say("Your Participation"), "PARTICIPATION_ATTESTATION", entry.myDisputableFacts.participationAttestationId)');
     expect(html).toMatch(/entry\.myDisputableFacts\.goalEventIds\.forEach/);
     expect(html).toMatch(/entry\.myDisputableFacts\.assistEventIds\.forEach/);
     expect(html).toMatch(/"GOAL_EVENT",\s*id/);
@@ -1905,7 +1905,7 @@ describe("competitions-admin.html — inline organizer rejection interaction rep
     // UG-CR-GATE-083: names are assigned via .textContent, never interpolated
     // into the markup string parsed by el().
     expect(fnBody).toContain('row.querySelector(".reject-team-name").textContent = t.name;');
-    expect(fnBody).toContain('row.querySelector(".reject-captain-name").textContent = t.captainDisplayName || "Unknown";');
+    expect(fnBody).toContain('row.querySelector(".reject-captain-name").textContent = t.captainDisplayName || say("Unknown");');
     expect(fnBody).not.toContain("${t.name}");
     expect(fnBody).not.toContain("${t.captainDisplayName");
     // t.competitionTeamId is used only inside the reason input's `id`
@@ -1960,7 +1960,7 @@ describe("competitions-admin.html — inline organizer rejection interaction rep
     expect(elseIndex).toBeGreaterThan(-1);
     const elseBranch = handlerBody.slice(elseIndex);
     expect(elseBranch).toContain("cancelBtn.disabled = false; reasonInput.disabled = false;");
-    expect(elseBranch).toContain('(res.json && res.json.error) || "Failed to reject."');
+    expect(elseBranch).toContain('(res.json && res.json.error) || say("Failed to reject.")');
     expect(elseBranch).toContain('"msg reject-status error"');
   });
 
@@ -2112,12 +2112,12 @@ describe("competitions-admin.html — mobile organizer team-table layout (UG-CR-
     // Exact call counts across the three tables (Accepted, Pending, Rejected); the real
     // per-table order, labels and roles are pinned by executing the page in the jsdom suite.
     const counts: Array<[string, number]> = [
-      ['makeCell("Team", t.name)', 3],
-      ['makeCell("Captain", t.captainDisplayName || "Unknown")', 1],
-      ['makeCell("Invitation")', 1],
-      ['makeCell("Proposed by", t.captainDisplayName || "Unknown")', 2],
-      ['makeCell("Decision")', 1],
-      ['makeCell("Reason", t.rejectionReason || "")', 1],
+      ['makeCell(say("Team"), t.name)', 3],
+      ['makeCell(say("Captain"), t.captainDisplayName || say("Unknown"))', 1],
+      ['makeCell(say("Invitation"))', 1],
+      ['makeCell(say("Proposed by"), t.captainDisplayName || say("Unknown"))', 2],
+      ['makeCell(say("Decision"))', 1],
+      ['makeCell(say("Reason"), t.rejectionReason || "")', 1],
     ];
     for (const [call, n] of counts) {
       expect(adminHtml.split(call).length - 1).toBe(n);
@@ -2129,9 +2129,10 @@ describe("competitions-admin.html — mobile organizer team-table layout (UG-CR-
     expect(adminHtml).toContain('row.firstElementChild.setAttribute("role", "cell");');
   });
 
+  // The pinned source says say("…") since 2026-12-11 (Spanish): the English wording a reader sees is the same.
   it("the copy-invitation behavior and its feedback labels are unchanged by the layout work", () => {
-    expect(adminHtml).toContain('inviteBtn.className = "secondary"; inviteBtn.textContent = "Copy Invitation Link";');
-    expect(adminHtml).toContain('inviteBtn.textContent = ok ? "Copied!" : "Copy failed";');
-    expect(adminHtml).toContain('setTimeout(() => { inviteBtn.textContent = "Copy Invitation Link"; }, 1800);');
+    expect(adminHtml).toContain('inviteBtn.className = "secondary"; inviteBtn.textContent = say("Copy Invitation Link");');
+    expect(adminHtml).toContain('inviteBtn.textContent = ok ? say("Copied!") : say("Copy failed");');
+    expect(adminHtml).toContain('setTimeout(() => { inviteBtn.textContent = say("Copy Invitation Link"); }, 1800);');
   });
 });

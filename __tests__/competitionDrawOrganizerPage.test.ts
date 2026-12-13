@@ -13,6 +13,7 @@ import {
   defer, drawRequests, loadCompetition, never, openScheduleAdmin, publishRequests, scheduleRequests, scheduleTransport, viewBody, writes,
 } from "./helpers/competitionScheduleOrganizerPageHarness";
 import type { SchedulePage, ScheduleReply, ScheduleRequest, ScheduleScenario } from "./helpers/competitionScheduleOrganizerPageHarness";
+import { SPANISH_DATA_FILE } from "./helpers/spanishData";
 
 /**
  * UG-CR-GATE-SSS-031 — the organizer's four-team draw surface on the SHIPPED /competitions-admin.html, run whole in jsdom.
@@ -1544,7 +1545,7 @@ describe("legacy draw controls stay isolated from format selection and member pa
     captain.close();
 
     const files = walk(path.join(process.cwd(), "public"), (f) => /\.(html|js)$/.test(f));
-    const carrying = files.filter((f) => /draw-section|draw-make|Make Permanent Draw|DRAW_PATH/.test(readFileSync(f, "utf8"))).map((f) => path.relative(process.cwd(), f));
+    const carrying = files.filter((f) => /draw-section|draw-make|Make Permanent Draw|DRAW_PATH/.test(readFileSync(f, "utf8"))).map((f) => path.relative(process.cwd(), f)).filter((f) => f !== SPANISH_DATA_FILE);
     expect(carrying, "only the organizer page carries the draw").toEqual(["public/competitions-admin.html"]);
     expect(MEMBER_HTML).not.toMatch(/\/draw\b|draw-section|Make Permanent Draw/);
   });

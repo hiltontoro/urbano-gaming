@@ -20,6 +20,7 @@ vi.mock("@/lib/gaming/competitions/httpAuth", async () => {
 
 import * as httpAuth from "@/lib/gaming/competitions/httpAuth";
 import { CompetitionAccessDeniedError, CompetitionNotDraftError, HostAccessRevokedError } from "../lib/gaming/competitions/types";
+import { SPANISH_DATA_FILE } from "./helpers/spanishData";
 
 /**
  * UG-CR-GATE-SSS-004 — Small-Sided Soccer Organizer Planning Foundation: the planning domain, its HTTP boundary and its migration, without a database.
@@ -899,7 +900,7 @@ describe("availability preservation", () => {
       if (["competitions-admin.html", "become-a-host.html"].includes(path.basename(file))) continue;
       const text = readFileSync(file, "utf8");
       expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/SOCCER_[678]V[678]/i);
-      expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/\b[678]\s?v\s?[678]\b/i);
+      if (path.relative(REPO_ROOT, file) !== SPANISH_DATA_FILE) expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/\b[678]\s?v\s?[678]\b/i);
     }
   });
 
