@@ -41,19 +41,25 @@ export const STANDARD_CHOICES: readonly ChoiceCard[] = [
 ];
 
 /**
- * RL-1: the wheel. The best sector is narrow and sits between the two
- * worst ones, so aiming at it is a real risk; the wide sectors are safe.
- * Widths are degrees and add up to a full turn.
+ * RL-1: two wheels of the same shape. The lucky one only gives points and
+ * the bad one only takes them; on both, the narrow sector is the extreme
+ * one (+5 or -5), so stopping well still matters. Widths are degrees and
+ * add up to a full turn.
  */
-export const STANDARD_ROULETTE: readonly RouletteSector[] = [
-  { id: "WORST_A", points: -3, width: 30 },
-  { id: "BEST", points: 5, width: 24 },
-  { id: "WORST_B", points: -3, width: 30 },
-  { id: "SMALL", points: 1, width: 72 },
-  { id: "GOOD", points: 2, width: 60 },
-  { id: "NOTHING", points: 0, width: 72 },
-  { id: "BAD", points: -1, width: 72 },
-];
+function wheel(prefix: string, sign: 1 | -1): RouletteSector[] {
+  const sectors: [string, number, number][] = [
+    ["TWO_A", 2, 30],
+    ["FIVE", 5, 24],
+    ["TWO_B", 2, 30],
+    ["ONE_A", 1, 72],
+    ["THREE", 3, 60],
+    ["ONE_B", 1, 72],
+    ["TWO_C", 2, 72],
+  ];
+  return sectors.map(([id, points, width]) => ({ id: `${prefix}_${id}`, points: sign * points, width }));
+}
+
+export const STANDARD_ROULETTE: Content["roulette"] = { GOOD: wheel("G", 1), BAD: wheel("B", -1) };
 
 function prompts(prefix: string, count: number, extra: (i: number) => Partial<ChallengePrompt> = () => ({})): ChallengePrompt[] {
   return Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${String(i + 1).padStart(2, "0")}`, ...extra(i) }));
@@ -130,7 +136,7 @@ export function validateContent(content: Content): string[] {
   };
   unique("truth or dare", content.truthOrDare.map((c) => c.id));
   unique("choices", content.choices.map((c) => c.id));
-  unique("roulette", content.roulette.map((c) => c.id));
+  unique("roulette", [...content.roulette.GOOD, ...content.roulette.BAD].map((c) => c.id));
   for (const kind of ["TRUTH", "DARE"] as const) {
     if (!content.truthOrDare.some((c) => c.kind === kind && !c.adult && c.spice === 1)) {
       problems.push(`there must be at least one neutral ${kind} card of the mildest level`);
@@ -150,11 +156,15 @@ export function validateContent(content: Content): string[] {
       }
     }
   }
-  if (content.roulette.length < 2) problems.push("the wheel needs at least two sectors");
-  if (content.roulette.some((s) => !(s.width > 0))) problems.push("every sector needs a width");
-  if (content.roulette.some((s) => !Number.isInteger(s.points))) problems.push("sector points must be whole");
-  const turn = content.roulette.reduce((sum, s) => sum + s.width, 0);
-  if (Math.abs(turn - 360) > 1e-9) problems.push(`the sectors add up to ${turn} degrees, not 360`);
+  for (const [name, sectors] of Object.entries(content.roulette)) {
+    if (sectors.length < 2) problems.push(`the ${name} wheel needs at least two sectors`);
+    if (sectors.some((x) => !(x.width > 0))) problems.push("every sector needs a width");
+    if (sectors.some((x) => !Number.isInteger(x.points))) problems.push("sector points must be whole");
+    const turn = sectors.reduce((sum, x) => sum + x.width, 0);
+    if (Math.abs(turn - 360) > 1e-9) problems.push(`the sectors add up to ${turn} degrees, not 360`);
+  }
+  if (content.roulette.GOOD.some((x) => x.points < 0)) problems.push("the lucky wheel never takes points");
+  if (content.roulette.BAD.some((x) => x.points > 0)) problems.push("the bad wheel never gives points");
   unique("decrees", content.decrees.map((d) => d.id));
   if (!content.decrees.some((d) => !d.adult)) problems.push("there must be at least one neutral decree");
   for (const decree of content.decrees) {

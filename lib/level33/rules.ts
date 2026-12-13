@@ -35,6 +35,9 @@ export const SCORE_FLOOR = 0;
 export const CHALLENGE_PODIUM_POINTS = [10, 6, 3] as const;
 export const CHALLENGE_MATCH_POINTS = 5;
 
+/** A round played by sides: what each member of the winning side gets. */
+export const CHALLENGE_SIDE_POINTS = 10;
+
 /** TD-1 to TD-4: Truth or Dare. */
 export const TRUTH_OR_DARE_CHOOSE_SECONDS = 15;
 export const TRUTH_OR_DARE_PERFORM_SECONDS = 120;
@@ -65,6 +68,12 @@ export const ROULETTE_MAX_SPEED = 210;
 /** SP-5: a Choice space. */
 export const CHOICE_SECONDS = 15;
 
+
+/** Adult mode: points for taking the shot yourself. */
+export const SHOT_TAKE_POINTS = 3;
+
+/** From this many participants, a side of two plays as impostors. */
+export const IMPOSTOR_MIN_PLAYERS = 8;
 
 /** RC-1, catalog: the waits of a round challenge. */
 export const CHALLENGE_READY_SECONDS = 3;

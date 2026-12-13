@@ -28,7 +28,7 @@ const OPEN = T0 + 1000;
 const face = (n: number) => (n - 1) / 6 + 0.01;
 
 function start(ids: string[], noAlcohol: string[] = []): Game {
-  return createGame({ playerIds: ids, rounds: 5, adultMode: true, noAlcohol, roundChallenges: false }, T0, { rng: () => 0.9999 });
+  return createGame({ playerIds: ids, rounds: 5, adultMode: true, noAlcohol, roundChallenges: false, stealDuels: false }, T0, { rng: () => 0.9999 });
 }
 
 function landOn(game: Game, spaceId: number, after: number[] = []): Game {

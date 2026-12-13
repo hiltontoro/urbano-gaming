@@ -13,6 +13,7 @@ import {
   finishTruthOrDare,
   roll,
   stopRoulette,
+  takeShot,
   voteTruthOrDare,
 } from "../../lib/level33/game";
 import type { Deps, Game } from "../../lib/level33/types";
@@ -50,6 +51,8 @@ export function closeEvent(game: Game, now: number, deps?: Partial<Deps>): { gam
       t += 1;
     } else if (event.kind === "ROULETTE") {
       g = stopRoulette(g, actor, seq as number, t, t, deps);
+    } else if (event.kind === "SHOT") {
+      g = takeShot(g, actor, seq as number, null, t, deps);
     } else {
       g = chooseOption(g, actor, seq as number, 0, t, deps);
     }

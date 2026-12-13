@@ -45,9 +45,9 @@ function landOn(game: Game, spaceId: number, after: number[] = [], scores: Recor
 }
 
 describe("the options of a game (section 4)", () => {
-  it("default to a middle level of spice, awards on and ordinary duels", () => {
-    expect(start(["a", "b"]).options).toEqual({ spice: 2, finalAwards: true, stealDuels: false });
-    expect(start(["a", "b"], { spice: 3, finalAwards: false, stealDuels: true }).options).toEqual({ spice: 3, finalAwards: false, stealDuels: true });
+  it("default to a middle level of spice, awards on and stealing duels", () => {
+    expect(start(["a", "b"]).options).toEqual({ spice: 2, finalAwards: true, stealDuels: true });
+    expect(start(["a", "b"], { spice: 3, finalAwards: false, stealDuels: false }).options).toEqual({ spice: 3, finalAwards: false, stealDuels: false });
   });
 
   it("reject a spice level that does not exist", () => {
@@ -129,8 +129,8 @@ describe("duels that steal points (CF-5)", () => {
   }
   const scoreOf = (g: Game, id: string) => g.players.find((p) => p.id === id)!.score;
 
-  it("is off unless the host turns it on: then the opponent is drawn and nobody takes anything", () => {
-    const g = landOn(start(["a", "b", "c"]), 5);
+  it("can be turned off: then the opponent is drawn and nobody takes anything", () => {
+    const g = landOn(start(["a", "b", "c"], { stealDuels: false }), 5);
     expect(g.turn!.event).toMatchObject({ kind: "DUEL", steal: false });
   });
 

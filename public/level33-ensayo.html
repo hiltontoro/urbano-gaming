@@ -1,0 +1,512 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>URBANO Level 33 — ensayo local</title>
+<style>
+  :root { --bg:#0e0f13; --card:#191b22; --line:#2b2e39; --ink:#f3f4f7; --mute:#9aa0b0; --accent:#ff5a36; --good:#3ecf8e; --bad:#ff6b6b; --gold:#ffcf4a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:16px 16px 96px; }
+  h1 { font-size:20px; margin:8px 0 2px; letter-spacing:.02em; }
+  h2 { font-size:17px; margin:0 0 8px; }
+  .tag { display:inline-block; font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#111; background:var(--gold); border-radius:999px; padding:2px 8px; font-weight:700; }
+  .mute { color:var(--mute); font-size:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:12px 0; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .grow { flex:1 1 auto; }
+  button { font:inherit; font-weight:700; color:#111; background:var(--ink); border:0; border-radius:12px; padding:12px 16px; min-height:48px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; }
+  button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line); }
+  button.small { min-height:36px; padding:6px 12px; font-size:14px; }
+  button:disabled { opacity:.45; cursor:default; }
+  input, textarea, select { font:inherit; color:var(--ink); background:#0f1015; border:1px solid var(--line); border-radius:10px; padding:11px 12px; width:100%; }
+  label { display:block; font-size:14px; color:var(--mute); margin:10px 0 4px; }
+  .big { font-size:44px; font-weight:800; line-height:1; }
+  .code { font-size:34px; font-weight:800; letter-spacing:.18em; }
+  .scores { display:grid; grid-template-columns:1fr auto; gap:4px 12px; }
+  .scores .me { color:var(--gold); font-weight:700; }
+  .turn { color:var(--accent); font-weight:700; }
+  .good { color:var(--good); } .bad { color:var(--bad); }
+  .board { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .space { border:1px solid var(--line); border-radius:10px; padding:6px; min-height:58px; font-size:12px; }
+  .space b { display:block; font-size:13px; }
+  .space.trap { border-color:var(--bad); } .space.lucky, .space.center { border-color:var(--gold); }
+  .tokens { color:var(--gold); font-weight:700; font-size:12px; word-break:break-word; }
+  .wheel-wrap { position:relative; width:230px; height:230px; margin:8px auto; }
+  .wheel { width:100%; height:100%; border-radius:50%; border:3px solid var(--ink); }
+  .pointer { position:absolute; left:50%; top:-8px; transform:translateX(-50%); width:0; height:0; border-left:10px solid transparent; border-right:10px solid transparent; border-top:20px solid var(--ink); }
+  .timer { font-variant-numeric:tabular-nums; color:var(--mute); font-size:14px; }
+  ul { margin:6px 0; padding-left:20px; }
+  .error { color:var(--bad); min-height:1.4em; font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <span class="tag">Ensayo local</span>
+  <h1>URBANO Level 33</h1>
+  <p class="mute">Versión de ensayo en esta máquina. Los textos son provisionales y nada se guarda.</p>
+  <div id="app"></div>
+  <p class="error" id="error" role="status"></p>
+</main>
+<script>
+(function () {
+  "use strict";
+  var KEY = "level33-ensayo";
+  var app = document.getElementById("app");
+  var errorBox = document.getElementById("error");
+  var session = load();
+  var view = null;
+  var offset = 0;        // server clock minus this phone's clock
+  var signature = "";
+  var showBoard = false;
+  var busy = false;
+
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function save() { try { if (session) localStorage.setItem(KEY, JSON.stringify(session)); else localStorage.removeItem(KEY); } catch (e) {} }
+  function serverNow() { return Date.now() + offset; }
+
+  // Every piece of text goes in as text, never as HTML.
+  function el(tag, text, attrs) {
+    var node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") node.className = attrs[k];
+      else if (k === "onclick") node.addEventListener("click", attrs[k]);
+      else node.setAttribute(k, attrs[k]);
+    });
+    return node;
+  }
+  function add(parent) { for (var i = 1; i < arguments.length; i += 1) if (arguments[i]) parent.appendChild(arguments[i]); return parent; }
+  function button(label, onclick, cls) { return el("button", label, { type: "button", class: cls || "", onclick: onclick }); }
+  function card(title) { var c = el("div", null, { class: "card" }); if (title) c.appendChild(el("h2", title)); return c; }
+
+  var MESSAGES = {
+    NOT_FOUND: "No existe esa sala, o el ensayo está apagado en este servidor.",
+    UNAUTHORIZED: "Esta sala ya no te reconoce. Vuelve a entrar.",
+    FORBIDDEN: "Eso solo puede hacerlo quien creó la sala.",
+    NAME_TAKEN: "Ese nombre ya está en la sala.",
+    ROOM_FULL: "La sala está llena (12).",
+    ALREADY_STARTED: "La partida ya empezó.",
+    BAD_INPUT: "Revisa lo que escribiste.",
+    NOT_YOUR_TURN: "No es tu turno.",
+    STALE_TURN: "", WRONG_PHASE: "", GAME_FINISHED: "", NOT_ALLOWED: "Eso no te toca a ti."
+  };
+  function fail(code) { errorBox.textContent = MESSAGES[code] === undefined ? "Algo falló (" + code + ")." : MESSAGES[code]; }
+
+  function api(method, path, body) {
+    var headers = { "content-type": "application/json" };
+    if (session && session.token) headers["x-level33-token"] = session.token;
+    return fetch("/api/level33/rooms" + path, { method: method, headers: headers, cache: "no-store", body: body ? JSON.stringify(body) : undefined })
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); });
+  }
+  function take(result) {
+    if (!result.ok) {
+      fail(result.data && result.data.error);
+      if (result.status === 401 || result.status === 404) { session = null; view = null; save(); }
+      render(true);
+      return;
+    }
+    errorBox.textContent = "";
+    view = result.data;
+    if (view.game) offset = view.game.serverNow - Date.now();
+    render(false);
+  }
+  function refresh() { if (session && !busy) api("GET", "/" + session.code).then(take).catch(function () {}); }
+  function act(action) {
+    if (!session || busy) return;
+    busy = true;
+    api("POST", "/" + session.code, action).then(function (r) { busy = false; take(r); }).catch(function () { busy = false; });
+  }
+
+  // ------------------------------------------------------------------ names
+  function nameOf(id) {
+    var m = view && view.members.filter(function (x) { return x.id === id; })[0];
+    return m ? m.name : "?";
+  }
+  function names(ids) { return ids.map(nameOf).join(", "); }
+  function signed(n) { return (n > 0 ? "+" : "") + n; }
+  var DOT = { BLUE: "🔵", RED: "🔴" };
+  var FORMAT = { ALL: "Todos contra todos", ONE_VS_ALL: "Uno contra todos", IMPOSTOR: "Impostores (el juego llega después; hoy van por bandos)", TEAMS: "Por equipos" };
+  var SIDE = { BLUE: "Azules", RED: "Rojos" };
+  function sidesText(sides) { return "🔵 " + names(sides.BLUE) + "  contra  🔴 " + names(sides.RED); }
+  var SPACE = { START: "Salida", CROSSROADS: "Cruce", TRUTH_OR_DARE: "Verdad o reto", DUEL: "Duelo", ROULETTE: "Ruleta", CHOICE: "Elección", CENTER: "Centro +10" };
+  function spaceLabel(sp) {
+    if (sp.kind === "POINTS") return signed(sp.points);
+    if (sp.kind === "TRAP") return "Trampa " + sp.points;
+    if (sp.kind === "ROULETTE") return sp.wheel === "BAD" ? "Ruleta negra" : "Ruleta de la suerte";
+    if (sp.kind === "CHOICE" && view.game && view.game.adultMode) return "Trago o puntos";
+    return SPACE[sp.kind] || sp.kind;
+  }
+  function landing(from, steps, choice) {
+    var b = view.board, pos = from;
+    for (var i = 0; i < steps; i += 1) { var next = b.spaces[pos].next; pos = next[i === 0 ? Math.min(choice, next.length - 1) : 0]; }
+    return b.spaces[pos];
+  }
+
+  // ------------------------------------------------------------------ render
+  function render(force) {
+    var sig = JSON.stringify([session && session.code, view ? Object.assign({}, view, { game: view.game ? Object.assign({}, view.game, { serverNow: 0 }) : null }) : null, showBoard]);
+    if (!force && sig === signature) return;
+    signature = sig;
+    var kept = {};
+    Array.prototype.forEach.call(app.querySelectorAll("input[id], textarea[id]"), function (i) { kept[i.id] = i.value; });
+    var focused = document.activeElement && document.activeElement.id;
+    app.textContent = "";
+    if (!session || !view) lobby();
+    else if (!view.started) waiting();
+    else game();
+    Object.keys(kept).forEach(function (id) { var i = document.getElementById(id); if (i && !i.value) i.value = kept[id]; });
+    if (focused) { var f = document.getElementById(focused); if (f) f.focus(); }
+  }
+
+  function lobby() {
+    var c = card("Entrar");
+    var name = el("input", null, { id: "f-name", maxlength: "40", placeholder: "Tu nombre", autocomplete: "off" });
+    var code = el("input", null, { id: "f-code", maxlength: "6", placeholder: "Código de la sala", autocomplete: "off", autocapitalize: "characters" });
+    add(c, el("label", "Tu nombre", { for: "f-name" }), name,
+      add(el("div", null, { class: "row" }), button("Crear sala", function () {
+        api("POST", "", { name: name.value }).then(function (r) {
+          if (!r.ok) return fail(r.data.error);
+          session = { code: r.data.code, token: r.data.token }; save(); refresh();
+        });
+      }, "primary")),
+      el("label", "O entra a una sala", { for: "f-code" }), code,
+      add(el("div", null, { class: "row" }), button("Entrar", function () {
+        api("POST", "/" + encodeURIComponent(code.value.trim().toUpperCase()) + "/join", { name: name.value }).then(function (r) {
+          if (!r.ok) return fail(r.data.error);
+          session = { code: r.data.code, token: r.data.token }; save(); refresh();
+        });
+      })));
+    app.appendChild(c);
+  }
+
+  function leave() { session = null; view = null; save(); render(true); }
+
+  function waiting() {
+    var c = card("Sala");
+    add(c, el("div", view.code, { class: "code" }), el("p", "Los demás entran con este código desde su teléfono, en esta misma red.", { class: "mute" }));
+    var list = el("ul");
+    view.members.forEach(function (m) { list.appendChild(el("li", m.name + (m.id === view.you.id ? " (tú)" : ""))); });
+    add(c, list);
+    app.appendChild(c);
+
+    var s = view.settings;
+    var o = card("Opciones de la partida");
+    if (view.you.isHost) {
+      var choice = function (label, key, options) {
+        var sel = el("select", null, { id: "s-" + key });
+        options.forEach(function (opt) { var op = el("option", opt[1], { value: String(opt[0]) }); if (String(s[key]) === String(opt[0])) op.selected = true; sel.appendChild(op); });
+        sel.addEventListener("change", function () { var v = sel.value; var body = { type: "configure" }; body[key] = v === "true" ? true : v === "false" ? false : Number(v); act(body); });
+        add(o, el("label", label, { for: "s-" + key }), sel);
+      };
+      choice("Rondas", "rounds", [[5, "5 rondas"], [10, "10 rondas"], [15, "15 rondas"]]);
+      choice("Qué tan picante", "spice", [[1, "1 · suave"], [2, "2 · medio"], [3, "3 · atrevido"]]);
+      choice("¿Todos tienen edad legal para beber? (retos con alcohol)", "adultMode", [[false, "No: sin alcohol"], [true, "Sí: incluir retos con alcohol"]]);
+      choice("Premios finales", "finalAwards", [[true, "Sí"], [false, "No"]]);
+      add(o, add(el("div", null, { class: "row" }), button("Empezar partida", function () { act({ type: "start" }); }, "primary")));
+      if (view.members.length < 2) add(o, el("p", "Hacen falta al menos dos personas.", { class: "mute" }));
+    } else {
+      add(o, el("p", s.rounds + " rondas · picante " + s.spice + " · " + (s.adultMode ? "con retos de alcohol" : "sin alcohol") + " · premios finales " + (s.finalAwards ? "sí" : "no"), { class: "mute" }),
+        el("p", "Esperando a que empiece la partida…"));
+    }
+    app.appendChild(o);
+    if (s.adultMode) app.appendChild(noAlcoholCard());
+    app.appendChild(add(el("div", null, { class: "row" }), button("Salir", leave, "ghost small")));
+  }
+
+  function noAlcoholCard() {
+    var c = card();
+    add(c, el("p", "Esta sala tiene contenido para adultos que incluye beber.", { class: "mute" }),
+      button(view.you.noAlcohol ? "Prefiero no beber: activado (toca para quitar)" : "Prefiero no beber", function () { act({ type: "noAlcohol", value: !view.you.noAlcohol }); }, "ghost small"),
+      el("p", "Solo tú lo ves. No se anuncia y no cuesta nada.", { class: "mute" }));
+    return c;
+  }
+
+  function timer(deadline) { return el("span", "", { class: "timer", "data-deadline": String(deadline) }); }
+
+  function scoresCard(g) {
+    var c = card("Ronda " + g.round + " de " + g.rounds);
+    var grid = el("div", null, { class: "scores" });
+    g.players.slice().sort(function (a, b) { return b.score - a.score; }).forEach(function (p) {
+      var mine = p.id === view.you.id ? " me" : "";
+      var turn = g.turn && g.turn.playerId === p.id ? " ◀" : "";
+      add(grid, el("span", (g.colors[p.id] ? DOT[g.colors[p.id]] + " " : "") + nameOf(p.id) + turn + (p.automatic ? " (ausente)" : ""), { class: mine }), el("span", p.score, { class: mine }));
+    });
+    add(c, grid, add(el("div", null, { class: "row" }), button(showBoard ? "Ocultar tablero" : "Ver tablero", function () { showBoard = !showBoard; render(true); }, "ghost small")));
+    return c;
+  }
+
+  function boardCard(g) {
+    var c = card("Tablero");
+    var groups = [["Anillo", "RING"], ["Ruta A (hacia el Centro)", "ROUTE_A"], ["Ruta B (hacia el Centro)", "ROUTE_B"], ["Centro", "CENTER"]];
+    groups.forEach(function (grp) {
+      add(c, el("p", grp[0], { class: "mute" }));
+      var grid = el("div", null, { class: "board" });
+      view.board.spaces.filter(function (sp) { return sp.area === grp[1]; }).forEach(function (sp) {
+        var cls = "space" + (sp.kind === "TRAP" ? " trap" : "") + (sp.kind === "CENTER" ? " center" : "") + (sp.kind === "POINTS" && sp.points >= 5 ? " lucky" : "");
+        var here = g.players.filter(function (p) { return p.position === sp.id; }).map(function (p) { return nameOf(p.id); });
+        add(grid, add(el("div", null, { class: cls }), el("b", spaceLabel(sp)), el("span", "#" + sp.id, { class: "mute" }), el("div", here.join(", "), { class: "tokens" })));
+      });
+      add(c, grid);
+    });
+    return c;
+  }
+
+  function lastCards(g) {
+    var out = [];
+    var e = g.lastEvent, t = view.texts;
+    if (e) {
+      var c = card("Lo último");
+      var who = nameOf(e.playerId);
+      if (e.kind === "TRUTH_OR_DARE") {
+        var word = { FULFILLED: "cumplió", NOT_FULFILLED: "no cumplió", PASSED: "pasó", SKIPPED: "no jugó" }[e.outcome];
+        add(c, el("p", who + " " + word + " su " + (e.choice === "DARE" ? "reto" : "verdad") + ": " + signed(e.points) + (e.votesFor + e.votesAgainst ? " (votos " + e.votesFor + " a " + e.votesAgainst + ")" : "")));
+      } else if (e.kind === "DUEL") {
+        if (e.outcome === "NO_OPPONENT") add(c, el("p", who + " cayó en Duelo y no había rival."));
+        else add(c, el("p", "Duelo" + (e.steal ? " con robo" : "") + ": " + who + " " + e.correct.player + " – " + e.correct.opponent + " " + nameOf(e.opponentId) + ". " + who + " " + signed(e.points.player) + ", " + nameOf(e.opponentId) + " " + signed(e.points.opponent) + "."));
+      } else if (e.kind === "ROULETTE") {
+        add(c, el("p", who + " paró la " + (e.wheel === "BAD" ? "ruleta negra" : "ruleta de la suerte") + " en " + (t.lastSector || "") + ": " + signed(e.points) + (e.automatic ? " (se paró sola)" : "")));
+      } else if (e.kind === "SHOT") {
+        add(c, el("p", e.targetId ? who + " mandó el trago a " + nameOf(e.targetId) + "." : e.automatic ? who + " no eligió: nadie toma." : who + " se tomó el trago: " + signed(e.points) + "."));
+      } else if (e.kind === "CHOICE") {
+        add(c, el("p", who + " eligió " + (e.option === 0 ? "lo seguro" : "arriesgar") + ": " + signed(e.points)));
+      }
+      out.push(c);
+    }
+    var lc = g.lastChallenge;
+    if (lc) {
+      var c2 = card("Prueba de la ronda " + lc.round);
+      if (lc.skipped) add(c2, el("p", "No se jugó (faltaba gente).", { class: "mute" }));
+      else {
+        add(c2, el("p", t.lastChallengeName || ""));
+        if (lc.sides) add(c2, el("p", sidesText(lc.sides), { class: "mute" }), el("p", lc.winner ? "Ganan los " + SIDE[lc.winner] + "." : "Empate entre los bandos."));
+        var ids = Object.keys(lc.points);
+        if (!ids.length) add(c2, el("p", "Nadie puntuó.", { class: "mute" }));
+        ids.sort(function (a, b) { return lc.points[b] - lc.points[a]; }).forEach(function (id) { add(c2, el("p", nameOf(id) + " " + signed(lc.points[id]))); });
+        if (lc.entries) { var ul = el("ul"); lc.entries.filter(function (x) { return !x.hidden; }).forEach(function (x) { ul.appendChild(el("li", "«" + x.text + "» — " + nameOf(x.playerId) + " (" + x.votes + ")")); }); add(c2, ul); }
+      }
+      out.push(c2);
+    }
+    var d = g.lastDecree;
+    if (d && d.round >= g.round - 1) {
+      var c3 = card("Decreto de la IA");
+      add(c3, el("p", t.decree || ""));
+      Object.keys(d.points).forEach(function (id) { add(c3, el("p", nameOf(id) + " " + signed(d.points[id]))); });
+      if (view.you.isHost && d.criterion === "TABLE") add(c3, button("Cambiar decreto", function () { act({ type: "replaceDecree", round: d.round, replaced: d.replaced }); }, "ghost small"));
+      out.push(c3);
+    }
+    return out;
+  }
+
+  function game() {
+    var g = view.game;
+    app.appendChild(scoresCard(g));
+    if (showBoard) app.appendChild(boardCard(g));
+    if (g.status === "FINISHED") { app.appendChild(finished(g)); return; }
+    if (g.turn) app.appendChild(turnCard(g));
+    else if (g.challenge) app.appendChild(challengeCard(g));
+    lastCards(g).forEach(function (c) { app.appendChild(c); });
+    if (g.adultMode) app.appendChild(noAlcoholCard());
+  }
+
+  function finished(g) {
+    var c = card("Fin de la partida");
+    (g.result.awards || []).forEach(function (a, i) { add(c, el("p", "🏅 " + ((view.texts.awards || [])[i] || a.id) + ": " + names(a.winners) + " +" + a.points)); });
+    add(c, el("div", g.result.tie ? "Empate" : "Gana " + names(g.result.winners), { class: "big" }));
+    if (g.result.tie) add(c, el("p", names(g.result.winners), { class: "mute" }));
+    if (view.you.isHost) add(c, add(el("div", null, { class: "row" }), button("Jugar otra", function () { act({ type: "start" }); }, "primary")));
+    add(c, add(el("div", null, { class: "row" }), button("Salir", leave, "ghost small")));
+    return c;
+  }
+
+  function turnCard(g) {
+    var turn = g.turn, mine = turn.playerId === view.you.id, who = nameOf(turn.playerId);
+    var c = card(mine ? "Tu turno" : "Turno de " + who);
+    c.appendChild(timer(turn.deadline));
+    var seq = turn.seq;
+    if (turn.phase === "AWAITING_ROLL") {
+      if (mine) add(c, add(el("div", null, { class: "row" }), button("Tirar el dado", function () { act({ type: "roll", turnSeq: seq }); }, "primary")));
+      else add(c, el("p", "Esperando a que tire.", { class: "mute" }));
+      return c;
+    }
+    add(c, el("p", "Dado: " + turn.die));
+    var me = g.players.filter(function (p) { return p.id === turn.playerId; })[0];
+    if (turn.phase === "AWAITING_ROUTE") {
+      add(c, el("p", "Cruce con " + turn.stepsLeft + " pasos por dar."));
+      if (mine) {
+        var ring = landing(me.position, turn.stepsLeft, 0), route = landing(me.position, turn.stepsLeft, 1);
+        add(c, add(el("div", null, { class: "row" }),
+          button("Anillo → " + spaceLabel(ring), function () { act({ type: "route", turnSeq: seq, fork: turn.forksDecided, route: 0 }); }),
+          button("Ruta → " + spaceLabel(route), function () { act({ type: "route", turnSeq: seq, fork: turn.forksDecided, route: 1 }); }, "primary")));
+      }
+      return c;
+    }
+    var e = turn.event, t = view.texts;
+    if (!e) return c;
+    if (e.kind === "TRUTH_OR_DARE") {
+      add(c, el("h2", "Verdad o reto"));
+      if (e.step === "CHOOSE") {
+        if (mine) add(c, add(el("div", null, { class: "row" }),
+          button("Verdad", function () { act({ type: "truthOrDare", turnSeq: seq, kind: "TRUTH" }); }),
+          button("Reto", function () { act({ type: "truthOrDare", turnSeq: seq, kind: "DARE" }); }, "primary")));
+        else add(c, el("p", who + " está eligiendo.", { class: "mute" }));
+      } else {
+        add(c, el("p", (e.choice === "DARE" ? "Reto: " : "Verdad: ") + (t.card || "")));
+        if (e.step === "PERFORM") {
+          if (mine) {
+            var row = el("div", null, { class: "row" });
+            add(row, button("Hecho", function () { act({ type: "finish", turnSeq: seq, outcome: "DONE" }); }, "primary"));
+            if (e.adult) add(row, button("Hecho (sustituto)", function () { act({ type: "finish", turnSeq: seq, outcome: "DONE", substitute: true }); }));
+            add(row, button("Paso (−3)", function () { act({ type: "finish", turnSeq: seq, outcome: "PASS" }); }, "ghost"));
+            add(c, row);
+          }
+          if (view.you.isHost) add(c, button("Cambiar carta", function () { act({ type: "replaceCard", turnSeq: seq, replaced: e.replaced }); }, "ghost small"));
+        } else {
+          add(c, el("p", "Votaron " + e.voted.length + " de " + e.voters.length + "."));
+          if (e.voters.indexOf(view.you.id) >= 0 && e.yourVote === null) add(c, add(el("div", null, { class: "row" }),
+            button("Cumplió", function () { act({ type: "vote", turnSeq: seq, fulfilled: true }); }, "primary"),
+            button("No cumplió", function () { act({ type: "vote", turnSeq: seq, fulfilled: false }); })));
+          else if (e.yourVote !== null) add(c, el("p", "Tu voto: " + (e.yourVote ? "cumplió" : "no cumplió"), { class: "mute" }));
+        }
+      }
+    } else if (e.kind === "DUEL_CHOICE") {
+      add(c, el("h2", "Duelo con robo"), el("p", mine ? "Elige a quién retar. Quien gane le quita 5 puntos al otro." : who + " está eligiendo rival."));
+      if (mine) { var r = el("div", null, { class: "row" }); e.candidates.forEach(function (id) { add(r, button(nameOf(id), function () { act({ type: "opponent", turnSeq: seq, opponentId: id }); })); }); add(c, r); }
+    } else if (e.kind === "DUEL") {
+      add(c, el("h2", "Duelo" + (e.steal ? " con robo" : "")), el("p", who + " contra " + nameOf(e.opponentId) + " · pregunta " + Math.min(e.index + 1, e.questionCount) + " de " + e.questionCount));
+      if (e.questions) {
+        var q = e.questions[e.index];
+        if (!q) add(c, el("p", "Prepárate…", { class: "big" }));
+        else if ((e.answered[view.you.id] || 0) > e.index) add(c, el("p", "Respondiste. Esperando al rival.", { class: "mute" }));
+        else {
+          var input = el("input", null, { id: "duel-" + seq + "-" + e.index, inputmode: "numeric", autocomplete: "off" });
+          add(c, el("div", q.a + " " + (q.op === "x" ? "×" : q.op === "-" ? "−" : "+") + " " + q.b, { class: "big" }), input,
+            add(el("div", null, { class: "row" }), button("Responder", function () { var v = Number(input.value); if (input.value.trim() !== "" && Number.isInteger(v)) act({ type: "duelAnswer", turnSeq: seq, question: e.index, value: v }); }, "primary")));
+        }
+      } else add(c, el("p", "Solo ellos ven las preguntas.", { class: "mute" }));
+    } else if (e.kind === "SHOT") {
+      add(c, el("h2", "Trago o puntos"), el("p", "Quien tome puede hacer en su lugar el reto sin alcohol.", { class: "mute" }));
+      if (mine) {
+        var shots = el("div", null, { class: "row" });
+        add(shots, button("Tomo yo (+3)", function () { act({ type: "shot", turnSeq: seq, targetId: null }); }, "primary"));
+        e.candidates.forEach(function (id) { add(shots, button("Que tome " + nameOf(id), function () { act({ type: "shot", turnSeq: seq, targetId: id }); })); });
+        add(c, shots);
+      } else add(c, el("p", who + " decide quién toma.", { class: "mute" }));
+    } else if (e.kind === "ROULETTE") {
+      var bad = e.wheel === "BAD";
+      add(c, el("h2", bad ? "Ruleta negra" : "Ruleta de la suerte"));
+      var wrap = el("div", null, { class: "wheel-wrap" });
+      var wheel = el("div", null, { class: "wheel", id: "wheel", "data-start": String(e.startAngle), "data-speed": String(e.speed), "data-opened": String(e.openedAt) });
+      var TONE = { 1: "#6ea8fe", 2: "#3ecf8e", 3: "#c084fc", 5: "#ffcf4a" };
+      var BADTONE = { 1: "#5b6072", 2: "#8a4b55", 3: "#b5404a", 5: "#ff2d2d" };
+      var edge = 0;
+      wheel.style.background = "conic-gradient(" + view.wheels[e.wheel].map(function (sec) {
+        var from = edge; edge += sec.width;
+        return (bad ? BADTONE : TONE)[Math.abs(sec.points)] + " " + from + "deg " + edge + "deg";
+      }).join(", ") + ")";
+      add(wrap, wheel, el("div", null, { class: "pointer" }));
+      add(c, mine ? wrap : el("p", who + " está girando la ruleta.", { class: "mute" }),
+        el("p", bad ? "Gris −1 · vino −2 · rojo oscuro −3 · rojo vivo −5" : "Azul +1 · verde +2 · morado +3 · amarillo +5", { class: "mute" }));
+      if (mine) add(c, add(el("div", null, { class: "row" }), button("Parar", function () { act({ type: "stop", turnSeq: seq, claimedAt: serverNow() }); }, "primary")));
+    } else if (e.kind === "CHOICE") {
+      add(c, el("h2", "Elección"));
+      var labels = t.choice || ["Opción 1", "Opción 2"];
+      if (mine) add(c, add(el("div", null, { class: "row" }),
+        button(labels[0], function () { act({ type: "option", turnSeq: seq, option: 0 }); }),
+        button(labels[1], function () { act({ type: "option", turnSeq: seq, option: 1 }); }, "primary")));
+      else add(c, el("p", who + " elige entre: " + labels[0] + " / " + labels[1], { class: "mute" }));
+    }
+    return c;
+  }
+
+  function challengeCard(g) {
+    var ch = g.challenge, t = view.texts, round = ch.round, me = view.you.id;
+    var inIt = ch.participants.indexOf(me) >= 0;
+    var c = card("La IA ha elegido: " + (t.challengeName || ch.id));
+    c.appendChild(timer(ch.deadline));
+    add(c, el("p", FORMAT[ch.format] || ""));
+    if (ch.sides) add(c, el("p", sidesText(ch.sides), { class: "mute" }));
+    if (t.prompt) add(c, el("p", t.prompt));
+    if (!inIt) { add(c, el("p", "Esta prueba la miras desde fuera.", { class: "mute" })); return c; }
+    if (ch.mechanic === "WRITE_VOTE") {
+      if (ch.step === "WRITE") {
+        if (ch.yourText !== null) add(c, el("p", "Enviado: «" + ch.yourText + "». Escribieron " + ch.submitted.length + " de " + ch.participants.length + ".", { class: "mute" }));
+        else {
+          var area = el("textarea", null, { id: "entry-" + round, maxlength: "140", rows: "3", placeholder: "Máximo 140 caracteres" });
+          add(c, area, add(el("div", null, { class: "row" }), button("Enviar", function () { if (area.value.trim()) act({ type: "entry", round: round, text: area.value }); }, "primary")));
+        }
+      } else {
+        add(c, el("p", ch.yourVote !== null ? "Ya votaste. Votaron " + ch.voted.length + " de " + ch.participants.length + "." : "Vota por la mejor (no la tuya)."));
+        ch.entries.forEach(function (entry) {
+          if (entry.hidden) return;
+          var row = add(el("div", null, { class: "row" }), el("span", "«" + entry.text + "»", { class: "grow" }));
+          if (entry.entryId === ch.yourEntryId) add(row, el("span", "(tuya)", { class: "mute" }));
+          else if (ch.yourVote === null) add(row, button("Votar", function () { act({ type: "entryVote", round: round, entryId: entry.entryId }); }, "small"));
+          if (view.you.isHost) add(row, button("Ocultar", function () { act({ type: "hideEntry", round: round, entryId: entry.entryId }); }, "ghost small"));
+          add(c, row);
+        });
+      }
+    } else if (ch.mechanic === "TIMED_TAP") {
+      if (ch.tapped.indexOf(me) >= 0) add(c, el("p", "Paraste el reloj. Pararon " + ch.tapped.length + " de " + ch.participants.length + ".", { class: "mute" }));
+      else add(c, el("div", "…", { class: "big", id: "clock", "data-opened": String(ch.openedAt) }),
+        add(el("div", null, { class: "row" }), button("Parar", function () { act({ type: "tap", round: round, claimedAt: serverNow() }); }, "primary")));
+    } else if (ch.mechanic === "QUIZ") {
+      var q = ch.questions[ch.index];
+      add(c, el("p", "Pregunta " + Math.min(ch.index + 1, ch.questionCount) + " de " + ch.questionCount, { class: "mute" }));
+      if (!q) add(c, el("p", "Prepárate…", { class: "big" }));
+      else if ((ch.answered[me] || 0) > ch.index) add(c, el("p", "Respondiste. Esperando a los demás.", { class: "mute" }));
+      else if (q.kind === "MATH") {
+        var input = el("input", null, { id: "quiz-" + round + "-" + ch.index, inputmode: "numeric", autocomplete: "off" });
+        add(c, el("div", q.a + " " + (q.op === "x" ? "×" : q.op === "-" ? "−" : "+") + " " + q.b, { class: "big" }), input,
+          add(el("div", null, { class: "row" }), button("Responder", function () { var v = Number(input.value); if (input.value.trim() !== "" && Number.isInteger(v)) act({ type: "quizAnswer", round: round, question: ch.index, value: v }); }, "primary")));
+      } else {
+        add(c, el("p", t.statement || ""), add(el("div", null, { class: "row" }),
+          button("Verdadero", function () { act({ type: "quizAnswer", round: round, question: ch.index, value: true }); }, "primary"),
+          button("Falso", function () { act({ type: "quizAnswer", round: round, question: ch.index, value: false }); })));
+      }
+    } else {
+      if (ch.yourPick !== null) add(c, el("p", "Elegiste. Eligieron " + ch.picked.length + " de " + ch.participants.length + ".", { class: "mute" }));
+      else {
+        var row = el("div", null, { class: "row" });
+        var pick = function (label, value, cls) { add(row, button(label, function () { act({ type: "pick", round: round, value: value }); }, cls || "")); };
+        if (ch.mechanic === "LONELY_NUMBER") for (var n = 1; n <= ch.options; n += 1) pick(String(n), n, "small");
+        else if (ch.mechanic === "SAFE_RISKY") { pick("Seguro +3", 0); pick("Arriesgar", 1, "primary"); }
+        else if (ch.optionPlayers) ch.optionPlayers.forEach(function (id, i) { pick(nameOf(id), i); });
+        else (t.options || []).forEach(function (label, i) { pick(label, i); });
+        add(c, row);
+      }
+    }
+    return c;
+  }
+
+  // ------------------------------------------------------------------ clocks
+  function animate() {
+    var now = serverNow();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-deadline]"), function (node) {
+      var left = Math.max(0, Math.ceil((Number(node.getAttribute("data-deadline")) - now) / 1000));
+      node.textContent = left + " s";
+    });
+    var wheel = document.getElementById("wheel");
+    if (wheel) {
+      var angle = Number(wheel.getAttribute("data-start")) + Number(wheel.getAttribute("data-speed")) * (now - Number(wheel.getAttribute("data-opened"))) / 1000;
+      wheel.style.transform = "rotate(" + (-angle) + "deg)";
+    }
+    var clock = document.getElementById("clock");
+    if (clock) {
+      var elapsed = now - Number(clock.getAttribute("data-opened"));
+      clock.textContent = elapsed < 0 ? "Prepárate…" : elapsed < 1000 ? (elapsed / 1000).toFixed(2) : "?.??";
+    }
+    requestAnimationFrame(animate);
+  }
+
+  render(true);
+  refresh();
+  setInterval(refresh, 1000);
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

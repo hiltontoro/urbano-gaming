@@ -34,31 +34,32 @@ describe("Level 33 content in force (TD-5, SP-5, RL-1)", () => {
     }
   });
 
-  it("has a wheel whose best sector is the narrowest and sits between the two worst", () => {
-    const wheel = STANDARD_CONTENT.roulette;
-    expect(wheel.reduce((sum, s) => sum + s.width, 0)).toBe(360);
-    const best = wheel.reduce((a, b) => (b.points > a.points ? b : a));
-    expect(best.width).toBe(Math.min(...wheel.map((s) => s.width)));
-    const i = wheel.indexOf(best);
-    const worst = Math.min(...wheel.map((s) => s.points));
-    expect(wheel[(i + wheel.length - 1) % wheel.length].points).toBe(worst);
-    expect(wheel[(i + 1) % wheel.length].points).toBe(worst);
+  it("has a lucky wheel that only gives and a bad one that only takes, each with its extreme sector narrowest", () => {
+    const { GOOD, BAD } = STANDARD_CONTENT.roulette;
+    for (const wheel of [GOOD, BAD]) {
+      expect(wheel.reduce((sum, s) => sum + s.width, 0)).toBe(360);
+      const extreme = wheel.reduce((a, b) => (Math.abs(b.points) > Math.abs(a.points) ? b : a));
+      expect(Math.abs(extreme.points)).toBe(5);
+      expect(extreme.width).toBe(Math.min(...wheel.map((s) => s.width)));
+    }
+    expect(GOOD.every((s) => s.points > 0)).toBe(true);
+    expect(BAD.every((s) => s.points < 0)).toBe(true);
   });
 });
 
 describe("the wheel's geometry", () => {
-  const wheel = STANDARD_CONTENT.roulette;
+  const wheel = STANDARD_CONTENT.roulette.GOOD;
 
   it("finds the sector under an angle, edges included", () => {
-    expect(sectorAt(wheel, 0).id).toBe("WORST_A");
-    expect(sectorAt(wheel, 29.99).id).toBe("WORST_A");
-    expect(sectorAt(wheel, 30).id).toBe("BEST");
-    expect(sectorAt(wheel, 53.99).id).toBe("BEST");
-    expect(sectorAt(wheel, 54).id).toBe("WORST_B");
-    expect(sectorAt(wheel, 359.99).id).toBe("BAD");
-    expect(sectorAt(wheel, 360).id).toBe("WORST_A");
-    expect(sectorAt(wheel, -1).id).toBe("BAD");
-    expect(sectorAt(wheel, 720 + 45).id).toBe("BEST");
+    expect(sectorAt(wheel, 0).id).toBe("G_TWO_A");
+    expect(sectorAt(wheel, 29.99).id).toBe("G_TWO_A");
+    expect(sectorAt(wheel, 30).id).toBe("G_FIVE");
+    expect(sectorAt(wheel, 53.99).id).toBe("G_FIVE");
+    expect(sectorAt(wheel, 54).id).toBe("G_TWO_B");
+    expect(sectorAt(wheel, 359.99).id).toBe("G_TWO_C");
+    expect(sectorAt(wheel, 360).id).toBe("G_TWO_A");
+    expect(sectorAt(wheel, -1).id).toBe("G_TWO_C");
+    expect(sectorAt(wheel, 720 + 45).id).toBe("G_FIVE");
   });
 
   it("brings any angle into one turn", () => {
@@ -97,7 +98,7 @@ describe("validateContent can fail (negative controls)", () => {
 
   it("catches a wheel that is not a full turn, and no choices at all", () => {
     const short = withContent((c) => {
-      c.roulette = c.roulette.slice(1);
+      c.roulette = { ...c.roulette, GOOD: c.roulette.GOOD.slice(1) };
     });
     expect(validateContent(short).join("|")).toMatch(/not 360/);
     const none = withContent((c) => {

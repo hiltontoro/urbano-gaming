@@ -7,6 +7,7 @@ import {
   applyDuelAnswer,
   applyDuelOpponent,
   applyRouletteStop,
+  applyShot,
   applyTruthOrDareChoice,
   applyTruthOrDareFinish,
   applyTruthOrDareVote,
@@ -18,7 +19,7 @@ import { endTurn } from "./flow";
 import { DEFAULT_SPICE } from "./rules";
 import { DEFAULT_ROUNDS, DIE_SIDES, MAX_PLAYERS, MIN_PLAYERS, ROUND_OPTIONS, ROUTE_SECONDS } from "./rules";
 import { Level33Error } from "./types";
-import type { Challenge, Deps, Game, GameInput, PlayerState, Turn } from "./types";
+import type { Challenge, Color, Deps, Game, GameInput, PlayerState, Turn } from "./types";
 
 export { defaultDeps } from "./core";
 
@@ -27,7 +28,7 @@ export { defaultDeps } from "./core";
  *
  * Slices S1, S5 and S6: board, turns, the die, routes, the Center, traps,
  * points, rounds and the result; the four interactive spaces (Truth or
- * Dare, Duel, Roulette, Choice; `events.ts`); and the round challenge
+ * Dare, Duel, the two wheels, Choice or the shot; `events.ts`); and the round challenge
  * played after every round (`challenges.ts`). Decrees and awards arrive in
  * later slices.
  *
@@ -107,7 +108,7 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     status: "PLAYING",
     rounds,
     adultMode: input.adultMode === true,
-    options: { spice, finalAwards: input.finalAwards !== false, stealDuels: input.stealDuels === true },
+    options: { spice, finalAwards: input.finalAwards !== false, stealDuels: input.stealDuels !== false },
     round: 1,
     order,
     players: order.map((id) => newPlayer(id, board.startId, noAlcohol.has(id))),
@@ -123,6 +124,7 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     turnSeq: 1,
     usedCards: { TRUTH: [], DARE: [], CHOICE: [] },
     lastEvent: null,
+    colors: {},
     ledger: [],
     createdAt: now,
     finishedAt: null,
@@ -135,6 +137,8 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
 // ---------------------------------------------------------------------------
 // Movement
 // ---------------------------------------------------------------------------
+
+const drawColor = (deps: Deps): Color => (deps.rng() < 0.5 ? "BLUE" : "RED");
 
 /**
  * TN-5, TN-6: walks the remaining steps. At a Crossroads with steps left the
@@ -178,9 +182,14 @@ function walk(game: Game, turn: Turn, player: PlayerState, now: number, deps: De
   if (!endedOnCenter) {
     if (space.kind === "POINTS" || space.kind === "TRAP") {
       award(game, turn, player, "SPACE", space.points, space.id);
-    } else if (beginEvent(game, turn, player, space, now, deps)) {
-      return;
+      game.colors[player.id] = space.points > 0 ? "BLUE" : "RED";
+    } else {
+      const opened = beginEvent(game, turn, player, space, now, deps);
+      game.colors[player.id] = drawColor(deps); // a space with no points of its own draws it
+      if (opened) return;
     }
+  } else {
+    game.colors[player.id] = "BLUE";
   }
   endTurn(game, turn, now, deps);
 }
@@ -437,6 +446,11 @@ export function stopRoulette(game: Game, actorId: string, turnSeq: number, claim
 /** SP-5: the player in turn chooses one of the two options of a Choice space. */
 export function chooseOption(game: Game, actorId: string, turnSeq: number, option: 0 | 1, now: number, deps?: Partial<Deps>): Game {
   return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyChoice(m, turn, player, option, now, d));
+}
+
+/** Adult mode: the player takes the shot (`targetId` null) or sends it to somebody else. */
+export function takeShot(game: Game, actorId: string, turnSeq: number, targetId: string | null, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyShot(m, turn, player, targetId, now, d));
 }
 
 // ---------------------------------------------------------------------------

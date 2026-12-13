@@ -508,7 +508,7 @@ describe("invariants over many seeded games", () => {
   }
 
   it("conserves points, keeps secrets inside open events and ends in exactly rounds x players turns", () => {
-    const seen = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
+    const seen = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0, SHOT: 0 };
     let challenges = 0;
     for (let seed = 1; seed <= 120; seed += 1) {
       const rng = lcg(seed);

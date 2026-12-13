@@ -1,4 +1,4 @@
-import type { Challenge, DuelQuestion, Game, PlayerState, PlayerStats, QuizQuestion, Turn, TurnEvent } from "./types";
+import type { Challenge, ChallengeFormat, Color, DuelQuestion, Wheel, Game, PlayerState, PlayerStats, QuizQuestion, Turn, TurnEvent } from "./types";
 
 /**
  * URBANO Level 33 — what one person may see of a Game
@@ -48,7 +48,8 @@ export type EventView =
       /** Only for the two duelists, and only up to the question now open (VI-3). */
       questions: DuelQuestion[] | null;
     }
-  | { kind: "ROULETTE"; openedAt: number; startAngle: number; speed: number }
+  | { kind: "SHOT"; candidates: string[] }
+  | { kind: "ROULETTE"; wheel: Wheel; openedAt: number; startAngle: number; speed: number }
   | { kind: "CHOICE"; cardId: string };
 
 interface ChallengeViewBase {
@@ -57,6 +58,8 @@ interface ChallengeViewBase {
   category: Challenge["category"];
   promptId: string | null;
   participants: string[];
+  format: ChallengeFormat;
+  sides: Record<Color, string[]> | null;
   deadline: number;
 }
 
@@ -118,6 +121,7 @@ export interface GameView {
   lastChallenge: Game["lastChallenge"];
   lastDecree: Game["lastDecree"];
   turnSeq: number;
+  colors: Record<string, Color>;
   usedCards: Game["usedCards"];
   lastEvent: Game["lastEvent"];
   ledger: Game["ledger"];
@@ -176,10 +180,12 @@ function eventView(turn: Turn, event: TurnEvent, viewerId: string | null, now: n
         questions: duelist ? event.questions.slice(0, visible).map((q) => ({ a: q.a, b: q.b, op: q.op })) : null,
       };
     }
+    case "SHOT":
+      return { kind: "SHOT", candidates: [...event.candidates] };
     case "DUEL_CHOICE":
       return { kind: "DUEL_CHOICE", candidates: [...event.candidates] };
     case "ROULETTE":
-      return { kind: "ROULETTE", openedAt: event.openedAt, startAngle: event.startAngle, speed: event.speed };
+      return { kind: "ROULETTE", wheel: event.wheel, openedAt: event.openedAt, startAngle: event.startAngle, speed: event.speed };
     case "CHOICE":
       return { kind: "CHOICE", cardId: event.cardId };
   }
@@ -192,6 +198,8 @@ function challengeView(challenge: Challenge, viewerId: string | null, now: numbe
     category: challenge.category,
     promptId: challenge.promptId,
     participants: [...challenge.participants],
+    format: challenge.format,
+    sides: challenge.sides ? { BLUE: [...challenge.sides.BLUE], RED: [...challenge.sides.RED] } : null,
     deadline: challenge.deadline,
   };
   switch (challenge.mechanic) {
@@ -276,6 +284,7 @@ export function projectGame(game: Game, viewerId: string | null, now: number): G
     lastChallenge: copy(game.lastChallenge),
     lastDecree: copy(game.lastDecree),
     turnSeq: game.turnSeq,
+    colors: { ...game.colors },
     usedCards: copy(game.usedCards),
     lastEvent: copy(game.lastEvent),
     ledger: copy(game.ledger),

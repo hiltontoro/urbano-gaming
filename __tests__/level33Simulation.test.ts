@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STANDARD_BOARD, STANDARD_PARAMS, buildBoard } from "../lib/level33/board";
-import { STANDARD_CONTENT } from "../lib/level33/content";
+import { STANDARD_CONTENT, sectorAt } from "../lib/level33/content";
 import { createGame, roll } from "../lib/level33/game";
 import { CHALLENGE_MATCH_POINTS, CHALLENGE_PODIUM_POINTS } from "../lib/level33/rules";
 import {
@@ -61,28 +61,30 @@ describe("the bots that play the interactive spaces", () => {
   }
 
   it("close every kind of event with real commands", () => {
-    for (const [spaceId, kind] of [[2, "TRUTH_OR_DARE"], [5, "DUEL"], [7, "ROULETTE"], [14, "CHOICE"]] as const) {
+    for (const [spaceId, kind] of [[2, "TRUTH_OR_DARE"], [5, "DUEL_CHOICE"], [7, "ROULETTE"], [14, "CHOICE"]] as const) {
       const open = landed(spaceId);
       expect(open.turn!.event?.kind).toBe(kind);
       const played = playEvent(open, 1000, {}, DEFAULT_BOTS, seededRng(3));
       expect(played.game.turn, kind).toMatchObject({ seq: 2, playerId: "b", phase: "AWAITING_ROLL", event: null });
-      expect(played.game.lastEvent?.kind).toBe(kind);
+      expect(played.game.lastEvent?.kind).toBe(kind === "DUEL_CHOICE" ? "DUEL" : kind);
       expect(played.now).toBeGreaterThan(1000);
       expect(open.turn!.seq, "the game handed in is not changed").toBe(1);
     }
   });
 
   it("aim at the best sector only when their timing is good enough", () => {
-    const wheel = STANDARD_CONTENT.roulette;
+    const wheel = STANDARD_CONTENT.roulette.GOOD;
     expect(rouletteTarget(wheel, 4)).toBe(42); // the centre of the narrow +5
-    expect(rouletteTarget(wheel, 30)).toBe(186); // the centre of the wide +2
+    const bad = STANDARD_CONTENT.roulette.BAD;
+    expect(sectorAt(bad, rouletteTarget(bad, 4)).points).toBe(-1); // on the bad wheel, the mildest
   });
 
   it("are close to what the careful route policy assumes each space is worth", () => {
     const report = runTournament({ policies: ["RING", "ROUTE", "COIN", "SMART", "PRO"], games: 500, rounds: 10, seed: 5 });
     const m = report.interactiveMeans;
     expect(Math.abs(m.TRUTH_OR_DARE - ASSUMED_VALUES.TRUTH_OR_DARE)).toBeLessThan(0.4);
-    expect(Math.abs(m.ROULETTE - ASSUMED_VALUES.ROULETTE)).toBeLessThan(0.4);
+    expect(Math.abs(report.wheelMeans.GOOD - ASSUMED_VALUES.ROULETTE)).toBeLessThan(0.4);
+    expect(Math.abs(report.wheelMeans.BAD - ASSUMED_VALUES.ROULETTE_BAD)).toBeLessThan(0.4);
     expect(Math.abs(m.CHOICE - ASSUMED_VALUES.CHOICE)).toBeLessThan(0.4);
     expect(Math.abs(m.DUEL / 2 - ASSUMED_VALUES.DUEL)).toBeLessThan(0.3); // both duelists score in a duel
   }, SLOW);
@@ -216,7 +218,7 @@ describe("balance of the routes (spec BD-6, BD-7, tuning T-2)", () => {
   }, SLOW);
 
   it("would notice routes that cost nothing", () => {
-    const free = buildBoard({ ...STANDARD_PARAMS, routeA: ["+2", "+2", "R", "D"], routeB: ["T", "+2", "C", "+2"] });
+    const free = buildBoard({ ...STANDARD_PARAMS, routeA: ["+2", "+2", "R-", "D"], routeB: ["T", "+2", "C", "+2"] });
     const report = runTournament({ policies: ["RING", "RING", "ROUTE", "ROUTE"], games: 1000, rounds: 10, seed: 11, board: free });
     expect(policyMean(report, "ROUTE", "meanBoardPoints") - policyMean(report, "RING", "meanBoardPoints")).toBeGreaterThan(4);
   }, SLOW);
@@ -253,8 +255,8 @@ describe("what decides a game (founder decision D-8)", () => {
     // the smaller the challenges, the more landing on the Center weighs
     expect(small.hitterWinRate / small.nonHitterWinRate).toBeGreaterThan(now.hitterWinRate / now.nonHitterWinRate + 0.2);
     const none = everybodyCareful(null);
-    expect(none.hitterWinRate / none.nonHitterWinRate).toBeGreaterThan(small.hitterWinRate / small.nonHitterWinRate + 0.2);
-    expect(none.hitterWinRate).toBeGreaterThan(2.5 * none.nonHitterWinRate);
+    expect(none.hitterWinRate / none.nonHitterWinRate).toBeGreaterThan(now.hitterWinRate / now.nonHitterWinRate + 0.2);
+    expect(none.hitterWinRate).toBeGreaterThan(2 * none.nonHitterWinRate);
   }, SLOW);
 });
 

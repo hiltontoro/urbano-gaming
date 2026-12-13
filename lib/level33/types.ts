@@ -20,6 +20,13 @@ export type SpaceKind =
   | "CHOICE"
   | "CENTER";
 
+export type Wheel = "GOOD" | "BAD";
+
+/** The colour a move left its player: it decides the sides of the round challenge. */
+export type Color = "BLUE" | "RED";
+
+export type ChallengeFormat = "ALL" | "ONE_VS_ALL" | "IMPOSTOR" | "TEAMS";
+
 export type SpaceArea = "RING" | "ROUTE_A" | "ROUTE_B" | "CENTER";
 
 export interface Space {
@@ -30,6 +37,8 @@ export interface Space {
   points: number;
   /** Ids of the spaces a step from here can reach. More than one only at a Crossroads; the first is the default route. */
   next: readonly number[];
+  /** ROULETTE only: which of the two wheels it spins. */
+  wheel?: Wheel;
 }
 
 export interface Board {
@@ -133,7 +142,7 @@ export interface Content {
   truthOrDare: readonly TruthOrDareCard[];
   choices: readonly ChoiceCard[];
   /** In the order they sit on the wheel, starting at angle 0. */
-  roulette: readonly RouletteSector[];
+  roulette: Record<Wheel, readonly RouletteSector[]>;
   challenges: readonly ChallengeDef[];
 }
 
@@ -253,6 +262,7 @@ export interface DuelEvent {
 
 export interface RouletteEvent {
   kind: "ROULETTE";
+  wheel: Wheel;
   /** RL-2: with these three every phone draws the same wheel. */
   openedAt: number;
   startAngle: number;
@@ -265,7 +275,14 @@ export interface ChoiceEvent {
   cardId: string;
 }
 
-export type TurnEvent = TruthOrDareEvent | DuelChoiceEvent | DuelEvent | RouletteEvent | ChoiceEvent;
+/** Adult mode, on a Choice space: take a shot for points, or send it to somebody else. */
+export interface ShotEvent {
+  kind: "SHOT";
+  /** Who may be sent the shot. */
+  candidates: string[];
+}
+
+export type TurnEvent = ShotEvent | TruthOrDareEvent | DuelChoiceEvent | DuelEvent | RouletteEvent | ChoiceEvent;
 
 /** What everybody may know about the last event that closed (VI-2). */
 export type EventResult =
@@ -295,7 +312,17 @@ export type EventResult =
       points: { player: number; opponent: number };
     }
   | {
+      kind: "SHOT";
+      turnSeq: number;
+      playerId: string;
+      /** Who was sent the shot; null when the player took it, or did nothing. */
+      targetId: string | null;
+      automatic: boolean;
+      points: number;
+    }
+  | {
       kind: "ROULETTE";
+      wheel: Wheel;
       turnSeq: number;
       playerId: string;
       sectorId: string;
@@ -326,6 +353,9 @@ interface ChallengeBase {
   promptId: string | null;
   /** RC-4: who takes part, fixed when it opens (automatic players do not). */
   participants: string[];
+  format: ChallengeFormat;
+  /** The two colours facing each other; null when it is everybody against everybody. */
+  sides: Record<Color, string[]> | null;
   /** Server clock of the current wait. */
   deadline: number;
 }
@@ -383,6 +413,10 @@ export interface ChallengeResult {
   skipped: boolean;
   /** Points given, by player. */
   points: Record<string, number>;
+  format?: ChallengeFormat;
+  sides?: Record<Color, string[]>;
+  /** With sides: the colour that won; null on a draw. */
+  winner?: Color | null;
   /** WRITE_VOTE: every entry with its author and its votes. */
   entries?: { playerId: string; text: string; votes: number; hidden: boolean }[];
   /** Pick challenges: what each player picked. */
@@ -480,6 +514,8 @@ export interface Game {
   /** Cards already drawn, so none repeats until its deck is used up (TD-1). Not a secret: they were shown. */
   usedCards: { TRUTH: string[]; DARE: string[]; CHOICE: string[] };
   lastEvent: EventResult | null;
+  /** This round's colour of each player who has moved; emptied when the next round starts. */
+  colors: Record<string, Color>;
   ledger: LedgerEntry[];
   createdAt: number;
   finishedAt: number | null;

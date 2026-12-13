@@ -15,6 +15,7 @@ import {
   ROULETTE_MAX_SPEED,
   ROULETTE_MIN_SPEED,
   ROULETTE_SECONDS,
+  SHOT_TAKE_POINTS,
   TRUTH_OR_DARE_CHOOSE_SECONDS,
   TRUTH_OR_DARE_FAILED_POINTS,
   TRUTH_OR_DARE_FULFILLED_POINTS,
@@ -32,6 +33,7 @@ import type {
   Game,
   PlayerState,
   RouletteEvent,
+  ShotEvent,
   Space,
   TruthOrDareCard,
   TruthOrDareEvent,
@@ -68,7 +70,7 @@ export function eventWaitsForTurnPlayer(turn: Turn): boolean {
   const event = turn.event;
   if (!event) return false;
   if (event.kind === "TRUTH_OR_DARE") return event.step !== "VOTE";
-  return event.kind === "ROULETTE" || event.kind === "CHOICE" || event.kind === "DUEL_CHOICE";
+  return event.kind === "ROULETTE" || event.kind === "CHOICE" || event.kind === "DUEL_CHOICE" || event.kind === "SHOT";
 }
 
 function truthOrDareOf(turn: Turn): TruthOrDareEvent {
@@ -135,6 +137,7 @@ export function beginEvent(game: Game, turn: Turn, player: PlayerState, space: S
         turn,
         {
           kind: "ROULETTE",
+          wheel: space.wheel ?? "GOOD",
           openedAt: now,
           startAngle: deps.rng() * 360,
           speed: ROULETTE_MIN_SPEED + deps.rng() * (ROULETTE_MAX_SPEED - ROULETTE_MIN_SPEED),
@@ -143,6 +146,11 @@ export function beginEvent(game: Game, turn: Turn, player: PlayerState, space: S
       );
       return true;
     case "CHOICE":
+      if (game.adultMode) {
+        const candidates = game.players.filter((p) => p.id !== player.id && !p.automatic).map((p) => p.id);
+        open(turn, { kind: "SHOT", candidates }, now + CHOICE_SECONDS * SECOND);
+        return true;
+      }
       open(turn, { kind: "CHOICE", cardId: drawChoice(game, deps).id }, now + CHOICE_SECONDS * SECOND);
       return true;
     default:
@@ -514,11 +522,12 @@ function resolveRoulette(
   deps: Deps
 ): void {
   const angle = normalizeAngle(event.startAngle + (event.speed * (stopAt - event.openedAt)) / SECOND);
-  const sector = sectorAt(deps.content.roulette, angle);
+  const sector = sectorAt(deps.content.roulette[event.wheel], angle);
   const points = award(game, turn, player, "ROULETTE", sector.points, player.position);
   player.stats.roulette.spins += 1;
   game.lastEvent = {
     kind: "ROULETTE",
+    wheel: event.wheel,
     turnSeq: turn.seq,
     playerId: player.id,
     sectorId: sector.id,
@@ -590,6 +599,30 @@ export function applyChoice(game: Game, turn: Turn, player: PlayerState, option:
 }
 
 // ---------------------------------------------------------------------------
+// The shot (adult mode)
+// ---------------------------------------------------------------------------
+
+function resolveShot(game: Game, turn: Turn, player: PlayerState, targetId: string | null, automatic: boolean, now: number, deps: Deps): void {
+  const requested = !automatic && targetId === null ? SHOT_TAKE_POINTS : 0;
+  const points = award(game, turn, player, "CHOICE", requested, player.position);
+  if (automatic) player.stats.choices.defaulted += 1;
+  else player.stats.choices.chosen += 1;
+  game.lastEvent = { kind: "SHOT", turnSeq: turn.seq, playerId: player.id, targetId, automatic, points };
+  endTurn(game, turn, now, deps);
+}
+
+/** The player takes the shot (null) for points, or sends it to somebody else for none. */
+export function applyShot(game: Game, turn: Turn, player: PlayerState, targetId: unknown, now: number, deps: Deps): void {
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "SHOT") throw new Level33Error("WRONG_PHASE", "there is no shot now");
+  const event: ShotEvent = turn.event;
+  if (targetId !== null && (typeof targetId !== "string" || !event.candidates.includes(targetId))) {
+    throw new Level33Error("BAD_INPUT", "that player cannot be chosen");
+  }
+  present(player);
+  resolveShot(game, turn, player, targetId, false, now, deps);
+}
+
+// ---------------------------------------------------------------------------
 // Waits that ran out, and automatic players
 // ---------------------------------------------------------------------------
 
@@ -629,6 +662,11 @@ export function expireEvent(
       if (reason === "DEADLINE") countMiss(player);
       // RL-3: the wheel stops on its own, somewhere nobody chose.
       resolveRoulette(game, turn, player, event, event.openedAt + deps.rng() * ROULETTE_SECONDS * SECOND, true, now, deps);
+      return;
+    case "SHOT":
+      // nobody drinks because a clock ran out
+      if (reason === "DEADLINE") countMiss(player);
+      resolveShot(game, turn, player, null, true, now, deps);
       return;
     case "CHOICE": {
       if (reason === "DEADLINE") countMiss(player);

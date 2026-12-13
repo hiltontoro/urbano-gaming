@@ -12,7 +12,7 @@ import type { Board, Space, SpaceArea, SpaceKind } from "./types";
  * the routes inside) is presentation and never changes these rules (BD-3).
  *
  * Tokens: "S" Start, "XA"/"XB" Crossroads, "T" Truth or Dare, "D" Duel,
- * "R" Roulette, "C" Choice, "+n"/"-n" a points space, "!n" a trap that
+ * "R+" lucky wheel, "R-" bad wheel, "C" Choice, "+n"/"-n" a points space, "!n" a trap that
  * takes n points (SP-8).
  */
 
@@ -41,11 +41,11 @@ export const BOARD_SIZE = RING_LENGTH + 2 * ROUTE_LENGTH + 1;
 export const STANDARD_PARAMS: BoardParams = {
   centerBonus: 10,
   ring: [
-    "S", "+1", "T", "+2", "!5", "D", "+1", "R",
+    "S", "+1", "T", "+2", "!5", "D", "+1", "R+",
     "XA", "+5", "-2", "T", "+1", "-1", "C", "+2",
-    "XB", "D", "+5", "!5", "R", "T", "+2", "-2",
+    "XB", "D", "+5", "!5", "R-", "T", "+2", "-2",
   ],
-  routeA: ["-2", "-3", "R", "D"],
+  routeA: ["-2", "-3", "R-", "D"],
   routeB: ["T", "-3", "C", "-1"],
 };
 
@@ -61,8 +61,10 @@ function parseToken(token: string, id: number, area: SpaceArea): Omit<Space, "ne
       return { ...base, kind: "TRUTH_OR_DARE" };
     case "D":
       return { ...base, kind: "DUEL" };
-    case "R":
-      return { ...base, kind: "ROULETTE" };
+    case "R+":
+      return { ...base, kind: "ROULETTE", wheel: "GOOD" };
+    case "R-":
+      return { ...base, kind: "ROULETTE", wheel: "BAD" };
     case "C":
       return { ...base, kind: "CHOICE" };
     default: {
@@ -145,6 +147,7 @@ export function validateBoard(board: Board): string[] {
       problems.push(`crossroads ${space.id} must offer exactly two routes`);
     }
     if (space.kind === "POINTS" && space.points === 0) problems.push(`points space ${space.id} gives nothing`);
+    if ((space.kind === "ROULETTE") !== (space.wheel !== undefined)) problems.push(`space ${space.id}: a Roulette, and only a Roulette, names its wheel`);
     if (space.kind === "TRAP" && !(space.points < 0)) problems.push(`trap ${space.id} must take points`);
     if (space.kind !== "POINTS" && space.kind !== "TRAP" && space.points !== 0) {
       problems.push(`space ${space.id} carries points but is not a points space`);

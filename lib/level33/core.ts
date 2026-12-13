@@ -159,6 +159,7 @@ export function nextRound(game: Game, now: number): void {
     finish(game, now);
     return;
   }
+  game.colors = {};
   game.turnSeq += 1;
   game.turn = newTurn(game, now);
 }

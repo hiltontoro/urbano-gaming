@@ -9,11 +9,13 @@ import {
   CHALLENGE_PODIUM_POINTS,
   CHALLENGE_QUIZ_QUESTION_SECONDS,
   CHALLENGE_READY_SECONDS,
+  CHALLENGE_SIDE_POINTS,
   CHALLENGE_TAP_SECONDS,
   CHALLENGE_TAP_TARGET_MS,
   CHALLENGE_TRUE_FALSE_QUESTIONS,
   CHALLENGE_VOTE_SECONDS,
   CHALLENGE_WRITE_SECONDS,
+  IMPOSTOR_MIN_PLAYERS,
   LONELY_NUMBER_MAX,
   LONELY_NUMBER_POINTS,
   RISKY_LOSS_POINTS,
@@ -25,6 +27,8 @@ import { Level33Error } from "./types";
 import type {
   Challenge,
   ChallengeDef,
+  ChallengeFormat,
+  Color,
   ChallengePrompt,
   ChallengeResult,
   Deps,
@@ -94,6 +98,57 @@ export function podiumPoints(groups: string[][], podium: readonly [number, numbe
 }
 
 // ---------------------------------------------------------------------------
+// Sides: the colours of the round
+// ---------------------------------------------------------------------------
+
+/** How the colours of the participants split them, and what that makes the round. */
+export function sidesOf(game: Game, participants: string[]): { format: ChallengeFormat; sides: Record<Color, string[]> | null } {
+  const sides: Record<Color, string[]> = {
+    BLUE: participants.filter((id) => game.colors[id] === "BLUE"),
+    RED: participants.filter((id) => game.colors[id] === "RED"),
+  };
+  const small = Math.min(sides.BLUE.length, sides.RED.length);
+  if (small === 0) return { format: "ALL", sides: null };
+  if (small === 1) return { format: "ONE_VS_ALL", sides };
+  if (small === 2 && participants.length >= IMPOSTOR_MIN_PLAYERS) return { format: "IMPOSTOR", sides };
+  return { format: "TEAMS", sides };
+}
+
+/** How well each player who took part did; compared element by element, higher is better. */
+function performance(challenge: Challenge, result: Outcome): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  if (challenge.mechanic === "WRITE_VOTE") for (const e of result.entries ?? []) { if (!e.hidden) out[e.playerId] = [e.votes]; }
+  else if (challenge.mechanic === "TIMED_TAP") for (const [id, ms] of Object.entries(result.offBy ?? {})) out[id] = [-ms];
+  else if (challenge.mechanic === "QUIZ") for (const [id, q] of Object.entries(result.quiz ?? {})) out[id] = [q.correct, -q.ms];
+  else for (const id of Object.keys(result.picks ?? {})) out[id] = [result.points[id] ?? 0];
+  return out;
+}
+
+/**
+ * With sides, nobody scores on their own: the side with the better average
+ * wins, so a bigger side has no advantage, and each of its members who took
+ * part gets the side points. An exact draw gives nothing.
+ */
+function bySides(challenge: Challenge, result: Outcome, deps: Deps): Outcome {
+  if (!challenge.sides || result.skipped) return { ...result, format: challenge.format };
+  const did = performance(challenge, result);
+  const playing = (color: Color) => challenge.sides![color].filter((id) => did[id] !== undefined);
+  const average = (ids: string[]) => did[ids[0]].map((_, i) => ids.reduce((sum, id) => sum + did[id][i], 0) / ids.length);
+  const blue = playing("BLUE");
+  const red = playing("RED");
+  let winner: Color | null = null;
+  if (blue.length === 0 || red.length === 0) winner = blue.length > 0 ? "BLUE" : red.length > 0 ? "RED" : null;
+  else {
+    const a = average(blue);
+    const b = average(red);
+    for (let i = 0; i < a.length && winner === null; i += 1) if (Math.abs(a[i] - b[i]) > 1e-9) winner = a[i] > b[i] ? "BLUE" : "RED";
+  }
+  const points: Record<string, number> = {};
+  for (const id of winner ? playing(winner) : []) points[id] = deps.challengePoints?.podium[0] ?? CHALLENGE_SIDE_POINTS; // the simulation's what-if moves both
+  return { ...result, points, format: challenge.format, sides: challenge.sides, winner };
+}
+
+// ---------------------------------------------------------------------------
 // Choosing and opening (RC-2)
 // ---------------------------------------------------------------------------
 
@@ -157,7 +212,7 @@ export function openChallenge(game: Game, now: number, deps: Deps): void {
     return;
   }
   game.usedChallenges.push(def.id);
-  const base = { round: game.round, id: def.id, category: def.category, participants };
+  const base = { round: game.round, id: def.id, category: def.category, participants, ...sidesOf(game, participants) };
   const ready = now + CHALLENGE_READY_SECONDS * SECOND;
   switch (def.mechanic) {
     case "WRITE_VOTE":
@@ -243,14 +298,17 @@ function minimumOf(challenge: Challenge, deps: Deps): number {
   return deps.content.challenges.find((def) => def.id === challenge.id)?.minPlayers ?? 2;
 }
 
+type Outcome = Omit<ChallengeResult, "round" | "id" | "mechanic" | "promptId">;
+
 /** RC-9: gives the points through the ledger, publishes the result and starts the next round. */
 function close(
   game: Game,
   challenge: Challenge,
-  result: Omit<ChallengeResult, "round" | "id" | "mechanic" | "promptId">,
+  individual: Outcome,
   now: number,
   deps: Deps
 ): void {
+  const result = bySides(challenge, individual, deps);
   const at = { round: challenge.round, seq: game.turnSeq };
   const applied: Record<string, number> = {};
   for (const [id, points] of Object.entries(result.points)) {

@@ -13,6 +13,7 @@ import {
   pickOption,
   roll,
   stopRoulette,
+  takeShot,
   submitEntry,
   tapClock,
   voteEntry,
@@ -81,7 +82,7 @@ export const DEFAULT_BOTS: Bots = { pass: 0.05, fulfil: 0.85, judge: 0.9, duelAc
  * whoever lands on it, with the bots above. A test checks these against
  * what the simulation measures.
  */
-export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 1.0, ROULETTE: 1.6, CHOICE: 1.4 } as const;
+export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 0, ROULETTE: 3.0, ROULETTE_BAD: -1.2, CHOICE: 1.4 } as const;
 
 /** Expected points of ending a move on a space. */
 function spaceValue(space: Space): number {
@@ -91,9 +92,10 @@ function spaceValue(space: Space): number {
       return space.points;
     case "TRUTH_OR_DARE":
     case "DUEL":
-    case "ROULETTE":
     case "CHOICE":
       return ASSUMED_VALUES[space.kind];
+    case "ROULETTE":
+      return space.wheel === "BAD" ? ASSUMED_VALUES.ROULETTE_BAD : ASSUMED_VALUES.ROULETTE;
     default:
       return 0;
   }
@@ -174,9 +176,12 @@ export function playEvent(
         t = Math.max(t, answer.at);
         g = answerDuel(g, answer.id, seq as number, index, answer.value, t, deps);
       }
+    } else if (event.kind === "SHOT") {
+      t += 1500;
+      g = takeShot(g, actor, seq as number, rng() < bots.risky || event.candidates.length === 0 ? null : event.candidates[0], t, deps);
     } else if (event.kind === "ROULETTE") {
       const sigmaDegrees = (event.speed * bots.rouletteSigmaMs) / 1000;
-      const target = rouletteTarget(sectors, sigmaDegrees);
+      const target = rouletteTarget(sectors[event.wheel], sigmaDegrees);
       const turnMs = (360 / event.speed) * 1000;
       let afterOpen = (normalizeAngle(target - event.startAngle) / event.speed) * 1000;
       while (event.openedAt + afterOpen < t + 400) afterOpen += turnMs;
@@ -395,6 +400,8 @@ export interface PlayedGame {
   winners: number[];
   /** For each interactive space: how many moves ended on it and the points it gave, all seats together. */
   interactive: Record<InteractiveKind, { landings: number; points: number }>;
+  /** The Roulette, wheel by wheel. */
+  wheels: Record<"GOOD" | "BAD", { landings: number; points: number }>;
 }
 
 export type InteractiveKind = "TRUTH_OR_DARE" | "DUEL" | "ROULETTE" | "CHOICE";
@@ -452,6 +459,13 @@ export function playGame(options: PlayOptions): PlayedGame {
       points: game.players.reduce((sum, p) => sum + p.stats.pointsBySource[kind], 0),
     };
   }
+  const wheels = { GOOD: { landings: 0, points: 0 }, BAD: { landings: 0, points: 0 } };
+  for (const entry of game.ledger) {
+    if (entry.source !== "ROULETTE" || entry.spaceId === null) continue;
+    const wheel = wheels[board.spaces[entry.spaceId].wheel ?? "GOOD"];
+    wheel.landings += 1;
+    wheel.points += entry.applied;
+  }
   const bySeat = (id: string) => game.players.find((p) => p.id === id)!;
   return {
     scores: ids.map((id) => bySeat(id).score),
@@ -463,6 +477,7 @@ export function playGame(options: PlayOptions): PlayedGame {
     routesTaken: ids.map((id) => bySeat(id).stats.forks.filter((f) => f.choice === 1).length),
     winners: game.result!.winners.map((id) => Number(id.slice(4))),
     interactive,
+    wheels,
   };
 }
 
@@ -505,6 +520,7 @@ export interface TournamentReport {
    * into the game, not what the player who landed can expect.
    */
   interactiveMeans: Record<InteractiveKind, number>;
+  wheelMeans: Record<"GOOD" | "BAD", number>;
 }
 
 /** Plays `games` games of one lineup. Seats need no rotation: the engine shuffles the order. */
@@ -540,6 +556,7 @@ export function runTournament(options: {
   let untrappedWins = 0;
   const landings = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
   const eventPoints = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
+  const wheels = { GOOD: { landings: 0, points: 0 }, BAD: { landings: 0, points: 0 } };
   const baseSeed = options.seed ?? 1;
   for (let g = 0; g < options.games; g += 1) {
     const played = playGame({
@@ -554,6 +571,10 @@ export function runTournament(options: {
     for (const kind of INTERACTIVE) {
       landings[kind] += played.interactive[kind].landings;
       eventPoints[kind] += played.interactive[kind].points;
+    }
+    for (const name of ["GOOD", "BAD"] as const) {
+      wheels[name].landings += played.wheels[name].landings;
+      wheels[name].points += played.wheels[name].points;
     }
     const share = 1 / played.winners.length;
     const topChallenge = Math.max(...played.challengePoints);
@@ -611,6 +632,10 @@ export function runTournament(options: {
     trappedShare: trappedSeats / (trappedSeats + untrappedSeats),
     trappedWinRate: trappedSeats > 0 ? trappedWins / trappedSeats : 0,
     untrappedWinRate: untrappedSeats > 0 ? untrappedWins / untrappedSeats : 0,
+    wheelMeans: {
+      GOOD: wheels.GOOD.landings > 0 ? wheels.GOOD.points / wheels.GOOD.landings : 0,
+      BAD: wheels.BAD.landings > 0 ? wheels.BAD.points / wheels.BAD.landings : 0,
+    },
     interactiveMeans: {
       TRUTH_OR_DARE: landings.TRUTH_OR_DARE > 0 ? eventPoints.TRUTH_OR_DARE / landings.TRUTH_OR_DARE : 0,
       DUEL: landings.DUEL > 0 ? eventPoints.DUEL / landings.DUEL : 0,

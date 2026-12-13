@@ -55,7 +55,7 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 function start(ids: string[], options: { rounds?: number; adultMode?: boolean; noAlcohol?: string[] } = {}): Game {
-  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false, spice: 3 }, T0, {
+  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false, spice: 3, stealDuels: false }, T0, {
     rng: () => 0.9999, // identity shuffle: the order is the one given
   });
 }
@@ -583,7 +583,7 @@ describe("Roulette (section 8)", () => {
 
   it("opens a wheel every phone can draw from the server's clock", () => {
     const g = open();
-    expect(roulette(g)).toEqual({ kind: "ROULETTE", openedAt: OPEN, startAngle: 0, speed: 180 });
+    expect(roulette(g)).toEqual({ kind: "ROULETTE", wheel: "GOOD", openedAt: OPEN, startAngle: 0, speed: 180 });
     expect(g.turn!.deadline).toBe(OPEN + 10_000);
     const other = roulette(open(10, [0.5, 0.999]));
     expect(other.startAngle).toBe(180);
@@ -593,15 +593,23 @@ describe("Roulette (section 8)", () => {
 
   it("computes the sector on the server from when the player stopped it", () => {
     const worst = stop(open(), OPEN + 100); // 18 degrees
-    expect(worst.lastEvent).toEqual({ kind: "ROULETTE", turnSeq: 1, playerId: "a", sectorId: "WORST_A", angle: 18, automatic: false, points: -3 });
-    expect(scoreOf(worst, "a")).toBe(7);
+    expect(worst.lastEvent).toEqual({ kind: "ROULETTE", wheel: "GOOD", turnSeq: 1, playerId: "a", sectorId: "G_TWO_A", angle: 18, automatic: false, points: 2 });
+    expect(scoreOf(worst, "a")).toBe(12);
     const best = stop(open(), OPEN + 250); // 45 degrees
-    expect(best.lastEvent).toMatchObject({ sectorId: "BEST", angle: 45, points: 5 });
+    expect(best.lastEvent).toMatchObject({ sectorId: "G_FIVE", angle: 45, points: 5 });
     expect(scoreOf(best, "a")).toBe(15);
     const good = stop(open(), OPEN + 1000); // 180 degrees
-    expect(good.lastEvent).toMatchObject({ sectorId: "GOOD", points: 2 });
+    expect(good.lastEvent).toMatchObject({ sectorId: "G_THREE", points: 3 });
     expect(best.turn).toMatchObject({ seq: 2, playerId: "b", event: null });
     expect(playerOf(best, "a").stats.roulette.spins).toBe(1);
+  });
+
+  it("spins the bad wheel on its own space, which only takes points", () => {
+    const g = landOn(start(["a", "b", "c"]), 20, [0, 0.5], {}, 10);
+    expect(roulette(g)).toMatchObject({ kind: "ROULETTE", wheel: "BAD" });
+    const hit = stop(g, OPEN + 250); // 45 degrees, the narrow sector
+    expect(hit.lastEvent).toMatchObject({ wheel: "BAD", sectorId: "B_FIVE", points: -5 });
+    expect(scoreOf(hit, "a")).toBe(5);
   });
 
   it("rewards timing: the same wheel pays differently to stops a quarter of a second apart (RL-5)", () => {
@@ -637,9 +645,9 @@ describe("Roulette (section 8)", () => {
     const opened = open();
     expect(tick(opened, OPEN + 10_000 - 1)).toEqual(opened);
     const low = tick(opened, OPEN + 10_000, { rng: () => 0.01 }); // stops 100 ms in: 18 degrees
-    expect(low.lastEvent).toMatchObject({ automatic: true, sectorId: "WORST_A", angle: 18 });
+    expect(low.lastEvent).toMatchObject({ automatic: true, sectorId: "G_TWO_A", angle: 18 });
     const high = tick(opened, OPEN + 10_000, { rng: () => 0.1 }); // 1000 ms in: 180 degrees
-    expect(high.lastEvent).toMatchObject({ automatic: true, sectorId: "GOOD" });
+    expect(high.lastEvent).toMatchObject({ automatic: true, sectorId: "G_THREE" });
     expect(playerOf(low, "a").missedActions).toBe(1);
   });
 
