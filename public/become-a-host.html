@@ -716,7 +716,7 @@ function openSignInPanel(event) {
 function renderSignedOut() {
   const card = el(`<section class="card accent" aria-labelledby="signin-title">
     <h2 id="signin-title">Sign in to apply</h2>
-    <p>You can read everything about hosting above. To apply, sign in with URBANO: we email you a one-time code, and you choose a display name.</p>
+    <p>You can read everything about hosting above. To apply, sign in with URBANO: log in with your email and password, or create an account (a code verifies your email and you choose a display name).</p>
     <div class="actions"><button type="button" class="btn-primary" id="signin-to-apply">Sign in with URBANO to apply</button></div>
   </section>`);
   card.querySelector("#signin-to-apply").addEventListener("click", openSignInPanel);
