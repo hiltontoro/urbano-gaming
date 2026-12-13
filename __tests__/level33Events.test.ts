@@ -55,7 +55,7 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 function start(ids: string[], options: { rounds?: number; adultMode?: boolean; noAlcohol?: string[] } = {}): Game {
-  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false }, T0, {
+  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false, spice: 3 }, T0, {
     rng: () => 0.9999, // identity shuffle: the order is the one given
   });
 }
@@ -141,10 +141,10 @@ describe("Truth or Dare: choosing and the card (TD-1)", () => {
     const content: Content = {
       ...STANDARD_CONTENT,
       truthOrDare: [
-        { id: "T1", kind: "TRUTH", adult: false },
-        { id: "T2", kind: "TRUTH", adult: false },
-        { id: "T3", kind: "TRUTH", adult: false },
-        { id: "D1", kind: "DARE", adult: false },
+        { id: "T1", kind: "TRUTH", adult: false, spice: 1 },
+        { id: "T2", kind: "TRUTH", adult: false, spice: 1 },
+        { id: "T3", kind: "TRUTH", adult: false, spice: 1 },
+        { id: "D1", kind: "DARE", adult: false, spice: 1 },
       ],
     };
     let g = start(["a", "b"], { rounds: 5 });

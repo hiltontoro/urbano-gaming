@@ -13,10 +13,12 @@ import type { ChallengeDef, ChallengePrompt, ChoiceCard, Content, DecreeDef, Rou
  */
 
 function cards(prefix: string, kind: TruthOrDareCard["kind"], count: number, adult: boolean): TruthOrDareCard[] {
+  // a third of each deck at every level of spice, until the cards are written and each gets its own
   return Array.from({ length: count }, (_, i) => ({
     id: `${prefix}${String(i + 1).padStart(2, "0")}`,
     kind,
     adult,
+    spice: ((i % 3) + 1) as 1 | 2 | 3,
   }));
 }
 
@@ -130,10 +132,11 @@ export function validateContent(content: Content): string[] {
   unique("choices", content.choices.map((c) => c.id));
   unique("roulette", content.roulette.map((c) => c.id));
   for (const kind of ["TRUTH", "DARE"] as const) {
-    if (!content.truthOrDare.some((c) => c.kind === kind && !c.adult)) {
-      problems.push(`there must be at least one neutral ${kind} card`);
+    if (!content.truthOrDare.some((c) => c.kind === kind && !c.adult && c.spice === 1)) {
+      problems.push(`there must be at least one neutral ${kind} card of the mildest level`);
     }
   }
+  if (content.truthOrDare.some((c) => c.spice !== 1 && c.spice !== 2 && c.spice !== 3)) problems.push("every card needs a spice level from 1 to 3");
   if (content.choices.length === 0) problems.push("there must be at least one choice card");
   for (const card of content.choices) {
     if (card.options.length !== 2) problems.push(`choice ${card.id} must have two options`);

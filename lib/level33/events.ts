@@ -4,7 +4,9 @@ import { award, countMiss, pick, playerOf, present } from "./core";
 import { endTurn } from "./flow";
 import {
   CHOICE_SECONDS,
+  DUEL_CHOOSE_SECONDS,
   DUEL_LOSS_POINTS,
+  DUEL_STEAL_POINTS,
   DUEL_QUESTIONS,
   DUEL_QUESTION_SECONDS,
   DUEL_READY_SECONDS,
@@ -66,7 +68,7 @@ export function eventWaitsForTurnPlayer(turn: Turn): boolean {
   const event = turn.event;
   if (!event) return false;
   if (event.kind === "TRUTH_OR_DARE") return event.step !== "VOTE";
-  return event.kind === "ROULETTE" || event.kind === "CHOICE";
+  return event.kind === "ROULETTE" || event.kind === "CHOICE" || event.kind === "DUEL_CHOICE";
 }
 
 function truthOrDareOf(turn: Turn): TruthOrDareEvent {
@@ -159,7 +161,9 @@ export function beginEvent(game: Game, turn: Turn, player: PlayerState, space: S
  */
 function drawCard(game: Game, player: PlayerState, kind: CardKind, deps: Deps): TruthOrDareCard | null {
   const adultAllowed = game.adultMode && player.private.noAlcohol !== true;
-  const eligible = deps.content.truthOrDare.filter((card) => card.kind === kind && (!card.adult || adultAllowed));
+  const eligible = deps.content.truthOrDare.filter(
+    (card) => card.kind === kind && (!card.adult || adultAllowed) && card.spice <= game.options.spice // CF-3
+  );
   if (eligible.length === 0) return null;
   let unused = eligible.filter((card) => !game.usedCards[kind].includes(card.id));
   if (unused.length === 0) {
@@ -318,6 +322,7 @@ function noDuel(game: Game, turn: Turn, player: PlayerState): boolean {
     playerId: player.id,
     opponentId: null,
     outcome: "NO_OPPONENT",
+    steal: false,
     correct: { player: 0, opponent: 0 },
     ms: { player: 0, opponent: 0 },
     points: { player: 0, opponent: 0 },
@@ -336,7 +341,17 @@ function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, dep
   const others = game.players.filter((p) => p.id !== player.id && !p.automatic);
   const candidates = game.players.length >= 3 ? others.filter((p) => p.id !== player.lastDuelOpponentId) : others;
   if (candidates.length === 0) return noDuel(game, turn, player);
-  const opponent = pick(candidates, deps.rng);
+  if (game.options.stealDuels) {
+    // CF-5: the player chooses who to duel
+    open(turn, { kind: "DUEL_CHOICE", candidates: candidates.map((p) => p.id) }, now + DUEL_CHOOSE_SECONDS * SECOND);
+    return true;
+  }
+  startDuel(game, turn, player, pick(candidates, deps.rng).id, false, now, deps);
+  return true;
+}
+
+function startDuel(game: Game, turn: Turn, player: PlayerState, opponentId: string, steal: boolean, now: number, deps: Deps): void {
+  const opponent = playerOf(game, opponentId);
   player.lastDuelOpponentId = opponent.id;
   const questions: DuelQuestion[] = [];
   const keys: number[] = [];
@@ -350,6 +365,7 @@ function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, dep
     turn,
     {
       kind: "DUEL",
+      steal,
       opponentId: opponent.id,
       questions,
       index: 0,
@@ -359,7 +375,19 @@ function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, dep
     },
     openedAt + DUEL_QUESTION_MS
   );
-  return true;
+}
+
+/** CF-5: the player in turn names the opponent of a stealing duel. */
+export function applyDuelOpponent(game: Game, turn: Turn, player: PlayerState, opponentId: unknown, now: number, deps: Deps): void {
+  if (turn.phase === "EVENT" && turn.event?.kind === "DUEL") return; // replay of the choice
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "DUEL_CHOICE") {
+    throw new Level33Error("WRONG_PHASE", "there is no opponent to choose now");
+  }
+  if (typeof opponentId !== "string" || !turn.event.candidates.includes(opponentId)) {
+    throw new Level33Error("BAD_INPUT", "that player cannot be chosen");
+  }
+  present(player);
+  startDuel(game, turn, player, opponentId, true, now, deps);
 }
 
 /** DU-3, DU-4: more correct answers wins, then less time; winner and loser score. */
@@ -379,13 +407,23 @@ function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent
   if (theirs.silent) countMiss(opponent);
   const verdict = mine.correct !== theirs.correct ? mine.correct - theirs.correct : theirs.ms - mine.ms;
   const outcome = verdict > 0 ? "WON" : verdict < 0 ? "LOST" : "DRAW";
-  const playerPoints = outcome === "WON" ? DUEL_WIN_POINTS : outcome === "LOST" ? DUEL_LOSS_POINTS : 0;
-  const opponentPoints = outcome === "LOST" ? DUEL_WIN_POINTS : outcome === "WON" ? DUEL_LOSS_POINTS : 0;
   const space = player.position;
-  const points = {
-    player: award(game, turn, player, "DUEL", playerPoints, space),
-    opponent: award(game, turn, opponent, "DUEL", opponentPoints, space),
-  };
+  let points: { player: number; opponent: number };
+  if (event.steal && outcome !== "DRAW") {
+    // CF-5: the winner takes up to DUEL_STEAL_POINTS from the loser, never more than the loser has
+    const [winner, loser] = outcome === "WON" ? [player, opponent] : [opponent, player];
+    const taken = -award(game, turn, loser, "DUEL", -DUEL_STEAL_POINTS, space);
+    const gained = award(game, turn, winner, "DUEL", taken, space);
+    points = outcome === "WON" ? { player: gained, opponent: -taken } : { player: -taken, opponent: gained };
+  } else {
+    // an ordinary duel, or a draw (which moves nothing either way)
+    const playerPoints = outcome === "WON" ? DUEL_WIN_POINTS : outcome === "LOST" ? DUEL_LOSS_POINTS : 0;
+    const opponentPoints = outcome === "LOST" ? DUEL_WIN_POINTS : outcome === "WON" ? DUEL_LOSS_POINTS : 0;
+    points = {
+      player: award(game, turn, player, "DUEL", playerPoints, space),
+      opponent: award(game, turn, opponent, "DUEL", opponentPoints, space),
+    };
+  }
   if (outcome === "WON") {
     player.stats.duels.won += 1;
     opponent.stats.duels.lost += 1;
@@ -402,6 +440,7 @@ function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent
     playerId: player.id,
     opponentId: opponent.id,
     outcome,
+    steal: event.steal,
     correct: { player: mine.correct, opponent: theirs.correct },
     ms: { player: mine.ms, opponent: theirs.ms },
     points,
@@ -577,6 +616,11 @@ export function expireEvent(
       }
       if (reason === "DEADLINE") countMiss(player);
       resolveTruthOrDare(game, turn, player, event, "SKIPPED", 0, 0, now, deps); // TD-6
+      return;
+    case "DUEL_CHOICE":
+      // CF-5: no choice in time, or an automatic player: the opponent is drawn
+      if (reason === "DEADLINE") countMiss(player);
+      startDuel(game, turn, player, pick(event.candidates, deps.rng), true, now, deps);
       return;
     case "DUEL":
       timeoutDuelQuestion(game, turn, player, event, now, deps);

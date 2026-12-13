@@ -8,6 +8,7 @@ import {
   chooseTruthOrDare,
   createGame,
   answerQuiz,
+  chooseDuelOpponent,
   finishTruthOrDare,
   pickOption,
   roll,
@@ -157,6 +158,11 @@ export function playEvent(
         t += 300;
         g = voteTruthOrDare(g, voter, seq as number, rng() < bots.judge ? fulfilled : !fulfilled, t, deps);
       }
+    } else if (event.kind === "DUEL_CHOICE") {
+      // go for whoever has most points to take
+      const richest = [...event.candidates].sort((x, y) => (g.players.find((p) => p.id === y)?.score ?? 0) - (g.players.find((p) => p.id === x)?.score ?? 0))[0];
+      t += 800;
+      g = chooseDuelOpponent(g, actor, seq as number, richest, t, deps);
     } else if (event.kind === "DUEL") {
       const index = event.index;
       const key = duelKey(event.questions[index]);

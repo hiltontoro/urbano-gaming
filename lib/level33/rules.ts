@@ -49,6 +49,13 @@ export const DUEL_QUESTION_SECONDS = 10;
 export const DUEL_WIN_POINTS = 3;
 export const DUEL_LOSS_POINTS = -1;
 
+/** CF-5: a stealing duel. */
+export const DUEL_CHOOSE_SECONDS = 15;
+export const DUEL_STEAL_POINTS = 5;
+
+/** CF-3 */
+export const DEFAULT_SPICE = 2;
+
 /** RL-2, RL-3: the Roulette. Speeds are degrees per second. */
 export const ROULETTE_SECONDS = 10;
 export const ROULETTE_LATENCY_WINDOW_MS = 250;

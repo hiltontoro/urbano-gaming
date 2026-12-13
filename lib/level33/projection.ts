@@ -36,8 +36,10 @@ export type EventView =
       /** The viewer's own vote, once cast; nobody else's (VI-3). */
       yourVote: boolean | null;
     }
+  | { kind: "DUEL_CHOICE"; candidates: string[] }
   | {
       kind: "DUEL";
+      steal: boolean;
       opponentId: string;
       questionCount: number;
       index: number;
@@ -107,6 +109,7 @@ export interface GameView {
   status: Game["status"];
   rounds: number;
   adultMode: boolean;
+  options: Game["options"];
   round: number;
   order: string[];
   players: PlayerView[];
@@ -164,6 +167,7 @@ function eventView(turn: Turn, event: TurnEvent, viewerId: string | null, now: n
       const visible = now >= event.openedAt ? event.index + 1 : event.index;
       return {
         kind: "DUEL",
+        steal: event.steal,
         opponentId: event.opponentId,
         questionCount: event.questions.length,
         index: event.index,
@@ -172,6 +176,8 @@ function eventView(turn: Turn, event: TurnEvent, viewerId: string | null, now: n
         questions: duelist ? event.questions.slice(0, visible).map((q) => ({ a: q.a, b: q.b, op: q.op })) : null,
       };
     }
+    case "DUEL_CHOICE":
+      return { kind: "DUEL_CHOICE", candidates: [...event.candidates] };
     case "ROULETTE":
       return { kind: "ROULETTE", openedAt: event.openedAt, startAngle: event.startAngle, speed: event.speed };
     case "CHOICE":
@@ -249,6 +255,7 @@ export function projectGame(game: Game, viewerId: string | null, now: number): G
     status: game.status,
     rounds: game.rounds,
     adultMode: game.adultMode,
+    options: { ...game.options },
     round: game.round,
     order: [...game.order],
     players: game.players.map(playerView),

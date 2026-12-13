@@ -5,6 +5,7 @@ import {
   applyCardReplacement,
   applyChoice,
   applyDuelAnswer,
+  applyDuelOpponent,
   applyRouletteStop,
   applyTruthOrDareChoice,
   applyTruthOrDareFinish,
@@ -14,6 +15,7 @@ import {
   expireEvent,
 } from "./events";
 import { endTurn } from "./flow";
+import { DEFAULT_SPICE } from "./rules";
 import { DEFAULT_ROUNDS, DIE_SIDES, MAX_PLAYERS, MIN_PLAYERS, ROUND_OPTIONS, ROUTE_SECONDS } from "./rules";
 import { Level33Error } from "./types";
 import type { Challenge, Deps, Game, GameInput, PlayerState, Turn } from "./types";
@@ -97,12 +99,15 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
   if ([...noAlcohol].some((id) => !ids.includes(id))) {
     throw new Level33Error("BAD_CONFIG", "a drinking preference names somebody who is not playing");
   }
+  const spice = input.spice ?? DEFAULT_SPICE;
+  if (spice !== 1 && spice !== 2 && spice !== 3) throw new Level33Error("BAD_CONFIG", "spice goes from 1 to 3");
   const order = shuffle(ids, rng);
   const game: Game = {
     schema: 1,
     status: "PLAYING",
     rounds,
     adultMode: input.adultMode === true,
+    options: { spice, finalAwards: input.finalAwards !== false, stealDuels: input.stealDuels === true },
     round: 1,
     order,
     players: order.map((id) => newPlayer(id, board.startId, noAlcohol.has(id))),
@@ -402,6 +407,11 @@ export function voteTruthOrDare(
   deps?: Partial<Deps>
 ): Game {
   return act(game, turnSeq, null, now, deps, (m, turn, player, d) => applyTruthOrDareVote(m, turn, player, voterId, fulfilled, now, d));
+}
+
+/** CF-5: in a stealing duel the player in turn chooses the opponent. */
+export function chooseDuelOpponent(game: Game, actorId: string, turnSeq: number, opponentId: string, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyDuelOpponent(m, turn, player, opponentId, now, d));
 }
 
 /** DU-2: a duelist answers the question now open. */

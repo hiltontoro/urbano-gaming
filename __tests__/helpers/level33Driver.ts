@@ -2,6 +2,7 @@ import { duelKey } from "../../lib/level33/arithmetic";
 import {
   answerDuel,
   answerQuiz,
+  chooseDuelOpponent,
   pickOption,
   submitEntry,
   tapClock,
@@ -38,6 +39,8 @@ export function closeEvent(game: Game, now: number, deps?: Partial<Deps>): { gam
       if (event.step === "CHOOSE") g = chooseTruthOrDare(g, actor, seq as number, "TRUTH", t, deps);
       else if (event.step === "PERFORM") g = finishTruthOrDare(g, actor, seq as number, "DONE", t, deps);
       else g = voteTruthOrDare(g, event.voters.find((id) => !event.voted.includes(id)) as string, seq as number, true, t, deps);
+    } else if (event.kind === "DUEL_CHOICE") {
+      g = chooseDuelOpponent(g, actor, seq as number, event.candidates[0], t, deps);
     } else if (event.kind === "DUEL") {
       t = Math.max(t, event.openedAt + 10);
       const index = event.index;

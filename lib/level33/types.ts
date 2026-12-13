@@ -52,6 +52,8 @@ export interface TruthOrDareCard {
   kind: CardKind;
   /** AD-3: used only in adult mode, and it carries a non-alcoholic substitute (AD-4). */
   adult: boolean;
+  /** CF-3: how daring it is, 1 (mild) to 3; a game only draws cards up to its own level. */
+  spice: 1 | 2 | 3;
 }
 
 export type ChoiceEffect =
@@ -226,8 +228,17 @@ export interface DuelAnswer {
   ms: number;
 }
 
+/** CF-5: with stealing duels on, the player in turn first chooses who to duel. */
+export interface DuelChoiceEvent {
+  kind: "DUEL_CHOICE";
+  /** Who may be chosen (DU-1 still holds: nobody automatic, not the same one twice in a row). */
+  candidates: string[];
+}
+
 export interface DuelEvent {
   kind: "DUEL";
+  /** CF-5: the winner takes the points from the loser instead of the usual +3 and -1. */
+  steal: boolean;
   opponentId: string;
   /** Shown only to the two duelists (VI-3). */
   questions: DuelQuestion[];
@@ -254,7 +265,7 @@ export interface ChoiceEvent {
   cardId: string;
 }
 
-export type TurnEvent = TruthOrDareEvent | DuelEvent | RouletteEvent | ChoiceEvent;
+export type TurnEvent = TruthOrDareEvent | DuelChoiceEvent | DuelEvent | RouletteEvent | ChoiceEvent;
 
 /** What everybody may know about the last event that closed (VI-2). */
 export type EventResult =
@@ -277,6 +288,8 @@ export type EventResult =
       opponentId: string | null;
       /** From the point of view of the player in turn. */
       outcome: "WON" | "LOST" | "DRAW" | "NO_OPPONENT";
+      /** CF-5: the points went from the loser to the winner. */
+      steal: boolean;
       correct: { player: number; opponent: number };
       ms: { player: number; opponent: number };
       points: { player: number; opponent: number };
@@ -442,6 +455,8 @@ export interface Game {
   rounds: number;
   /** AD-1: set before the game; it can only be turned off during it (AD-6). */
   adultMode: boolean;
+  /** CF-3 to CF-5: what the host chose when creating the game. */
+  options: GameOptions;
   /** Current round, 1-based. */
   round: number;
   /** CF-2: fixed for the whole game. */
@@ -494,6 +509,16 @@ export interface Deps {
   inPlace?: boolean;
 }
 
+/** What the host chooses besides the rounds and adult mode (section 4). */
+export interface GameOptions {
+  /** CF-3: how daring the Truth or Dare cards may be, 1 (mild) to 3. */
+  spice: 1 | 2 | 3;
+  /** CF-4: whether the final awards are given. */
+  finalAwards: boolean;
+  /** CF-5: duels where the player chooses the opponent and the winner takes the loser's points. */
+  stealDuels: boolean;
+}
+
 export interface GameInput {
   playerIds: readonly string[];
   rounds?: number;
@@ -501,6 +526,10 @@ export interface GameInput {
   adultMode?: boolean;
   /** AD-3: ids of the players who prefer not to drink. */
   noAlcohol?: readonly string[];
+  /** CF-3 to CF-5; defaults: spice 2, final awards on, stealing duels off. */
+  spice?: number;
+  finalAwards?: boolean;
+  stealDuels?: boolean;
   /** Tests and the simulation only: false plays without round challenges. */
   roundChallenges?: boolean;
 }

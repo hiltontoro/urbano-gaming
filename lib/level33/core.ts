@@ -132,7 +132,7 @@ function giveAwards(game: Game): GameResult["awards"] {
 
 /** SC-3, SC-4: the awards, then most points wins; several on top is a tie and names nobody. */
 export function finish(game: Game, now: number): void {
-  const awards = giveAwards(game);
+  const awards = game.options.finalAwards ? giveAwards(game) : []; // CF-4
   const top = Math.max(...game.players.map((p) => p.score));
   const winners = game.players.filter((p) => p.score === top).map((p) => p.id);
   const result: GameResult = {
