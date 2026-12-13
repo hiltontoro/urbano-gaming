@@ -80,6 +80,11 @@
   .photo .gone { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:14px; }
   .refpic { display:block; width:130px; height:130px; margin:6px auto; background:#fff; border-radius:12px; }
   .rules li { margin:8px 0; }
+  #closer { background:#000d; overflow:auto; z-index:6; }
+  #closer .sheet { width:100%; max-width:440px; margin:auto; background:var(--card); border:1px solid var(--line2); border-radius:20px; padding:18px; }
+  #closer .sheet button { width:100%; }
+  button.danger { background:var(--red); color:#fff; }
+  .farewell { color:var(--good); }
   .choices { display:grid; gap:8px; margin-top:10px; }
   .arrow { cursor:pointer; }
   .arrow circle { animation:pulse .9s ease-in-out infinite alternate; }
@@ -100,6 +105,7 @@
 <div id="dock"><div class="inner"></div></div>
 <div id="modal" class="overlay" role="dialog" aria-modal="true"></div>
 <div id="stage" class="overlay" aria-live="polite"></div>
+<div id="closer" class="overlay" role="dialog" aria-modal="true"></div>
 <script>
 (function () {
   "use strict";
@@ -122,6 +128,20 @@
   var walking = null;      // the move being animated: { playerId, position }
   var minimized = "";      // the popup the player put aside
   var joinMode = null;     // before a room: null (choose), "join" or "create"
+  var stillOpen = null;    // creating was refused: this phone's room that is still open, and the name typed
+  var farewell = "";       // said once, after closing a room
+  var closer = document.getElementById("closer");
+
+  // What tells the server that two rooms were opened from the same phone. It opens nothing by itself.
+  function ownerKey() {
+    var key = null;
+    try { key = localStorage.getItem("level33-dueno"); } catch (e) {}
+    if (!key) {
+      key = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(24)), function (n) { return ("0" + n.toString(16)).slice(-2); }).join("");
+      try { localStorage.setItem("level33-dueno", key); } catch (e) {}
+    }
+    return key;
+  }
 
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   function save() { try { if (session) localStorage.setItem(KEY, JSON.stringify(session)); else localStorage.removeItem(KEY); } catch (e) {} }
@@ -151,7 +171,8 @@
   function card(title) { var c = el("div", null, { class: "card" }); if (title) c.appendChild(el("h2", title)); return c; }
 
   var MESSAGES = {
-    NOT_FOUND: "No existe esa sala, o el servidor se reinició. Crea una nueva.",
+    NOT_FOUND: "Esa sala no existe o ya la cerraron.",
+    BUSY: "Vuelve a intentarlo.",
     UNAUTHORIZED: "Esta sala ya no te reconoce. Vuelve a entrar.",
     FORBIDDEN: "Eso solo puede hacerlo quien creó la sala.",
     NAME_TAKEN: "Ya lo tiene otra persona.",
@@ -166,6 +187,7 @@
   function api(method, path, body) {
     var headers = { "content-type": "application/json" };
     if (session && session.token) headers["x-level33-token"] = session.token;
+    else if (method === "POST" && path === "") headers["x-level33-owner"] = ownerKey();
     return fetch("/api/level33/rooms" + path, { method: method, headers: headers, cache: "no-store", body: body ? JSON.stringify(body) : undefined })
       .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); });
   }
@@ -181,13 +203,17 @@
     news();
     render();
   }
-  function refresh() { if (session && !busy) api("GET", "/" + session.code).then(take).catch(function () {}); }
+  function refresh() {
+    var asked = session;
+    // an answer for a room this phone has already left says nothing about the screen now
+    if (asked && !busy) api("GET", "/" + asked.code).then(function (r) { if (session === asked) take(r); }).catch(function () {});
+  }
   function act(action) {
     if (!session || busy) return;
     busy = true;
     api("POST", "/" + session.code, action).then(function (r) { busy = false; take(r); }).catch(function () { busy = false; });
   }
-  function leave() { session = null; view = null; seen = null; queue = []; joinMode = null; save(); render(); }
+  function leave() { session = null; view = null; seen = null; queue = []; joinMode = null; stillOpen = null; photoCache = {}; save(); render(); }
 
   // ------------------------------------------------------------------ names
   function member(id) { return (view && view.members.filter(function (x) { return x.id === id; })[0]) || { name: "?", avatar: "❔" }; }
@@ -459,7 +485,7 @@
   // ------------------------------------------------------------------ screens
   function render() {
     document.querySelector("h1").style.display = view && view.started ? "none" : "";
-    if (!session || !view) { show("lobby", "lobby:" + joinMode, lobby); closeGame(); return; }
+    if (!session || !view) { show("lobby", "lobby:" + joinMode + ":" + (stillOpen && stillOpen.room) + ":" + farewell, lobby); closeGame(); return; }
     if (!view.started) { show("waiting", JSON.stringify([view.members, view.settings, view.you]), waiting); closeGame(); return; }
     var g = view.game;
     if (screen !== "game:" + g.createdAt + g.adultMode) {
@@ -493,8 +519,26 @@
   // Two doors first, then only what that door needs: one gold button per screen,
   // so nobody creates a room while trying to join one.
   function lobby() {
-    var go = function (mode) { joinMode = mode; errorBox.textContent = ""; render(); };
+    var go = function (mode) { joinMode = mode; stillOpen = null; farewell = ""; errorBox.textContent = ""; render(); };
+    var enter = function (path, body) {
+      api("POST", path, body).then(function (r) {
+        if (r.data.error === "ALREADY_OPEN") { stillOpen = { room: r.data.room, name: body.name }; errorBox.textContent = ""; return render(); }
+        if (!r.ok) return fail(r.data.error);
+        joinMode = null; stillOpen = null; farewell = "";
+        session = { code: r.data.code, token: r.data.token }; save(); refresh();
+      });
+    };
+    if (stillOpen) {
+      var open = card("Ya tienes una sala abierta");
+      add(open, stillOpen.room ? el("div", stillOpen.room, { class: "code" }) : null,
+        el("p", "Solo puedes tener una. Si abres otra, esa se cierra y se borra con sus fotos.", { class: "mute" }),
+        row(button("Borrar esa y abrir una nueva", function () { enter("", { name: stillOpen.name, replace: true }); }, "danger"),
+          button("Cancelar", function () { go(null); }, "ghost")));
+      app.appendChild(open);
+      return;
+    }
     if (!joinMode) {
+      if (farewell) app.appendChild(el("p", farewell, { class: "farewell" }));
       var start = card("¿Cómo quieres jugar?");
       add(start,
         add(button("", function () { go("join"); }, "door"), el("b", "Tengo un código"), el("span", "Entrar a la sala de alguien")),
@@ -518,18 +562,15 @@
         if (!typed) { errorBox.textContent = "Escribe el código de la sala."; code.focus(); return; }
         path = "/" + encodeURIComponent(typed) + "/join";
       }
-      api("POST", path, { name: name.value }).then(function (r) {
-        if (!r.ok) return fail(r.data.error);
-        joinMode = null;
-        session = { code: r.data.code, token: r.data.token }; save(); refresh();
-      });
+      enter(path, { name: name.value });
     });
     app.appendChild(form);
   }
 
   function waiting() {
     var c = card("Sala");
-    add(c, el("div", view.code, { class: "code" }), el("p", "Los demás entran con este código desde su teléfono.", { class: "mute" }));
+    add(c, el("div", view.code, { class: "code" }), el("p", "Los demás entran con este código desde su teléfono.", { class: "mute" }),
+      el("p", "La sala y todo lo que hay en ella se borran al cerrarla, o solas el " + new Date(view.expiresAt).toLocaleString("es", { weekday: "long", hour: "numeric", minute: "2-digit" }) + ".", { class: "mute" }));
     view.members.forEach(function (m) { add(c, el("div", m.avatar + " " + m.name + (m.id === view.you.id ? " (tú)" : ""))); });
     app.appendChild(c);
 
@@ -565,7 +606,7 @@
       add(o, el("p", s.rounds + " rondas · picante " + s.spice + " · " + (s.adultMode ? "con alcohol" : "sin alcohol"), { class: "mute" }), el("p", "Esperando a que empiece la partida…"));
     }
     app.appendChild(o);
-    app.appendChild(row(button("Salir", leave, "ghost small")));
+    app.appendChild(row(view.you.isHost ? button("Cerrar sala", openCloser, "ghost small") : button("Salir", leave, "ghost small")));
   }
 
   // ------------------------------------------------------------------ around the board
@@ -596,8 +637,10 @@
       add(c, el("div", g.result.tie ? "Empate" : "Gana " + names(g.result.winners), { class: "big" }));
       if (g.result.tie) add(c, el("p", names(g.result.winners), { class: "mute" }));
       if (view.you.isHost) add(c, row(button("Jugar otra", function () { act({ type: "start" }); })));
-      add(c, row(button("Salir", leave, "ghost small")));
+      add(c, row(view.you.isHost ? button("Cerrar sala", openCloser, "ghost") : button("Salir", leave, "ghost small")));
       box.appendChild(c);
+    } else if (view.you.isHost) {
+      box.appendChild(row(button("Cerrar sala", openCloser, "ghost small")));
     }
   }
 
@@ -823,12 +866,13 @@
   function takeBackButton() {
     return button("Quitar mi foto", function () { pendingSelfie = null; act({ type: "removeSelfie" }); }, "ghost small");
   }
-  // the player who is in the picture may keep it, marked, on their own phone
-  function saveMemory(subjectId, strokes, caption) {
-    photoOf(subjectId).then(function (data) {
-      if (!data) return;
-      var img = new Image();
-      img.onload = function () {
+  // a selfie with what the game put on it, marked, as one picture
+  function compose(picture_, strokes, caption) {
+    return picture_.then(function (data) {
+      if (!data) return null;
+      return new Promise(function (done) {
+        var img = new Image();
+        img.onload = function () {
         var canvas = document.createElement("canvas");
         canvas.width = 720; canvas.height = 840;
         var c = canvas.getContext("2d");
@@ -844,13 +888,69 @@
         if (caption) c.fillText(caption.length > 48 ? caption.slice(0, 47) + "…" : caption, 360, 764, 690);
         c.fillStyle = "#d4af37"; c.font = "800 34px -apple-system, system-ui, sans-serif";
         c.fillText("URBANO · Level 33", 360, caption ? 814 : 792);
-        var link = el("a", null, { href: canvas.toDataURL("image/jpeg", 0.9), download: "urbano-level33.jpg" });
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
+        done(canvas.toDataURL("image/jpeg", 0.9));
       };
+      img.onerror = function () { done(null); };
       img.src = data;
+      });
     });
+  }
+  function download(address, name) {
+    var link = el("a", null, { href: address, download: name });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  // the player who is in the picture may keep it on their own phone
+  function saveMemory(subjectId, strokes, caption) {
+    compose(photoOf(subjectId), strokes, caption).then(function (picture_) { if (picture_) download(picture_, "urbano-level33.jpg"); });
+  }
+
+  // ------------------------------------------------------------------ closing the room
+  // the phone's own share sheet when it has one (that is how pictures reach a gallery), else plain downloads
+  function savePictures(pictures) {
+    var files = pictures.map(function (address, i) {
+      var raw = atob(address.slice(address.indexOf(",") + 1)), bytes = new Uint8Array(raw.length);
+      for (var j = 0; j < raw.length; j += 1) bytes[j] = raw.charCodeAt(j);
+      return new File([bytes], "urbano-level33-" + (i + 1) + ".jpg", { type: "image/jpeg" });
+    });
+    if (navigator.canShare && navigator.canShare({ files: files })) { navigator.share({ files: files }).catch(function () {}); return; }
+    pictures.reduce(function (before, address, i) {
+      return before.then(function () { download(address, "urbano-level33-" + (i + 1) + ".jpg"); return wait(400); });
+    }, Promise.resolve());
+  }
+  function openCloser() {
+    var code = session.code, album = view.album.slice();
+    var sheet = el("div", null, { class: "sheet" });
+    var shut = function () { closer.style.display = "none"; closer.textContent = ""; };
+    add(sheet, el("h2", "¿Seguro que quieres cerrar la sala?"),
+      el("p", "Se borra todo lo que hay en ella: jugadores, puntos y fotos. No se puede deshacer."));
+    if (album.length) {
+      var ready = null;
+      var save = button("Preparando las fotos…", function () { if (ready) savePictures(ready); });
+      save.disabled = true;
+      add(sheet, el("p", "Si quieres quedarte con las fotos de los juegos (" + album.length + "), descárgalas antes.", { class: "mute" }), row(save));
+      Promise.all(album.map(function (entry) {
+        var bytes = api("GET", "/" + code + "/photos/" + encodeURIComponent(entry.photo)).then(function (r) { return r.ok ? r.data.image : null; });
+        return compose(bytes, entry.strokes, entry.caption);
+      })).then(function (pictures) {
+        ready = pictures.filter(Boolean);
+        save.textContent = "Descargar fotos (" + ready.length + ")";
+        save.disabled = !ready.length;
+      }).catch(function () { save.textContent = "No pude preparar las fotos"; });
+    }
+    add(sheet, row(button("Sí, cerrar y borrar", function () {
+      api("DELETE", "/" + code).then(function (r) {
+        if (!r.ok) return fail(r.data.error);
+        shut();
+        farewell = "Sala cerrada. Se borró todo su contenido.";
+        errorBox.textContent = "";
+        leave();
+      });
+    }, "danger")), row(button("Cancelar", shut, "ghost")));
+    closer.textContent = "";
+    closer.appendChild(sheet);
+    closer.style.display = "grid";
   }
 
   function selfieStep(sheet, ch) {
@@ -865,7 +965,7 @@
     } else {
       add(sheet, row(button("📸 Tomar selfie", function () { picker.click(); })));
     }
-    add(sheet, el("p", "La verán los de esta sala y van a jugar con ella. Puedes quitarla cuando quieras.", { class: "mute" }),
+    add(sheet, el("p", "La verán los de esta sala y van a jugar con ella. Quien creó la sala puede guardar las fotos de los juegos. Puedes quitarla cuando quieras; todo se borra al cerrar la sala.", { class: "mute" }),
       el("p", "Listas " + ch.selfies.length + " de " + ch.participants.length + ".", { class: "mute" }));
   }
 

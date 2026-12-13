@@ -169,7 +169,7 @@ describe("the rehearsal's HTTP routes", () => {
     else process.env.LEVEL33_REHEARSAL = previous;
   });
   const post = (body: unknown, token?: string) =>
-    new Request("http://localhost/api/level33/rooms", { method: "POST", body: JSON.stringify(body), headers: token ? { "x-level33-token": token } : {} });
+    new Request("http://localhost/api/level33/rooms", { method: "POST", body: JSON.stringify(body), headers: { "x-level33-owner": "owner-of-the-test-phone", ...(token ? { "x-level33-token": token } : {}) } });
 
   it("answer 404 to everything unless the rehearsal is switched on", async () => {
     delete process.env.LEVEL33_REHEARSAL;
@@ -281,7 +281,8 @@ describe("selfies stay with the room (founder, 2026-12-13)", () => {
     const ana = joinRoom(store, code, "Ana").token;
     expect(() => actInRoom(store, code, ana, { type: "selfie", round: 1, image: PHOTO }, T0)).toThrow();
     const me = readRoom(store, code, ana, T0).you.id;
-    store.get(code)!.photos.set(me, { image: PHOTO, version: 1 });
+    store.get(code)!.photos.set(`${me}~1`, { image: PHOTO, version: 1 });
+    store.get(code)!.current[me] = `${me}~1`;
     expect(readRoom(store, code, host, T0).photos).toEqual({ [me]: 1 });
     expect(JSON.stringify(readRoom(store, code, host, T0))).not.toContain("base64");
     expect(readPhoto(store, code, host, me)).toEqual({ image: PHOTO });

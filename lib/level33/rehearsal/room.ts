@@ -85,6 +85,18 @@ interface Member {
   noAlcohol: boolean;
 }
 
+export interface AlbumEntry {
+  photo: string;
+  subjectId: string;
+  authorId: string;
+  /** PAINT: the strokes. */
+  strokes: string | null;
+  /** CAPTION: the words. */
+  caption: string | null;
+}
+
+const ALBUM_LIMIT = 150;
+
 export interface Room {
   code: string;
   hostId: string;
@@ -92,20 +104,31 @@ export interface Room {
   settings: RoomSettings;
   game: Game | null;
   createdAt: number;
-  /** Selfies by member id, in this process's memory only: never written to disk or to any service. */
+  /**
+   * Selfies, by key `<member>~<version>`. A picture never changes once stored:
+   * a new one gets a new key, so the album can keep pointing at an older one.
+   */
   photos: Map<string, { image: string; version: number }>;
+  /** Each member's selfie in use now. */
+  current: Record<string, string>;
+  /** What the selfie games of this room produced, so it can be saved before the room is deleted. */
+  album: AlbumEntry[];
+  /** The last challenge already copied into the album. */
+  archived: string;
 }
 
 export type RoomStore = Map<string, Room>;
 
-export type RoomErrorCode = "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "BAD_INPUT" | "ROOM_FULL" | "ALREADY_STARTED" | "NAME_TAKEN";
+export type RoomErrorCode = "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "BAD_INPUT" | "ROOM_FULL" | "ALREADY_STARTED" | "NAME_TAKEN" | "ALREADY_OPEN" | "BUSY";
 
 export class RoomError extends Error {
   readonly code: RoomErrorCode;
+  readonly detail?: string;
   constructor(code: RoomErrorCode, detail?: string) {
     super(detail ? `${code}: ${detail}` : code);
     this.name = "RoomError";
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -147,11 +170,34 @@ function addMember(room: Room, rawName: unknown): { memberId: string; token: str
 
 export function createRoom(store: RoomStore, name: unknown, now: number): { code: string; memberId: string; token: string } {
   const room: Room = { code: newCode(store), hostId: "", members: [], settings: { ...DEFAULT_SETTINGS }, game: null,
-    photos: new Map(), createdAt: now };
+    photos: new Map(), current: {}, album: [], archived: "", createdAt: now };
   const joined = addMember(room, name);
   room.hostId = joined.memberId;
   store.set(room.code, room);
   return { code: room.code, ...joined };
+}
+
+/** Forgets the selfie a member has in use, keeping the picture if the album still shows it. */
+function dropCurrent(room: Room, memberId: string): void {
+  const key = room.current[memberId];
+  if (!key) return;
+  delete room.current[memberId];
+  if (!room.album.some((entry) => entry.photo === key)) room.photos.delete(key);
+}
+
+/** Copies the finished selfie game into the album, once. */
+function archive(room: Room): void {
+  const last = room.game?.lastChallenge;
+  if (!room.game || !last?.entries || !last.entries.some((e) => e.subjectId)) return;
+  const stamp = `${room.game.createdAt}:${last.round}`;
+  if (room.archived === stamp) return;
+  room.archived = stamp;
+  const input = STANDARD_CONTENT.challenges.find((def) => def.id === last.id)?.input;
+  for (const entry of last.entries) {
+    const photo = entry.subjectId ? room.current[entry.subjectId] : undefined;
+    if (!photo || entry.hidden || room.album.length >= ALBUM_LIMIT) continue;
+    room.album.push({ photo, subjectId: entry.subjectId!, authorId: entry.playerId, strokes: input === "PAINT" ? entry.text : null, caption: input === "CAPTION" ? entry.text : null });
+  }
 }
 
 function roomOf(store: RoomStore, code: unknown): Room {
@@ -174,7 +220,8 @@ export function cleanPhoto(value: unknown): string {
 export function readPhoto(store: RoomStore, code: unknown, token: unknown, memberId: unknown): { image: string } {
   const room = roomOf(store, code);
   memberOf(room, token);
-  const photo = typeof memberId === "string" ? room.photos.get(memberId) : undefined;
+  // a member id means their selfie in use; an album entry names its picture directly
+  const photo = typeof memberId === "string" ? room.photos.get(room.current[memberId] ?? memberId) : undefined;
   if (!photo) throw new RoomError("NOT_FOUND");
   return { image: photo.image };
 }
@@ -213,6 +260,8 @@ export interface RoomView {
   game: GameView | null;
   /** Which members have a selfie, and which version of it: the pictures are fetched one by one. */
   photos: Record<string, number>;
+  /** For whoever opened the room only. */
+  album: AlbumEntry[];
   /** Provisional rehearsal texts for what is on the table right now. */
   texts: Record<string, unknown>;
 }
@@ -252,6 +301,7 @@ export function readRoom(store: RoomStore, code: unknown, token: unknown, now: n
   const room = roomOf(store, code);
   const member = memberOf(room, token);
   if (room.game) room.game = tick(room.game, now);
+  archive(room);
   const game = room.game ? projectGame(room.game, member.id, now) : null;
   return {
     code: room.code,
@@ -263,7 +313,9 @@ export function readRoom(store: RoomStore, code: unknown, token: unknown, now: n
     board: STANDARD_BOARD,
     wheels: STANDARD_CONTENT.roulette,
     game,
-    photos: Object.fromEntries(Array.from(room.photos, ([id, photo]) => [id, photo.version])),
+    photos: Object.fromEntries(Object.entries(room.current).filter(([, key]) => room.photos.has(key)).map(([id, key]) => [id, room.photos.get(key)!.version])),
+    // whoever opened the room may save everything before deleting it
+    album: member.id === room.hostId ? room.album.map((entry) => ({ ...entry })) : [],
     texts: game && room.game ? textsFor(game, room.game) : {},
   };
 }
@@ -297,6 +349,17 @@ function settingsFrom(current: RoomSettings, raw: Record<string, unknown>): Room
  * else.
  */
 export function actInRoom(store: RoomStore, code: unknown, token: unknown, action: Record<string, unknown>, now: number): void {
+  perform(store, code, token, action, now);
+  archive(roomOf(store, code));
+}
+
+/** Who holds this token in the room, and whether they opened it. */
+export function whoIs(room: Room, token: unknown): { memberId: string; isHost: boolean } {
+  const member = memberOf(room, token);
+  return { memberId: member.id, isHost: member.id === room.hostId };
+}
+
+function perform(store: RoomStore, code: unknown, token: unknown, action: Record<string, unknown>, now: number): void {
   const room = roomOf(store, code);
   const member = memberOf(room, token);
   const type = action.type;
@@ -320,7 +383,10 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
   }
   if (type === "removeSelfie") {
     // whoever is in the picture may take it back at any time, also after the game it was for
-    room.photos.delete(member.id);
+    // every picture of theirs, the ones already in the album too
+    for (const key of Array.from(room.photos.keys())) if (key.startsWith(`${member.id}~`)) room.photos.delete(key);
+    delete room.current[member.id];
+    room.album = room.album.filter((entry) => entry.subjectId !== member.id);
     const open = room.game?.challenge;
     if (room.game && open?.mechanic === "WRITE_VOTE" && open.selfies.includes(member.id)) room.game = removeSelfie(room.game, member.id, open.round, now);
     return;
@@ -329,7 +395,8 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     requireHost(room, member);
     if (room.game && room.game.status === "PLAYING") throw new RoomError("ALREADY_STARTED");
     if (room.members.length < MIN_PLAYERS) throw new RoomError("BAD_INPUT", "at least two players");
-    room.photos.clear();
+    // a new game starts with no selfie in use; what the album holds stays until the room closes
+    for (const id of Object.keys(room.current)) dropCurrent(room, id);
     room.game = createGame(
       // the rehearsal opens with the three selfie games and then the drawing one, so they are sure to be seen
       { playerIds: room.members.map((m) => m.id), openingChallenges: ["P-20", "P-21", "P-22", "P-19"], ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
@@ -382,7 +449,10 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
       const image = cleanPhoto(action.image);
       // the engine says whether a selfie is wanted now, before the picture is kept
       room.game = submitSelfie(game, me, n("round"), now);
-      room.photos.set(me, { image, version: now });
+      const key = `${me}~${now}-${randomBytes(3).toString("hex")}`;
+      dropCurrent(room, me);
+      room.current[me] = key;
+      room.photos.set(key, { image, version: now });
       return;
     }
     case "entry":
@@ -435,10 +505,11 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
 }
 
 /** Maps what went wrong to an HTTP status and a code a page can show. */
-export function errorResponse(error: unknown): { status: number; code: string } {
+export function errorResponse(error: unknown): { status: number; code: string; room?: string } {
   if (error instanceof RoomError) {
-    const status = { NOT_FOUND: 404, UNAUTHORIZED: 401, FORBIDDEN: 403, BAD_INPUT: 400, ROOM_FULL: 409, ALREADY_STARTED: 409, NAME_TAKEN: 409 }[error.code];
-    return { status, code: error.code };
+    const status = { NOT_FOUND: 404, UNAUTHORIZED: 401, FORBIDDEN: 403, BAD_INPUT: 400, ROOM_FULL: 409, ALREADY_STARTED: 409, NAME_TAKEN: 409, ALREADY_OPEN: 409, BUSY: 503 }[error.code];
+    // the owner of an open room is told its code, so they know which one it is
+    return { status, code: error.code, ...(error.code === "ALREADY_OPEN" && error.detail ? { room: error.detail } : {}) };
   }
   if (error instanceof Level33Error) return { status: 409, code: error.code };
   return { status: 500, code: "INTERNAL" };

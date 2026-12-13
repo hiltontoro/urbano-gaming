@@ -1,16 +1,25 @@
-import { actInRoom, createRoom, errorResponse, isRehearsalEnabled, joinRoom, readRoom, readPhoto } from "./room";
-import type { RoomStore } from "./room";
+import { errorResponse, isRehearsalEnabled } from "./room";
+import { InMemoryLevel33RoomRepository } from "../rooms/inMemoryRepository";
+import { Level33RoomService } from "../rooms/service";
+import { SupabaseLevel33RoomRepository } from "../rooms/supabaseRepository";
 
 /**
- * HTTP for the Level 33 local rehearsal. Every route answers 404 unless
- * LEVEL33_REHEARSAL=1, so this code is inert wherever that is not set.
+ * HTTP for the Level 33 rooms. Every route answers 404 unless the rooms are
+ * switched on: LEVEL33_REHEARSAL=1 keeps them in this process's memory (local
+ * rehearsal), LEVEL33_ROOMS=database keeps them in Supabase. With neither,
+ * this code is inert.
  */
 
-const KEY = Symbol.for("urbano.level33.rehearsal.rooms");
-function store(): RoomStore {
-  const holder = globalThis as unknown as Record<symbol, RoomStore | undefined>;
-  if (!holder[KEY]) holder[KEY] = new Map();
-  return holder[KEY] as RoomStore;
+const KEY = Symbol.for("urbano.level33.room-repository");
+function service(): Level33RoomService | null {
+  if (isRehearsalEnabled()) {
+    const holder = globalThis as unknown as Record<symbol, InMemoryLevel33RoomRepository | undefined>;
+    if (!holder[KEY]) holder[KEY] = new InMemoryLevel33RoomRepository();
+    return new Level33RoomService(holder[KEY] as InMemoryLevel33RoomRepository);
+  }
+  const { LEVEL33_ROOMS, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+  if (LEVEL33_ROOMS !== "database" || !SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return null;
+  return new Level33RoomService(new SupabaseLevel33RoomRepository(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY));
 }
 
 const json = (body: unknown, status = 200): Response =>
@@ -25,32 +34,42 @@ async function body(request: Request): Promise<Record<string, unknown>> {
   }
 }
 
-async function guarded(run: () => Promise<Response> | Response): Promise<Response> {
-  if (!isRehearsalEnabled()) return json({ error: "NOT_FOUND" }, 404);
+async function guarded(run: (rooms: Level33RoomService) => Promise<Response>): Promise<Response> {
+  const rooms = service();
+  if (!rooms) return json({ error: "NOT_FOUND" }, 404);
   try {
-    return await run();
+    return await run(rooms);
   } catch (error) {
-    const { status, code } = errorResponse(error);
-    return json({ error: code }, status);
+    const { status, code, room } = errorResponse(error);
+    return json(room ? { error: code, room } : { error: code }, status);
   }
 }
 
 const tokenOf = (request: Request): string | null => request.headers.get("x-level33-token");
 
 export const handleCreate = (request: Request, now = Date.now()): Promise<Response> =>
-  guarded(async () => json(createRoom(store(), (await body(request)).name, now), 201));
-
-export const handleJoin = (request: Request, code: string): Promise<Response> =>
-  guarded(async () => json(joinRoom(store(), code, (await body(request)).name), 201));
-
-export const handleRead = (request: Request, code: string, now = Date.now()): Promise<Response> =>
-  guarded(() => json(readRoom(store(), code, tokenOf(request), now)));
-
-export const handleAct = (request: Request, code: string, now = Date.now()): Promise<Response> =>
-  guarded(async () => {
-    actInRoom(store(), code, tokenOf(request), await body(request), now);
-    return json(readRoom(store(), code, tokenOf(request), now));
+  guarded(async (rooms) => {
+    const sent = await body(request);
+    return json(await rooms.create(sent.name, request.headers.get("x-level33-owner"), sent.replace === true, now), 201);
   });
 
-export const handlePhoto = (request: Request, code: string, memberId: string): Promise<Response> =>
-  guarded(() => json(readPhoto(store(), code, tokenOf(request), memberId)));
+export const handleJoin = (request: Request, code: string, now = Date.now()): Promise<Response> =>
+  guarded(async (rooms) => json(await rooms.join(code, (await body(request)).name, now), 201));
+
+export const handleRead = (request: Request, code: string, now = Date.now()): Promise<Response> =>
+  guarded(async (rooms) => json(await rooms.read(code, tokenOf(request), now)));
+
+export const handleAct = (request: Request, code: string, now = Date.now()): Promise<Response> =>
+  guarded(async (rooms) => {
+    await rooms.act(code, tokenOf(request), await body(request), now);
+    return json(await rooms.read(code, tokenOf(request), now));
+  });
+
+export const handleClose = (request: Request, code: string, now = Date.now()): Promise<Response> =>
+  guarded(async (rooms) => {
+    await rooms.close(code, tokenOf(request), now);
+    return json({ closed: true });
+  });
+
+export const handlePhoto = (request: Request, code: string, id: string, now = Date.now()): Promise<Response> =>
+  guarded(async (rooms) => json(await rooms.photo(code, tokenOf(request), id, now)));
