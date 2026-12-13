@@ -113,6 +113,7 @@ export interface GameView {
   turn: TurnView | null;
   challenge: ChallengeView | null;
   lastChallenge: Game["lastChallenge"];
+  lastDecree: Game["lastDecree"];
   turnSeq: number;
   usedCards: Game["usedCards"];
   lastEvent: Game["lastEvent"];
@@ -266,6 +267,7 @@ export function projectGame(game: Game, viewerId: string | null, now: number): G
       : null,
     challenge: game.challenge ? challengeView(game.challenge, viewer ? viewer.id : null, now) : null,
     lastChallenge: copy(game.lastChallenge),
+    lastDecree: copy(game.lastDecree),
     turnSeq: game.turnSeq,
     usedCards: copy(game.usedCards),
     lastEvent: copy(game.lastEvent),

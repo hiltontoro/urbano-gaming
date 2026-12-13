@@ -1,4 +1,4 @@
-import type { ChallengeDef, ChallengePrompt, ChoiceCard, Content, RouletteSector, TruthOrDareCard } from "./types";
+import type { ChallengeDef, ChallengePrompt, ChoiceCard, Content, DecreeDef, RouletteSector, TruthOrDareCard } from "./types";
 
 /**
  * URBANO Level 33 — authored content the engine draws from
@@ -76,7 +76,26 @@ export const STANDARD_CHALLENGES: readonly ChallengeDef[] = [
   { id: "P-15", category: "HEAD", mechanic: "QUIZ", quiz: "TRUE_FALSE", minPlayers: 3, easy: true, prompts: prompts("P-15", 60, (i) => ({ answer: i % 2 === 0 })) },
 ];
 
+/**
+ * AI-5: about 15 neutral and 10 adult decrees. The ones the server can
+ * judge lean towards whoever is behind; the ones only the table can judge
+ * (TABLE) carry no points, in adult mode or out of it (AI-4).
+ */
+export const STANDARD_DECREES: readonly DecreeDef[] = [
+  { id: "DG01", criterion: "LAST_PLACE", points: 3, adult: false },
+  { id: "DG02", criterion: "LAST_PLACE", points: 2, adult: false },
+  { id: "DG03", criterion: "LEADER", points: -2, adult: false },
+  { id: "DG04", criterion: "LEADER", points: -1, adult: false },
+  { id: "DG05", criterion: "MOST_CENTER", points: 2, adult: false },
+  { id: "DG06", criterion: "LAST_CHALLENGE_WINNER", points: 1, adult: false },
+  { id: "DG07", criterion: "FIRST_IN_ORDER", points: 1, adult: false },
+  { id: "DG08", criterion: "LAST_IN_ORDER", points: 2, adult: false },
+  ...Array.from({ length: 7 }, (_, i): DecreeDef => ({ id: `DT0${i + 1}`, criterion: "TABLE", points: 0, adult: false })),
+  ...Array.from({ length: 10 }, (_, i): DecreeDef => ({ id: `DA${String(i + 1).padStart(2, "0")}`, criterion: "TABLE", points: 0, adult: true })),
+];
+
 export const STANDARD_CONTENT: Content = {
+  decrees: STANDARD_DECREES,
   truthOrDare: STANDARD_TRUTH_OR_DARE,
   choices: STANDARD_CHOICES,
   roulette: STANDARD_ROULETTE,
@@ -133,6 +152,13 @@ export function validateContent(content: Content): string[] {
   if (content.roulette.some((s) => !Number.isInteger(s.points))) problems.push("sector points must be whole");
   const turn = content.roulette.reduce((sum, s) => sum + s.width, 0);
   if (Math.abs(turn - 360) > 1e-9) problems.push(`the sectors add up to ${turn} degrees, not 360`);
+  unique("decrees", content.decrees.map((d) => d.id));
+  if (!content.decrees.some((d) => !d.adult)) problems.push("there must be at least one neutral decree");
+  for (const decree of content.decrees) {
+    if (decree.criterion === "TABLE" && decree.points !== 0) problems.push(`decree ${decree.id}: only the server's own criteria may carry points`);
+    if (decree.adult && decree.criterion !== "TABLE") problems.push(`decree ${decree.id}: an adult decree is something done at the table`);
+    if (!Number.isInteger(decree.points) || Math.abs(decree.points) > 3) problems.push(`decree ${decree.id}: points go from -3 to 3`);
+  }
   unique("challenges", content.challenges.map((c) => c.id));
   for (const def of content.challenges) {
     unique(`challenge ${def.id} prompts`, def.prompts.map((p) => p.id));

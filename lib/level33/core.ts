@@ -1,9 +1,9 @@
 import { randomInt } from "crypto";
 import { STANDARD_BOARD } from "./board";
 import { STANDARD_CONTENT } from "./content";
-import { MISSED_ACTIONS_TO_AUTOMATIC, ROLL_SECONDS, SCORE_FLOOR } from "./rules";
+import { AWARD_POINTS, MISSED_ACTIONS_TO_AUTOMATIC, ROLL_SECONDS, SCORE_FLOOR } from "./rules";
 import { Level33Error } from "./types";
-import type { Deps, Game, GameResult, PlayerState, PointSource, Turn } from "./types";
+import type { AwardId, Deps, Game, GameResult, PlayerState, PointSource, Turn } from "./types";
 
 export type { Deps };
 
@@ -106,11 +106,37 @@ export function newTurn(game: Game, now: number): Turn {
   };
 }
 
-/** SC-4: most points wins; several on top is a tie and names nobody. */
+/**
+ * SC-3: the final awards, computed from the statistics. Each adds its
+ * points to every player who earned it (a tie is not broken); an award
+ * nobody earned is not given. They are applied in the order they are
+ * revealed, before the winner is decided.
+ */
+function giveAwards(game: Game): GameResult["awards"] {
+  const measures: [AwardId, (p: PlayerState) => number][] = [
+    ["MOST_STEPS", (p) => p.stats.totalSteps],
+    ["MOST_CHALLENGES", (p) => p.stats.challengesWon],
+    ["MOST_TRUTH_OR_DARE", (p) => p.stats.truthOrDare.fulfilled],
+    ["MOST_DUELS", (p) => p.stats.duels.won],
+  ];
+  const given: GameResult["awards"] = [];
+  for (const [id, measure] of measures) {
+    const top = Math.max(...game.players.map(measure));
+    if (top <= 0) continue;
+    const winners = game.players.filter((p) => measure(p) === top);
+    for (const player of winners) award(game, { round: game.rounds, seq: game.turnSeq }, player, "AWARD", AWARD_POINTS, null);
+    given.push({ id, winners: winners.map((p) => p.id), points: AWARD_POINTS });
+  }
+  return given;
+}
+
+/** SC-3, SC-4: the awards, then most points wins; several on top is a tie and names nobody. */
 export function finish(game: Game, now: number): void {
+  const awards = giveAwards(game);
   const top = Math.max(...game.players.map((p) => p.score));
   const winners = game.players.filter((p) => p.score === top).map((p) => p.id);
   const result: GameResult = {
+    awards,
     winners,
     tie: winners.length > 1,
     scores: game.players.map((p) => ({ playerId: p.id, score: p.score })),

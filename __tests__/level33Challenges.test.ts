@@ -372,6 +372,18 @@ describe("write and vote (catalog M1, RC-5)", () => {
     expect(g.lastChallenge!.points).toEqual({ c: 10 });
     expect(g.lastChallenge!.entries!.find((e) => e.playerId === "a")).toEqual({ playerId: "a", text: "", votes: 0, hidden: true });
   });
+
+  it("gives a hidden entry nothing even when whoever voted for it never votes again", () => {
+    let g = allWritten();
+    const bad = entryOf(g, "a");
+    g = voteEntry(g, "b", 1, bad, OPEN + 5000, { content });
+    g = voteEntry(g, "c", 1, bad, OPEN + 5001, { content });
+    g = voteEntry(g, "a", 1, entryOf(g, "d"), OPEN + 5002, { content });
+    g = hideEntry(g, 1, bad, OPEN + 5500, { content });
+    g = tick(g, write(g).deadline, { content }); // b and c do not vote again
+    expect(g.lastChallenge!.points).toEqual({ d: 10 });
+    expect(g.lastChallenge!.entries!.find((e) => e.playerId === "a")).toMatchObject({ votes: 0, hidden: true });
+  });
 });
 
 // ---------------------------------------------------------------------------

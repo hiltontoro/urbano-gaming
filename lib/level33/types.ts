@@ -100,7 +100,34 @@ export interface ChallengeDef {
   prompts: readonly ChallengePrompt[];
 }
 
+/**
+ * AI-3, AI-4: who a decree falls on. Every criterion but TABLE is something
+ * the server knows; TABLE is something only the people in the room can see
+ * (wearing black), so the server names nobody and gives no points.
+ */
+export type DecreeCriterion =
+  | "LAST_PLACE"
+  | "LEADER"
+  | "MOST_CENTER"
+  | "LAST_CHALLENGE_WINNER"
+  | "FIRST_IN_ORDER"
+  | "LAST_IN_ORDER"
+  | "TABLE";
+
+/** An authored decree of the AI. Its text lives in the story pack. */
+export interface DecreeDef {
+  id: string;
+  criterion: DecreeCriterion;
+  /** Points for each player it falls on; always 0 for TABLE. */
+  points: number;
+  /** AD-3: only in adult mode; it carries a non-alcoholic substitute. */
+  adult: boolean;
+}
+
+export type AwardId = "MOST_STEPS" | "MOST_CHALLENGES" | "MOST_TRUTH_OR_DARE" | "MOST_DUELS";
+
 export interface Content {
+  decrees: readonly DecreeDef[];
   truthOrDare: readonly TruthOrDareCard[];
   choices: readonly ChoiceCard[];
   /** In the order they sit on the wheel, starting at angle 0. */
@@ -114,7 +141,7 @@ export interface Content {
 
 export type GameStatus = "PLAYING" | "FINISHED";
 export type TurnPhase = "AWAITING_ROLL" | "AWAITING_ROUTE" | "EVENT";
-export type PointSource = "SPACE" | "CENTER" | "TRUTH_OR_DARE" | "DUEL" | "ROULETTE" | "CHOICE" | "CHALLENGE";
+export type PointSource = "SPACE" | "CENTER" | "TRUTH_OR_DARE" | "DUEL" | "ROULETTE" | "CHOICE" | "CHALLENGE" | "DECREE" | "AWARD";
 
 export interface ForkRecord {
   turnSeq: number;
@@ -141,6 +168,8 @@ export interface PlayerStats {
   duels: { won: number; lost: number; drawn: number };
   roulette: { spins: number };
   choices: { chosen: number; defaulted: number };
+  /** Round challenges in which nobody scored more than this player (SC-3). */
+  challengesWon: number;
 }
 
 export interface PlayerState {
@@ -384,7 +413,23 @@ export interface LedgerEntry {
   scoreAfter: number;
 }
 
+/** What everybody may know about the last decree (AI-2). */
+export interface DecreeResult {
+  round: number;
+  id: string;
+  criterion: DecreeCriterion;
+  adult: boolean;
+  /** Who it fell on; empty for a TABLE decree, which the people in the room apply themselves. */
+  targets: string[];
+  /** Points really given, by player. */
+  points: Record<string, number>;
+  /** Decrees replaced by the host this round (AI-6). */
+  replaced: number;
+}
+
 export interface GameResult {
+  /** SC-3: in the order they are revealed. An award nobody earned is not in the list. */
+  awards: { id: AwardId; winners: string[]; points: number }[];
   /** SC-4: several winners means the game is announced as a tie. */
   winners: string[];
   tie: boolean;
@@ -408,6 +453,8 @@ export interface Game {
   /** RC-1: the challenge of the round that just ended, while it is open. */
   challenge: Challenge | null;
   lastChallenge: ChallengeResult | null;
+  lastDecree: DecreeResult | null;
+  usedDecrees: string[];
   /** RC-2: so none repeats until all have been played, nor two of a category in a row. */
   usedChallenges: string[];
   usedPrompts: Record<string, string[]>;

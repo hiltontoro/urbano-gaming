@@ -1,5 +1,6 @@
 import { makeQuestion } from "./arithmetic";
 import { award, nextRound, pick, playerOf, present, shuffle } from "./core";
+import { afterChallenge } from "./decrees";
 import {
   CHALLENGE_ENTRY_MAX_LENGTH,
   CHALLENGE_MATCH_POINTS,
@@ -152,7 +153,7 @@ export function openChallenge(game: Game, now: number, deps: Deps): void {
   const def = chooseChallenge(game, participants.length, deps);
   if (!def) {
     game.lastChallenge = skipped(game.round);
-    nextRound(game, now);
+    afterChallenge(game, now, deps);
     return;
   }
   game.usedChallenges.push(def.id);
@@ -243,7 +244,13 @@ function minimumOf(challenge: Challenge, deps: Deps): number {
 }
 
 /** RC-9: gives the points through the ledger, publishes the result and starts the next round. */
-function close(game: Game, challenge: Challenge, result: Omit<ChallengeResult, "round" | "id" | "mechanic" | "promptId">, now: number): void {
+function close(
+  game: Game,
+  challenge: Challenge,
+  result: Omit<ChallengeResult, "round" | "id" | "mechanic" | "promptId">,
+  now: number,
+  deps: Deps
+): void {
   const at = { round: challenge.round, seq: game.turnSeq };
   const applied: Record<string, number> = {};
   for (const [id, points] of Object.entries(result.points)) {
@@ -257,8 +264,11 @@ function close(game: Game, challenge: Challenge, result: Omit<ChallengeResult, "
     ...result,
     points: applied,
   };
+  // SC-3: whoever scored most in it won the challenge
+  const top = Math.max(0, ...Object.values(applied));
+  if (top > 0) for (const [id, points] of Object.entries(applied)) if (points === top) playerOf(game, id).stats.challengesWon += 1;
   game.challenge = null;
-  nextRound(game, now);
+  afterChallenge(game, now, deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -279,7 +289,7 @@ export function cleanEntry(text: unknown): string {
 function closeWriting(game: Game, challenge: WriteVoteChallenge, now: number, deps: Deps): void {
   const authors = shuffle(challenge.submitted, deps.rng);
   if (authors.length < minimumOf(challenge, deps)) {
-    close(game, challenge, { skipped: true, points: {} }, now); // RC-6
+    close(game, challenge, { skipped: true, points: {} }, now, deps); // RC-6
     return;
   }
   challenge.entries = authors.map((author, i) => ({ entryId: i + 1, text: challenge.secret.texts[author], hidden: false }));
@@ -301,7 +311,7 @@ function closeVoting(game: Game, challenge: WriteVoteChallenge, now: number, dep
   const voted = entries.filter((entry) => entry.votes > 0);
   const tookPart = entries.filter((entry) => !entry.hidden).length;
   const points = podiumPoints(rank(voted.map((entry) => ({ id: entry.playerId, score: [entry.votes] }))), values(deps).podium, tookPart);
-  close(game, challenge, { skipped: false, points, entries }, now);
+  close(game, challenge, { skipped: false, points, entries }, now, deps);
 }
 
 export function applyEntry(game: Game, challenge: Challenge, playerId: string, text: unknown, now: number, deps: Deps): void {
@@ -355,7 +365,7 @@ function closePick(game: Game, challenge: PickChallenge, now: number, deps: Deps
   const picks = { ...challenge.secret.picks };
   const ids = Object.keys(picks);
   if (ids.length < minimumOf(challenge, deps)) {
-    close(game, challenge, { skipped: true, points: {} }, now); // RC-6
+    close(game, challenge, { skipped: true, points: {} }, now, deps); // RC-6
     return;
   }
   const count = (value: number) => ids.filter((id) => picks[id] === value).length;
@@ -371,7 +381,7 @@ function closePick(game: Game, challenge: PickChallenge, now: number, deps: Deps
     const pays = risky.length <= Math.floor(ids.length / 3);
     for (const id of ids) points[id] = picks[id] === 1 ? (pays ? RISKY_WIN_POINTS : RISKY_LOSS_POINTS) : SAFE_POINTS;
   }
-  close(game, challenge, { skipped: false, points, picks }, now);
+  close(game, challenge, { skipped: false, points, picks }, now, deps);
 }
 
 export function applyPick(game: Game, challenge: Challenge, playerId: string, value: unknown, now: number, deps: Deps): void {
@@ -400,11 +410,11 @@ function closeTap(game: Game, challenge: TimedTapChallenge, now: number, deps: D
   for (const [id, ms] of Object.entries(challenge.secret.taps)) offBy[id] = Math.abs(ms - challenge.targetMs);
   const ids = Object.keys(offBy);
   if (ids.length < minimumOf(challenge, deps)) {
-    close(game, challenge, { skipped: true, points: {} }, now); // RC-6
+    close(game, challenge, { skipped: true, points: {} }, now, deps); // RC-6
     return;
   }
   const points = podiumPoints(rank(ids.map((id) => ({ id, score: [-offBy[id]] }))), values(deps).podium, ids.length);
-  close(game, challenge, { skipped: false, points, offBy }, now);
+  close(game, challenge, { skipped: false, points, offBy }, now, deps);
 }
 
 /** One tap each, judged by the server's clock inside the same latency window as the roulette (RL-3). */
@@ -436,12 +446,12 @@ function closeQuiz(game: Game, challenge: QuizChallenge, now: number, deps: Deps
   }
   const ids = Object.keys(quiz);
   if (ids.length < minimumOf(challenge, deps)) {
-    close(game, challenge, { skipped: true, points: {} }, now); // RC-6
+    close(game, challenge, { skipped: true, points: {} }, now, deps); // RC-6
     return;
   }
   const scoring = ids.filter((id) => quiz[id].correct > 0);
   const points = podiumPoints(rank(scoring.map((id) => ({ id, score: [quiz[id].correct, -quiz[id].ms] }))), values(deps).podium, ids.length);
-  close(game, challenge, { skipped: false, points, quiz }, now);
+  close(game, challenge, { skipped: false, points, quiz }, now, deps);
 }
 
 function nextQuizQuestion(game: Game, challenge: QuizChallenge, now: number, deps: Deps): void {

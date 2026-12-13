@@ -1,3 +1,4 @@
+import { applyDecreeReplacement } from "./decrees";
 import { applyEntry, applyEntryHide, applyEntryVote, applyPick, applyQuizAnswer, applyTap, expireChallenge } from "./challenges";
 import { award, clone, countMiss, newTurn, playerOf, present, shuffle, withDeps } from "./core";
 import {
@@ -68,11 +69,12 @@ function newPlayer(id: string, startId: number, noAlcohol: boolean): PlayerState
       centerPasses: 0,
       landed: {},
       forks: [],
-      pointsBySource: { SPACE: 0, CENTER: 0, TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0, CHALLENGE: 0 },
+      pointsBySource: { SPACE: 0, CENTER: 0, TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0, CHALLENGE: 0, DECREE: 0, AWARD: 0 },
       truthOrDare: { truths: 0, dares: 0, fulfilled: 0, notFulfilled: 0, passed: 0, skipped: 0 },
       duels: { won: 0, lost: 0, drawn: 0 },
       roulette: { spins: 0 },
       choices: { chosen: 0, defaulted: 0 },
+      challengesWon: 0,
     },
   };
 }
@@ -108,6 +110,8 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     turn: null,
     challenge: null,
     lastChallenge: null,
+    lastDecree: null,
+    usedDecrees: [],
     usedChallenges: [],
     usedPrompts: {},
     roundChallenges: input.roundChallenges !== false,
@@ -490,6 +494,18 @@ export function answerQuiz(
   deps?: Partial<Deps>
 ): Game {
   return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyQuizAnswer(m, challenge, playerId, questionIndex, value, now, d));
+}
+
+/**
+ * AI-6: the decree of `round` is replaced by another. `replaced` is the
+ * decree's own count of replacements. Whether the caller is the host is the
+ * room's business.
+ */
+export function replaceDecree(game: Game, round: number, replaced: number, now: number, deps?: Partial<Deps>): Game {
+  const d = withDeps(deps);
+  const m = prepare(game, now, d);
+  applyDecreeReplacement(m, round, replaced, d);
+  return m;
 }
 
 // ---------------------------------------------------------------------------

@@ -249,9 +249,12 @@ describe("what decides a game (founder decision D-8)", () => {
 
   it("documents why the challenges were raised: at 3/2/1 or with none, whoever lands on the Center usually wins", () => {
     const small = everybodyCareful({ podium: [3, 2, 1], match: 3 });
-    expect(small.hitterWinRate).toBeGreaterThan(2 * small.nonHitterWinRate);
+    const now = everybodyCareful();
+    // the smaller the challenges, the more landing on the Center weighs
+    expect(small.hitterWinRate / small.nonHitterWinRate).toBeGreaterThan(now.hitterWinRate / now.nonHitterWinRate + 0.2);
     const none = everybodyCareful(null);
-    expect(none.hitterWinRate).toBeGreaterThan(4 * none.nonHitterWinRate);
+    expect(none.hitterWinRate / none.nonHitterWinRate).toBeGreaterThan(small.hitterWinRate / small.nonHitterWinRate + 0.2);
+    expect(none.hitterWinRate).toBeGreaterThan(2.5 * none.nonHitterWinRate);
   }, SLOW);
 });
 

@@ -70,6 +70,12 @@ export const CHALLENGE_QUIZ_QUESTION_SECONDS = 8;
 export const CHALLENGE_MATH_QUESTIONS = 5;
 export const CHALLENGE_TRUE_FALSE_QUESTIONS = 6;
 
+/** AI-5: a decree after the challenge of every third round. */
+export const DECREE_EVERY_ROUNDS = 3;
+
+/** SC-3: each final award (founder, 2026-12-11). */
+export const AWARD_POINTS = 5;
+
 /** RC-5: user-written text. */
 export const CHALLENGE_ENTRY_MAX_LENGTH = 140;
 
