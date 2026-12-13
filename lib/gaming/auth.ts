@@ -53,7 +53,10 @@ export class SupabaseAuthUserVerifier implements AuthUserVerifier {
   async verifyAccessToken(
     accessToken: string
   ): Promise<{ authUserId: string } | null> {
-    const client = createClient(this.supabaseUrl, this.supabaseServiceKey);
+    // no-store: Supabase Auth is asked on every request; Next's data cache never answers for it.
+    const client = createClient(this.supabaseUrl, this.supabaseServiceKey, {
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" } as RequestInit) },
+    });
     const { data, error } = await client.auth.getUser(accessToken);
 
     if (error || !data?.user) {

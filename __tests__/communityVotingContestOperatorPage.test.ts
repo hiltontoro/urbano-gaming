@@ -133,6 +133,30 @@ describe("the station: who may use it, and what this browser keeps", () => {
     expect(p.text()).not.toMatch(/HAL-|Concursante/);
   });
 
+  it("an accepted code whose first profile read failed goes on when the second read works", async () => {
+    const p = await station({}, { auth: { status: "unauthenticated" } });
+    await p.type(p.$("#email"), "operador@ensayo.invalid");
+    await p.clickSel("#sendEmail");
+    p.answerVerify({ status: "error", kind: "profile_unavailable", message: "double" }, { status: "profile_incomplete", email: "operador@ensayo.invalid" });
+    await p.type(p.$("#authCode"), "12345678");
+    await p.clickSel("#verifyEmail");
+    expect(p.$("#stepProfile")).toBeTruthy(); // the account was read again and the page carries on
+    expect(p.text()).not.toContain("Tu código fue aceptado, pero no pudimos cargar tu perfil.");
+    expect(p.text()).not.toContain("El código no es correcto");
+  });
+
+  it("an accepted code whose profile cannot be read is never called a wrong code", async () => {
+    const p = await station({}, { auth: { status: "unauthenticated" } });
+    await p.type(p.$("#email"), "operador@ensayo.invalid");
+    await p.clickSel("#sendEmail");
+    p.answerVerify({ status: "error", kind: "profile_unavailable", message: "double" });
+    await p.type(p.$("#authCode"), "12345678");
+    await p.clickSel("#verifyEmail");
+    expect(p.text()).toContain("Tu código fue aceptado, pero no pudimos cargar tu perfil.");
+    expect(p.text()).not.toContain("El código no es correcto");
+    expect(p.calls).toEqual([]);
+  });
+
   it("signed in with no keys it says there is no contest in this browser and leads to the configuration — and reads nothing", async () => {
     const p = await station({}, { local: {} });
     expect(p.text("#noContest")).toContain("Todavía no hay un concurso en este navegador");
