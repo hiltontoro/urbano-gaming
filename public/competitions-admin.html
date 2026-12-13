@@ -1075,7 +1075,10 @@ function renderFinishedCompetition() {
   const summary = document.getElementById("finished-summary");
   summary.replaceChildren();
   summary.hidden = false;
-  summary.appendChild(drawNode("p", say("This tournament is over. You can look at it, but nothing can be changed."), "msg"));
+  const structured = !!competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5");
+  summary.appendChild(drawNode("p", structured && !cancelled
+    ? say("This tournament is over. For 48 hours after the final you can still correct a score; after that, contact URBANO. Nothing else can be changed.")
+    : say("This tournament is over. You can look at it, but nothing can be changed."), "msg"));
 
   summary.appendChild(drawNode("h3", say("Teams")));
   if (teams.length === 0) summary.appendChild(drawNode("p", say("No teams took part."), "msg"));
@@ -1086,7 +1089,7 @@ function renderFinishedCompetition() {
   }
 
   // A configured cup or league keeps its results in the rounds, read by the same panel as during play (read-only here). A cancelled one has none to read.
-  if (competition.structure && (competition.structure.teamCount > 4 || competition.activityKey !== "SOCCER_5V5")) {
+  if (structured) {
     if (cancelled) return;
     const rounds = drawNode("div");
     summary.appendChild(rounds);

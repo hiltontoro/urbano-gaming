@@ -38,9 +38,10 @@
     return { a, b, shootout };
   }
 
-  function mount(container, fixtureId, teamA, teamB, request, refresh, roundPath) {
+  // `correctionOnly` is the organizer's view of a finished tournament inside the 48 hours: one control, the score correction.
+  function mount(container, fixtureId, teamA, teamB, request, refresh, roundPath, correctionOnly) {
     const path = roundPath || "/api/gaming/competitions/fixtures/" + encodeURIComponent(fixtureId) + "/captain-result";
-    const open = node("button", say("Match reports"));
+    const open = node("button", correctionOnly ? say("Correct the score") : say("Match reports"));
     const output = node("div");
     output.setAttribute("aria-live", "polite");
     container.append(open, output);
@@ -56,8 +57,8 @@
         output.replaceChildren(node("p", response?.status === 404 ? say("Match reporting is not available for this account.") : say("Could not load the match reports.")));
         return;
       }
-      const view = response.json;
-      const status = { OPEN: say("Waiting for captain reports."), WAITING: say("One team has reported."), DISPUTED: say("Reports differ. A host or URBANO admin must resolve this match."), CLOSED: say("Match closed.") };
+      const view = correctionOnly ? { status: response.json.status, matchDate: response.json.matchDate, venue: response.json.venue, league: response.json.league, canCorrect: response.json.canCorrect } : response.json;
+      const status = { OPEN: say("Waiting for captain reports."), WAITING: say("One team has reported."), DISPUTED: say("Reports differ. A host or URBANO admin must resolve this match."), CLOSED: say("Match closed."), ESCALATED: say("Waiting for URBANO. Neither team can report another match until it is resolved.") };
       output.replaceChildren(node("p", status[view.status] || say("Match reporting is unavailable.")));
       output.append(node("p", (view.matchDate ? say("Match date: {0}", view.matchDate) : say("No match date assigned.")) +
         (view.venue ? " · " + view.venue : "")));
@@ -111,6 +112,25 @@
           }
           post({ dateAction: button.value, matchDate: button.value === "REJECT" ? null : date.value || null,
             reason: reason ? reason.value : null, requestId: view.canDecideDate ? view.requestId : null }, button, message);
+        });
+        output.append(form);
+      }
+      if (view.held === true && view.status !== "ESCALATED") {
+        output.append(node("p", say("Your team cannot report yet: another of its matches, or of its opponent's, is waiting for URBANO.")));
+      }
+      if (view.canEscalate === true) {
+        const form = node("form");
+        form.append(node("h4", say("Cannot verify what happened?")));
+        form.append(node("p", say("Send the disagreement to URBANO. Both teams will not be able to report any other match until URBANO resolves it.")));
+        const reason = input(form, say("What you could not verify"), "text");
+        reason.maxLength = 280;
+        const submit = node("button", say("Send to URBANO"));
+        const message = node("p");
+        form.append(submit, message);
+        form.addEventListener("submit", (event) => {
+          event.preventDefault();
+          if (!form.isConnected || submit.disabled) return;
+          post({ escalate: true, reason: reason.value }, submit, message);
         });
         output.append(form);
       }
@@ -306,10 +326,28 @@
       const row = node("article");
       const label = m.result ? m.result.a + " – " + m.result.b : say("vs");
       row.append(node("strong", name(m.A) + " " + label + " " + name(m.B)));
-      const state = { OPEN:"", WAITING:say("One report received"), DISPUTED:say("Reports differ"), CLOSED:say("Final score") };
+      const state = { OPEN:"", WAITING:say("One report received"), DISPUTED:say("Reports differ"), CLOSED:say("Final score"), ESCALATED:say("Waiting for URBANO") };
       row.append(node("p", [m.date, state[m.status], m.result?.shootout ? say("Won on penalties: {0}", name(m.winner)) : ""].filter(Boolean).join(" · ")));
-      if (m.controls && !readOnly) mount(row, m.id, name(m.A), name(m.B), request, refresh, path + "?match=" + encodeURIComponent(m.id));
+      const matchPath = path + "?match=" + encodeURIComponent(m.id);
+      if (m.controls && !readOnly) mount(row, m.id, name(m.A), name(m.B), request, refresh, matchPath);
+      else if (readOnly && m.correctable === true) mount(row, m.id, name(m.A), name(m.B), request, refresh, matchPath, true);
       panel.append(row, node("hr"));
+    }
+    trail(panel, data.overrides, name);
+  }
+  // What URBANO changed, for everyone who sees the tournament: the earlier decision stays written down next to the new one.
+  function trail(panel, overrides, name) {
+    if (!Array.isArray(overrides) || !overrides.length) return;
+    panel.append(node("h4", say("Decisions overridden by URBANO")));
+    const said = o => [o.result ? o.result.a + " – " + o.result.b : say("no score"), o.date || say("no date")].join(", ");
+    for (const entry of overrides) {
+      const row = node("article");
+      row.append(node("strong", say("{0} vs {1}", name(entry.match.A), name(entry.match.B))));
+      row.append(node("p", say("Before: {0}. Now: {1}.", said(entry.before), said(entry.after))));
+      row.append(node("p", say("Reason: {0}", entry.reason)));
+      row.append(node("p", say("Proof kept by URBANO: {0}", entry.proof.join(", "))));
+      if (entry.voided.length) row.append(node("p", say("Matches to be played again: {0}", entry.voided.map(v => say("{0} vs {1}", name(v.A), name(v.B))).join("; "))));
+      panel.append(row);
     }
   }
   window.CompetitionCaptainResults = { mount, rounds };
