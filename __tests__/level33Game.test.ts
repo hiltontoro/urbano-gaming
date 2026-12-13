@@ -45,7 +45,7 @@ function deepFreeze<T>(value: T): T {
 
 function start(ids: string[], rounds = 5): Game {
   // these tests are about turns: the round challenges have their own file
-  return createGame({ playerIds: ids, rounds, roundChallenges: false }, T0, { rng: IDENTITY });
+  return createGame({ turnTimer: true, playerIds: ids, rounds, roundChallenges: false }, T0, { rng: IDENTITY });
 }
 
 function rollNow(game: Game, die: number, now = T0 + 1000): Game {
@@ -73,23 +73,23 @@ describe("createGame (CF-2, RM-3)", () => {
 
   it("draws the order at random but reproducibly from the rng", () => {
     const ids = ["a", "b", "c", "d", "e", "f"];
-    const one = createGame({ playerIds: ids }, T0, { rng: () => 0.1 });
-    const two = createGame({ playerIds: ids }, T0, { rng: () => 0.1 });
-    const other = createGame({ playerIds: ids }, T0, { rng: () => 0.7 });
+    const one = createGame({ turnTimer: true, playerIds: ids }, T0, { rng: () => 0.1 });
+    const two = createGame({ turnTimer: true, playerIds: ids }, T0, { rng: () => 0.1 });
+    const other = createGame({ turnTimer: true, playerIds: ids }, T0, { rng: () => 0.7 });
     expect(one.order).toEqual(two.order);
     expect([...one.order].sort()).toEqual(ids);
     expect(other.order).not.toEqual(one.order);
   });
 
   it("rejects bad configurations", () => {
-    expectCode(() => createGame({ playerIds: ["a"] }, T0), "BAD_CONFIG");
-    expectCode(() => createGame({ playerIds: Array.from({ length: 13 }, (_, i) => `p${i}`) }, T0), "BAD_CONFIG");
-    expectCode(() => createGame({ playerIds: ["a", "a"] }, T0), "BAD_CONFIG");
-    expectCode(() => createGame({ playerIds: ["a", ""] }, T0), "BAD_CONFIG");
-    expectCode(() => createGame({ playerIds: ["a", "b"], rounds: 7 }, T0), "BAD_CONFIG");
-    expect(createGame({ playerIds: ["a", "b"] }, T0).rounds).toBe(10);
+    expectCode(() => createGame({ turnTimer: true, playerIds: ["a"] }, T0), "BAD_CONFIG");
+    expectCode(() => createGame({ turnTimer: true, playerIds: Array.from({ length: 13 }, (_, i) => `p${i}`) }, T0), "BAD_CONFIG");
+    expectCode(() => createGame({ turnTimer: true, playerIds: ["a", "a"] }, T0), "BAD_CONFIG");
+    expectCode(() => createGame({ turnTimer: true, playerIds: ["a", ""] }, T0), "BAD_CONFIG");
+    expectCode(() => createGame({ turnTimer: true, playerIds: ["a", "b"], rounds: 7 }, T0), "BAD_CONFIG");
+    expect(createGame({ turnTimer: true, playerIds: ["a", "b"] }, T0).rounds).toBe(10);
     for (const rounds of [5, 10, 15]) {
-      expect(createGame({ playerIds: ["a", "b"], rounds }, T0).rounds).toBe(rounds);
+      expect(createGame({ turnTimer: true, playerIds: ["a", "b"], rounds }, T0).rounds).toBe(rounds);
     }
   });
 });
@@ -382,15 +382,15 @@ describe("deadlines and automatic players (TN-4, TN-8)", () => {
     g = rollNow(g, 1, T0 + ROLL_MS + 100); // b
     g = rollNow(g, 1, T0 + ROLL_MS + 200); // c
     expect(g.turn).toMatchObject({ playerId: "a", seq: 4 });
-    g = tick(g, g.turn!.deadline, scripted([face(1)])); // a misses #2
+    g = tick(g, g.turn!.deadline!, scripted([face(1)])); // a misses #2
     expect(g.players[0]).toMatchObject({ missedActions: 2, automatic: true });
     // a's second automatic roll ended on a Truth or Dare, which an automatic player skips at once (TN-8)
     expect(g.players[0].stats.truthOrDare.skipped).toBe(1);
     expect(g.turn).toMatchObject({ playerId: "b", phase: "AWAITING_ROLL" });
     // b rolls; c rolls; then a (automatic) is played by the game within the same call
-    g = rollNow(g, 2, g.turn!.deadline - 5_000); // b: 1 -> 3
+    g = rollNow(g, 2, g.turn!.deadline! - 5_000); // b: 1 -> 3
     const before = g.players[0].stats.rolls;
-    g = rollNow(g, 2, g.turn!.deadline - 5_000); // c: 1 -> 3, then a: 2 -> 3
+    g = rollNow(g, 2, g.turn!.deadline! - 5_000); // c: 1 -> 3, then a: 2 -> 3
     expect(g.players[0].stats.rolls).toBe(before + 1);
     expect(g.turn).toMatchObject({ playerId: "b", round: 3 });
   });
@@ -399,7 +399,7 @@ describe("deadlines and automatic players (TN-4, TN-8)", () => {
     let g = start(["a", "b"]);
     g = tick(g, T0 + ROLL_MS, scripted([face(1)]));
     g = rollNow(g, 1, T0 + ROLL_MS + 10);
-    g = tick(g, g.turn!.deadline, scripted([face(1)])); // a misses #2
+    g = tick(g, g.turn!.deadline!, scripted([face(1)])); // a misses #2
     expect(g.players[0].automatic).toBe(true);
     g = markPresent(g, "a");
     expect(g.players[0]).toMatchObject({ automatic: false, missedActions: 0 });
@@ -417,10 +417,10 @@ describe("deadlines and automatic players (TN-4, TN-8)", () => {
   it("does not run away when nobody is playing: waits for deadlines instead", () => {
     let g = start(["a", "b"], 10);
     // both end up automatic through repeated misses
-    for (let i = 0; i < 4; i += 1) g = tick(g, g.turn!.deadline, scripted([face(1)]));
+    for (let i = 0; i < 4; i += 1) g = tick(g, g.turn!.deadline!, scripted([face(1)]));
     expect(g.players.every((p) => p.automatic)).toBe(true);
     const frozenAt = g.turn!.seq;
-    const same = tick(g, g.turn!.deadline - 1, scripted([face(1)]));
+    const same = tick(g, g.turn!.deadline! - 1, scripted([face(1)]));
     expect(same.turn!.seq).toBe(frozenAt);
     expect(same.status).toBe("PLAYING");
   });
@@ -517,7 +517,7 @@ describe("invariants over many seeded games", () => {
       const ids = Array.from({ length: count }, (_, i) => `p${i}`);
       const adultMode = rng() < 0.5;
       const noAlcohol = ids.filter(() => rng() < 0.3);
-      let g = createGame({ playerIds: ids, rounds, adultMode, noAlcohol }, T0, { rng });
+      let g = createGame({ turnTimer: true, playerIds: ids, rounds, adultMode, noAlcohol }, T0, { rng });
       const sober = new Set(noAlcohol);
       let now = T0;
       let steps = 0;

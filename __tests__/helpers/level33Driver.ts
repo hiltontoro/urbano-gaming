@@ -1,10 +1,11 @@
-import { duelKey } from "../../lib/level33/arithmetic";
+import { rightChoice } from "../../lib/level33/questions";
 import {
   answerDuel,
   answerQuiz,
   chooseDuelOpponent,
   pickOption,
   submitEntry,
+  startClock,
   tapClock,
   voteEntry,
   chooseOption,
@@ -22,8 +23,8 @@ import type { Deps, Game } from "../../lib/level33/types";
  * Test driver for Level 33: closes whatever is open with plain, fixed
  * decisions, so a test about something else can play through any space.
  *
- * Truth or Dare: Truth, Done, everybody votes fulfilled. Duel: both answer
- * right. Roulette: stopped at once. Choice: the first option. Route: the
+ * Truth or Dare: Truth, Done, everybody votes fulfilled. Duel: the player in turn
+ * answers right. Roulette: stopped at once. Choice: the first option. Route: the
  * ring.
  */
 export function closeEvent(game: Game, now: number, deps?: Partial<Deps>): { game: Game; now: number } {
@@ -45,12 +46,10 @@ export function closeEvent(game: Game, now: number, deps?: Partial<Deps>): { gam
     } else if (event.kind === "DUEL") {
       t = Math.max(t, event.openedAt + 10);
       const index = event.index;
-      const key = duelKey(event.questions[index]);
+      const key = rightChoice(event.questions[index]);
       g = answerDuel(g, actor, seq as number, index, key, t, deps);
-      g = answerDuel(g, event.opponentId, seq as number, index, key, t + 1, deps);
-      t += 1;
     } else if (event.kind === "ROULETTE") {
-      g = stopRoulette(g, actor, seq as number, t, t, deps);
+      g = stopRoulette(g, actor, seq as number, t, deps);
     } else if (event.kind === "SHOT") {
       g = takeShot(g, actor, seq as number, null, t, deps);
     } else {
@@ -75,19 +74,21 @@ export function closeChallenge(game: Game, now: number, deps?: Partial<Deps>): {
     const c = g.challenge;
     t += 10;
     if (c.mechanic === "WRITE_VOTE") {
-      if (c.step === "WRITE") g = submitEntry(g, c.participants.find((id) => !c.submitted.includes(id)) as string, round, "text", t, deps);
+      if (c.step === "WRITE") g = submitEntry(g, c.participants.find((id) => !c.submitted.includes(id)) as string, round, c.input === "DRAWING" ? "[[0,1,1,2,2]]" : "text", t, deps);
       else {
         const voter = c.participants.find((id) => !c.voted.includes(id)) as string;
         const entry = c.entries.find((e) => !e.hidden && c.secret.authors[String(e.entryId)] !== voter);
         g = voteEntry(g, voter, round, (entry as { entryId: number }).entryId, t, deps);
       }
     } else if (c.mechanic === "TIMED_TAP") {
-      t = Math.max(t, c.openedAt + c.targetMs);
-      g = tapClock(g, c.participants.find((id) => !c.tapped.includes(id)) as string, round, t, t, deps);
+      const who = c.participants.find((id) => !c.tapped.includes(id)) as string;
+      g = startClock(g, who, round, t, deps);
+      t += c.targetMs;
+      g = tapClock(g, who, round, c.targetMs, t, deps);
     } else if (c.mechanic === "QUIZ") {
       t = Math.max(t, c.openedAt + 10);
       const q = c.questions[c.index];
-      const key = q.kind === "MATH" ? duelKey(q) : c.secret.keys[c.index];
+      const key = q.kind === "CHOICE" ? rightChoice(q) : c.secret.keys[c.index];
       const who = c.participants.find((id) => c.secret.answers[id].length <= c.index) as string;
       g = answerQuiz(g, who, round, c.index, key, t, deps);
     } else {

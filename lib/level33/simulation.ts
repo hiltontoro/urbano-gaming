@@ -1,6 +1,5 @@
 import { STANDARD_BOARD } from "./board";
-import { STANDARD_CONTENT, normalizeAngle, sectorAt } from "./content";
-import { duelKey } from "./events";
+import { rightChoice } from "./questions";
 import {
   answerDuel,
   chooseOption,
@@ -15,12 +14,13 @@ import {
   stopRoulette,
   takeShot,
   submitEntry,
+  startClock,
   tapClock,
   voteEntry,
   voteTruthOrDare,
 } from "./game";
 import { CHALLENGE_MATCH_POINTS, CHALLENGE_PODIUM_POINTS } from "./rules";
-import type { Board, Deps, Game, RouletteSector, Space } from "./types";
+import type { Board, Deps, Game, Space } from "./types";
 
 /**
  * Balance simulation (spec BD-6, BD-7, RC-3, SP-6).
@@ -69,20 +69,18 @@ export interface Bots {
   judge: number;
   /** Duel: chance of a right answer. */
   duelAccuracy: number;
-  /** Roulette: how far from the intended moment the stop lands (standard deviation, milliseconds). */
-  rouletteSigmaMs: number;
   /** Choice: chance of taking the risky option. */
   risky: number;
 }
 
-export const DEFAULT_BOTS: Bots = { pass: 0.05, fulfil: 0.85, judge: 0.9, duelAccuracy: 0.8, rouletteSigmaMs: 150, risky: 0.3 };
+export const DEFAULT_BOTS: Bots = { pass: 0.05, fulfil: 0.85, judge: 0.9, duelAccuracy: 0.8, risky: 0.3 };
 
 /**
  * What the careful route policy assumes an interactive space is worth to
  * whoever lands on it, with the bots above. A test checks these against
  * what the simulation measures.
  */
-export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 0, ROULETTE: 3.0, ROULETTE_BAD: -1.2, CHOICE: 1.4 } as const;
+export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 0, ROULETTE: 2.0, ROULETTE_BAD: -2.0, CHOICE: 1.4 } as const;
 
 /** Expected points of ending a move on a space. */
 function spaceValue(space: Space): number {
@@ -101,30 +99,6 @@ function spaceValue(space: Space): number {
   }
 }
 
-/** The angle a player with that timing error should aim at: the sector centre worth most on average. */
-export function rouletteTarget(sectors: readonly RouletteSector[], sigmaDegrees: number): number {
-  let best = 0;
-  let bestValue = -Infinity;
-  let edge = 0;
-  for (const sector of sectors) {
-    const centre = edge + sector.width / 2;
-    edge += sector.width;
-    let value = 0;
-    let weight = 0;
-    for (let i = -24; i <= 24; i += 1) {
-      const z = i / 8; // -3 to +3 standard deviations
-      const w = Math.exp(-0.5 * z * z);
-      value += w * sectorAt(sectors, centre + z * sigmaDegrees).points;
-      weight += w;
-    }
-    if (value / weight > bestValue) {
-      bestValue = value / weight;
-      best = centre;
-    }
-  }
-  return best;
-}
-
 /**
  * Plays the event that is open, with real commands, until it closes.
  * Returns the game and the clock after it.
@@ -137,7 +111,6 @@ export function playEvent(
   rng: () => number
 ): { game: Game; now: number } {
   const seq = game.turn?.seq;
-  const sectors = deps.content?.roulette ?? STANDARD_CONTENT.roulette;
   let g = game;
   let t = now;
   let fulfilled: boolean | null = null;
@@ -167,27 +140,22 @@ export function playEvent(
       g = chooseDuelOpponent(g, actor, seq as number, richest, t, deps);
     } else if (event.kind === "DUEL") {
       const index = event.index;
-      const key = duelKey(event.questions[index]);
+      const key = rightChoice(event.questions[index]);
       const base = Math.max(t, event.openedAt);
       const answers = [actor, event.opponentId]
-        .map((id) => ({ id, at: base + 1500 + rng() * 6000, value: rng() < bots.duelAccuracy ? key : key + 1 }))
+        .map((id) => ({ id, at: base + 1500 + rng() * 6000, value: rng() < bots.duelAccuracy ? key : (key + 1) % 4 }))
         .sort((x, y) => x.at - y.at);
       for (const answer of answers) {
         t = Math.max(t, answer.at);
-        g = answerDuel(g, answer.id, seq as number, index, answer.value, t, deps);
+        // a right answer closes the question before the slower one arrives
+        if (g.turn?.event?.kind === "DUEL" && g.turn.event.index === index) g = answerDuel(g, answer.id, seq as number, index, answer.value, t, deps);
       }
     } else if (event.kind === "SHOT") {
       t += 1500;
       g = takeShot(g, actor, seq as number, rng() < bots.risky || event.candidates.length === 0 ? null : event.candidates[0], t, deps);
     } else if (event.kind === "ROULETTE") {
-      const sigmaDegrees = (event.speed * bots.rouletteSigmaMs) / 1000;
-      const target = rouletteTarget(sectors[event.wheel], sigmaDegrees);
-      const turnMs = (360 / event.speed) * 1000;
-      let afterOpen = (normalizeAngle(target - event.startAngle) / event.speed) * 1000;
-      while (event.openedAt + afterOpen < t + 400) afterOpen += turnMs;
-      const claimed = event.openedAt + afterOpen + gaussian(rng) * bots.rouletteSigmaMs;
-      t = Math.max(t, claimed + 60);
-      g = stopRoulette(g, actor, seq as number, claimed, t, deps);
+      t += 1500;
+      g = stopRoulette(g, actor, seq as number, t, deps);
     } else {
       t += 1500;
       g = chooseOption(g, actor, seq as number, rng() < bots.risky ? 1 : 0, t, deps);
@@ -246,13 +214,14 @@ export function playChallenge(
       if (challenge.step === "WRITE") {
         const next = challenge.participants.find((id) => !challenge.submitted.includes(id)) as string;
         t += 400;
-        g = submitEntry(g, next, round as number, `entry of ${next}`, t, deps);
+        const hand = challenge.input === "DRAWING" ? JSON.stringify([[0, challenge.participants.indexOf(next), 0]]) : `entry of ${next}`;
+        g = submitEntry(g, next, round as number, hand, t, deps);
       } else {
         const voter = challenge.participants.find((id) => !challenge.voted.includes(id)) as string;
         // the voter likes an entry for its author's skill plus their own taste; never their own
         const liked = challenge.entries
-          .filter((entry) => !entry.hidden && entry.text !== `entry of ${voter}`)
-          .map((entry) => ({ entry, appeal: skill(entry.text.slice(9)) + gaussian(rng) }))
+          .filter((entry) => !entry.hidden && challenge.secret.authors[String(entry.entryId)] !== voter)
+          .map((entry) => ({ entry, appeal: skill(challenge.secret.authors[String(entry.entryId)]) + gaussian(rng) }))
           .sort((x, y) => y.appeal - x.appeal)[0];
         t += 300;
         g = voteEntry(g, voter, round as number, liked.entry.entryId, t, deps);
@@ -266,24 +235,22 @@ export function playChallenge(
       t += 300;
       g = pickOption(g, picker, round as number, value, t, deps);
     } else if (challenge.mechanic === "TIMED_TAP") {
-      const taps = challenge.participants
-        .filter((id) => !challenge.tapped.includes(id))
-        .map((id) => ({ id, at: challenge.openedAt + challenge.targetMs + gaussian(rng) * 350 * Math.exp(-0.5 * skill(id)) }))
-        .sort((x, y) => x.at - y.at);
-      for (const tap of taps) {
-        const at = Math.max(tap.at, challenge.openedAt);
-        t = Math.max(t, at + 60);
-        g = tapClock(g, tap.id, round as number, at, t, deps);
+      for (const id of challenge.participants.filter((p) => !challenge.tapped.includes(p))) {
+        const elapsed = Math.max(0, challenge.targetMs + gaussian(rng) * 350 * Math.exp(-0.5 * skill(id)));
+        t += 200;
+        g = startClock(g, id, round as number, t, deps);
+        t += elapsed;
+        g = tapClock(g, id, round as number, elapsed, t, deps);
       }
     } else if (challenge.mechanic === "QUIZ") {
       const index = challenge.index;
       const question = challenge.questions[index];
-      const key = question.kind === "MATH" ? duelKey(question) : challenge.secret.keys[index];
+      const key = question.kind === "CHOICE" ? rightChoice(question) : challenge.secret.keys[index];
       const base = Math.max(t, challenge.openedAt);
       const answers = challenge.participants
         .map((id) => {
           const right = rng() < 1 / (1 + Math.exp(-(0.8 + 0.9 * skill(id))));
-          const value = right ? key : typeof key === "number" ? key + 1 : !key;
+          const value = right ? key : typeof key === "number" ? (key + 1) % 4 : !key;
           return { id, at: base + 1200 + rng() * 4500, value };
         })
         .sort((x, y) => x.at - y.at);
@@ -426,7 +393,7 @@ export function playGame(options: PlayOptions): PlayedGame {
     inPlace: true, // this function owns the game it plays
     challengePoints: challenges ?? undefined,
   };
-  let game = createGame({ playerIds: ids, rounds: options.rounds, roundChallenges: challenges !== null }, 0, deps);
+  let game = createGame({ playerIds: ids, rounds: options.rounds, roundChallenges: challenges !== null, turnTimer: true }, 0, deps);
   let now = 0;
   while (game.status === "PLAYING") {
     now += 1000;

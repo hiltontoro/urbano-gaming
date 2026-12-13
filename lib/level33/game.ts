@@ -1,10 +1,13 @@
 import { applyDecreeReplacement } from "./decrees";
-import { applyEntry, applyEntryHide, applyEntryVote, applyPick, applyQuizAnswer, applyTap, expireChallenge } from "./challenges";
+import { applyEntry, applyEntryHide, applyEntryVote, applyPick, applyQuizAnswer, applyTap,
+  applyTapStart, expireChallenge, beginChallengeClock } from "./challenges";
 import { award, clone, countMiss, newTurn, playerOf, present, shuffle, withDeps } from "./core";
 import {
   applyCardReplacement,
   applyChoice,
   applyDuelAnswer,
+  applyDuelReady,
+  beginDuelClock,
   applyDuelOpponent,
   applyRouletteStop,
   applyShot,
@@ -124,6 +127,10 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     turnSeq: 1,
     usedCards: { TRUTH: [], DARE: [], CHOICE: [] },
     lastEvent: null,
+    usedQuestions: [],
+    firstChallenge: input.firstChallenge ?? null,
+    lastMove: null,
+    turnTimer: input.turnTimer === true,
     colors: {},
     ledger: [],
     createdAt: now,
@@ -137,8 +144,6 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
 // ---------------------------------------------------------------------------
 // Movement
 // ---------------------------------------------------------------------------
-
-const drawColor = (deps: Deps): Color => (deps.rng() < 0.5 ? "BLUE" : "RED");
 
 /**
  * TN-5, TN-6: walks the remaining steps. At a Crossroads with steps left the
@@ -156,7 +161,7 @@ function walk(game: Game, turn: Turn, player: PlayerState, now: number, deps: De
     if (here.next.length > 1) {
       if (turn.choice === null) {
         turn.phase = "AWAITING_ROUTE";
-        turn.deadline = now + ROUTE_SECONDS * 1000;
+        turn.deadline = game.turnTimer ? now + ROUTE_SECONDS * 1000 : null;
         return;
       }
       nextId = here.next[turn.choice];
@@ -165,31 +170,38 @@ function walk(game: Game, turn: Turn, player: PlayerState, now: number, deps: De
       nextId = here.next[0];
     }
     player.position = nextId;
+    turn.path.push(nextId);
     turn.stepsLeft -= 1;
     if (nextId === board.centerId && turn.stepsLeft > 0) {
       player.stats.centerPasses += 1;
     }
   }
   const endedOnCenter = player.position === board.centerId;
+  let points = 0;
   if (endedOnCenter) {
-    award(game, turn, player, "CENTER", board.centerBonus, board.centerId);
+    points = award(game, turn, player, "CENTER", board.centerBonus, board.centerId);
     player.stats.centerVisits += 1;
     player.position = board.startId;
   }
   const space = board.spaces[player.position];
   const kind = endedOnCenter ? "CENTER" : space.kind;
   player.stats.landed[kind] = (player.stats.landed[kind] ?? 0) + 1;
+  const record = (color: Color) => {
+    game.colors[player.id] = color;
+    game.lastMove = { turnSeq: turn.seq, playerId: player.id, die: turn.die ?? 0, path: [...turn.path], points, color };
+  };
   if (!endedOnCenter) {
     if (space.kind === "POINTS" || space.kind === "TRAP") {
-      award(game, turn, player, "SPACE", space.points, space.id);
-      game.colors[player.id] = space.points > 0 ? "BLUE" : "RED";
+      points = award(game, turn, player, "SPACE", space.points, space.id);
+      record(space.points > 0 ? "BLUE" : "RED");
     } else {
       const opened = beginEvent(game, turn, player, space, now, deps);
-      game.colors[player.id] = drawColor(deps); // a space with no points of its own draws it
+      // blue for Salida and the lucky wheel; red for whatever else opens something, until a choice earns blue
+      record(space.kind === "START" || (space.kind === "ROULETTE" && space.wheel !== "BAD") ? "BLUE" : "RED");
       if (opened) return;
     }
   } else {
-    game.colors[player.id] = "BLUE";
+    record("BLUE");
   }
   endTurn(game, turn, now, deps);
 }
@@ -235,14 +247,14 @@ function settle(game: Game, now: number, deps: Deps): void {
     guard -= 1;
     if (!game.turn) {
       // between rounds: the challenge only moves by itself when its wait runs out (RC-1)
-      if (!game.challenge || now < game.challenge.deadline) break;
+      if (!game.challenge || game.challenge.deadline === null || now < game.challenge.deadline) break;
       expireChallenge(game, game.challenge, now, deps);
       continue;
     }
     const turn = game.turn;
     const player = playerOf(game, turn.playerId);
     const someonePlays = game.players.some((p) => !p.automatic);
-    const overdue = now >= turn.deadline;
+    const overdue = turn.deadline !== null && now >= turn.deadline;
     const turnPlayersMove = turn.phase !== "EVENT" || eventWaitsForTurnPlayer(turn);
     const automaticNow = player.automatic && someonePlays && turnPlayersMove;
     if (!overdue && !automaticNow) break;
@@ -366,6 +378,29 @@ export function chooseRoute(
   });
 }
 
+/**
+ * With no turn timer nothing hurries the player in turn, so whoever runs the
+ * room may move on for somebody who is away: the wait ends now, with the
+ * same default and the same missed action as if its time had run out.
+ */
+export function skipWait(game: Game, turnSeq: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, null, now, deps, (_m, turn) => {
+    if (turn.phase === "EVENT" && turn.event?.kind === "DUEL" && turn.deadline === null) {
+      beginDuelClock(turn, turn.event, now); // the table is ready even if a phone has not said so
+      return;
+    }
+    if (turn.phase === "EVENT" && !eventWaitsForTurnPlayer(turn)) throw new Level33Error("WRONG_PHASE", "this wait is not for one player");
+    turn.deadline = now;
+  });
+}
+
+/** Starts the round's game once the table is ready for it. */
+export function startChallenge(game: Game, round: number, now: number, deps?: Partial<Deps>): Game {
+  const m = prepare(game, now, withDeps(deps));
+  if (m.challenge && m.challenge.round === round && m.challenge.deadline === null) beginChallengeClock(m.challenge, now);
+  return m;
+}
+
 // ---------------------------------------------------------------------------
 // Commands: interactive spaces
 // ---------------------------------------------------------------------------
@@ -424,6 +459,10 @@ export function chooseDuelOpponent(game: Game, actorId: string, turnSeq: number,
 }
 
 /** DU-2: a duelist answers the question now open. */
+export function readyDuel(game: Game, actorId: string, turnSeq: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, null, now, deps, (_m, turn) => applyDuelReady(turn, actorId, now));
+}
+
 export function answerDuel(
   game: Game,
   actorId: string,
@@ -439,8 +478,8 @@ export function answerDuel(
 }
 
 /** RL-3: the player in turn stops the wheel; `claimedAt` is the phone's estimate of the server's time at the tap. */
-export function stopRoulette(game: Game, actorId: string, turnSeq: number, claimedAt: number, now: number, deps?: Partial<Deps>): Game {
-  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyRouletteStop(m, turn, player, claimedAt, now, d));
+export function stopRoulette(game: Game, actorId: string, turnSeq: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyRouletteStop(m, turn, player, now, d));
 }
 
 /** SP-5: the player in turn chooses one of the two options of a Choice space. */
@@ -477,6 +516,7 @@ function actOnChallenge(
     if (closed) return m; // a late or repeated tap
     throw new Level33Error("WRONG_PHASE", "that challenge is not open");
   }
+  if (open.deadline === null) throw new Level33Error("WRONG_PHASE", "that challenge has not started");
   body(m, open, d);
   settle(m, now, d);
   return m;
@@ -503,8 +543,12 @@ export function pickOption(game: Game, playerId: string, round: number, value: n
 }
 
 /** Catalog M3: a player stops the clock; `claimedAt` is the phone's estimate of the server's time at the tap. */
-export function tapClock(game: Game, playerId: string, round: number, claimedAt: number, now: number, deps?: Partial<Deps>): Game {
-  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyTap(m, challenge, playerId, claimedAt, now, d));
+export function startClock(game: Game, playerId: string, round: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge) => applyTapStart(m, challenge, playerId, now));
+}
+
+export function tapClock(game: Game, playerId: string, round: number, elapsedMs: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyTap(m, challenge, playerId, elapsedMs, now, d));
 }
 
 /** Catalog M4: a player answers the question now open. */

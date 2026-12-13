@@ -1,17 +1,18 @@
-import { makeQuestion } from "./arithmetic";
 import { normalizeAngle, sectorAt } from "./content";
+import { drawQuestions, isChoice, rightChoice } from "./questions";
 import { award, countMiss, pick, playerOf, present } from "./core";
 import { endTurn } from "./flow";
 import {
   CHOICE_SECONDS,
   DUEL_CHOOSE_SECONDS,
+  DUEL_COUNTDOWN_SECONDS,
   DUEL_LOSS_POINTS,
   DUEL_STEAL_POINTS,
+  DUEL_BETWEEN_SECONDS,
   DUEL_QUESTIONS,
   DUEL_QUESTION_SECONDS,
   DUEL_READY_SECONDS,
   DUEL_WIN_POINTS,
-  ROULETTE_LATENCY_WINDOW_MS,
   ROULETTE_MAX_SPEED,
   ROULETTE_MIN_SPEED,
   ROULETTE_SECONDS,
@@ -26,10 +27,10 @@ import { Level33Error } from "./types";
 import type {
   CardKind,
   ChoiceCard,
+  Color,
   ChoiceEvent,
   Deps,
   DuelEvent,
-  DuelQuestion,
   Game,
   PlayerState,
   RouletteEvent,
@@ -40,8 +41,6 @@ import type {
   Turn,
   TurnEvent,
 } from "./types";
-
-export { duelKey } from "./arithmetic";
 
 /**
  * URBANO Level 33 — the events an interactive space opens
@@ -58,11 +57,18 @@ export { duelKey } from "./arithmetic";
 
 const SECOND = 1000;
 const DUEL_QUESTION_MS = DUEL_QUESTION_SECONDS * SECOND;
+/** A time that never arrives: a duel nobody has started. */
+const NOT_STARTED = Number.MAX_SAFE_INTEGER;
 
-function open(turn: Turn, event: TurnEvent, deadline: number): void {
+function open(turn: Turn, event: TurnEvent, deadline: number | null): void {
   turn.phase = "EVENT";
   turn.event = event;
   turn.deadline = deadline;
+}
+
+/** A wait for the player in turn alone: timed only when the game has a turn timer. */
+function own(game: Game, now: number, seconds: number): number | null {
+  return game.turnTimer ? now + seconds * SECOND : null;
 }
 
 /** Does the open event wait for the player in turn, rather than for other people? */
@@ -127,7 +133,7 @@ export function beginEvent(game: Game, turn: Turn, player: PlayerState, space: S
           voted: [],
           secret: null,
         },
-        now + TRUTH_OR_DARE_CHOOSE_SECONDS * SECOND
+        own(game, now, TRUTH_OR_DARE_CHOOSE_SECONDS)
       );
       return true;
     case "DUEL":
@@ -142,16 +148,16 @@ export function beginEvent(game: Game, turn: Turn, player: PlayerState, space: S
           startAngle: deps.rng() * 360,
           speed: ROULETTE_MIN_SPEED + deps.rng() * (ROULETTE_MAX_SPEED - ROULETTE_MIN_SPEED),
         },
-        now + ROULETTE_SECONDS * SECOND
+        own(game, now, ROULETTE_SECONDS)
       );
       return true;
     case "CHOICE":
       if (game.adultMode) {
         const candidates = game.players.filter((p) => p.id !== player.id && !p.automatic).map((p) => p.id);
-        open(turn, { kind: "SHOT", candidates }, now + CHOICE_SECONDS * SECOND);
+        open(turn, { kind: "SHOT", candidates }, own(game, now, CHOICE_SECONDS));
         return true;
       }
-      open(turn, { kind: "CHOICE", cardId: drawChoice(game, deps).id }, now + CHOICE_SECONDS * SECOND);
+      open(turn, { kind: "CHOICE", cardId: drawChoice(game, deps).id }, own(game, now, CHOICE_SECONDS));
       return true;
     default:
       return false;
@@ -179,7 +185,9 @@ function drawCard(game: Game, player: PlayerState, kind: CardKind, deps: Deps): 
     game.usedCards[kind] = game.usedCards[kind].filter((id) => !ids.has(id));
     unused = eligible;
   }
-  const card = pick(unused, deps.rng);
+  // the chosen level of spice comes first; milder cards follow once those are used up
+  const top = unused.filter((card) => card.spice === game.options.spice);
+  const card = pick(top.length > 0 ? top : unused, deps.rng);
   game.usedCards[kind].push(card.id);
   return card;
 }
@@ -243,7 +251,7 @@ export function applyTruthOrDareChoice(game: Game, turn: Turn, player: PlayerSta
   event.cardId = card.id;
   event.adult = card.adult;
   event.step = "PERFORM";
-  turn.deadline = now + TRUTH_OR_DARE_PERFORM_SECONDS * SECOND;
+  turn.deadline = own(game, now, TRUTH_OR_DARE_PERFORM_SECONDS);
 }
 
 /**
@@ -263,7 +271,7 @@ export function applyCardReplacement(game: Game, turn: Turn, player: PlayerState
   event.adult = card.adult;
   event.substitute = false;
   event.replaced += 1;
-  turn.deadline = now + TRUTH_OR_DARE_PERFORM_SECONDS * SECOND;
+  turn.deadline = own(game, now, TRUTH_OR_DARE_PERFORM_SECONDS);
 }
 
 /** TD-2: Done opens the table's vote; Pass counts as not fulfilled. */
@@ -351,7 +359,7 @@ function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, dep
   if (candidates.length === 0) return noDuel(game, turn, player);
   if (game.options.stealDuels) {
     // CF-5: the player chooses who to duel
-    open(turn, { kind: "DUEL_CHOICE", candidates: candidates.map((p) => p.id) }, now + DUEL_CHOOSE_SECONDS * SECOND);
+    open(turn, { kind: "DUEL_CHOICE", candidates: candidates.map((p) => p.id) }, own(game, now, DUEL_CHOOSE_SECONDS));
     return true;
   }
   startDuel(game, turn, player, pick(candidates, deps.rng).id, false, now, deps);
@@ -361,28 +369,42 @@ function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, dep
 function startDuel(game: Game, turn: Turn, player: PlayerState, opponentId: string, steal: boolean, now: number, deps: Deps): void {
   const opponent = playerOf(game, opponentId);
   player.lastDuelOpponentId = opponent.id;
-  const questions: DuelQuestion[] = [];
-  const keys: number[] = [];
-  for (let i = 0; i < DUEL_QUESTIONS; i += 1) {
-    const made = makeQuestion(deps.rng);
-    questions.push(made.question);
-    keys.push(made.key);
-  }
-  const openedAt = now + DUEL_READY_SECONDS * SECOND;
+  const questions = drawQuestions(game, DUEL_QUESTIONS, deps);
+  const keys = questions.map(rightChoice);
+  // with a turn timer the duel starts by itself; otherwise when both say so
+  const openedAt = game.turnTimer ? now + DUEL_READY_SECONDS * SECOND : NOT_STARTED;
   open(
     turn,
     {
       kind: "DUEL",
       steal,
       opponentId: opponent.id,
+      ready: [],
       questions,
       index: 0,
       openedAt,
       answered: { [player.id]: 0, [opponent.id]: 0 },
+      last: null,
       secret: { keys, answers: { [player.id]: [], [opponent.id]: [] } },
     },
-    openedAt + DUEL_QUESTION_MS
+    game.turnTimer ? openedAt + DUEL_QUESTION_MS : null
   );
+}
+
+/** Starts the countdown of a duel that was waiting for its duelists. */
+export function beginDuelClock(turn: Turn, event: DuelEvent, now: number): void {
+  event.openedAt = now + DUEL_COUNTDOWN_SECONDS * SECOND;
+  turn.deadline = event.openedAt + DUEL_QUESTION_MS;
+}
+
+/** Each duelist says when the phone is on the table; the second one starts it. */
+export function applyDuelReady(turn: Turn, actorId: string, now: number): void {
+  const event = duelOf(turn);
+  const duelists = [turn.playerId, event.opponentId];
+  if (!duelists.includes(actorId)) throw new Level33Error("NOT_ALLOWED", "this player is not in the duel");
+  if (turn.deadline !== null || event.ready.includes(actorId)) return;
+  event.ready.push(actorId);
+  if (event.ready.length === duelists.length) beginDuelClock(turn, event, now);
 }
 
 /** CF-5: the player in turn names the opponent of a stealing duel. */
@@ -403,17 +425,18 @@ function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent
   const opponent = playerOf(game, event.opponentId);
   const tally = (id: string) => {
     const answers = event.secret.answers[id];
+    const right = answers.filter((answer, i) => answer.value !== null && answer.value === event.secret.keys[i]);
     return {
-      correct: answers.filter((answer, i) => answer.value !== null && answer.value === event.secret.keys[i]).length,
-      ms: answers.reduce((sum, answer) => sum + answer.ms, 0),
-      silent: answers.every((answer) => answer.value === null),
+      correct: right.length,
+      ms: right.reduce((sum, answer) => sum + answer.ms, 0), // only the time of what they got right
+      silent: answers.every((answer) => answer.value === null && !answer.beaten),
     };
   };
   const mine = tally(player.id);
   const theirs = tally(opponent.id);
-  if (mine.silent) countMiss(player);
-  if (theirs.silent) countMiss(opponent);
-  const verdict = mine.correct !== theirs.correct ? mine.correct - theirs.correct : theirs.ms - mine.ms;
+  // Missing a duel loses it and nothing more: nobody is marked absent for it (founder, 2026-12-13).
+  const forfeit = (mine.silent ? -1 : 0) - (theirs.silent ? -1 : 0);
+  const verdict = forfeit !== 0 ? forfeit : mine.correct !== theirs.correct ? mine.correct - theirs.correct : theirs.ms - mine.ms;
   const outcome = verdict > 0 ? "WON" : verdict < 0 ? "LOST" : "DRAW";
   const space = player.position;
   let points: { player: number; opponent: number };
@@ -456,17 +479,22 @@ function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent
   endTurn(game, turn, now, deps);
 }
 
-function nextQuestion(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, now: number, deps: Deps): void {
+function nextQuestion(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, winnerId: string | null, now: number, deps: Deps): void {
+  event.last = { index: event.index, winnerId };
   event.index += 1;
   if (event.index >= event.questions.length) {
     closeDuel(game, turn, player, event, now, deps);
     return;
   }
-  event.openedAt = now;
-  turn.deadline = now + DUEL_QUESTION_MS;
+  event.openedAt = now + DUEL_BETWEEN_SECONDS * SECOND;
+  turn.deadline = event.openedAt + DUEL_QUESTION_MS;
 }
 
-/** DU-2: one answer per duelist per question, timed by the server; the next opens when both have answered. */
+/**
+ * DU-2, as a buzzer: one try each per question. The first right answer takes
+ * it and the question closes at once; after a wrong one the rival may still
+ * answer. It also closes when both have missed it.
+ */
 export function applyDuelAnswer(
   game: Game,
   turn: Turn,
@@ -481,19 +509,28 @@ export function applyDuelAnswer(
   if (actorId !== player.id && actorId !== event.opponentId) {
     throw new Level33Error("NOT_ALLOWED", "this player is not in the duel");
   }
-  if (questionIndex < event.index) return; // replay of an earlier question
+  if (questionIndex < event.index) return; // replay, or the rival got there first
   if (questionIndex !== event.index) throw new Level33Error("WRONG_PHASE", "that question is not open");
   if (now < event.openedAt) throw new Level33Error("WRONG_PHASE", "the question is not open yet");
   const answers = event.secret.answers[actorId];
-  if (answers.length > event.index) return; // already answered
-  if (typeof value !== "number" || !Number.isInteger(value) || Math.abs(value) > 1_000_000) {
-    throw new Level33Error("BAD_INPUT", "answer with a whole number");
-  }
+  if (answers.length > event.index) return; // one try
+  if (!isChoice(value)) throw new Level33Error("BAD_INPUT", "choose one of the four options");
   present(playerOf(game, actorId));
-  answers.push({ value, ms: Math.min(DUEL_QUESTION_MS, Math.max(0, now - event.openedAt)) });
+  const ms = Math.min(DUEL_QUESTION_MS, Math.max(0, now - event.openedAt));
+  answers.push({ value, ms });
   event.answered[actorId] = answers.length;
+  if (value === event.secret.keys[event.index]) {
+    for (const [id, theirs] of Object.entries(event.secret.answers)) {
+      if (theirs.length <= event.index) {
+        theirs.push({ value: null, ms: 0, beaten: true });
+        event.answered[id] = theirs.length;
+      }
+    }
+    nextQuestion(game, turn, player, event, actorId, now, deps);
+    return;
+  }
   const both = Object.values(event.secret.answers).every((list) => list.length > event.index);
-  if (both) nextQuestion(game, turn, player, event, now, deps);
+  if (both) nextQuestion(game, turn, player, event, null, now, deps);
 }
 
 /** DU-4: a question not answered in time is wrong. */
@@ -504,7 +541,7 @@ function timeoutDuelQuestion(game: Game, turn: Turn, player: PlayerState, event:
       event.answered[id] = answers.length;
     }
   }
-  nextQuestion(game, turn, player, event, now, deps);
+  nextQuestion(game, turn, player, event, null, now, deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -516,12 +553,12 @@ function resolveRoulette(
   turn: Turn,
   player: PlayerState,
   event: RouletteEvent,
-  stopAt: number,
+  stoppedAt: number,
   automatic: boolean,
   now: number,
   deps: Deps
 ): void {
-  const angle = normalizeAngle(event.startAngle + (event.speed * (stopAt - event.openedAt)) / SECOND);
+  const angle = normalizeAngle(stoppedAt);
   const sector = sectorAt(deps.content.roulette[event.wheel], angle);
   const points = award(game, turn, player, "ROULETTE", sector.points, player.position);
   player.stats.roulette.spins += 1;
@@ -538,18 +575,11 @@ function resolveRoulette(
   endTurn(game, turn, now, deps);
 }
 
-/**
- * RL-3: the phone sends its estimate of the server's time at the tap. It
- * is accepted only inside a small window before the request arrived, and
- * the server computes the sector; the phone never reports a result.
- */
-export function applyRouletteStop(game: Game, turn: Turn, player: PlayerState, claimedAt: unknown, now: number, deps: Deps): void {
+/** RL-3: the player spins it; where it stops is the server's draw, so no timing can aim it. */
+export function applyRouletteStop(game: Game, turn: Turn, player: PlayerState, now: number, deps: Deps): void {
   const event = rouletteOf(turn);
   present(player);
-  const earliest = Math.max(event.openedAt, now - ROULETTE_LATENCY_WINDOW_MS);
-  const claimed = typeof claimedAt === "number" && Number.isFinite(claimedAt) ? claimedAt : now;
-  const stopAt = Math.min(now, Math.max(earliest, claimed));
-  resolveRoulette(game, turn, player, event, stopAt, false, now, deps);
+  resolveRoulette(game, turn, player, event, deps.rng() * 360, false, now, deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -566,6 +596,12 @@ function drawChoice(game: Game, deps: Deps): ChoiceCard {
   const card = pick(unused, deps.rng);
   game.usedCards.CHOICE.push(card.id);
   return card;
+}
+
+/** What a player chose on their space can change the colour the landing left. */
+function paint(game: Game, turn: Turn, player: PlayerState, color: Color): void {
+  game.colors[player.id] = color;
+  if (game.lastMove?.turnSeq === turn.seq) game.lastMove.color = color;
 }
 
 function resolveChoice(
@@ -586,6 +622,7 @@ function resolveChoice(
   const points = award(game, turn, player, "CHOICE", requested, player.position);
   if (automatic) player.stats.choices.defaulted += 1;
   else player.stats.choices.chosen += 1;
+  if (!automatic && points > 0) paint(game, turn, player, "BLUE");
   game.lastEvent = { kind: "CHOICE", turnSeq: turn.seq, playerId: player.id, cardId: event.cardId, option, automatic, points };
   endTurn(game, turn, now, deps);
 }
@@ -607,6 +644,7 @@ function resolveShot(game: Game, turn: Turn, player: PlayerState, targetId: stri
   const points = award(game, turn, player, "CHOICE", requested, player.position);
   if (automatic) player.stats.choices.defaulted += 1;
   else player.stats.choices.chosen += 1;
+  if (!automatic && targetId === null) paint(game, turn, player, "BLUE");
   game.lastEvent = { kind: "SHOT", turnSeq: turn.seq, playerId: player.id, targetId, automatic, points };
   endTurn(game, turn, now, deps);
 }
@@ -660,8 +698,8 @@ export function expireEvent(
       return;
     case "ROULETTE":
       if (reason === "DEADLINE") countMiss(player);
-      // RL-3: the wheel stops on its own, somewhere nobody chose.
-      resolveRoulette(game, turn, player, event, event.openedAt + deps.rng() * ROULETTE_SECONDS * SECOND, true, now, deps);
+      // RL-3: the wheel spins on its own, to a place nobody chose.
+      resolveRoulette(game, turn, player, event, deps.rng() * 360, true, now, deps);
       return;
     case "SHOT":
       // nobody drinks because a clock ran out

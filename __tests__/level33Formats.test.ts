@@ -1,8 +1,10 @@
+import { cleanDrawing } from "../lib/level33/drawing";
+import type { DuelEvent } from "../lib/level33/types";
 import { describe, expect, it } from "vitest";
 
 import { sidesOf } from "../lib/level33/challenges";
 import { STANDARD_CONTENT } from "../lib/level33/content";
-import { createGame, roll, pickOption, takeShot, tick } from "../lib/level33/game";
+import { createGame, roll, answerDuel, readyDuel, submitEntry, chooseOption, pickOption, skipWait, startChallenge, takeShot, tick } from "../lib/level33/game";
 import { projectGame } from "../lib/level33/projection";
 import { Level33Error } from "../lib/level33/types";
 import type { Color, Content, Game, GameInput } from "../lib/level33/types";
@@ -18,7 +20,7 @@ const FOUR = ["a", "b", "c", "d"];
 const majority: Content = { ...STANDARD_CONTENT, challenges: STANDARD_CONTENT.challenges.filter((c) => c.id === "P-06") };
 
 function start(ids: string[], options: Partial<GameInput> = {}): Game {
-  return createGame({ playerIds: ids, rounds: 5, ...options }, T0, { rng: () => 0.9999 });
+  return createGame({ turnTimer: true, playerIds: ids, rounds: 5, ...options }, T0, { rng: () => 0.9999 });
 }
 
 function edit(game: Game, change: (g: Game) => void): Game {
@@ -55,11 +57,28 @@ describe("the colour a move leaves", () => {
     expect(landOn(g, 32).colors.d).toBe("BLUE"); // the last move opens the challenge
   });
 
-  it("is drawn on a space with no points of its own, and shown to everybody", () => {
-    const red = landOn(start(FOUR), 7, [0, 0.5, 0.9]);
-    expect(red.colors).toEqual({ a: "RED" });
-    expect(landOn(start(FOUR), 7, [0, 0.5, 0.1]).colors).toEqual({ a: "BLUE" });
-    expect(projectGame(red, "b", T0 + 1000).colors).toEqual({ a: "RED" });
+  it("is red on whatever opens a game, the trap and the bad wheel, with nothing drawn (founder, 2026-12-13)", () => {
+    // Truth or Dare, Duel, Choice and the bad wheel, whatever chance says
+    for (const space of [2, 5, 14, 20]) {
+      for (const u of [0.1, 0.9]) expect(landOn(start(FOUR), space, [0, u, u]).colors).toEqual({ a: "RED" });
+    }
+    expect(projectGame(landOn(start(FOUR), 2), "b", T0 + 1000).colors).toEqual({ a: "RED" });
+  });
+
+  it("is blue on the lucky wheel, and for a choice that earns points", () => {
+    expect(landOn(start(FOUR), 7, [0, 0.5]).colors).toEqual({ a: "BLUE" });
+    const onChoice = landOn(start(FOUR), 14, [0]);
+    const safe = chooseOption(onChoice, "a", 1, 0, T0 + 2000);
+    expect(safe.colors).toEqual({ a: "BLUE" });
+    expect(safe.lastMove).toMatchObject({ playerId: "a", color: "BLUE" });
+    expect(chooseOption(onChoice, "a", 1, 1, T0 + 2000, { rng: () => 0.99 }).colors).toEqual({ a: "RED" }); // the gamble lost
+  });
+
+  it("is blue for whoever takes the shot themselves and red for whoever sends it", () => {
+    const onShot = landOn(start(FOUR, { adultMode: true }), 14);
+    expect(onShot.colors).toEqual({ a: "RED" });
+    expect(takeShot(onShot, "a", 1, null, T0 + 2000).colors).toEqual({ a: "BLUE" });
+    expect(takeShot(onShot, "a", 1, "b", T0 + 2000).colors).toEqual({ a: "RED" });
   });
 
   it("is forgotten when the next round starts", () => {
@@ -155,5 +174,92 @@ describe("the shot of an adult game, on a Choice space", () => {
   it("makes nobody drink and pays nothing when the clock runs out", () => {
     const g = tick(open(), T0 + 60_000);
     expect(g.lastEvent).toMatchObject({ kind: "SHOT", targetId: null, automatic: true, points: 0 });
+  });
+});
+
+describe("without a turn timer, the product's default (founder, 2026-12-13)", () => {
+  const free = () => createGame({ playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
+  const LATER = T0 + 3_600_000;
+
+  it("never hurries the player in turn, also on a space of their own", () => {
+    expect(free().turn!.deadline).toBeNull();
+    expect(tick(free(), LATER)).toEqual(free());
+    const card = landOn(free(), 2);
+    expect(card.turn!.deadline).toBeNull();
+    expect(tick(card, LATER).turn!.event!.kind).toBe("TRUTH_OR_DARE");
+  });
+
+  it("can be moved on by hand, which counts as a missed turn", () => {
+    const g = skipWait(free(), 1, LATER, { rng: () => face(3) });
+    expect(g.lastMove).toMatchObject({ turnSeq: 1, playerId: "a", die: 3, path: [1, 2, 3], points: 2, color: "BLUE" });
+    expect(g.players.find((p) => p.id === "a")!.missedActions).toBe(1);
+  });
+
+  it("waits for somebody to start the round's game, then times it", () => {
+    let g = free();
+    for (let i = 0; i < 4; i += 1) g = landOn(g, 3);
+    expect(g.challenge).toMatchObject({ id: "P-06", deadline: null });
+    expect(tick(g, LATER, { content: majority }).challenge).not.toBeNull();
+    expect(() => pickOption(g, "a", 1, 0, LATER, { content: majority })).toThrow(Level33Error);
+    const going = startChallenge(g, 1, LATER, { content: majority });
+    expect(going.challenge!.deadline).toBe(LATER + 20_000);
+    expect(startChallenge(going, 1, LATER + 5000, { content: majority })).toEqual(going);
+    expect(pickOption(going, "a", 1, 0, LATER + 1000, { content: majority }).challenge).not.toBeNull();
+  });
+});
+
+describe("a duel waits for both duelists (founder, 2026-12-13)", () => {
+  const onDuel = () => landOn(createGame({ playerIds: FOUR, rounds: 5, stealDuels: false }, T0, { rng: () => 0.9999 }), 5, [0]);
+  const duel = (g: Game) => g.turn!.event as DuelEvent;
+  const LATER = T0 + 3_600_000;
+
+  it("starts its countdown only when both have said they are ready", () => {
+    const g = onDuel();
+    expect(g.turn!.deadline).toBeNull();
+    expect(tick(g, LATER)).toEqual(g);
+    expect(() => answerDuel(g, "a", 1, 0, 0, LATER)).toThrow(Level33Error);
+    const one = readyDuel(g, "a", 1, LATER);
+    expect(duel(one).ready).toEqual(["a"]);
+    expect(one.turn!.deadline).toBeNull();
+    expect(readyDuel(one, "a", 1, LATER + 1)).toEqual(one);
+    const both = readyDuel(one, duel(one).opponentId, 1, LATER + 500);
+    expect(duel(both).openedAt).toBe(LATER + 3500);
+    expect(both.turn!.deadline).toBe(LATER + 3500 + 15_000);
+  });
+
+  it("takes nobody else's word, but can be started by hand", () => {
+    const g = onDuel();
+    const stranger = FOUR.find((id) => id !== "a" && id !== duel(g).opponentId)!;
+    expect(() => readyDuel(g, stranger, 1, LATER)).toThrow(Level33Error);
+    const forced = skipWait(g, 1, LATER);
+    expect(duel(forced).openedAt).toBe(LATER + 3000);
+    expect(forced.players.every((p) => p.missedActions === 0)).toBe(true);
+  });
+});
+
+describe("the drawing challenge", () => {
+  const drawOnly: Content = { ...STANDARD_CONTENT, challenges: STANDARD_CONTENT.challenges.filter((d) => d.id === "P-04") };
+  const opened = () => {
+    let g = start(["a", "b", "c"]);
+    for (let i = 0; i < 3; i += 1) g = landOn(g, 3, [], drawOnly);
+    return g;
+  };
+
+  it("takes strokes and nothing else", () => {
+    const g = opened();
+    expect(g.challenge).toMatchObject({ id: "P-04", mechanic: "WRITE_VOTE", input: "DRAWING" });
+    const good = "[[0,1,1,500,500]]";
+    for (const bad of ["<svg/>", "hola", "[]", "[[9,1,1]]", "[[0,1]]", "[[0,1,1001]]", "[[0,1.5,2]]", '[["0",1,1]]', `[[0,${"1,".repeat(40_000)}1]]`]) {
+      expect(cleanDrawing(bad), bad.slice(0, 30)).toBe("");
+      expect(() => submitEntry(g, "a", 1, bad, T0 + 2000, { content: drawOnly })).toThrow(Level33Error);
+    }
+    expect(cleanDrawing(" [[0,1,1,500,500]] ")).toBe(good);
+    expect((submitEntry(g, "a", 1, good, T0 + 2000, { content: drawOnly }).challenge as { submitted: string[] }).submitted).toEqual(["a"]);
+  });
+
+  it("can be asked to open the first round", () => {
+    let g = createGame({ turnTimer: true, playerIds: ["a", "b", "c"], rounds: 5, firstChallenge: "P-04" }, T0, { rng: () => 0.9999 });
+    for (let i = 0; i < 3; i += 1) g = landOn(g, 3, [], STANDARD_CONTENT);
+    expect(g.challenge!.id).toBe("P-04");
   });
 });

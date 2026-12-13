@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import { STANDARD_BOARD, STANDARD_PARAMS, buildBoard } from "../lib/level33/board";
-import { STANDARD_CONTENT, sectorAt } from "../lib/level33/content";
 import { createGame, roll } from "../lib/level33/game";
 import { CHALLENGE_MATCH_POINTS, CHALLENGE_PODIUM_POINTS } from "../lib/level33/rules";
 import {
@@ -13,7 +12,6 @@ import {
   playGame,
   policyMean,
   policyShare,
-  rouletteTarget,
   runTournament,
   seededRng,
 } from "../lib/level33/simulation";
@@ -24,7 +22,7 @@ import { playToEnd } from "./helpers/level33Driver";
 const SLOW = 120_000;
 
 function table(ids: string[], rounds = 10): Game {
-  return createGame({ playerIds: ids, rounds }, 0, { rng: () => 0.9999 });
+  return createGame({ turnTimer: true, playerIds: ids, rounds }, 0, { rng: () => 0.9999 });
 }
 
 function forkContext(round: number, rounds: number, stepsLeft: number) {
@@ -70,13 +68,6 @@ describe("the bots that play the interactive spaces", () => {
       expect(played.now).toBeGreaterThan(1000);
       expect(open.turn!.seq, "the game handed in is not changed").toBe(1);
     }
-  });
-
-  it("aim at the best sector only when their timing is good enough", () => {
-    const wheel = STANDARD_CONTENT.roulette.GOOD;
-    expect(rouletteTarget(wheel, 4)).toBe(42); // the centre of the narrow +5
-    const bad = STANDARD_CONTENT.roulette.BAD;
-    expect(sectorAt(bad, rouletteTarget(bad, 4)).points).toBe(-1); // on the bad wheel, the mildest
   });
 
   it("are close to what the careful route policy assumes each space is worth", () => {
@@ -220,7 +211,7 @@ describe("balance of the routes (spec BD-6, BD-7, tuning T-2)", () => {
   it("would notice routes that cost nothing", () => {
     const free = buildBoard({ ...STANDARD_PARAMS, routeA: ["+2", "+2", "R-", "D"], routeB: ["T", "+2", "C", "+2"] });
     const report = runTournament({ policies: ["RING", "RING", "ROUTE", "ROUTE"], games: 1000, rounds: 10, seed: 11, board: free });
-    expect(policyMean(report, "ROUTE", "meanBoardPoints") - policyMean(report, "RING", "meanBoardPoints")).toBeGreaterThan(4);
+    expect(policyMean(report, "ROUTE", "meanBoardPoints") - policyMean(report, "RING", "meanBoardPoints")).toBeGreaterThan(3); // well past the 2.5 allowed on the board in force
   }, SLOW);
 });
 

@@ -1,4 +1,4 @@
-import type { Challenge, ChallengeFormat, Color, DuelQuestion, Wheel, Game, PlayerState, PlayerStats, QuizQuestion, Turn, TurnEvent } from "./types";
+import type { Challenge, ChallengeFormat, Color, Wheel, Game, PlayerState, PlayerStats, Turn, TurnEvent } from "./types";
 
 /**
  * URBANO Level 33 — what one person may see of a Game
@@ -41,12 +41,14 @@ export type EventView =
       kind: "DUEL";
       steal: boolean;
       opponentId: string;
+      ready: string[];
       questionCount: number;
       index: number;
       openedAt: number;
       answered: Record<string, number>;
-      /** Only for the two duelists, and only up to the question now open (VI-3). */
-      questions: DuelQuestion[] | null;
+      last: { index: number; winnerId: string | null } | null;
+      /** Only for the two duelists, and only up to the question now open (VI-3); never how it was shuffled. */
+      questions: { id: string }[] | null;
     }
   | { kind: "SHOT"; candidates: string[] }
   | { kind: "ROULETTE"; wheel: Wheel; openedAt: number; startAngle: number; speed: number }
@@ -60,13 +62,14 @@ interface ChallengeViewBase {
   participants: string[];
   format: ChallengeFormat;
   sides: Record<Color, string[]> | null;
-  deadline: number;
+  deadline: number | null;
 }
 
 /** A round challenge as one person may see it while it is open (VI-3). */
 export type ChallengeView =
   | (ChallengeViewBase & {
       mechanic: "WRITE_VOTE";
+      input: "TEXT" | "DRAWING";
       step: "WRITE" | "VOTE";
       submitted: string[];
       /** Anonymous: no entry says who wrote it until the result. */
@@ -84,15 +87,15 @@ export type ChallengeView =
       picked: string[];
       yourPick: number | null;
     })
-  | (ChallengeViewBase & { mechanic: "TIMED_TAP"; openedAt: number; targetMs: number; tapped: string[] })
+  | (ChallengeViewBase & { mechanic: "TIMED_TAP"; openedAt: number; targetMs: number; started: string[]; tapped: string[] })
   | (ChallengeViewBase & {
       mechanic: "QUIZ";
       questionCount: number;
       index: number;
       openedAt: number;
       answered: Record<string, number>;
-      /** Only the questions that have opened; never an answer. */
-      questions: QuizQuestion[];
+      /** Only the questions that have opened; never an answer, nor how it was shuffled. */
+      questions: ({ kind: "CHOICE"; id: string } | { kind: "TRUE_FALSE"; promptId: string })[];
     });
 
 export interface TurnView {
@@ -100,7 +103,7 @@ export interface TurnView {
   round: number;
   playerId: string;
   phase: Turn["phase"];
-  deadline: number;
+  deadline: number | null;
   die: number | null;
   stepsLeft: number;
   forksDecided: number;
@@ -121,6 +124,8 @@ export interface GameView {
   lastChallenge: Game["lastChallenge"];
   lastDecree: Game["lastDecree"];
   turnSeq: number;
+  lastMove: Game["lastMove"];
+  turnTimer: boolean;
   colors: Record<string, Color>;
   usedCards: Game["usedCards"];
   lastEvent: Game["lastEvent"];
@@ -173,11 +178,13 @@ function eventView(turn: Turn, event: TurnEvent, viewerId: string | null, now: n
         kind: "DUEL",
         steal: event.steal,
         opponentId: event.opponentId,
+        ready: [...event.ready],
         questionCount: event.questions.length,
         index: event.index,
         openedAt: event.openedAt,
         answered: { ...event.answered },
-        questions: duelist ? event.questions.slice(0, visible).map((q) => ({ a: q.a, b: q.b, op: q.op })) : null,
+        last: event.last ? { ...event.last } : null,
+        questions: duelist ? event.questions.slice(0, visible).map((q) => ({ id: q.id })) : null,
       };
     }
     case "SHOT":
@@ -210,6 +217,7 @@ function challengeView(challenge: Challenge, viewerId: string | null, now: numbe
       return {
         ...base,
         mechanic: "WRITE_VOTE",
+        input: challenge.input,
         step: challenge.step,
         submitted: [...challenge.submitted],
         entries: challenge.entries.map((e) => ({ entryId: e.entryId, text: e.text, hidden: e.hidden })),
@@ -233,7 +241,7 @@ function challengeView(challenge: Challenge, viewerId: string | null, now: numbe
       };
     }
     case "TIMED_TAP":
-      return { ...base, mechanic: "TIMED_TAP", openedAt: challenge.openedAt, targetMs: challenge.targetMs, tapped: [...challenge.tapped] };
+      return { ...base, mechanic: "TIMED_TAP", openedAt: challenge.openedAt, targetMs: challenge.targetMs, started: [...challenge.started], tapped: [...challenge.tapped] };
     case "QUIZ": {
       const visible = now >= challenge.openedAt ? challenge.index + 1 : challenge.index;
       return {
@@ -245,7 +253,7 @@ function challengeView(challenge: Challenge, viewerId: string | null, now: numbe
         answered: { ...challenge.answered },
         questions: challenge.questions
           .slice(0, visible)
-          .map((q) => (q.kind === "MATH" ? { kind: "MATH", a: q.a, b: q.b, op: q.op } : { kind: "TRUE_FALSE", promptId: q.promptId })),
+          .map((q) => (q.kind === "CHOICE" ? { kind: "CHOICE", id: q.id } : { kind: "TRUE_FALSE", promptId: q.promptId })),
       };
     }
   }
@@ -284,6 +292,8 @@ export function projectGame(game: Game, viewerId: string | null, now: number): G
     lastChallenge: copy(game.lastChallenge),
     lastDecree: copy(game.lastDecree),
     turnSeq: game.turnSeq,
+    lastMove: copy(game.lastMove),
+    turnTimer: game.turnTimer,
     colors: { ...game.colors },
     usedCards: copy(game.usedCards),
     lastEvent: copy(game.lastEvent),

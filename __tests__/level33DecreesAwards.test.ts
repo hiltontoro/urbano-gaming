@@ -42,7 +42,7 @@ function expectCode(fn: () => unknown, code: string): void {
  */
 function playRounds(content: Content, upTo: number, options: { adultMode?: boolean; rounds?: 5 | 10 | 15; tilt?: (g: Game) => void; rng?: () => number } = {}): { g: Game; now: number } {
   const die = options.rng ?? (() => face(3));
-  let g = createGame({ playerIds: FOUR, rounds: options.rounds ?? 5, adultMode: options.adultMode }, T0, { rng: () => 0.9999 });
+  let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: options.rounds ?? 5, adultMode: options.adultMode }, T0, { rng: () => 0.9999 });
   let now = T0;
   while (g.status === "PLAYING" && g.round <= upTo) {
     if (g.turn) ({ game: g, now } = playTurn(g, now, { rng: die, content }));
@@ -80,7 +80,7 @@ describe("when a decree is issued (AI-5)", () => {
   });
 
   it("is not issued in a game without round challenges", () => {
-    let g = createGame({ playerIds: FOUR, rounds: 5, roundChallenges: false }, T0, { rng: () => 0.9999 });
+    let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: 5, roundChallenges: false }, T0, { rng: () => 0.9999 });
     let now = T0;
     while (g.status === "PLAYING") ({ game: g, now } = playTurn(g, now, { rng: () => face(3), content }));
     expect(g.lastDecree).toBeNull();
@@ -88,7 +88,7 @@ describe("when a decree is issued (AI-5)", () => {
 });
 
 describe("who a decree falls on (AI-3, AI-4)", () => {
-  const level = () => createGame({ playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
+  const level = () => createGame({ turnTimer: true, playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
   const withScores = (scores: number[], change?: (g: Game) => void): Game => {
     const g = level();
     g.players.forEach((p, i) => (p.score = scores[i]));
@@ -157,7 +157,7 @@ describe("which decree (AI-5, AD-2)", () => {
 
   function issued(content: Content, adultMode: boolean, seed: number): string[] {
     const rng = seededRng(seed);
-    let g = createGame({ playerIds: FOUR, rounds: 15, adultMode }, T0, { rng });
+    let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: 15, adultMode }, T0, { rng });
     let now = T0;
     const ids: string[] = [];
     while (g.status === "PLAYING") {
@@ -281,7 +281,7 @@ describe("the final awards (SC-3)", () => {
 
   it("counts a challenge as won by whoever scored most in it", () => {
     const content = withDecrees([{ id: "T1", criterion: "TABLE", points: 0, adult: false }]);
-    let g = createGame({ playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
+    let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
     let now = T0;
     while (g.turn) ({ game: g, now } = playTurn(g, now, { rng: () => face(3), content }));
     FOUR.forEach((id, i) => {

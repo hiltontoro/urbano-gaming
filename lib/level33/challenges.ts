@@ -1,4 +1,5 @@
-import { makeQuestion } from "./arithmetic";
+import { cleanDrawing } from "./drawing";
+import { drawQuestions, isChoice, rightChoice } from "./questions";
 import { award, nextRound, pick, playerOf, present, shuffle } from "./core";
 import { afterChallenge } from "./decrees";
 import {
@@ -14,6 +15,7 @@ import {
   CHALLENGE_TAP_TARGET_MS,
   CHALLENGE_TRUE_FALSE_QUESTIONS,
   CHALLENGE_VOTE_SECONDS,
+  CHALLENGE_DRAW_SECONDS,
   CHALLENGE_WRITE_SECONDS,
   IMPOSTOR_MIN_PLAYERS,
   LONELY_NUMBER_MAX,
@@ -161,6 +163,8 @@ function chooseChallenge(game: Game, active: number, deps: Deps): ChallengeDef |
   let pool = deps.content.challenges.filter((def) => def.minPlayers <= active);
   if (pool.length === 0) return null;
   if (game.round === 1) {
+    const asked = pool.find((def) => def.id === game.firstChallenge);
+    if (asked) return asked;
     const easy = pool.filter((def) => def.easy);
     if (easy.length > 0) pool = easy;
   }
@@ -198,8 +202,37 @@ function skipped(round: number): ChallengeResult {
   return { round, id: null, mechanic: null, promptId: null, skipped: true, points: {} };
 }
 
+/** A time in the future that never arrives: a clock that has not started. */
+const NOT_STARTED = Number.MAX_SAFE_INTEGER;
+
+/** Sets the clocks of a challenge running. */
+export function beginChallengeClock(challenge: Challenge, now: number): void {
+  const ready = now + CHALLENGE_READY_SECONDS * SECOND;
+  switch (challenge.mechanic) {
+    case "WRITE_VOTE":
+      challenge.deadline = now + (challenge.input === "DRAWING" ? CHALLENGE_DRAW_SECONDS : CHALLENGE_WRITE_SECONDS) * SECOND;
+      return;
+    case "TIMED_TAP":
+      // each player starts their own clock: nothing to get ready for
+      challenge.openedAt = now;
+      challenge.deadline = now + CHALLENGE_TAP_SECONDS * SECOND;
+      return;
+    case "QUIZ":
+      challenge.openedAt = ready;
+      challenge.deadline = ready + QUIZ_MS;
+      return;
+    default:
+      challenge.deadline = now + CHALLENGE_PICK_SECONDS * SECOND;
+  }
+}
+
 /** RC-1: opens the challenge of the round that just ended, or goes on when none can be played. */
 export function openChallenge(game: Game, now: number, deps: Deps): void {
+  drawChallenge(game, now, deps);
+  if (game.challenge && game.turnTimer) beginChallengeClock(game.challenge, now);
+}
+
+function drawChallenge(game: Game, now: number, deps: Deps): void {
   if (!game.roundChallenges) {
     nextRound(game, now);
     return;
@@ -213,14 +246,14 @@ export function openChallenge(game: Game, now: number, deps: Deps): void {
   }
   game.usedChallenges.push(def.id);
   const base = { round: game.round, id: def.id, category: def.category, participants, ...sidesOf(game, participants) };
-  const ready = now + CHALLENGE_READY_SECONDS * SECOND;
   switch (def.mechanic) {
     case "WRITE_VOTE":
       game.challenge = {
         ...base,
         mechanic: "WRITE_VOTE",
+        input: def.input ?? "TEXT",
         promptId: drawPrompts(game, def, 1, deps)[0]?.id ?? null,
-        deadline: now + CHALLENGE_WRITE_SECONDS * SECOND,
+        deadline: null,
         step: "WRITE",
         submitted: [],
         entries: [],
@@ -239,7 +272,7 @@ export function openChallenge(game: Game, now: number, deps: Deps): void {
         ...base,
         mechanic: def.mechanic,
         promptId: prompt?.id ?? null,
-        deadline: now + CHALLENGE_PICK_SECONDS * SECOND,
+        deadline: null,
         options,
         optionPlayers: overPlayers ? [...game.order] : null,
         picked: [],
@@ -252,11 +285,12 @@ export function openChallenge(game: Game, now: number, deps: Deps): void {
         ...base,
         mechanic: "TIMED_TAP",
         promptId: drawPrompts(game, def, 1, deps)[0]?.id ?? null,
-        deadline: ready + CHALLENGE_TAP_SECONDS * SECOND,
-        openedAt: ready,
+        deadline: null,
+        openedAt: NOT_STARTED,
         targetMs: CHALLENGE_TAP_TARGET_MS,
+        started: [],
         tapped: [],
-        secret: { taps: {} },
+        secret: { starts: {}, taps: {} },
       };
       return;
     case "QUIZ": {
@@ -268,20 +302,19 @@ export function openChallenge(game: Game, now: number, deps: Deps): void {
           keys.push(prompt.answer === true);
         }
       } else {
-        for (let i = 0; i < CHALLENGE_MATH_QUESTIONS; i += 1) {
-          const made = makeQuestion(deps.rng);
-          questions.push({ kind: "MATH", ...made.question });
-          keys.push(made.key);
+        for (const question of drawQuestions(game, CHALLENGE_MATH_QUESTIONS, deps)) {
+          questions.push({ kind: "CHOICE", ...question });
+          keys.push(rightChoice(question));
         }
       }
       game.challenge = {
         ...base,
         mechanic: "QUIZ",
         promptId: null,
-        deadline: ready + QUIZ_MS,
+        deadline: null,
         questions,
         index: 0,
-        openedAt: ready,
+        openedAt: NOT_STARTED,
         answered: Object.fromEntries(participants.map((id) => [id, 0])),
         secret: { keys, answers: Object.fromEntries(participants.map((id) => [id, []])) },
       };
@@ -376,8 +409,9 @@ export function applyEntry(game: Game, challenge: Challenge, playerId: string, t
   if (challenge.mechanic !== "WRITE_VOTE") throw new Level33Error("WRONG_PHASE", "this challenge takes no text");
   if (!challenge.participants.includes(playerId)) throw new Level33Error("NOT_ALLOWED", "this player is not in the challenge");
   if (challenge.step !== "WRITE" || challenge.submitted.includes(playerId)) return; // the first entry counts
-  const clean = cleanEntry(text);
-  if (clean.length === 0) throw new Level33Error("BAD_INPUT", "write something");
+  const drawing = challenge.input === "DRAWING";
+  const clean = drawing ? cleanDrawing(text) : cleanEntry(text);
+  if (clean.length === 0) throw new Level33Error("BAD_INPUT", drawing ? "draw something" : "write something");
   present(playerOf(game, playerId));
   challenge.secret.texts[playerId] = clean;
   challenge.submitted.push(playerId);
@@ -475,18 +509,35 @@ function closeTap(game: Game, challenge: TimedTapChallenge, now: number, deps: D
   close(game, challenge, { skipped: false, points, offBy }, now, deps);
 }
 
-/** One tap each, judged by the server's clock inside the same latency window as the roulette (RL-3). */
-export function applyTap(game: Game, challenge: Challenge, playerId: string, claimedAt: unknown, now: number, deps: Deps): void {
+function tapperOf(challenge: Challenge, playerId: string): TimedTapChallenge {
   if (challenge.mechanic !== "TIMED_TAP") throw new Level33Error("WRONG_PHASE", "this challenge takes no tap");
   if (!challenge.participants.includes(playerId)) throw new Level33Error("NOT_ALLOWED", "this player is not in the challenge");
-  if (challenge.tapped.includes(playerId)) return; // the first tap counts
-  if (now < challenge.openedAt) throw new Level33Error("WRONG_PHASE", "the clock has not started");
+  return challenge;
+}
+
+/** Each player starts their own clock, when they are ready. */
+export function applyTapStart(game: Game, challenge: Challenge, playerId: string, now: number): void {
+  const clock = tapperOf(challenge, playerId);
+  if (clock.started.includes(playerId)) return; // the first start counts
   present(playerOf(game, playerId));
-  const earliest = Math.max(challenge.openedAt, now - ROULETTE_LATENCY_WINDOW_MS);
-  const claimed = typeof claimedAt === "number" && Number.isFinite(claimedAt) ? claimedAt : now;
-  challenge.secret.taps[playerId] = Math.min(now, Math.max(earliest, claimed)) - challenge.openedAt;
-  challenge.tapped.push(playerId);
-  if (challenge.tapped.length === challenge.participants.length) closeTap(game, challenge, now, deps);
+  clock.secret.starts[playerId] = now;
+  clock.started.push(playerId);
+}
+
+/**
+ * One stop each. The phone measures its own time between the two taps; the
+ * server accepts it only within the latency window of what it saw pass.
+ */
+export function applyTap(game: Game, challenge: Challenge, playerId: string, elapsedMs: unknown, now: number, deps: Deps): void {
+  const clock = tapperOf(challenge, playerId);
+  if (clock.tapped.includes(playerId)) return; // the first stop counts
+  if (!clock.started.includes(playerId)) throw new Level33Error("WRONG_PHASE", "start your clock first");
+  present(playerOf(game, playerId));
+  const seen = now - clock.secret.starts[playerId];
+  const claimed = typeof elapsedMs === "number" && Number.isFinite(elapsedMs) ? elapsedMs : seen;
+  clock.secret.taps[playerId] = Math.max(0, Math.min(seen + ROULETTE_LATENCY_WINDOW_MS, Math.max(seen - ROULETTE_LATENCY_WINDOW_MS, claimed)));
+  clock.tapped.push(playerId);
+  if (clock.tapped.length === clock.participants.length) closeTap(game, clock, now, deps);
 }
 
 // ---------------------------------------------------------------------------
@@ -539,9 +590,8 @@ export function applyQuizAnswer(
   const answers = challenge.secret.answers[playerId];
   if (answers.length > challenge.index) return; // the first answer counts
   const question = challenge.questions[challenge.index];
-  const valid =
-    question.kind === "MATH" ? typeof value === "number" && Number.isInteger(value) && Math.abs(value) <= 1_000_000 : typeof value === "boolean";
-  if (!valid) throw new Level33Error("BAD_INPUT", question.kind === "MATH" ? "answer with a whole number" : "answer true or false");
+  const valid = question.kind === "CHOICE" ? isChoice(value) : typeof value === "boolean";
+  if (!valid) throw new Level33Error("BAD_INPUT", question.kind === "CHOICE" ? "choose one of the four options" : "answer true or false");
   present(playerOf(game, playerId));
   answers.push({ value: value as number | boolean, ms: Math.min(QUIZ_MS, Math.max(0, now - challenge.openedAt)) });
   challenge.answered[playerId] = answers.length;

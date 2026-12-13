@@ -51,15 +51,16 @@ describe("the wheel's geometry", () => {
   const wheel = STANDARD_CONTENT.roulette.GOOD;
 
   it("finds the sector under an angle, edges included", () => {
-    expect(sectorAt(wheel, 0).id).toBe("G_TWO_A");
-    expect(sectorAt(wheel, 29.99).id).toBe("G_TWO_A");
-    expect(sectorAt(wheel, 30).id).toBe("G_FIVE");
-    expect(sectorAt(wheel, 53.99).id).toBe("G_FIVE");
-    expect(sectorAt(wheel, 54).id).toBe("G_TWO_B");
-    expect(sectorAt(wheel, 359.99).id).toBe("G_TWO_C");
-    expect(sectorAt(wheel, 360).id).toBe("G_TWO_A");
-    expect(sectorAt(wheel, -1).id).toBe("G_TWO_C");
-    expect(sectorAt(wheel, 720 + 45).id).toBe("G_FIVE");
+    expect(wheel.map((s) => s.width)).toEqual(new Array(12).fill(30)); // every sector the same size
+    expect(wheel.map((s) => s.points)).toEqual([1, 2, 1, 3, 1, 2, 5, 2, 1, 3, 1, 2]);
+    expect(sectorAt(wheel, 0).id).toBe("G_01");
+    expect(sectorAt(wheel, 29.99).id).toBe("G_01");
+    expect(sectorAt(wheel, 30).id).toBe("G_02");
+    expect(sectorAt(wheel, 195).id).toBe("G_07");
+    expect(sectorAt(wheel, 359.99).id).toBe("G_12");
+    expect(sectorAt(wheel, 360).id).toBe("G_01");
+    expect(sectorAt(wheel, -1).id).toBe("G_12");
+    expect(sectorAt(wheel, 720 + 45).id).toBe("G_02");
   });
 
   it("brings any angle into one turn", () => {
@@ -110,7 +111,7 @@ describe("validateContent can fail (negative controls)", () => {
 
 describe("the catalog of round challenges (RC-2)", () => {
   it("is valid and holds the ten of the starter set", () => {
-    expect(STANDARD_CONTENT.challenges).toHaveLength(10);
+    expect(STANDARD_CONTENT.challenges).toHaveLength(11);
     expect(validateContent(STANDARD_CONTENT)).toEqual([]);
   });
 

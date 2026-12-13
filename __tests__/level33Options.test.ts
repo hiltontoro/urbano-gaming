@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { duelKey } from "../lib/level33/arithmetic";
+import { rightChoice } from "../lib/level33/questions";
 import { STANDARD_CONTENT } from "../lib/level33/content";
 import { answerDuel, chooseDuelOpponent, chooseTruthOrDare, createGame, roll, tick } from "../lib/level33/game";
 import { projectGame } from "../lib/level33/projection";
@@ -30,7 +30,7 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 function start(ids: string[], options: Partial<GameInput> = {}): Game {
-  return createGame({ playerIds: ids, rounds: 5, roundChallenges: false, ...options }, T0, { rng: () => 0.9999 });
+  return createGame({ turnTimer: true, playerIds: ids, rounds: 5, roundChallenges: false, ...options }, T0, { rng: () => 0.9999 });
 }
 
 /** The player in turn is put one step before `spaceId` and rolls a 1. */
@@ -75,8 +75,11 @@ describe("how daring the cards are (CF-3)", () => {
   it("never draws a card above the level the host chose", () => {
     expect([...drawn(1, "TRUTH")]).toEqual([1]);
     expect([...drawn(1, "DARE")]).toEqual([1]);
-    expect([...drawn(2, "DARE")].sort()).toEqual([1, 2]);
-    expect([...drawn(3, "TRUTH")].sort()).toEqual([1, 2, 3]);
+  });
+
+  it("serves the chosen level first, so a bold game is bold from the first card (founder, 2026-12-13)", () => {
+    expect([...drawn(2, "DARE")]).toEqual([2]);
+    expect([...drawn(3, "TRUTH")]).toEqual([3]);
   });
 
   it("applies to adult cards too", () => {
@@ -116,14 +119,15 @@ describe("duels that steal points (CF-5)", () => {
     return chosen;
   }
 
-  /** `rightA` and `rightB`: how many of the three questions each gets right. */
+  /** A takes the first `rightA` questions on the buzzer and the rival the next `rightB`; nobody gets the rest. */
   function fight(g: Game, opponent: string, rightA: number, rightB: number): Game {
     let m = g;
     for (let i = 0; i < 3 && m.turn?.seq === 1; i += 1) {
       const event = m.turn!.event as DuelEvent;
-      const key = duelKey(event.questions[i]);
-      m = answerDuel(m, "a", 1, i, i < rightA ? key : key + 1, event.openedAt + 1000);
-      m = answerDuel(m, opponent, 1, i, i < rightB ? key : key + 1, event.openedAt + 1500);
+      const key = rightChoice(event.questions[i]);
+      if (i < rightA) m = answerDuel(m, "a", 1, i, key, event.openedAt + 1000);
+      else if (i < rightA + rightB) m = answerDuel(m, opponent, 1, i, key, event.openedAt + 1000);
+      else m = tick(m, m.turn!.deadline!);
     }
     return m;
   }
@@ -163,7 +167,7 @@ describe("duels that steal points (CF-5)", () => {
   });
 
   it("moves five points from the loser to the winner", () => {
-    const won = fight(duelAgainst("b", { a: 10, b: 10 }), "b", 3, 1);
+    const won = fight(duelAgainst("b", { a: 10, b: 10 }), "b", 2, 1);
     expect(won.lastEvent).toMatchObject({ kind: "DUEL", outcome: "WON", steal: true, opponentId: "b", points: { player: 5, opponent: -5 } });
     expect([scoreOf(won, "a"), scoreOf(won, "b")]).toEqual([15, 5]);
     const lost = fight(duelAgainst("b", { a: 10, b: 10 }), "b", 0, 2);
@@ -183,19 +187,13 @@ describe("duels that steal points (CF-5)", () => {
   });
 
   it("moves nothing on a draw", () => {
-    let m = duelAgainst("b", { a: 10, b: 10 });
-    for (let i = 0; i < 3; i += 1) {
-      const event = m.turn!.event as DuelEvent;
-      const key = duelKey(event.questions[i]);
-      m = answerDuel(m, "a", 1, i, key, event.openedAt + 1000);
-      m = answerDuel(m, "b", 1, i, key, event.openedAt + 1000);
-    }
+    const m = fight(duelAgainst("b", { a: 10, b: 10 }), "b", 1, 1);
     expect(m.lastEvent).toMatchObject({ outcome: "DRAW", steal: true, points: { player: 0, opponent: 0 } });
     expect([scoreOf(m, "a"), scoreOf(m, "b")]).toEqual([10, 10]);
   });
 
   it("plays whole games with it on", () => {
-    const g = playToEnd(createGame({ playerIds: ["a", "b", "c", "d"], rounds: 5, stealDuels: true }, T0, { rng: () => 0.9999 }), T0, { rng: () => face(5) }).game;
+    const g = playToEnd(createGame({ turnTimer: true, playerIds: ["a", "b", "c", "d"], rounds: 5, stealDuels: true }, T0, { rng: () => 0.9999 }), T0, { rng: () => face(5) }).game;
     expect(g.status).toBe("FINISHED");
     expect(JSON.stringify(g)).not.toContain('"secret"');
   });

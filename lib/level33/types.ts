@@ -107,7 +107,9 @@ export interface ChallengeDef {
   /** MATCH_PICK: over the prompt's options, or over the players. */
   pick?: "OPTIONS" | "PLAYERS";
   /** QUIZ: generated arithmetic, or authored statements. */
-  quiz?: "MATH" | "TRUE_FALSE";
+  quiz?: "MULTIPLE" | "TRUE_FALSE";
+  /** WRITE_VOTE: what each player hands in; text unless said otherwise. */
+  input?: "DRAWING";
   prompts: readonly ChallengePrompt[];
 }
 
@@ -138,6 +140,8 @@ export interface DecreeDef {
 export type AwardId = "MOST_STEPS" | "MOST_CHALLENGES" | "MOST_TRUTH_OR_DARE" | "MOST_DUELS";
 
 export interface Content {
+  /** Identifiers of the multiple-choice questions; their words are in the story pack. */
+  questions: readonly string[];
   decrees: readonly DecreeDef[];
   truthOrDare: readonly TruthOrDareCard[];
   choices: readonly ChoiceCard[];
@@ -224,15 +228,19 @@ export interface TruthOrDareEvent {
   secret: { votes: Record<string, boolean> } | null;
 }
 
-export interface DuelQuestion {
-  a: number;
-  b: number;
-  op: "+" | "-" | "x";
+export interface MultipleChoiceQuestion {
+  id: string;
+  /** How the four options are shuffled for this asking; server only. */
+  order: number[];
 }
 
+export type DuelQuestion = MultipleChoiceQuestion;
+
 export interface DuelAnswer {
-  /** null when the question ran out of time. */
+  /** The option chosen; null when the question ran out of time or the rival took it first. */
   value: number | null;
+  /** The rival answered it right first, so this one never had to answer. */
+  beaten?: boolean;
   /** Server-measured answering time. */
   ms: number;
 }
@@ -249,6 +257,8 @@ export interface DuelEvent {
   /** CF-5: the winner takes the points from the loser instead of the usual +3 and -1. */
   steal: boolean;
   opponentId: string;
+  /** Which duelists have said they are ready. */
+  ready: string[];
   /** Shown only to the two duelists (VI-3). */
   questions: DuelQuestion[];
   /** The question now open. */
@@ -257,6 +267,8 @@ export interface DuelEvent {
   openedAt: number;
   /** How many questions each duelist has answered or let pass. */
   answered: Record<string, number>;
+  /** Who took the question just closed; nobody when both missed it. */
+  last: { index: number; winnerId: string | null } | null;
   secret: { keys: number[]; answers: Record<string, DuelAnswer[]> };
 }
 
@@ -356,12 +368,13 @@ interface ChallengeBase {
   format: ChallengeFormat;
   /** The two colours facing each other; null when it is everybody against everybody. */
   sides: Record<Color, string[]> | null;
-  /** Server clock of the current wait. */
-  deadline: number;
+  /** Server clock of the current wait; null while it waits for somebody to start it. */
+  deadline: number | null;
 }
 
 export interface WriteVoteChallenge extends ChallengeBase {
   mechanic: "WRITE_VOTE";
+  input: "TEXT" | "DRAWING";
   step: "WRITE" | "VOTE";
   /** Who has handed in an entry. */
   submitted: string[];
@@ -386,11 +399,13 @@ export interface TimedTapChallenge extends ChallengeBase {
   /** The clock starts here (after a short "get ready") and must be stopped at `targetMs`. */
   openedAt: number;
   targetMs: number;
+  /** Who has started their own clock. */
+  started: string[];
   tapped: string[];
-  secret: { taps: Record<string, number> };
+  secret: { starts: Record<string, number>; taps: Record<string, number> };
 }
 
-export type QuizQuestion = { kind: "MATH"; a: number; b: number; op: "+" | "-" | "x" } | { kind: "TRUE_FALSE"; promptId: string };
+export type QuizQuestion = ({ kind: "CHOICE" } & MultipleChoiceQuestion) | { kind: "TRUE_FALSE"; promptId: string };
 
 export interface QuizChallenge extends ChallengeBase {
   mechanic: "QUIZ";
@@ -433,8 +448,10 @@ export interface Turn {
   round: number;
   playerId: string;
   phase: TurnPhase;
-  /** Server clock, epoch milliseconds, of the current wait. */
-  deadline: number;
+  /** Server clock, epoch milliseconds, of the current wait; null when it waits for the player as long as it takes. */
+  deadline: number | null;
+  /** The spaces walked so far in this turn. */
+  path: number[];
   die: number | null;
   stepsLeft: number;
   /** Route chosen for the fork about to be taken, not yet consumed. */
@@ -483,6 +500,17 @@ export interface GameResult {
   scores: { playerId: string; score: number }[];
 }
 
+/** The last move that finished, so every screen can show the die, the walk and where it ended. */
+export interface LastMove {
+  turnSeq: number;
+  playerId: string;
+  die: number;
+  path: number[];
+  /** Points the landing itself gave or took (not those of an event it opened). */
+  points: number;
+  color: Color;
+}
+
 export interface Game {
   schema: 1;
   status: GameStatus;
@@ -514,6 +542,12 @@ export interface Game {
   /** Cards already drawn, so none repeats until its deck is used up (TD-1). Not a secret: they were shown. */
   usedCards: { TRUTH: string[]; DARE: string[]; CHOICE: string[] };
   lastEvent: EventResult | null;
+  usedQuestions: string[];
+  /** The challenge asked to open the first round, when it can be played. */
+  firstChallenge: string | null;
+  lastMove: LastMove | null;
+  /** True: the game moves on by itself when a player takes too long. False (the default): it waits. */
+  turnTimer: boolean;
   /** This round's colour of each player who has moved; emptied when the next round starts. */
   colors: Record<string, Color>;
   ledger: LedgerEntry[];
@@ -566,6 +600,9 @@ export interface GameInput {
   spice?: number;
   finalAwards?: boolean;
   stealDuels?: boolean;
+  /** Off by default: nobody is hurried to roll or choose, and a round's game waits to be started. */
+  turnTimer?: boolean;
+  firstChallenge?: string;
   /** Tests and the simulation only: false plays without round challenges. */
   roundChallenges?: boolean;
 }

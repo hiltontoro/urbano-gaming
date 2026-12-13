@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { duelKey } from "../lib/level33/arithmetic";
+import { rightChoice } from "../lib/level33/questions";
 import { cleanEntry, podiumPoints } from "../lib/level33/challenges";
 import { STANDARD_CONTENT } from "../lib/level33/content";
 import {
@@ -10,6 +10,7 @@ import {
   pickOption,
   roll,
   submitEntry,
+  startClock,
   tapClock,
   tick,
   voteEntry,
@@ -56,7 +57,7 @@ function only(id: string): Content {
 }
 
 function start(ids: string[], rounds = 5): Game {
-  return createGame({ playerIds: ids, rounds }, T0, { rng: () => 0.9999 });
+  return createGame({ turnTimer: true, playerIds: ids, rounds }, T0, { rng: () => 0.9999 });
 }
 
 let OPEN = 0;
@@ -170,7 +171,7 @@ describe("how the challenge is chosen (RC-2)", () => {
 
   function played(ids: string[], rounds: 5 | 10 | 15, seed: number): string[] {
     const rng = seededRng(seed);
-    let g = createGame({ playerIds: ids, rounds }, T0, { rng });
+    let g = createGame({ turnTimer: true, playerIds: ids, rounds }, T0, { rng });
     let now = T0;
     const chosen: string[] = [];
     while (g.status === "PLAYING") {
@@ -226,7 +227,7 @@ describe("how the challenge is chosen (RC-2)", () => {
       challenges: [{ id: "X", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "OPTIONS", minPlayers: 3, easy: true, prompts: [{ id: "X-1", options: 3 }, { id: "X-2", options: 3 }, { id: "X-3", options: 3 }] }],
     };
     const rng = seededRng(3);
-    let g = createGame({ playerIds: FOUR, rounds: 5 }, T0, { rng, content });
+    let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: 5 }, T0, { rng, content });
     let now = T0;
     const prompts: string[] = [];
     while (g.status === "PLAYING") {
@@ -353,7 +354,7 @@ describe("write and vote (catalog M1, RC-5)", () => {
   it("closes the vote at its deadline with the votes cast; an entry nobody voted for does not place", () => {
     let g = allWritten();
     g = voteEntry(g, "b", 1, entryOf(g, "a"), OPEN + 5000, { content });
-    g = tick(g, write(g).deadline, { content });
+    g = tick(g, write(g).deadline!, { content });
     expect(g.lastChallenge).toMatchObject({ skipped: false, points: { a: 10 } });
     expect(g.players.map((p) => p.missedActions)).toEqual([0, 0, 0, 0]); // not voting is not an absence
   });
@@ -368,7 +369,7 @@ describe("write and vote (catalog M1, RC-5)", () => {
     expect(hideEntry(g, 1, bad, OPEN + 5600, { content })).toEqual(g);
     expectCode(() => voteEntry(g, "c", 1, bad, OPEN + 6000, { content }), "BAD_INPUT");
     g = voteEntry(g, "b", 1, entryOf(g, "c"), OPEN + 6000, { content });
-    g = tick(g, write(g).deadline, { content });
+    g = tick(g, write(g).deadline!, { content });
     expect(g.lastChallenge!.points).toEqual({ c: 10 });
     expect(g.lastChallenge!.entries!.find((e) => e.playerId === "a")).toEqual({ playerId: "a", text: "", votes: 0, hidden: true });
   });
@@ -380,7 +381,7 @@ describe("write and vote (catalog M1, RC-5)", () => {
     g = voteEntry(g, "c", 1, bad, OPEN + 5001, { content });
     g = voteEntry(g, "a", 1, entryOf(g, "d"), OPEN + 5002, { content });
     g = hideEntry(g, 1, bad, OPEN + 5500, { content });
-    g = tick(g, write(g).deadline, { content }); // b and c do not vote again
+    g = tick(g, write(g).deadline!, { content }); // b and c do not vote again
     expect(g.lastChallenge!.points).toEqual({ d: 10 });
     expect(g.lastChallenge!.entries!.find((e) => e.playerId === "a")).toMatchObject({ votes: 0, hidden: true });
   });
@@ -495,15 +496,22 @@ describe("Stop the Clock (catalog M3)", () => {
   const content = only("P-11");
   const open = () => afterRound(FOUR, content);
   const clock = (g: Game) => g.challenge as TimedTapChallenge;
-  const tap = (g: Game, id: string, ms: number) => tapClock(g, id, 1, OPEN + 3000 + ms, OPEN + 3000 + ms + 40, { content });
+  const GO = OPEN + 4000;
+  const start = (g: Game, id: string, at = GO) => startClock(g, id, 1, at, { content });
+  /** Starts at GO and stops `ms` later by the phone's count; the request arrives 40 ms after that. */
+  const tap = (g: Game, id: string, ms: number) => tapClock(start(g, id), id, 1, ms, GO + ms + 40, { content });
 
-  it("starts the clock after three seconds and asks for a tap at five", () => {
+  it("waits for each player to start their own clock, and asks them to stop it at five", () => {
     const g = open();
-    expect(clock(g)).toMatchObject({ mechanic: "TIMED_TAP", openedAt: OPEN + 3000, targetMs: 5000, tapped: [], deadline: OPEN + 13_000 });
-    expectCode(() => tapClock(g, "a", 1, OPEN + 2000, OPEN + 2000, { content }), "WRONG_PHASE");
+    expect(clock(g)).toMatchObject({ mechanic: "TIMED_TAP", targetMs: 5000, started: [], tapped: [], deadline: OPEN + 60_000 });
+    expectCode(() => tapClock(g, "a", 1, 5000, GO, { content }), "WRONG_PHASE");
+    const going = start(g, "a");
+    expect(clock(going).started).toEqual(["a"]);
+    expect(clock(going).tapped).toEqual([]);
+    expect(start(going, "a", GO + 2000)).toEqual(going); // the first start counts
   });
 
-  it("ranks the taps by how close they were, measured by the server", () => {
+  it("ranks the stops by how close they were", () => {
     let g = open();
     g = tap(g, "a", 5100); // off by 100
     g = tap(g, "b", 4990); // off by 10
@@ -514,22 +522,22 @@ describe("Stop the Clock (catalog M3)", () => {
     expect(g.lastChallenge).toMatchObject({ mechanic: "TIMED_TAP", points: { b: 10, a: 6, d: 3 }, offBy: { a: 100, b: 10, c: 1000, d: 300 } });
   });
 
-  it("counts one tap each, and accepts the phone's time only inside the latency window", () => {
-    let g = tap(open(), "a", 5000);
-    expect(tap(g, "a", 5000)).toEqual(g);
-    // b claims the perfect moment but the request arrives two seconds later: it counts as 250 ms before arrival
-    g = tapClock(g, "b", 1, OPEN + 3000 + 5000, OPEN + 3000 + 7000, { content });
-    expect(clock(g).secret.taps.b).toBe(6750);
-    g = tapClock(g, "c", 1, OPEN + 99_000, OPEN + 3000 + 5200, { content }); // the future is the arrival
-    expect(clock(g).secret.taps.c).toBe(5200);
+  it("counts one stop each, and believes the phone only within the latency window of what the server saw", () => {
+    const g = tap(open(), "a", 5000);
+    expect(tapClock(g, "a", 1, 4000, GO + 9000, { content })).toEqual(g);
+    const claimed = (ms: number, seen: number) => clock(tapClock(start(open(), "b"), "b", 1, ms, GO + seen, { content })).secret.taps.b;
+    expect(claimed(5000, 7000)).toBe(6750); // claims far less than passed
+    expect(claimed(9000, 5200)).toBe(5450); // claims far more
+    expect(claimed(5000, 5200)).toBe(5000); // inside the window
+    expect(claimed(Number.NaN, 5200)).toBe(5200);
   });
 
-  it("closes at the deadline with whoever tapped, and skips it when too few did", () => {
+  it("closes at the deadline with whoever stopped, and skips it when too few did", () => {
     let g = open();
     for (const [id, ms] of [["a", 5000], ["b", 5400], ["c", 3000]] as const) g = tap(g, id, ms);
-    expect(tick(g, OPEN + 13_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 10, b: 6 } }); // three ranked: two places
+    expect(tick(g, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 10, b: 6 } }); // three ranked: two places
     const few = tap(tap(open(), "a", 5000), "b", 5100);
-    expect(tick(few, OPEN + 13_000, { content }).lastChallenge).toMatchObject({ skipped: true });
+    expect(tick(few, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: true });
   });
 });
 
@@ -537,7 +545,7 @@ describe("Stop the Clock (catalog M3)", () => {
 // Quiz
 // ---------------------------------------------------------------------------
 
-describe("Lightning Math and True or False (catalog M4)", () => {
+describe("Quick questions and True or False (catalog M4)", () => {
   const math = only("P-14");
   const quiz = (g: Game) => g.challenge as QuizChallenge;
   const READY = () => OPEN + 3000;
@@ -549,13 +557,13 @@ describe("Lightning Math and True or False (catalog M4)", () => {
       const c = quiz(g);
       const opened = c.openedAt;
       const q = c.questions[i];
-      const key = q.kind === "MATH" ? duelKey(q) : c.secret.keys[i];
-      const wrong = typeof key === "number" ? key + 1 : !key;
+      const key = q.kind === "CHOICE" ? rightChoice(q) : c.secret.keys[i];
+      const wrong = typeof key === "number" ? (key + 1) % 4 : !key;
       for (const id of [...FOUR].sort((x, y) => ms[x] - ms[y])) {
         if (!g.challenge || ms[id] < 0) continue;
         g = answerQuiz(g, id, 1, i, i < right[id] ? key : wrong, opened + ms[id], { content });
       }
-      if (g.challenge && quiz(g).index === i) g = tick(g, quiz(g).deadline, { content });
+      if (g.challenge && quiz(g).index === i) g = tick(g, quiz(g).deadline!, { content });
     }
     return g;
   }
@@ -563,21 +571,21 @@ describe("Lightning Math and True or False (catalog M4)", () => {
   it("opens five questions with their answers kept on the server", () => {
     const g = afterRound(FOUR, math);
     const c = quiz(g);
-    expect(c).toMatchObject({ mechanic: "QUIZ", index: 0, openedAt: OPEN + 3000, deadline: OPEN + 11_000, answered: { a: 0, b: 0, c: 0, d: 0 } });
+    expect(c).toMatchObject({ mechanic: "QUIZ", index: 0, openedAt: OPEN + 3000, deadline: OPEN + 18_000, answered: { a: 0, b: 0, c: 0, d: 0 } });
     expect(c.questions).toHaveLength(5);
     c.questions.forEach((q, i) => {
-      expect(Object.keys(q).sort()).toEqual(["a", "b", "kind", "op"]);
-      expect(q.kind === "MATH" && duelKey(q)).toBe(c.secret.keys[i]);
+      expect(Object.keys(q).sort()).toEqual(["id", "kind", "order"]);
+      expect(q.kind === "CHOICE" && rightChoice(q)).toBe(c.secret.keys[i]);
     });
     expect(JSON.stringify({ ...c, secret: null })).not.toContain("keys");
   });
 
   it("opens the next question when everybody has answered, and not before", () => {
     let g = afterRound(FOUR, math);
-    for (const id of ["a", "b", "c"]) g = answerQuiz(g, id, 1, 0, 20, READY() + 1000, { content: math });
+    for (const id of ["a", "b", "c"]) g = answerQuiz(g, id, 1, 0, 2, READY() + 1000, { content: math });
     expect(quiz(g)).toMatchObject({ index: 0, answered: { a: 1, b: 1, c: 1, d: 0 } });
-    g = answerQuiz(g, "d", 1, 0, 20, READY() + 2500, { content: math });
-    expect(quiz(g)).toMatchObject({ index: 1, openedAt: READY() + 2500, deadline: READY() + 2500 + 8000 });
+    g = answerQuiz(g, "d", 1, 0, 2, READY() + 2500, { content: math });
+    expect(quiz(g)).toMatchObject({ index: 1, openedAt: READY() + 2500, deadline: READY() + 2500 + 15_000 });
   });
 
   it("ranks by right answers, then by the lower total time", () => {
@@ -605,13 +613,13 @@ describe("Lightning Math and True or False (catalog M4)", () => {
 
   it("refuses an answer before the question opens, to another question, of the wrong kind, or from a stranger", () => {
     const g = afterRound(FOUR, math);
-    expectCode(() => answerQuiz(g, "a", 1, 0, 20, READY() - 1, { content: math }), "WRONG_PHASE");
-    expectCode(() => answerQuiz(g, "a", 1, 1, 20, READY() + 100, { content: math }), "WRONG_PHASE");
+    expectCode(() => answerQuiz(g, "a", 1, 0, 2, READY() - 1, { content: math }), "WRONG_PHASE");
+    expectCode(() => answerQuiz(g, "a", 1, 1, 2, READY() + 100, { content: math }), "WRONG_PHASE");
     expectCode(() => answerQuiz(g, "a", 1, 0, true, READY() + 100, { content: math }), "BAD_INPUT");
     expectCode(() => answerQuiz(g, "a", 1, 0, 2.5, READY() + 100, { content: math }), "BAD_INPUT");
-    expectCode(() => answerQuiz(g, "zed", 1, 0, 20, READY() + 100, { content: math }), "NOT_ALLOWED");
-    const once = answerQuiz(g, "a", 1, 0, 19, READY() + 100, { content: math });
-    expect(answerQuiz(once, "a", 1, 0, 20, READY() + 200, { content: math })).toEqual(once);
+    expectCode(() => answerQuiz(g, "zed", 1, 0, 2, READY() + 100, { content: math }), "NOT_ALLOWED");
+    const once = answerQuiz(g, "a", 1, 0, 1, READY() + 100, { content: math });
+    expect(answerQuiz(once, "a", 1, 0, 2, READY() + 200, { content: math })).toEqual(once);
   });
 
   it("asks six different statements in True or False and takes only true or false", () => {
@@ -688,7 +696,7 @@ describe("challenge commands and their round (RC-1, TN-3)", () => {
 
   it("use the standard catalog of ten challenges over four mechanics", () => {
     const defs: readonly ChallengeDef[] = STANDARD_CONTENT.challenges;
-    expect(defs.map((d) => d.id)).toEqual(["P-01", "P-02", "P-03", "P-06", "P-07", "P-09", "P-10", "P-11", "P-14", "P-15"]);
+    expect(defs.map((d) => d.id)).toEqual(["P-01", "P-02", "P-03", "P-04", "P-06", "P-07", "P-09", "P-10", "P-11", "P-14", "P-15"]);
     expect(new Set(defs.map((d) => d.mechanic)).size).toBe(6); // write and vote, three kinds of pick, tap, quiz
     expect(defs.filter((d) => d.easy).map((d) => d.id)).toEqual(["P-06", "P-07", "P-09", "P-10", "P-11", "P-15"]);
   });

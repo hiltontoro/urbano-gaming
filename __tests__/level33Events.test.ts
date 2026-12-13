@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STANDARD_CONTENT } from "../lib/level33/content";
-import { duelKey } from "../lib/level33/arithmetic";
+import { rightChoice } from "../lib/level33/questions";
 import {
   answerDuel,
   chooseOption,
@@ -55,7 +55,7 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 function start(ids: string[], options: { rounds?: number; adultMode?: boolean; noAlcohol?: string[] } = {}): Game {
-  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false, spice: 3, stealDuels: false }, T0, {
+  return createGame({ turnTimer: true, playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false, spice: 3, stealDuels: false }, T0, {
     rng: () => 0.9999, // identity shuffle: the order is the one given
   });
 }
@@ -117,15 +117,15 @@ describe("Truth or Dare: choosing and the card (TD-1)", () => {
   it("draws the card at the moment of choosing, from the kind chosen", () => {
     const opened = landOn(start(["a", "b", "c"]), TRUTH_OR_DARE);
     const truth = chooseTruthOrDare(opened, "a", 1, "TRUTH", OPEN + 2000, { rng: () => 0 });
-    expect(truthOrDare(truth)).toMatchObject({ step: "PERFORM", choice: "TRUTH", cardId: "T01", adult: false });
+    expect(truthOrDare(truth)).toMatchObject({ step: "PERFORM", choice: "TRUTH", cardId: "T03", adult: false });
     expect(truth.turn!.deadline).toBe(OPEN + 2000 + 120_000);
-    expect(truth.usedCards.TRUTH).toEqual(["T01"]);
+    expect(truth.usedCards.TRUTH).toEqual(["T03"]);
     expect(playerOf(truth, "a").stats.truthOrDare).toMatchObject({ truths: 1, dares: 0 });
     const other = chooseTruthOrDare(opened, "a", 1, "TRUTH", OPEN + 2000, { rng: () => 0.5 });
-    expect(truthOrDare(other).cardId).not.toBe("T01");
+    expect(truthOrDare(other).cardId).not.toBe("T03");
     const dare = chooseTruthOrDare(opened, "a", 1, "DARE", OPEN + 2000, { rng: () => 0 });
-    expect(truthOrDare(dare)).toMatchObject({ choice: "DARE", cardId: "D01" });
-    expect(dare.usedCards).toMatchObject({ TRUTH: [], DARE: ["D01"] });
+    expect(truthOrDare(dare)).toMatchObject({ choice: "DARE", cardId: "D03" });
+    expect(dare.usedCards).toMatchObject({ TRUTH: [], DARE: ["D03"] });
   });
 
   it("ignores a repeated choice and rejects a bad one or somebody else's", () => {
@@ -178,7 +178,7 @@ describe("Truth or Dare: doing it and the table's vote (TD-2, TD-3, TD-4)", () =
       turnSeq: 1,
       playerId: "a",
       choice: "DARE",
-      cardId: "D01",
+      cardId: "D03",
       outcome: "PASSED",
       votesFor: 0,
       votesAgainst: 0,
@@ -296,7 +296,7 @@ describe("Truth or Dare: waits, replacing a card and automatic players (TD-6, TN
     const opened = landOn(start(["a", "b", "c"]), TRUTH_OR_DARE, [], {}, 10);
     const chosen = chooseTruthOrDare(opened, "a", 1, "TRUTH", OPEN + 2000, { rng: () => 0 });
     const g = tick(chosen, OPEN + 2000 + 120_000);
-    expect(g.lastEvent).toMatchObject({ outcome: "SKIPPED", cardId: "T01", points: 0 });
+    expect(g.lastEvent).toMatchObject({ outcome: "SKIPPED", cardId: "T03", points: 0 });
     expect(playerOf(g, "a").missedActions).toBe(1);
   });
 
@@ -315,7 +315,7 @@ describe("Truth or Dare: waits, replacing a card and automatic players (TD-6, TN
     const opened = landOn(start(["a", "b", "c"]), TRUTH_OR_DARE, [], {}, 10);
     const chosen = chooseTruthOrDare(opened, "a", 1, "TRUTH", OPEN + 2000, { rng: () => 0 });
     const replaced = replaceTruthOrDareCard(chosen, 1, 0, OPEN + 9000, { rng: () => 0 });
-    expect(truthOrDare(replaced)).toMatchObject({ step: "PERFORM", cardId: "T02", replaced: 1 });
+    expect(truthOrDare(replaced)).toMatchObject({ step: "PERFORM", cardId: "T06", replaced: 1 });
     expect(replaced.turn!.deadline).toBe(OPEN + 9000 + 120_000);
     expect(scoreOf(replaced, "a")).toBe(10);
     expect(replaceTruthOrDareCard(replaced, 1, 0, OPEN + 9500, { rng: () => 0 })).toEqual(replaced); // the same tap again
@@ -340,8 +340,8 @@ describe("adult mode (section 4A)", () => {
   });
 
   it("adds the adult cards when it is on (AD-3)", () => {
-    expect(truthOrDare(chosen({ adultMode: true }))).toMatchObject({ cardId: "TA05", adult: true });
-    expect(truthOrDare(chosen({ adultMode: true }, "DARE"))).toMatchObject({ cardId: "DA05", adult: true });
+    expect(truthOrDare(chosen({ adultMode: true }))).toMatchObject({ cardId: "TA03", adult: true });
+    expect(truthOrDare(chosen({ adultMode: true }, "DARE"))).toMatchObject({ cardId: "DA03", adult: true });
   });
 
   it("never draws an adult card for a player who prefers not to drink, and keeps that private", () => {
@@ -387,7 +387,7 @@ describe("adult mode (section 4A)", () => {
   });
 
   it("rejects a preference for somebody who is not playing", () => {
-    expectCode(() => createGame({ playerIds: ["a", "b"], noAlcohol: ["zed"] }, T0), "BAD_CONFIG");
+    expectCode(() => createGame({ turnTimer: true, playerIds: ["a", "b"], noAlcohol: ["zed"] }, T0), "BAD_CONFIG");
   });
 });
 
@@ -401,30 +401,21 @@ describe("Duel: who and what (DU-1, DU-2)", () => {
     const event = duel(g);
     expect(event).toMatchObject({ kind: "DUEL", opponentId: "c", index: 0, openedAt: OPEN + 5000, answered: { a: 0, c: 0 } });
     expect(event.questions).toHaveLength(3);
-    expect(g.turn!.deadline).toBe(OPEN + 5000 + 10_000);
+    expect(g.turn!.deadline).toBe(OPEN + 5000 + 15_000);
     expect(playerOf(g, "a").lastDuelOpponentId).toBe("c");
     expect(duel(landOn(start(["a", "b", "c"]), DUEL, [0])).opponentId).toBe("b");
   });
 
-  it("keeps the answers on the server: a question carries only what is asked", () => {
+  it("keeps the answers on the server: a question carries only which one it is and how it was shuffled", () => {
     for (const values of [[0, 0, 0.2, 0.7], [0, 0.5, 0.9, 0.1], [0, 0.9, 0.4, 0.6]]) {
       const event = duel(landOn(start(["a", "b"]), DUEL, values));
+      expect(new Set(event.questions.map((q) => q.id)).size).toBe(3);
       event.questions.forEach((question, i) => {
-        expect(Object.keys(question).sort()).toEqual(["a", "b", "op"]);
-        expect(event.secret.keys[i]).toBe(duelKey(question));
-        if (question.op === "-") expect(question.a).toBeGreaterThanOrEqual(question.b);
-        if (question.op === "x") {
-          expect(question.a).toBeGreaterThanOrEqual(2);
-          expect(question.a).toBeLessThanOrEqual(12);
-          expect(question.b).toBeLessThanOrEqual(12);
-        } else {
-          expect(question.a).toBeGreaterThanOrEqual(10);
-          expect(question.a).toBeLessThanOrEqual(99);
-          expect(question.b).toBeGreaterThanOrEqual(10);
-        }
+        expect(Object.keys(question).sort()).toEqual(["id", "order"]);
+        expect([...question.order].sort()).toEqual([0, 1, 2, 3]);
+        expect(question.order[event.secret.keys[i]]).toBe(0); // the right one is the first of the story pack
       });
-      const outside = JSON.stringify({ ...event, secret: null });
-      expect(outside).not.toContain("keys");
+      expect(JSON.stringify({ ...event, secret: null })).not.toContain("keys");
     }
   });
 
@@ -476,98 +467,105 @@ describe("Duel: who and what (DU-1, DU-2)", () => {
   });
 });
 
-describe("Duel: answering and the result (DU-2, DU-3, DU-4)", () => {
-  // With an exhausted script every question is 10 + 10, so the key is 20.
+describe("Duel: the buzzer and the result (DU-2, DU-3, DU-4)", () => {
+  // With an exhausted script every question is shuffled the same way, and the right option is the fourth.
   const READY = OPEN + 5000;
+  const RIGHT = 3;
+  const WRONG = 0;
   const open = (score = 10) =>
     edit(landOn(start(["a", "b", "c"]), DUEL, [0], {}, score), (m) => {
       m.players.find((p) => p.id === "b")!.score = 10;
     });
 
-  function answerAll(g: Game, a: (number | null)[], b: (number | null)[], gapA = 1000, gapB = 2000): Game {
+  /** For each question, the taps in order: [who, right?, milliseconds after it opened]. */
+  type Tap = [string, boolean, number];
+  function play(g: Game, questions: Tap[][]): Game {
     let m = g;
-    let t = READY;
-    for (let i = 0; i < 3; i += 1) {
+    questions.forEach((taps, i) => {
+      if (m.turn?.seq !== 1) return;
       const openedAt = duel(m).openedAt;
-      t = Math.max(t, openedAt);
-      if (a[i] !== null) m = answerDuel(m, "a", 1, i, a[i] as number, openedAt + gapA);
-      if (b[i] !== null && m.turn?.seq === 1) m = answerDuel(m, "b", 1, i, b[i] as number, openedAt + gapB);
-      if (m.turn?.seq === 1 && duel(m).index === i) m = tick(m, m.turn.deadline);
-    }
+      for (const [who, right, ms] of taps) m = answerDuel(m, who, 1, i, right ? RIGHT : WRONG, openedAt + ms);
+      if (m.turn?.seq === 1 && duel(m).index === i) m = tick(m, m.turn.deadline!);
+    });
     return m;
   }
+  const a = (ms = 1000): Tap => ["a", true, ms];
+  const b = (ms = 1000): Tap => ["b", true, ms];
 
-  it("does not accept an answer before the question opens, from a stranger, or that is not a whole number", () => {
+  it("does not accept an answer before the question opens, from a stranger, or that is not one of the four", () => {
     const g = open();
-    expectCode(() => answerDuel(g, "a", 1, 0, 20, READY - 1), "WRONG_PHASE");
-    expectCode(() => answerDuel(g, "c", 1, 0, 20, READY + 100), "NOT_ALLOWED");
-    expectCode(() => answerDuel(g, "a", 1, 0, 20.5, READY + 100), "BAD_INPUT");
-    expectCode(() => answerDuel(g, "a", 1, 0, "20" as unknown as number, READY + 100), "BAD_INPUT");
-    expectCode(() => answerDuel(g, "a", 1, 1, 20, READY + 100), "WRONG_PHASE"); // the second question is not open
-    expectCode(() => answerDuel(g, "a", 2, 0, 20, READY + 100), "STALE_TURN");
+    expectCode(() => answerDuel(g, "a", 1, 0, RIGHT, READY - 1), "WRONG_PHASE");
+    expectCode(() => answerDuel(g, "c", 1, 0, RIGHT, READY + 100), "NOT_ALLOWED");
+    for (const bad of [4, -1, 1.5, "3" as unknown as number]) expectCode(() => answerDuel(g, "a", 1, 0, bad, READY + 100), "BAD_INPUT");
+    expectCode(() => answerDuel(g, "a", 1, 1, RIGHT, READY + 100), "WRONG_PHASE"); // the second question is not open
+    expectCode(() => answerDuel(g, "a", 2, 0, RIGHT, READY + 100), "STALE_TURN");
   });
 
-  it("opens the next question only when both have answered, and times each answer on the server", () => {
-    let g = answerDuel(open(), "a", 1, 0, 20, READY + 1200);
-    expect(duel(g)).toMatchObject({ index: 0, answered: { a: 1, b: 0 } });
-    expect(duel(g).secret.answers.a).toEqual([{ value: 20, ms: 1200 }]);
-    g = answerDuel(g, "b", 1, 0, 21, READY + 3000);
-    expect(duel(g)).toMatchObject({ index: 1, openedAt: READY + 3000, answered: { a: 1, b: 1 } });
-    expect(g.turn!.deadline).toBe(READY + 3000 + 10_000);
+  it("gives the question to the first right answer, without waiting for the rival", () => {
+    const g = answerDuel(open(), "b", 1, 0, RIGHT, READY + 1200);
+    expect(duel(g)).toMatchObject({ index: 1, openedAt: READY + 1200 + 2000, last: { index: 0, winnerId: "b" }, answered: { a: 1, b: 1 } });
+    expect(g.turn!.deadline).toBe(READY + 1200 + 2000 + 15_000);
+    // the rival's late tap on that question changes nothing
+    expect(answerDuel(g, "a", 1, 0, RIGHT, READY + 1300)).toEqual(g);
+    expectCode(() => answerDuel(g, "a", 1, 1, RIGHT, READY + 2000), "WRONG_PHASE"); // the pause between questions
   });
 
-  it("keeps the first answer when a duelist answers the same question twice", () => {
-    const first = answerDuel(open(), "a", 1, 0, 19, READY + 1000);
-    const second = answerDuel(first, "a", 1, 0, 20, READY + 1500);
-    expect(second).toEqual(first);
+  it("after a wrong answer keeps the question open for the rival, one try each", () => {
+    let g = answerDuel(open(), "a", 1, 0, WRONG, READY + 500);
+    expect(duel(g)).toMatchObject({ index: 0, last: null, answered: { a: 1, b: 0 } });
+    expect(answerDuel(g, "a", 1, 0, RIGHT, READY + 600)).toEqual(g);
+    g = answerDuel(g, "b", 1, 0, RIGHT, READY + 9000);
+    expect(duel(g)).toMatchObject({ index: 1, last: { index: 0, winnerId: "b" } });
   });
 
-  it("gives the duel to whoever has more right answers: plus 3 and minus 1", () => {
-    const g = answerAll(open(), [20, 20, 20], [20, 19, 20]);
-    expect(g.lastEvent).toMatchObject({
-      kind: "DUEL",
-      playerId: "a",
-      opponentId: "b",
-      outcome: "WON",
-      correct: { player: 3, opponent: 2 },
-      points: { player: 3, opponent: -1 },
-    });
+  it("moves on with nobody taking it when both miss", () => {
+    const g = answerDuel(answerDuel(open(), "a", 1, 0, WRONG, READY + 500), "b", 1, 0, WRONG, READY + 900);
+    expect(duel(g)).toMatchObject({ index: 1, last: { index: 0, winnerId: null } });
+  });
+
+  it("gives the duel to whoever took more questions: plus 3 and minus 1", () => {
+    const g = play(open(), [[a()], [b()], [a()]]);
+    expect(g.lastEvent).toMatchObject({ kind: "DUEL", playerId: "a", opponentId: "b", outcome: "WON", correct: { player: 2, opponent: 1 }, points: { player: 3, opponent: -1 } });
     expect([scoreOf(g, "a"), scoreOf(g, "b")]).toEqual([13, 9]);
     expect(playerOf(g, "a").stats.duels).toEqual({ won: 1, lost: 0, drawn: 0 });
     expect(playerOf(g, "b").stats.duels).toEqual({ won: 0, lost: 1, drawn: 0 });
+    expect(playerOf(g, "b").missedActions).toBe(0); // being beaten to it is not being absent
     expect(g.turn).toMatchObject({ seq: 2, playerId: "b", event: null });
     expect(JSON.stringify(g)).not.toContain('"secret"');
+    expect(play(open(), [[b()], [b()], [b()]]).lastEvent).toMatchObject({ outcome: "LOST", points: { player: -1, opponent: 3 } });
+    expect(playerOf(play(open(), [[b()], [b()], [b()]]), "a").missedActions).toBe(0);
   });
 
-  it("takes a point from the player in turn and gives 3 to the opponent when the opponent wins", () => {
-    const g = answerAll(open(), [20, 0, 0], [20, 20, 0]);
-    expect(g.lastEvent).toMatchObject({ outcome: "LOST", points: { player: -1, opponent: 3 } });
-    expect([scoreOf(g, "a"), scoreOf(g, "b")]).toEqual([9, 13]);
-  });
-
-  it("breaks a tie on right answers by the lower total time, and calls it a draw when that ties too", () => {
-    const faster = answerAll(open(), [20, 20, 0], [20, 20, 0], 3000, 1000); // b is faster
-    expect(faster.lastEvent).toMatchObject({ outcome: "LOST", correct: { player: 2, opponent: 2 }, ms: { player: 9000, opponent: 3000 } });
-    const level = answerAll(open(), [20, 20, 20], [20, 20, 20], 2000, 2000);
+  it("breaks a tie on questions taken by the time spent on the right ones", () => {
+    const faster = play(open(), [[a(3000)], [b(1000)], []]);
+    expect(faster.lastEvent).toMatchObject({ outcome: "LOST", correct: { player: 1, opponent: 1 }, ms: { player: 3000, opponent: 1000 } });
+    const level = play(open(), [[a(2000)], [b(2000)], []]);
     expect(level.lastEvent).toMatchObject({ outcome: "DRAW", points: { player: 0, opponent: 0 } });
     expect([scoreOf(level, "a"), scoreOf(level, "b")]).toEqual([10, 10]);
     expect(playerOf(level, "a").stats.duels.drawn).toBe(1);
   });
 
-  it("counts a question that runs out of time as wrong, and a silent duelist as absent once", () => {
-    const g = answerAll(open(), [20, 20, 20], [null, null, null]);
-    expect(g.lastEvent).toMatchObject({ outcome: "WON", correct: { player: 3, opponent: 0 }, ms: { opponent: 30_000 } });
-    expect(playerOf(g, "b").missedActions).toBe(1);
-    expect(playerOf(g, "a").missedActions).toBe(0);
-    const both = answerAll(open(), [null, null, null], [null, null, null]);
-    expect(both.lastEvent).toMatchObject({ outcome: "DRAW" });
-    expect([playerOf(both, "a").missedActions, playerOf(both, "b").missedActions]).toEqual([1, 1]);
+  it("is lost by whoever does not take part, even against nothing but wrong answers (founder, 2026-12-13)", () => {
+    let g = open();
+    for (let i = 0; i < 3; i += 1) {
+      g = answerDuel(g, "b", 1, i, WRONG, duel(g).openedAt + 500);
+      g = tick(g, g.turn!.deadline!);
+    }
+    expect(g.lastEvent).toMatchObject({ kind: "DUEL", outcome: "LOST", correct: { player: 0, opponent: 0 }, points: { player: -1, opponent: 3 } });
+    expect(playerOf(g, "a").missedActions).toBe(0); // losing is the whole price
+    expect(playerOf(g, "a").automatic).toBe(false);
+  });
+
+  it("is a draw when neither takes part, and marks neither absent", () => {
+    const nobody = play(open(), [[], [], []]);
+    expect(nobody.lastEvent).toMatchObject({ outcome: "DRAW", correct: { player: 0, opponent: 0 } });
+    expect([playerOf(nobody, "a").missedActions, playerOf(nobody, "b").missedActions]).toEqual([0, 0]);
   });
 
   it("cannot be answered again once it is over", () => {
-    const g = answerAll(open(), [20, 20, 20], [20, 19, 20]);
+    const g = play(open(), [[a()], [a()], [a()]]);
     const snapshot = JSON.stringify(g);
-    expectCode(() => answerDuel(g, "b", 1, 2, 20, READY + 60_000), "STALE_TURN");
+    expectCode(() => answerDuel(g, "b", 1, 2, RIGHT, READY + 60_000), "STALE_TURN");
     expect(JSON.stringify(g)).toBe(snapshot);
   });
 });
@@ -577,9 +575,9 @@ describe("Duel: answering and the result (DU-2, DU-3, DU-4)", () => {
 // ---------------------------------------------------------------------------
 
 describe("Roulette (section 8)", () => {
-  // start angle 0 and 180 degrees per second: after t ms the wheel shows 0.18 * t degrees
   const open = (score = 10, values = [0, 0.5]) => landOn(start(["a", "b", "c"]), ROULETTE, values, {}, score);
-  const stop = (g: Game, claimedAt: number, now = claimedAt + 50) => stopRoulette(g, "a", 1, claimedAt, now);
+  /** Spins it when the server's draw is `u`, a fraction of a full turn. Sectors are 30 degrees wide. */
+  const spin = (g: Game, u: number) => stopRoulette(g, "a", 1, OPEN + 500, { rng: () => u });
 
   it("opens a wheel every phone can draw from the server's clock", () => {
     const g = open();
@@ -591,64 +589,43 @@ describe("Roulette (section 8)", () => {
     expect(other.speed).toBeLessThanOrEqual(210);
   });
 
-  it("computes the sector on the server from when the player stopped it", () => {
-    const worst = stop(open(), OPEN + 100); // 18 degrees
-    expect(worst.lastEvent).toEqual({ kind: "ROULETTE", wheel: "GOOD", turnSeq: 1, playerId: "a", sectorId: "G_TWO_A", angle: 18, automatic: false, points: 2 });
-    expect(scoreOf(worst, "a")).toBe(12);
-    const best = stop(open(), OPEN + 250); // 45 degrees
-    expect(best.lastEvent).toMatchObject({ sectorId: "G_FIVE", angle: 45, points: 5 });
-    expect(scoreOf(best, "a")).toBe(15);
-    const good = stop(open(), OPEN + 1000); // 180 degrees
-    expect(good.lastEvent).toMatchObject({ sectorId: "G_THREE", points: 3 });
-    expect(best.turn).toMatchObject({ seq: 2, playerId: "b", event: null });
-    expect(playerOf(best, "a").stats.roulette.spins).toBe(1);
+  it("stops where the server draws, and pays the sector there", () => {
+    const five = spin(open(), 6.5 / 12);
+    expect(five.lastEvent).toEqual({ kind: "ROULETTE", wheel: "GOOD", turnSeq: 1, playerId: "a", sectorId: "G_07", angle: 195, automatic: false, points: 5 });
+    expect(scoreOf(five, "a")).toBe(15);
+    expect(five.turn).toMatchObject({ seq: 2, playerId: "b", event: null });
+    expect(playerOf(five, "a").stats.roulette.spins).toBe(1);
+    expect(spin(open(), 0).lastEvent).toMatchObject({ sectorId: "G_01", points: 1 });
+  });
+
+  it("does not depend on when the player presses", () => {
+    const at = (ms: number) => (stopRoulette(open(), "a", 1, OPEN + ms, { rng: () => 0.3 }).lastEvent as { angle: number }).angle;
+    expect(new Set([100, 700, 2500].map(at))).toEqual(new Set([108]));
   });
 
   it("spins the bad wheel on its own space, which only takes points", () => {
     const g = landOn(start(["a", "b", "c"]), 20, [0, 0.5], {}, 10);
     expect(roulette(g)).toMatchObject({ kind: "ROULETTE", wheel: "BAD" });
-    const hit = stop(g, OPEN + 250); // 45 degrees, the narrow sector
-    expect(hit.lastEvent).toMatchObject({ wheel: "BAD", sectorId: "B_FIVE", points: -5 });
+    const hit = spin(g, 6.5 / 12);
+    expect(hit.lastEvent).toMatchObject({ wheel: "BAD", sectorId: "B_07", points: -5 });
     expect(scoreOf(hit, "a")).toBe(5);
   });
 
-  it("rewards timing: the same wheel pays differently to stops a quarter of a second apart (RL-5)", () => {
-    const results = [100, 250, 400, 1000, 1500].map((ms) => stop(open(), OPEN + ms).lastEvent as { points: number });
-    expect(new Set(results.map((r) => r.points)).size).toBeGreaterThan(2);
-  });
-
-  it("accepts the phone's time only inside a small window before the request arrived (RL-3)", () => {
-    const angleOf = (g: Game) => (g.lastEvent as { angle: number }).angle;
-    const arrival = OPEN + 2000;
-    // an honest stop, 50 ms before it arrives
-    expect(angleOf(stop(open(), arrival - 50, arrival))).toBe(normalize(0.18 * 1950));
-    // claiming a moment long past only reaches back as far as the window (250 ms)
-    expect(angleOf(stop(open(), OPEN + 100, arrival))).toBe(normalize(0.18 * 1750));
-    // claiming the future is cut to the arrival
-    expect(angleOf(stop(open(), arrival + 5000, arrival))).toBe(normalize(0.18 * 2000));
-    // nonsense is the arrival too
-    expect(angleOf(stopRoulette(open(), "a", 1, Number.NaN, arrival))).toBe(normalize(0.18 * 2000));
-    // and nothing reaches back before the wheel opened
-    expect(angleOf(stop(open(), OPEN - 9000, OPEN + 100))).toBe(0);
-  });
-
-  it("makes the first stop final, and only the player in turn can stop it (RL-4)", () => {
+  it("makes the first spin final, and only the player in turn can make it (RL-4)", () => {
     const g = open();
-    expectCode(() => stopRoulette(g, "b", 1, OPEN + 100, OPEN + 150), "NOT_YOUR_TURN");
-    const stopped = stop(g, OPEN + 250);
+    expectCode(() => stopRoulette(g, "b", 1, OPEN + 150), "NOT_YOUR_TURN");
+    const stopped = spin(g, 0.2);
     const snapshot = JSON.stringify(stopped);
-    expectCode(() => stop(stopped, OPEN + 1000), "STALE_TURN");
+    expectCode(() => spin(stopped, 0.8), "STALE_TURN");
     expect(JSON.stringify(stopped)).toBe(snapshot);
   });
 
-  it("stops by itself, somewhere nobody chose, when the player does not, and counts a miss", () => {
+  it("spins by itself when the player does not, and counts a miss", () => {
     const opened = open();
     expect(tick(opened, OPEN + 10_000 - 1)).toEqual(opened);
-    const low = tick(opened, OPEN + 10_000, { rng: () => 0.01 }); // stops 100 ms in: 18 degrees
-    expect(low.lastEvent).toMatchObject({ automatic: true, sectorId: "G_TWO_A", angle: 18 });
-    const high = tick(opened, OPEN + 10_000, { rng: () => 0.1 }); // 1000 ms in: 180 degrees
-    expect(high.lastEvent).toMatchObject({ automatic: true, sectorId: "G_THREE" });
-    expect(playerOf(low, "a").missedActions).toBe(1);
+    const done = tick(opened, OPEN + 10_000, { rng: () => 0.55 });
+    expect(done.lastEvent).toMatchObject({ automatic: true, sectorId: "G_07", points: 5 });
+    expect(playerOf(done, "a").missedActions).toBe(1);
   });
 
   it("stops at once for an automatic player", () => {
@@ -658,14 +635,10 @@ describe("Roulette (section 8)", () => {
       m.players[0].position = ROULETTE - 1;
     });
     const g = tick(g0, T0 + 5, { rng: scripted([face(1), 0, 0.5, 0.025]) });
-    expect(g.lastEvent).toMatchObject({ kind: "ROULETTE", playerId: "a", automatic: true });
+    expect(g.lastEvent).toMatchObject({ kind: "ROULETTE", automatic: true, playerId: "a" });
     expect(g.turn).toMatchObject({ seq: 2, playerId: "b" });
   });
 });
-
-function normalize(angle: number): number {
-  return Math.round((((angle % 360) + 360) % 360) * 100) / 100;
-}
 
 // ---------------------------------------------------------------------------
 // Choice
@@ -742,7 +715,7 @@ describe("events and the turn (TN-3, TN-7, VI-5)", () => {
   it("rejects a command meant for another kind of event", () => {
     const onDuel = landOn(start(["a", "b", "c"]), DUEL);
     expectCode(() => voteTruthOrDare(onDuel, "b", 1, true, OPEN + 500), "WRONG_PHASE");
-    expectCode(() => stopRoulette(onDuel, "a", 1, OPEN + 400, OPEN + 500), "WRONG_PHASE");
+    expectCode(() => stopRoulette(onDuel, "a", 1, OPEN + 500), "WRONG_PHASE");
     expectCode(() => chooseOption(onDuel, "a", 1, 0, OPEN + 500), "WRONG_PHASE");
     const waiting = start(["a", "b", "c"]);
     expectCode(() => chooseTruthOrDare(waiting, "a", 1, "TRUTH", T0 + 10), "WRONG_PHASE");
@@ -762,9 +735,9 @@ describe("events and the turn (TN-3, TN-7, VI-5)", () => {
     const voting = freeze(finishTruthOrDare(chooseTruthOrDare(tod, "a", 1, "TRUTH", OPEN + 2000), "a", 1, "DONE", OPEN + 3000));
     expect(() => voteTruthOrDare(voting, "b", 1, true, OPEN + 4000)).not.toThrow();
     const onDuel = freeze(landOn(start(["a", "b", "c"]), DUEL));
-    expect(() => answerDuel(onDuel, "a", 1, 0, 20, OPEN + 6000)).not.toThrow();
+    expect(() => answerDuel(onDuel, "a", 1, 0, 2, OPEN + 6000)).not.toThrow();
     const onWheel = freeze(landOn(start(["a", "b", "c"]), ROULETTE));
-    expect(() => stopRoulette(onWheel, "a", 1, OPEN + 400, OPEN + 450)).not.toThrow();
+    expect(() => stopRoulette(onWheel, "a", 1, OPEN + 450)).not.toThrow();
   });
 
   it("ends the game clean when the last turn closes on an event, and a repeat of that tap is harmless", () => {
@@ -778,13 +751,13 @@ describe("events and the turn (TN-3, TN-7, VI-5)", () => {
     });
     const onWheel = landOn(last, ROULETTE, [0, 0.5]);
     expect(onWheel.status).toBe("PLAYING");
-    const done = stopRoulette(onWheel, "b", 10, OPEN + 250, OPEN + 300);
+    const done = stopRoulette(onWheel, "b", 10, OPEN + 300);
     expect(done.status).toBe("FINISHED");
     expect(done.turn).toBeNull();
     expect(done.result!.winners).toEqual(["b"]);
     expect(JSON.stringify(done)).not.toContain('"secret"');
     expect(done.players.map((p) => p.private)).toEqual([{}, {}]); // VI-5
-    expect(stopRoulette(done, "b", 10, OPEN + 900, OPEN + 950)).toEqual(done);
-    expectCode(() => stopRoulette(done, "b", 11, OPEN + 900, OPEN + 950), "GAME_FINISHED");
+    expect(stopRoulette(done, "b", 10, OPEN + 950)).toEqual(done);
+    expectCode(() => stopRoulette(done, "b", 11, OPEN + 950), "GAME_FINISHED");
   });
 });

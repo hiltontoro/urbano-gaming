@@ -18,6 +18,10 @@ import {
   roll,
   setNoAlcohol,
   stopRoulette,
+  skipWait,
+  startClock,
+  readyDuel,
+  startChallenge,
   submitEntry,
   takeShot,
   tapClock,
@@ -38,6 +42,7 @@ import {
   decreeText,
   promptOptions,
   promptText,
+  questionText,
   sectorText,
   statementText,
   truthOrDareText,
@@ -67,9 +72,13 @@ export interface RoomSettings {
   stealDuels: boolean;
 }
 
+/** Faces to tell the pieces apart on the board. */
+export const AVATARS = ["🐶", "🐰", "🦁", "🐸", "🐵", "🦄", "🐙", "🦖", "🦧", "🐬", "👽", "💩", "🌝", "💰", "🔑", "👹", "👻", "🤖", "🎃", "🦊"] as const;
+
 interface Member {
   id: string;
   name: string;
+  avatar: string;
   tokenHash: string;
   noAlcohol: boolean;
 }
@@ -127,7 +136,8 @@ function addMember(room: Room, rawName: unknown): { memberId: string; token: str
   if (room.members.length >= MAX_PLAYERS) throw new RoomError("ROOM_FULL");
   const token = newToken();
   const memberId = `m${room.members.length + 1}-${randomBytes(4).toString("hex")}`;
-  room.members.push({ id: memberId, name, tokenHash: hash(token), noAlcohol: false });
+  const avatar = AVATARS.find((a) => !room.members.some((m) => m.avatar === a)) ?? AVATARS[0];
+  room.members.push({ id: memberId, name, avatar, tokenHash: hash(token), noAlcohol: false });
   return { memberId, token };
 }
 
@@ -169,7 +179,8 @@ function requireHost(room: Room, member: Member): void {
 
 export interface RoomView {
   code: string;
-  members: { id: string; name: string }[];
+  members: { id: string; name: string; avatar: string }[];
+  avatars: readonly string[];
   settings: RoomSettings;
   you: { id: string; name: string; isHost: boolean; noAlcohol: boolean };
   started: boolean;
@@ -180,7 +191,7 @@ export interface RoomView {
   texts: Record<string, unknown>;
 }
 
-function textsFor(view: GameView): Record<string, unknown> {
+function textsFor(view: GameView, stored: Game): Record<string, unknown> {
   const texts: Record<string, unknown> = {};
   const event = view.turn?.event;
   if (event?.kind === "TRUTH_OR_DARE" && event.cardId) texts.card = truthOrDareText(event.cardId);
@@ -191,9 +202,16 @@ function textsFor(view: GameView): Record<string, unknown> {
     texts.prompt = promptText(challenge.id, challenge.promptId);
     if (challenge.mechanic === "MATCH_PICK" && !challenge.optionPlayers) texts.options = promptOptions(challenge.id, challenge.promptId, challenge.options);
     if (challenge.mechanic === "QUIZ") {
+      const asked = stored.challenge?.mechanic === "QUIZ" ? stored.challenge.questions[challenge.index] : undefined;
       const q = challenge.questions[challenge.index];
+      if (q && asked?.kind === "CHOICE") texts.question = questionText(asked.id, asked.order);
       if (q?.kind === "TRUE_FALSE") texts.statement = statementText(q.promptId);
     }
+  }
+  const open = view.turn?.event;
+  if (open?.kind === "DUEL" && open.questions?.[open.index] && stored.turn?.event?.kind === "DUEL") {
+    const asked = stored.turn.event.questions[open.index];
+    texts.question = questionText(asked.id, asked.order);
   }
   if (view.lastChallenge?.id) texts.lastChallengeName = challengeName(view.lastChallenge.id);
   if (view.lastEvent?.kind === "ROULETTE") texts.lastSector = sectorText(view.lastEvent.sectorId);
@@ -211,14 +229,15 @@ export function readRoom(store: RoomStore, code: unknown, token: unknown, now: n
   const game = room.game ? projectGame(room.game, member.id, now) : null;
   return {
     code: room.code,
-    members: room.members.map((m) => ({ id: m.id, name: m.name })),
+    members: room.members.map((m) => ({ id: m.id, name: m.name, avatar: m.avatar })),
+    avatars: AVATARS,
     settings: { ...room.settings },
     you: { id: member.id, name: member.name, isHost: member.id === room.hostId, noAlcohol: member.noAlcohol },
     started: room.game !== null,
     board: STANDARD_BOARD,
     wheels: STANDARD_CONTENT.roulette,
     game,
-    texts: game ? textsFor(game) : {},
+    texts: game && room.game ? textsFor(game, room.game) : {},
   };
 }
 
@@ -260,6 +279,13 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     room.settings = settingsFrom(room.settings, action);
     return;
   }
+  if (type === "avatar") {
+    const avatar = action.avatar;
+    if (typeof avatar !== "string" || !(AVATARS as readonly string[]).includes(avatar)) throw new RoomError("BAD_INPUT", "avatar");
+    if (room.members.some((m) => m.id !== member.id && m.avatar === avatar)) throw new RoomError("NAME_TAKEN", "that avatar is taken");
+    member.avatar = avatar;
+    return;
+  }
   if (type === "noAlcohol") {
     member.noAlcohol = action.value === true;
     if (room.game && room.game.status === "PLAYING") room.game = setNoAlcohol(room.game, member.id, member.noAlcohol);
@@ -270,7 +296,8 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     if (room.game && room.game.status === "PLAYING") throw new RoomError("ALREADY_STARTED");
     if (room.members.length < MIN_PLAYERS) throw new RoomError("BAD_INPUT", "at least two players");
     room.game = createGame(
-      { playerIds: room.members.map((m) => m.id), ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
+      // the rehearsal opens with the drawing game so it is sure to be seen
+      { playerIds: room.members.map((m) => m.id), firstChallenge: "P-04", ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
       now
     );
     return;
@@ -301,11 +328,14 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     case "opponent":
       room.game = chooseDuelOpponent(game, me, n("turnSeq"), action.opponentId as string, now);
       return;
+    case "duelReady":
+      room.game = readyDuel(game, me, n("turnSeq"), now);
+      return;
     case "duelAnswer":
       room.game = answerDuel(game, me, n("turnSeq"), n("question"), n("value"), now);
       return;
     case "stop":
-      room.game = stopRoulette(game, me, n("turnSeq"), n("claimedAt"), now);
+      room.game = stopRoulette(game, me, n("turnSeq"), now);
       return;
     case "option":
       room.game = chooseOption(game, me, n("turnSeq"), action.option as 0 | 1, now);
@@ -322,13 +352,24 @@ export function actInRoom(store: RoomStore, code: unknown, token: unknown, actio
     case "pick":
       room.game = pickOption(game, me, n("round"), n("value"), now);
       return;
+    case "startClock":
+      room.game = startClock(game, me, n("round"), now);
+      return;
     case "tap":
-      room.game = tapClock(game, me, n("round"), n("claimedAt"), now);
+      room.game = tapClock(game, me, n("round"), n("elapsedMs"), now);
       return;
     case "quizAnswer":
       room.game = answerQuiz(game, me, n("round"), n("question"), action.value as number | boolean, now);
       return;
     // --- what only the host may do (TD-6, RC-5, AI-6, AD-6) ---
+    case "skip":
+      requireHost(room, member);
+      room.game = skipWait(game, n("turnSeq"), now);
+      return;
+    case "startChallenge":
+      requireHost(room, member);
+      room.game = startChallenge(game, n("round"), now);
+      return;
     case "replaceCard":
       requireHost(room, member);
       room.game = replaceTruthOrDareCard(game, n("turnSeq"), n("replaced"), now);

@@ -10,6 +10,7 @@ import {
   pickOption,
   roll,
   submitEntry,
+  startClock,
   tapClock,
   voteEntry,
   voteTruthOrDare,
@@ -28,7 +29,7 @@ const OPEN = T0 + 1000;
 const face = (n: number) => (n - 1) / 6 + 0.01;
 
 function start(ids: string[], noAlcohol: string[] = []): Game {
-  return createGame({ playerIds: ids, rounds: 5, adultMode: true, noAlcohol, roundChallenges: false, stealDuels: false }, T0, { rng: () => 0.9999 });
+  return createGame({ turnTimer: true, playerIds: ids, rounds: 5, adultMode: true, noAlcohol, roundChallenges: false, stealDuels: false }, T0, { rng: () => 0.9999 });
 }
 
 function landOn(game: Game, spaceId: number, after: number[] = []): Game {
@@ -104,7 +105,7 @@ describe("a Truth or Dare vote (VI-3)", () => {
 
   it("shows who has voted, the card and the step to everybody", () => {
     const event = viewOf(voting(), "d").turn!.event;
-    expect(event).toMatchObject({ kind: "TRUTH_OR_DARE", step: "VOTE", cardId: "T01", voters: ["b", "c", "d"], voted: ["b", "c"] });
+    expect(event).toMatchObject({ kind: "TRUTH_OR_DARE", step: "VOTE", cardId: "T02", voters: ["b", "c", "d"], voted: ["b", "c"] });
   });
 
   it("shows each voter only their own vote, and nobody the others'", () => {
@@ -171,14 +172,18 @@ describe("a Duel (VI-3)", () => {
     const questionsAt = (game: Game, now: number) => (viewOf(game, "a", now).turn!.event as { questions: unknown[] }).questions;
     expect(questionsAt(g, READY - 1)).toHaveLength(0); // getting ready
     expect(questionsAt(g, READY)).toHaveLength(1);
-    g = answerDuel(g, "a", 1, 0, 20, READY + 1000);
+    g = answerDuel(g, "a", 1, 0, (((g.turn!.event as DuelEvent).secret.keys[0] + 1) % 4), READY + 1000);
     expect(questionsAt(g, READY + 1500)).toHaveLength(1); // b has not answered: still the first
-    g = answerDuel(g, "b", 1, 0, 20, READY + 2000);
-    expect(questionsAt(g, READY + 2100)).toHaveLength(2);
+    g = answerDuel(g, "b", 1, 0, (g.turn!.event as DuelEvent).secret.keys[0], READY + 2000);
+    expect(questionsAt(g, READY + 2100)).toHaveLength(1); // the pause
+    expect(questionsAt(g, READY + 4000)).toHaveLength(2);
+    expect(JSON.stringify(viewOf(g, "a", READY + 4000))).not.toContain('"order":[0') ;
+    expect(Object.keys(questionsAt(g, READY + 4000)[0] as object)).toEqual(["id"]);
   });
 
   it("shows everybody how far each duelist is, which is not a secret", () => {
-    const g = answerDuel(duel(), "a", 1, 0, 20, READY + 1000);
+    const start = duel();
+    const g = answerDuel(start, "a", 1, 0, (((start.turn!.event as DuelEvent).secret.keys[0] + 1) % 4), READY + 1000);
     expect(viewOf(g, "c", READY + 1500).turn!.event).toMatchObject({ index: 0, answered: { a: 1, b: 0 } });
   });
 });
@@ -196,7 +201,7 @@ describe("whole games through every viewer's eyes", () => {
     for (let seed = 1; seed <= 25; seed += 1) {
       const rng = seededRng(seed);
       const ids = ["p0", "p1", "p2", "p3", "p4"].slice(0, 3 + (seed % 3));
-      let g = createGame({ playerIds: ids, rounds: 5, adultMode: true, noAlcohol: [ids[1]] }, T0, { rng });
+      let g = createGame({ turnTimer: true, playerIds: ids, rounds: 5, adultMode: true, noAlcohol: [ids[1]] }, T0, { rng });
       let now = T0;
       const check = () => {
         for (const viewer of [...ids, null]) {
@@ -244,7 +249,7 @@ describe("a round challenge through each viewer's eyes (VI-3)", () => {
   /** Everybody rolls a 3 and the challenge opens; returns the game and the moment it opened. */
   function opened(id: string): { g: Game; at: number; content: Content } {
     const content = only(id);
-    let g = createGame({ playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
+    let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: 5 }, T0, { rng: () => 0.9999 });
     let now = T0;
     for (const player of FOUR) {
       now += 1000;
@@ -306,12 +311,19 @@ describe("a round challenge through each viewer's eyes (VI-3)", () => {
 
   it("shows who has tapped the clock but not when", () => {
     const { g: g0, at, content } = opened("P-11");
-    const g = tapClock(g0, "a", 1, at + 3000 + 5123, at + 3000 + 5150, { content });
+    const g = tapClock(startClock(g0, "a", 1, at + 3000, { content }), "a", 1, 5123, at + 3000 + 5150, { content });
     for (const viewer of ["a", "b", null]) {
       expect(see(g, viewer, at + 9000)).toMatchObject({ mechanic: "TIMED_TAP", tapped: ["a"], targetMs: 5000 });
       expect(raw(g, viewer, at + 9000)).not.toContain("5123");
       expect(raw(g, viewer, at + 9000)).not.toContain('"taps"');
     }
+  });
+
+  it("never sends how a quiz's options were shuffled: it would name the right one", () => {
+    const { g, at } = opened("P-14");
+    expect(raw(g, "a", at + 3500)).not.toContain('"order":[');
+    const questions = see(g, "a", at + 3500).questions as object[];
+    expect(Object.keys(questions[0]).sort()).toEqual(["id", "kind"]);
   });
 
   it("never sends a quiz answer, and a question only once it has opened", () => {

@@ -1,7 +1,9 @@
+import { STANDARD_CONTENT } from "../lib/level33/content";
+import { questionText } from "../lib/level33/rehearsal/texts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { handleAct, handleCreate, handleJoin, handleRead } from "../lib/level33/rehearsal/http";
-import { actInRoom, cleanName, createRoom, joinRoom, readRoom, RoomError } from "../lib/level33/rehearsal/room";
+import { AVATARS, actInRoom, cleanName, createRoom, joinRoom, readRoom, RoomError } from "../lib/level33/rehearsal/room";
 import type { RoomStore } from "../lib/level33/rehearsal/room";
 
 /**
@@ -123,15 +125,29 @@ describe("playing through the room", () => {
     expectRoomError(() => actInRoom(store, code, ana, { type: "teleport" }, T0), "BAD_INPUT");
   });
 
-  it("applies overdue waits when somebody reads, and never sends the Game itself", () => {
+  it("waits for a slow player, lets only the host move on, and never sends the Game itself", () => {
     const { store, code, host, ana } = roomOfThree();
     actInRoom(store, code, host, { type: "start" }, T0);
-    const late = readRoom(store, code, ana, T0 + 21_000); // the first player never rolled
-    expect(late.game!.turnSeq).toBeGreaterThanOrEqual(1);
-    expect(late.game!.players.some((p) => p.stats.rolls === 1)).toBe(true);
+    const late = readRoom(store, code, ana, T0 + 3_600_000); // an hour later the turn is still there
+    expect(late.game!.turnSeq).toBe(1);
+    expect(late.game!.turn!.deadline).toBeNull();
     const out = JSON.stringify(late);
     for (const word of ["secret", "private", "tokenHash"]) expect(out).not.toContain(`"${word}"`);
-    expect(late.game!.serverNow).toBe(T0 + 21_000);
+    expectRoomError(() => actInRoom(store, code, ana, { type: "skip", turnSeq: 1 }, T0), "FORBIDDEN");
+    actInRoom(store, code, host, { type: "skip", turnSeq: 1 }, T0 + 3_600_000);
+    const moved = readRoom(store, code, ana, T0 + 3_600_000).game!;
+    expect(moved.players.some((p) => p.stats.rolls === 1)).toBe(true);
+    expect(moved.lastMove).toMatchObject({ turnSeq: 1 });
+  });
+
+  it("gives each member an avatar of their own", () => {
+    const { store, code, host, ana } = roomOfThree();
+    const avatars = readRoom(store, code, host, T0).members.map((m) => m.avatar);
+    expect(new Set(avatars).size).toBe(3);
+    expectRoomError(() => actInRoom(store, code, ana, { type: "avatar", avatar: avatars[0] }, T0), "NAME_TAKEN");
+    expectRoomError(() => actInRoom(store, code, ana, { type: "avatar", avatar: "<img>" }, T0), "BAD_INPUT");
+    actInRoom(store, code, ana, { type: "avatar", avatar: AVATARS[11] }, T0);
+    expect(readRoom(store, code, host, T0).members[1].avatar).toBe(AVATARS[11]);
   });
 
   it("keeps a member's drinking preference to that member", () => {
@@ -185,6 +201,34 @@ describe("the rehearsal's HTTP routes", () => {
   });
 });
 
+describe("the story pack's questions", () => {
+  it("has words and four different options for every question the engine can ask", () => {
+    const seen = new Set<string>();
+    for (const id of STANDARD_CONTENT.questions) {
+      const shown = questionText(id, [0, 1, 2, 3]);
+      expect(shown.text.length, id).toBeGreaterThan(5);
+      expect(new Set(shown.options).size, id).toBe(4);
+      seen.add(shown.text);
+    }
+    expect(seen.size).toBe(STANDARD_CONTENT.questions.length);
+  });
+
+  it("shows the options in the order of the asking", () => {
+    expect(questionText("Q-01", [3, 0, 2, 1]).options).toEqual(["La Tierra", "Júpiter", "Neptuno", "Saturno"]);
+  });
+
+  it("never tells a phone how the options were shuffled", () => {
+    const { store, code, host } = roomOfThree();
+    actInRoom(store, code, host, { type: "start" }, T0);
+    for (let i = 0; i < 60; i += 1) {
+      const view = readRoom(store, code, host, T0 + i * 20_000);
+      expect(JSON.stringify(view)).not.toContain('"order":[0');
+      expect(JSON.stringify(view.game!.turn)).not.toContain('"order"');
+      expect(JSON.stringify(view.game!.challenge)).not.toContain('"order"');
+    }
+  });
+});
+
 describe("the rehearsal page", () => {
   const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "level33-ensayo.html"), "utf8") as string;
 
@@ -199,7 +243,8 @@ describe("the rehearsal page", () => {
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).toContain("Ensayo local");
     expect(/<script[^>]+src=/.test(html)).toBe(false);
-    expect(/https?:\/\//.test(html)).toBe(false);
+    // the one address allowed is the SVG namespace: a name the browser never fetches
+    expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', ""))).toBe(false);
   });
 
   it("sends the member's token in a header and never in the address", () => {

@@ -48,7 +48,9 @@ export const TRUTH_OR_DARE_FAILED_POINTS = -3;
 /** DU-2 to DU-4: the Duel. */
 export const DUEL_READY_SECONDS = 5;
 export const DUEL_QUESTIONS = 3;
-export const DUEL_QUESTION_SECONDS = 10;
+export const DUEL_QUESTION_SECONDS = 15;
+/** The pause after a duel question closes, to see who took it. */
+export const DUEL_BETWEEN_SECONDS = 2;
 export const DUEL_WIN_POINTS = 3;
 export const DUEL_LOSS_POINTS = -1;
 
@@ -78,11 +80,14 @@ export const IMPOSTOR_MIN_PLAYERS = 8;
 /** RC-1, catalog: the waits of a round challenge. */
 export const CHALLENGE_READY_SECONDS = 3;
 export const CHALLENGE_WRITE_SECONDS = 45;
+export const CHALLENGE_DRAW_SECONDS = 120;
+/** The countdown once both duelists are ready. */
+export const DUEL_COUNTDOWN_SECONDS = 3;
 export const CHALLENGE_VOTE_SECONDS = 30;
 export const CHALLENGE_PICK_SECONDS = 20;
-export const CHALLENGE_TAP_SECONDS = 10;
+export const CHALLENGE_TAP_SECONDS = 60;
 export const CHALLENGE_TAP_TARGET_MS = 5000;
-export const CHALLENGE_QUIZ_QUESTION_SECONDS = 8;
+export const CHALLENGE_QUIZ_QUESTION_SECONDS = 15;
 export const CHALLENGE_MATH_QUESTIONS = 5;
 export const CHALLENGE_TRUE_FALSE_QUESTIONS = 6;
 

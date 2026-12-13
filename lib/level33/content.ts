@@ -41,23 +41,19 @@ export const STANDARD_CHOICES: readonly ChoiceCard[] = [
 ];
 
 /**
- * RL-1: two wheels of the same shape. The lucky one only gives points and
- * the bad one only takes them; on both, the narrow sector is the extreme
- * one (+5 or -5), so stopping well still matters. Widths are degrees and
- * add up to a full turn.
+ * RL-1: two wheels of the same shape, twelve equal sectors each. The lucky
+ * one only gives points and the bad one only takes them. The wheel is luck:
+ * where it stops is drawn by the server when the player spins it.
  */
+export const WHEEL_POINTS = [1, 2, 1, 3, 1, 2, 5, 2, 1, 3, 1, 2] as const;
+
 function wheel(prefix: string, sign: 1 | -1): RouletteSector[] {
-  const sectors: [string, number, number][] = [
-    ["TWO_A", 2, 30],
-    ["FIVE", 5, 24],
-    ["TWO_B", 2, 30],
-    ["ONE_A", 1, 72],
-    ["THREE", 3, 60],
-    ["ONE_B", 1, 72],
-    ["TWO_C", 2, 72],
-  ];
-  return sectors.map(([id, points, width]) => ({ id: `${prefix}_${id}`, points: sign * points, width }));
+  return WHEEL_POINTS.map((points, i) => ({ id: `${prefix}_${String(i + 1).padStart(2, "0")}`, points: sign * points, width: 360 / WHEEL_POINTS.length }));
 }
+
+/** How many multiple-choice questions the story pack holds. */
+export const QUESTION_COUNT = 44;
+export const STANDARD_QUESTIONS: readonly string[] = Array.from({ length: QUESTION_COUNT }, (_, i) => `Q-${String(i + 1).padStart(2, "0")}`);
 
 export const STANDARD_ROULETTE: Content["roulette"] = { GOOD: wheel("G", 1), BAD: wheel("B", -1) };
 
@@ -75,12 +71,13 @@ export const STANDARD_CHALLENGES: readonly ChallengeDef[] = [
   { id: "P-01", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-01", 30) },
   { id: "P-02", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-02", 30) },
   { id: "P-03", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-03", 30) },
+  { id: "P-04", category: "WIT", mechanic: "WRITE_VOTE", input: "DRAWING", minPlayers: 3, easy: false, prompts: prompts("P-04", 6) },
   { id: "P-06", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "OPTIONS", minPlayers: 3, easy: true, prompts: prompts("P-06", 30, (i) => ({ options: i % 2 === 0 ? 3 : 4 })) },
   { id: "P-07", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "PLAYERS", minPlayers: 4, easy: true, prompts: prompts("P-07", 30) },
   { id: "P-09", category: "RISK", mechanic: "LONELY_NUMBER", minPlayers: 4, easy: true, prompts: prompts("P-09", 1) },
   { id: "P-10", category: "RISK", mechanic: "SAFE_RISKY", minPlayers: 4, easy: true, prompts: prompts("P-10", 1) },
   { id: "P-11", category: "REFLEXES", mechanic: "TIMED_TAP", minPlayers: 3, easy: true, prompts: prompts("P-11", 1) },
-  { id: "P-14", category: "HEAD", mechanic: "QUIZ", quiz: "MATH", minPlayers: 3, easy: false, prompts: [] },
+  { id: "P-14", category: "HEAD", mechanic: "QUIZ", quiz: "MULTIPLE", minPlayers: 3, easy: false, prompts: [] },
   { id: "P-15", category: "HEAD", mechanic: "QUIZ", quiz: "TRUE_FALSE", minPlayers: 3, easy: true, prompts: prompts("P-15", 60, (i) => ({ answer: i % 2 === 0 })) },
 ];
 
@@ -107,6 +104,7 @@ export const STANDARD_CONTENT: Content = {
   truthOrDare: STANDARD_TRUTH_OR_DARE,
   choices: STANDARD_CHOICES,
   roulette: STANDARD_ROULETTE,
+  questions: STANDARD_QUESTIONS,
   challenges: STANDARD_CHALLENGES,
 };
 
@@ -176,7 +174,7 @@ export function validateContent(content: Content): string[] {
   for (const def of content.challenges) {
     unique(`challenge ${def.id} prompts`, def.prompts.map((p) => p.id));
     if (!(def.minPlayers >= 2)) problems.push(`challenge ${def.id} needs a minimum of players`);
-    const needsPrompts = !(def.mechanic === "QUIZ" && def.quiz === "MATH");
+    const needsPrompts = !(def.mechanic === "QUIZ" && def.quiz === "MULTIPLE");
     if (needsPrompts && def.prompts.length === 0) problems.push(`challenge ${def.id} has no prompt`);
     if (def.mechanic === "MATCH_PICK") {
       if (def.pick !== "OPTIONS" && def.pick !== "PLAYERS") problems.push(`challenge ${def.id} must say what is picked`);
@@ -185,11 +183,13 @@ export function validateContent(content: Content): string[] {
       }
     }
     if (def.mechanic === "QUIZ") {
-      if (def.quiz !== "MATH" && def.quiz !== "TRUE_FALSE") problems.push(`challenge ${def.id} must say which quiz it is`);
+      if (def.quiz !== "MULTIPLE" && def.quiz !== "TRUE_FALSE") problems.push(`challenge ${def.id} must say which quiz it is`);
       if (def.quiz === "TRUE_FALSE" && def.prompts.some((p) => typeof p.answer !== "boolean")) {
         problems.push(`challenge ${def.id}: every statement needs its answer`);
       }
     }
   }
+  unique("questions", [...content.questions]);
+  if (content.questions.length < 5) problems.push("at least five questions are needed");
   return problems;
 }
