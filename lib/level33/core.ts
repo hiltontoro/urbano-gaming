@@ -5,6 +5,8 @@ import { MISSED_ACTIONS_TO_AUTOMATIC, ROLL_SECONDS, SCORE_FLOOR } from "./rules"
 import { Level33Error } from "./types";
 import type { Deps, Game, GameResult, PlayerState, PointSource, Turn } from "./types";
 
+export type { Deps };
+
 /**
  * Internals shared by the turn engine (`game.ts`) and the event engine
  * (`events.ts`). Everything here mutates the Game it is given: the public
@@ -65,7 +67,7 @@ export function countMiss(player: PlayerState): void {
 /** SC-1, SP-7: every change is a ledger entry; a score never goes below the floor. */
 export function award(
   game: Game,
-  turn: Turn,
+  turn: Pick<Turn, "round" | "seq">,
   player: PlayerState,
   source: PointSource,
   requested: number,
@@ -116,26 +118,17 @@ export function finish(game: Game, now: number): void {
   game.status = "FINISHED";
   game.round = game.rounds;
   game.turn = null;
+  game.challenge = null;
   game.finishedAt = now;
   game.result = result;
   // VI-5: a finished game keeps nothing that was private or hidden.
   for (const player of game.players) player.private = {};
 }
 
-/** TN-9, TN-10: passes the turn; closes the round and the game when due. */
-export function endTurn(game: Game, turn: Turn, now: number, deps: Deps): void {
-  turn.event = null;
-  game.turnIndex += 1;
-  if (game.turnIndex >= game.order.length) {
-    if (deps.roundPoints) {
-      const points = deps.roundPoints(game, game.round, deps.rng);
-      for (const player of game.players) {
-        award(game, turn, player, "CHALLENGE", points[player.id] ?? 0, null);
-      }
-    }
-    game.turnIndex = 0;
-    game.round += 1;
-  }
+/** TN-9, TN-10: the next round starts, or the game ends after the last one. */
+export function nextRound(game: Game, now: number): void {
+  game.turnIndex = 0;
+  game.round += 1;
   if (game.round > game.rounds) {
     finish(game, now);
     return;

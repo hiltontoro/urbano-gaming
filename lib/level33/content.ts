@@ -1,4 +1,4 @@
-import type { ChoiceCard, Content, RouletteSector, TruthOrDareCard } from "./types";
+import type { ChallengeDef, ChallengePrompt, ChoiceCard, Content, RouletteSector, TruthOrDareCard } from "./types";
 
 /**
  * URBANO Level 33 — authored content the engine draws from
@@ -53,10 +53,34 @@ export const STANDARD_ROULETTE: readonly RouletteSector[] = [
   { id: "BAD", points: -1, width: 72 },
 ];
 
+function prompts(prefix: string, count: number, extra: (i: number) => Partial<ChallengePrompt> = () => ({})): ChallengePrompt[] {
+  return Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${String(i + 1).padStart(2, "0")}`, ...extra(i) }));
+}
+
+/**
+ * The V1 starter set of round challenges (Level_33_Pruebas_de_Ronda.md):
+ * ten challenges over four mechanics. Prompts are identifiers; their texts,
+ * and the true or false statements with their real answers, are written and
+ * reviewed by people (OP-6). The answers below are placeholders until then.
+ */
+export const STANDARD_CHALLENGES: readonly ChallengeDef[] = [
+  { id: "P-01", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-01", 30) },
+  { id: "P-02", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-02", 30) },
+  { id: "P-03", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: prompts("P-03", 30) },
+  { id: "P-06", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "OPTIONS", minPlayers: 3, easy: true, prompts: prompts("P-06", 30, (i) => ({ options: i % 2 === 0 ? 3 : 4 })) },
+  { id: "P-07", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "PLAYERS", minPlayers: 4, easy: true, prompts: prompts("P-07", 30) },
+  { id: "P-09", category: "RISK", mechanic: "LONELY_NUMBER", minPlayers: 4, easy: true, prompts: prompts("P-09", 1) },
+  { id: "P-10", category: "RISK", mechanic: "SAFE_RISKY", minPlayers: 4, easy: true, prompts: prompts("P-10", 1) },
+  { id: "P-11", category: "REFLEXES", mechanic: "TIMED_TAP", minPlayers: 3, easy: true, prompts: prompts("P-11", 1) },
+  { id: "P-14", category: "HEAD", mechanic: "QUIZ", quiz: "MATH", minPlayers: 3, easy: false, prompts: [] },
+  { id: "P-15", category: "HEAD", mechanic: "QUIZ", quiz: "TRUE_FALSE", minPlayers: 3, easy: true, prompts: prompts("P-15", 60, (i) => ({ answer: i % 2 === 0 })) },
+];
+
 export const STANDARD_CONTENT: Content = {
   truthOrDare: STANDARD_TRUTH_OR_DARE,
   choices: STANDARD_CHOICES,
   roulette: STANDARD_ROULETTE,
+  challenges: STANDARD_CHALLENGES,
 };
 
 /** Brings any angle into [0, 360). */
@@ -109,5 +133,24 @@ export function validateContent(content: Content): string[] {
   if (content.roulette.some((s) => !Number.isInteger(s.points))) problems.push("sector points must be whole");
   const turn = content.roulette.reduce((sum, s) => sum + s.width, 0);
   if (Math.abs(turn - 360) > 1e-9) problems.push(`the sectors add up to ${turn} degrees, not 360`);
+  unique("challenges", content.challenges.map((c) => c.id));
+  for (const def of content.challenges) {
+    unique(`challenge ${def.id} prompts`, def.prompts.map((p) => p.id));
+    if (!(def.minPlayers >= 2)) problems.push(`challenge ${def.id} needs a minimum of players`);
+    const needsPrompts = !(def.mechanic === "QUIZ" && def.quiz === "MATH");
+    if (needsPrompts && def.prompts.length === 0) problems.push(`challenge ${def.id} has no prompt`);
+    if (def.mechanic === "MATCH_PICK") {
+      if (def.pick !== "OPTIONS" && def.pick !== "PLAYERS") problems.push(`challenge ${def.id} must say what is picked`);
+      if (def.pick === "OPTIONS" && def.prompts.some((p) => !(Number.isInteger(p.options) && (p.options as number) >= 2))) {
+        problems.push(`challenge ${def.id}: every prompt needs its number of options`);
+      }
+    }
+    if (def.mechanic === "QUIZ") {
+      if (def.quiz !== "MATH" && def.quiz !== "TRUE_FALSE") problems.push(`challenge ${def.id} must say which quiz it is`);
+      if (def.quiz === "TRUE_FALSE" && def.prompts.some((p) => typeof p.answer !== "boolean")) {
+        problems.push(`challenge ${def.id}: every statement needs its answer`);
+      }
+    }
+  }
   return problems;
 }

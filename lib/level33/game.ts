@@ -1,4 +1,5 @@
-import { award, clone, countMiss, endTurn, newTurn, playerOf, present, shuffle, withDeps } from "./core";
+import { applyEntry, applyEntryHide, applyEntryVote, applyPick, applyQuizAnswer, applyTap, expireChallenge } from "./challenges";
+import { award, clone, countMiss, newTurn, playerOf, present, shuffle, withDeps } from "./core";
 import {
   applyCardReplacement,
   applyChoice,
@@ -11,20 +12,21 @@ import {
   eventWaitsForTurnPlayer,
   expireEvent,
 } from "./events";
+import { endTurn } from "./flow";
 import { DEFAULT_ROUNDS, DIE_SIDES, MAX_PLAYERS, MIN_PLAYERS, ROUND_OPTIONS, ROUTE_SECONDS } from "./rules";
 import { Level33Error } from "./types";
-import type { Deps, Game, GameInput, PlayerState, Turn } from "./types";
+import type { Challenge, Deps, Game, GameInput, PlayerState, Turn } from "./types";
 
 export { defaultDeps } from "./core";
 
 /**
  * URBANO Level 33 rules engine (Product/Level_33_Experience.md).
  *
- * Slices S1 and S5: board, turns, the die, routes, the Center, traps,
- * points, rounds and the result, plus the four interactive spaces (Truth
- * or Dare, Duel, Roulette, Choice; their rules are in `events.ts`). Round
- * challenges, decrees and awards arrive in later slices; one temporary
- * seam in `Deps` lets the balance simulation model the challenges.
+ * Slices S1, S5 and S6: board, turns, the die, routes, the Center, traps,
+ * points, rounds and the result; the four interactive spaces (Truth or
+ * Dare, Duel, Roulette, Choice; `events.ts`); and the round challenge
+ * played after every round (`challenges.ts`). Decrees and awards arrive in
+ * later slices.
  *
  * Every exported transition takes the current Game and returns a new one;
  * the input is never mutated. Time (`now`, epoch milliseconds, server
@@ -40,9 +42,10 @@ export { defaultDeps } from "./core";
  * turn (TN-3).
  *
  * This file does not decide who may see what. While an event is open its
- * hidden material is under `turn.event.secret`, and each player's
- * `private` object is theirs alone; the view sent to a phone (a later
- * slice) must leave those out.
+ * hidden material is under `turn.event.secret`, a challenge's under
+ * `challenge.secret`, and each player's `private` object is theirs alone.
+ * A phone never receives the Game: it receives `projectGame` (see
+ * `projection.ts`), which leaves those out.
  */
 
 // ---------------------------------------------------------------------------
@@ -103,6 +106,11 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     players: order.map((id) => newPlayer(id, board.startId, noAlcohol.has(id))),
     turnIndex: 0,
     turn: null,
+    challenge: null,
+    lastChallenge: null,
+    usedChallenges: [],
+    usedPrompts: {},
+    roundChallenges: input.roundChallenges !== false,
     turnSeq: 1,
     usedCards: { TRUTH: [], DARE: [], CHOICE: [] },
     lastEvent: null,
@@ -204,9 +212,15 @@ function performRoute(
  * deadline.
  */
 function settle(game: Game, now: number, deps: Deps): void {
-  let guard = game.rounds * game.players.length * 8 + 32;
-  while (game.status === "PLAYING" && game.turn && guard > 0) {
+  let guard = game.rounds * game.players.length * 8 + game.rounds * 12 + 32;
+  while (game.status === "PLAYING" && guard > 0) {
     guard -= 1;
+    if (!game.turn) {
+      // between rounds: the challenge only moves by itself when its wait runs out (RC-1)
+      if (!game.challenge || now < game.challenge.deadline) break;
+      expireChallenge(game, game.challenge, now, deps);
+      continue;
+    }
     const turn = game.turn;
     const player = playerOf(game, turn.playerId);
     const someonePlays = game.players.some((p) => !p.automatic);
@@ -250,8 +264,8 @@ function act(
   const d = withDeps(deps);
   const m = prepare(game, now, d);
   if (m.status === "FINISHED" || !m.turn) {
-    if (turnSeq === m.turnSeq) return m;
-    throw new Level33Error("GAME_FINISHED");
+    if (turnSeq === m.turnSeq) return m; // a repeat of the tap that ended the turn, the round or the game
+    throw new Level33Error(m.status === "FINISHED" ? "GAME_FINISHED" : "STALE_TURN");
   }
   if (turnSeq !== m.turn.seq) throw new Level33Error("STALE_TURN");
   if (actorInTurn !== null && actorInTurn !== m.turn.playerId) throw new Level33Error("NOT_YOUR_TURN");
@@ -409,6 +423,73 @@ export function stopRoulette(game: Game, actorId: string, turnSeq: number, claim
 /** SP-5: the player in turn chooses one of the two options of a Choice space. */
 export function chooseOption(game: Game, actorId: string, turnSeq: number, option: 0 | 1, now: number, deps?: Partial<Deps>): Game {
   return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyChoice(m, turn, player, option, now, d));
+}
+
+// ---------------------------------------------------------------------------
+// Commands: the round challenge
+// ---------------------------------------------------------------------------
+
+/**
+ * The frame of a challenge command. It names the round of the challenge it
+ * answers, so a tap that arrives after the challenge closed changes nothing
+ * and can never land on the next one.
+ */
+function actOnChallenge(
+  game: Game,
+  round: number,
+  now: number,
+  deps: Partial<Deps> | undefined,
+  body: (m: Game, challenge: Challenge, d: Deps) => void
+): Game {
+  const d = withDeps(deps);
+  const m = prepare(game, now, d);
+  const open = m.challenge;
+  if (!open || open.round !== round) {
+    const closed = m.lastChallenge !== null && round <= m.lastChallenge.round;
+    if (closed) return m; // a late or repeated tap
+    throw new Level33Error("WRONG_PHASE", "that challenge is not open");
+  }
+  body(m, open, d);
+  settle(m, now, d);
+  return m;
+}
+
+/** Catalog M1: a player hands in their text (RC-5). */
+export function submitEntry(game: Game, playerId: string, round: number, text: string, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyEntry(m, challenge, playerId, text, now, d));
+}
+
+/** Catalog M1: a player votes for an entry that is not their own. */
+export function voteEntry(game: Game, playerId: string, round: number, entryId: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyEntryVote(m, challenge, playerId, entryId, now, d));
+}
+
+/** RC-5: an entry is hidden and no longer counts. Whether the caller is the host is the room's business. */
+export function hideEntry(game: Game, round: number, entryId: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (_m, challenge) => applyEntryHide(challenge, entryId));
+}
+
+/** Catalog M2: a player's secret pick. */
+export function pickOption(game: Game, playerId: string, round: number, value: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyPick(m, challenge, playerId, value, now, d));
+}
+
+/** Catalog M3: a player stops the clock; `claimedAt` is the phone's estimate of the server's time at the tap. */
+export function tapClock(game: Game, playerId: string, round: number, claimedAt: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyTap(m, challenge, playerId, claimedAt, now, d));
+}
+
+/** Catalog M4: a player answers the question now open. */
+export function answerQuiz(
+  game: Game,
+  playerId: string,
+  round: number,
+  questionIndex: number,
+  value: number | boolean,
+  now: number,
+  deps?: Partial<Deps>
+): Game {
+  return actOnChallenge(game, round, now, deps, (m, challenge, d) => applyQuizAnswer(m, challenge, playerId, questionIndex, value, now, d));
 }
 
 // ---------------------------------------------------------------------------

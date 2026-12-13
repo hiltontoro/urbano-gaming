@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { STANDARD_CONTENT } from "../lib/level33/content";
-import { duelKey } from "../lib/level33/events";
+import { duelKey } from "../lib/level33/arithmetic";
 import {
   answerDuel,
   chooseOption,
@@ -55,7 +55,7 @@ function expectCode(fn: () => unknown, code: string): void {
 }
 
 function start(ids: string[], options: { rounds?: number; adultMode?: boolean; noAlcohol?: string[] } = {}): Game {
-  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol }, T0, {
+  return createGame({ playerIds: ids, rounds: options.rounds ?? 5, adultMode: options.adultMode, noAlcohol: options.noAlcohol, roundChallenges: false }, T0, {
     rng: () => 0.9999, // identity shuffle: the order is the one given
   });
 }
@@ -266,8 +266,10 @@ describe("Truth or Dare: doing it and the table's vote (TD-2, TD-3, TD-4)", () =
     const alone = edit(performing(["a", "b"]), (m) => {
       m.players.find((p) => p.id === "b")!.automatic = true;
     });
-    const resolved = done(alone);
-    expect(resolved.lastEvent).toMatchObject({ outcome: "FULFILLED", votesFor: 0, votesAgainst: 0, points: 3 });
+    // b is automatic and is played at once when the turn passes: its die is fixed (a 1, a plain space)
+    // so that its own landing cannot replace the result this test looks at
+    const resolved = finishTruthOrDare(alone, "a", 1, "DONE", OPEN + 5000, { rng: () => face(1) });
+    expect(resolved.lastEvent).toMatchObject({ playerId: "a", outcome: "FULFILLED", votesFor: 0, votesAgainst: 0, points: 3 });
   });
 
   it("never takes more than the player has", () => {

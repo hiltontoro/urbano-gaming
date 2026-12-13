@@ -58,3 +58,24 @@ export const ROULETTE_MAX_SPEED = 210;
 /** SP-5: a Choice space. */
 export const CHOICE_SECONDS = 15;
 
+
+/** RC-1, catalog: the waits of a round challenge. */
+export const CHALLENGE_READY_SECONDS = 3;
+export const CHALLENGE_WRITE_SECONDS = 45;
+export const CHALLENGE_VOTE_SECONDS = 30;
+export const CHALLENGE_PICK_SECONDS = 20;
+export const CHALLENGE_TAP_SECONDS = 10;
+export const CHALLENGE_TAP_TARGET_MS = 5000;
+export const CHALLENGE_QUIZ_QUESTION_SECONDS = 8;
+export const CHALLENGE_MATH_QUESTIONS = 5;
+export const CHALLENGE_TRUE_FALSE_QUESTIONS = 6;
+
+/** RC-5: user-written text. */
+export const CHALLENGE_ENTRY_MAX_LENGTH = 140;
+
+/** Catalog P-09 and P-10: the challenges with a rule of their own. */
+export const LONELY_NUMBER_MAX = 10;
+export const LONELY_NUMBER_POINTS = 10;
+export const SAFE_POINTS = 3;
+export const RISKY_WIN_POINTS = 10;
+export const RISKY_LOSS_POINTS = -5;

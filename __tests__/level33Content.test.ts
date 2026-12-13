@@ -106,3 +106,20 @@ describe("validateContent can fail (negative controls)", () => {
     expect(validateContent(none).join("|")).toMatch(/at least one choice card/);
   });
 });
+
+describe("the catalog of round challenges (RC-2)", () => {
+  it("is valid and holds the ten of the starter set", () => {
+    expect(STANDARD_CONTENT.challenges).toHaveLength(10);
+    expect(validateContent(STANDARD_CONTENT)).toEqual([]);
+  });
+
+  it("catches a challenge with no prompt, a pick that does not say over what, and a statement without its answer", () => {
+    const bad = (change: (c: { -readonly [K in keyof Content]: Content[K] }) => void) => validateContent(withContent(change)).join("|");
+    expect(bad((c) => { c.challenges = [{ id: "X", category: "WIT", mechanic: "WRITE_VOTE", minPlayers: 3, easy: false, prompts: [] }]; })).toMatch(/has no prompt/);
+    expect(bad((c) => { c.challenges = [{ id: "X", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", minPlayers: 3, easy: true, prompts: [{ id: "p" }] }]; })).toMatch(/must say what is picked/);
+    expect(bad((c) => { c.challenges = [{ id: "X", category: "READ_THE_GROUP", mechanic: "MATCH_PICK", pick: "OPTIONS", minPlayers: 3, easy: true, prompts: [{ id: "p" }] }]; })).toMatch(/number of options/);
+    expect(bad((c) => { c.challenges = [{ id: "X", category: "HEAD", mechanic: "QUIZ", quiz: "TRUE_FALSE", minPlayers: 3, easy: true, prompts: [{ id: "p" }] }]; })).toMatch(/needs its answer/);
+    expect(bad((c) => { c.challenges = [c.challenges[0], c.challenges[0]]; })).toMatch(/challenges: repeated ids/);
+  });
+});
+

@@ -1,6 +1,11 @@
-import { duelKey } from "../../lib/level33/events";
+import { duelKey } from "../../lib/level33/arithmetic";
 import {
   answerDuel,
+  answerQuiz,
+  pickOption,
+  submitEntry,
+  tapClock,
+  voteEntry,
   chooseOption,
   chooseRoute,
   chooseTruthOrDare,
@@ -49,6 +54,44 @@ export function closeEvent(game: Game, now: number, deps?: Partial<Deps>): { gam
   return { game: g, now: t };
 }
 
+/**
+ * Closes the open round challenge with plain decisions: everybody writes,
+ * everybody votes for the first entry that is not theirs, everybody picks
+ * the first option, taps on the target and answers right.
+ */
+export function closeChallenge(game: Game, now: number, deps?: Partial<Deps>): { game: Game; now: number } {
+  let g = game;
+  let t = now;
+  const round = g.challenge?.round as number;
+  let guard = 400;
+  while (g.status === "PLAYING" && g.challenge && g.challenge.round === round && guard > 0) {
+    guard -= 1;
+    const c = g.challenge;
+    t += 10;
+    if (c.mechanic === "WRITE_VOTE") {
+      if (c.step === "WRITE") g = submitEntry(g, c.participants.find((id) => !c.submitted.includes(id)) as string, round, "text", t, deps);
+      else {
+        const voter = c.participants.find((id) => !c.voted.includes(id)) as string;
+        const entry = c.entries.find((e) => !e.hidden && c.secret.authors[String(e.entryId)] !== voter);
+        g = voteEntry(g, voter, round, (entry as { entryId: number }).entryId, t, deps);
+      }
+    } else if (c.mechanic === "TIMED_TAP") {
+      t = Math.max(t, c.openedAt + c.targetMs);
+      g = tapClock(g, c.participants.find((id) => !c.tapped.includes(id)) as string, round, t, t, deps);
+    } else if (c.mechanic === "QUIZ") {
+      t = Math.max(t, c.openedAt + 10);
+      const q = c.questions[c.index];
+      const key = q.kind === "MATH" ? duelKey(q) : c.secret.keys[c.index];
+      const who = c.participants.find((id) => c.secret.answers[id].length <= c.index) as string;
+      g = answerQuiz(g, who, round, c.index, key, t, deps);
+    } else {
+      const low = c.mechanic === "LONELY_NUMBER" ? 1 : 0;
+      g = pickOption(g, c.participants.find((id) => !c.picked.includes(id)) as string, round, low, t, deps);
+    }
+  }
+  return { game: g, now: t };
+}
+
 /** Plays one whole turn of whoever is in turn: roll, stay on the ring at a fork, close any event. */
 export function playTurn(game: Game, now: number, deps?: Partial<Deps>): { game: Game; now: number } {
   let g = game;
@@ -81,7 +124,7 @@ export function playToEnd(game: Game, now: number, deps?: Partial<Deps>): { game
   let guard = 2000;
   while (g.status === "PLAYING" && guard > 0) {
     guard -= 1;
-    const played = playTurn(g, t, deps);
+    const played = g.turn ? playTurn(g, t, deps) : closeChallenge(g, t, deps);
     g = played.game;
     t = played.now;
   }

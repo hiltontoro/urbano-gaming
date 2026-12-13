@@ -7,9 +7,14 @@ import {
   chooseRoute,
   chooseTruthOrDare,
   createGame,
+  answerQuiz,
   finishTruthOrDare,
+  pickOption,
   roll,
   stopRoulette,
+  submitEntry,
+  tapClock,
+  voteEntry,
   voteTruthOrDare,
 } from "./game";
 import { CHALLENGE_MATCH_POINTS, CHALLENGE_PODIUM_POINTS } from "./rules";
@@ -28,9 +33,10 @@ import type { Board, Deps, Game, RouletteSector, Space } from "./types";
  *
  * The interactive spaces are played for real, by simple bots (`Bots`) that
  * stand in for people: how often a dare is fulfilled, how well somebody
- * stops the wheel. Round challenges do not exist in the engine yet;
- * `makeRoundPoints` gives them an assumed effect. Those assumptions are
- * the simulation's, not rules, and a rehearsal with people must check them.
+ * stops the wheel. The round challenges are played for real too, by
+ * players with a fixed personal skill (`playChallenge`). Those assumptions
+ * are the simulation's, not rules, and a rehearsal with people must check
+ * them.
  */
 
 export function seededRng(seed: number): () => number {
@@ -180,7 +186,7 @@ export function playEvent(
 }
 
 // ---------------------------------------------------------------------------
-// Assumed round challenges
+// Round challenges, played by players of different skill
 // ---------------------------------------------------------------------------
 
 export interface ChallengeValues {
@@ -198,43 +204,85 @@ export const RULE_CHALLENGE_VALUES: ChallengeValues = {
 export interface ChallengeModel {
   /** How much a result comes from the player rather than the moment (0 is pure luck). */
   skillWeight: number;
-  /** Share of challenges scored by podium; the rest are "match" challenges. */
-  podiumShare: number;
-  /** Chance that a player is among the winners of a match challenge. */
-  matchChance: number;
 }
 
-export const DEFAULT_CHALLENGE_MODEL: ChallengeModel = { skillWeight: 1, podiumShare: 0.6, matchChance: 0.5 };
+export const DEFAULT_CHALLENGE_MODEL: ChallengeModel = { skillWeight: 1 };
 
 /**
- * Assumed round challenges: one per round. A podium challenge ranks the
- * players by a fixed personal skill plus the luck of the moment; a match
- * challenge pays each player with a fixed chance. It draws from its own
- * random stream, so the dice of a game do not depend on these values.
+ * Plays the round challenge that is open, with real commands, until it
+ * closes. Each player has a fixed personal skill (`skills`): the better
+ * ones write entries that get more votes, stop the clock closer and answer
+ * more questions right. Picks are a matter of reading the table, so they
+ * are drawn without skill.
  */
-export function makeRoundPoints(
-  values: ChallengeValues,
+export function playChallenge(
+  game: Game,
+  now: number,
+  deps: Partial<Deps>,
   skills: Record<string, number>,
   rng: () => number,
   model: ChallengeModel = DEFAULT_CHALLENGE_MODEL
-): NonNullable<Deps["roundPoints"]> {
-  return (game) => {
-    const points: Record<string, number> = {};
-    const ids = game.players.map((p) => p.id);
-    if (ids.length < 3) return points; // most challenges need three players (RC-6)
-    if (rng() < model.podiumShare) {
-      const ranked = ids
-        .map((id) => ({ id, performance: model.skillWeight * (skills[id] ?? 0) + gaussian(rng) }))
-        .sort((a, b) => b.performance - a.performance);
-      const places = ids.length <= 3 ? 2 : 3; // RC-3
-      for (let i = 0; i < places; i += 1) points[ranked[i].id] = values.podium[i];
-    } else {
-      for (const id of ids) {
-        if (rng() < model.matchChance) points[id] = values.match;
+): { game: Game; now: number } {
+  let g = game;
+  let t = now;
+  const round = g.challenge?.round;
+  const skill = (id: string) => model.skillWeight * (skills[id] ?? 0);
+  let guard = 400;
+  while (g.status === "PLAYING" && g.challenge && g.challenge.round === round && guard > 0) {
+    guard -= 1;
+    const challenge = g.challenge;
+    if (challenge.mechanic === "WRITE_VOTE") {
+      if (challenge.step === "WRITE") {
+        const next = challenge.participants.find((id) => !challenge.submitted.includes(id)) as string;
+        t += 400;
+        g = submitEntry(g, next, round as number, `entry of ${next}`, t, deps);
+      } else {
+        const voter = challenge.participants.find((id) => !challenge.voted.includes(id)) as string;
+        // the voter likes an entry for its author's skill plus their own taste; never their own
+        const liked = challenge.entries
+          .filter((entry) => !entry.hidden && entry.text !== `entry of ${voter}`)
+          .map((entry) => ({ entry, appeal: skill(entry.text.slice(9)) + gaussian(rng) }))
+          .sort((x, y) => y.appeal - x.appeal)[0];
+        t += 300;
+        g = voteEntry(g, voter, round as number, liked.entry.entryId, t, deps);
+      }
+    } else if (challenge.mechanic === "MATCH_PICK" || challenge.mechanic === "LONELY_NUMBER" || challenge.mechanic === "SAFE_RISKY") {
+      const picker = challenge.participants.find((id) => !challenge.picked.includes(id)) as string;
+      let value: number;
+      if (challenge.mechanic === "LONELY_NUMBER") value = 1 + Math.floor(rng() * rng() * challenge.options); // low numbers tempt
+      else if (challenge.mechanic === "SAFE_RISKY") value = rng() < 0.3 ? 1 : 0;
+      else value = rng() < 0.5 ? 0 : Math.floor(rng() * challenge.options); // one option is the obvious one
+      t += 300;
+      g = pickOption(g, picker, round as number, value, t, deps);
+    } else if (challenge.mechanic === "TIMED_TAP") {
+      const taps = challenge.participants
+        .filter((id) => !challenge.tapped.includes(id))
+        .map((id) => ({ id, at: challenge.openedAt + challenge.targetMs + gaussian(rng) * 350 * Math.exp(-0.5 * skill(id)) }))
+        .sort((x, y) => x.at - y.at);
+      for (const tap of taps) {
+        const at = Math.max(tap.at, challenge.openedAt);
+        t = Math.max(t, at + 60);
+        g = tapClock(g, tap.id, round as number, at, t, deps);
+      }
+    } else if (challenge.mechanic === "QUIZ") {
+      const index = challenge.index;
+      const question = challenge.questions[index];
+      const key = question.kind === "MATH" ? duelKey(question) : challenge.secret.keys[index];
+      const base = Math.max(t, challenge.openedAt);
+      const answers = challenge.participants
+        .map((id) => {
+          const right = rng() < 1 / (1 + Math.exp(-(0.8 + 0.9 * skill(id))));
+          const value = right ? key : typeof key === "number" ? key + 1 : !key;
+          return { id, at: base + 1200 + rng() * 4500, value };
+        })
+        .sort((x, y) => x.at - y.at);
+      for (const answer of answers) {
+        t = Math.max(t, answer.at);
+        g = answerQuiz(g, answer.id, round as number, index, answer.value, t, deps);
       }
     }
-    return points;
-  };
+  }
+  return { game: g, now: t };
 }
 
 // ---------------------------------------------------------------------------
@@ -363,13 +411,19 @@ export function playGame(options: PlayOptions): PlayedGame {
     rng,
     board,
     inPlace: true, // this function owns the game it plays
-    roundPoints: challenges ? makeRoundPoints(challenges, skills, challengeRng, options.challengeModel) : undefined,
+    challengePoints: challenges ?? undefined,
   };
-  let game = createGame({ playerIds: ids, rounds: options.rounds }, 0, deps);
+  let game = createGame({ playerIds: ids, rounds: options.rounds, roundChallenges: challenges !== null }, 0, deps);
   let now = 0;
   while (game.status === "PLAYING") {
     now += 1000;
-    const turn = game.turn!;
+    if (!game.turn) {
+      const played = playChallenge(game, now, deps, skills, challengeRng, options.challengeModel);
+      game = played.game;
+      now = played.now;
+      continue;
+    }
+    const turn = game.turn;
     const seat = Number(turn.playerId.slice(4));
     if (turn.phase === "AWAITING_ROLL") {
       game = roll(game, turn.playerId, turn.seq, now, deps);

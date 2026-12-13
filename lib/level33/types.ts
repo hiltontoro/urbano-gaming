@@ -72,11 +72,40 @@ export interface RouletteSector {
   width: number;
 }
 
+export type ChallengeMechanic = "WRITE_VOTE" | "MATCH_PICK" | "LONELY_NUMBER" | "SAFE_RISKY" | "TIMED_TAP" | "QUIZ";
+export type ChallengeCategory = "WIT" | "READ_THE_GROUP" | "RISK" | "REFLEXES" | "HEAD";
+
+/** A prompt of a challenge. Its text lives in the story pack. */
+export interface ChallengePrompt {
+  id: string;
+  /** MATCH_PICK over authored options: how many there are. */
+  options?: number;
+  /** QUIZ of true or false: the right answer. It never leaves the server. */
+  answer?: boolean;
+}
+
+/** One round challenge of the catalog (Product/Level_33_Pruebas_de_Ronda.md). */
+export interface ChallengeDef {
+  id: string;
+  category: ChallengeCategory;
+  mechanic: ChallengeMechanic;
+  /** RC-2: active players it needs. */
+  minPlayers: number;
+  /** RC-2: may be drawn in round 1. */
+  easy: boolean;
+  /** MATCH_PICK: over the prompt's options, or over the players. */
+  pick?: "OPTIONS" | "PLAYERS";
+  /** QUIZ: generated arithmetic, or authored statements. */
+  quiz?: "MATH" | "TRUE_FALSE";
+  prompts: readonly ChallengePrompt[];
+}
+
 export interface Content {
   truthOrDare: readonly TruthOrDareCard[];
   choices: readonly ChoiceCard[];
   /** In the order they sit on the wheel, starting at angle 0. */
   roulette: readonly RouletteSector[];
+  challenges: readonly ChallengeDef[];
 }
 
 // ---------------------------------------------------------------------------
@@ -243,6 +272,85 @@ export type EventResult =
       points: number;
     };
 
+// --- Round challenges (section 11) ------------------------------------------
+//
+// Like an event, a challenge keeps everything hidden under `secret`, and the
+// whole object is dropped when it closes.
+
+interface ChallengeBase {
+  round: number;
+  id: string;
+  category: ChallengeCategory;
+  promptId: string | null;
+  /** RC-4: who takes part, fixed when it opens (automatic players do not). */
+  participants: string[];
+  /** Server clock of the current wait. */
+  deadline: number;
+}
+
+export interface WriteVoteChallenge extends ChallengeBase {
+  mechanic: "WRITE_VOTE";
+  step: "WRITE" | "VOTE";
+  /** Who has handed in an entry. */
+  submitted: string[];
+  /** The entries, anonymous and in a drawn order, once writing closes. */
+  entries: { entryId: number; text: string; hidden: boolean }[];
+  voted: string[];
+  secret: { texts: Record<string, string>; authors: Record<string, string>; votes: Record<string, number> };
+}
+
+export interface PickChallenge extends ChallengeBase {
+  mechanic: "MATCH_PICK" | "LONELY_NUMBER" | "SAFE_RISKY";
+  /** The values a player may send: 0 to options - 1, except the Lonely Number, which is 1 to options. */
+  options: number;
+  /** MATCH_PICK over players: the player each option stands for. */
+  optionPlayers: string[] | null;
+  picked: string[];
+  secret: { picks: Record<string, number> };
+}
+
+export interface TimedTapChallenge extends ChallengeBase {
+  mechanic: "TIMED_TAP";
+  /** The clock starts here (after a short "get ready") and must be stopped at `targetMs`. */
+  openedAt: number;
+  targetMs: number;
+  tapped: string[];
+  secret: { taps: Record<string, number> };
+}
+
+export type QuizQuestion = { kind: "MATH"; a: number; b: number; op: "+" | "-" | "x" } | { kind: "TRUE_FALSE"; promptId: string };
+
+export interface QuizChallenge extends ChallengeBase {
+  mechanic: "QUIZ";
+  questions: QuizQuestion[];
+  index: number;
+  openedAt: number;
+  answered: Record<string, number>;
+  secret: { keys: (number | boolean)[]; answers: Record<string, { value: number | boolean | null; ms: number }[]> };
+}
+
+export type Challenge = WriteVoteChallenge | PickChallenge | TimedTapChallenge | QuizChallenge;
+
+/** What everybody may know about the last challenge once it has closed (RC-9). */
+export interface ChallengeResult {
+  round: number;
+  /** null when no challenge could be played that round (RC-6). */
+  id: string | null;
+  mechanic: ChallengeMechanic | null;
+  promptId: string | null;
+  skipped: boolean;
+  /** Points given, by player. */
+  points: Record<string, number>;
+  /** WRITE_VOTE: every entry with its author and its votes. */
+  entries?: { playerId: string; text: string; votes: number; hidden: boolean }[];
+  /** Pick challenges: what each player picked. */
+  picks?: Record<string, number>;
+  /** TIMED_TAP: how far from the target each player stopped, in milliseconds. */
+  offBy?: Record<string, number>;
+  /** QUIZ: right answers and total time of each player. */
+  quiz?: Record<string, { correct: number; ms: number }>;
+}
+
 export interface Turn {
   /** 1-based, grows by one per turn for the whole game. */
   seq: number;
@@ -295,8 +403,16 @@ export interface Game {
   order: string[];
   players: PlayerState[];
   turnIndex: number;
-  /** null once the game is finished. */
+  /** The turn in play; null between rounds (while a challenge is open) and once the game is finished. */
   turn: Turn | null;
+  /** RC-1: the challenge of the round that just ended, while it is open. */
+  challenge: Challenge | null;
+  lastChallenge: ChallengeResult | null;
+  /** RC-2: so none repeats until all have been played, nor two of a category in a row. */
+  usedChallenges: string[];
+  usedPrompts: Record<string, string[]>;
+  /** False only in tests and in the simulation's what-if; the product always plays the challenges. */
+  roundChallenges: boolean;
   /** Sequence of the current turn, or of the last one when finished. */
   turnSeq: number;
   /** Cards already drawn, so none repeats until its deck is used up (TD-1). Not a secret: they were shown. */
@@ -319,13 +435,8 @@ export interface Deps {
   board: Board;
   /** The authored decks and the wheel in force. */
   content: Content;
-  /**
-   * TEMPORARY seam for the balance simulation. Round challenges do not
-   * exist in the engine yet; the simulation uses this to model the points
-   * they give at the end of each round, by player id. Slice S6 replaces it
-   * with the real challenge phase and removes it.
-   */
-  roundPoints?: (game: Game, round: number, rng: () => number) => Record<string, number>;
+  /** Simulation only: other podium and match values, to ask "what if the challenges paid this". */
+  challengePoints?: { podium: readonly [number, number, number]; match: number };
   /**
    * Simulation only. When true, a transition works on the Game it is given
    * instead of on a copy, which makes playing thousands of games about ten
@@ -343,6 +454,8 @@ export interface GameInput {
   adultMode?: boolean;
   /** AD-3: ids of the players who prefer not to drink. */
   noAlcohol?: readonly string[];
+  /** Tests and the simulation only: false plays without round challenges. */
+  roundChallenges?: boolean;
 }
 
 export type Level33ErrorCode =

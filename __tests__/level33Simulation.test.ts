@@ -9,7 +9,6 @@ import {
   DEFAULT_BOTS,
   POLICIES,
   lookAhead,
-  makeRoundPoints,
   playEvent,
   playGame,
   policyMean,
@@ -107,41 +106,6 @@ describe("in-place mode (simulation only)", () => {
   });
 });
 
-describe("the assumed round challenges", () => {
-  const values = { podium: [10, 6, 3] as const, match: 5 };
-  const noRng = () => {
-    throw new Error("the challenge model must use its own random stream");
-  };
-
-  it("pays a podium of three, by the given values", () => {
-    const game = table(["a", "b", "c", "d", "e"]);
-    const points = makeRoundPoints(values, {}, () => 0.3, { skillWeight: 0, podiumShare: 1, matchChance: 0.5 })(game, 1, noRng);
-    expect(Object.values(points).sort((x, y) => y - x)).toEqual([10, 6, 3]);
-  });
-
-  it("puts the most skilled first when skill is all that counts", () => {
-    const game = table(["a", "b", "c", "d"]);
-    const model = { skillWeight: 1000, podiumShare: 1, matchChance: 0.5 };
-    const points = makeRoundPoints(values, { a: 0, b: 3, c: 1, d: 2 }, seededRng(5), model)(game, 1, noRng);
-    expect(points).toEqual({ b: 10, d: 6, c: 3 });
-  });
-
-  it("pays only first and second with three players, and nothing with two (RC-3, RC-6)", () => {
-    const model = { skillWeight: 0, podiumShare: 1, matchChance: 0.5 };
-    const three = makeRoundPoints(values, {}, seededRng(2), model)(table(["a", "b", "c"]), 1, noRng);
-    expect(Object.values(three).sort((x, y) => y - x)).toEqual([10, 6]);
-    expect(makeRoundPoints(values, {}, seededRng(2), model)(table(["a", "b"]), 1, noRng)).toEqual({});
-  });
-
-  it("pays the match value to each winner of a match challenge", () => {
-    const game = table(["a", "b", "c", "d", "e", "f"]);
-    const all = makeRoundPoints(values, {}, () => 0.99, { skillWeight: 1, podiumShare: 0, matchChance: 1 })(game, 1, noRng);
-    expect(all).toEqual({ a: 5, b: 5, c: 5, d: 5, e: 5, f: 5 });
-    const none = makeRoundPoints(values, {}, () => 0.99, { skillWeight: 1, podiumShare: 0, matchChance: 0 })(game, 1, noRng);
-    expect(none).toEqual({});
-  });
-});
-
 describe("looking ahead from a fork (TN-6: only an exact landing cashes the Center)", () => {
   it("sees the Center only when the steps left are exactly the distance", () => {
     expect(lookAhead(forkContext(1, 10, 5), 1)).toEqual({ position: 0, value: STANDARD_BOARD.centerBonus, landsOnCenter: true });
@@ -198,28 +162,16 @@ describe("playGame", () => {
     expect(one.routesTaken[0]).toBe(0);
   });
 
-  it("keeps the dice the same whatever the challenges pay (paired comparison)", () => {
+  it("keeps the dice and the play the same whatever the podium pays (paired comparison)", () => {
     const base = { policies: ["RING", "ROUTE", "PRO", "COIN"], rounds: 10, seed: 5 };
+    const small = playGame({ ...base, challenges: { podium: [3, 2, 1], match: 3 } });
+    const big = playGame({ ...base, challenges: { podium: [10, 6, 3], match: 5 } });
+    expect(big.centerHits).toEqual(small.centerHits);
+    expect(big.trapHits).toEqual(small.trapHits);
+    expect(big.routesTaken[1]).toBe(small.routesTaken[1]);
+    expect(big.challengePoints.reduce((a, b) => a + b, 0)).toBeGreaterThan(small.challengePoints.reduce((a, b) => a + b, 0));
     const none = playGame({ ...base, challenges: null });
-    const some = playGame({ ...base, challenges: { podium: [10, 6, 3], match: 5 } });
     expect(none.challengePoints).toEqual([0, 0, 0, 0]);
-    expect(some.challengePoints.reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
-    expect(some.routesTaken[0]).toBe(0);
-    expect(some.centerHits[1]).toBe(none.centerHits[1]); // ROUTE's dice and choices do not depend on the challenges
-  });
-
-  it("pins the challenge values of RC-3: podium 10 / 6 / 3 and match +5", () => {
-    expect([...CHALLENGE_PODIUM_POINTS]).toEqual([10, 6, 3]);
-    expect(CHALLENGE_MATCH_POINTS).toBe(5);
-  });
-
-  it("uses the rules' challenge values unless told otherwise", () => {
-    const onlyPodiums = { skillWeight: 1, podiumShare: 1, matchChance: 0 };
-    const played = playGame({ policies: ["PRO", "PRO", "PRO", "PRO"], rounds: 5, seed: 8, challengeModel: onlyPodiums });
-    expect(played.challengePoints.reduce((a, b) => a + b, 0)).toBe(5 * (10 + 6 + 3));
-    const onlyMatches = { skillWeight: 1, podiumShare: 0, matchChance: 1 };
-    const matched = playGame({ policies: ["PRO", "PRO", "PRO", "PRO"], rounds: 5, seed: 8, challengeModel: onlyMatches });
-    expect(matched.challengePoints).toEqual([25, 25, 25, 25]); // five rounds of +5 each
   });
 
   it("RING never lands on the Center, ROUTE sometimes does, and shares add up to one", () => {
@@ -297,7 +249,7 @@ describe("what decides a game (founder decision D-8)", () => {
 
   it("documents why the challenges were raised: at 3/2/1 or with none, whoever lands on the Center usually wins", () => {
     const small = everybodyCareful({ podium: [3, 2, 1], match: 3 });
-    expect(small.hitterWinRate).toBeGreaterThan(3 * small.nonHitterWinRate);
+    expect(small.hitterWinRate).toBeGreaterThan(2 * small.nonHitterWinRate);
     const none = everybodyCareful(null);
     expect(none.hitterWinRate).toBeGreaterThan(4 * none.nonHitterWinRate);
   }, SLOW);

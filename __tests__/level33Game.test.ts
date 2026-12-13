@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { STANDARD_BOARD, STANDARD_PARAMS, buildBoard } from "../lib/level33/board";
 import { chooseRoute, createGame, markPresent, roll, scoreboard, tick } from "../lib/level33/game";
 import { Level33Error } from "../lib/level33/types";
-import { DEFAULT_BOTS, playEvent, seededRng } from "../lib/level33/simulation";
+import { DEFAULT_BOTS, playChallenge, playEvent, seededRng } from "../lib/level33/simulation";
 import type { Deps, Game } from "../lib/level33/types";
 import { playToEnd, playTurn } from "./helpers/level33Driver";
 
@@ -44,7 +44,8 @@ function deepFreeze<T>(value: T): T {
 }
 
 function start(ids: string[], rounds = 5): Game {
-  return createGame({ playerIds: ids, rounds }, T0, { rng: IDENTITY });
+  // these tests are about turns: the round challenges have their own file
+  return createGame({ playerIds: ids, rounds, roundChallenges: false }, T0, { rng: IDENTITY });
 }
 
 function rollNow(game: Game, die: number, now = T0 + 1000): Game {
@@ -225,58 +226,6 @@ describe("the Center (SP-6, TN-6)", () => {
       const done = chooseRoute(paused, "a", 1, 0, 1, T0 + 2000);
       expect(done.players[0].stats.centerVisits, `${steps} steps from the fork`).toBe(steps === 5 ? 1 : 0);
     }
-  });
-});
-
-describe("round points seam (temporary, for the balance simulation)", () => {
-  it("adds them once at the end of every round, through the ledger", () => {
-    const calls: number[] = [];
-    const deps = (die: number): Partial<Deps> => ({
-      rng: () => face(die),
-      roundPoints: (_game, round) => {
-        calls.push(round);
-        return { a: 10, b: 3 };
-      },
-    });
-    let g = start(["a", "b"], 5);
-    g = roll(g, "a", 1, T0 + 100, deps(1)); // space 1: +1
-    expect(calls).toEqual([]);
-    expect(g.players.map((p) => p.score)).toEqual([1, 0]);
-    g = roll(g, "b", 2, T0 + 200, deps(1));
-    expect(calls).toEqual([1]);
-    expect(g.players.map((p) => p.score)).toEqual([11, 4]);
-    expect(g.ledger.map((e) => [e.playerId, e.source, e.spaceId, e.applied, e.round])).toEqual([
-      ["a", "SPACE", 1, 1, 1],
-      ["b", "SPACE", 1, 1, 1],
-      ["a", "CHALLENGE", null, 10, 1],
-      ["b", "CHALLENGE", null, 3, 1],
-    ]);
-    expect(g.players[0].stats.pointsBySource.CHALLENGE).toBe(10);
-    expect(g.turn).toMatchObject({ round: 2, playerId: "a" });
-  });
-
-  it("also pays the last round, before the result is decided", () => {
-    let g = start(["a", "b"], 5);
-    let now = T0;
-    while (g.status === "PLAYING") {
-      now += 100;
-      const turn = g.turn!;
-      // a 3 every turn: spaces 3, 6, 9, 12, 15, none of them interactive
-      const deps: Partial<Deps> = { rng: () => face(3), roundPoints: () => ({ b: 1 }) };
-      g =
-        turn.phase === "AWAITING_ROLL"
-          ? roll(g, turn.playerId, turn.seq, now, deps)
-          : chooseRoute(g, turn.playerId, turn.seq, turn.forksDecided, 0, now, deps);
-    }
-    expect(g.players.find((p) => p.id === "b")!.stats.pointsBySource.CHALLENGE).toBe(5);
-    expect(g.result).toMatchObject({ winners: ["b"], tie: false });
-  });
-
-  it("changes nothing when the game has no such seam", () => {
-    const g = rollNow(rollNow(start(["a", "b"], 5), 3), 3);
-    expect(g.turn).toMatchObject({ round: 2 });
-    expect(g.ledger.filter((e) => e.source === "CHALLENGE")).toEqual([]);
-    expect(g.players.every((p) => p.stats.pointsBySource.CHALLENGE === 0)).toBe(true);
   });
 });
 
@@ -546,12 +495,12 @@ describe("invariants over many seeded games", () => {
   /** VI-3, VI-5: hidden material exists only while an event is open, and only under its `secret` key. */
   function expectNoStraySecrets(g: Game, label: string): void {
     const text = JSON.stringify(g);
-    const open = g.turn?.event ?? null;
+    const open = g.turn?.event ?? g.challenge ?? null;
     if (!open) {
-      expect(text.includes('"secret"'), `${label}: a secret outlived its event`).toBe(false);
+      expect(text.includes('"secret"'), `${label}: a secret outlived its event or challenge`).toBe(false);
     } else {
-      const withoutEvent = JSON.stringify({ ...g, turn: { ...g.turn, event: null } });
-      expect(withoutEvent.includes('"secret"'), `${label}: a secret outside the open event`).toBe(false);
+      const without = JSON.stringify({ ...g, challenge: null, turn: g.turn ? { ...g.turn, event: null } : null });
+      expect(without.includes('"secret"'), `${label}: a secret outside what is open`).toBe(false);
     }
     if (g.status === "FINISHED") {
       expect(g.players.every((p) => Object.keys(p.private).length === 0), `${label}: private data after the end`).toBe(true);
@@ -560,6 +509,7 @@ describe("invariants over many seeded games", () => {
 
   it("conserves points, keeps secrets inside open events and ends in exactly rounds x players turns", () => {
     const seen = { TRUTH_OR_DARE: 0, DUEL: 0, ROULETTE: 0, CHOICE: 0 };
+    let challenges = 0;
     for (let seed = 1; seed <= 120; seed += 1) {
       const rng = lcg(seed);
       const count = 2 + Math.floor(rng() * 11);
@@ -571,9 +521,18 @@ describe("invariants over many seeded games", () => {
       const sober = new Set(noAlcohol);
       let now = T0;
       let steps = 0;
+      const skills = Object.fromEntries(ids.map((id) => [id, rng() * 2 - 1]));
       while (g.status === "PLAYING") {
         now += 300;
-        const turn = g.turn!;
+        if (!g.turn) {
+          challenges += 1;
+          const played = playChallenge(g, now, { rng }, skills, rng);
+          g = played.game;
+          now = played.now;
+          expectNoStraySecrets(g, `seed ${seed}`);
+          continue;
+        }
+        const turn = g.turn;
         if (turn.phase === "AWAITING_ROLL") {
           g = roll(g, turn.playerId, turn.seq, now, { rng });
         } else if (turn.phase === "AWAITING_ROUTE") {
@@ -619,5 +578,6 @@ describe("invariants over many seeded games", () => {
     }
     // the games really went through every kind of event
     for (const kind of Object.keys(seen) as (keyof typeof seen)[]) expect(seen[kind], kind).toBeGreaterThan(50);
+    expect(challenges).toBeGreaterThan(500); // and through a challenge after most rounds
   }, 120_000); // 120 whole games, every command on a copy: seconds on a loaded machine
 });
