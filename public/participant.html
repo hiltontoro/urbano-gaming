@@ -1552,7 +1552,11 @@ function paintAnswerNote(attempt) {
       text = "Answer locked in — tap another option to change it until submissions close.";
     }
   }
-  if (note.textContent !== text) note.textContent = text;
+  // compared with what was last written here: the text shown may be its translation (sessionSpanish.js)
+  if (note.dataset.said !== text) {
+    note.dataset.said = text;
+    note.textContent = text;
+  }
   note.className = "submitted-note" + (tone ? " " + tone : "");
   note.style.display = text || clickable ? "block" : "none";
 }

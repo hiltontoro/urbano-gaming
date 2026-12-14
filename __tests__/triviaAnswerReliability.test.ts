@@ -32,6 +32,7 @@ const read = (relative: string) => readFileSync(path.join(process.cwd(), relativ
 const PARTICIPANT_HTML = read("public/participant.html");
 const SESSION_SYNC_JS = read("public/sessionSync.js");
 const POKER_PARTICIPANT_JS = read("public/pokerParticipant.js");
+const SESSION_SPANISH_JS = read("public/sessionSpanish.js");
 
 const SESSION_ID = "11111111-2222-3333-4444-555555555555";
 const TOKEN = "synthetic-participant-token";
@@ -116,6 +117,8 @@ type PlayerOptions = {
    *  the outcome depend on how fast the machine is. */
   answerTimeoutMs?: number;
   participantId?: string;
+  /** Runs the page's Spanish layer, as the live page does by default. */
+  spanish?: boolean;
 };
 
 async function loadPlayer(initial = model(), opts: PlayerOptions = {}) {
@@ -160,6 +163,7 @@ async function loadPlayer(initial = model(), opts: PlayerOptions = {}) {
     },
   });
   openWindows.push(dom.window);
+  if (opts.spanish) dom.window.eval(SESSION_SPANISH_JS);
   const win = dom.window as any;
   const doc = win.document as Document;
   await settle();
@@ -449,5 +453,40 @@ describe("participant.html — what the server holds", () => {
         wrong: choice === 1 ? [] : [choice],
       });
     }
+  });
+});
+
+describe("participant.html — the answer's status in Spanish", () => {
+  it("says it in Spanish and writes it once, however many reads follow", async () => {
+    const h = await loadPlayer(model(), { spanish: true });
+    await h.tap(1);
+    expect(h.note()).toBe("Enviando tu respuesta…");
+    h.posts[0].answer(200, accepted(1));
+    await settle();
+    expect(h.note()).toMatch(/^Respuesta guardada/);
+    let writes = 0;
+    new h.win.MutationObserver((records: unknown[]) => (writes += records.length)).observe(h.doc.getElementById("optionsSubmittedNote")!, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    await h.read();
+    await h.read();
+    expect({ writes, note: h.note().slice(0, 18) }).toEqual({ writes: 0, note: "Respuesta guardada" });
+  });
+
+  it("has a translation for everything the status line can say", async () => {
+    const paint = PARTICIPANT_HTML.slice(PARTICIPANT_HTML.indexOf("function paintAnswerNote("), PARTICIPANT_HTML.indexOf("function tellAnswer("));
+    const sentences = [...paint.matchAll(/"([^"\n]*)"/g)].map((m) => m[1]).filter((text) => text.trim().includes(" "));
+    expect(sentences.length).toBeGreaterThanOrEqual(13);
+    const dom = new JSDOM(`<!doctype html><body>${sentences.map(() => "<p></p>").join("")}</body>`, {
+      url: "http://localhost/participant.html",
+      runScripts: "outside-only",
+    });
+    openWindows.push(dom.window);
+    const lines = Array.from(dom.window.document.querySelectorAll("p"));
+    lines.forEach((line, i) => (line.textContent = sentences[i]));
+    dom.window.eval(SESSION_SPANISH_JS);
+    expect(sentences.filter((text, i) => lines[i].textContent === text)).toEqual([]);
   });
 });
