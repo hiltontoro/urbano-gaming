@@ -48,6 +48,7 @@ const SERVED: Record<string, string> = {
   "/urbanoI18n.js": read("urbanoI18n.js"),
   "/urbanoClubCrests.js": read("urbanoClubCrests.js"),
   "/urbanoAuth.js": read("urbanoAuth.js"),
+  "/urbanoMenu.js": read("urbanoMenu.js"),
 };
 
 // jsdom ignores @media rules and refuses focus inside a "display: none" box. The computer layout shows the navigation, the language list and
@@ -2022,10 +2023,12 @@ describe("how do you want to play", () => {
   const shownPanels = (home: Home) => home.$$('[role="tabpanel"]').filter((panel) => !panel.hidden).map((panel) => panel.id);
   const selected = (home: Home) => home.$$('[role="tab"]').map((tab) => [tab.id, tab.getAttribute("aria-selected"), tab.tabIndex]);
 
-  it("starts on 'Solo'; a press shows only that group's games", async () => {
+  it("starts on 'En grupo'; a press shows only that group's games", async () => {
     const home = await boot();
+    expect(shownPanels(home)).toEqual(["panel-mini"]);
+    expect(selected(home)).toEqual([["tab-mini", "true", 0], ["tab-duel", "false", -1], ["tab-solo", "false", -1]]);
+    await home.click("#tab-solo");
     expect(shownPanels(home)).toEqual(["panel-solo"]);
-    expect(selected(home)).toEqual([["tab-mini", "false", -1], ["tab-duel", "false", -1], ["tab-solo", "true", 0]]);
     await home.click("#tab-mini");
     expect(shownPanels(home)).toEqual(["panel-mini"]);
     expect(selected(home)).toEqual([["tab-mini", "true", 0], ["tab-duel", "false", -1], ["tab-solo", "false", -1]]);

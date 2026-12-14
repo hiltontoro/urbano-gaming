@@ -1,4 +1,5 @@
 // URBANO Gaming — Sala (Party Room) screen. ADR-038; rules in Product/Papelitos_Minigame.md (PR-1…PR-8).
+// The room offers its games (Papelitos, Impostor); each one's screens live in its own file.
 //
 // What this phone keeps, and why:
 //   localStorage "urbano.party.v1": the seat credential per room code. It survives locking the phone, closing the tab and scanning the
@@ -25,11 +26,23 @@
   var ROOM_CODE = /^[A-Z0-9]{6}$/;
   var RECOVERY_CODE = /^[A-Za-z0-9_-]{20,128}$/;
 
+  // The room's games: what the header shows for each, and the name a link may ask for (?juego=).
+  var GAMES = {
+    PAPELITOS: { slug: "papelitos", mark: "/papelitos-mark.svg" },
+    IMPOSTOR: { slug: "impostor", mark: "/impostor-mark.svg" }
+  };
+
   var STRINGS = {
     es: {
-      pageTitle: "Papelitos — URBANO Gaming",
-      title: "URBANO Papelitos",
-      "game.lead": "Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.",
+      "head.any.page": "Minijuegos — URBANO Gaming",
+      "head.any.title": "Minijuegos URBANO",
+      "head.any.lead": "Juegos de grupo para jugar en persona, cada quien con su teléfono.",
+      "head.PAPELITOS.page": "Papelitos — URBANO Gaming",
+      "head.PAPELITOS.title": "URBANO Papelitos",
+      "head.PAPELITOS.lead": "Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.",
+      "head.IMPOSTOR.page": "Impostor — URBANO Gaming",
+      "head.IMPOSTOR.title": "URBANO Impostor",
+      "head.IMPOSTOR.lead": "Todos ven la misma palabra menos el impostor. Se juega en persona, hablando y votando, de 3 a 20 personas.",
       loading: "Cargando…",
       offline: "Sin conexión. Reintentando…",
       "join.title": "Unirme a una sala",
@@ -100,9 +113,15 @@
       "err.UNEXPECTED": "Algo salió mal. Probá de nuevo."
     },
     en: {
-      pageTitle: "Papelitos — URBANO Gaming",
-      title: "URBANO Papelitos",
-      "game.lead": "Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.",
+      "head.any.page": "Party games — URBANO Gaming",
+      "head.any.title": "URBANO party games",
+      "head.any.lead": "Group games played in person, each one on their own phone.",
+      "head.PAPELITOS.page": "Papelitos — URBANO Gaming",
+      "head.PAPELITOS.title": "URBANO Papelitos",
+      "head.PAPELITOS.lead": "Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.",
+      "head.IMPOSTOR.page": "Impostor — URBANO Gaming",
+      "head.IMPOSTOR.title": "URBANO Impostor",
+      "head.IMPOSTOR.lead": "Everyone sees the same word except the impostor. Played in person, talking and voting, by 3 to 20 people.",
       loading: "Loading…",
       offline: "No connection. Retrying…",
       "join.title": "Join a room",
@@ -186,7 +205,8 @@
     recovery: null, // one-time code waiting for the person to press the button
     dialog: null,
     busy: false,
-    phase: null, // "SETUP", "PLAYING" or "FINISHED" while the room has a game to show; the game itself belongs to papelitos.js
+    phase: null, // "SETUP", "PLAYING" or "FINISHED" while the room has a game to show; the game itself belongs to its own file
+    wanted: null, // the game the link asked for, shown while the room is not playing one
     inviteOpen: false
   };
   var memoryStore = null;
@@ -307,8 +327,11 @@
   }
 
   function showAddress(code) {
+    var query = [];
+    if (state.wanted) query.push("juego=" + GAMES[state.wanted].slug);
+    if (code) query.push("sala=" + encodeURIComponent(code));
     try {
-      root.history.replaceState(null, "", code ? "/sala.html?sala=" + encodeURIComponent(code) : "/sala.html");
+      root.history.replaceState(null, "", "/sala.html" + (query.length ? "?" + query.join("&") : ""));
     } catch (err) {
       // the address is a convenience only
     }
@@ -413,8 +436,29 @@
     });
     // Inside a room the game's header shrinks to one line, so the code and the turn stay on top.
     $("sala-game").classList.toggle("sala-game--compact", view === "room");
+    drawHeader();
     // A new screen starts at its top, wherever the button that led here was.
     if (changed && doc.documentElement) doc.documentElement.scrollTop = 0;
+  }
+
+  /** The game the room has on (being set up, played or just finished), else the one the link asked for. */
+  function currentGame() {
+    var match = state.view === "room" && state.room ? state.room.match : null;
+    if (match && GAMES[match.game] && (match.status === "SETUP" || match.status === "PLAYING" || match.status === "FINISHED")) {
+      return match.game;
+    }
+    return state.wanted;
+  }
+
+  function drawHeader() {
+    var game = currentGame();
+    var mark = game ? GAMES[game].mark : "/urbano-mark.svg";
+    var words = "head." + (game || "any");
+    if ($("sala-mark").getAttribute("src") !== mark) $("sala-mark").setAttribute("src", mark);
+    $("sala-title").textContent = t(words + ".title");
+    $("sala-lead").textContent = t(words + ".lead");
+    doc.title = t(words + ".page");
+    $("games").setAttribute("data-current", game || ""); // the game that is on goes first
   }
 
   /** The words written in the page itself. Dynamic parts are drawn by renderRoom and renderDialog. */
@@ -489,7 +533,8 @@
     if (phase !== state.phase) state.inviteOpen = false;
     state.phase = phase;
 
-    var area = $("game");
+    drawHeader();
+    var area = $("games");
     var before = $(phase ? "invite-card" : "room-actions");
     if (area.nextElementSibling !== before) $("view-room").insertBefore(area, before);
 
@@ -1049,7 +1094,11 @@
     var recoveryCode = takeRecoveryCode();
     var linkCode = "";
     try {
-      linkCode = normalizeCode(new root.URLSearchParams(root.location.search).get("sala"));
+      var query = new root.URLSearchParams(root.location.search);
+      linkCode = normalizeCode(query.get("sala"));
+      Object.keys(GAMES).forEach(function (name) {
+        if (query.get("juego") === GAMES[name].slug) state.wanted = name;
+      });
     } catch (err) {
       linkCode = "";
     }
@@ -1058,6 +1107,7 @@
     if (module && typeof module.onChange === "function") {
       module.onChange(function () {
         translatePage();
+        drawHeader();
         setNotice(state.noticeKey);
         state.drawn = "";
         if (state.room) {
@@ -1072,17 +1122,26 @@
     }
     translatePage();
     wire();
-    if (root.UrbanoPapelitos) {
-      game = root.UrbanoPapelitos.create({
-        lang: lang,
-        request: request,
-        confirm: openDialog,
-        closeDialog: closeDialog,
-        invalidate: function () { state.epoch += 1; },
-        refresh: poll,
-        seatLost: seatLost
-      });
-    }
+    var api = {
+      lang: lang,
+      request: request,
+      confirm: openDialog,
+      closeDialog: closeDialog,
+      invalidate: function () { state.epoch += 1; },
+      refresh: poll,
+      seatLost: seatLost
+    };
+    var games = [root.UrbanoPapelitos, root.UrbanoImpostor].filter(Boolean).map(function (module) {
+      return module.create(api);
+    });
+    // To the room they are one thing: every game hears the same, and each decides what of it is its own.
+    var each = function (name) {
+      return function () {
+        var args = arguments;
+        return Promise.all(games.map(function (one) { return one[name].apply(one, args); }));
+      };
+    };
+    game = { sync: each("sync"), relabel: each("relabel"), reset: each("reset"), discard: each("discard") };
     if (typeof root.createSessionSync === "function") sync = root.createSessionSync(poll, POLL_MS);
 
     var typedName = takePrefillName();

@@ -6,24 +6,28 @@ import path from "node:path";
 import { InMemoryPartyRepository } from "../../lib/party/db/inMemoryPartyRepository";
 import {
   claimSeat,
+  createImpostor,
   createPapelitosMatch,
   createRoom,
   endSession,
+  impostorCommand,
   joinRoom,
   matchCommand,
   offerSeatRecovery,
+  readImpostor,
   readMatch,
   readRoom,
   removeMember,
   transferHost,
   type PartyHttpEnv,
 } from "../../lib/party/http/handlers";
+import { ImpostorService } from "../../lib/party/service/impostorService";
 import { PapelitosService } from "../../lib/party/service/papelitosService";
 import { PartyService } from "../../lib/party/service/partyService";
 import { InMemoryRoomStore } from "../../lib/rooms/db/inMemoryRoomRepository";
 
 /**
- * Runs the shipped Sala files — sala.html, sala.js, papelitos.js, sessionSync.js, urbanoI18n.js and the QR library — in jsdom against
+ * Runs the shipped Sala files — sala.html, sala.js, papelitos.js, impostor.js, sessionSync.js, urbanoI18n.js and the QR library — in jsdom against
  * the REAL HTTP handlers and the in-memory repository, so no server answer is made up. A "phone" is its own browser storage: opening a
  * page again with the same phone is a reload, a closed tab or a second scan of the QR. Layout is checked separately in a real browser.
  */
@@ -35,6 +39,7 @@ export const SALA_JS = read("public/sala.js");
 export const SYNC_JS = read("public/sessionSync.js");
 export const I18N_JS = read("public/urbanoI18n.js");
 export const GAME_JS = read("public/papelitos.js");
+export const IMPOSTOR_JS = read("public/impostor.js");
 export const QR_FILE = "/vendor/qrcode-generator-2.0.4.js";
 export const QR_JS = read(`public${QR_FILE}`);
 
@@ -49,6 +54,7 @@ export function server() {
   const env: PartyHttpEnv = {
     service,
     papelitos: new PapelitosService({ party: service, repo, now: clock.now }),
+    impostor: new ImpostorService({ party: service, repo, now: clock.now }),
     resolveAccount: async (header) =>
       header === "Bearer account-ana"
         ? { status: "authenticated", accountId: "gaming-member-ana", displayName: "Ana Cuenta" }
@@ -76,6 +82,9 @@ const ROUTES: Array<[string, RegExp, string, (env: PartyHttpEnv, request: Reques
   ["GET", /^\/api\/party\/match$/, "match", (env, r) => readMatch(env, r)],
   ["POST", /^\/api\/party\/match$/, "match", (env, r) => createPapelitosMatch(env, r)],
   ["POST", /^\/api\/party\/match\/([^/]+)$/, "match/[command]", (env, r, command) => matchCommand(env, r, command)],
+  ["GET", /^\/api\/party\/impostor$/, "impostor", (env, r) => readImpostor(env, r)],
+  ["POST", /^\/api\/party\/impostor$/, "impostor", (env, r) => createImpostor(env, r)],
+  ["POST", /^\/api\/party\/impostor\/([^/]+)$/, "impostor/[command]", (env, r, command) => impostorCommand(env, r, command)],
 ];
 
 export class Phone {
@@ -195,6 +204,7 @@ export function open(srv: Server, options: OpenOptions = {}) {
   win.console.log = () => {}; // the poller narrates itself
   if (options.withQr !== false) win.eval(QR_JS);
   win.eval(GAME_JS);
+  win.eval(IMPOSTOR_JS);
   win.eval(SALA_JS);
 
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;

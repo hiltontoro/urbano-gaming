@@ -230,7 +230,7 @@ describe("the story pack's questions", () => {
 });
 
 describe("the rehearsal page", () => {
-  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "level33-ensayo.html"), "utf8") as string;
+  const html = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "public", "level33.html"), "utf8") as string;
 
   it("never builds HTML from text: names, jokes and cards go in as text", () => {
     for (const sink of ["innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"]) {

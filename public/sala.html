@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title data-sala="pageTitle">Papelitos — URBANO Gaming</title>
+<title>Minijuegos — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/experience.css">
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/sala.css">
 <link rel="stylesheet" href="/papelitos.css">
+<link rel="stylesheet" href="/impostor.css">
 </head>
 <body>
 
@@ -42,11 +44,11 @@
 </nav>
 
 <main class="sala" id="content">
-  <!-- Papelitos is the only game a Party Room has today; with a second one this header has to follow the chosen game. -->
+  <!-- The header follows the game: the one the room is playing, else the one the link asked for, else the room's own name. -->
   <div class="sala-game" id="sala-game">
-    <img class="sala-game-mark" src="/papelitos-mark.svg" alt="">
-    <h1 class="sala-title" data-sala="title">URBANO Papelitos</h1>
-    <p class="sala-game-lead" data-sala="game.lead">Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.</p>
+    <img class="sala-game-mark" id="sala-mark" src="/urbano-mark.svg" alt="">
+    <h1 class="sala-title" id="sala-title">Minijuegos URBANO</h1>
+    <p class="sala-game-lead" id="sala-lead">Juegos de grupo para jugar en persona, cada quien con su teléfono.</p>
   </div>
   <p class="sala-offline" id="sala-offline" role="status" data-sala="offline" hidden>Sin conexión. Reintentando…</p>
   <p class="sala-notice" id="sala-notice" role="alert" hidden></p>
@@ -111,7 +113,9 @@
       <p class="sala-hint" id="host-hint" data-sala="host.hint" hidden>¿Alguien perdió su lugar? Tocá ⋯ junto a su nombre.</p>
     </div>
 
-    <!-- URBANO Papelitos. Filled and run by papelitos.js; the room above knows nothing about the game. -->
+    <!-- The room's games. Each one is filled and run by its own file; the room above knows nothing about them. -->
+    <div id="games">
+    <!-- URBANO Papelitos, run by papelitos.js. -->
     <div id="game" hidden>
       <div class="sala-card" id="pp-idle" hidden>
         <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
@@ -263,6 +267,80 @@
       </div>
     </div>
 
+    <!-- URBANO Impostor, run by impostor.js. -->
+    <div id="impostor" hidden>
+      <div class="sala-card" id="im-idle" hidden>
+        <h2><img class="pp-mark" src="/impostor-mark.svg" alt=""> <span data-im="name">URBANO Impostor</span></h2>
+        <p class="sala-hint" data-im="idle.lead">Todos ven la misma palabra menos el impostor. Se juega hablando y votando, de 3 a 20 personas.</p>
+        <button class="sala-primary" id="im-prepare" type="button" data-im="idle.prepare" hidden>Preparar partida</button>
+      </div>
+
+      <form class="sala-card" id="im-config" novalidate hidden>
+        <h2 data-im="config.title">Preparar Impostor</h2>
+        <fieldset class="pp-role">
+          <legend data-im="config.players">¿Quiénes juegan?</legend>
+          <div id="im-players"></div>
+        </fieldset>
+        <p class="sala-hint" id="im-lives-hint" role="status"></p>
+        <label for="im-count" data-im="config.impostors">Impostores</label>
+        <select id="im-count"></select>
+        <fieldset class="pp-role">
+          <legend data-im="config.categories">Categorías de palabras</legend>
+          <div id="im-categories"></div>
+        </fieldset>
+        <p class="sala-notice pp-error" id="im-error-config" role="alert" hidden></p>
+        <button class="sala-primary" id="im-start" type="submit" data-im="config.start">Empezar partida</button>
+        <button class="sala-quiet" id="im-config-close" type="button" data-im="cancel">Cancelar</button>
+      </form>
+
+      <div id="im-match" hidden>
+        <div class="sala-card" id="im-final" hidden>
+          <h2><img class="pp-mark" src="/impostor-mark.svg" alt=""> <span data-im="name">URBANO Impostor</span></h2>
+          <p class="im-winner" id="im-winner" role="status"></p>
+          <p id="im-reason"></p>
+          <p class="pp-topic" id="im-final-word"></p>
+          <p id="im-final-impostors"></p>
+          <button class="sala-primary" id="im-again" type="button" data-im="final.again" hidden>Otra ronda</button>
+          <p class="sala-hint" id="im-final-wait" data-im="final.wait" hidden>Esperando que preparen otra partida.</p>
+        </div>
+
+        <!-- What the last vote did; the same for everybody. -->
+        <div class="sala-card" id="im-news" hidden>
+          <p id="im-news-text" role="status"></p>
+          <details id="im-ballots">
+            <summary data-im="news.ballots">Quién votó por quién</summary>
+            <ul id="im-ballot-list"></ul>
+          </details>
+        </div>
+
+        <!-- The secret card: in the page only while it is held. -->
+        <div class="sala-card" id="im-card">
+          <p class="pp-round"><img class="pp-mark pp-mark--small" src="/impostor-mark.svg" alt=""> <span id="im-category"></span></p>
+          <button class="im-secret" id="im-secret" type="button" aria-pressed="false"><span id="im-secret-text" aria-live="polite"></span></button>
+        </div>
+
+        <div class="sala-card im-turn" id="im-turn">
+          <p class="im-lives" id="im-lives"></p>
+          <h2 id="im-headline" aria-live="polite"></h2>
+          <p class="sala-hint" id="im-say"></p>
+          <div class="im-choices" id="im-choices"></div>
+          <p class="sala-hint" id="im-vote-count" role="status" hidden></p>
+          <button class="sala-primary pp-big" id="im-open-vote" type="button" data-im="vote.open" hidden>Votar</button>
+          <button class="sala-quiet" id="im-close-vote" type="button" data-im="vote.close" hidden>Cerrar la votación con los votos que hay</button>
+          <button class="sala-quiet" id="im-skip-guess" type="button" data-im="guess.skip" hidden>Saltar la adivinanza</button>
+          <p class="sala-notice pp-error" id="im-error-play" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card">
+          <h2 id="im-table-title"></h2>
+          <ul class="sala-members" id="im-seats"></ul>
+        </div>
+
+        <button class="sala-danger" id="im-cancel-match" type="button" data-im="match.cancel" hidden>Cancelar partida</button>
+      </div>
+    </div>
+    </div>
+
     <div class="sala-room-actions" id="room-actions">
       <button class="sala-quiet" id="btn-other" type="button" data-sala="room.other">Ir a otra sala</button>
       <button class="sala-danger" id="btn-close-room" type="button" data-sala="room.close" hidden>Cerrar la sala</button>
@@ -295,6 +373,8 @@
 <script src="/sessionSync.js"></script>
 <script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script src="/papelitos.js"></script>
+<script src="/impostor.js"></script>
 <script src="/sala.js"></script>
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>

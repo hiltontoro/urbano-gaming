@@ -276,6 +276,8 @@
       "lp.trivia.step3.body": "Las preguntas llegan de a una, con varias opciones. Al final, los resultados muestran cómo le fue a cada jugador.",
       "lp.trivia.know1": "Para entrar necesitás el código que comparte el anfitrión.",
       "lp.trivia.know2": "No hace falta instalar nada: se juega desde el navegador.",
+      "lp.trivia.cta.host": "Abrir una sala",
+      "lp.trivia.cta.join": "Tengo un código",
       "lp.poker.pageTitle": "URBANO Poker — URBANO Gaming",
       "lp.poker.lead": "No-Limit Hold'em con tu grupo, en una mesa privada.",
       "lp.poker.step1.title": "Un anfitrión abre la mesa",
@@ -286,6 +288,8 @@
       "lp.poker.step3.body": "Cada jugador ve solo sus propias cartas. La mano sigue las rondas de siempre: preflop, flop, turn y river.",
       "lp.poker.know1": "Es una mesa privada: solo entra quien tiene el código.",
       "lp.poker.know2": "No hace falta instalar nada: se juega desde el navegador.",
+      "lp.poker.cta.host": "Abrir una mesa",
+      "lp.poker.cta.join": "Tengo un código",
 
       // ---- shared sign-in component (urbanoAuth.js) ----
       "auth.btn.signedOut": "Iniciar sesión / Crear cuenta",
@@ -961,6 +965,8 @@
       "lp.trivia.step3.body": "Questions arrive one at a time, with several options. At the end, the results show how each player did.",
       "lp.trivia.know1": "To get in you need the code the host shares.",
       "lp.trivia.know2": "There is nothing to install: it is played in the browser.",
+      "lp.trivia.cta.host": "Open a room",
+      "lp.trivia.cta.join": "I have a code",
       "lp.poker.pageTitle": "URBANO Poker — URBANO Gaming",
       "lp.poker.lead": "No-Limit Hold'em with your group, at a private table.",
       "lp.poker.step1.title": "A host opens the table",
@@ -971,6 +977,8 @@
       "lp.poker.step3.body": "Each player sees only their own cards. The hand follows the usual rounds: preflop, flop, turn and river.",
       "lp.poker.know1": "It is a private table: only people with the code can join.",
       "lp.poker.know2": "There is nothing to install: it is played in the browser.",
+      "lp.poker.cta.host": "Open a table",
+      "lp.poker.cta.join": "I have a code",
 
       "auth.btn.signedOut": "Log in / Create account",
       "auth.btn.finish": "Finish creating your account",
