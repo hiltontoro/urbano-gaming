@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { createTable } from "@/lib/gaming/poker/createTable";
+import { hostSignInRefusal } from "@/lib/gaming/hostSignIn";
 import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepository";
 
 /**
  * POST /api/gaming/poker/tables — CREATE_POKER_TABLE
  *
- * Host-initiated only, no auth required — mirrors POST /api/sessions
- * exactly. Poker does not depend on Gaming Member authentication; the
- * host token returned here is this table's entire host authority.
+ * Host-initiated only, by a signed-in account — the same rule as POST
+ * /api/sessions. No Gaming Member profile is needed, and the host token
+ * returned here is still this table's entire host authority.
  * Body fields are all optional gameplay config (maxSeats, startingStack,
  * smallBlind, bigBlind) — createTable.ts applies sane defaults and
  * validates whatever is supplied.
@@ -22,6 +23,9 @@ export async function POST(request: Request) {
       { status: 500 }
     );
   }
+
+  const refusal = await hostSignInRefusal(request, supabaseUrl, supabaseServiceKey);
+  if (refusal) return refusal;
 
   let body: Record<string, unknown> = {};
   try {

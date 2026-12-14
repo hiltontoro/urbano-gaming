@@ -43,7 +43,7 @@
       title: "Poker",
       link: "Abrir pantalla de anfitrión de Poker",
       href: "/host.html?experience=poker&from=admin",
-      detail: "Crear y conducir una mesa, con sus reglas actuales: no pide ingreso. El control queda en la pestaña donde se crea; si la pestaña ya tiene una mesa abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
+      detail: "Crear y conducir una mesa; crearla pide iniciar sesión. El control queda en la pestaña donde se crea; si la pestaña ya tiene una mesa abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
       steps: ["Elegir el stack inicial y las ciegas", "Compartir el código de la mesa", "Repartir las manos y cerrar la mesa"],
     },
     {
