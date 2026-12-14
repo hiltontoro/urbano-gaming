@@ -388,6 +388,7 @@
     let headlineHtml = "Hand complete";
     let detail = "";
     let iWon = false;
+    let announcesWinner = false; // gold: only a card that names who won (or who tied)
     let partsNote = false;
     let sub;
 
@@ -396,6 +397,7 @@
       // The headline stays neutral. Who won which pot is stated per player below, and only where the record supports it.
       const verbs = showdownVerbs(hr);
       iWon = verbs.explicitWinners.has(mySeatNumber);
+      announcesWinner = verbs.explicitWinners.size > 0;
       // "No chips" is a statement about the record, so it is made only when the record is complete enough to bear it out.
       if (played && myPayout > 0) detail = `Your payout: ${fmt(myPayout)} chips${putIn(state, mySeatNumber) > 0 ? ` (you put in ${fmt(putIn(state, mySeatNumber))})` : ""}`;
       else if (played && verbs.usable) detail = "You received no chips this hand.";
@@ -414,6 +416,7 @@
         hr.pots.every((p) => Array.isArray(p.eligibleSeatNumbers) && p.eligibleSeatNumbers.length === 1 && p.eligibleSeatNumbers[0] === sole) &&
         (state.seats || []).every((x) => x.seatNumber === sole || !x.inCurrentHand || x.folded);
       if (unambiguous) {
+        announcesWinner = true;
         if (sole === mySeatNumber) {
           iWon = true;
           headlineHtml = "You won — everyone else in the hand folded";
@@ -432,7 +435,7 @@
     const payoutLines = buildPayoutLines(state, mySeatNumber, listed);
     const anyPayout = payeeSeats.length > 0;
 
-    return `<div class="pk-panel poker-result-card${iWon ? " poker-result-win" : ""}" role="group" aria-label="Hand result">
+    return `<div class="pk-panel poker-result-card${announcesWinner ? " ug-win" : ""}${iWon ? " poker-result-win" : ""}" role="group" aria-label="Hand result">
       <div class="pk-result-sub">${sub}</div>
       <div class="pk-result-headline">${headlineHtml}</div>
       ${detail ? `<div class="pk-result-detail">${detail}</div>` : ""}
