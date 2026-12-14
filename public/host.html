@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
 <style>
   /*
@@ -46,7 +47,9 @@
     .host-rail {
       grid-column: 2; grid-row: 1;
       position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto;
-      scrollbar-width: thin; padding: 4px; margin: -4px;
+      scrollbar-width: thin;
+      /* room for the cards' glow: a scroll box would otherwise cut it */
+      padding: 4px 16px 18px; margin: -4px -16px -18px;
     }
   }
 
@@ -826,6 +829,7 @@
 </details>
 
 <script src="/sessionSync.js"></script>
+<script src="/confetti.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -2742,13 +2746,17 @@ function renderStandings(standings) {
 // separate signal is needed to distinguish them.
 function renderWinnerBanner(sortedStandings) {
   const el = document.getElementById("winnerBanner");
+  // The card that announces a winner turns gold (/glow.css); in every other state it keeps the purple glow.
+  const card = document.getElementById("standingsCard");
   if (sessionLifecycleState !== "SESSION_COMPLETE") {
     el.style.display = "none";
+    card.classList.remove("ug-win");
     return;
   }
   el.style.display = "block";
 
   const maxScore = sortedStandings.length > 0 ? sortedStandings[0].score : 0;
+  card.classList.toggle("ug-win", maxScore !== 0);
   if (maxScore === 0) {
     el.textContent = "No winner determined — no points were awarded.";
     return;
@@ -2803,8 +2811,11 @@ function updateExperienceLayer() {
   // around that message would celebrate the absence of a result.
   if (sessionLifecycleState === "SESSION_COMPLETE" && !expCelebrationPlayed) {
     const banner = document.getElementById("winnerBanner");
-    if (banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
+    // A hidden card keeps its old banner text (a rematch nobody joined): only a card on screen announces a winner.
+    const announced = document.getElementById("standingsCard").style.display !== "none";
+    if (announced && banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
       banner.classList.add("exp-celebrate");
+      if (window.ugConfetti) window.ugConfetti(); // /confetti.js
       expCelebrationPlayed = true;
     }
   }
