@@ -166,3 +166,7 @@ body button.secondary { background: #1c1c1c; border: 1px solid var(--line-strong
 body button.dominant { color: #0a0a0a; }
 /* Gold is for winners and the logo dot; a status that is waiting on someone reads as waiting. */
 body .status-pill.gold { color: var(--wait); border-color: rgba(240, 179, 90, .45); }
+
+/* Founder 2026-12-13: the shared glow (glow.css) behind the cards, and gold only where a champion is announced. */
+.card, details.program { border-color: var(--ug-glow-border); background: var(--ug-glow-bg), var(--surface-2); box-shadow: var(--ug-glow-shadow); }
+p.ug-win, p.msg.success.ug-win { background-color: var(--surface-2); color: #f2d675; border-radius: 14px; padding: 12px 16px; font-size: 16px; font-weight: 800; }

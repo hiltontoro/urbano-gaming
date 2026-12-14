@@ -401,6 +401,7 @@
     const done = data.matches.filter(m => m.result).length;
     note.textContent = data.champion ? say("Champion: {0}", name(data.champion))
       : say("{0} of {1} matches completed", done, data.matches.length);
+    note.classList?.toggle("ug-win", Boolean(data.champion));
     figures(summary || panel, data, done, summary ? null : note);
     if (summary) {
       // The figures above already count the matches, and the draw is done: the header says so.

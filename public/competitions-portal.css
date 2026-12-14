@@ -20,7 +20,7 @@ body > main.content, body > section:not(#admin-sections), body > #admin-sections
 body h1#page-title { margin: 0 0 10px; font-size: clamp(30px, 4.4vw, 46px); font-weight: 800; letter-spacing: -.015em; line-height: 1.1; text-wrap: balance; }
 main.content > p { max-width: 62ch; }
 
-.card, details.program { position: relative; border-radius: 20px; border: 1px solid rgba(124, 58, 237, .3); background: radial-gradient(80% 110% at 100% 0%, rgba(124, 58, 237, .09), transparent 58%), #101010; }
+.card, details.program { position: relative; border-radius: 20px; border: 1px solid var(--ug-glow-border); background: var(--ug-glow-bg), #101010; box-shadow: var(--ug-glow-shadow); }
 .card h2, #create-section > h2 { display: flex; align-items: center; gap: 12px; }
 .card h2::before, #create-section > h2::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #b57cff; box-shadow: 0 0 14px 1px #b57cff; }
 #create-section:not([hidden]) { border: 1px solid rgba(124, 58, 237, .3); border-radius: 20px; background: #101010; padding: 26px; margin-bottom: 22px; }

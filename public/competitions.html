@@ -118,6 +118,7 @@
   .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
   .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 </style>
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/competitions-look.css">
 <link rel="stylesheet" href="/competitions-signin.css">
 </head>
@@ -364,7 +365,7 @@ function mountLifetimeMatches(wrap, competition, teams, fixtures) {
   const list = card.querySelector(".lifetime-matches");
   const final = arranged.find((e) => e.fixture.fixtureRole === "FINAL");
   if (competition.state === "COMPLETE" && final && final.finalization && typeof final.finalization.winningCompetitionTeamId === "string") {
-    const champion = el(`<p class="msg success" id="lifetime-champion"></p>`);
+    const champion = el(`<p class="msg success ug-win" id="lifetime-champion"></p>`);
     champion.textContent = say("Champion: {0}", teamName(teams, final.finalization.winningCompetitionTeamId));
     card.insertBefore(champion, list);
   }

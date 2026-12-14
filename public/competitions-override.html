@@ -89,6 +89,7 @@
   .field input, .field select { width: 100%; font-family: inherit; font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); min-height: 46px; }
   .match { border-top: 1px solid var(--line); padding: 12px 0; }
 </style>
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/competitions-look.css">
 <link rel="stylesheet" href="/competitions-signin.css">
 <link rel="stylesheet" href="/competitions-portal.css">
@@ -269,7 +270,7 @@ async function showTournament(competition) {
   const versus = (m) => say("{0} vs {1}", name(m.A), name(m.B));
   const card = node("section", "card");
   card.appendChild(node("h2", null, competition.name));
-  if (data.champion) card.appendChild(node("p", null, say("Champion: {0}", name(data.champion))));
+  if (data.champion) card.appendChild(node("p", "ug-win", say("Champion: {0}", name(data.champion))));
   const league = data.table.length > 0;
   const ordered = data.matches.slice().sort((a, b) => (b.status === "ESCALATED") - (a.status === "ESCALATED"));
   for (const m of ordered) {

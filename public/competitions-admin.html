@@ -249,6 +249,7 @@
   .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
   .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 </style>
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/competitions-look.css">
 <link rel="stylesheet" href="/competitions-signin.css">
 <link rel="stylesheet" href="/competitions-portal.css">
@@ -1117,7 +1118,7 @@ function renderFinishedCompetition() {
   const played = fixtures.filter((entry) => entry && entry.fixture).sort((a, b) => order.indexOf(a.fixture.fixtureRole) - order.indexOf(b.fixture.fixtureRole));
   const winnerOf = (entry) => (entry.finalization && typeof entry.finalization.winningCompetitionTeamId === "string" ? entry.finalization.winningCompetitionTeamId : null);
   const final = played.find((entry) => entry.fixture.fixtureRole === "FINAL");
-  if (!cancelled && final && winnerOf(final)) summary.appendChild(drawNode("p", say("Champion: {0}", teamNameOf(teams, winnerOf(final))), "msg success"));
+  if (!cancelled && final && winnerOf(final)) summary.appendChild(drawNode("p", say("Champion: {0}", teamNameOf(teams, winnerOf(final))), "msg success ug-win"));
   summary.appendChild(drawNode("h3", say("Matches")));
   for (const entry of played) {
     const fixture = entry.fixture;
