@@ -398,6 +398,10 @@
     </div>
   </div>
 
+  <p id="host-signin-note" hidden>Sign in to open a room. Whoever joins does not need an account.</p>
+  <button type="button" class="btn-primary" id="btn-host-signin">Sign in</button>
+  <a id="host-account" href="/profile.html" hidden></a>
+  <div id="host-signin-status" class="notice" style="display:none;"></div>
   <button class="btn-primary" id="btn-create-runtime" onclick="createSelectedGame()">Create</button>
   <div id="capabilityDeclareError" class="notice" style="display:none;"></div>
 </div>
@@ -1317,9 +1321,29 @@ function isTerminalSyncError(json) {
 // unrecognized response. Kept separate from renderNotice() so future
 // notice types (e.g. a success confirmation) can reuse the same
 // rendering path without touching this classification logic.
+// Opening a room needs a signed-in account (the server decides); this only fetches the token to show it.
+async function hostAccessToken() {
+  if (typeof UrbanoAuth === "undefined") return null;
+  try {
+    return await UrbanoAuth.getAccessToken();
+  } catch (e) {
+    return null;
+  }
+}
+
+// Signed out, the page says so and offers to sign in where the create button was. The sign-in control hides itself once signed in.
+function showHostSignIn(signedOut) {
+  document.getElementById("host-signin-note").hidden = !signedOut;
+  document.getElementById("btn-create-runtime").style.display = signedOut ? "none" : "";
+}
+
 function classifyError(r) {
   if (r.status === 0) {
     return { category: "connectivity", message: "Could not reach the server. Check your connection and try again." };
+  }
+  if (r.status === 401 && r.json && r.json.code === "SIGN_IN_REQUIRED") {
+    showHostSignIn(true);
+    return { category: "validation", message: "Sign in to open a room." };
   }
   const raw = r.json && typeof r.json.error === "string" ? r.json.error : null;
   const friendly = raw ? translateKnownError(raw) : null;
@@ -2963,7 +2987,7 @@ async function createSessionForGame(config) {
   createBtn.disabled = true;
   document.getElementById("capabilityDeclareError").style.display = "none";
 
-  const { status, json } = await postJson("/api/sessions", {});
+  const { status, json } = await postJson("/api/sessions", {}, await hostAccessToken());
   show("CREATE_SESSION (" + status + ")", json);
   if (status !== 201) {
     renderNotice(classifyError({ status, json }));
@@ -3021,7 +3045,7 @@ async function createPokerTable() {
   const startingStack = parseInt(document.getElementById("cfg-poker-stack").value, 10);
   const smallBlind = parseInt(document.getElementById("cfg-poker-sb").value, 10);
   const bigBlind = parseInt(document.getElementById("cfg-poker-bb").value, 10);
-  const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, smallBlind, bigBlind });
+  const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, smallBlind, bigBlind }, await hostAccessToken());
   show("CREATE_POKER_TABLE (" + status + ")", json);
   if (status === 201) {
     renderNotice(null);
@@ -4111,6 +4135,22 @@ if (!activeHostRuntimeType) {
     selectGame(experience);
   }
 }
+</script>
+<script src="/urbanoI18n.js"></script>
+<script src="/urbanoAuth.js"></script>
+<script>
+  if (typeof UrbanoAuth !== "undefined") {
+    UrbanoAuth.attachSignInButton(
+      document.getElementById("btn-host-signin"),
+      document.getElementById("host-signin-status"),
+      { accountLink: document.getElementById("host-account") }
+    );
+    var followHost = function (state) {
+      if (state && state.status) showHostSignIn(state.status === "guest");
+    };
+    UrbanoAuth.onIdentityChange(followHost).catch(function () {});
+    UrbanoAuth.getState().then(followHost).catch(function () {});
+  }
 </script>
 <script src="/sessionSpanish.js"></script>
 </body>

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { createSession } from "@/lib/session/createSession";
+import { hostSignInRefusal } from "@/lib/gaming/hostSignIn";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
 
 /**
  * POST /api/sessions  — CREATE_SESSION
  *
- * Host-initiated only. No request body fields are accepted as canonical
+ * Host-initiated only, by a signed-in account (hostSignInRefusal). No request body fields are accepted as canonical
  * input (no client-supplied state, state_version, host_token, or
  * timestamps) — everything server-assigned, per the authority model.
  *
@@ -13,7 +14,7 @@ import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepos
  * in createSession(), which is transport-agnostic and unit-tested
  * independent of this route.
  */
-export async function POST() {
+export async function POST(request: Request) {
   const supabaseUrl = process.env.SUPABASE_URL;
   const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
@@ -23,6 +24,9 @@ export async function POST() {
       { status: 500 }
     );
   }
+
+  const refusal = await hostSignInRefusal(request, supabaseUrl, supabaseServiceKey);
+  if (refusal) return refusal;
 
   const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
 

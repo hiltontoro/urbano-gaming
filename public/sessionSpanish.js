@@ -27,6 +27,8 @@
     "Create Trivia Session": "Crear sala de Trivia", "Create Quiz Session": "Crear sala de Quiz",
     "Create Duel Session": "Crear sala de Duelo", "Create Poker Table": "Crear mesa de Poker", "Create Session": "Crear sala",
     "Host Trivia": "Organizar Trivia", "Host Quiz": "Organizar Quiz", "Host Duel": "Organizar Duelo", "Host Poker": "Organizar Poker",
+    "Sign in to open a room. Whoever joins does not need an account.": "Iniciá sesión para abrir una sala. Quienes entran a jugar no necesitan cuenta.",
+    "Sign in to open a room.": "Iniciá sesión para abrir una sala.",
     "Room Code": "Código de la sala", "Share this with participants at": "Compartí el código para que entren en",
     "Table Ended": "Mesa cerrada", "Start Hand": "Repartir mano", "End Table": "Cerrar mesa", "Seat": "Asiento", "Player": "Jugador",
     "In hand": "En la mano", "Host controls": "Controles del host", "Submission Progress": "Respuestas recibidas",
