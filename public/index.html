@@ -681,7 +681,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         <section class="play-card" aria-labelledby="play-title">
           <h2 class="play-title" id="play-title" data-i18n="home.play.title">¿Cómo querés jugar?</h2>
           <div class="choices" role="tablist" aria-labelledby="play-title">
-            <button class="choice" type="button" role="tab" id="tab-mini" aria-controls="panel-mini" aria-selected="false" tabindex="-1">
+            <button class="choice" type="button" role="tab" id="tab-mini" aria-controls="panel-mini" aria-selected="true">
               <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.1"/><path d="M6.8 19.5a5.2 5.2 0 0 1 10.4 0"/><circle cx="4.7" cy="10" r="2"/><path d="M1.8 17.8a3.6 3.6 0 0 1 4.4-3.3"/><circle cx="19.3" cy="10" r="2"/><path d="M22.2 17.8a3.6 3.6 0 0 0-4.4-3.3"/></svg>
               <span class="choice-text"><span class="choice-title" data-i18n="home.play.group.title">En grupo</span> <span class="choice-sub" data-i18n="home.minigames.label">Minijuegos</span></span>
             </button>
@@ -690,7 +690,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
               <span class="choice-text"><span class="choice-title" data-i18n="home.play.duel.title">Cara a cara</span> <span class="choice-sub" data-i18n="home.play.duel.sub">Duelos</span></span>
               <span class="chip chip-host" data-i18n="home.chip.hosted">Con anfitrión</span>
             </button>
-            <button class="choice" type="button" role="tab" id="tab-solo" aria-controls="panel-solo" aria-selected="true">
+            <button class="choice" type="button" role="tab" id="tab-solo" aria-controls="panel-solo" aria-selected="false" tabindex="-1">
               <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/></svg>
               <span class="choice-text"><span class="choice-title" data-i18n="home.play.solo.title">Solo</span></span>
             </button>
@@ -1317,7 +1317,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         tabs[to].focus();
       });
     });
-    selectTab($("#tab-solo"));
+    selectTab($("#tab-mini"));
     playCard.setAttribute("data-ready", "");
 
     // ---------- past events: they open inside the Voting card ----------
