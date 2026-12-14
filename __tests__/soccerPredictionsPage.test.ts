@@ -238,6 +238,54 @@ describe("D. Prize qualified line names the prize", () => {
   });
 });
 
+describe("the shared glow (public/glow.css)", () => {
+  const GLOW = readFileSync(path.join(process.cwd(), "public/glow.css"), "utf8");
+  const LINK = '<link rel="stylesheet" href="/glow.css">';
+  const gold = async (over: Overrides) => {
+    const page = await loadPage(over);
+    const has = page.card()!.classList.contains("ug-win");
+    page.close();
+    return has;
+  };
+
+  it.each([
+    ["not yet redeemed", true, {}],
+    ["already redeemed", true, { redeemedAt: "x" }],
+    ["already handed over under an earlier result", true, { alreadyDelivered: true }],
+    ["redeemed and later put under review", true, { underReview: true, redeemedAt: "x" }],
+    ["being reviewed by the venue", false, { underReview: true }],
+    ["superseded by a correction", false, { supersededAt: "x" }],
+    ["superseded after being redeemed", false, { supersededAt: "x", redeemedAt: "y" }],
+  ])("the card of a prize %s gets the gold: %s", async (_state, expected, over) => {
+    expect(await gold({ qualification: qualification(over as Record<string, unknown>) })).toBe(expected);
+  });
+
+  it("a match whose prizes are only proposed gives no right to a prize, so it announces no winner", async () => {
+    expect(await gold({ match: { provisionalPrizes: true } })).toBe(false);
+  });
+
+  it("no prize, or nobody signed in, is no winner to announce", async () => {
+    expect(await gold({ qualification: null })).toBe(false);
+    expect(await gold({ authenticated: false })).toBe(false);
+  });
+
+  it("is linked before the page's own styles, and every glow variable the page uses exists in it", () => {
+    expect(HTML.indexOf(LINK)).toBeGreaterThan(-1);
+    expect(HTML.indexOf(LINK)).toBeLessThan(HTML.indexOf("<style>"));
+    const used = [...new Set([...HTML.matchAll(/var\((--ug-[a-z-]+)\)/g)].map((m) => m[1]))].sort();
+    expect(used).toEqual(["--ug-glow-bg", "--ug-glow-border", "--ug-glow-shadow", "--ug-win-bg", "--ug-win-border", "--ug-win-shadow"]);
+    for (const name of used) expect(GLOW).toContain(`${name}:`);
+  });
+
+  it("on the Score landing, the classes come after experience.css so they win, and the three steps carry the glow", () => {
+    const landing = readFileSync(path.join(process.cwd(), "public/score.html"), "utf8");
+    expect(landing.indexOf(LINK)).toBeGreaterThan(landing.indexOf('<link rel="stylesheet" href="/experience.css">'));
+    const doc = new JSDOM(landing).window.document;
+    expect(doc.querySelectorAll("ol.lp-steps > li.lp-step.ug-glow")).toHaveLength(3);
+    expect(GLOW).toMatch(/^\.ug-glow \{/m);
+  });
+});
+
 describe("admin-entered strings never reach an HTML parser on the member page", () => {
   it("team, competition and player names in the finalized recap", async () => {
     const page = await loadPage({
