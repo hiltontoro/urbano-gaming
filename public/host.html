@@ -835,7 +835,11 @@
 // acceptable only here: an isolated, unbundled, dev-only harness with
 // no other users. Neither should ever be carried into a real interface.
 
-const HOST_STORAGE_KEY = "urbano_gaming_dev_harness_host";
+// One saved room per experience in this tab: a link to ?experience=trivia must never bring back a Poker table (and leaving
+// for another experience must not lose the table's host token).
+const PAGE_EXPERIENCE = new URLSearchParams(location.search).get("experience");
+const STORAGE_SLOT = ["poker", "trivia", "quiz", "duel"].includes(PAGE_EXPERIENCE) ? ":" + PAGE_EXPERIENCE : "";
+const HOST_STORAGE_KEY = "urbano_gaming_dev_harness_host" + STORAGE_SLOT;
 const LEGACY_HOST_STORAGE_KEY = "level33_dev_harness_host";
 // Host Unified Entry Slice 003. Mirrors participant.html's own
 // ACTIVE_RUNTIME_TYPE_KEY/activeRuntimeType pattern exactly — the same
@@ -846,8 +850,8 @@ const LEGACY_HOST_STORAGE_KEY = "level33_dev_harness_host";
 // as Session Host state already is, or the two runtimes' credentials
 // could leak across tabs asymmetrically. poker-host.html itself is
 // unchanged — this correction is scoped to the unified shell only.
-const POKER_HOST_STORAGE_KEY = "urbano_gaming_host_poker";
-const ACTIVE_HOST_RUNTIME_TYPE_KEY = "urbano_gaming_active_host_runtime_type";
+const POKER_HOST_STORAGE_KEY = "urbano_gaming_host_poker" + STORAGE_SLOT;
+const ACTIVE_HOST_RUNTIME_TYPE_KEY = "urbano_gaming_active_host_runtime_type" + STORAGE_SLOT;
 const LIFECYCLE_STEPS = ["LOBBY_OPEN", "LOBBY_LOCKED", "PROMPT_ACTIVE", "SUBMISSIONS_CLOSED", "RESULT_REVEAL", "SESSION_COMPLETE"];
 // Turn is the presentation-layer word for what the domain layer still
 // calls an Interaction Instance — chosen deliberately generic (not
@@ -1173,7 +1177,7 @@ function restoreState() {
 }
 
 function restoreStoredSession(discriminatorAlreadySet) {
-  const stored = sessionStorage.getItem(HOST_STORAGE_KEY) || sessionStorage.getItem(LEGACY_HOST_STORAGE_KEY);
+  const stored = sessionStorage.getItem(HOST_STORAGE_KEY) || (STORAGE_SLOT ? null : sessionStorage.getItem(LEGACY_HOST_STORAGE_KEY));
   if (!stored) {
     if (discriminatorAlreadySet) resetToPicker();
     return;
