@@ -1,0 +1,1273 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="robots" content="noindex" />
+<title>URBANO Level 33</title>
+<link rel="stylesheet" href="/glow.css" />
+<style>
+  :root { --bg:#0a0a0a; --card:#161616; --line:#262626; --line2:#343434; --ink:#f5f1e8; --mute:#a39d90; --gold:#d4af37; --goldink:#0a0a0a; --blue:#2f6fed; --red:#d03a32; --good:#3ecf8e; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:12px 12px 150px; }
+  h1 { font-size:18px; margin:4px 0; }
+  h2 { font-size:21px; margin:2px 0 10px; }
+  .eyebrow { color:var(--gold); font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+  .mute { color:var(--mute); font-size:14px; }
+  .card { background:var(--ug-glow-bg), var(--card); border:1px solid var(--ug-glow-border); box-shadow:var(--ug-glow-shadow); border-radius:16px; padding:14px; margin:12px 0; }
+  .card.ug-win, #modal .sheet.ug-win { background:var(--ug-win-bg), var(--card); border:1px solid var(--ug-win-border); box-shadow:var(--ug-win-shadow); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  .grow { flex:1 1 auto; }
+  button { font:inherit; font-weight:700; color:var(--goldink); background:var(--gold); border:0; border-radius:12px; padding:12px 16px; min-height:48px; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line2); }
+  button.small { min-height:36px; padding:6px 12px; font-size:14px; }
+  button:disabled { opacity:.35; cursor:default; }
+  input, textarea, select { font:inherit; color:var(--ink); background:#0e0e0e; border:1px solid var(--line2); border-radius:10px; padding:11px 12px; width:100%; }
+  label { display:block; font-size:14px; color:var(--mute); margin:10px 0 4px; }
+  .big { font-size:44px; font-weight:800; line-height:1.1; margin:8px 0; }
+  .code { font-size:34px; font-weight:800; letter-spacing:.18em; color:var(--gold); }
+  .avatars { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .avatars button { font-size:28px; padding:6px 0; background:#0e0e0e; border:2px solid var(--line2); }
+  .avatars button.mine { border-color:var(--gold); background:#17130a; }
+  #error { color:var(--red); min-height:20px; font-size:14px; }
+
+  #board { display:block; width:100%; height:auto; touch-action:manipulation; }
+  .piece { transition:transform .22s ease; }
+  .players { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .chip { display:flex; align-items:center; gap:6px; background:var(--card); border:2px solid var(--line); border-radius:999px; padding:3px 10px 3px 6px; font-size:14px; }
+  .chip b { font-variant-numeric:tabular-nums; }
+  .chip.blue { border-color:var(--blue); } .chip.red { border-color:var(--red); }
+  .chip.turn { background:#2a220c; }
+
+  #dock { position:fixed; left:0; right:0; bottom:0; background:#101010f2; border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:none; }
+  #dock .inner { max-width:560px; margin:0 auto; display:flex; gap:12px; align-items:center; }
+  #dock .say { flex:1; min-width:0; }
+  .dicebtn { width:76px; height:76px; border-radius:50%; padding:0; display:grid; place-items:center; flex:none; }
+
+  .die { width:56px; height:56px; background:#fff; border-radius:12px; display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); padding:8px; gap:2px; }
+  .die i { width:10px; height:10px; border-radius:50%; align-self:center; justify-self:center; }
+  .die i.on { background:#111; }
+  .die.large { width:132px; height:132px; border-radius:28px; padding:18px; }
+  .die.large i { width:22px; height:22px; }
+  .rolling { animation:tumble .32s linear infinite; }
+  @keyframes tumble { 0%{transform:rotate(0) scale(1)} 50%{transform:rotate(180deg) scale(.82)} 100%{transform:rotate(360deg) scale(1)} }
+
+  .overlay { position:fixed; inset:0; display:none; place-items:center; padding:16px; z-index:5; }
+  #modal { background:#000b; overflow:auto; }
+  #modal .sheet { width:100%; max-width:520px; margin:auto; background:var(--card); border:1px solid var(--line2); border-radius:20px; padding:18px; box-shadow:0 20px 60px #000c; animation:pop .18s ease; }
+  #stage { pointer-events:none; }
+  #stage .bubble { display:flex; flex-direction:column; align-items:center; gap:10px; background:#000d; border:1px solid var(--gold); border-radius:24px; padding:20px 26px; text-align:center; animation:pop .18s ease; }
+  @keyframes pop { from { transform:scale(.92); opacity:0 } to { transform:scale(1); opacity:1 } }
+  .land { font-size:26px; font-weight:800; padding:8px 18px; border-radius:14px; }
+  .land.BLUE { background:var(--blue); } .land.RED { background:var(--red); }
+
+  .wheel-wrap { position:relative; width:220px; height:220px; margin:8px auto; }
+  .wheel { display:block; width:100%; height:100%; will-change:transform; }
+  .swatches { display:flex; gap:8px; margin:10px 0; flex-wrap:wrap; }
+  .swatches button { width:40px; min-height:40px; height:40px; border-radius:50%; padding:0; border:3px solid var(--line2); }
+  .swatches button.on { border-color:var(--ink); }
+  canvas { display:block; width:100%; aspect-ratio:1; background:#fff; border-radius:12px; touch-action:none; }
+  .thumb { width:130px; }
+  button.door { display:block; width:100%; text-align:left; padding:16px; margin-top:12px; }
+  button.door b { display:block; font-size:20px; }
+  button.door span { font-size:14px; font-weight:500; opacity:.75; }
+  .codeinput { font-size:26px; font-weight:800; letter-spacing:.2em; text-transform:uppercase; }
+  .codeinput::placeholder { font-size:16px; font-weight:400; letter-spacing:0; text-transform:none; }
+  .photo { position:relative; aspect-ratio:1; width:100%; border-radius:12px; overflow:hidden; background:#222; }
+  .photo.thumb { width:150px; flex:none; }
+  .photo.mid { width:200px; margin:8px auto; }
+  .photo img { display:block; width:100%; height:100%; object-fit:cover; }
+  .photo canvas { position:absolute; inset:0; background:transparent; }
+  .photo .gone { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:14px; }
+  .refpic { display:block; width:130px; height:130px; margin:6px auto; background:#fff; border-radius:12px; }
+  .rules li { margin:8px 0; }
+  #closer { background:#000d; overflow:auto; z-index:6; }
+  #closer .sheet { width:100%; max-width:440px; margin:auto; background:var(--card); border:1px solid var(--line2); border-radius:20px; padding:18px; }
+  #closer .sheet button { width:100%; }
+  button.danger { background:var(--red); color:#fff; }
+  .farewell { color:var(--good); }
+  .choices { display:grid; gap:8px; margin-top:10px; }
+  .arrow { cursor:pointer; }
+  .arrow circle { animation:pulse .9s ease-in-out infinite alternate; }
+  @keyframes pulse { from { stroke-width:4 } to { stroke-width:12 } }
+  .pointer { position:absolute; left:50%; top:-10px; transform:translateX(-50%); width:0; height:0; border-left:12px solid transparent; border-right:12px solid transparent; border-top:22px solid var(--ink); }
+  .timer { float:right; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .sides { display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; margin:10px 0; text-align:center; }
+  .side { border-radius:14px; padding:8px; font-size:14px; } .side.BLUE { background:#2f6fed33; border:1px solid var(--blue); } .side.RED { background:#d03a3233; border:1px solid var(--red); }
+  .side span { font-size:28px; display:block; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span class="eyebrow">Ensayo local</span><br />URBANO Level 33</h1>
+  <p id="error"></p>
+  <div id="app"></div>
+</main>
+<div id="dock"><div class="inner"></div></div>
+<div id="modal" class="overlay" role="dialog" aria-modal="true"></div>
+<div id="stage" class="overlay" aria-live="polite"></div>
+<div id="closer" class="overlay" role="dialog" aria-modal="true"></div>
+<script>
+(function () {
+  "use strict";
+  var KEY = "level33-sala";
+  var SVG = "http://www.w3.org/2000/svg";
+  var app = document.getElementById("app");
+  var dock = document.getElementById("dock");
+  var modal = document.getElementById("modal");
+  var stage = document.getElementById("stage");
+  var errorBox = document.getElementById("error");
+  var session = load();
+  var view = null;
+  var offset = 0;          // server clock minus this phone's clock
+  var busy = false;
+  var screen = "";         // which screen is built
+  var sigs = {};           // what each area was last built from
+  var seen = null;         // what this phone has already shown
+  var queue = [];          // results still to be shown
+  var tapLocal = null;     // when this phone started its own clock
+  var walking = null;      // the move being animated: { playerId, position }
+  var minimized = "";      // the popup the player put aside
+  var joinMode = null;     // before a room: null (choose), "join" or "create"
+  var stillOpen = null;    // creating was refused: this phone's room that is still open, and the name typed
+  var farewell = "";       // said once, after closing a room
+  var closer = document.getElementById("closer");
+
+  // What tells the server that two rooms were opened from the same phone. It opens nothing by itself.
+  function ownerKey() {
+    var key = null;
+    try { key = localStorage.getItem("level33-dueno"); } catch (e) {}
+    if (!key) {
+      key = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(24)), function (n) { return ("0" + n.toString(16)).slice(-2); }).join("");
+      try { localStorage.setItem("level33-dueno", key); } catch (e) {}
+    }
+    return key;
+  }
+
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+  function save() { try { if (session) localStorage.setItem(KEY, JSON.stringify(session)); else localStorage.removeItem(KEY); } catch (e) {} }
+  function serverNow() { return Date.now() + offset; }
+  function wait(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
+
+  // Every piece of text goes in as text, never as HTML.
+  function el(tag, text, attrs) {
+    var node = document.createElement(tag);
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") node.className = attrs[k];
+      else if (k === "onclick") node.addEventListener("click", attrs[k]);
+      else node.setAttribute(k, attrs[k]);
+    });
+    return node;
+  }
+  function svg(tag, attrs, text) {
+    var node = document.createElementNS(SVG, tag);
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    if (text !== undefined) node.textContent = String(text);
+    return node;
+  }
+  function add(parent) { for (var i = 1; i < arguments.length; i += 1) if (arguments[i]) parent.appendChild(arguments[i]); return parent; }
+  function button(label, onclick, cls) { return el("button", label, { type: "button", class: cls || "", onclick: onclick }); }
+  function row() { var r = el("div", null, { class: "row" }); add.apply(null, [r].concat(Array.prototype.slice.call(arguments))); return r; }
+  function card(title) { var c = el("div", null, { class: "card" }); if (title) c.appendChild(el("h2", title)); return c; }
+
+  var MESSAGES = {
+    NOT_FOUND: "Esa sala no existe o ya la cerraron.",
+    BUSY: "Vuelve a intentarlo.",
+    UNAUTHORIZED: "Esta sala ya no te reconoce. Vuelve a entrar.",
+    FORBIDDEN: "Eso solo puede hacerlo quien creó la sala.",
+    NAME_TAKEN: "Ya lo tiene otra persona.",
+    ROOM_FULL: "La sala está llena (12).",
+    ALREADY_STARTED: "La partida ya empezó.",
+    BAD_INPUT: "Revisa lo que escribiste.",
+    NOT_YOUR_TURN: "No es tu turno.",
+    STALE_TURN: "", WRONG_PHASE: "", GAME_FINISHED: "", NOT_ALLOWED: "Eso no te toca a ti."
+  };
+  function fail(code) { errorBox.textContent = MESSAGES[code] === undefined ? "Algo falló (" + code + ")." : MESSAGES[code]; }
+
+  function api(method, path, body) {
+    var headers = { "content-type": "application/json" };
+    if (session && session.token) headers["x-level33-token"] = session.token;
+    else if (method === "POST" && path === "") headers["x-level33-owner"] = ownerKey();
+    return fetch("/api/level33/rooms" + path, { method: method, headers: headers, cache: "no-store", body: body ? JSON.stringify(body) : undefined })
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); });
+  }
+  function take(result) {
+    if (!result.ok) {
+      fail(result.data && result.data.error);
+      if (result.status === 401 || result.status === 404) { session = null; view = null; seen = null; save(); render(); }
+      return;
+    }
+    errorBox.textContent = "";
+    view = result.data;
+    if (view.game) offset = view.game.serverNow - Date.now();
+    news();
+    render();
+  }
+  function refresh() {
+    var asked = session;
+    // an answer for a room this phone has already left says nothing about the screen now
+    if (asked && !busy) api("GET", "/" + asked.code).then(function (r) { if (session === asked) take(r); }).catch(function () {});
+  }
+  function act(action) {
+    if (!session || busy) return;
+    busy = true;
+    api("POST", "/" + session.code, action).then(function (r) { busy = false; take(r); }).catch(function () { busy = false; });
+  }
+  function leave() { session = null; view = null; seen = null; queue = []; joinMode = null; stillOpen = null; photoCache = {}; save(); render(); }
+
+  // ------------------------------------------------------------------ names
+  function member(id) { return (view && view.members.filter(function (x) { return x.id === id; })[0]) || { name: "?", avatar: "❔" }; }
+  function nameOf(id) { return member(id).name; }
+  function faceOf(id) { return member(id).avatar + " " + member(id).name; }
+  function names(ids) { return ids.map(faceOf).join(", "); }
+  function signed(n) { return (n > 0 ? "+" : "") + n; }
+  function playerOf(id) { return view.game.players.filter(function (p) { return p.id === id; })[0]; }
+  var COLOR = { BLUE: "Azul", RED: "Rojo" };
+  var SIDE = { BLUE: "Azules", RED: "Rojos" };
+  var FORMAT = { ALL: "Todos contra todos", ONE_VS_ALL: "Uno contra todos", IMPOSTOR: "Impostores (ese juego llega después: hoy van por bandos)", TEAMS: "Por equipos" };
+  var HOW = {
+    "P-01": "Escribe tu respuesta. Luego todos votan la mejor.",
+    "P-02": "Inventa tu excusa. Luego todos votan la mejor.",
+    "P-03": "Inventa un nombre. Luego todos votan el mejor.",
+    "P-19": "Dibújalo con el dedo. Luego todos votan el mejor.",
+    "P-20": "Pinta sobre la selfie que te tocó. Luego todos votan.",
+    "P-21": "Escribe la frase de la selfie que te tocó. Luego todos votan.",
+    "P-22": "Súbete una selfie haciendo esto. Luego todos votan.",
+    "P-06": "Elige en secreto. Puntúa quien elija lo mismo que la mayoría.",
+    "P-07": "Elige a una persona. Puntúa quien coincida con la mayoría.",
+    "P-09": "Elige un número. Gana el más bajo que nadie más haya elegido.",
+    "P-10": "Seguro o arriesgado: arriesgar paga solo si pocos arriesgan.",
+    "P-11": "Toca EMPEZAR y para el reloj cuando creas que van 5 segundos. Se esconde al primer segundo.",
+    "P-14": "Cinco preguntas. Gana quien acierte más, y más rápido.",
+    "P-15": "Di si cada frase es verdadera o falsa."
+  };
+
+  // ------------------------------------------------------------------ board
+  var POS = null;          // space id -> [x, y] on a 700 x 700 board
+  function layout() {
+    var cell = function (col, r) { return [col * 100 + 50, r * 100 + 50]; };
+    var pos = {};
+    var i;
+    for (i = 0; i <= 6; i += 1) pos[i] = cell(i, 6);
+    for (i = 7; i <= 12; i += 1) pos[i] = cell(6, 12 - i);
+    for (i = 13; i <= 18; i += 1) pos[i] = cell(18 - i, 0);
+    for (i = 19; i <= 23; i += 1) pos[i] = cell(0, i - 18);
+    pos[32] = [350, 350];
+    var curve = function (first, from, bend) {
+      for (var k = 0; k < 4; k += 1) {
+        var t = (k + 1) / 5, u = 1 - t;
+        pos[first + k] = [u * u * pos[from][0] + 2 * t * u * bend[0] + t * t * 350, u * u * pos[from][1] + 2 * t * u * bend[1] + t * t * 350];
+      }
+    };
+    curve(24, 8, [390, 545]);
+    curve(28, 16, [125, 300]);
+    return pos;
+  }
+  function look(space) {
+    var adult = view.game.adultMode;
+    switch (space.kind) {
+      case "START": return { fill: "#d4af37", icon: "🏁", text: "Salida" };
+      case "POINTS": return { fill: space.points > 0 ? "#2f6fed" : "#d03a32", icon: signed(space.points), text: "" };
+      case "TRAP": return { fill: "#7a1712", icon: String(space.points), text: "Trampa" };
+      case "CROSSROADS": return { fill: "#4a4a4a", icon: "🔀", text: "Cruce" };
+      case "TRUTH_OR_DARE": return { fill: "#1d1d1d", icon: "🎭", text: "Verdad/reto" };
+      case "DUEL": return { fill: "#1d1d1d", icon: "⚔️", text: "Duelo" };
+      case "ROULETTE": return space.wheel === "BAD" ? { fill: "#3a0f0c", icon: "💀", text: "Ruleta negra" } : { fill: "#12351f", icon: "🍀", text: "Suerte" };
+      case "CHOICE": return adult ? { fill: "#1d1d1d", icon: "🥃", text: "Trago" } : { fill: "#1d1d1d", icon: "🎲", text: "Elige" };
+      default: return { fill: "#d4af37", icon: "⭐", text: "Centro +10" };
+    }
+  }
+  function buildBoard() {
+    POS = layout();
+    var root = svg("svg", { id: "board", viewBox: "0 0 700 700", "aria-label": "Tablero" });
+    var spaces = view.board.spaces;
+    spaces.forEach(function (sp) {
+      sp.next.forEach(function (to) {
+        var a = POS[sp.id], b = POS[to];
+        root.appendChild(svg("line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], stroke: "#4a4436", "stroke-width": 7 }));
+        var turn = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        var marks = sp.kind === "CENTER" ? [.3, .5, .7] : [.5];
+        marks.forEach(function (f) {
+          root.appendChild(svg("path", { d: "M-6,-9 L8,0 L-6,9 Z", fill: "#d4af37", transform: "translate(" + (a[0] + (b[0] - a[0]) * f) + "," + (a[1] + (b[1] - a[1]) * f) + ") rotate(" + turn + ")" }));
+        });
+      });
+    });
+    spaces.forEach(function (sp) {
+      var s = look(sp), inside = sp.area === "ROUTE_A" || sp.area === "ROUTE_B";
+      var size = sp.kind === "CENTER" ? 92 : inside ? 58 : 84, x = POS[sp.id][0], y = POS[sp.id][1];
+      var g = svg("g", {});
+      g.appendChild(svg("rect", { x: x - size / 2, y: y - size / 2, width: size, height: size, rx: sp.kind === "CENTER" ? size / 2 : 16, fill: s.fill, stroke: sp.kind === "POINTS" || sp.kind === "TRAP" ? "#ffffff33" : "#d4af37", "stroke-width": 2 }));
+      var number = sp.kind === "POINTS" || sp.kind === "TRAP";
+      g.appendChild(svg("text", { x: x, y: y + (inside ? 8 : s.text ? 2 : 12), "text-anchor": "middle", "font-size": inside ? 24 : number ? 34 : 36, "font-weight": 800, fill: sp.kind === "START" || sp.kind === "CENTER" ? "#0a0a0a" : "#fff" }, s.icon));
+      if (s.text && !inside) g.appendChild(svg("text", { x: x, y: y + 30, "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: sp.kind === "START" || sp.kind === "CENTER" ? "#0a0a0a" : "#e9e4d8" }, s.text));
+      root.appendChild(g);
+    });
+    root.appendChild(svg("g", { id: "pieces" }));
+    root.appendChild(svg("g", { id: "arrows" }));
+    return root;
+  }
+  function pendingMover() {
+    var q = queue.filter(function (x) { return x.type === "move" || x.type === "crossroads"; })[0];
+    return q ? (q.move ? q.move.playerId : q.playerId) : walking ? walking.playerId : null;
+  }
+  function colorOf(id) { return pendingMover() === id ? undefined : view.game.colors[id]; }
+  function drawPieces() {
+    var layer = document.getElementById("pieces");
+    if (!layer) return;
+    var g = view.game, here = {};
+    g.order.forEach(function (id) {
+      var position = walking && walking.playerId === id ? walking.position : pendingMover() === id ? seen.from[id] : playerOf(id).position;
+      (here[position] = here[position] || []).push(id);
+    });
+    Object.keys(here).forEach(function (space) {
+      var ids = here[space], n = ids.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : 3;
+      ids.forEach(function (id, i) {
+        var piece = document.getElementById("piece-" + id);
+        if (!piece) {
+          piece = svg("g", { id: "piece-" + id, class: "piece" });
+          piece.appendChild(svg("circle", { r: 25, fill: "#f5f1e8", "stroke-width": 7 }));
+          piece.appendChild(svg("text", { y: 11, "text-anchor": "middle", "font-size": 31 }));
+          layer.appendChild(piece);
+        }
+        var lines = Math.ceil(n / cols), scale = n <= 1 ? 1 : n <= 4 ? .72 : .56, gap = 46 * scale;
+        var x = POS[space][0] + (i % cols - (cols - 1) / 2) * gap, y = POS[space][1] + (Math.floor(i / cols) - (lines - 1) / 2) * gap - 30;
+        var turn = g.turn && g.turn.playerId === id;
+        piece.style.transform = "translate(" + x + "px," + y + "px) scale(" + (n <= 1 ? (turn ? .95 : .85) : scale * .9) + ")";
+        piece.firstChild.setAttribute("stroke", colorOf(id) === "BLUE" ? "#2f6fed" : colorOf(id) === "RED" ? "#d03a32" : turn ? "#d4af37" : "#555");
+        piece.lastChild.textContent = member(id).avatar;
+      });
+    });
+  }
+
+  function drawArrows() {
+    var layer = document.getElementById("arrows");
+    if (!layer) return;
+    var g = view.game, turn = g.turn;
+    var mine = turn && turn.phase === "AWAITING_ROUTE" && turn.playerId === view.you.id && !animating && !queue.length;
+    var key = mine ? turn.seq + ":" + turn.forksDecided : "";
+    if (layer.getAttribute("data-key") === key) return;
+    layer.setAttribute("data-key", key);
+    layer.textContent = "";
+    if (!mine) return;
+    var at = playerOf(turn.playerId).position, a = POS[at];
+    view.board.spaces[at].next.forEach(function (to, route) {
+      var b = POS[to], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.sqrt(dx * dx + dy * dy);
+      var x = a[0] + dx / length * 80, y = a[1] + dy / length * 80;
+      var arrow = svg("g", { class: "arrow", role: "button", "aria-label": route ? "Ir por el atajo" : "Seguir por fuera", transform: "translate(" + x + "," + y + ")" });
+      arrow.appendChild(svg("circle", { r: 40, fill: "#d4af37", stroke: "#f5f1e8" }));
+      arrow.appendChild(svg("path", { d: "M-18,-9 L2,-9 L2,-22 L24,0 L2,22 L2,9 L-18,9 Z", fill: "#0a0a0a", transform: "rotate(" + (Math.atan2(dy, dx) * 180 / Math.PI) + ")" }));
+      arrow.addEventListener("click", function () { act({ type: "route", turnSeq: turn.seq, fork: turn.forksDecided, route: route }); });
+      layer.appendChild(arrow);
+    });
+  }
+
+  // ------------------------------------------------------------------ the die and the walk
+  var PIPS = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  function die(value, large) {
+    var d = el("div", null, { class: "die" + (large ? " large" : "") });
+    for (var i = 0; i < 9; i += 1) d.appendChild(el("i", null, { class: (PIPS[value] || []).indexOf(i) >= 0 ? "on" : "" }));
+    return d;
+  }
+  function bubble() {
+    var b = el("div", null, { class: "bubble" });
+    stage.textContent = "";
+    stage.style.display = "grid";
+    stage.appendChild(b);
+    return b;
+  }
+  function hideStage() { stage.style.display = "none"; stage.textContent = ""; }
+  function tumble(playerId, value) {
+    var b = bubble(), d = die(1, true);
+    d.classList.add("rolling");
+    var say = el("div", faceOf(playerId) + " tira el dado…", { class: "mute" });
+    add(b, d, say);
+    var spin = setInterval(function () { var next = die(1 + Math.floor(Math.random() * 6), true); next.classList.add("rolling"); d.replaceWith(next); d = next; }, 110);
+    return wait(900).then(function () {
+      clearInterval(spin);
+      d.replaceWith(die(value, true));
+      say.textContent = faceOf(playerId) + " sacó un " + value;
+      say.className = "big";
+      say.style.fontSize = "26px";
+      return wait(1000);
+    });
+  }
+  function hop(playerId, path) {
+    hideStage();
+    return path.reduce(function (done, space) {
+      return done.then(function () { walking = { playerId: playerId, position: space }; drawPieces(); return wait(300); });
+    }, Promise.resolve());
+  }
+  function animateMove(move) {
+    var rolled = seen.die === move.turnSeq;       // the die was already shown at a crossroads
+    var walked = rolled ? seen.walked : 0;
+    var start = seen.from[move.playerId];
+    walking = { playerId: move.playerId, position: walked ? move.path[walked - 1] : start };
+    drawPieces();
+    var first = rolled ? Promise.resolve() : tumble(move.playerId, move.die);
+    return first.then(function () { return hop(move.playerId, move.path.slice(walked)); }).then(function () {
+      var b = bubble();
+      add(b, el("div", faceOf(move.playerId), { class: "big" }), el("div", "Cayó en " + COLOR[move.color] + (move.points ? " · " + signed(move.points) : ""), { class: "land " + move.color }));
+      return wait(1700);
+    }).then(function () { walking = null; hideStage(); render(); });
+  }
+
+  function spinning() { var s = queue.filter(function (x) { return x.type === "spin" && !x.done; })[0]; return s ? s.event.playerId : null; }
+
+  /** Notices what changed since the last look, and queues what has to be shown. */
+  function news() {
+    var g = view.game;
+    if (!g) { seen = null; queue = []; return; }
+    var move = g.lastMove, ev = g.lastEvent, ch = g.lastChallenge, de = g.lastDecree;
+    var positions = {}, scores = {};
+    g.players.forEach(function (p) { positions[p.id] = p.position; scores[p.id] = p.score; });
+    if (!seen || seen.createdAt !== g.createdAt) {
+      // first look: nothing old is replayed
+      seen = { createdAt: g.createdAt, move: move ? move.turnSeq : 0, event: ev ? ev.turnSeq : 0, challenge: ch ? ch.round : 0, decree: de ? de.round : 0, die: 0, walked: 0, from: positions, scores: scores };
+      queue = [];
+      var read = "";
+      try { read = localStorage.getItem("level33-reglas"); } catch (e) {}
+      if (g.status === "PLAYING" && read !== String(g.createdAt)) queue.push({ type: "rules" });
+      return;
+    }
+    if (move && move.turnSeq !== seen.move) {
+      seen.move = move.turnSeq;
+      var waiting = queue.filter(function (x) { return x.type === "spin" && !x.done; }).pop();   // never a pile of old wheels
+      queue = queue.filter(function (x) { return x.type === "rules" || x.type === "move" || x.type === "crossroads" || x === waiting; });
+      queue.push({ type: "move", move: move });
+    } else if (g.turn && g.turn.die !== null && g.turn.phase === "AWAITING_ROUTE" && seen.die !== g.turn.seq) {
+      var at = playerOf(g.turn.playerId).position;
+      seen.die = g.turn.seq;
+      queue = queue.filter(function (x) { return x.type === "move"; });
+      queue.push({ type: "crossroads", playerId: g.turn.playerId, die: g.turn.die, left: g.turn.stepsLeft, at: at });
+    }
+    var open = g.turn && g.turn.event;
+    if (open && open.kind === "ROULETTE") seen.wheel = { turnSeq: g.turn.seq, start: open.startAngle, speed: open.speed, opened: open.openedAt };
+    if (ev && ev.turnSeq !== seen.event) {
+      seen.event = ev.turnSeq;
+      if (ev.kind === "ROULETTE") {
+        var w = seen.wheel && seen.wheel.turnSeq === ev.turnSeq ? seen.wheel : null;
+        var from = w ? w.start + w.speed * (serverNow() - w.opened) / 1000 : 0;
+        queue.push({ type: "spin", event: ev, sector: view.texts.lastSector, from: ((from % 360) + 360) % 360, speed: w ? w.speed : 180, done: false });
+      } else queue.push({ type: "event", event: ev });
+    }
+    if (ch && ch.round !== seen.challenge) { seen.challenge = ch.round; queue.push({ type: "challenge", result: ch, name: view.texts.lastChallengeName }); }
+    if (de && de.round !== seen.decree) { seen.decree = de.round; queue.push({ type: "decree", decree: de, text: view.texts.decree }); }
+    if (!walking && !queue.some(function (q) { return q.type === "move" || q.type === "crossroads"; })) {
+      seen.from = positions;
+      if (!spinning()) seen.scores = scores;
+    }
+  }
+  var animating = false;
+  function play() {
+    if (animating || !queue.length) return;
+    var next = queue[0];
+    if (next.type !== "move" && next.type !== "crossroads") return;   // a result waits for its button
+    animating = true;
+    queue.shift();
+    var done;
+    if (next.type === "move") done = animateMove(next.move);
+    else {
+      var steps = next.die - next.left;
+      walking = { playerId: next.playerId, position: seen.from[next.playerId] };
+      seen.walked = steps;
+      // the walk up to the crossroads, along the ring
+      var path = [], here = seen.from[next.playerId];
+      for (var i = 0; i < steps; i += 1) { here = view.board.spaces[here].next[0]; path.push(here); }
+      done = tumble(next.playerId, next.die).then(function () { return hop(next.playerId, path); }).then(function () { walking = null; render(); });
+    }
+    done.then(function () {
+      animating = false;
+      if (view && view.game) view.game.players.forEach(function (p) { seen.from[p.id] = p.position; seen.scores[p.id] = p.score; });
+      render();
+    });
+  }
+
+  // ------------------------------------------------------------------ screens
+  function render() {
+    document.querySelector("h1").style.display = view && view.started ? "none" : "";
+    if (!session || !view) { show("lobby", "lobby:" + joinMode + ":" + (stillOpen && stillOpen.room) + ":" + farewell, lobby); closeGame(); return; }
+    if (!view.started) { show("waiting", JSON.stringify([view.members, view.settings, view.you]), waiting); closeGame(); return; }
+    var g = view.game;
+    if (screen !== "game:" + g.createdAt + g.adultMode) {
+      app.textContent = "";
+      add(app, el("div", null, { id: "top" }), buildBoard(), el("div", null, { id: "people" }), el("div", null, { id: "extra" }));
+      screen = "game:" + g.createdAt + g.adultMode;
+      sigs = {};
+    }
+    drawTop(g);
+    drawPieces();
+    drawArrows();
+    drawPeople(g);
+    drawExtra(g);
+    drawDock(g);
+    drawModal(g);
+    play();
+  }
+  function show(name, sig, build) {
+    if (screen === name && sigs.screen === sig) return;
+    var kept = {};
+    Array.prototype.forEach.call(app.querySelectorAll("input[id]"), function (i) { kept[i.id] = i.value; });
+    var focused = document.activeElement && document.activeElement.id;
+    screen = name; sigs.screen = sig;
+    app.textContent = "";
+    build();
+    Object.keys(kept).forEach(function (id) { var i = document.getElementById(id); if (i) i.value = kept[id]; });
+    if (focused) { var f = document.getElementById(focused); if (f) f.focus(); }
+  }
+  function closeGame() { dock.style.display = "none"; modal.style.display = "none"; sigs.modal = ""; if (!animating) hideStage(); }
+
+  // Two doors first, then only what that door needs: one gold button per screen,
+  // so nobody creates a room while trying to join one.
+  function lobby() {
+    var go = function (mode) { joinMode = mode; stillOpen = null; farewell = ""; errorBox.textContent = ""; render(); };
+    var enter = function (path, body) {
+      api("POST", path, body).then(function (r) {
+        if (r.data.error === "ALREADY_OPEN") { stillOpen = { room: r.data.room, name: body.name }; errorBox.textContent = ""; return render(); }
+        if (!r.ok) return fail(r.data.error);
+        joinMode = null; stillOpen = null; farewell = "";
+        session = { code: r.data.code, token: r.data.token }; save(); refresh();
+      });
+    };
+    if (stillOpen) {
+      var open = card("Ya tienes una sala abierta");
+      add(open, stillOpen.room ? el("div", stillOpen.room, { class: "code" }) : null,
+        el("p", "Solo puedes tener una. Si abres otra, esa se cierra y se borra con sus fotos.", { class: "mute" }),
+        row(button("Borrar esa y abrir una nueva", function () { enter("", { name: stillOpen.name, replace: true }); }, "danger"),
+          button("Cancelar", function () { go(null); }, "ghost")));
+      app.appendChild(open);
+      return;
+    }
+    if (!joinMode) {
+      if (farewell) app.appendChild(el("p", farewell, { class: "farewell" }));
+      var start = card("¿Cómo quieres jugar?");
+      add(start,
+        add(button("", function () { go("join"); }, "door"), el("b", "Tengo un código"), el("span", "Entrar a la sala de alguien")),
+        add(button("", function () { go("create"); }, "door ghost"), el("b", "Crear una sala"), el("span", "Yo invito a los demás")));
+      app.appendChild(start);
+      return;
+    }
+    var joining = joinMode === "join";
+    var form = el("form", null, { class: "card" });
+    var name = el("input", null, { id: "f-name", maxlength: "40", placeholder: "Tu nombre", autocomplete: "off" });
+    var code = el("input", null, { id: "f-code", maxlength: "6", placeholder: "Los 6 caracteres", autocomplete: "off", autocapitalize: "characters", class: "codeinput" });
+    add(form, el("h2", joining ? "Entrar a una sala" : "Crear una sala"));
+    if (joining) add(form, el("label", "Código de la sala", { for: "f-code" }), code);
+    add(form, el("label", "Tu nombre", { for: "f-name" }), name,
+      row(el("button", joining ? "Entrar a la sala" : "Crear sala", { type: "submit" }), button("Volver", function () { go(null); }, "ghost")));
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      var path = "";
+      if (joining) {
+        var typed = code.value.trim().toUpperCase();
+        if (!typed) { errorBox.textContent = "Escribe el código de la sala."; code.focus(); return; }
+        path = "/" + encodeURIComponent(typed) + "/join";
+      }
+      enter(path, { name: name.value });
+    });
+    app.appendChild(form);
+  }
+
+  function waiting() {
+    var c = card("Sala");
+    add(c, el("div", view.code, { class: "code" }), el("p", "Los demás entran con este código desde su teléfono.", { class: "mute" }),
+      el("p", "La sala y todo lo que hay en ella se borran al cerrarla, o solas el " + new Date(view.expiresAt).toLocaleString("es", { weekday: "long", hour: "numeric", minute: "2-digit" }) + ".", { class: "mute" }));
+    view.members.forEach(function (m) { add(c, el("div", m.avatar + " " + m.name + (m.id === view.you.id ? " (tú)" : ""))); });
+    app.appendChild(c);
+
+    var mine = member(view.you.id).avatar;
+    var pickFace = card("Tu ficha");
+    var grid = el("div", null, { class: "avatars" });
+    view.avatars.forEach(function (avatar) {
+      var taken = view.members.some(function (m) { return m.avatar === avatar && m.id !== view.you.id; });
+      var b = button(avatar, function () { act({ type: "avatar", avatar: avatar }); }, avatar === mine ? "mine" : "");
+      b.disabled = taken;
+      grid.appendChild(b);
+    });
+    add(pickFace, grid);
+    app.appendChild(pickFace);
+
+    var s = view.settings;
+    var o = card("Opciones de la partida");
+    if (view.you.isHost) {
+      var choice = function (label, key, options) {
+        var sel = el("select", null, { id: "s-" + key });
+        options.forEach(function (opt) { var op = el("option", opt[1], { value: String(opt[0]) }); if (String(s[key]) === String(opt[0])) op.selected = true; sel.appendChild(op); });
+        sel.addEventListener("change", function () { var v = sel.value; var body = { type: "configure" }; body[key] = v === "true" ? true : v === "false" ? false : Number(v); act(body); });
+        add(o, el("label", label, { for: "s-" + key }), sel);
+      };
+      choice("Rondas", "rounds", [[5, "5 rondas"], [10, "10 rondas"], [15, "15 rondas"]]);
+      choice("Qué tan picante", "spice", [[1, "1 · suave"], [2, "2 · medio"], [3, "3 · atrevido"]]);
+      choice("¿Todos tienen edad legal para beber?", "adultMode", [[false, "No: sin alcohol"], [true, "Sí: incluir retos con alcohol"]]);
+      add(o, el("p", "Las preguntas más picantes salen con «3 · atrevido». Las de tragos, solo con alcohol activado.", { class: "mute" }));
+      choice("Premios finales", "finalAwards", [[true, "Sí"], [false, "No"]]);
+      add(o, row(button("Empezar partida", function () { act({ type: "start" }); })));
+      if (view.members.length < 2) add(o, el("p", "Hacen falta al menos dos personas.", { class: "mute" }));
+    } else {
+      add(o, el("p", s.rounds + " rondas · picante " + s.spice + " · " + (s.adultMode ? "con alcohol" : "sin alcohol"), { class: "mute" }), el("p", "Esperando a que empiece la partida…"));
+    }
+    app.appendChild(o);
+    app.appendChild(row(view.you.isHost ? button("Cerrar sala", openCloser, "ghost small") : button("Salir", leave, "ghost small")));
+  }
+
+  // ------------------------------------------------------------------ around the board
+  function drawTop(g) {
+    var top = document.getElementById("top");
+    top.textContent = "";
+    add(top, el("div", g.status === "FINISHED" ? "Fin de la partida" : "Ronda " + g.round + " de " + g.rounds, { class: "eyebrow" }));
+  }
+  function drawPeople(g) {
+    var box = document.getElementById("people");
+    box.textContent = "";
+    var list = el("div", null, { class: "players" });
+    g.players.slice().sort(function (a, b) { return b.score - a.score; }).forEach(function (p) {
+      var cls = "chip" + (colorOf(p.id) ? " " + colorOf(p.id).toLowerCase() : "") + (g.turn && g.turn.playerId === p.id ? " turn" : "");
+      add(list, add(el("div", null, { class: cls }), el("span", member(p.id).avatar), el("span", nameOf(p.id) + (p.id === view.you.id ? " (tú)" : "") + (p.automatic ? " 💤" : "")), el("b", pendingMover() === p.id || spinning() === p.id ? seen.scores[p.id] : p.score)));
+    });
+    box.appendChild(list);
+  }
+  function drawExtra(g) {
+    var box = document.getElementById("extra");
+    var sig = JSON.stringify([g.status, g.adultMode, view.you, g.result]);
+    if (sigs.extra === sig) return;
+    sigs.extra = sig;
+    box.textContent = "";
+    if (g.status === "FINISHED") {
+      var c = card("Fin de la partida");
+      c.classList.add("ug-win");
+      (g.result.awards || []).forEach(function (a, i) { add(c, el("p", "🏅 " + ((view.texts.awards || [])[i] || a.id) + ": " + names(a.winners) + " +" + a.points)); });
+      add(c, el("div", g.result.tie ? "Empate" : "Gana " + names(g.result.winners), { class: "big" }));
+      if (g.result.tie) add(c, el("p", names(g.result.winners), { class: "mute" }));
+      if (view.you.isHost) add(c, row(button("Jugar otra", function () { act({ type: "start" }); })));
+      add(c, row(view.you.isHost ? button("Cerrar sala", openCloser, "ghost") : button("Salir", leave, "ghost small")));
+      box.appendChild(c);
+    } else if (view.you.isHost) {
+      box.appendChild(row(button("Cerrar sala", openCloser, "ghost small")));
+    }
+  }
+
+  function waitsForPlayer(turn) {
+    if (turn.phase !== "EVENT") return true;
+    var e = turn.event;
+    if (!e) return false;
+    return e.kind === "TRUTH_OR_DARE" ? e.step !== "VOTE" : e.kind !== "DUEL";
+  }
+  function skipButton(g) {
+    var turn = g.turn;
+    if (!view.you.isHost || !turn || turn.playerId === view.you.id || !waitsForPlayer(turn)) return null;
+    return button("Saltar a " + nameOf(turn.playerId), function () { act({ type: "skip", turnSeq: turn.seq }); }, "ghost small");
+  }
+  function drawDock(g) {
+    var inner = dock.firstChild, turn = g.turn;
+    var moving = animating || queue.length > 0;
+    var key = popupKey(g);
+    var sig = JSON.stringify([g.status, turn && [turn.seq, turn.phase, turn.playerId, turn.stepsLeft], moving, key, minimized, g.challenge && g.challenge.round, view.you]);
+    if (sigs.dock === sig) return;
+    sigs.dock = sig;
+    dock.style.display = g.status === "FINISHED" ? "none" : "block";
+    inner.textContent = "";
+    var say = el("div", null, { class: "say" });
+    var mine = turn && turn.playerId === view.you.id;
+    if (turn) add(say, el("div", mine ? "Te toca" : "Turno de " + faceOf(turn.playerId), { class: "eyebrow" }),
+      el("div", turn.phase === "AWAITING_ROLL" ? (mine ? "Toca el dado cuando quieras." : "Esperando a que tire.") : turn.phase === "AWAITING_ROUTE" ? (mine ? "Elige una flecha. Te quedan " + turn.stepsLeft + " pasos." : "Eligiendo camino.") : "Jugando su casilla.", { class: "mute" }));
+    else add(say, el("div", "Juego de la ronda", { class: "eyebrow" }), el("div", "Todos juegan.", { class: "mute" }));
+    var skip = skipButton(g);
+    if (skip && !moving) say.appendChild(row(skip));
+    if (key && minimized === key) say.appendChild(row(button("Abrir juego", function () { minimized = ""; render(); }, "small")));
+    var d = button("", function () { act({ type: "roll", turnSeq: turn.seq }); }, "dicebtn");
+    d.setAttribute("aria-label", "Tirar el dado");
+    d.appendChild(die(turn && turn.die ? turn.die : 5));
+    d.disabled = !(mine && turn.phase === "AWAITING_ROLL" && !moving);
+    add(inner, say, d);
+  }
+
+  // ------------------------------------------------------------------ the wheel
+  function wheelNode(kind) {
+    var bad = kind === "BAD";
+    var TONE = bad ? { 1: "#5b5b5b", 2: "#8a4b3f", 3: "#b5403a", 5: "#e11d1d" } : { 1: "#2f6fed", 2: "#1f9d6a", 3: "#d9741f", 5: "#d4af37" };
+    var root = svg("svg", { class: "wheel", viewBox: "0 0 200 200" });
+    var at = function (deg, r) { var rad = deg * Math.PI / 180; return (100 + r * Math.sin(rad)) + "," + (100 - r * Math.cos(rad)); };
+    var edge = 0;
+    view.wheels[kind].forEach(function (sector) {
+      var from = edge, to = edge + sector.width, middle = from + sector.width / 2;
+      edge = to;
+      root.appendChild(svg("path", { d: "M100,100 L" + at(from, 97) + " A97,97 0 0 1 " + at(to, 97) + " Z", fill: TONE[Math.abs(sector.points)], stroke: "#0a0a0a", "stroke-width": 1.5 }));
+      var label = at(middle, 74).split(",");
+      root.appendChild(svg("text", { x: label[0], y: label[1], "text-anchor": "middle", "dominant-baseline": "central", "font-size": 17, "font-weight": 800, fill: "#fff", transform: "rotate(" + middle + " " + label[0] + " " + label[1] + ")" }, signed(sector.points)));
+    });
+    root.appendChild(svg("circle", { cx: 100, cy: 100, r: 13, fill: "#f5f1e8" }));
+    return root;
+  }
+  function wheelBox(node) { return add(el("div", null, { class: "wheel-wrap" }), node, el("div", null, { class: "pointer" })); }
+
+  function spinSheet(sheet, item) {
+    var e = item.event, bad = e.wheel === "BAD";
+    head(sheet, faceOf(e.playerId), bad ? "💀 Ruleta negra" : "🍀 Ruleta de la suerte");
+    var node = wheelNode(e.wheel), result = el("div", "Frenando…", { class: "mute" }), foot = el("div", null, { class: "row" });
+    add(sheet, wheelBox(node), result, foot);
+    var finish = function () {
+      node.style.transform = "rotate(" + (-e.angle) + "deg)";
+      result.textContent = item.sector || signed(e.points);
+      result.className = "big";
+      foot.textContent = "";
+      foot.appendChild(button("Continuar", function () { queue.shift(); render(); }));
+    };
+    if (item.done) return finish();
+    // it leaves at the speed it had and slows evenly: distance = speed x time / 2
+    var total = 360 + ((e.angle - item.from) % 360 + 360) % 360;
+    var seconds = 2 * total / item.speed;
+    var began = null;
+    var step = function (time) {
+      if (began === null) began = time;
+      var t = Math.min(1, (time - began) / 1000 / seconds);
+      node.style.transform = "rotate(" + (-(item.from + total * (1 - (1 - t) * (1 - t)))) + "deg)";
+      if (t < 1 && node.isConnected) return requestAnimationFrame(step);
+      if (t < 1) return;
+      item.done = true;
+      finish();
+      render();
+    };
+    node.style.transform = "rotate(" + (-item.from) + "deg)";
+    requestAnimationFrame(step);
+  }
+
+  // ------------------------------------------------------------------ the rules, once, before playing
+  function rulesSheet(sheet, item) {
+    var g = view.game;
+    head(sheet, "Antes de empezar", "Cómo se juega");
+    var list = el("ul", null, { class: "rules" });
+    [
+      "Por turnos: toca el dado y tu ficha avanza. Gana quien tenga más puntos tras " + g.rounds + " rondas.",
+      "Las casillas azules suman, las rojas restan o te ponen a jugar.",
+      "En un cruce eliges la flecha. Cuenta tú dónde vas a caer.",
+      "Caer exacto en el Centro da +10. Del Centro se vuelve a Salida.",
+      "Al final de cada ronda juegan todos. El color en el que quedaste decide los bandos.",
+      "No hay prisa para tirar: el juego espera."
+    ].forEach(function (line) { list.appendChild(el("li", line)); });
+    add(sheet, list, row(button("Entendido", function () { try { localStorage.setItem("level33-reglas", String(g.createdAt)); } catch (e) {} queue.shift(); render(); })));
+  }
+
+  // ------------------------------------------------------------------ drawing
+  var COLOURS = ["#111111", "#d03a32", "#2f6fed", "#1f9d6a", "#e8a012", "#8a4b23"];
+  var drawing = null;      // this phone's unsent drawing: { round, strokes, colour }
+  function paintOn(canvas, strokes) {
+    var c = canvas.getContext("2d");
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    c.lineCap = "round"; c.lineJoin = "round";
+    var k = canvas.width / 1000;
+    strokes.forEach(function (s) {
+      c.strokeStyle = COLOURS[s[0]] || "#111";
+      c.lineWidth = 14 * k;
+      c.beginPath();
+      c.moveTo(s[1] * k, s[2] * k);
+      for (var i = 1; i < s.length; i += 2) c.lineTo(s[i] * k, s[i + 1] * k);
+      c.stroke();
+    });
+  }
+  function picture(text, cls) {
+    var canvas = el("canvas", null, { width: "500", height: "500", class: cls || "" });
+    try { paintOn(canvas, JSON.parse(text)); } catch (e) {}
+    return canvas;
+  }
+  function drawingPad(sheet, round, subjectId) {
+    var key = round + ":" + (subjectId || "");
+    if (!drawing || drawing.round !== key) drawing = { round: key, strokes: [], colour: subjectId ? 1 : 0 };
+    var canvas = el("canvas", null, { width: "600", height: "600", "aria-label": "Tu dibujo" });
+    var current = null;
+    var point = function (event) {
+      var box = canvas.getBoundingClientRect();
+      var clamp = function (n) { return Math.max(0, Math.min(1000, Math.round(n))); };
+      return [clamp((event.clientX - box.left) / box.width * 1000), clamp((event.clientY - box.top) / box.height * 1000)];
+    };
+    canvas.addEventListener("pointerdown", function (event) {
+      canvas.setPointerCapture(event.pointerId);
+      var p = point(event);
+      current = [drawing.colour, p[0], p[1]];
+      drawing.strokes.push(current);
+      paintOn(canvas, drawing.strokes);
+    });
+    canvas.addEventListener("pointermove", function (event) {
+      if (!current) return;
+      var p = point(event), n = current.length;
+      if (Math.abs(p[0] - current[n - 2]) + Math.abs(p[1] - current[n - 1]) < 8) return;
+      current.push(p[0], p[1]);
+      paintOn(canvas, drawing.strokes);
+    });
+    ["pointerup", "pointercancel"].forEach(function (name) { canvas.addEventListener(name, function () { current = null; }); });
+    var swatches = el("div", null, { class: "swatches" });
+    COLOURS.forEach(function (colour, i) {
+      var b = button("", function () {
+        drawing.colour = i;
+        Array.prototype.forEach.call(swatches.children, function (x, j) { x.className = j === i ? "on" : ""; });
+      }, i === drawing.colour ? "on" : "");
+      b.style.background = colour;
+      b.setAttribute("aria-label", "Color " + (i + 1));
+      swatches.appendChild(b);
+    });
+    var surface = canvas;
+    if (subjectId) { surface = photoBox(photoOf(subjectId), ""); surface.appendChild(canvas); }
+    add(sheet, surface, swatches, row(
+      button("Enviar dibujo", function () { if (drawing.strokes.length) act({ type: "entry", round: round, text: JSON.stringify(drawing.strokes) }); }),
+      button("Deshacer", function () { drawing.strokes.pop(); paintOn(canvas, drawing.strokes); }, "ghost small"),
+      button("Borrar", function () { drawing.strokes.length = 0; paintOn(canvas, drawing.strokes); }, "ghost small")));
+    paintOn(canvas, drawing.strokes);
+  }
+  // ------------------------------------------------------------------ selfies
+  var photoCache = {};     // "member:version" -> picture, fetched once
+  var pendingSelfie = null; // taken on this phone and not sent yet: { round, image }
+  var picker = el("input", null, { type: "file", accept: "image/*", capture: "user" });
+  picker.style.display = "none";
+  document.body.appendChild(picker);
+  picker.addEventListener("change", function () {
+    var file = picker.files && picker.files[0];
+    picker.value = "";
+    if (!file || !view || !view.game || !view.game.challenge) return;
+    var round = view.game.challenge.round, url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      // re-encoded here, on the phone: a small square, without the camera's metadata
+      var canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 480;
+      var side = Math.min(img.naturalWidth, img.naturalHeight);
+      canvas.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 480, 480);
+      URL.revokeObjectURL(url);
+      pendingSelfie = { round: round, image: canvas.toDataURL("image/jpeg", 0.82) };
+      sigs.modal = "";
+      render();
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); errorBox.textContent = "No pude leer esa foto. Prueba con otra."; };
+    img.src = url;
+  });
+
+  function photoOf(id) {
+    var version = view.photos && view.photos[id];
+    if (!version) return Promise.resolve(null);
+    var key = view.code + ":" + id + ":" + version;
+    if (!photoCache[key]) {
+      photoCache[key] = api("GET", "/" + view.code + "/photos/" + encodeURIComponent(id))
+        .then(function (r) { if (r.ok) return r.data.image; delete photoCache[key]; return null; });
+    }
+    return photoCache[key];
+  }
+  function photoBox(source, cls) {
+    var box = el("div", null, { class: "photo " + (cls || "") });
+    var img = el("img", null, { alt: "" });
+    box.appendChild(img);
+    Promise.resolve(source).then(function (data) {
+      if (data) img.src = data;
+      else { img.remove(); box.appendChild(el("div", "Foto quitada", { class: "gone" })); }
+    });
+    return box;
+  }
+  // a selfie with whatever was painted on it
+  function painted(subjectId, text, cls) {
+    var box = photoBox(photoOf(subjectId), cls);
+    var canvas = picture(text, "");
+    box.appendChild(canvas);
+    return box;
+  }
+  function takeBackButton() {
+    return button("Quitar mi foto", function () { pendingSelfie = null; act({ type: "removeSelfie" }); }, "ghost small");
+  }
+  // a selfie with what the game put on it, marked, as one picture
+  function compose(picture_, strokes, caption) {
+    return picture_.then(function (data) {
+      if (!data) return null;
+      return new Promise(function (done) {
+        var img = new Image();
+        img.onload = function () {
+        var canvas = document.createElement("canvas");
+        canvas.width = 720; canvas.height = 840;
+        var c = canvas.getContext("2d");
+        c.fillStyle = "#0a0a0a"; c.fillRect(0, 0, 720, 840);
+        c.drawImage(img, 0, 0, 720, 720);
+        if (strokes) {
+          var layer = document.createElement("canvas");
+          layer.width = layer.height = 720;
+          try { paintOn(layer, JSON.parse(strokes)); c.drawImage(layer, 0, 0); } catch (e) {}
+        }
+        c.textAlign = "center";
+        c.fillStyle = "#f5f1e8"; c.font = "600 28px -apple-system, system-ui, sans-serif";
+        if (caption) c.fillText(caption.length > 48 ? caption.slice(0, 47) + "…" : caption, 360, 764, 690);
+        c.fillStyle = "#d4af37"; c.font = "800 34px -apple-system, system-ui, sans-serif";
+        c.fillText("URBANO · Level 33", 360, caption ? 814 : 792);
+        done(canvas.toDataURL("image/jpeg", 0.9));
+      };
+      img.onerror = function () { done(null); };
+      img.src = data;
+      });
+    });
+  }
+  function download(address, name) {
+    var link = el("a", null, { href: address, download: name });
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+  // the player who is in the picture may keep it on their own phone
+  function saveMemory(subjectId, strokes, caption) {
+    compose(photoOf(subjectId), strokes, caption).then(function (picture_) { if (picture_) download(picture_, "urbano-level33.jpg"); });
+  }
+
+  // ------------------------------------------------------------------ closing the room
+  // the phone's own share sheet when it has one (that is how pictures reach a gallery), else plain downloads
+  function savePictures(pictures) {
+    var files = pictures.map(function (address, i) {
+      var raw = atob(address.slice(address.indexOf(",") + 1)), bytes = new Uint8Array(raw.length);
+      for (var j = 0; j < raw.length; j += 1) bytes[j] = raw.charCodeAt(j);
+      return new File([bytes], "urbano-level33-" + (i + 1) + ".jpg", { type: "image/jpeg" });
+    });
+    if (navigator.canShare && navigator.canShare({ files: files })) { navigator.share({ files: files }).catch(function () {}); return; }
+    pictures.reduce(function (before, address, i) {
+      return before.then(function () { download(address, "urbano-level33-" + (i + 1) + ".jpg"); return wait(400); });
+    }, Promise.resolve());
+  }
+  function openCloser() {
+    var code = session.code, album = view.album.slice();
+    var sheet = el("div", null, { class: "sheet" });
+    var shut = function () { closer.style.display = "none"; closer.textContent = ""; };
+    add(sheet, el("h2", "¿Seguro que quieres cerrar la sala?"),
+      el("p", "Se borra todo lo que hay en ella: jugadores, puntos y fotos. No se puede deshacer."));
+    if (album.length) {
+      var ready = null;
+      var save = button("Preparando las fotos…", function () { if (ready) savePictures(ready); });
+      save.disabled = true;
+      add(sheet, el("p", "Si quieres quedarte con las fotos de los juegos (" + album.length + "), descárgalas antes.", { class: "mute" }), row(save));
+      Promise.all(album.map(function (entry) {
+        var bytes = api("GET", "/" + code + "/photos/" + encodeURIComponent(entry.photo)).then(function (r) { return r.ok ? r.data.image : null; });
+        return compose(bytes, entry.strokes, entry.caption);
+      })).then(function (pictures) {
+        ready = pictures.filter(Boolean);
+        save.textContent = "Descargar fotos (" + ready.length + ")";
+        save.disabled = !ready.length;
+      }).catch(function () { save.textContent = "No pude preparar las fotos"; });
+    }
+    add(sheet, row(button("Sí, cerrar y borrar", function () {
+      api("DELETE", "/" + code).then(function (r) {
+        if (!r.ok) return fail(r.data.error);
+        shut();
+        farewell = "Sala cerrada. Se borró todo su contenido.";
+        errorBox.textContent = "";
+        leave();
+      });
+    }, "danger")), row(button("Cancelar", shut, "ghost")));
+    closer.textContent = "";
+    closer.appendChild(sheet);
+    closer.style.display = "grid";
+  }
+
+  function selfieStep(sheet, ch) {
+    var round = ch.round, me = view.you.id, sent = ch.selfies.indexOf(me) >= 0;
+    var waiting = pendingSelfie && pendingSelfie.round === round;
+    if (waiting) {
+      add(sheet, photoBox(pendingSelfie.image, "mid"), row(
+        button("Usar esta foto", function () { var image = pendingSelfie.image; pendingSelfie = null; act({ type: "selfie", round: round, image: image }); sigs.modal = ""; }),
+        button("Otra", function () { picker.click(); }, "ghost")));
+    } else if (sent) {
+      add(sheet, photoBox(photoOf(me), "mid"), row(button("Cambiar", function () { picker.click(); }, "ghost small"), takeBackButton()));
+    } else {
+      add(sheet, row(button("📸 Tomar selfie", function () { picker.click(); })));
+    }
+    add(sheet, el("p", "La verán los de esta sala y van a jugar con ella. Quien creó la sala puede guardar las fotos de los juegos. Puedes quitarla cuando quieras; todo se borra al cerrar la sala.", { class: "mute" }),
+      el("p", "Listas " + ch.selfies.length + " de " + ch.participants.length + ".", { class: "mute" }));
+  }
+
+  // simple reference pictures of our own, one per prompt of the drawing game
+  var REFERENCES = {
+    "P-19-01": ["M50 6 L44 40 L30 92 M50 6 L56 40 L70 92", "M38 62 L62 62 M43 42 L57 42 M34 92 Q50 68 66 92"],
+    "P-19-02": ["M8 90 L38 38 L62 38 L92 90 Z", "M42 38 Q38 20 48 10 M50 36 L50 14 M58 38 Q64 22 56 12 M44 38 L40 58 L48 52 L52 68"],
+    "P-19-03": ["M25 45 L22 14 L40 30 Q50 26 60 30 L78 14 L75 45 Q82 78 50 82 Q18 78 25 45", "M38 50 L38 54 M62 50 L62 54 M46 64 L50 68 L54 64 M10 60 L34 64 M10 74 L34 70 M90 60 L66 64 M90 74 L66 70"],
+    "P-19-04": ["M50 92 L12 22 Q50 2 88 22 Z", "M16 30 Q50 12 84 30", "M38 40 a7 7 0 1 0 0.1 0 M60 34 a7 7 0 1 0 0.1 0 M50 60 a7 7 0 1 0 0.1 0"],
+    "P-19-05": ["M50 6 Q70 26 66 68 L34 68 Q30 26 50 6", "M34 52 L18 76 L34 68 M66 52 L82 76 L66 68 M50 28 a8 8 0 1 0 0.1 0", "M40 72 L44 94 L50 80 L56 94 L60 72"],
+    "P-19-06": ["M52 90 Q44 62 54 34", "M54 34 Q30 16 12 34 M54 34 Q38 8 18 12 M54 34 Q62 8 86 14 M54 34 Q80 24 90 44", "M6 90 Q50 76 94 90"]
+  };
+  function reference(promptId) {
+    var paths = REFERENCES[promptId];
+    if (!paths) return null;
+    var root = svg("svg", { class: "refpic", viewBox: "0 0 100 100" });
+    paths.forEach(function (d) { root.appendChild(svg("path", { d: d, fill: "none", stroke: "#111", "stroke-width": 2.5, "stroke-linecap": "round", "stroke-linejoin": "round" })); });
+    return root;
+  }
+
+  // ------------------------------------------------------------------ popups
+  function popupKey(g) {
+    if (queue.length) return "news";
+    if (g.status === "FINISHED") return "";
+    if (g.challenge) return "ch:" + g.challenge.round;
+    var turn = g.turn;
+    if (turn && turn.phase === "EVENT") return "ev:" + turn.seq;
+    return "";
+  }
+  function drawModal(g) {
+    var key = animating ? "" : popupKey(g);
+    if (!key || key === minimized) { modal.style.display = "none"; sigs.modal = ""; return; }
+    if (key === "news" && (queue[0].type === "move" || queue[0].type === "crossroads")) { modal.style.display = "none"; sigs.modal = ""; return; }
+    var sig = JSON.stringify([key, key === "news" ? [queue[0].type, queue[0].event && queue[0].event.turnSeq, queue[0].result && queue[0].result.round, queue[0].decree && queue[0].decree.round] : [g.challenge, g.turn, view.texts, g.players.map(function (p) { return p.automatic; })], queue.length, view.photos]);
+    var padding = g.challenge && (g.challenge.input === "DRAWING" || g.challenge.input === "PAINT") && g.challenge.step === "WRITE" && g.challenge.deadline !== null && g.challenge.yourText === null && key !== "news";
+    if (padding) sig = "pad:" + key + ":" + g.challenge.yourSubjectId + ":" + JSON.stringify(view.photos);
+    if (sigs.modal === sig) return;
+    sigs.modal = sig;
+    var kept = {};
+    Array.prototype.forEach.call(modal.querySelectorAll("input[id], textarea[id]"), function (i) { kept[i.id] = i.value; });
+    var focused = document.activeElement && document.activeElement.id;
+    modal.textContent = "";
+    var sheet = el("div", null, { class: "sheet" });
+    if (key === "news" && queue[0].type === "rules") rulesSheet(sheet, queue[0]);
+    else if (key === "news" && queue[0].type === "spin") spinSheet(sheet, queue[0]);
+    else if (key === "news") newsSheet(sheet, queue[0]);
+    else {
+      if (g.challenge) challengeSheet(sheet, g);
+      else eventSheet(sheet, g);
+      var skip = g.turn ? skipButton(g) : null;
+      sheet.appendChild(row(button("Ver el tablero", function () { minimized = key; render(); }, "ghost small"), skip));
+    }
+    modal.appendChild(sheet);
+    modal.style.display = "grid";
+    Object.keys(kept).forEach(function (id) { var i = document.getElementById(id); if (i) i.value = kept[id]; });
+    if (focused) { var f = document.getElementById(focused); if (f) f.focus(); }
+  }
+
+  function head(sheet, eyebrow, title, deadline) {
+    add(sheet, deadline ? el("span", "", { class: "timer", "data-deadline": String(deadline) }) : null, el("div", eyebrow, { class: "eyebrow" }), el("h2", title));
+  }
+  function sidesBox(sides) {
+    var box = function (color) { var s = el("div", null, { class: "side " + color }); add(s, el("span", sides[color].map(function (id) { return member(id).avatar; }).join(" ")), el("div", sides[color].map(nameOf).join(", "))); return s; };
+    return add(el("div", null, { class: "sides" }), box("BLUE"), el("b", "VS"), box("RED"));
+  }
+
+  function newsSheet(sheet, item) {
+    var g = view.game;
+    if (item.type === "event") {
+      var e = item.event, who = faceOf(e.playerId);
+      head(sheet, "Resultado", who);
+      if (e.kind === "TRUTH_OR_DARE") {
+        var word = { FULFILLED: "Cumplió", NOT_FULFILLED: "No cumplió", PASSED: "Pasó", SKIPPED: "No jugó" }[e.outcome];
+        add(sheet, el("div", word + " " + signed(e.points), { class: "big" }), e.votesFor + e.votesAgainst ? el("p", "Votos: " + e.votesFor + " a " + e.votesAgainst, { class: "mute" }) : null);
+      } else if (e.kind === "DUEL") {
+        if (e.outcome !== "NO_OPPONENT" && e.points.player !== e.points.opponent) sheet.classList.add("ug-win");
+        if (e.outcome === "NO_OPPONENT") add(sheet, el("p", "No había rival para el duelo."));
+        else add(sheet, el("div", e.correct.player + " – " + e.correct.opponent, { class: "big" }), el("p", faceOf(e.playerId) + " " + signed(e.points.player) + " · " + faceOf(e.opponentId) + " " + signed(e.points.opponent)));
+      } else if (e.kind === "ROULETTE") add(sheet, el("p", e.wheel === "BAD" ? "La ruleta negra paró en" : "La ruleta de la suerte paró en"), el("div", item.sector || signed(e.points), { class: "big" }));
+      else if (e.kind === "SHOT") add(sheet, el("div", e.targetId ? "🥃 " + faceOf(e.targetId) : e.automatic ? "Nadie toma" : "🥃 " + signed(e.points), { class: "big" }), el("p", e.targetId ? who + " le mandó el trago." : ""));
+      else add(sheet, el("div", signed(e.points), { class: "big" }), el("p", e.option === 0 ? "Fue a lo seguro." : "Arriesgó."));
+      if (e.kind === "SHOT" || e.kind === "CHOICE") { var blue = e.kind === "SHOT" ? !e.automatic && !e.targetId : !e.automatic && e.points > 0; add(sheet, el("div", "Queda en " + (blue ? "Azul" : "Rojo"), { class: "land " + (blue ? "BLUE" : "RED") })); }
+    } else if (item.type === "challenge") {
+      var lc = item.result;
+      head(sheet, "Juego de la ronda " + lc.round, item.name || "Resultado");
+      if (lc.skipped) add(sheet, el("p", "No se jugó: faltaba gente."));
+      else {
+        if (lc.sides) add(sheet, sidesBox(lc.sides), el("div", lc.winner ? "Ganan los " + SIDE[lc.winner] : "Empate", { class: "big", style: "font-size:28px" }));
+        var ids = Object.keys(lc.points);
+        if (lc.winner || ids.some(function (id) { return lc.points[id] > 0; })) sheet.classList.add("ug-win");
+        if (!ids.length) add(sheet, el("p", "Nadie puntuó.", { class: "mute" }));
+        if (lc.offBy) Object.keys(lc.offBy).sort(function (a, b) { return lc.offBy[a] - lc.offBy[b]; }).forEach(function (id) { add(sheet, el("p", faceOf(id) + " quedó a " + (lc.offBy[id] / 1000).toFixed(2) + " s", { class: "mute" })); });
+        ids.sort(function (a, b) { return lc.points[b] - lc.points[a]; }).forEach(function (id) { add(sheet, el("p", faceOf(id) + "  " + signed(lc.points[id]))); });
+        if (lc.entries) lc.entries.filter(function (x) { return !x.hidden; }).forEach(function (x) {
+          var who = faceOf(x.playerId) + " (" + x.votes + ")";
+          if (x.subjectId) {
+            var onIt = lc.id === "P-20" ? x.text : null, words = lc.id === "P-21" ? x.text : null;
+            add(sheet, painted(x.subjectId, onIt || "[]", "mid"), words ? el("p", "«" + words + "»") : null, el("p", lc.id === "P-22" ? who : "Foto de " + faceOf(x.subjectId) + " · por " + who, { class: "mute" }));
+            if (x.subjectId === view.you.id && view.photos[x.subjectId]) add(sheet, row(button("Guardar recuerdo", function () { saveMemory(x.subjectId, onIt, words); }, "small"), takeBackButton()));
+          } else add(sheet, lc.id === "P-19" ? row(picture(x.text, "thumb"), el("span", who)) : el("p", "«" + x.text + "» — " + who, { class: "mute" }));
+        });
+      }
+    } else {
+      var d = item.decree;
+      head(sheet, "La IA", "Decreto");
+      add(sheet, el("p", item.text || ""));
+      Object.keys(d.points).forEach(function (id) { add(sheet, el("p", faceOf(id) + " " + signed(d.points[id]))); });
+      if (view.you.isHost && d.criterion === "TABLE" && g.lastDecree && g.lastDecree.round === d.round) add(sheet, row(button("Cambiar decreto", function () { seen.decree = 0; queue.shift(); act({ type: "replaceDecree", round: d.round, replaced: g.lastDecree.replaced }); }, "ghost small")));
+    }
+    add(sheet, row(button("Continuar", function () { queue.shift(); render(); })));
+  }
+
+  function eventSheet(sheet, g) {
+    var turn = g.turn, mine = turn.playerId === view.you.id, who = faceOf(turn.playerId), seq = turn.seq, e = turn.event, t = view.texts;
+    if (e.kind === "TRUTH_OR_DARE") {
+      head(sheet, who, "🎭 Verdad o reto", turn.deadline);
+      if (e.step === "CHOOSE") {
+        if (mine) add(sheet, row(button("Verdad", function () { act({ type: "truthOrDare", turnSeq: seq, kind: "TRUTH" }); }, "ghost"), button("Reto", function () { act({ type: "truthOrDare", turnSeq: seq, kind: "DARE" }); })));
+        else add(sheet, el("p", "Está eligiendo.", { class: "mute" }));
+        return;
+      }
+      add(sheet, el("p", (e.choice === "DARE" ? "Reto: " : "Verdad: ") + (t.card || "")));
+      if (e.step === "PERFORM") {
+        if (mine) add(sheet, row(button("Hecho", function () { act({ type: "finish", turnSeq: seq, outcome: "DONE" }); }),
+          e.adult ? button("Hecho (sustituto)", function () { act({ type: "finish", turnSeq: seq, outcome: "DONE", substitute: true }); }) : null,
+          button("Paso (−3)", function () { act({ type: "finish", turnSeq: seq, outcome: "PASS" }); }, "ghost")));
+        if (view.you.isHost) add(sheet, row(button("Cambiar carta", function () { act({ type: "replaceCard", turnSeq: seq, replaced: e.replaced }); }, "ghost small")));
+      } else {
+        add(sheet, el("p", "¿Cumplió? Votaron " + e.voted.length + " de " + e.voters.length + ".", { class: "mute" }));
+        if (e.voters.indexOf(view.you.id) >= 0 && e.yourVote === null) add(sheet, row(button("Cumplió", function () { act({ type: "vote", turnSeq: seq, fulfilled: true }); }), button("No cumplió", function () { act({ type: "vote", turnSeq: seq, fulfilled: false }); }, "ghost")));
+        else if (e.yourVote !== null) add(sheet, el("p", "Tu voto: " + (e.yourVote ? "cumplió" : "no cumplió"), { class: "mute" }));
+      }
+    } else if (e.kind === "DUEL_CHOICE") {
+      head(sheet, who, "⚔️ Duelo", turn.deadline);
+      add(sheet, el("p", mine ? "Elige a quién retar. Quien gane le quita puntos al otro." : "Está eligiendo rival."));
+      if (mine) { var r = row(); e.candidates.forEach(function (id) { add(r, button(faceOf(id), function () { act({ type: "opponent", turnSeq: seq, opponentId: id }); })); }); add(sheet, r); }
+    } else if (e.kind === "DUEL") {
+      head(sheet, "Pregunta " + Math.min(e.index + 1, e.questionCount) + " de " + e.questionCount, "⚔️ " + who + " contra " + faceOf(e.opponentId), turn.deadline);
+      if (e.last) add(sheet, el("p", e.last.winnerId ? "⚡ " + faceOf(e.last.winnerId) + " se llevó la anterior." : "Nadie acertó la anterior.", { class: "mute" }));
+      if (turn.deadline === null) {
+        var duelists = [turn.playerId, e.opponentId];
+        add(sheet, el("p", "Pongan los teléfonos en la mesa. Empieza cuando los dos digan listo."));
+        duelists.forEach(function (id) { add(sheet, el("p", (e.ready.indexOf(id) >= 0 ? "✅ " : "⏳ ") + faceOf(id))); });
+        if (duelists.indexOf(view.you.id) >= 0 && e.ready.indexOf(view.you.id) < 0) add(sheet, row(button("¡Listo!", function () { act({ type: "duelReady", turnSeq: seq }); })));
+        if (view.you.isHost) add(sheet, row(button("Empezar ya", function () { act({ type: "skip", turnSeq: seq }); }, "ghost small")));
+        return;
+      }
+      if (!e.questions) add(sheet, el("p", "Solo ellos ven las preguntas. El primero que acierta se la lleva.", { class: "mute" }));
+      else {
+        var q = e.questions[e.index];
+        if (!q || !t.question) add(sheet, el("div", "Prepárate…", { class: "big" }));
+        else if ((e.answered[view.you.id] || 0) > e.index) add(sheet, el("p", "Fallaste. Tu rival todavía puede contestar.", { class: "mute" }));
+        else {
+          add(sheet, el("p", "El primero que acierta se la lleva. Un intento.", { class: "mute" }));
+          fourChoices(sheet, t.question, function (v) { act({ type: "duelAnswer", turnSeq: seq, question: e.index, value: v }); });
+        }
+      }
+    } else if (e.kind === "SHOT") {
+      head(sheet, who, "🥃 Trago o puntos", turn.deadline);
+      add(sheet, el("p", "Quien tome puede hacer en su lugar el reto sin alcohol.", { class: "mute" }));
+      if (mine) { var shots = row(button("Tomo yo (+3)", function () { act({ type: "shot", turnSeq: seq, targetId: null }); })); e.candidates.forEach(function (id) { add(shots, button("Que tome " + faceOf(id), function () { act({ type: "shot", turnSeq: seq, targetId: id }); }, "ghost")); }); add(sheet, shots); }
+      else add(sheet, el("p", "Está decidiendo quién toma.", { class: "mute" }));
+    } else if (e.kind === "ROULETTE") {
+      var bad = e.wheel === "BAD";
+      head(sheet, who, bad ? "💀 Ruleta negra" : "🍀 Ruleta de la suerte", turn.deadline);
+      add(sheet, el("p", mine ? "Toca Frenar: la ruleta se va deteniendo sola y te toca donde quede la flecha." : "Está girando la ruleta.", { class: "mute" }));
+      var wheel = wheelNode(e.wheel);
+      wheel.id = "wheel";
+      wheel.setAttribute("data-start", e.startAngle);
+      wheel.setAttribute("data-speed", e.speed);
+      wheel.setAttribute("data-opened", e.openedAt);
+      add(sheet, wheelBox(wheel));
+      if (mine) add(sheet, row(button("¡Frenar!", function () { act({ type: "stop", turnSeq: seq }); })));
+    } else {
+      var labels = t.choice || ["Opción 1", "Opción 2"];
+      head(sheet, who, "🎲 Elige", turn.deadline);
+      if (mine) add(sheet, row(button(labels[0], function () { act({ type: "option", turnSeq: seq, option: 0 }); }, "ghost"), button(labels[1], function () { act({ type: "option", turnSeq: seq, option: 1 }); })));
+      else add(sheet, el("p", "Está eligiendo entre: " + labels[0] + " / " + labels[1], { class: "mute" }));
+    }
+  }
+
+  function fourChoices(sheet, question, send) {
+    var box = el("div", null, { class: "choices" });
+    question.options.forEach(function (label, i) { box.appendChild(button(label, function () { send(i); }, "ghost")); });
+    add(sheet, el("h2", question.text), box);
+  }
+
+  function challengeSheet(sheet, g) {
+    var ch = g.challenge, t = view.texts, round = ch.round, me = view.you.id;
+    var inIt = ch.participants.indexOf(me) >= 0;
+    var surprise = ch.step === "SELFIE" && ch.input !== "POSE";
+    head(sheet, FORMAT[ch.format] || "", surprise ? "Selfie sorpresa" : t.challengeName || ch.id, ch.deadline);
+    if (ch.sides) add(sheet, sidesBox(ch.sides));
+    add(sheet, el("p", surprise ? "Súbete una selfie. Ya verás para qué." : HOW[ch.id] || "", { class: "mute" }));
+    if (ch.deadline === null) {
+      if (view.you.isHost) add(sheet, row(button("Empezar juego", function () { act({ type: "startChallenge", round: round }); })));
+      else add(sheet, el("p", "Empieza cuando quien creó la sala lo diga."));
+      return;
+    }
+    if (t.prompt && ch.mechanic !== "TIMED_TAP") add(sheet, el("p", t.prompt));
+    if (ch.input === "DRAWING" && ch.step === "WRITE") add(sheet, reference(ch.promptId));
+    if (!inIt) { add(sheet, el("p", "Esta la miras desde fuera.", { class: "mute" })); return; }
+    if (ch.mechanic === "WRITE_VOTE") {
+      var onPhoto = ch.input === "PAINT", strokes = ch.input === "DRAWING" || onPhoto, subject = ch.yourSubjectId;
+      var show = function (text, subjectId, cls) {
+        if (onPhoto) return painted(subjectId, text, cls);
+        if (ch.input === "DRAWING") return picture(text, cls);
+        if (ch.input === "POSE") return photoBox(photoOf(subjectId), cls);
+        if (ch.input === "CAPTION") return add(el("div", null, { class: "grow" }), photoBox(photoOf(subjectId), cls), el("div", "«" + text + "»"));
+        return el("span", "«" + text + "»", { class: "grow" });
+      };
+      if (ch.step === "SELFIE") selfieStep(sheet, ch);
+      else if (ch.step === "WRITE") {
+        if (subject) add(sheet, el("p", "Te tocó la foto de " + faceOf(subject) + ".", { class: "mute" }));
+        if (ch.yourText !== null) add(sheet, show(ch.yourText, subject, "thumb"), el("p", "Enviado. Van " + ch.submitted.length + " de " + ch.participants.length + ".", { class: "mute" }));
+        else if ((onPhoto || ch.input === "CAPTION") && !subject) add(sheet, el("p", "No quedó ninguna foto para ti en esta ronda."));
+        else if (strokes) drawingPad(sheet, round, onPhoto ? subject : null);
+        else {
+          var area = el("textarea", null, { id: "entry-" + round, maxlength: "140", rows: "3", placeholder: "Máximo 140 caracteres" });
+          add(sheet, subject ? photoBox(photoOf(subject), "mid") : null, area, row(button("Enviar", function () { if (area.value.trim()) act({ type: "entry", round: round, text: area.value }); })));
+        }
+        if (ch.selfies.indexOf(me) >= 0) add(sheet, row(takeBackButton()));
+      } else {
+        add(sheet, el("p", ch.yourVote !== null ? "Ya votaste. Votaron " + ch.voted.length + " de " + ch.participants.length + "." : "Vota por la mejor (no la tuya)."));
+        ch.entries.forEach(function (entry) {
+          if (entry.hidden) return;
+          var line = row(show(entry.text, entry.subjectId, "thumb"));
+          if (entry.subjectId && ch.input !== "POSE") add(line, el("span", faceOf(entry.subjectId), { class: "mute" }));
+          if (entry.entryId === ch.yourEntryId) add(line, el("span", "(tuya)", { class: "mute" }));
+          else if (ch.yourVote === null) add(line, button("Votar", function () { act({ type: "entryVote", round: round, entryId: entry.entryId }); }, "small"));
+          if (entry.subjectId === me) add(line, takeBackButton());
+          if (view.you.isHost) add(line, button("Ocultar", function () { act({ type: "hideEntry", round: round, entryId: entry.entryId }); }, "ghost small"));
+          add(sheet, line);
+        });
+      }
+    } else if (ch.mechanic === "TIMED_TAP") {
+      var local = tapLocal && tapLocal.round === round ? tapLocal : null;
+      if (ch.tapped.indexOf(me) >= 0) add(sheet, el("p", "Paraste el reloj. Pararon " + ch.tapped.length + " de " + ch.participants.length + ".", { class: "mute" }));
+      else if (ch.started.indexOf(me) < 0 && !local) {
+        add(sheet, el("div", "0.00", { class: "big" }), row(button("EMPEZAR", function () {
+          if (busy) return;
+          tapLocal = { round: round, at: performance.now() };
+          act({ type: "startClock", round: round });
+          sigs.modal = "";
+          render();
+        })));
+      } else {
+        add(sheet, el("div", "?.??", { class: "big", id: "clock" }), row(button("PARAR", function () {
+          act({ type: "tap", round: round, elapsedMs: local ? performance.now() - local.at : null });
+        })));
+      }
+    } else if (ch.mechanic === "QUIZ") {
+      var q = ch.questions[ch.index];
+      add(sheet, el("p", "Pregunta " + Math.min(ch.index + 1, ch.questionCount) + " de " + ch.questionCount, { class: "mute" }));
+      if (!q) add(sheet, el("div", "Prepárate…", { class: "big" }));
+      else if ((ch.answered[me] || 0) > ch.index) add(sheet, el("p", "Respondiste. Esperando a los demás.", { class: "mute" }));
+      else if (q.kind === "CHOICE" && t.question) fourChoices(sheet, t.question, function (v) { act({ type: "quizAnswer", round: round, question: ch.index, value: v }); });
+      else add(sheet, el("p", t.statement || ""), row(button("Verdadero", function () { act({ type: "quizAnswer", round: round, question: ch.index, value: true }); }), button("Falso", function () { act({ type: "quizAnswer", round: round, question: ch.index, value: false }); }, "ghost")));
+    } else {
+      if (ch.yourPick !== null) add(sheet, el("p", "Elegiste. Eligieron " + ch.picked.length + " de " + ch.participants.length + ".", { class: "mute" }));
+      else {
+        var picks = row();
+        var pick = function (label, value) { add(picks, button(label, function () { act({ type: "pick", round: round, value: value }); }, "small")); };
+        if (ch.mechanic === "LONELY_NUMBER") for (var n = 1; n <= ch.options; n += 1) pick(String(n), n);
+        else if (ch.mechanic === "SAFE_RISKY") { pick("Seguro +3", 0); pick("Arriesgar", 1); }
+        else if (ch.optionPlayers) ch.optionPlayers.forEach(function (id, i) { pick(faceOf(id), i); });
+        else (t.options || []).forEach(function (label, i) { pick(label, i); });
+        add(sheet, picks);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------ clocks
+  function animate() {
+    var now = serverNow();
+    Array.prototype.forEach.call(document.querySelectorAll("[data-deadline]"), function (node) {
+      node.textContent = Math.max(0, Math.ceil((Number(node.getAttribute("data-deadline")) - now) / 1000)) + " s";
+    });
+    var wheel = document.getElementById("wheel");
+    if (wheel) {
+      var angle = Number(wheel.getAttribute("data-start")) + Number(wheel.getAttribute("data-speed")) * (now - Number(wheel.getAttribute("data-opened"))) / 1000;
+      wheel.style.transform = "rotate(" + (-angle) + "deg)";
+    }
+    var clock = document.getElementById("clock");
+    if (clock && tapLocal) {
+      var elapsed = performance.now() - tapLocal.at;
+      clock.textContent = elapsed < 1000 ? (elapsed / 1000).toFixed(2) : "?.??";
+    }
+    requestAnimationFrame(animate);
+  }
+
+  render();
+  refresh();
+  (function poll() {
+    var duel = view && view.game && view.game.turn && view.game.turn.event && view.game.turn.event.kind === "DUEL";
+    setTimeout(function () { refresh(); poll(); }, duel ? 300 : 1000);
+  })();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

@@ -123,9 +123,9 @@ describe("the Home: a featured card, then four experiences with one way into eac
     expect(existsSync(path.join(PUBLIC, "halloween-2026.html"))).toBe(true);
   });
 
-  it("has no link into a flow: the page body links to the four experiences, to the room of URBANO Papelitos, to URBANO Towers and to the past event; its buttons only show and hide what is already written; there is no form", () => {
+  it("has no link into a flow: the page body links to the four experiences, to URBANO Level 33, to the room of URBANO Papelitos, to URBANO Towers and to the past event; its buttons only show and hide what is already written; there is no form", () => {
     const main = doc.querySelector("main")!;
-    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
     expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle"]);
@@ -222,12 +222,12 @@ describe("the Home: a featured card, then four experiences with one way into eac
     const imgs = Array.from(doc.querySelectorAll("main img"));
     for (const img of imgs) expect(img.getAttribute("alt"), img.getAttribute("src")!).toBe("");
     const photos = imgs.filter((i) => i.getAttribute("src")!.startsWith("/assets/home/"));
-    expect(photos).toHaveLength(5); // the four experience cards and the past event
+    expect(photos).toHaveLength(6); // the four experience cards, the past event and the announced Level 33
     for (const img of photos) {
       expect(img.getAttribute("width")).toBe("1280");
       expect(img.getAttribute("height")).toBe("720");
     }
-    // five different files: no card shows the same photograph as another
+    // six different files: no card shows the same photograph as another
     expect(new Set(photos.map((i) => i.getAttribute("src"))).size).toBe(photos.length);
     // the other pictures are the games' own marks, one per game, in page order
     const marks = imgs.filter((i) => !photos.includes(i)).map((i) => i.getAttribute("src"));
