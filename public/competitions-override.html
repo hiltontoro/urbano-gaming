@@ -1,0 +1,531 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Override decisions — URBANO Gaming</title>
+<meta name="robots" content="noindex" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  /*
+   * URBANO override (internal) - Founder decision 2026-12-12. This page does NOT decide who may override: knowing the address grants nothing.
+   * The database authorizes every request from the signed-in member's real authority. Names and reasons reach the page only through textContent.
+   */
+  :root {
+    --bg-page: #0a0a0a; --bg-card: #161616; --surface-2: #1c1c1c;
+    --ink: #f5f1e8; --muted: #a9a496; --line: #2a2a2a; --line-strong: #8f8a7c;
+    --gold: #d4af37; --primary-fill: #f5f1e8; --primary-ink: #0a0a0a;
+    --exp-purple: #7c3aed; --exp-purple-glow: rgba(124, 58, 237, 0.45); --exp-purple-bg: rgba(124, 58, 237, 0.12);
+    --good: #4ade80; --bad: #f87171;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-page); color: var(--ink); margin: 0; padding: 0 0 60px; font-size: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+  .shell-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: 8px; max-width: 1000px; margin: 0 auto; padding: 20px 20px 0; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; }
+  .brand-mark-wrap { position: relative; display: inline-flex; width: 24px; height: 26px; flex-shrink: 0; }
+  .brand-mark-wrap::before { content: ""; position: absolute; inset: -9px; background: radial-gradient(circle, var(--exp-purple-glow) 0%, transparent 70%); filter: blur(4px); z-index: 0; }
+  .brand-mark { position: relative; z-index: 1; width: 24px; height: 26px; display: block; }
+  .brand-word { font-size: 17px; font-weight: 700; letter-spacing: 0.02em; }
+  .brand-badge { background: var(--exp-purple-bg); border: 1px solid var(--exp-purple); color: var(--ink); font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+  .signin-btn { font-family: inherit; font-size: 13px; font-weight: 600; padding: 11px 16px; border-radius: 8px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; min-height: 44px; max-width: 100%; overflow-wrap: anywhere; }
+  .signin-btn:hover { background: var(--surface-2); }
+  /* urbanoAuth.js injects this inline link next to the header button; the page gives it a real touch target. */
+  a[data-urbano-signout][style*="display: inline"] { display: inline-flex !important; align-items: center; min-height: 44px; padding: 0 12px; font-size: 13px !important; }
+  .signin-status { max-width: 1000px; margin: 10px auto 0; padding: 10px 20px 0; font-size: 13px; color: var(--muted); }
+  .back-link { max-width: 1000px; margin: 4px auto 0; padding: 0 20px; font-size: 14px; color: var(--muted); display: flex; align-items: center; min-height: 44px; text-decoration: none; }
+  .back-link:hover { color: var(--ink); }
+  .content { max-width: 1000px; margin: 18px auto 0; padding: 0 20px; }
+  h1 { font-size: 24px; line-height: 1.25; margin: 0 0 8px; }
+  h2 { font-size: 18px; margin: 0 0 6px; }
+  h3 { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin: 16px 0 6px; }
+  p { margin: 0 0 12px; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; align-items: center; }
+  .tab-btn { font-family: inherit; font-size: 14px; font-weight: 600; padding: 11px 16px; border-radius: 10px; border: 1px solid var(--line-strong); background: transparent; color: var(--ink); cursor: pointer; min-height: 46px; }
+  .tab-btn[aria-pressed="true"] { background: var(--primary-fill); color: var(--primary-ink); border-color: var(--primary-fill); }
+  .card { border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); padding: 20px; margin: 0 0 16px; }
+  .card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .status-pill { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 5px 12px; border-radius: 999px; background: rgba(255,255,255,0.04); color: var(--ink); border: 1px solid var(--line-strong); display: inline-block; }
+  .status-pill.good { color: var(--good); border-color: var(--good); }
+  .status-pill.bad { color: var(--bad); border-color: var(--bad); }
+  .status-pill.gold { color: var(--gold); border-color: var(--gold); }
+  dl.facts { margin: 12px 0 0; display: grid; grid-template-columns: 1fr; gap: 0; }
+  dl.facts dt { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-top: 10px; }
+  dl.facts dd { margin: 2px 0 0; white-space: pre-wrap; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .btn-primary { font-family: inherit; font-size: 15px; font-weight: 700; padding: 12px 18px; border-radius: 10px; border: none; background: var(--primary-fill); color: var(--primary-ink); cursor: pointer; min-height: 46px; }
+  .btn-danger { font-family: inherit; font-size: 15px; font-weight: 700; padding: 12px 18px; border-radius: 10px; border: 1px solid var(--bad); background: transparent; color: var(--bad); cursor: pointer; min-height: 46px; }
+  .btn-secondary { font-family: inherit; font-size: 14px; font-weight: 600; padding: 11px 16px; border-radius: 10px; border: 1px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; min-height: 46px; }
+  button:disabled { opacity: 0.55; cursor: not-allowed; }
+  .panel { border: 1px solid var(--line-strong); border-radius: 12px; padding: 14px; margin-top: 14px; background: var(--bg-card); }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+  .field textarea { width: 100%; font-family: inherit; font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); min-height: 100px; resize: vertical; }
+  .field-error { font-size: 14px; color: var(--bad); margin: 6px 0 0; }
+  .msg { font-size: 14px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; }
+  .msg.error { color: var(--bad); }
+  .msg.success { color: var(--good); }
+  .empty-state { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 16px; }
+  @media (min-width: 760px) {
+    /* Label on the left, value on the right, for every short fact; the long ones span the full width, label above value. */
+    dl.facts { grid-template-columns: minmax(150px, 220px) 1fr; column-gap: 24px; align-items: baseline; }
+    dl.facts dd.wide, dl.facts dt.wide { grid-column: 1 / -1; }
+  }
+  @media (max-width: 640px) {
+    .shell-header { padding: 16px 16px 0; } .brand-word { font-size: 15px; }
+    .signin-btn { font-size: 12px; padding: 11px 12px; }
+    .signin-status, .back-link, .content { padding-left: 16px; padding-right: 16px; }
+    h1 { font-size: 22px; } .card { padding: 16px; }
+    .actions > button { flex: 1 1 100%; }
+  }
+  .lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex-shrink: 0; margin-left: auto; margin-right: 12px; }
+  .lang-switch button { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); background: transparent; border: none; padding: 9px 12px; min-height: 44px; min-width: 44px; cursor: pointer; }
+  .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
+  .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .field input, .field select { width: 100%; font-family: inherit; font-size: 16px; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); min-height: 46px; }
+  .match { border-top: 1px solid var(--line); padding: 12px 0; }
+</style>
+<link rel="stylesheet" href="/competitions-look.css">
+<link rel="stylesheet" href="/competitions-signin.css">
+</head>
+<body>
+
+<div class="shell-header">
+  <div class="brand">
+    <img class="brand-logo" src="/urbano-gaming-lockup.png" alt="URBANO Gaming" />
+  </div>
+  <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+    <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+    <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+  </div>
+  <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
+</div>
+<p class="signin-status" id="signin-status" role="status" aria-live="polite"></p>
+
+<a class="back-link" href="/">← Back to URBANO Gaming</a>
+
+<main class="content" id="main">
+  <p class="eyebrow">URBANO only</p>
+  <h1 id="page-title" tabindex="-1">Override a decision</h1>
+  <p class="sub">Change a match score or date when there is enough proof. The earlier decision stays on record with your reason. Files are deleted 30 days after the tournament ends.</p>
+  <p class="msg" id="page-status" role="status" aria-live="polite"></p>
+  <div id="app" aria-busy="true"><div class="empty-state">Loading…</div></div>
+</main>
+
+<script src="/urbanoI18n.js"></script>
+<script src="/competitionsI18n.es.js"></script>
+<script src="/competitionsI18n.js"></script>
+<script src="/urbanoAuth.js"></script>
+<script src="/competitionCaptainResults.js"></script>
+<script>
+// Server sentences are shown in the reader's language; codes, field names and sentences it does not know stay exactly as they are.
+function readable(json) {
+  const i18n = window.CompetitionsI18n;
+  if (i18n && json && typeof json === "object") {
+    if (typeof json.error === "string") json.error = i18n.serverMessage(json.error);
+    if (Array.isArray(json.problems)) json.problems.forEach((p) => { if (p && typeof p.message === "string") p.message = i18n.serverMessage(p.message); });
+  }
+  return json;
+}
+// The words here are English; /competitionsI18n.es.js holds the Spanish. Without it, say() just fills in the values.
+function say(source) {
+  const values = Array.prototype.slice.call(arguments, 1);
+  const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+  return i18n ? i18n.t(source, values) : source.replace(/\{(\d+)\}/g, (whole, n) => (n < values.length ? String(values[n]) : whole));
+}
+// Dates follow the chosen language; in English they keep the browser's own format, as before.
+function uiLocale() {
+  const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+  return i18n ? i18n.locale() : undefined;
+}
+UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"));
+
+// Only for markup this page wrote itself: the shells hold no data, so every word in them is the page's own.
+function el(html) {
+  const div = document.createElement("div");
+  div.innerHTML = html.trim();
+  return window.CompetitionsI18n ? window.CompetitionsI18n.translate(div.firstElementChild) : div.firstElementChild;
+}
+
+function node(tag, className, text) {
+  const n = document.createElement(tag);
+  if (className) n.className = className;
+  if (text !== undefined && text !== null) n.textContent = text;
+  return n;
+}
+
+async function authedFetch(path, options) {
+  // A request that never answers must not leave a button disabled forever: it is abandoned after 20 seconds and reported as unreachable.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60000);
+  try {
+    const token = await UrbanoAuth.getAccessToken();
+    const headers = Object.assign({ "content-type": "application/json" }, (options && options.headers) || {});
+    if (token) headers.authorization = "Bearer " + token;
+    const res = await fetch(path, Object.assign({ cache: "no-store", signal: controller.signal }, options, { headers }));
+    const json = await res.json().catch(() => null);
+    return { status: res.status, json: readable(json) };
+  } catch (err) {
+    return { status: 0, json: null };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const appEl = document.getElementById("app");
+const pageStatus = document.getElementById("page-status");
+const BASE = "/api/gaming/competitions";
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+let generation = 0;
+
+function report(text, kind) {
+  pageStatus.className = kind === "error" ? "msg error" : "msg success";
+  pageStatus.textContent = text;
+}
+function messageFor(res, fallback) {
+  if (res.status === 0) return say("We could not reach URBANO. Check your connection and try again.");
+  if (res.status === 401) return say("Please sign in again to continue.");
+  if (res.json && typeof res.json.error === "string" && res.status >= 400 && res.status < 500) return res.json.error;
+  return fallback;
+}
+function button(className, text, onClick) {
+  const b = node("button", className, text);
+  b.type = "button";
+  if (onClick) b.addEventListener("click", onClick);
+  return b;
+}
+function field(parent, label, control) {
+  const wrap = node("div", "field");
+  control.id = "f-" + Math.random().toString(36).slice(2);
+  const l = node("label", null, label);
+  l.setAttribute("for", control.id);
+  wrap.append(l, control);
+  parent.appendChild(wrap);
+  return control;
+}
+function input(parent, label, type) {
+  const control = document.createElement("input");
+  control.type = type;
+  return field(parent, label, control);
+}
+const scoreText = (s) => (s ? s.a + " – " + s.b : say("no score"));
+
+async function showList() {
+  const mine = ++generation;
+  appEl.setAttribute("aria-busy", "true");
+  const res = await authedFetch(BASE + "/override");
+  if (mine !== generation) return;
+  appEl.textContent = "";
+  appEl.setAttribute("aria-busy", "false");
+  if (res.status !== 200 || !res.json || !Array.isArray(res.json.competitions)) {
+    const refused = res.status === 404;
+    appEl.appendChild(node("div", "empty-state", refused ? say("You do not have access to override decisions.") : messageFor(res, say("We could not load the tournaments."))));
+    if (!refused) appEl.appendChild(button("btn-secondary", say("Try again"), showList));
+    return;
+  }
+  if (!res.json.competitions.length) {
+    appEl.appendChild(node("div", "empty-state", say("No tournament has been drawn yet.")));
+    return;
+  }
+  for (const c of res.json.competitions) {
+    const card = node("article", "card");
+    card.appendChild(node("h2", null, c.name));
+    card.appendChild(node("p", null, c.state === "COMPLETE" ? say("Complete") : say("In progress")));
+    if (c.escalated > 0) card.appendChild(node("span", "status-pill gold", say("Matches waiting for URBANO: {0}", c.escalated)));
+    const actions = node("div", "actions");
+    actions.appendChild(button("btn-primary", say("Open tournament"), () => { pageStatus.textContent = ""; showTournament(c); }));
+    card.appendChild(actions);
+    appEl.appendChild(card);
+  }
+}
+
+async function showTournament(competition) {
+  const mine = ++generation;
+  appEl.setAttribute("aria-busy", "true");
+  const path = BASE + "/" + encodeURIComponent(competition.competitionId) + "/rounds";
+  const res = await authedFetch(path);
+  if (mine !== generation) return;
+  appEl.textContent = "";
+  appEl.setAttribute("aria-busy", "false");
+  appEl.appendChild(button("btn-secondary", say("All tournaments"), () => { pageStatus.textContent = ""; showList(); }));
+  if (res.status !== 200 || !res.json || !Array.isArray(res.json.matches)) {
+    appEl.appendChild(node("div", "empty-state", messageFor(res, say("We could not load the tournaments."))));
+    return;
+  }
+  const data = res.json;
+  const names = new Map(data.teams.map((t) => [t.id, t.name]));
+  const name = (id) => names.get(id) || say("To be decided");
+  const versus = (m) => say("{0} vs {1}", name(m.A), name(m.B));
+  const card = node("section", "card");
+  card.appendChild(node("h2", null, competition.name));
+  if (data.champion) card.appendChild(node("p", null, say("Champion: {0}", name(data.champion))));
+  const league = data.table.length > 0;
+  const ordered = data.matches.slice().sort((a, b) => (b.status === "ESCALATED") - (a.status === "ESCALATED"));
+  for (const m of ordered) {
+    const row = node("article", "match");
+    row.appendChild(node("strong", null, say("Round {0}", m.round) + " · " + versus(m)));
+    const state = { OPEN: say("Waiting for captain reports."), WAITING: say("One team has reported."), DISPUTED: say("Reports differ"), CLOSED: say("Final score"), ESCALATED: say("Waiting for URBANO") };
+    row.appendChild(node("p", null, [m.result ? scoreText(m.result) : "", m.date || "", state[m.status]].filter(Boolean).join(" · ")));
+    if (m.canOverride) {
+      const slot = node("div");
+      const open = button("btn-secondary", say("Override"), () => { open.hidden = true; overrideForm(slot, competition, m, versus, name, league, () => { open.hidden = false; slot.textContent = ""; }); });
+      open.setAttribute("aria-label", say("Override — {0}", versus(m)));
+      row.append(open, slot);
+    }
+    card.appendChild(row);
+  }
+  appEl.appendChild(card);
+
+  if (data.overrides.length) {
+    const past = node("section", "card");
+    past.appendChild(node("h2", null, say("Decisions overridden by URBANO")));
+    for (const entry of data.overrides) {
+      const row = node("article", "match");
+      row.appendChild(node("strong", null, versus(entry.match)));
+      row.appendChild(node("p", null, say("Before: {0}. Now: {1}.", [scoreText(entry.before.result), entry.before.date || say("no date")].join(", "), [scoreText(entry.after.result), entry.after.date || say("no date")].join(", "))));
+      row.appendChild(node("p", null, say("Reason: {0}", entry.reason)));
+      const files = node("div", "actions");
+      if (entry.filesDeleted) files.appendChild(node("p", null, say("Proof files deleted 30 days after the tournament ended: {0}", entry.proof.join(", "))));
+      else entry.proof.forEach((file, i) => files.appendChild(button("btn-secondary", say("Download {0}", file), () => download(competition.competitionId, entry.id, i + 1, file))));
+      row.appendChild(files);
+      past.appendChild(row);
+    }
+    appEl.appendChild(past);
+  }
+}
+
+async function download(competitionId, overrideId, ordinal, fileName) {
+  try {
+    const token = await UrbanoAuth.getAccessToken();
+    const query = "?competition=" + encodeURIComponent(competitionId) + "&override=" + encodeURIComponent(overrideId) + "&file=" + ordinal;
+    const res = await fetch(BASE + "/override" + query, { cache: "no-store", headers: { authorization: "Bearer " + token } });
+    if (!res.ok) return report(say("We could not download that file."), "error");
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await res.blob());
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  } catch (err) {
+    report(say("We could not download that file."), "error");
+  }
+}
+
+/** A phone photo is often larger than the upload limit: images over 1 MB are redrawn smaller, as JPEG. PDFs travel as they are. */
+async function readProof(file) {
+  let blob = file;
+  if (IMAGE_TYPES.includes(file.type) && file.size > 1024 * 1024) {
+    const bitmap = await createImageBitmap(file);
+    const ratio = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * ratio);
+    canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+  }
+  const url = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  const type = blob === file ? file.type : "image/jpeg";
+  const fileName = blob === file ? file.name : file.name.replace(/\.[^.]*$/, "") + ".jpg";
+  return { name: fileName, type, data: url.slice(url.indexOf(",") + 1) };
+}
+
+async function overrideForm(slot, competition, match, versus, name, league, close) {
+  const mine = generation;
+  const panel = node("div", "panel");
+  panel.appendChild(node("p", null, say("Loading match reports…")));
+  slot.appendChild(panel);
+  const detail = await authedFetch(BASE + "/" + encodeURIComponent(competition.competitionId) + "/rounds?match=" + encodeURIComponent(match.id));
+  if (mine !== generation || !panel.isConnected) return;
+  panel.textContent = "";
+  if (detail.status !== 200 || !detail.json) {
+    panel.append(node("p", "msg error", messageFor(detail, say("Could not load the match reports."))), button("btn-secondary", say("Cancel"), close));
+    return;
+  }
+  const view = detail.json;
+  if (view.escalationReason) panel.appendChild(node("p", "note", say("The organizer could not verify: {0}", view.escalationReason)));
+  const reportedBox = node("div", "reported");
+  for (const side of ["A", "B"]) {
+    const reported = view.reported && view.reported[side];
+    if (reported) reportedBox.appendChild(node("p", null, say("{0} reported: {1}", name(match[side]), scoreText(reported))));
+  }
+  if (reportedBox.children.length) panel.appendChild(reportedBox);
+  panel.appendChild(node("h3", "section-title", say("1. Correct result")));
+  const board = window.CompetitionCaptainResults.scoreboard(name(match.A), name(match.B));
+  panel.appendChild(board.board);
+  const scoreA = board.a;
+  const scoreB = board.b;
+  // Unlike a captain's report, the score may stay empty here: URBANO can change the date alone.
+  scoreA.required = scoreB.required = false;
+  let shootout = null;
+  if (!league) {
+    shootout = document.createElement("select");
+    for (const [value, label] of [["", say("No shootout")], ["A", name(match.A)], ["B", name(match.B)]]) {
+      const option = node("option", null, label);
+      option.value = value;
+      shootout.appendChild(option);
+    }
+    field(panel, say("Shootout winner "), shootout);
+  }
+  const date = input(panel, say("New date"), "date");
+  panel.appendChild(node("p", "msg", say("Leave the scores empty to change only the date.")));
+  panel.appendChild(node("h3", "section-title", say("2. Reason and proof")));
+  const reason = document.createElement("textarea");
+  reason.maxLength = 1000;
+  field(panel, say("Reason for the decision"), reason);
+  const files = input(panel, say("Proof: 1 to 3 photos or PDF files"), "file");
+  files.multiple = true;
+  files.accept = IMAGE_TYPES.concat("application/pdf").join(",");
+  files.parentNode.classList.add("drop");
+  files.parentNode.appendChild(node("span", "drop-hint", say("Tap to take a photo or choose a file")));
+  const chosen = node("div");
+  panel.appendChild(chosen);
+  const size = (bytes) => (bytes < 1024 * 1024 ? say("{0} KB", Math.max(1, Math.round(bytes / 1024))) : say("{0} MB", (bytes / 1024 / 1024).toFixed(1)));
+  files.addEventListener("change", () => {
+    chosen.textContent = "";
+    for (const file of Array.from(files.files)) {
+      const row = node("div", "file-row");
+      row.append(node("span", null, file.name), node("small", null, size(file.size)));
+      chosen.appendChild(row);
+    }
+  });
+
+  const outcome = node("div");
+  const status = node("p", "msg");
+  status.setAttribute("role", "status");
+  let attempt = 0;
+  const fail = (text) => { status.className = "msg error"; status.textContent = text; };
+  // Any edit throws away the warning already shown: what is confirmed is always what the fields say.
+  panel.addEventListener("input", () => { attempt += 1; outcome.textContent = ""; status.textContent = ""; });
+
+  const review = button("btn-primary", say("Review before saving →"), async () => {
+    const serial = ++attempt;
+    outcome.textContent = "";
+    status.className = "msg";
+    status.textContent = "";
+    const body = { competitionId: competition.competitionId, matchId: match.id, reason: reason.value.trim() };
+    if (scoreA.value !== "" || scoreB.value !== "") {
+      if (scoreA.value === "" || scoreB.value === "") return fail(say("Enter both scores."));
+      body.score = { teamAScore: Number(scoreA.value), teamBScore: Number(scoreB.value), shootoutWinner: (shootout && shootout.value) || null };
+    }
+    if (date.value) body.matchDate = date.value;
+    if (!body.reason) return fail(say("A reason is required."));
+    if (!files.files.length || files.files.length > 3) return fail(say("Attach at least one photo or document as proof."));
+    review.disabled = true;
+    const res = await authedFetch(BASE + "/override", { method: "POST", body: JSON.stringify(Object.assign({ preview: true }, body)) });
+    review.disabled = false;
+    if (serial !== attempt || !panel.isConnected) return;
+    if (res.status !== 200 || !res.json) return fail(messageFor(res, say("We could not save that. Please try again.")));
+    const voided = res.json.voided;
+    outcome.appendChild(node("p", null, voided.length ? say("These matches will be emptied and played again:") : say("No other match is affected.")));
+    if (voided.length) {
+      const list = node("ul");
+      for (const m of voided) list.appendChild(node("li", null, say("Round {0}", m.round) + " · " + versus(m) + (m.result ? " · " + scoreText(m.result) : "")));
+      outcome.appendChild(list);
+    }
+    const confirm = button("btn-danger", say("Override the decision"), async () => {
+      confirm.disabled = review.disabled = true;
+      status.className = "msg";
+      status.textContent = say("Saving…");
+      let proof;
+      try {
+        proof = await Promise.all(Array.from(files.files).map(readProof));
+      } catch (err) {
+        confirm.disabled = review.disabled = false;
+        return fail(say("A proof file could not be read."));
+      }
+      const saved = await authedFetch(BASE + "/override", { method: "POST", body: JSON.stringify(Object.assign({ proof, confirmVoid: voided.map((m) => m.id) }, body)) });
+      if (serial !== attempt || !panel.isConnected) return;
+      if (saved.status === 200) {
+        report(say("Decision overridden."));
+        return showTournament(competition);
+      }
+      confirm.disabled = review.disabled = false;
+      fail(messageFor(saved, say("Could not confirm the write. Reload to check.")));
+    });
+    outcome.appendChild(confirm);
+  });
+  const actions = node("div", "actions");
+  actions.append(review, button("btn-secondary", say("Cancel"), close));
+  panel.append(actions, outcome, status);
+}
+
+/**
+ * Opens the shared sign-in panel from this page's own button. urbanoAuth.js closes
+ * its panel on ANY click that lands outside the panel and outside the header
+ * button, so this click must not reach the document, or the panel would open and
+ * shut in the same gesture. It also opens the panel rather than toggling it, and
+ * moves focus into the panel so a keyboard user can type straight away.
+ */
+function openSignInPanel(event) {
+  event.stopPropagation();
+  const header = document.getElementById("btn-signin");
+  if (!header) return;
+  const panel = header.nextElementSibling;
+  const isOpen = !!panel && panel.style.display === "block";
+  if (!isOpen) header.click();
+  setTimeout(() => {
+    const field = document.querySelector("[data-email], [data-code], [data-display-name]");
+    if (field) field.focus();
+  }, 0);
+}
+
+function renderSignedOut() {
+  const card = el(`<section class="card" aria-labelledby="signin-title">
+    <h2 id="signin-title">Sign in to review</h2>
+    <p>Sign in with your URBANO account. Access is decided by the system, not by this page.</p>
+    <div class="actions"><button type="button" class="btn-primary" id="signin-to-review">Sign in with URBANO</button></div>
+  </section>`);
+  card.querySelector("#signin-to-review").addEventListener("click", openSignInPanel);
+  return card;
+}
+
+// Re-draw only on a real change of sign-in state, so a reason being typed is never wiped by a token refresh.
+let renderedAuthStatus = null;
+let authPollTimer = null;
+function stopAuthPoll() { if (authPollTimer) { clearInterval(authPollTimer); authPollTimer = null; } }
+function startAuthPoll() {
+  if (authPollTimer) return;
+  let attempts = 0;
+  authPollTimer = setInterval(async () => {
+    attempts += 1;
+    let state;
+    try { state = await UrbanoAuth.getState(); } catch (e) { return; }
+    if (state.status !== renderedAuthStatus) { stopAuthPoll(); renderApp(); }
+    else if (attempts >= 120) stopAuthPoll();
+  }, 500);
+}
+
+async function renderApp() {
+  let authState;
+  try {
+    authState = await UrbanoAuth.getState();
+  } catch (e) {
+    appEl.textContent = "";
+    appEl.appendChild(node("div", "empty-state", say("We could not check your sign-in.")));
+    appEl.setAttribute("aria-busy", "false");
+    return;
+  }
+  if (authState.status === renderedAuthStatus) return;
+  renderedAuthStatus = authState.status;
+  if (authState.status === "authenticated") { stopAuthPoll(); await showList(); return; }
+  generation += 1;
+  appEl.textContent = "";
+  appEl.setAttribute("aria-busy", "false");
+  appEl.appendChild(authState.status === "unauthenticated" ? renderSignedOut() : node("div", "empty-state", say("Finish signing in with URBANO to continue.")));
+  startAuthPoll();
+}
+
+UrbanoAuth.onAuthStateChange(() => renderApp());
+renderApp();
+</script>
+
+</body>
+</html>

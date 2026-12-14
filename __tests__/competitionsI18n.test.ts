@@ -13,7 +13,7 @@ import { scanUiText } from "./helpers/uiText";
  * dictionary does not load. A single lowercase word chosen by a condition is not recognised as a sentence by the scanner, so it cannot be caught here.
  */
 
-const PAGES = ["public/competitions.html", "public/competitions-admin.html", "public/become-a-host.html", "public/host-applications-admin.html"];
+const PAGES = ["public/competitions.html", "public/competitions-admin.html", "public/become-a-host.html", "public/host-applications-admin.html", "public/competitions-override.html"];
 const SCRIPTS = ["public/competitionsEntries.js", "public/competitionCaptainResults.js", "public/competitionsLifecycle.js"];
 const ATTRIBUTES = ["placeholder", "aria-label", "title", "alt"];
 

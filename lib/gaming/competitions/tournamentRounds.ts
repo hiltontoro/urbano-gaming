@@ -11,11 +11,24 @@ type Match = {
   date?: string; change?: { id: string; date: string | null; reason: string };
   decision?: string; reports: Partial<Record<Side, Report>>; result?: Score;
   reason?: string; goals: { id: string; scorer: string; side: Side }[];
+  /** The organizer could not verify a disagreement and passed it to URBANO. Until it has a result, neither team reports any other match. */
+  escalated?: { at: string; reason: string };
 };
-type Season = { order: string[]; lots: string[]; matches: Match[] };
+type MatchSpot = { id: string; round: number; number: number; A?: string; B?: string };
+type Outcome = { result?: Score; date?: string };
+/** One decision URBANO overrode. It is kept for good; the files that prove it live outside the snapshot and are only named here. */
+export type Override = {
+  id: string; at: string; reason: string; match: MatchSpot; before: Outcome; after: Outcome;
+  voided: (MatchSpot & Outcome)[]; proof: string[];
+};
+type Season = { order: string[]; lots: string[]; matches: Match[]; overrides?: Override[] };
 export type RoundContext = TournamentStructure & {
   host: boolean; admin: boolean; today: string; venue: string; revision: number;
   teams: Team[]; season: Season | null; token: string; state: string; minimumParticipants: number;
+  /** Set by the database: the organizer may still correct a score (always while being played; 48 hours after it is complete). */
+  correctionOpen: boolean;
+  /** Set by the database: the overrides whose proof files still exist. They are deleted 30 days after the tournament ends. */
+  proofsKept?: string[];
 };
 
 export class TournamentError extends Error {}
@@ -86,6 +99,11 @@ export function standings(season: Season) {
   return group(rows, r => r.points).flatMap(tied);
 }
 
+/** The teams with a disagreement waiting for URBANO, in any match other than this one. */
+function heldElsewhere(ctx: RoundContext, m: Match) {
+  return !!ctx.season?.matches.some(x => x.id !== m.id && x.escalated && !x.result
+    && [x.A, x.B].some(team => team === m.A || team === m.B));
+}
 function access(ctx: RoundContext, m: Match, actor: string) {
   const teams = ctx.teams.filter(t => t.id === m.A || t.id === m.B);
   const leaders = teams.filter(t => t.leader);
@@ -97,19 +115,22 @@ function access(ctx: RoundContext, m: Match, actor: string) {
   const either = !!m.reports.A || !!m.reports.B;
   const open = !m.result && !!m.A && !!m.B && ctx.state === "TEAM_REGISTRATION_OPEN";
   const ready = open && !!m.date && !m.change && m.date <= ctx.today;
-  return { team, side, flags: {
+  const held = heldElsewhere(ctx,m);
+  return { team, side, held, flags: {
     canAssignDate: open && host && !m.date,
     canRequestDate: open && !!side && !!m.date && !m.change && !either,
     canDecideDate: open && host && !!m.change,
-    canReport: ready && !!side && !m.reports[side],
-    canResolve: ready && both && neutral && (host || ctx.admin),
+    canReport: ready && !!side && !m.reports[side] && !held && !m.escalated,
+    canResolve: ready && both && neutral && ((host && !m.escalated) || ctx.admin),
+    canEscalate: ready && both && host && !m.escalated,
     canRecover: ready && !both && host && m.date! < ctx.today,
-    canCorrect: !!m.result && host,
+    canCorrect: !!m.result && host && ctx.correctionOpen,
     canAddGoal: !!m.result && !!side && !!m.reports[side] && m.goals.filter(g => g.side === side).length < (side === "A" ? m.result.a : m.result.b),
+    canOverride: ctx.admin && neutral && !!m.A && !!m.B,
   }};
 }
 function status(m: Match) {
-  return m.result ? "CLOSED" : m.reports.A && m.reports.B ? "DISPUTED" : m.reports.A || m.reports.B ? "WAITING" : "OPEN";
+  return m.result ? "CLOSED" : m.escalated ? "ESCALATED" : m.reports.A && m.reports.B ? "DISPUTED" : m.reports.A || m.reports.B ? "WAITING" : "OPEN";
 }
 export function roundView(ctx: RoundContext, actor: string, id?: string | null) {
   const s = ctx.season;
@@ -117,20 +138,27 @@ export function roundView(ctx: RoundContext, actor: string, id?: string | null) 
   if (id) {
     const m = s.matches.find(x => x.id === id);
     if (!m || !m.A || !m.B) return null;
-    const { flags, team, side } = access(ctx,m,actor);
-    if (!team && !ctx.host && !flags.canResolve) return null;
+    const { flags, team, side, held } = access(ctx,m,actor);
+    if (!team && !ctx.host && !flags.canResolve && !flags.canOverride) return null;
     const score = (r: Score) => ({ a:r.a,b:r.b,shootout:r.shootout });
     return { ...flags, league: ctx.kind === "LEAGUE", status: status(m), venue:ctx.venue, matchDate:m.date,
       dateStatus:m.change ? "REQUEST" : m.decision, proposedDate:m.change?.date, dateReason:m.change?.reason, requestId:m.change?.id,
       minimumParticipants:ctx.minimumParticipants, roster:team?.roster, scorers:team?.roster.filter(p => side && m.reports[side]?.players.includes(p.id)),
-      scores:flags.canResolve ? [score(m.reports.A!),score(m.reports.B!)] : undefined };
+      held:!!side && held && !m.result, escalationReason:flags.canOverride ? m.escalated?.reason : undefined,
+      scores:flags.canResolve ? [score(m.reports.A!),score(m.reports.B!)] : undefined,
+      reported:flags.canOverride ? { A:m.reports.A && score(m.reports.A), B:m.reports.B && score(m.reports.B) } : undefined };
   }
   const table = ctx.kind === "LEAGUE" ? standings(s) : [];
   const complete = s.matches.every(m => m.result);
   return { teams:ctx.teams.map(({id,name}) => ({id,name})), table, complete,
     champion:complete ? table[0]?.id ?? winner(s.matches[s.matches.length-1]) : null,
+    overrides:(s.overrides ?? []).map(o => ({ ...o, filesDeleted:!!ctx.proofsKept && !ctx.proofsKept.includes(o.id) })),
     matches:s.matches.map(m => ({ id:m.id,round:m.round,number:m.number,A:m.A,B:m.B,date:m.date,status:status(m),
-      result:m.result,winner:winner(m), controls:!!m.A && !!m.B && (ctx.host || !!access(ctx,m,actor).team || access(ctx,m,actor).flags.canResolve) })) };
+      result:m.result,winner:winner(m), controls:!!m.A && !!m.B && (ctx.host || !!access(ctx,m,actor).team || access(ctx,m,actor).flags.canResolve),
+      correctable:!!m.A && !!m.B && access(ctx,m,actor).flags.canCorrect,
+      // For the reader's own screen only: whether they play in this match, and whether their team still owes its report.
+      mine:ctx.teams.some(t => (t.id === m.A || t.id === m.B) && (t.leader || t.roster.some(p => p.id === actor))),
+      yourTurn:!!m.A && !!m.B && access(ctx,m,actor).flags.canReport, canOverride:access(ctx,m,actor).flags.canOverride })) };
 }
 function validDate(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d\d-\d\d$/.test(value) && Number.isFinite(Date.parse(value))
@@ -171,6 +199,12 @@ export function transition(ctx: RoundContext, actor:string, id:string|null, body
     }
     m.decision = action;
     return save(action);
+  }
+  if ("escalate" in body) {
+    check(f.canEscalate);
+    check(reason, "Give a reason for this decision.");
+    m.escalated = { at:new Date().toISOString(), reason };
+    return save("ESCALATE","ESCALATED");
   }
   if ("goalId" in body) {
     check(f.canAddGoal && side && typeof body.goalId === "string" && /^[a-f0-9-]{36}$/i.test(body.goalId)
@@ -215,6 +249,7 @@ export function transition(ctx: RoundContext, actor:string, id:string|null, body
     }
     m.reason = reason;
   }
+  delete m.escalated;
   m.result = result;
   if (action === "CORRECT") m.goals = [];
   if (!league && prior !== winner(m)) {
@@ -226,4 +261,59 @@ export function transition(ctx: RoundContext, actor:string, id:string|null, body
     }
   }
   return save(action);
+}
+
+const spot = (m: Match): MatchSpot => ({ id:m.id, round:m.round, number:m.number, A:m.A, B:m.B });
+const outcome = (m: Match): Outcome => ({ ...(m.result ? { result:{ ...m.result } } : {}), ...(m.date ? { date:m.date } : {}) });
+const hasActivity = (m: Match) => !!(m.result || m.reports.A || m.reports.B || m.date || m.change || m.escalated);
+
+/**
+ * In a knockout, `from` now sends a different team forward. Every later match that was built on the old winner is emptied, so it is played again;
+ * each one that had anything in it is returned, as it was, for the warning and the trail.
+ */
+function advance(season: Season, from: Match, team: string | undefined): (MatchSpot & Outcome)[] {
+  const next = season.matches.find(x => x.round === from.round+1 && x.number === Math.ceil(from.number/2));
+  if (!next) return [];
+  const voided = hasActivity(next) ? [{ ...spot(next), ...outcome(next) }] : [];
+  const sentOn = winner(next);
+  next[from.number%2 ? "A" : "B"] = team;
+  delete next.result; delete next.date; delete next.change; delete next.decision; delete next.reason; delete next.escalated;
+  next.reports = {};
+  next.goals = [];
+  return sentOn ? [...voided, ...advance(season,next,undefined)] : voided;
+}
+
+/**
+ * URBANO overrides a match: its score, its date, or both, at any time and also after the tournament is complete. Nothing is saved here; the caller shows
+ * `voided` to the person and saves only once they have accepted it. The proof files are checked and stored by the route and the database.
+ */
+export function overrideMatch(ctx: RoundContext, actor: string, id: string, body: Record<string, unknown>, proof: string[]) {
+  check(ctx.season);
+  const season = structuredClone(ctx.season);
+  const m = season.matches.find(x => x.id === id);
+  check(m && m.A && m.B && access(ctx,m,actor).flags.canOverride, "Only URBANO can override this match, and never one of its own teams.");
+  const reason = typeof body.reason === "string" ? body.reason.trim() : "";
+  check(reason && reason.length <= 1000, "Give a reason for this decision.");
+  const newScore = body.score !== undefined && body.score !== null;
+  const newDate = body.matchDate !== undefined && body.matchDate !== null;
+  check(newScore || newDate, "Enter a new score or a new date.");
+  const league = ctx.kind === "LEAGUE";
+  const before = outcome(m), prior = winner(m);
+  if (newDate) {
+    check(validDate(body.matchDate), "Choose a date.");
+    m.date = body.matchDate;
+    delete m.change; delete m.decision;
+  }
+  let voided: (MatchSpot & Outcome)[] = [];
+  if (newScore) {
+    m.result = score(body.score,league);
+    m.date ??= ctx.today;
+    m.reason = reason;
+    m.goals = [];
+    delete m.escalated; delete m.change;
+    if (!league && prior !== winner(m)) voided = advance(season,m,winner(m)!);
+  }
+  const entry: Override = { id:randomUUID(), at:new Date().toISOString(), reason, match:spot(m), before, after:outcome(m), voided, proof };
+  season.overrides = [...(season.overrides ?? []), entry];
+  return { season, entry };
 }
