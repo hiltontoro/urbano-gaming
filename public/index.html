@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
 /* The Home keeps its own styles: the shared /experience.css still dresses the experience pages, and nothing here changes them.
    Phone first. 600px: wide cards. 900px: computer header and two columns. */
@@ -545,6 +546,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* The shared glow (public/glow.css, Founder 2026-12-13). */
+  .xp-feat, .play-card { border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 </style>
 <noscript><style>
 /* without scripts: no menu or tabs to open, so the navigation and every list are simply on the page */
@@ -1504,5 +1508,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   })();
 </script>
 
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>
