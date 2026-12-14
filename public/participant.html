@@ -3796,6 +3796,19 @@ if (new URLSearchParams(location.search).has("debug")) {
 }
 
 restoreState();
+// The address in the big screen's QR (/pantalla.html) carries the room code. It only fills the two room-code fields and then
+// leaves the address: nobody is entered by opening it, and a seat already in this tab stays as it is. Only a value with the
+// shape of a room code is taken; any other «code» parameter is left alone.
+(function prefillRoomCode() {
+  const params = new URLSearchParams(location.search);
+  const code = String(params.get("code") || "").trim().toUpperCase();
+  if (!/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(code)) return;
+  params.delete("code");
+  const rest = params.toString();
+  history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  document.getElementById("p-roomCode").value = code;
+  document.getElementById("ja-roomCode").value = code;
+})();
 initGamingAuthPrefill();
 renderSyncDebug();
 // Participant Unified Entry Slice 002: mirrors the pre-Slice-002
