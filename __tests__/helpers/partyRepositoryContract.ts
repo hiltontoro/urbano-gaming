@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { cancelImpostorMatch, createImpostorMatch, openVote } from "../../lib/impostor/match";
+import { createPizarrazoMatch, endTurn as endPizarrazoTurn } from "../../lib/pizarrazo/match";
 import type { ImpostorMatch } from "../../lib/impostor/types";
 import {
   addPlayer,
@@ -1103,6 +1104,51 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         await repo.closeRoom(t.roomId, t.host.memberId);
         expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
         expect((await repo.getRoom(t.roomId))!.activeMatch).toBeNull();
+      });
+    });
+
+    // ----- Pizarrazo, the third game (party_game_matches) -------------------
+
+    describe("Pizarrazo matches", () => {
+      async function table() {
+        const opened = await openRoom("Hosta");
+        const ids = [opened.host.memberId];
+        for (const name of ["Ana", "Beto", "Carla"]) ids.push((await join(opened.code, name)).memberId);
+        const members = ids.map((memberId, i) => ({ memberId, displayName: `P${i}` }));
+        const deal = () =>
+          createPizarrazoMatch({
+            id: randomUUID(),
+            roomId: opened.roomId,
+            members,
+            teams: [ids.slice(0, 2), ids.slice(2)],
+            turnsPerTeam: 1,
+            now: NOW(),
+          });
+        return { ...opened, deal };
+      }
+
+      it("is created, read, saved by version and final once finished", async () => {
+        const t = await table();
+        const match = t.deal();
+        await repo.createPizarrazoMatch(match, t.host.memberId);
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toEqual({ id: match.id, game: "PIZARRAZO", status: "PLAYING" });
+        expect((await repo.getLatestPizarrazoMatch(t.roomId))!.match).toEqual(match);
+        expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
+
+        const who = { memberId: t.host.memberId, isHost: true };
+        const second = endPizarrazoTurn(match, who, 1, NOW());
+        expect((await repo.savePizarrazoMatch(match.id, 1, second)).version).toBe(2);
+        await expect(repo.savePizarrazoMatch(match.id, 1, second)).rejects.toBeInstanceOf(MatchVersionConflictError);
+        const over = endPizarrazoTurn(second, who, 2, NOW());
+        await repo.savePizarrazoMatch(match.id, 2, over);
+        expect((await repo.getLatestPizarrazoMatch(t.roomId))!.match.status).toBe("FINISHED");
+        await expectRoomError(repo.savePizarrazoMatch(match.id, 3, over), "MATCH_CLOSED");
+
+        // The next match replaces the result.
+        const next = t.deal();
+        await repo.createPizarrazoMatch(next, t.host.memberId);
+        expect((await repo.getLatestPizarrazoMatch(t.roomId))!.match.id).toBe(next.id);
+        await expectRoomError(repo.createMatch(setupMatch(t.roomId, t.host.memberId)), "MATCH_ACTIVE");
       });
     });
   });

@@ -1017,7 +1017,9 @@ describe("[28][29] no page offers a draw — except the organizer page (UG-CR-GA
       const source = readFileSync(file, "utf8");
       const where = path.relative(REPO_ROOT, file);
       expect(source, `${where}: a /draw path`).not.toMatch(/competitions\/[^\s"'`<>]*\/draw(?![A-Za-z])/);
-      expect(source, `${where}: a control named draw`).not.toMatch(/\b(?:id|name|class|for|data-[a-z-]+)=["'][^"']*(?<![A-Za-z])draw(?![A-Za-z])[^"']*["']/i);
+      // URBANO Pizarrazo is a drawing game: its one text key for the drawing board is not a competition draw. That exact attribute on that exact page is set aside, nothing else.
+      const controls = where === path.join("public", "sala.html") ? source.replace('data-pz="board.draw"', "") : source;
+      expect(controls, `${where}: a control named draw`).not.toMatch(/\b(?:id|name|class|for|data-[a-z-]+)=["'][^"']*(?<![A-Za-z])draw(?![A-Za-z])[^"']*["']/i);
       expect(source, `${where}: a draw button`).not.toMatch(/<(?:button|a|summary)\b[^>]*>\s*(?:(?:make|run|do|start|request|perform)\s+(?:the\s+)?)?draw\s*</i);
       if (where !== ORGANIZER_PAGE && where !== SPANISH_DATA_FILE) expect(source, `${where}: the organizer's draw contract`).not.toMatch(NAMES_THE_DRAW_CONTRACT);
     }
