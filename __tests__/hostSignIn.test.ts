@@ -2,18 +2,18 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { hostSignInRefusal } from "@/lib/gaming/hostSignIn";
+import { signedInHost } from "@/lib/gaming/hostSignIn";
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
 const verifier = { verifyAccessToken: async (token: string) => (token === "good" ? { authUserId: "u1" } : null) };
 const call = (authorization?: string) =>
-  hostSignInRefusal(new Request("https://gaming.example/api/sessions", { method: "POST", headers: authorization ? { authorization } : {} }), "https://db.example", "key", verifier);
+  signedInHost(new Request("https://gaming.example/api/sessions", { method: "POST", headers: authorization ? { authorization } : {} }), "https://db.example", "key", verifier);
 
 describe("host sign-in", () => {
   it("lets a verified account through and refuses everyone else with 401", async () => {
-    expect(await call("Bearer good")).toBeNull();
+    expect(await call("Bearer good")).toEqual({ authUserId: "u1" });
     for (const header of [undefined, "good", "Bearer bad"]) {
-      const refusal = await call(header);
+      const { refusal } = await call(header);
       expect(refusal?.status).toBe(401);
       expect(await refusal?.json()).toMatchObject({ code: "SIGN_IN_REQUIRED" });
     }
@@ -22,8 +22,8 @@ describe("host sign-in", () => {
   it("both creation routes ask before creating anything", () => {
     for (const [file, create] of [["app/api/sessions/route.ts", "createSession(repo)"], ["app/api/gaming/poker/tables/route.ts", "createTable(repo, config)"]]) {
       const source = read(file);
-      expect(source.indexOf("if (refusal) return refusal;")).toBeGreaterThan(-1);
-      expect(source.indexOf("if (refusal) return refusal;")).toBeLessThan(source.indexOf(create));
+      expect(source.indexOf("if (host.refusal) return host.refusal;")).toBeGreaterThan(-1);
+      expect(source.indexOf("if (host.refusal) return host.refusal;")).toBeLessThan(source.indexOf(create));
     }
   });
 
