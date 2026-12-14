@@ -1,0 +1,42 @@
+/*
+ * URBANO Impostor — styles of the game's screens inside the Sala. Cards, buttons and the member rows come from sala.css, the form
+ * fields from papelitos.css. Phone first: every control at least 44 px high.
+ */
+/* names are typed by people: none of them may widen the page */
+#impostor { overflow-wrap: anywhere; }
+/* the game that is on (or the one the link asked for) goes first */
+#games { display: flex; flex-direction: column; }
+#games[data-current="IMPOSTOR"] > #impostor { order: -1; }
+/* one game being prepared: the other one's card steps aside */
+#games:has(#pp-config:not([hidden])) #im-idle,
+#games:has(#im-config:not([hidden])) #pp-idle { display: none; }
+
+.sala .im-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 15px; color: var(--ink); }
+.sala .im-check input { display: inline-block; flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--violet); }
+.sala #im-config .pp-role:last-of-type { margin-top: 16px; }
+
+/* the card: hold to see it, let go and it is gone */
+.sala .im-secret {
+  display: block; width: 100%; min-height: 132px; padding: 18px 14px; border-radius: 14px;
+  border: 1px dashed var(--line); background: var(--bg-page); color: var(--muted);
+  font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none;
+}
+.sala .im-secret--open { border-style: solid; color: var(--ink); font-size: 24px; font-weight: 800; }
+
+.sala .im-lives { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.im-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.im-choices:empty { display: none; }
+.sala .im-choice {
+  min-height: 52px; padding: 10px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.sala .im-choice:disabled { opacity: 0.45; cursor: default; }
+.sala .im-choice--mine:disabled { opacity: 1; border-color: var(--gold); }
+.sala .im-winner { margin: 0; font-size: 24px; font-weight: 800; }
+.im-gone { text-decoration: line-through; color: var(--muted); }
+.im-voted { flex: none; font-size: 11.5px; font-weight: 700; color: var(--pitch); }
+#im-ballots summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: var(--muted); }
+#im-ballot-list { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.7; }
+.sala .im-turn .sala-quiet, .sala .im-turn .sala-primary { margin-top: 12px; }
+.sala #im-cancel-match { display: block; margin: 0 0 14px; }

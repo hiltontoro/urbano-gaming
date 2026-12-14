@@ -74,7 +74,7 @@ describe("opening a game", () => {
     expect(text(guest, "pp-wait")).toBe("Esperando que preparen la partida.");
     // Without a game, nothing is read about one, and it sits under the people.
     expect(guest.calls.some((c) => c.path === "/api/party/match")).toBe(false);
-    expect(host.$("game").nextElementSibling).toBe(host.$("room-actions"));
+    expect(host.$("games").nextElementSibling).toBe(host.$("room-actions"));
     expect([...host.errors, ...guest.errors]).toEqual([]);
   });
 
@@ -116,7 +116,7 @@ describe("opening a game", () => {
 
   it("the game goes first on the screen and the invitation folds away, one tap from coming back", async () => {
     const { host } = await table(["Ana", "Beto"]);
-    expect(host.$("game").nextElementSibling).toBe(host.$("invite-card"));
+    expect(host.$("games").nextElementSibling).toBe(host.$("invite-card"));
     expect(visible(host, "room-qr")).toBe(false);
     expect(visible(host, "room-code")).toBe(true);
     expect(text(host, "btn-invite")).toBe("Invitar a más personas");
@@ -615,7 +615,7 @@ describe("starting", () => {
       expect(visible(page, "pp-match")).toBe(false);
       expect(visible(page, "room-qr")).toBe(true);
       expect(visible(page, "btn-invite")).toBe(false);
-      expect(page.$("game").nextElementSibling).toBe(page.$("room-actions"));
+      expect(page.$("games").nextElementSibling).toBe(page.$("room-actions"));
       expect(page.names()).toHaveLength(4);
     }
     expect([...guests[0].phone.tab.values()].join()).not.toContain("no terminé");

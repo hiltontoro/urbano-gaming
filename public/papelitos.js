@@ -501,7 +501,7 @@
       if (st.token && (token !== st.token || !st.room || st.room.code !== room.code)) reset();
       st.token = token;
       st.room = room;
-      var status = room.match ? room.match.status : null;
+      var status = mine(room) ? room.match.status : null; // another game's match is not this file's business
       if (status !== "SETUP") {
         dropDraft(); // whatever was half typed belonged to a game that is gone, even one this page never saw
       }
@@ -520,6 +520,10 @@
         render();
         return autoJoin();
       });
+    }
+
+    function mine(room) {
+      return !!room.match && room.match.game === "PAPELITOS";
     }
 
     function take(match, sentAt) {
@@ -1269,7 +1273,9 @@
       var hosting = match && !finished ? match.viewer.isHost : st.room.you.isHost;
       if (st.config && !hosting) st.config = null;
 
-      show("game", true);
+      // While another game is being set up or played, this one is not offered.
+      var other = st.room.match && !mine(st.room) ? st.room.match.status : null;
+      show("game", other !== "SETUP" && other !== "PLAYING");
       show("pp-idle", !match && !st.config);
       show("pp-prepare", hosting);
       show("pp-wait", !hosting);
