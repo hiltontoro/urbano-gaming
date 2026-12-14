@@ -1,6 +1,7 @@
 import { SupabaseAuthUserVerifier, resolveGamingAuth } from "../../gaming/auth";
 import { SupabaseGamingRepository } from "../../gaming/db/supabaseGamingRepository";
 import { SupabasePartyRepository } from "../db/supabasePartyRepository";
+import { ImpostorService } from "../service/impostorService";
 import { PapelitosService } from "../service/papelitosService";
 import { PartyService } from "../service/partyService";
 import { jsonResponse, type PartyHttpEnv } from "./handlers";
@@ -17,6 +18,7 @@ export async function withPartyEnv(run: (env: PartyHttpEnv) => Promise<Response>
   return run({
     service,
     papelitos: new PapelitosService({ party: service, repo }),
+    impostor: new ImpostorService({ party: service, repo }),
     async resolveAccount(authorizationHeader) {
       // A guest never touches Supabase Auth.
       if (!authorizationHeader) return { status: "guest" };

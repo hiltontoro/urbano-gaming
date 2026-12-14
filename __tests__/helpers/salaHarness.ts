@@ -18,6 +18,7 @@ import {
   transferHost,
   type PartyHttpEnv,
 } from "../../lib/party/http/handlers";
+import { ImpostorService } from "../../lib/party/service/impostorService";
 import { PapelitosService } from "../../lib/party/service/papelitosService";
 import { PartyService } from "../../lib/party/service/partyService";
 import { InMemoryRoomStore } from "../../lib/rooms/db/inMemoryRoomRepository";
@@ -49,6 +50,7 @@ export function server() {
   const env: PartyHttpEnv = {
     service,
     papelitos: new PapelitosService({ party: service, repo, now: clock.now }),
+    impostor: new ImpostorService({ party: service, repo, now: clock.now }),
     resolveAccount: async (header) =>
       header === "Bearer account-ana"
         ? { status: "authenticated", accountId: "gaming-member-ana", displayName: "Ana Cuenta" }

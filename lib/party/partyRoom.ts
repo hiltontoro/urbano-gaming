@@ -13,7 +13,7 @@
 import { hasUnsafeCharacters, visibleText } from "./safeText";
 
 export type PartyRoomStatus = "OPEN" | "CLOSED";
-export type PartyGame = "PAPELITOS";
+export type PartyGame = "PAPELITOS" | "IMPOSTOR";
 export type ActiveMatchStatus = "SETUP" | "PLAYING" | "FINISHED" | "CANCELLED";
 
 export interface PartyMember {
