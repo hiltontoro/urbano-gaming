@@ -11,7 +11,7 @@ import path from "node:path";
  * matches. Each match has ONE timing (an instant, or only a Honduras date whose hour is "Horario por confirmar") and is in ONE of five states,
  * said in words:
  *
- *   Preselección            announced only (the default: nothing is promised; the chip never says that a match is NOT open)
+ *   Próximamente            announced only (the default: nothing is promised; the chip never says that a match is NOT open)
  *   Participación programada   the SERVER says the match has an approved window that has not opened (the opening hour is shown)
  *   Abierto para participar    the SERVER lists an enabled venue activation of an active venue with an available offer, window open
  *   Cerrado / Finalizado    the match has started / the server has its final result
@@ -19,7 +19,7 @@ import path from "node:path";
  * The card reads the public matches list ONCE and upgrades a match only when the server match has the SAME start instant and the SAME two teams;
  * so a test, rehearsal or past match in the database can never turn the announcement of another match into an opening, a match WITHOUT a
  * confirmed hour can never be tied to any server match at all (there is no instant to compare), and anything the card cannot read leaves every
- * match as "Preselección". It promises no prize and no tie with any club.
+ * match as "Próximamente". It promises no prize and no tie with any club.
  *
  * The one sentence under the list speaks about the SERVER's list, not about the editorial rows: "no match is open" only after the list has been
  * READ and none of its matches accepts participation, "some are open" when one does (whether or not it is one of the rows); while the list is
@@ -227,7 +227,7 @@ const COPY = {
     past: "Mis participaciones y premios",
     pastNote: "Tus participaciones en partidos finalizados y el estado de tus premios.",
     legal: "Los escudos solo identifican a los equipos. URBANO no está afiliado a estos clubes ni a las ligas o competiciones que se nombran, ni cuenta con su patrocinio o respaldo.",
-    next: "Preselección", scheduled: "Participación programada", open: "Abierto para participar", closed: "Cerrado", final: "Finalizado",
+    next: "Próximamente", scheduled: "Participación programada", open: "Abierto para participar", closed: "Cerrado", final: "Finalizado",
     tbc: "Horario por confirmar",
     none: "Estamos preparando los próximos partidos.",
     statusNone: "Todavía no hay partidos abiertos para participar.",
@@ -243,7 +243,7 @@ const COPY = {
     past: "My participations and prizes",
     pastNote: "Your participations in finished matches and the status of your prizes.",
     legal: "Crests only identify the teams. URBANO is not affiliated with, sponsored by or endorsed by these clubs or by the leagues and competitions named here.",
-    next: "Shortlisted", scheduled: "Participation scheduled", open: "Open to participate", closed: "Closed", final: "Finished",
+    next: "Coming soon", scheduled: "Participation scheduled", open: "Open to participate", closed: "Closed", final: "Finished",
     tbc: "Time to be confirmed",
     none: "We are preparing the upcoming matches.",
     statusNone: "No match is open for participation yet.",
@@ -359,7 +359,7 @@ describe("a match with only a date: 'Horario por confirmar', stays through the H
     expect(ids).toEqual(["B", "D-1", "A"]);
   });
 
-  it("KEY SAFETY PROPERTY: even if the server lists an enabled, available, open match with the same two teams whose kickoff falls on that date, the match stays 'Preselección'", async () => {
+  it("KEY SAFETY PROPERTY: even if the server lists an enabled, available, open match with the same two teams whose kickoff falls on that date, the match stays 'Próximamente'", async () => {
     const kickoffs = ["2026-11-19T06:00:00.000Z", "2026-11-19T20:00:00.000Z", "2026-11-20T01:30:00.000Z", "2026-11-20T05:59:00.000Z"]; // from 00:00 to 23:59 Honduras of the 19th
     const page = await loadHome(); // the state functions are pure: one page is enough
     for (const kickoffAt of kickoffs) {
@@ -675,17 +675,19 @@ describe("init: a handed server list makes NO request, and stop() unsubscribes a
 // ---------------------------------------------------------------------------------------------------------------------------------
 
 describe("the editorial list and the words of the card", () => {
-  type Entry = { id: string; kickoffAt?: string; date?: string; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
+  type Entry = { id: string; kickoffAt?: string; date?: string; tentative?: boolean; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
   const data = (() => { const w: any = {}; new Function("window", DATA_SOURCE.replace("typeof window !== \"undefined\" ? window : this", "window"))(w); return w.UrbanoUpcomingData as { matches: Entry[] }; })();
   const TEN = ["Real Madrid", "FC Barcelona", "Manchester City", "Manchester United", "Arsenal", "Olimpia", "Motagua", "Inter", "Bayern München", "Paris Saint-Germain"];
 
   it("is well formed: unique ids, exactly ONE timing per entry, two named teams, a competition; says when it was last compared with the sources", () => {
-    expect(data.matches).toHaveLength(5); // the five of the preselection
+    expect(data.matches).toHaveLength(120); // the five of November's preselection and the 115 of 14 December-31 January
     expect(new Set(data.matches.map((m) => m.id)).size).toBe(data.matches.length);
     expect(new Set(data.matches.map((m) => `${m.kickoffAt ?? m.date}|${m.home}|${m.away}`)).size).toBe(data.matches.length);
     for (const m of data.matches) {
       expect(["kickoffAt" in m, "date" in m].filter(Boolean), `${m.id}: exactly one of kickoffAt and date`).toHaveLength(1);
-      expect(Object.keys(m).sort(), `${m.id}: no field that writes a participation window, a prize or a venue`).toEqual([m.kickoffAt ? "kickoffAt" : "date", "away", "competition", "home", "id", "source", "sourceUrl", "verifiedAt"].sort());
+      const keys = [m.kickoffAt ? "kickoffAt" : "date", "away", "competition", "home", "id", "source", "sourceUrl", "verifiedAt", ...("tentative" in m ? ["tentative"] : [])];
+      expect(Object.keys(m).sort(), `${m.id}: no field that writes a participation window, a prize or a venue`).toEqual(keys.sort());
+      if ("tentative" in m) expect([m.tentative, m.kickoffAt], `${m.id}: only a date without an hour is marked, and only with true`).toEqual([true, undefined]);
       expect(m.home.length, m.id).toBeGreaterThan(1);
       expect(m.away.length, m.id).toBeGreaterThan(1);
       expect(m.home, m.id).not.toBe(m.away);
@@ -693,35 +695,155 @@ describe("the editorial list and the words of the card", () => {
     }
   });
 
-  it("has exactly ONE entry with a date and no kickoffAt (N26-46, the hour is still to be confirmed); every other has a UTC instant in November 2026, Honduras time", () => {
+  it("has a date and no kickoffAt where the hour is not published: 2 with a settled date (N26-46 and Arsenal-Brentford) and 22 whose day is the round's nominal one; every other has a UTC instant in its month", () => {
     const dateOnly = data.matches.filter((m) => m.date !== undefined && m.kickoffAt === undefined);
-    expect(dateOnly.map((m) => m.id)).toEqual(["N26-46"]);
-    expect(dateOnly[0]!.date).toBe("2026-11-19");
-    expect(dateOnly[0]!.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(dateOnly.filter((m) => !m.tentative).map((m) => m.id)).toEqual(["N26-46", "DE26-051"]);
+    expect(dateOnly.filter((m) => m.tentative)).toHaveLength(22);
+    for (const m of dateOnly) expect(m.date, m.id).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // only LaLiga and Serie A leave the day open in this list, and only in January
+    for (const m of dateOnly.filter((e) => e.tentative)) expect([m.competition === "LaLiga" || m.competition === "Serie A", m.date!.slice(0, 7)], m.id).toEqual([true, "2027-01"]);
     const timed = data.matches.filter((m) => m.kickoffAt !== undefined);
-    expect(timed).toHaveLength(4);
+    expect(timed.filter((m) => m.id.startsWith("N26-"))).toHaveLength(4);
+    expect(timed.filter((m) => m.id.startsWith("DE26-"))).toHaveLength(92);
     for (const m of timed) {
       expect(m.date, m.id).toBeUndefined();
-      expect(m.kickoffAt, m.id).toMatch(/^2026-11-\d\dT\d\d:\d\d:00Z$/);
+      expect(m.id, m.id).toMatch(/^(N26|DE26)-\d+$/);
+      expect(m.kickoffAt, m.id).toMatch(m.id.startsWith("N26-") ? /^2026-11-\d\dT\d\d:\d\d:00Z$/ : /^(2026-12|2027-01)-\d\dT\d\d:\d\d:00Z$/);
       expect(Number.isNaN(Date.parse(m.kickoffAt!)), m.id).toBe(false);
-      expect(new Date(Date.parse(m.kickoffAt!) - 6 * 3600_000).getUTCMonth(), m.id).toBe(10); // November, as the Honduras calendar says
+      const inHonduras = new Date(Date.parse(m.kickoffAt!) - 6 * 3600_000).toISOString().slice(0, 10);
+      if (m.id.startsWith("N26-")) expect(inHonduras.slice(0, 7), m.id).toBe("2026-11");
+      else expect(inHonduras >= "2026-12-14" && inHonduras <= "2027-01-31", `${m.id} ${inHonduras}`).toBe(true);
     }
-    expect(new Date(Date.parse(`${dateOnly[0]!.date}T06:00:00Z`) - 6 * 3600_000).getUTCMonth()).toBe(10);
   });
 
-  it("is the five-match preselection, in order, and does not force any of the ten teams: a match between two of them is announced once", () => {
-    expect(data.matches.map((m) => `${m.id} | ${m.home} v ${m.away} | ${m.kickoffAt ?? m.date} | ${m.competition}`)).toEqual([
+  it("is November's preselection followed by December and January, in the order the page shows them, and a match between two of the ten teams is announced once", () => {
+    expect(data.matches.map((m) => `${m.id} | ${m.home} v ${m.away} | ${m.kickoffAt ?? m.date}${m.tentative ? " (sin día confirmado)" : ""} | ${m.competition}`)).toEqual([
       "N26-26 | Valencia v Real Madrid | 2026-11-07T20:00:00Z | LaLiga",
       "N26-27 | Atlético de Madrid v FC Barcelona | 2026-11-08T20:00:00Z | LaLiga",
       "N26-46 | Motagua v Olimpia | 2026-11-19 | Liga Nacional",
       "N26-22 | Liverpool v Manchester United | 2026-11-22T16:30:00Z | Premier League",
       "N26-24 | Arsenal v Manchester City | 2026-11-29T16:30:00Z | Premier League",
+      "DE26-015 | Juventus v Monza | 2026-12-14T19:45:00Z | Serie A",
+      "DE26-201 | Manchester City v Bradford City | 2026-12-15T20:00:00Z | Carabao Cup",
+      "DE26-202 | Real Zaragoza v FC Barcelona | 2026-12-15T20:00:00Z | Copa del Rey",
+      "DE26-203 | Liverpool v AFC Bournemouth | 2026-12-16T20:00:00Z | Carabao Cup",
+      "DE26-204 | Napoli v Fiorentina | 2026-12-16T20:00:00Z | Copa Italia",
+      "DE26-205 | Arosa SC v Atlético de Madrid | 2026-12-16T20:00:00Z | Copa del Rey",
+      "DE26-206 | Marathón v Olimpia | 2026-12-17T02:00:00Z | Liga Nacional · Final (ida)",
+      "DE26-207 | Real Ávila CF v Real Madrid | 2026-12-17T20:00:00Z | Copa del Rey",
+      "DE26-016 | Lecce v Inter | 2026-12-18T19:45:00Z | Serie A",
+      "DE26-017 | Manchester City v Hull City | 2026-12-19T15:00:00Z | Premier League",
+      "DE26-018 | AC Milan v Como | 2026-12-19T17:00:00Z | Serie A",
+      "DE26-019 | Liverpool v Tottenham Hotspur | 2026-12-19T17:30:00Z | Premier League",
+      "DE26-020 | Roma v Juventus | 2026-12-19T19:45:00Z | Serie A",
+      "DE26-021 | FC Barcelona v Real Sociedad | 2026-12-19T20:00:00Z | LaLiga",
+      "DE26-208 | Olimpia v Marathón | 2026-12-20T00:00:00Z | Liga Nacional · Final (vuelta)",
+      "DE26-022 | Celta de Vigo v Atlético de Madrid | 2026-12-20T15:15:00Z | LaLiga",
+      "DE26-023 | Arsenal v Manchester United | 2026-12-20T16:30:00Z | Premier League",
+      "DE26-024 | Atalanta v Napoli | 2026-12-20T19:45:00Z | Serie A",
+      "DE26-025 | RC Deportivo v Real Madrid | 2026-12-20T20:00:00Z | LaLiga",
+      "DE26-026 | Chelsea v Aston Villa | 2026-12-21T20:00:00Z | Premier League",
+      "DE26-209 | Inter v Lazio | 2026-12-22T20:00:00Z | Supercopa de Italia",
+      "DE26-027 | Hull City v Liverpool | 2026-12-26T17:30:00Z | Premier League",
+      "DE26-028 | Newcastle United v Manchester City | 2026-12-26T20:00:00Z | Premier League",
+      "DE26-029 | Coventry City v Chelsea | 2026-12-27T14:00:00Z | Premier League",
+      "DE26-030 | Manchester United v Nottingham Forest | 2026-12-27T16:30:00Z | Premier League",
+      "DE26-031 | Crystal Palace v Arsenal | 2026-12-27T19:00:00Z | Premier League",
+      "DE26-032 | Everton v Manchester City | 2026-12-29T20:15:00Z | Premier League",
+      "DE26-033 | Fulham v Arsenal | 2026-12-30T19:30:00Z | Premier League",
+      "DE26-034 | Manchester United v Sunderland | 2026-12-30T19:30:00Z | Premier League",
+      "DE26-035 | Aston Villa v Liverpool | 2026-12-30T20:15:00Z | Premier League",
+      "DE26-036 | Ipswich Town v Chelsea | 2026-12-30T20:15:00Z | Premier League",
+      "DE26-037 | Brighton & Hove Albion v Manchester United | 2027-01-02T12:30:00Z | Premier League",
+      "DE26-038 | Rayo Vallecano v Atlético de Madrid | 2027-01-02T13:00:00Z | LaLiga",
+      "DE26-039 | Arsenal v Ipswich Town | 2027-01-02T15:00:00Z | Premier League",
+      "DE26-040 | Liverpool v Coventry City | 2027-01-02T15:00:00Z | Premier League",
+      "DE26-042 | Monza v AC Milan | 2027-01-02T19:45:00Z | Serie A",
+      "DE26-043 | RCD Espanyol v FC Barcelona | 2027-01-02T20:00:00Z | LaLiga",
+      "DE26-044 | Inter v Sassuolo | 2027-01-03T11:30:00Z | Serie A",
+      "DE26-045 | Chelsea v Newcastle United | 2027-01-03T14:00:00Z | Premier League",
+      "DE26-046 | Real Madrid v Getafe CF | 2027-01-03T15:15:00Z | LaLiga",
+      "DE26-047 | Manchester City v Tottenham Hotspur | 2027-01-03T16:30:00Z | Premier League",
+      "DE26-048 | Parma v Napoli | 2027-01-03T17:00:00Z | Serie A",
+      "DE26-049 | Bologna v Juventus | 2027-01-03T19:45:00Z | Serie A",
+      "DE26-051 | Arsenal v Brentford | 2027-01-05 | Premier League",
+      "DE26-052 | AC Milan v Fiorentina | 2027-01-05T19:45:00Z | Serie A",
+      "DE26-053 | Sunderland v Liverpool | 2027-01-05T20:15:00Z | Premier League",
+      "DE26-054 | Juventus v Torino | 2027-01-06T11:30:00Z | Serie A",
+      "DE26-055 | Crystal Palace v Chelsea | 2027-01-06T19:30:00Z | Premier League",
+      "DE26-056 | Lazio v Inter | 2027-01-06T19:45:00Z | Serie A",
+      "DE26-057 | Leeds United v Manchester City | 2027-01-06T20:15:00Z | Premier League",
+      "DE26-058 | Napoli v Cagliari | 2027-01-07T19:45:00Z | Serie A",
+      "DE26-059 | Manchester United v Newcastle United | 2027-01-07T20:00:00Z | Premier League",
+      "DE26-210 | Bradford City v Arsenal | 2027-01-08T19:45:00Z | FA Cup",
+      "DE26-060 | Roma v AC Milan | 2027-01-09T17:00:00Z | Serie A",
+      "DE26-211 | Nottingham Forest v Liverpool | 2027-01-09T17:15:00Z | FA Cup",
+      "DE26-212 | Exeter City v Manchester City | 2027-01-09T20:00:00Z | FA Cup",
+      "DE26-062 | Atlético de Madrid v Racing de Santander | 2027-01-10 (sin día confirmado) | LaLiga",
+      "DE26-063 | CA Osasuna v FC Barcelona | 2027-01-10 (sin día confirmado) | LaLiga",
+      "DE26-064 | Real Madrid v Levante UD | 2027-01-10 (sin día confirmado) | LaLiga",
+      "DE26-213 | Chelsea v Manchester United | 2027-01-10T16:30:00Z | FA Cup",
+      "DE26-061 | Inter v Juventus | 2027-01-10T19:45:00Z | Serie A",
+      "DE26-065 | Udinese v Napoli | 2027-01-11T19:45:00Z | Serie A",
+      "DE26-214 | AC Milan v Monza | 2027-01-13T20:00:00Z | Copa Italia",
+      "DE26-066 | Chelsea v Sunderland | 2027-01-16T15:00:00Z | Premier League",
+      "DE26-067 | Hull City v Arsenal | 2027-01-16T15:00:00Z | Premier League",
+      "DE26-068 | Liverpool v Crystal Palace | 2027-01-16T15:00:00Z | Premier League",
+      "DE26-069 | Manchester City v Nottingham Forest | 2027-01-16T15:00:00Z | Premier League",
+      "DE26-070 | Aston Villa v Manchester United | 2027-01-16T17:30:00Z | Premier League",
+      "DE26-071 | Atlético de Madrid v Real Sociedad | 2027-01-17 (sin día confirmado) | LaLiga",
+      "DE26-072 | FC Barcelona v Elche CF | 2027-01-17 (sin día confirmado) | LaLiga",
+      "DE26-073 | Málaga CF v Real Madrid | 2027-01-17 (sin día confirmado) | LaLiga",
+      "DE26-075 | AC Milan v Torino | 2027-01-17 (sin día confirmado) | Serie A",
+      "DE26-074 | Juventus v Genoa | 2027-01-17 (sin día confirmado) | Serie A",
+      "DE26-076 | Napoli v Fiorentina | 2027-01-17 (sin día confirmado) | Serie A",
+      "DE26-077 | Parma v Inter | 2027-01-17 (sin día confirmado) | Serie A",
+      "DE26-215 | Bodø/Glimt v Atlético de Madrid | 2027-01-19T17:45:00Z | Champions League",
+      "DE26-216 | Inter v Liverpool | 2027-01-19T20:00:00Z | Champions League",
+      "DE26-217 | Real Madrid v LASK | 2027-01-19T20:00:00Z | Champions League",
+      "DE26-218 | Sabah v Napoli | 2027-01-20T17:45:00Z | Champions League",
+      "DE26-219 | Lens v Manchester City | 2027-01-20T20:00:00Z | Champions League",
+      "DE26-220 | Manchester United v Bayern München | 2027-01-20T20:00:00Z | Champions League",
+      "DE26-221 | Real Betis v Arsenal | 2027-01-20T20:00:00Z | Champions League",
+      "DE26-222 | Sporting CP v FC Barcelona | 2027-01-20T20:00:00Z | Champions League",
+      "DE26-223 | Ferencváros v Juventus | 2027-01-21T17:45:00Z | Europa League",
+      "DE26-224 | Levski Sofia v AC Milan | 2027-01-21T20:00:00Z | Europa League",
+      "DE26-078 | Arsenal v Newcastle United | 2027-01-23T17:30:00Z | Premier League",
+      "DE26-079 | Brighton & Hove Albion v Manchester City | 2027-01-23T20:00:00Z | Premier League",
+      "DE26-081 | Deportivo Alavés v FC Barcelona | 2027-01-24 (sin día confirmado) | LaLiga",
+      "DE26-082 | RC Deportivo v Atlético de Madrid | 2027-01-24 (sin día confirmado) | LaLiga",
+      "DE26-083 | Real Madrid v Real Betis | 2027-01-24 (sin día confirmado) | LaLiga",
+      "DE26-084 | Como v Napoli | 2027-01-24 (sin día confirmado) | Serie A",
+      "DE26-085 | Frosinone v AC Milan | 2027-01-24 (sin día confirmado) | Serie A",
+      "DE26-086 | Inter v Venezia | 2027-01-24 (sin día confirmado) | Serie A",
+      "DE26-087 | Juventus v Cagliari | 2027-01-24 (sin día confirmado) | Serie A",
+      "DE26-080 | Manchester United v Liverpool | 2027-01-24T16:30:00Z | Premier League",
+      "DE26-088 | Leeds United v Chelsea | 2027-01-25T20:00:00Z | Premier League",
+      "DE26-225 | Arsenal v Sabah | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-226 | Atlético de Madrid v Fenerbahçe | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-227 | FC Barcelona v Como | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-228 | Liverpool v Lens | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-229 | Manchester City v Sporting CP | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-230 | Napoli v Viking | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-231 | Shakhtar Donetsk v Real Madrid | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-232 | Slovan Bratislava v Inter | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-233 | Villarreal v Manchester United | 2027-01-27T20:00:00Z | Champions League",
+      "DE26-234 | AC Milan v Ararat-Armenia | 2027-01-28T20:00:00Z | Europa League",
+      "DE26-235 | Juventus v Real Sociedad | 2027-01-28T20:00:00Z | Europa League",
+      "DE26-089 | Liverpool v Everton | 2027-01-30T12:30:00Z | Premier League",
+      "DE26-090 | Chelsea v Nottingham Forest | 2027-01-30T17:30:00Z | Premier League",
+      "DE26-092 | Atlético de Madrid v RCD Espanyol | 2027-01-31 (sin día confirmado) | LaLiga",
+      "DE26-093 | FC Barcelona v Valencia CF | 2027-01-31 (sin día confirmado) | LaLiga",
+      "DE26-094 | Rayo Vallecano v Real Madrid | 2027-01-31 (sin día confirmado) | LaLiga",
+      "DE26-095 | AC Milan v Juventus | 2027-01-31 (sin día confirmado) | Serie A",
+      "DE26-096 | Napoli v Inter | 2027-01-31 (sin día confirmado) | Serie A",
+      "DE26-091 | Manchester City v Arsenal | 2027-01-31T16:30:00Z | Premier League",
     ]);
     const between = data.matches.filter((m) => TEN.includes(m.home) && TEN.includes(m.away));
-    expect(between.map((m) => `${m.home} v ${m.away}`).sort()).toEqual(["Arsenal v Manchester City", "Motagua v Olimpia"]);
+    expect(between.map((m) => `${m.home} v ${m.away}`).sort()).toEqual(["Arsenal v Manchester City", "Arsenal v Manchester United", "Manchester City v Arsenal", "Manchester United v Bayern München", "Motagua v Olimpia"]);
   });
 
-  it("has no Clásico between the two giants of Spain among its five (the Clásico is a finished event now)", () => {
+  it("has no Clásico between the two giants of Spain among its entries (the Clásico of October is a finished event now)", () => {
     expect(data.matches.some((m) => (m.home === "Real Madrid" && m.away === "FC Barcelona") || (m.home === "FC Barcelona" && m.away === "Real Madrid"))).toBe(false);
   });
 
@@ -812,6 +934,29 @@ describe("twins: a server match that is the same fixture as a row hides the row 
   ])("an entry with only a date: %s -> %s", async (_why, match, expected) => {
     const api = (await page()).win.UrbanoHomeUpcoming;
     expect(api.hasTwin(TBC, [match]), _why).toBe(expected);
+  });
+
+  it.each([
+    ["AC Milan", "Milan"], ["Celta de Vigo", "Celta"], ["Como", "Como 1907"], ["Racing de Santander", "R. Racing Club"], ["Villarreal", "Villarreal CF"],
+  ])("the announced %s is the server's %s, even on another day than the announced one", async (announced, onServer) => {
+    const api = (await page()).win.UrbanoHomeUpcoming;
+    const entry = { ...SRC, id: "S", date: "2027-01-31", tentative: true, home: announced, away: "Juventus", competition: "Serie A" };
+    expect(api.hasTwin(entry, [named(onServer, "Juventus", { kickoffAt: "2027-01-30T19:45:00.000Z" })])).toBe(true);
+    expect(api.hasTwin(entry, [named(`${onServer} Femminile`, "Juventus", { kickoffAt: "2027-01-30T19:45:00.000Z" })])).toBe(false); // never a name that merely contains another
+  });
+
+  it("with one pairing announced twice, a server match hides only the announcement nearest to it, also once it is finished", async () => {
+    const api = (await page()).win.UrbanoHomeUpcoming;
+    const cup = { ...SRC, id: "C", kickoffAt: "2026-12-16T20:00:00Z", home: "Napoli", away: "Fiorentina", competition: "Copa Italia" };
+    const league = { ...SRC, id: "L", date: "2027-01-17", tentative: true, home: "Napoli", away: "Fiorentina", competition: "Serie A" };
+    const left = (server: unknown[], now: string) => Array.from(api.select([cup, league], server, Date.parse(now), 5, ["next"], true), (i: any) => i.entry.id);
+    const cupOnServer = named("Napoli", "Fiorentina", { kickoffAt: "2026-12-16T20:00:00.000Z" });
+    const leagueOnServer = named("Napoli", "Fiorentina", { kickoffAt: "2027-01-18T19:45:00.000Z" }); // moved a day after the nominal one
+    expect(left([], "2026-12-10T12:00:00Z")).toEqual(["C", "L"]);
+    expect(left([cupOnServer], "2026-12-10T12:00:00Z")).toEqual(["L"]);
+    expect(left([cupOnServer], "2026-12-20T12:00:00Z")).toEqual(["L"]); // a finished match stays in the public list: the league row stays too
+    expect(left([leagueOnServer], "2026-12-10T12:00:00Z")).toEqual(["C"]);
+    expect(left([cupOnServer, leagueOnServer], "2026-12-10T12:00:00Z")).toEqual([]);
   });
 
   it("anything that is not a list of matches, and any broken element, is no twin (and never throws)", async () => {
@@ -1100,30 +1245,71 @@ describe("an hour is shown only with its source and the day it was verified; oth
 });
 
 describe("the shipped editorial list: every entry says where it was read and when it was verified, and each hour shown is traceable", () => {
-  type Entry = { id: string; kickoffAt?: string; date?: string; home: string; away: string; source: string; sourceUrl: string; verifiedAt: string };
+  type Entry = { id: string; kickoffAt?: string; date?: string; tentative?: boolean; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
   const data = (() => { const w: any = {}; new Function("window", DATA_SOURCE.replace("typeof window !== \"undefined\" ? window : this", "window"))(w); return w.UrbanoUpcomingData as { matches: Entry[] }; })();
 
-  it("each of the five has a source, an https address, and a verification date that is a real day, not after 2026-10-29 (the day it was compared) and not after its match", () => {
-    expect(data.matches).toHaveLength(5);
+  it("every entry has a source, an https address, and a verification date that is a real day: November's compared on 28 or 29 October, December's and January's on 2026-12-13; never after its match", () => {
+    expect(data.matches).toHaveLength(120);
     for (const m of data.matches) {
       expect(m.source.trim().length, `${m.id}: source`).toBeGreaterThan(10);
       expect(m.sourceUrl, `${m.id}: sourceUrl`).toMatch(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\//);
       expect(m.verifiedAt, `${m.id}: verifiedAt`).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       expect(Number.isNaN(Date.parse(m.verifiedAt)), m.id).toBe(false);
-      expect(m.verifiedAt <= "2026-10-29", `${m.id}: not later than the day it was compared`).toBe(true);
-      expect(m.verifiedAt >= "2026-10-28", `${m.id}: compared in this round`).toBe(true);
+      if (m.id.startsWith("N26-")) {
+        expect(m.verifiedAt <= "2026-10-29", `${m.id}: not later than the day it was compared`).toBe(true);
+        expect(m.verifiedAt >= "2026-10-28", `${m.id}: compared in this round`).toBe(true);
+      } else {
+        expect(m.verifiedAt, `${m.id}: compared in December's round`).toBe("2026-12-13");
+      }
       const matchDay = m.kickoffAt ? new Date(Date.parse(m.kickoffAt) - 6 * 3600_000).toISOString().slice(0, 10) : m.date!;
       expect(m.verifiedAt <= matchDay, `${m.id}: not after its match`).toBe(true);
     }
   });
 
-  it("the Premier League entries cite the Premier League's own notice and the LaLiga entries the clubs and LaLiga (no other source stands behind an hour)", () => {
+  it("every hour stands on the competition's own site or on a club that plays the match, and the hour written in `source` is the same instant as kickoffAt", () => {
     const by = Object.fromEntries(data.matches.map((m) => [m.id, m]));
     for (const id of ["N26-22", "N26-24"]) { expect(by[id]!.source).toMatch(/premierleague\.com/); expect(by[id]!.sourceUrl).toContain("premierleague.com/"); }
     expect(by["N26-26"]!.source).toMatch(/laliga\.com/);
     expect(by["N26-27"]!.source).toMatch(/laliga\.com/);
     expect(by["N26-46"]!.source).toMatch(/lnphn\.com/);
     expect(by["N26-46"]!.kickoffAt).toBeUndefined(); // the Liga's calendar names no teams and no channel: a date, not an hour
+    // December and January: the competition's own site, or the site of a club that plays THAT match
+    const league: Record<string, string[]> = {
+      "Premier League": ["www.premierleague.com"], "FA Cup": ["www.thefa.com"], "Carabao Cup": [], "LaLiga": ["www.laliga.com"], "Copa del Rey": ["rfef.es"],
+      "Serie A": ["www.legaseriea.it"], "Copa Italia": [], "Supercopa de Italia": [], "Champions League": ["www.uefa.com"], "Europa League": ["www.uefa.com"],
+      "Liga Nacional · Final (ida)": ["www.lnphn.com"], "Liga Nacional · Final (vuelta)": ["www.lnphn.com"],
+    };
+    const club: Record<string, string> = {
+      "AC Milan": "www.acmilan.com", "Arsenal": "www.arsenal.com", "Cagliari": "cagliaricalcio.com", "Genoa": "genoacfc.it", "Inter": "www.inter.it",
+      "Juventus": "www.juventus.com", "Liverpool": "www.liverpoolfc.com", "Manchester City": "www.mancity.com", "Napoli": "www.sscnapoli.it",
+    };
+    const offsets: Record<string, number> = { "del Reino Unido": 0, "de España": 1, "de Italia": 1, "central europea": 1, "de Honduras": -6 };
+    for (const m of data.matches.filter((e) => e.id.startsWith("DE26-"))) {
+      const host = new URL(m.sourceUrl).hostname;
+      expect(league[m.competition], `${m.id}: a competition this list knows`).toBeDefined();
+      expect([...league[m.competition]!, club[m.home], club[m.away]], `${m.id}: ${host}`).toContain(host);
+      expect(m.source, `${m.id}: names the site that was read`).toContain(`(${host.replace(/^www\./, "")})`);
+      if (m.kickoffAt) {
+        const at = /, (\d\d):(\d\d) hora (del Reino Unido|de España|de Italia|central europea|de Honduras)$/.exec(m.source);
+        expect(at, `${m.id}: the source says the hour it prints`).not.toBeNull();
+        expect(m.kickoffAt.slice(11, 16), m.id).toBe(`${String((Number(at![1]) - offsets[at![3]!]! + 24) % 24).padStart(2, "0")}:${at![2]}`);
+      } else if (m.tentative) {
+        expect(m.source, m.id).toMatch(/, fecha nominal de la jornada, sin día ni hora publicados$/);
+      } else {
+        expect([m.id, m.source.includes("19:30"), m.source.includes("19:15")]).toEqual(["DE26-051", true, true]); // two official pages print two hours
+      }
+    }
+  });
+
+  it("as December and January pass the preselection moves on: the next five, never a match that has started, and nothing after the last one", async () => {
+    const api = (await loadHome()).win.UrbanoHomeUpcoming;
+    const shown = (now: string) => Array.from(api.select(data.matches, [], Date.parse(now), undefined, ["next"]), (i: any) => i.entry.id); // the module's own limit
+    expect(shown("2026-12-12T06:00:00Z")).toEqual(["DE26-015", "DE26-201", "DE26-202", "DE26-203", "DE26-204"]);
+    expect(shown("2026-12-19T17:30:00Z")).toEqual(["DE26-020", "DE26-021", "DE26-208", "DE26-022", "DE26-023"]); // the matches of 17:00Z and 17:30Z have started
+    expect(shown("2026-12-23T00:00:00Z")).toEqual(["DE26-027", "DE26-028", "DE26-029", "DE26-030", "DE26-031"]);
+    expect(shown("2026-12-31T06:00:00Z")).toEqual(["DE26-037", "DE26-038", "DE26-039", "DE26-040", "DE26-042"]); // January follows December
+    expect(shown("2027-01-31T16:30:00Z")).toEqual(["DE26-092", "DE26-093", "DE26-094", "DE26-095", "DE26-096"]); // the matches still without a day stay through theirs
+    expect(shown("2027-02-01T06:00:00Z")).toEqual([]);
   });
 });
 

@@ -940,7 +940,7 @@ describe("I. Lineup and history", () => {
     page.close();
   });
 
-  it("the preselection lists the announced matches in the lineup, with the hour or 'Horario por confirmar', each 'Preselección' (it never says a match is NOT open), and never as a card", async () => {
+  it("the preselection lists the announced matches in the lineup, with the hour or 'Horario por confirmar', each 'Próximamente' (it never says a match is NOT open), and never as a card", async () => {
     const entries = [
       { ...SRC, id: "E1", kickoffAt: inHours(30), home: "Valencia", away: "Real Madrid", competition: "LaLiga" },
       { id: "E2", date: new Date(Date.now() + 72 * HOUR - 6 * HOUR).toISOString().slice(0, 10), home: "Motagua", away: "Olimpia", competition: "Liga Nacional" },
@@ -952,7 +952,7 @@ describe("I. Lineup and history", () => {
     expect(page.doc.getElementById("historial")!.contains(block)).toBe(false);
     const rows = [...page.doc.querySelectorAll("#score-upcoming li.upcoming-item")];
     expect(rows.map((r) => r.getAttribute("data-match"))).toEqual(["E1", "E2"]);
-    expect(rows.map((r) => page.text(r.querySelector(".upcoming-chip")))).toEqual(["Preselección", "Preselección"]);
+    expect(rows.map((r) => page.text(r.querySelector(".upcoming-chip")))).toEqual(["Próximamente", "Próximamente"]);
     expect(rows.map((r) => page.text(r.querySelector(".upcoming-vs")))).toEqual(["vs", "vs"]);
     expect(page.text(page.content())).not.toMatch(/Aún no abierto|Not open yet/);
     expect(rows[0].getAttribute("data-time")).toBe("set");
@@ -1010,9 +1010,9 @@ describe("I. Lineup and history", () => {
     expect(page.text(page.doc.getElementById("cartelera-title"))).toBe("Fixtures");
     expect(page.text(page.doc.getElementById("historial-title"))).toBe("History");
     expect(page.text(page.history().querySelector(".score-section-intro"))).toBe("Finished matches, with your participation and your prizes.");
-    expect(page.text(page.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches (shortlist)");
+    expect(page.text(page.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches");
     expect(page.text(page.doc.querySelector("#lineup-upcoming .score-section-intro"))).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
-    expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-chip"))).toBe("Shortlisted");
+    expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-chip"))).toBe("Coming soon");
     expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-vs"))).toBe("vs");
     expect(page.text(page.doc.querySelector("#score-upcoming time"))).toMatch(/Time to be confirmed$/);
     expect(page.text(page.content())).not.toMatch(/Not open yet|Aún no abierto|Lineup/); // (the page's script text is not what a person reads: only #content is looked at)
@@ -1337,7 +1337,7 @@ describe("The preselection fails alone", () => {
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Twins. A server match that is, beyond reasonable doubt, the same fixture as an editorial row is already a card in the lineup (or in the
-// history): a row that says «Preselección» beside it would contradict the card, so the row is left out. The strict tie (exact instant AND both
+// history): a row that says «Próximamente» beside it would contradict the card, so the row is left out. The strict tie (exact instant AND both
 // clubs) is unchanged and is what the Home card uses; the Score page only HIDES.
 // ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -1738,7 +1738,7 @@ describe("M. The note about the crests, list semantics and the words of the shor
     page.win.UrbanoI18n.setLang("es");
     await page.flush();
     expect(page.text(page.content().lastElementChild)).toBe(NOTE_ES);
-    expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-chip"))).toBe("Preselección");
+    expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-chip"))).toBe("Próximamente");
     page.close();
   });
 
@@ -1788,16 +1788,16 @@ describe("M. The note about the crests, list semantics and the words of the shor
     expect(rule[1]).toMatch(/max-width:\s*60ch/);
   });
 
-  it("the shortlist chips say «Preselección» in Spanish and «Shortlisted» in English — never that a match is not open — and the section titles in English are «Fixtures» and «Upcoming matches (shortlist)»", async () => {
+  it("the shortlist chips say «Próximamente» in Spanish and «Coming soon» in English — never that a match is not open — and the section titles in English are «Fixtures» and «Upcoming matches (shortlist)»", async () => {
     const entries = [{ ...SRC, id: "E1", kickoffAt: inHours(30), home: "Valencia", away: "Real Madrid", competition: "LaLiga" }, { id: "E2", date: hnDate(72), home: "Motagua", away: "Olimpia", competition: "Liga Nacional" }];
     const es = await loadScore({ matches: [CLASICO], mine: MINE_BY_MATCH, entries });
-    expect([...es.doc.querySelectorAll("#score-upcoming .upcoming-chip")].map((c) => es.text(c))).toEqual(["Preselección", "Preselección"]);
-    expect(es.text(es.doc.querySelector("#lineup-upcoming h3"))).toBe("Próximos partidos (preselección)");
+    expect([...es.doc.querySelectorAll("#score-upcoming .upcoming-chip")].map((c) => es.text(c))).toEqual(["Próximamente", "Próximamente"]);
+    expect(es.text(es.doc.querySelector("#lineup-upcoming h3"))).toBe("Próximos partidos");
     expect(es.text(es.doc.getElementById("cartelera-title"))).toBe("Cartelera");
     es.close();
     const en = await loadScore({ matches: [CLASICO], mine: MINE_BY_MATCH, entries, lang: "en" });
-    expect([...en.doc.querySelectorAll("#score-upcoming .upcoming-chip")].map((c) => en.text(c))).toEqual(["Shortlisted", "Shortlisted"]);
-    expect(en.text(en.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches (shortlist)");
+    expect([...en.doc.querySelectorAll("#score-upcoming .upcoming-chip")].map((c) => en.text(c))).toEqual(["Coming soon", "Coming soon"]);
+    expect(en.text(en.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches");
     expect(en.text(en.doc.getElementById("cartelera-title"))).toBe("Fixtures");
     expect(en.text(en.doc.querySelector("#lineup-upcoming .score-section-intro"))).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
     en.close();

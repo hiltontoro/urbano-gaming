@@ -294,6 +294,7 @@
   .lineup-upcoming { margin: 22px 0 0; }
   .lineup-upcoming h3 { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
   .upcoming-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+  .upcoming-month h4 { margin: 8px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   .upcoming-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
   .upcoming-teams { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 700; line-height: 1.35; }
   .upcoming-team { display: inline-flex; align-items: center; gap: 6px; }
@@ -423,7 +424,7 @@
     "shell.footer.tecnomovi": "TecnoMovi — ir a tecnomovi.com",
     "shell.footer.legal": "Términos, privacidad y reglas",
     "upcoming.vs": "vs",
-    "upcoming.state.next": "Preselección",
+    "upcoming.state.next": "Próximamente",
     "upcoming.state.scheduled": "Participación programada",
     "upcoming.state.open": "Abierto para participar",
     "upcoming.state.closed": "Cerrado",
@@ -541,9 +542,11 @@
     "pred.access.history": "Mis participaciones y premios",
     "pred.access.note": "Tus participaciones en partidos finalizados y el estado de tus premios.",
     "pred.lineup.title": "Cartelera",
-    "pred.lineup.upcomingTitle": "Próximos partidos (preselección)",
+    "pred.lineup.upcomingTitle": "Próximos partidos",
     "pred.lineup.upcomingNote": "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.",
     "pred.lineup.upcomingLabel": "Lista de próximos partidos",
+    "pred.lineup.months": "Enero|Febrero|Marzo|Abril|Mayo|Junio|Julio|Agosto|Septiembre|Octubre|Noviembre|Diciembre",
+    "pred.lineup.whenTentative": "{weekday} {day} {month} · Fecha y horario por confirmar",
     "pred.history.title": "Historial",
     "pred.history.intro": "Partidos finalizados, con tu participación y tus premios.",
     "pred.history.empty": "Todavía no hay partidos finalizados.",
@@ -3092,7 +3095,7 @@ function startUpcoming(serverMatches) {
   // The preselection is information and fails alone: if it cannot start, the lineup and the history (the person's prizes) stay as they are.
   // Only matches the server does not have are listed (hideTwins): the server's own card, in the lineup above, is the one that counts.
   try {
-    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
+    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, limit: Infinity, monthsKey: "pred.lineup.months", tentativeKey: "pred.lineup.whenTentative", onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
   } catch (err) {
     console.error("Soccer Predictions: the preselection did not start:", err);
     upcomingHandle = null;

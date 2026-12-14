@@ -3,7 +3,7 @@
  * WHAT THE LIST SAYS, AND WHAT DECIDES IT.
  * The list of matches is EDITORIAL (/homeUpcomingData.js): a match that is coming, with its two teams and EITHER the start as an instant OR only
  * a Honduras date (the hour is not confirmed yet: "Horario por confirmar"). By itself it is information and nothing else: every match is shown as
- * "Preselección". The list never says that people can take part unless THE SERVER says so, and it reads the server once, from the public matches
+ * "Próximamente". The list never says that people can take part unless THE SERVER says so, and it reads the server once, from the public matches
  * list (GET /api/gaming/predictions/matches, no sign-in, nothing sent), or is handed that list by a page that has already read it:
  *
  *   state        when
@@ -65,8 +65,12 @@
     return String(name == null ? "" : name).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  /* The same club under another spelling: the same normalised name, or two names of one club in the crest registry (which lists the
-     spellings it knows, whether or not that crest is shown). Never a name that merely CONTAINS another. */
+  /* Other spellings of clubs on the editorial list that the crest registry does not hold (it only lists clubs with a crest file): the names a
+     league or the loading plan may give them on the server. Exact names, after normalising. */
+  var SPELLINGS = [["ac milan", "milan"], ["celta de vigo", "celta"], ["como", "como 1907"], ["racing de santander", "r racing club"], ["villarreal", "villarreal cf"]];
+
+  /* The same club under another spelling: the same normalised name, two names of one club in the crest registry (which lists the spellings it
+     knows, whether or not that crest is shown), or two of SPELLINGS. Never a name that merely CONTAINS another. */
   function sameClub(a, b) {
     var x = normalize(a), y = normalize(b);
     if (!x || !y) return false;
@@ -77,7 +81,7 @@
       var names = all[i].names || [];
       if (names.indexOf(x) !== -1 && names.indexOf(y) !== -1) return true;
     }
-    return false;
+    return SPELLINGS.some(function (names) { return names.indexOf(x) !== -1 && names.indexOf(y) !== -1; });
   }
 
   function teamName(team) {
@@ -174,21 +178,36 @@
   /* A server match that is, beyond reasonable doubt, the same FIXTURE as an editorial entry even if it is not the strict match: it is not cancelled
      and it has the same two clubs (any start), or the same start with one of the two clubs, or (for an entry with only a date) it starts on that
      Honduras date with one of the two clubs. The Score page hides a preselection row for such a match: its own card is already in the lineup, and a
-     row that says "preselection" next to it would contradict the card. Hiding an announcement can never claim anything. */
-  function hasTwin(entry, serverMatches) {
+     row that says "preselection" next to it would contradict the card. Hiding an announcement can never claim anything. When the list announces the
+     same pairing more than once (a cup tie and a league match), "any start" would hide them all: `entries` lets a server match with both clubs
+     belong only to the announcement nearest to it in time. */
+  function hasTwin(entry, serverMatches, entries) {
     var tm = timing(entry);
     if (!tm || !Array.isArray(serverMatches)) return false;
     for (var i = 0; i < serverMatches.length; i++) {
       var m = serverMatches[i];
       if (!m || m.cancelledAt) continue;
       var home = sameClub(teamName(m.homeTeam), entry.home), away = sameClub(teamName(m.awayTeam), entry.away);
-      if (home && away) return true;
+      if (home && away) {
+        if (isNearest(m, entry, tm, entries)) return true;
+        continue;
+      }
       if (!home && !away) continue;
       var at = instantOf(m);
       if (Number.isNaN(at)) continue;
       if (tm.hasTime ? at === tm.start : at >= tm.start && at < tm.start + DAY_MS) return true;
     }
     return false;
+  }
+
+  /* No other announcement of the same pairing (home first) is closer in time to this server match than `entry`. */
+  function isNearest(match, entry, tm, entries) {
+    var at = instantOf(match);
+    if (Number.isNaN(at) || !Array.isArray(entries)) return true;
+    return entries.every(function (other) {
+      if (other === entry || !drawable(other) || !sameClub(other.home, entry.home) || !sameClub(other.away, entry.away)) return true;
+      return Math.abs(at - tm.start) <= Math.abs(at - timing(other).start);
+    });
   }
 
   /* The server says this very fixture is CANCELLED: a cancelled match with the same two clubs (home first) that starts on the entry's Honduras day
@@ -273,7 +292,7 @@
       var tm = timing(entry);
       if (nowMs >= tm.leaves) return;
       if (isCancelled(entry, serverMatches)) return;
-      if (hideTwins && hasTwin(entry, serverMatches)) return;
+      if (hideTwins && hasTwin(entry, serverMatches, entries)) return;
       var derived = deriveState(entry, findServerMatch(entry, serverMatches), nowMs);
       if (Array.isArray(only) && only.indexOf(derived.state) === -1) return;
       // `traceable`: what the row shows (its date, and its hour if it has one) comes with where it was read and the day it was last compared
@@ -351,15 +370,29 @@
     return span;
   }
 
-  /* Draws the list. Every word that comes from data is set as text, never as markup. */
-  function render(host, items, t) {
+  /* Draws the list. Every word that comes from data is set as text, never as markup. Two options change what a page shows: `monthsKey` (a
+     "|"-separated list of month names) puts a month heading before the first row of each Honduras month, and `tentativeKey` is the sentence of an
+     entry marked `tentative` (its date is only the round's nominal one); without it such a row reads like any other date without an hour. */
+  function render(host, items, t, opts) {
     var doc = host.ownerDocument;
+    var monthNames = opts && opts.monthsKey ? String(t(opts.monthsKey)).split("|") : null;
+    var heading = null;
     host.textContent = "";
     if (!items.length) {
       host.appendChild(make(doc, "li", "upcoming-none", t("upcoming.none")));
       return;
     }
     items.forEach(function (item) {
+      if (monthNames) {
+        var p = hondurasParts(item.start);
+        var label = (monthNames[p.month] || "") + " " + p.year;
+        if (label !== heading) {
+          heading = label;
+          var month = make(doc, "li", "upcoming-month"); // a list item like the rest: a list may only own items
+          month.appendChild(make(doc, "h4", null, label));
+          host.appendChild(month);
+        }
+      }
       var li = make(doc, "li", "upcoming-item");
       li.setAttribute("data-state", item.state);
       li.setAttribute("data-match", item.entry.id);
@@ -373,7 +406,10 @@
       teams.appendChild(away);
       var meta = make(doc, "div", "upcoming-meta");
       meta.appendChild(make(doc, "span", "upcoming-comp", typeof item.entry.competition === "string" ? item.entry.competition : ""));
-      var time = make(doc, "time", "upcoming-time", item.hasTime ? whenText(item.start, t) : whenDateText(item.start, t));
+      var tentative = !item.hasTime && item.entry.tentative === true;
+      if (tentative) li.setAttribute("data-tentative", "true");
+      var time = make(doc, "time", "upcoming-time", item.hasTime ? whenText(item.start, t)
+        : tentative && opts && opts.tentativeKey ? t(opts.tentativeKey, dateVars(hondurasParts(item.start), t)) : whenDateText(item.start, t));
       time.setAttribute("datetime", item.hasTime ? item.entry.kickoffAt : isoDay(item.start));
       // where the hour (or the date) was read and when it was last compared: carried by the row, so what a person sees can be audited
       if (item.traceable) {
@@ -438,7 +474,7 @@
       var sig = JSON.stringify([items.map(function (i) { return [i.entry.id, i.state, i.opensAt, i.hasTime]; }), all.length, key]);
       if (!force && sig === signature) return;
       signature = sig;
-      render(host, items, t);
+      render(host, items, t, opts);
       if (opts.statusHost) {
         var text = key ? t(key) : "";
         if (opts.statusHost.textContent !== text) opts.statusHost.textContent = text;
