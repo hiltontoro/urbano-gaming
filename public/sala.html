@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/sala.css">
 <link rel="stylesheet" href="/papelitos.css">
 <link rel="stylesheet" href="/impostor.css">
+<link rel="stylesheet" href="/pizarrazo.css">
 </head>
 <body>
 
@@ -339,6 +340,64 @@
         <button class="sala-danger" id="im-cancel-match" type="button" data-im="match.cancel" hidden>Cancelar partida</button>
       </div>
     </div>
+
+    <!-- URBANO Pizarrazo, run by pizarrazo.js. -->
+    <div id="pizarrazo" hidden>
+      <div class="sala-card" id="pz-idle" hidden>
+        <h2><img class="pp-mark" src="/pizarrazo-mark.svg" alt=""> <span data-pz="name">URBANO Pizarrazo</span></h2>
+        <p class="sala-hint" data-pz="idle.lead">Dibujá en tu teléfono mientras tu equipo adivina. Por equipos, de 4 a 20 personas.</p>
+        <button class="sala-primary" id="pz-prepare" type="button" data-pz="idle.prepare" hidden>Preparar partida</button>
+      </div>
+
+      <form class="sala-card" id="pz-config" novalidate hidden>
+        <h2 data-pz="config.title">Preparar Pizarrazo</h2>
+        <label for="pz-team-count" data-pz="config.teams">Equipos</label>
+        <select id="pz-team-count"></select>
+        <p class="sala-hint" data-pz="config.move">Tocá un nombre para pasarlo al siguiente equipo.</p>
+        <div id="pz-teams"></div>
+        <button class="sala-quiet" id="pz-shuffle" type="button" data-pz="config.shuffle">Sortear de nuevo</button>
+        <label for="pz-turns" data-pz="config.turns">Turnos por equipo</label>
+        <select id="pz-turns"></select>
+        <label for="pz-seconds" data-pz="config.seconds">Segundos por turno</label>
+        <select id="pz-seconds"></select>
+        <p class="sala-hint" id="pz-config-hint" role="status"></p>
+        <p class="sala-notice pp-error" id="pz-error-config" role="alert" hidden></p>
+        <button class="sala-primary" id="pz-start" type="submit" data-pz="config.start">Empezar partida</button>
+        <button class="sala-quiet" id="pz-config-close" type="button" data-pz="cancel">Cancelar</button>
+      </form>
+
+      <div id="pz-match" hidden>
+        <div class="sala-card" id="pz-final" hidden>
+          <h2><img class="pp-mark" src="/pizarrazo-mark.svg" alt=""> <span data-pz="name">URBANO Pizarrazo</span></h2>
+          <p class="pz-winner" id="pz-winner" role="status"></p>
+          <button class="sala-primary" id="pz-again" type="button" data-pz="final.again" hidden>Otra partida</button>
+          <p class="sala-hint" id="pz-final-wait" data-pz="final.wait" hidden>Esperando que preparen otra partida.</p>
+        </div>
+
+        <div class="sala-card" id="pz-turn">
+          <p class="pp-round"><img class="pp-mark pp-mark--small" src="/pizarrazo-mark.svg" alt=""> <span id="pz-progress"></span></p>
+          <h2 class="pp-turn-of" id="pz-turn-of" aria-live="polite"></h2>
+          <p class="sala-hint" id="pz-say"></p>
+          <p class="pp-timer" id="pz-timer" role="timer" hidden></p>
+          <p class="pp-timeup" id="pz-timeup" role="alert" data-pz="turn.timeUp" hidden>¡Tiempo!</p>
+          <button class="sala-primary pp-big" id="pz-begin" type="button" data-pz="turn.begin" hidden>Empezar a dibujar</button>
+          <button class="sala-secondary" id="pz-back" type="button" data-pz="turn.board" hidden>Volver al lienzo</button>
+          <p class="sala-hint" id="pz-guessed" role="status"></p>
+          <button class="sala-secondary" id="pz-late" type="button" hidden></button>
+          <button class="sala-quiet" id="pz-undo" type="button" hidden></button>
+          <button class="sala-primary pp-big" id="pz-done" type="button" data-pz="turn.done" hidden>Listo, que siga</button>
+          <button class="sala-quiet" id="pz-skip" type="button" hidden></button>
+          <p class="sala-notice pp-error" id="pz-error-play" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card">
+          <h2 data-pz="score.title">Puntos</h2>
+          <ul class="pz-scoreboard" id="pz-scoreboard"></ul>
+        </div>
+
+        <button class="sala-danger" id="pz-cancel-match" type="button" data-pz="match.cancel" hidden>Cancelar partida</button>
+      </div>
+    </div>
     </div>
 
     <div class="sala-room-actions" id="room-actions">
@@ -347,6 +406,42 @@
     </div>
   </section>
 </main>
+
+<!-- URBANO Pizarrazo's board: the whole screen of the person who is drawing. Run by pizarrazo.js. -->
+<div class="pz-board" id="pz-board" hidden>
+  <div class="pz-board-top">
+    <button class="pz-pill pz-board-close" id="pz-board-close" type="button" aria-label="Salir del lienzo" data-pz-label="board.close">✕</button>
+    <p class="pz-board-timer" id="pz-board-timer" role="timer"></p>
+    <button class="pz-pill" id="pz-peek" type="button" data-pz="board.peek">Ver palabra</button>
+    <button class="pz-pill pz-got" id="pz-got" type="button" data-pz="board.got">✓ Adivinada</button>
+  </div>
+  <div class="pz-stage">
+    <canvas id="pz-canvas"></canvas>
+    <div class="pz-colorbar" id="pz-colorbar">
+      <div class="pz-colors" id="pz-colors" role="slider" tabindex="0" aria-label="Color" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100" data-pz-label="board.color">
+        <span class="pz-thumb" id="pz-thumb"></span>
+      </div>
+    </div>
+    <p class="pz-peek-word" id="pz-peek-word" hidden></p>
+    <div class="pz-cover" id="pz-cover" hidden>
+      <p data-pz="board.yourWord">Tu palabra</p>
+      <p class="pz-cover-word" id="pz-cover-word"></p>
+      <p data-pz="board.secret">Que no la vean.</p>
+      <button class="sala-primary" id="pz-cover-ok" type="button" data-pz="board.draw">Dibujar</button>
+      <button class="pz-pill" id="pz-cover-mistake" type="button" data-pz="board.mistake" hidden>Me equivoqué, no la adivinaron</button>
+    </div>
+  </div>
+  <p class="pz-board-error" id="pz-board-error" role="alert" hidden></p>
+  <div class="pz-tools">
+    <button class="pz-tool pz-size" type="button" data-n="1" data-pz-label="board.size" aria-label="Grosor 1"><span class="pz-dot" style="width:6px;height:6px"></span></button>
+    <button class="pz-tool pz-size" type="button" data-n="2" data-pz-label="board.size" aria-label="Grosor 2"><span class="pz-dot" style="width:11px;height:11px"></span></button>
+    <button class="pz-tool pz-size" type="button" data-n="3" data-pz-label="board.size" aria-label="Grosor 3"><span class="pz-dot" style="width:18px;height:18px"></span></button>
+    <button class="pz-tool pz-size" type="button" data-n="4" data-pz-label="board.size" aria-label="Grosor 4"><span class="pz-dot" style="width:27px;height:27px"></span></button>
+    <button class="pz-tool" id="pz-eraser" type="button" aria-label="Borrador" data-pz-label="board.eraser"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15l9-9 7 7-6 6H8zM9 10l7 7M14 19h6"/></svg></button>
+    <button class="pz-tool" id="pz-stroke-undo" type="button" aria-label="Deshacer" data-pz-label="board.undo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 010 10h-2"/></svg></button>
+    <button class="pz-tool" id="pz-clear" type="button" aria-label="Borrar todo" data-pz-label="board.clear"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+  </div>
+</div>
 
 <div class="sala-overlay" id="dialog" hidden>
   <div class="sala-dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
@@ -374,6 +469,7 @@
 <script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script src="/papelitos.js"></script>
 <script src="/impostor.js"></script>
+<script src="/pizarrazo.js"></script>
 <script src="/sala.js"></script>
 </body>
 </html>

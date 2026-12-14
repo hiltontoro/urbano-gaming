@@ -11,6 +11,9 @@ import {
   createRoom,
   endSession,
   impostorCommand,
+  createPizarrazo,
+  pizarrazoCommand,
+  readPizarrazo,
   joinRoom,
   matchCommand,
   offerSeatRecovery,
@@ -22,6 +25,7 @@ import {
   type PartyHttpEnv,
 } from "../../lib/party/http/handlers";
 import { ImpostorService } from "../../lib/party/service/impostorService";
+import { PizarrazoService } from "../../lib/party/service/pizarrazoService";
 import { PapelitosService } from "../../lib/party/service/papelitosService";
 import { PartyService } from "../../lib/party/service/partyService";
 import { InMemoryRoomStore } from "../../lib/rooms/db/inMemoryRoomRepository";
@@ -40,6 +44,7 @@ export const SYNC_JS = read("public/sessionSync.js");
 export const I18N_JS = read("public/urbanoI18n.js");
 export const GAME_JS = read("public/papelitos.js");
 export const IMPOSTOR_JS = read("public/impostor.js");
+export const PIZARRAZO_JS = read("public/pizarrazo.js");
 export const QR_FILE = "/vendor/qrcode-generator-2.0.4.js";
 export const QR_JS = read(`public${QR_FILE}`);
 
@@ -55,6 +60,7 @@ export function server() {
     service,
     papelitos: new PapelitosService({ party: service, repo, now: clock.now }),
     impostor: new ImpostorService({ party: service, repo, now: clock.now }),
+    pizarrazo: new PizarrazoService({ party: service, repo, now: clock.now }),
     resolveAccount: async (header) =>
       header === "Bearer account-ana"
         ? { status: "authenticated", accountId: "gaming-member-ana", displayName: "Ana Cuenta" }
@@ -85,6 +91,9 @@ const ROUTES: Array<[string, RegExp, string, (env: PartyHttpEnv, request: Reques
   ["GET", /^\/api\/party\/impostor$/, "impostor", (env, r) => readImpostor(env, r)],
   ["POST", /^\/api\/party\/impostor$/, "impostor", (env, r) => createImpostor(env, r)],
   ["POST", /^\/api\/party\/impostor\/([^/]+)$/, "impostor/[command]", (env, r, command) => impostorCommand(env, r, command)],
+  ["GET", /^\/api\/party\/pizarrazo$/, "pizarrazo", (env, r) => readPizarrazo(env, r)],
+  ["POST", /^\/api\/party\/pizarrazo$/, "pizarrazo", (env, r) => createPizarrazo(env, r)],
+  ["POST", /^\/api\/party\/pizarrazo\/([^/]+)$/, "pizarrazo/[command]", (env, r, command) => pizarrazoCommand(env, r, command)],
 ];
 
 export class Phone {
@@ -205,6 +214,9 @@ export function open(srv: Server, options: OpenOptions = {}) {
   if (options.withQr !== false) win.eval(QR_JS);
   win.eval(GAME_JS);
   win.eval(IMPOSTOR_JS);
+  // jsdom has no canvas; the board keeps its strokes and simply paints nothing.
+  win.HTMLCanvasElement.prototype.getContext = () => null;
+  win.eval(PIZARRAZO_JS);
   win.eval(SALA_JS);
 
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;
