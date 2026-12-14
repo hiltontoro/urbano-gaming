@@ -50,6 +50,7 @@ const SERVED: Record<string, string> = {
   "/urbanoAuth.js": read("urbanoAuth.js"),
   "/hostAvailability.js": read("hostAvailability.js"),
   "/organizerAccess.js": read("organizerAccess.js"),
+  "/urbanoMenu.js": read("urbanoMenu.js"),
 };
 
 // jsdom ignores @media rules and refuses focus inside a "display: none" box. The computer layout shows the navigation, the language list and

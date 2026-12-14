@@ -175,7 +175,8 @@ describe("Home art — the five photographs", () => {
   });
 
   it("brings nothing from the prototype and no external script besides language, crests, shared sign-in and the two one-question readers of the Competitions doors; the retired promotion no longer reads featured contests", () => {
-    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js"]);
-    expect(CODE).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
+    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js", "/urbanoMenu.js"]);
+    // The variables of the shared glow (/glow.css) are the one "ug-" name the page may use.
+    expect(CODE.replace(/var\(--ug-glow-[a-z]+\)/g, "")).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
   });
 });

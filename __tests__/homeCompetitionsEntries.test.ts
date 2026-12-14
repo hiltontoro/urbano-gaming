@@ -157,6 +157,7 @@ const SERVED: Record<string, string> = {
   "/urbanoI18n.js": read("urbanoI18n.js"),
   "/urbanoClubCrests.js": read("urbanoClubCrests.js"),
   "/urbanoAuth.js": read("urbanoAuth.js"),
+  "/urbanoMenu.js": read("urbanoMenu.js"),
   "/hostAvailability.js": read("hostAvailability.js"),
   "/organizerAccess.js": read("organizerAccess.js"),
 };
@@ -727,8 +728,8 @@ describe("words, both languages", () => {
 });
 
 describe("privacy: the Home carries nothing of any competition", () => {
-  it("asks the server for no list, code or name of a competition — only the two yes-or-no questions — whoever is looking, and puts no query on any address", async () => {
-    const allowed = new Set(["/api/gaming/config", "/api/gaming/auth-methods", "/api/gaming/member", AVAILABILITY_URL, ACCESS_URL]);
+  it("asks the server for no list, code or name of a competition — only yes-or-no questions (the two doors and the shared header's owner check) — whoever is looking, and puts no query on any address", async () => {
+    const allowed = new Set(["/api/gaming/config", "/api/gaming/auth-methods", "/api/gaming/member", AVAILABILITY_URL, ACCESS_URL, "/api/gaming/admin-portal/access"]);
     for (const options of [{}, { who: "member" as const }, { who: "member" as const, organizer: () => YES, hostAvailability: OPEN }]) {
       const home = await bootHome(options);
       for (const request of home.seen) {
