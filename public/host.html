@@ -2779,7 +2779,7 @@ function updateExperienceLayer() {
   // around that message would celebrate the absence of a result.
   if (sessionLifecycleState === "SESSION_COMPLETE" && !expCelebrationPlayed) {
     const banner = document.getElementById("winnerBanner");
-    if (banner && banner.style.display !== "none" && !banner.textContent.startsWith("No winner determined")) {
+    if (banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
       banner.classList.add("exp-celebrate");
       expCelebrationPlayed = true;
     }
@@ -4101,5 +4101,6 @@ if (!activeHostRuntimeType) {
   }
 }
 </script>
+<script src="/sessionSpanish.js"></script>
 </body>
 </html>
