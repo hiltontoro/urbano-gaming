@@ -1,0 +1,17 @@
+/*
+ * URBANO Gaming — the glow. One place for it, so every experience looks the same and one change moves them all.
+ * Founder, 2026-12-13: a purple glow behind the cards (half of the first strength) and gold when a winner is announced.
+ *
+ * Link it before the page's own sheet, then either put `ug-glow` on a card and `ug-win` on the card that announces a winner,
+ * or use the variables in the page's own rules. The classes keep the card's background colour and radius.
+ */
+:root {
+  --ug-glow-bg: radial-gradient(130% 110% at 100% 0%, rgba(124, 58, 237, 0.17), transparent 64%);
+  --ug-glow-border: rgba(124, 58, 237, 0.3);
+  --ug-glow-shadow: 0 0 44px -8px rgba(124, 58, 237, 0.4);
+  --ug-win-bg: radial-gradient(130% 110% at 50% 0%, rgba(212, 175, 55, 0.22), transparent 65%);
+  --ug-win-border: rgba(212, 175, 55, 0.65);
+  --ug-win-shadow: 0 0 44px -8px rgba(212, 175, 55, 0.5);
+}
+.ug-glow { background-image: var(--ug-glow-bg); border: 1px solid var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+.ug-win { background-image: var(--ug-win-bg); border: 1px solid var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
