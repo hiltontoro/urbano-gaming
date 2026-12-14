@@ -2396,6 +2396,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       buttonEl.textContent = hi;
     }
     buttonEl.style.visibility = "";
+    // What the header shows, for the stylesheet that draws this control as an icon on a phone (public/urbanoMenu.js).
+    buttonEl.setAttribute("data-urbano-state", "authenticated");
   }
 
   function leaveUnverified() {
@@ -2450,6 +2452,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     formOwner = profileIncomplete ? authUserId || null : null;
     profileWriteUncertain = false;
     shownStatus = profileIncomplete ? "profile_incomplete" : "unauthenticated";
+    buttonEl.setAttribute("data-urbano-state", shownStatus);
     abandonFlow();
     if (accountLink) {
       accountLink.hidden = true;
@@ -2644,6 +2647,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     formOwner = null;
     shownAuthUserId = null;
     shownStatus = "unavailable";
+    buttonEl.setAttribute("data-urbano-state", "unavailable");
     buttonEl.style.visibility = "";
     buttonEl.style.display = "";
     if (accountLink) accountLink.hidden = true;
