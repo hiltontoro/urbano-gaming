@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 
 import { describe, expect, it } from "vitest";
 
+import { cancelImpostorMatch, createImpostorMatch, openVote } from "../../lib/impostor/match";
+import type { ImpostorMatch } from "../../lib/impostor/types";
 import {
   addPlayer,
   assignTeamsManual,
@@ -984,6 +986,123 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         expect((await repo.getLatestMatch(roomId))!.match.id).toBe(second.match.id);
         // ...and starting another match erases it: nothing is kept as history (PR-8).
         expect(await repo.getMatch(matchId)).toBeNull();
+      });
+    });
+
+    // ----- Impostor, the second game (party_game_matches) --------------------
+
+    describe("Impostor matches", () => {
+      async function table() {
+        const opened = await openRoom("Hosta");
+        const ana = await join(opened.code, "Ana");
+        const beto = await join(opened.code, "Beto");
+        const players = [
+          { memberId: opened.host.memberId, displayName: "Hosta" },
+          { memberId: ana.memberId, displayName: "Ana" },
+          { memberId: beto.memberId, displayName: "Beto" },
+        ];
+        const deal = (): ImpostorMatch =>
+          createImpostorMatch({ id: randomUUID(), roomId: opened.roomId, players, now: NOW() });
+        return { ...opened, ana, beto, players, deal };
+      }
+
+      it("starts already being played and is what the room is playing", async () => {
+        const t = await table();
+        const match = t.deal();
+        const stored = await repo.createImpostorMatch(match, t.host.memberId);
+        expect(stored.version).toBe(1);
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toEqual({ id: match.id, game: "IMPOSTOR", status: "PLAYING" });
+        expect((await repo.getLatestImpostorMatch(t.roomId))!.match).toEqual(match);
+        expect(await repo.getLatestMatch(t.roomId)).toBeNull();
+      });
+
+      it("is created only by whoever runs the room, with members of the room", async () => {
+        const t = await table();
+        await expectRoomError(repo.createImpostorMatch(t.deal(), t.ana.memberId), "NOT_HOST");
+        const stranger = createImpostorMatch({
+          id: randomUUID(),
+          roomId: t.roomId,
+          players: [...t.players.slice(0, 2), { memberId: randomUUID(), displayName: "Nadie" }],
+          now: NOW(),
+        });
+        await expectRoomError(repo.createImpostorMatch(stranger, t.host.memberId), "UNKNOWN_MEMBER");
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toBeNull();
+      });
+
+      it("keeps one match on per room, whichever game it is", async () => {
+        const t = await table();
+        await repo.createImpostorMatch(t.deal(), t.host.memberId);
+        await expectRoomError(repo.createImpostorMatch(t.deal(), t.host.memberId), "MATCH_ACTIVE");
+        await expectRoomError(repo.createMatch(setupMatch(t.roomId, t.host.memberId)), "MATCH_ACTIVE");
+
+        const other = await table();
+        await repo.createMatch(setupMatch(other.roomId, other.host.memberId));
+        await expectRoomError(repo.createImpostorMatch(other.deal(), other.host.memberId), "MATCH_ACTIVE");
+      });
+
+      it("lets exactly one of two simultaneous starts win", async () => {
+        const t = await table();
+        const results = await Promise.allSettled([
+          repo.createImpostorMatch(t.deal(), t.host.memberId),
+          repo.createMatch(setupMatch(t.roomId, t.host.memberId)),
+        ]);
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+      });
+
+      it("lets nobody join or be removed while it is played, and everybody afterwards", async () => {
+        const t = await table();
+        const match = t.deal();
+        await repo.createImpostorMatch(match, t.host.memberId);
+        await expectRoomError(join(t.code, "Tarde").then(() => undefined), "MATCH_IN_PROGRESS");
+        await expectRoomError(repo.removeMember(t.roomId, t.host.memberId, t.beto.memberId), "MATCH_IN_PROGRESS");
+
+        await repo.saveImpostorMatch(match.id, 1, cancelImpostorMatch(match, { memberId: t.host.memberId, isHost: true }, NOW()));
+        expect((await join(t.code, "Tarde")).result.outcome).toBe("JOINED");
+        await repo.removeMember(t.roomId, t.host.memberId, t.beto.memberId);
+      });
+
+      it("saves one winner per version, and a finished match is final", async () => {
+        const t = await table();
+        const match = t.deal();
+        await repo.createImpostorMatch(match, t.host.memberId);
+        const host = { memberId: t.host.memberId, isHost: true };
+        const voting = openVote(match, host, 1);
+        expect((await repo.saveImpostorMatch(match.id, 1, voting)).version).toBe(2);
+        await expect(repo.saveImpostorMatch(match.id, 1, voting)).rejects.toBeInstanceOf(MatchVersionConflictError);
+
+        const cancelled = cancelImpostorMatch(voting, host, NOW());
+        await repo.saveImpostorMatch(match.id, 2, cancelled);
+        await expectRoomError(repo.saveImpostorMatch(match.id, 3, voting), "MATCH_CLOSED");
+        expect((await repo.getLatestImpostorMatch(t.roomId))!.match.status).toBe("CANCELLED");
+
+        const ghost = t.deal();
+        await expectRoomError(repo.saveImpostorMatch(ghost.id, 1, ghost), "MATCH_NOT_FOUND");
+      });
+
+      it("keeps only the last result, whichever game comes next (PR-8)", async () => {
+        const t = await table();
+        const host = { memberId: t.host.memberId, isHost: true };
+        const first = t.deal();
+        await repo.createImpostorMatch(first, t.host.memberId);
+        await repo.saveImpostorMatch(first.id, 1, cancelImpostorMatch(first, host, NOW()));
+
+        const papelitos = setupMatch(t.roomId, t.host.memberId);
+        await repo.createMatch(papelitos);
+        expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
+        expect((await repo.getRoom(t.roomId))!.activeMatch!.game).toBe("PAPELITOS");
+
+        await repo.saveMatch(papelitos.id, 1, cancelMatch(papelitos, t.host.memberId, NOW()));
+        await repo.createImpostorMatch(t.deal(), t.host.memberId);
+        expect(await repo.getMatch(papelitos.id)).toBeNull();
+        expect((await repo.getRoom(t.roomId))!.activeMatch!.game).toBe("IMPOSTOR");
+      });
+
+      it("is erased when the session ends", async () => {
+        const t = await table();
+        await repo.createImpostorMatch(t.deal(), t.host.memberId);
+        await repo.closeRoom(t.roomId, t.host.memberId);
+        expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toBeNull();
       });
     });
   });

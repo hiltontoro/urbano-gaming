@@ -1,7 +1,10 @@
+import type { ImpostorView } from "../../impostor/projection";
+import { ImpostorError, type ImpostorErrorCode } from "../../impostor/types";
 import type { MatchView } from "../../papelitos/projection";
 import { PapelitosError, type PapelitosErrorCode } from "../../papelitos/types";
 import { MatchVersionConflictError } from "../db/partyRepository";
 import { PartyRoomError, type PartyRoomErrorCode } from "../partyRoom";
+import type { ImpostorService } from "../service/impostorService";
 import type { PapelitosService } from "../service/papelitosService";
 import { PartyService, PartyServiceError } from "../service/partyService";
 
@@ -31,6 +34,7 @@ export type AccountState =
 export interface PartyHttpEnv {
   service: PartyService;
   papelitos: PapelitosService;
+  impostor: ImpostorService;
   resolveAccount(authorizationHeader: string | null): Promise<AccountState>;
   logError?: (message: string, error: unknown) => void;
 }
@@ -64,6 +68,18 @@ const GAME_ERROR_STATUS: Partial<Record<PapelitosErrorCode, number>> = {
   NOT_A_PLAYER: 403,
 };
 
+// Anything not listed is a conflict with the state of the game: 409.
+const IMPOSTOR_ERROR_STATUS: Partial<Record<ImpostorErrorCode, number>> = {
+  INVALID_PLAYERS: 400,
+  INVALID_CONFIG: 400,
+  INVALID_VOTE: 400,
+  INVALID_GUESS: 400,
+  NOT_HOST: 403,
+  NOT_A_PLAYER: 403,
+  PLAYER_OUT: 403,
+  NOT_YOUR_GUESS: 403,
+};
+
 export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -80,6 +96,7 @@ export function errorResponse(env: PartyHttpEnv, operation: string, err: unknown
   if (err instanceof PartyRoomError) return fail(err.code, ROOM_ERROR_STATUS[err.code]);
   if (err instanceof MatchVersionConflictError) return fail("MATCH_CHANGED", 409);
   if (err instanceof PapelitosError) return fail(err.code, GAME_ERROR_STATUS[err.code] ?? 409);
+  if (err instanceof ImpostorError) return fail(err.code, IMPOSTOR_ERROR_STATUS[err.code] ?? 409);
   (env.logError ?? ((message, error) => console.error(message, error)))(`${operation} failed`, err);
   return fail("UNEXPECTED", 500);
 }
@@ -260,5 +277,63 @@ export async function matchCommand(env: PartyHttpEnv, request: Request, command:
   } catch (err) {
     // Never the request body here: it can carry somebody's secret slips.
     return errorResponse(env, `MATCH_${command.toUpperCase()}`, err);
+  }
+}
+
+/** GET /api/party/impostor: the room's latest Impostor match as this member may see it, or null. */
+export async function readImpostor(env: PartyHttpEnv, request: Request): Promise<Response> {
+  try {
+    return jsonResponse({ match: await env.impostor.read(request.headers.get(PARTY_TOKEN_HEADER)) }, 200);
+  } catch (err) {
+    return errorResponse(env, "READ_IMPOSTOR", err);
+  }
+}
+
+/** POST /api/party/impostor { playerIds?, impostorCount?, categories? }: deals a match. */
+export async function createImpostor(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const token = request.headers.get(PARTY_TOKEN_HEADER);
+    const match = await env.impostor.create(token, {
+      playerIds: body.playerIds,
+      impostorCount: body.impostorCount,
+      categories: body.categories,
+    });
+    return jsonResponse({ match }, 201);
+  } catch (err) {
+    return errorResponse(env, "CREATE_IMPOSTOR", err);
+  }
+}
+
+type ImpostorCommand = (
+  service: ImpostorService,
+  token: string | null,
+  body: Record<string, unknown>
+) => Promise<ImpostorView>;
+
+const IMPOSTOR_COMMANDS = new Map<string, ImpostorCommand>([
+  ["open-vote", (s, t, b) => s.openVote(t, b.matchId, b.round)],
+  ["vote", (s, t, b) => s.vote(t, b.matchId, b.voteSeq, b.targetId)],
+  ["close-vote", (s, t, b) => s.closeVote(t, b.matchId, b.voteSeq)],
+  ["guess", (s, t, b) => s.guess(t, b.matchId, b.wordId)],
+  ["skip-guess", (s, t, b) => s.skipGuess(t, b.matchId)],
+  ["cancel", (s, t, b) => s.cancel(t, b.matchId)],
+]);
+
+export const IMPOSTOR_COMMAND_NAMES: readonly string[] = [...IMPOSTOR_COMMANDS.keys()];
+
+/** POST /api/party/impostor/[command] { matchId, ... }: answers with the caller's new view. */
+export async function impostorCommand(env: PartyHttpEnv, request: Request, command: string): Promise<Response> {
+  const run = IMPOSTOR_COMMANDS.get(command);
+  if (!run) return fail("UNKNOWN_COMMAND", 404);
+  const body = await readBody(request);
+  if (!body || typeof body.matchId !== "string") return fail("INVALID_BODY", 400);
+  try {
+    const match = await run(env.impostor, request.headers.get(PARTY_TOKEN_HEADER), body);
+    return jsonResponse({ match }, 200);
+  } catch (err) {
+    // Never the request body here: it can carry a secret ballot.
+    return errorResponse(env, `IMPOSTOR_${command.toUpperCase()}`, err);
   }
 }

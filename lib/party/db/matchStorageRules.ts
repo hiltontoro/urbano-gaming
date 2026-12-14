@@ -1,3 +1,4 @@
+import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
 import { PartyRoomError } from "../partyRoom";
 
@@ -33,5 +34,15 @@ export function assertStorableMatch(match: Match, expected: { id: string; roomId
   }
   if (match.status === "PLAYING" && hasSubmissions) {
     throw new PartyRoomError("INVALID_MATCH_STATE", "authorship must be gone once the match starts");
+  }
+}
+
+/** The same structural rules the database puts on party_game_matches. */
+export function assertStorableImpostorMatch(match: ImpostorMatch, expected: { id: string; roomId: string }): void {
+  if (match.id !== expected.id || match.roomId !== expected.roomId) {
+    throw new PartyRoomError("INVALID_MATCH_STATE", "match identity differs from the stored row");
+  }
+  if (!["PLAYING", "FINISHED", "CANCELLED"].includes(match.status)) {
+    throw new PartyRoomError("INVALID_MATCH_STATE", "unknown status");
   }
 }

@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
+import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
 import {
   PartyRoomError,
@@ -11,11 +12,12 @@ import {
   type PartyRoom,
   type PartyRoomErrorCode,
 } from "../partyRoom";
-import { assertStorableMatch } from "./matchStorageRules";
+import { assertStorableImpostorMatch, assertStorableMatch } from "./matchStorageRules";
 import {
   MatchVersionConflictError,
   type JoinResult,
   type PartyRepository,
+  type StoredImpostorMatch,
   type StoredMatch,
   type TokenOwner,
 } from "./partyRepository";
@@ -41,12 +43,16 @@ const NAMED_ERRORS: Record<string, PartyRoomErrorCode> = {
   PAPELITOS_MATCH_NOT_FOUND: "MATCH_NOT_FOUND",
   PAPELITOS_MATCH_CLOSED: "MATCH_CLOSED",
   PARTY_RECOVERY_INVALID: "RECOVERY_INVALID",
+  PARTY_MATCH_NOT_FOUND: "MATCH_NOT_FOUND",
+  PARTY_MATCH_CLOSED: "MATCH_CLOSED",
 };
 
 function translateError(error: PostgrestLikeError): Error | null {
   const message = error.message ?? "";
   if (error.code === "P0001") {
-    if (message === "PAPELITOS_VERSION_CONFLICT") return new MatchVersionConflictError();
+    if (message === "PAPELITOS_VERSION_CONFLICT" || message === "PARTY_VERSION_CONFLICT") {
+      return new MatchVersionConflictError();
+    }
     const code = NAMED_ERRORS[message];
     if (code) return new PartyRoomError(code);
     return null;
@@ -56,10 +62,15 @@ function translateError(error: PostgrestLikeError): Error | null {
       return new RoomCodeRegistryCollisionError();
     }
     if (message.includes("party_members_active_name_unique")) return new PartyRoomError("NAME_TAKEN");
-    if (message.includes("papelitos_matches_one_active_per_room")) return new PartyRoomError("MATCH_ACTIVE");
+    if (
+      message.includes("papelitos_matches_one_active_per_room") ||
+      message.includes("party_game_matches_one_active_per_room")
+    ) {
+      return new PartyRoomError("MATCH_ACTIVE");
+    }
     return null;
   }
-  if (error.code === "23514" && message.includes("papelitos_matches_")) {
+  if (error.code === "23514" && (message.includes("papelitos_matches_") || message.includes("party_game_matches_"))) {
     return new PartyRoomError("INVALID_MATCH_STATE", "refused by a storage constraint");
   }
   return null;
@@ -100,7 +111,7 @@ export class SupabasePartyRepository implements PartyRepository {
 
   private async buildRoom(row: Record<string, unknown>): Promise<PartyRoom> {
     const roomId = row.party_room_id as string;
-    const [members, latest] = await Promise.all([
+    const [members, latest, other] = await Promise.all([
       this.client
         .from("party_members")
         .select("party_member_id, display_name, gaming_member_id, joined_at, removed_at")
@@ -114,22 +125,37 @@ export class SupabasePartyRepository implements PartyRepository {
         .order("created_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
+      this.client
+        .from("party_game_matches")
+        .select("match_id, game, status")
+        .eq("party_room_id", roomId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
     if (members.error) throw members.error;
     if (latest.error) throw latest.error;
+    if (other.error) throw other.error;
     return {
       id: roomId,
       code: row.room_code as string,
       status: row.status as PartyRoom["status"],
       hostMemberId: (row.host_member_id as string | null) ?? null,
       members: (members.data ?? []).map(mapMember),
+      // Creating a match of either game removes the last result of both.
       activeMatch: latest.data
         ? {
             id: latest.data.match_id as string,
             game: "PAPELITOS",
             status: latest.data.status as ActiveMatchStatus,
           }
-        : null,
+        : other.data
+          ? {
+              id: other.data.match_id as string,
+              game: other.data.game as "IMPOSTOR",
+              status: other.data.status as ActiveMatchStatus,
+            }
+          : null,
       createdAt: Date.parse(row.created_at as string),
     };
   }
@@ -324,6 +350,43 @@ export class SupabasePartyRepository implements PartyRepository {
     if (error) fail(error);
     // One round trip per command: the function returns the new version and the
     // state is what the caller just sent, as the database stores it (JSON).
+    return { match: roundTrip(next), version: data as number };
+  }
+
+  async createImpostorMatch(match: ImpostorMatch, actorMemberId: string): Promise<StoredImpostorMatch> {
+    assertStorableImpostorMatch(match, { id: match.id, roomId: match.roomId });
+    const { error } = await this.client.rpc("create_party_game_match_atomically", {
+      p_match_id: match.id,
+      p_party_room_id: match.roomId,
+      p_actor_member_id: actorMemberId,
+      p_game: "IMPOSTOR",
+      p_state: match,
+    });
+    if (error) fail(error);
+    return { match: roundTrip(match), version: 1 };
+  }
+
+  async getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null> {
+    const { data, error } = await this.client
+      .from("party_game_matches")
+      .select("state, version")
+      .eq("party_room_id", roomId)
+      .eq("game", "IMPOSTOR")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { match: data.state as ImpostorMatch, version: data.version as number } : null;
+  }
+
+  async saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch> {
+    assertStorableImpostorMatch(next, { id: matchId, roomId: next.roomId });
+    const { data, error } = await this.client.rpc("save_party_game_match_atomically", {
+      p_match_id: matchId,
+      p_expected_version: expectedVersion,
+      p_state: next,
+    });
+    if (error) fail(error);
     return { match: roundTrip(next), version: data as number };
   }
 }

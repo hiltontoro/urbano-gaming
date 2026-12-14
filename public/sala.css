@@ -20,8 +20,12 @@
 }
 .sala-offline { border-color: var(--line); color: var(--muted); }
 
+/* A purple light behind every card of the room: with plain dark cards and ivory buttons the page read as black and white.
+   The colours are the URBANO Gaming purple and gold of experience.css. The glow reaches 14 px, the gap between cards. */
 .sala-card {
-  background: var(--bg-card); border: 1px solid var(--line); border-radius: 16px;
+  background: radial-gradient(130% 110% at 100% 0%, rgba(124, 58, 237, 0.34), transparent 64%), var(--bg-card);
+  border: 1px solid rgba(124, 58, 237, 0.6); border-radius: 16px;
+  box-shadow: 0 0 44px -8px rgba(124, 58, 237, 0.8);
   padding: 18px 16px; margin: 0 0 14px;
 }
 .sala-card h2 { margin: 0 0 10px; font-size: 17px; font-weight: 700; }
@@ -96,7 +100,8 @@
 .sala-overlay[hidden] { display: none; }
 .sala-dialog {
   width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto;
-  background: var(--bg-card); border: 1px solid var(--line); border-radius: 18px; padding: 20px 18px;
+  background: var(--bg-card); border: 1px solid rgba(124, 58, 237, 0.42); border-radius: 18px; padding: 20px 18px;
+  box-shadow: 0 0 60px -12px rgba(124, 58, 237, 0.6);
 }
 .sala-dialog h2 { margin: 0 0 10px; font-size: 18px; overflow-wrap: anywhere; }
 .sala-dialog p { line-height: 1.55; overflow-wrap: anywhere; }
