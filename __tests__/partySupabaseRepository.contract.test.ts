@@ -4,6 +4,7 @@ import { loadEnv } from "vite";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, describe, expect, it } from "vitest";
 
+import { createImpostorMatch } from "../lib/impostor/match";
 import { SupabasePartyRepository } from "../lib/party/db/supabasePartyRepository";
 import { SupabaseRoomRepository } from "../lib/rooms/db/supabaseRoomRepository";
 import { hashMemberToken, newMemberToken } from "../lib/party/memberToken";
@@ -475,6 +476,46 @@ describe("Party Room scheduled purge of idle rooms (PR-8: nothing is kept)", () 
   });
 });
 
+describe("Impostor matches in the idle-room purge (PR-8)", () => {
+  it("counts an Impostor command as activity, and erases the match with a room left idle", async () => {
+    const ageRoom = async (roomId: string, days: number) => {
+      const when = new Date(Date.now() - days * 86_400_000).toISOString();
+      expect((await admin.from("party_rooms").update({ created_at: when }).eq("party_room_id", roomId)).error).toBeNull();
+      expect((await admin.from("party_members").update({ joined_at: when }).eq("party_room_id", roomId)).error).toBeNull();
+    };
+    const table = async () => {
+      const room = await directRoom("Impostor");
+      const players = [{ memberId: room.host.memberId, displayName: "Impostor" }];
+      for (const name of ["Ana", "Beto"]) {
+        const seat = seatInput(name);
+        await repo.joinRoom({
+          roomCode: room.roomCode,
+          memberId: seat.memberId,
+          displayName: name,
+          accountId: null,
+          tokenHash: seat.tokenHash,
+        });
+        players.push({ memberId: seat.memberId, displayName: name });
+      }
+      const match = createImpostorMatch({ id: randomUUID(), roomId: room.roomId, players, now: Date.now() });
+      await repo.createImpostorMatch(match, room.host.memberId);
+      await ageRoom(room.roomId, 2);
+      return { ...room, match };
+    };
+    const played = await table();
+    const idle = await table();
+    const old = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    expect((await admin.from("party_game_matches").update({ updated_at: old }).eq("match_id", idle.match.id)).error).toBeNull();
+
+    const purged = await admin.rpc("purge_idle_party_rooms", { p_idle: "24 hours" });
+    expect(purged.error).toBeNull();
+    expect((await repo.getRoom(idle.roomId))!.status).toBe("CLOSED");
+    expect(await repo.getLatestImpostorMatch(idle.roomId)).toBeNull();
+    expect((await repo.getRoom(played.roomId))!.status).toBe("OPEN");
+    expect((await repo.getLatestImpostorMatch(played.roomId))!.match.status).toBe("PLAYING");
+  });
+});
+
 describe("Party Room cleanup does not extend a room's life (PR-8)", () => {
   it("cancelling an abandoned match leaves the match's last-touched time as it was", async () => {
     const { roomId, host } = await directRoom();
@@ -550,6 +591,14 @@ describe("Party Room server-only boundary: tables and functions are closed to an
       p_recovery_hash: "2".repeat(64),
     },
     claim_party_seat_atomically: { p_recovery_hash: "3".repeat(64), p_token_hash: "4".repeat(64) },
+    create_party_game_match_atomically: {
+      p_match_id: randomUUID(),
+      p_party_room_id: randomUUID(),
+      p_actor_member_id: randomUUID(),
+      p_game: "IMPOSTOR",
+      p_state: {},
+    },
+    save_party_game_match_atomically: { p_match_id: randomUUID(), p_expected_version: 1, p_state: {} },
   };
 
   // table -> a column every row has, to build a filter that exists on that table
@@ -557,9 +606,10 @@ describe("Party Room server-only boundary: tables and functions are closed to an
     party_rooms: "party_room_id",
     party_members: "party_member_id",
     papelitos_matches: "match_id",
+    party_game_matches: "match_id",
   };
 
-  it("lists exactly the eleven functions the migration defines", () => {
+  it("lists exactly the thirteen functions the two party migrations define", () => {
     expect(Object.keys(PARTY_RPC_ARGS).sort()).toEqual(
       [
         "claim_party_seat_atomically",
@@ -573,6 +623,8 @@ describe("Party Room server-only boundary: tables and functions are closed to an
         "remove_party_member_atomically",
         "save_papelitos_match_atomically",
         "transfer_party_host_atomically",
+        "create_party_game_match_atomically",
+        "save_party_game_match_atomically",
       ].sort()
     );
   });

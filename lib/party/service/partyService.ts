@@ -6,7 +6,7 @@ import { forgetSlips, isPlayer, removePlayer } from "../../papelitos/match";
 import type { Match } from "../../papelitos/types";
 import type { PartyRepository } from "../db/partyRepository";
 import { hashMemberToken, newMemberToken } from "../memberToken";
-import { PartyRoomError, cleanMemberName, findMember, type PartyRoom } from "../partyRoom";
+import { PartyRoomError, cleanMemberName, findMember, type PartyGame, type PartyRoom } from "../partyRoom";
 import { saveWithRetry, type RetryPause } from "./matchRetry";
 
 /**
@@ -50,7 +50,7 @@ export interface PartyRoomView {
   you: { memberId: string; isHost: boolean };
   members: Array<{ id: string; displayName: string; isHost: boolean; isYou: boolean }>;
   /** Only the kind and state of the latest match; its content comes from the match view. */
-  match: { game: "PAPELITOS"; status: "SETUP" | "PLAYING" | "FINISHED" | "CANCELLED" } | null;
+  match: { game: PartyGame; status: "SETUP" | "PLAYING" | "FINISHED" | "CANCELLED" } | null;
 }
 
 export interface PartyEntry {

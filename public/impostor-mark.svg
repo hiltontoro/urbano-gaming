@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Antifaz">
+  <!-- URBANO Impostor: a purple mask with a gold rim, gold around the eyes and a gold stone. -->
+  <defs>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A873FF"/><stop offset="1" stop-color="#5B21B6"/></linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFEBA8"/><stop offset="0.5" stop-color="#D4AF37"/><stop offset="1" stop-color="#A8861F"/></linearGradient>
+  </defs>
+  <g transform="rotate(-8 128 128)">
+    <path fill="url(#m)" stroke="url(#g)" stroke-width="11" stroke-linejoin="round" d="M24 94c0-15 12-25 30-27 26-3 46 5 74 5s48-8 74-5c18 2 30 12 30 27 0 46-27 92-62 92-21 0-28-24-42-24s-21 24-42 24c-35 0-62-46-62-92z"/>
+    <path fill="#0B0B0D" stroke="url(#g)" stroke-width="7" stroke-linejoin="round" d="M52 111c9-15 40-13 52 2 6 8-3 19-19 22-20 3-42-11-33-24zM204 111c-9-15-40-13-52 2-6 8 3 19 19 22 20 3 42-11 33-24z"/>
+    <path fill="url(#g)" d="M128 80l11 17-11 17-11-17z"/>
+  </g>
+</svg>
