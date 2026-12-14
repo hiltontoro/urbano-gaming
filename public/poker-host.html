@@ -266,6 +266,7 @@ async function refreshTable(table) {
       td.textContent = String(value);
       tr.appendChild(td);
     }
+    tr.children[1].classList.add("seat-name"); // what someone typed: the translator leaves it as it is
     const badgesTd = document.createElement("td");
     badgesTd.innerHTML = badges;
     tr.appendChild(badgesTd);
@@ -360,5 +361,6 @@ document.getElementById("btn-end-table").addEventListener("click", async () => {
 })();
 </script>
 
+<script src="/sessionSpanish.js"></script>
 </body>
 </html>
