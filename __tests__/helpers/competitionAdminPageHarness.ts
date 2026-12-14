@@ -94,7 +94,7 @@ function open(html: string, pathname: string, opts: OpenOptions, extraScripts: s
     controls() {
       const found = Array.from(doc.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary"));
       return found
-        .filter((el) => !el.closest(".back-link") && !el.closest(".lang-switch") && el.id !== "btn-signin" && isVisible(el))
+        .filter((el) => !el.closest(".back-link") && !el.closest(".brand-link") && !el.closest(".lang-switch") && el.id !== "btn-signin" && isVisible(el))
         .map(describe);
     },
     text: () => doc.body.textContent ?? "",

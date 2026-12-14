@@ -143,7 +143,7 @@ function open(html: string, pathname: string, opts: OpenOptions, extraScripts: s
     idle: (ms = 40) => new Promise((r) => setTimeout(r, ms)),
     controls() {
       const found = Array.from(doc.querySelectorAll("button, a[href], input:not([type=hidden]), select, textarea, summary"));
-      return found.filter((el) => !el.closest(".back-link") && !el.closest(".lang-switch") && el.id !== "btn-signin" && visible(el)).map(describe);
+      return found.filter((el) => !el.closest(".back-link") && !el.closest(".brand-link") && !el.closest(".lang-switch") && el.id !== "btn-signin" && visible(el)).map(describe);
     },
     // The page's own words: the text a reader sees, never the source of the scripts and styles that sit inside <body>.
     text: () => {

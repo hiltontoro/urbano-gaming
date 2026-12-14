@@ -112,24 +112,31 @@
 </style>
 <link rel="stylesheet" href="/competitions-look.css">
 <link rel="stylesheet" href="/competitions-signin.css">
+<link rel="stylesheet" href="/competitions-portal.css">
 </head>
 <body>
 
-<div class="shell-header">
+<header class="shell-header">
   <div class="brand">
-    <img class="brand-logo" src="/urbano-gaming-lockup.png" alt="URBANO Gaming" />
+    <a class="brand-link" href="/" aria-label="URBANO Gaming"><img class="brand-logo" src="/assets/brand/urbano-horizontal.png" alt="URBANO" width="134" height="32" /></a>
+    <span class="brand-badge">Gaming</span>
   </div>
-  <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
     <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
     <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
   </div>
-  <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
-</div>
+    <div class="account account-group">
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
+    </div>
+  </div>
+</header>
 <p class="signin-status" id="signin-status" role="status" aria-live="polite"></p>
 
 <a class="back-link" href="/">← Back to URBANO Gaming</a>
 
 <main class="content" id="main">
+  <p class="portal-eyebrow">Competitions</p>
   <h1 id="page-title">Apply to Host Competitions</h1>
   <p>Run a private, invite-only tournament at your venue for adults you know, with URBANO Gaming keeping the bracket, the rosters and the results.</p>
 
@@ -159,6 +166,7 @@
 <script src="/urbanoI18n.js"></script>
 <script src="/competitionsI18n.es.js"></script>
 <script src="/competitionsI18n.js"></script>
+<script src="/competitionsBack.js"></script>
 <script src="/urbanoAuth.js"></script>
 <script src="/hostAvailability.js"></script>
 <script>
@@ -981,5 +989,6 @@ function startJourney() {
 })();
 </script>
 
+<footer class="portal-foot">URBANO Gaming</footer>
 </body>
 </html>

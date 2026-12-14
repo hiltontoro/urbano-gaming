@@ -1,0 +1,39 @@
+/*
+ * The same frame as the Admin Portal (admin.html), for the Competitions tools (Founder, 2026-12-13: one format across the portals):
+ * URBANO wordmark with the Gaming badge, account controls on the right, eyebrow and large title, 1240px column, cards and pill buttons.
+ * Loaded last. Presentation only.
+ */
+body { background: radial-gradient(900px 440px at 88% -140px, rgba(124, 58, 237, .2), transparent 70%) no-repeat, #0a0a0a; line-height: 1.45; }
+.shell-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px; box-sizing: border-box; width: 100%; max-width: 1240px; margin: 0 auto; padding: 20px 20px 0; border: 0; background: none; }
+.shell-header .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.shell-header .brand-link { display: inline-flex; align-items: center; min-height: 44px; border-radius: 6px; }
+.shell-header .brand-logo { display: block; width: 134px; height: auto; filter: none; }
+.shell-header .brand-badge { background: rgba(124, 58, 237, .12); border: 1px solid #7c3aed; color: #b57cff; font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+.shell-header .header-tools { display: flex; align-items: center; gap: 12px; margin-left: auto; min-width: 0; max-width: 100%; }
+.shell-header .account-group { display: flex; align-items: center; gap: 8px; min-width: 0; justify-content: flex-end; position: relative; }
+body .shell-header .signin-btn { min-height: 44px; }
+
+body > .back-link { display: block; box-sizing: border-box; width: 100%; max-width: 1240px; margin: 14px auto 0; padding: 8px 20px; }
+body > .signin-status { box-sizing: border-box; max-width: 1240px; margin-inline: auto; }
+body > main.content, body > section:not(#admin-sections), body > #admin-sections { box-sizing: border-box; width: 100%; max-width: 1240px; margin-inline: auto; padding-inline: 20px; }
+.portal-eyebrow, main .eyebrow { margin: 0 0 10px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #b57cff; }
+body h1#page-title { margin: 0 0 10px; font-size: clamp(30px, 4.4vw, 46px); font-weight: 800; letter-spacing: -.015em; line-height: 1.1; text-wrap: balance; }
+main.content > p { max-width: 62ch; }
+
+.card, details.program { position: relative; border-radius: 20px; border: 1px solid rgba(124, 58, 237, .3); background: radial-gradient(80% 110% at 100% 0%, rgba(124, 58, 237, .09), transparent 58%), #101010; }
+.card h2, #create-section > h2 { display: flex; align-items: center; gap: 12px; }
+.card h2::before, #create-section > h2::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: #b57cff; box-shadow: 0 0 14px 1px #b57cff; }
+#create-section:not([hidden]) { border: 1px solid rgba(124, 58, 237, .3); border-radius: 20px; background: #101010; padding: 26px; margin-bottom: 22px; }
+#create-section > h2 { margin-top: 0; }
+
+body main button:not(.chip):not([data-lang]), body > section button:not(.chip), body #admin-sections button:not(.chip) { border-radius: 999px; min-height: 44px; }
+
+footer.portal-foot { max-width: 1240px; margin: 56px auto 0; padding: 20px; text-align: center; color: #9b9689; font-size: 12px; border-top: 1px solid #262626; }
+
+@media (max-width: 640px) {
+  body > main.content, body > section:not(#admin-sections), body > #admin-sections { padding-inline: 16px; }
+  body > .back-link { padding-inline: 16px; }
+  #create-section:not([hidden]) { padding: 20px 16px; }
+}
+/* On a wide screen the cards keep the portal's width, but a field nobody needs to be 1200px wide stays readable. */
+main.content :is(.field input, .field select, .field textarea) { max-width: 720px; }

@@ -156,8 +156,8 @@ async function loadPage(html: string, opts: { auth: AuthState; respond?: Respond
 }
 
 /** The scripts each shipped page authors, by source (null = inline). Nothing may add another. */
-const APPLICATION_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/urbanoAuth.js", "/hostAvailability.js", null]; // language, sign-in, readiness reader, the page's own
-const REVIEW_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/urbanoAuth.js", null];
+const APPLICATION_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/competitionsBack.js", "/urbanoAuth.js", "/hostAvailability.js", null]; // language, sign-in, readiness reader, the page's own
+const REVIEW_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/competitionsBack.js", "/urbanoAuth.js", null];
 
 function assertNoLiveInjection(doc: Document, authoredScripts: Array<string | null> = APPLICATION_PAGE_SCRIPTS) {
   expect(doc.querySelectorAll("script"), "an injected <script>").toHaveLength(authoredScripts.length);
