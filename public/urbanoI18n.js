@@ -237,6 +237,8 @@
       "home.xp.poker.kicker": "Mesas privadas",
       "home.xp.poker.title": "URBANO Poker",
       "home.xp.poker.desc": "No-Limit Hold'em con tu grupo, en una mesa privada.",
+      "home.l33.kicker": "Juego de mesa en el celular",
+      "home.l33.desc": "Tablero, retos y fotos con tu grupo. Cada quien juega desde su celular.",
 
       // ---- the four experience pages ("Descubrí más" opens them) ----
       "lp.common.back": "← Todas las experiencias",
@@ -921,6 +923,8 @@
       "home.xp.poker.kicker": "Private tables",
       "home.xp.poker.title": "URBANO Poker",
       "home.xp.poker.desc": "No-Limit Hold'em with your group, at a private table.",
+      "home.l33.kicker": "A board game on your phone",
+      "home.l33.desc": "A board, dares and photos with your group. Everyone plays from their own phone.",
 
       "lp.common.back": "← All experiences",
       "lp.common.how": "How it works",

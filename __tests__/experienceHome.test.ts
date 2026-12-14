@@ -222,12 +222,12 @@ describe("the Home: a featured card, then four experiences with one way into eac
     const imgs = Array.from(doc.querySelectorAll("main img"));
     for (const img of imgs) expect(img.getAttribute("alt"), img.getAttribute("src")!).toBe("");
     const photos = imgs.filter((i) => i.getAttribute("src")!.startsWith("/assets/home/"));
-    expect(photos).toHaveLength(5); // the four experience cards and the past event
+    expect(photos).toHaveLength(6); // the four experience cards, the past event and the announced Level 33
     for (const img of photos) {
       expect(img.getAttribute("width")).toBe("1280");
       expect(img.getAttribute("height")).toBe("720");
     }
-    // five different files: no card shows the same photograph as another
+    // six different files: no card shows the same photograph as another
     expect(new Set(photos.map((i) => i.getAttribute("src"))).size).toBe(photos.length);
     // the other pictures are the games' own marks, one per game, in page order
     const marks = imgs.filter((i) => !photos.includes(i)).map((i) => i.getAttribute("src"));

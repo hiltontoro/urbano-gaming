@@ -10,7 +10,7 @@ import path from "node:path";
  *
  * Proves: Spanish first, never from the browser; the visible ES/EN selector and its persistence (and the page working without storage);
  * the header (logo link, selector, account group), the footer (Powered by TecnoMovi) and the internal navigation; honest cards (what is
- * informational stays informational, Level 33 is gone, no card gains a new operational link); Predictions' dynamic states, validations and
+ * informational stays informational, Level 33 is only announced, no card gains a new operational link); Predictions' dynamic states, validations and
  * known server errors in both languages, translated IN PLACE so what a person typed survives a change of language; and that language never
  * changes data, API requests or the time-zone policy.
  *
@@ -340,11 +340,15 @@ describe("Home — honest panels", () => {
     expect(room[0].closest("#panel-mini .game")).not.toBeNull();
   });
 
-  it("the retired Level 33 is gone from the page and from every language, and URBANO Score is a panel of its own", async () => {
+  it("Level 33 is only announced (Founder, 2026-12-13): 'Pronto', in both languages, with no link; URBANO Score is still a panel of its own", async () => {
     const page = await loadHome();
+    const card = page.doc.querySelector("article.l33")!;
+    expect(card.querySelector("a, button")).toBeNull();
+    expect(card.querySelector(".chip")!.textContent).toBe("Pronto");
     expect(Array.from(page.doc.querySelectorAll("article.xp")).map((c) => c.textContent).join(" ")).not.toMatch(/Level\s*33/i);
     (page.doc.querySelector('[data-lang="en"]') as HTMLElement).click();
-    expect(Array.from(page.doc.querySelectorAll("article.xp")).map((c) => c.textContent).join(" ")).not.toMatch(/Level\s*33/i);
+    expect(card.querySelector(".chip")!.textContent).toBe("Coming soon");
+    expect(card.querySelector(".l33-title")!.textContent).toBe("URBANO Level 33");
     expect(page.doc.querySelector("article.xp-score .xp-title")!.textContent).toBe("URBANO Score");
   });
 
