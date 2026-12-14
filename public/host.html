@@ -201,6 +201,8 @@
   }
   .room-code-card.compact .room-code { font-size: 26px; padding: 0 0 0 0.12em; letter-spacing: 0.12em; text-shadow: none; }
   .room-code-card.compact .room-code-hint { display: none; }
+  .btn-big-screen { margin: 14px 0 6px; }
+  .room-code-card.compact .btn-big-screen { width: auto; margin: 0 0 0 auto; min-height: 40px; padding: 8px 14px; font-size: 13px; }
   .room-code-card.compact h2 { display: none; }
 
   .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
@@ -654,6 +656,8 @@
     <h2>Room Code</h2>
     <div class="room-code" id="roomCodeDisplay">——————</div>
     <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
+    <button type="button" class="btn-ghost btn-big-screen" id="btn-big-screen" onclick="openBigScreen()" style="display:none;">Big screen</button>
+    <div class="room-code-hint" id="bigScreenHint" style="display:none;">For a TV: drag the new window there and choose full screen.</div>
   </div>
 
         <div class="card o-room" id="devInfoCard" style="display:none;">
@@ -1367,6 +1371,36 @@ function renderNotice(notice) {
   el.textContent = notice.message;
   el.className = "notice notice-" + notice.category;
 }
+
+// The big screen (/pantalla.html) is a window this page opens for a TV. It only reads the room, and it asks this page which
+// room that is, so that a rematch is followed there too. Only a window this page opened is answered.
+let bigScreen = null;
+
+// It draws Trivia: a room without it has no big screen.
+const bigScreenAllowed = () => legacyUndeclared || declaredCapabilities.includes("TRIVIA");
+
+function updateBigScreenButton() {
+  for (const id of ["btn-big-screen", "bigScreenHint"]) document.getElementById(id).style.display = bigScreenAllowed() ? "" : "none";
+}
+
+function openBigScreen() {
+  if (bigScreen && !bigScreen.closed) {
+    bigScreen.focus();
+    return;
+  }
+  bigScreen = window.open("/pantalla.html", "urbano-pantalla");
+  if (!bigScreen) renderNotice({ category: "info", message: "Your browser blocked the new window. Allow pop-ups for this site and try again." });
+}
+
+window.addEventListener("message", (event) => {
+  if (event.origin !== window.location.origin || !event.source || event.source.opener !== window) return;
+  if (!event.data || event.data.type !== "urbano-pantalla:sala?") return;
+  if (activeHostRuntimeType !== "SESSION" || !hostState.sessionId || !bigScreenAllowed()) return;
+  event.source.postMessage(
+    { type: "urbano-pantalla:sala", room: { sessionId: hostState.sessionId, roomCode: hostState.roomCode, hostToken: hostState.hostToken } },
+    window.location.origin
+  );
+});
 
 function showSessionPanels() {
   document.getElementById("picker").style.display = "none";
@@ -2829,6 +2863,7 @@ function applySessionSnapshot(data) {
   // mirrors activeDuel's identical ordering requirement just below.
   if ("declaredCapabilities" in data) declaredCapabilities = data.declaredCapabilities || [];
   if ("legacyUndeclared" in data) legacyUndeclared = !!data.legacyUndeclared;
+  updateBigScreenButton();
   if ("interactionState" in data) interactionLifecycleState = data.interactionState;
   if ("currentInteractionInstanceId" in data) {
     currentInteractionInstanceId = data.currentInteractionInstanceId;
@@ -2909,6 +2944,8 @@ function switchToNewSession(json) {
   activeHostRuntimeType = "SESSION";
   saveActiveHostRuntimeType();
   declaredCapabilities = [];
+  legacyUndeclared = false;
+  updateBigScreenButton();
   pendingCapabilitySession = null;
 
   draftItems = [];
@@ -3184,6 +3221,8 @@ async function endPokerTableUnified() {
 // session's still-polling participants to see a "Join Next Session"
 // prompt on their own screens, not for this host tab specifically.
 async function createSuccessorSession() {
+  // A rematch room is born with no game declared, and nobody can join it until it has one: it gets this room's.
+  const capabilities = declaredCapabilities.slice();
   const r = await postJson(`/api/sessions/${hostState.sessionId}/successor`, {
     hostToken: hostState.hostToken,
   });
@@ -3191,6 +3230,11 @@ async function createSuccessorSession() {
   if (r.status === 201) {
     renderNotice(null);
     switchToNewSession(r.json);
+    if (capabilities.length > 0) {
+      const declared = await postJson(`/api/sessions/${r.json.sessionId}/capabilities`, { hostToken: r.json.hostToken, capabilities });
+      show("SET_SESSION_CAPABILITIES (" + declared.status + ")", declared.json);
+      if (declared.status !== 200) renderNotice(classifyError(declared));
+    }
     await hostRefresh();
   } else {
     renderNotice(classifyError(r));
