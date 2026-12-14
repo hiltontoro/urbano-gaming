@@ -153,7 +153,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
   it("is static where it matters: its own code makes no request (the featured card's one read is made by /featuredContest.js, the account control's by the shared client), and it carries none of the old Home's data scripts", () => {
     const html = HTML["index.html"];
     const scripts = Array.from(doc.querySelectorAll("script")).map((s) => s.getAttribute("src") ?? (s.id ? `inline#${s.id}` : "inline"));
-    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "inline"]);
+    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "inline", "/urbanoMenu.js"]);
     const inline = Array.from(doc.querySelectorAll("script:not([src])")).filter((s) => s.id !== "i18n-fallback").map((s) => s.textContent).join("\n");
     expect(inline).not.toMatch(/fetch\(|XMLHttpRequest|\/api\//);
     for (const gone of ["hostAvailability.js", "homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/halloween.html", "halloween-memories.js"]) expect(html, gone).not.toContain(gone);
@@ -247,7 +247,7 @@ describe("the header's sign-in control works on all five pages, with the real sh
 
   /** The page as a browser runs it: its own <script> tags are fetched (here from disk, through jsdom's own loader) and executed in order, as classic scripts. */
   async function boot(file: string) {
-    const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE };
+    const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE, "/urbanoMenu.js": read("urbanoMenu.js") };
     const dom = new JSDOM(htmlOf(file), {
       url: `https://gaming.example/${file === "index.html" ? "" : file}`, runScripts: "dangerously", pretendToBeVisual: true,
       resources: {
