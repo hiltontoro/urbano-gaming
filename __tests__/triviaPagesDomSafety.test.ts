@@ -23,6 +23,8 @@ const HOST_HTML = read("public/host.html");
 const PARTICIPANT_HTML = read("public/participant.html");
 const SESSION_SYNC_JS = read("public/sessionSync.js");
 const POKER_PARTICIPANT_JS = read("public/pokerParticipant.js");
+const CONFETTI_JS = read("public/confetti.js");
+const GLOW_CSS = read("public/glow.css");
 
 const SESSION_ID = "11111111-2222-3333-4444-555555555555";
 const HOST_TOKEN = "synthetic-host-token";
@@ -138,6 +140,7 @@ async function loadPage(kind: "host" | "participant", initialModel: unknown, opt
       };
       w.eval(SESSION_SYNC_JS); // the real shared polling factory, as /sessionSync.js would define it
       w.eval(POKER_PARTICIPANT_JS);
+      w.eval(CONFETTI_JS);
     },
   });
   openWindows.push(dom.window);
@@ -863,5 +866,112 @@ describe("negative controls — restoring HTML interpretation is caught by the c
   it("the controls change only their own in-memory copies: the shipped pages still use text nodes", () => {
     expect(HOST_HTML).toContain("if (text !== undefined) node.textContent = String(text);");
     expect(PARTICIPANT_HTML).toContain("if (text !== undefined) node.textContent = String(text);");
+  });
+});
+
+// /confetti.js: one burst when a winner is first announced
+describe("winner confetti", () => {
+  /** Counts the bursts from here on, still running the real one. */
+  function countBursts(win: any) {
+    const real = win.ugConfetti;
+    const count = { bursts: 0 };
+    win.ugConfetti = () => {
+      count.bursts += 1;
+      real();
+    };
+    return count;
+  }
+
+  it.each(["host", "participant"] as const)("%s: bursts once when the Session winner appears, not on every poll", async (kind) => {
+    const people = roster(["Ana", "Beto"]);
+    const standings = [{ ...people[0], score: 20 }, { ...people[1], score: 10 }];
+    const at = (state: string) => baseModel({ state, interactionState: "RESULT_REVEAL", participants: people, standings });
+    const h = await loadPage(kind, at("LOBBY_LOCKED"));
+    const count = countBursts(h.win);
+    await h.refresh();
+    expect(count.bursts).toBe(0); // scores, but nobody has been announced
+    h.setModel(at("SESSION_COMPLETE"));
+    await h.refresh();
+    await h.refresh();
+    await h.refresh();
+    expect(count.bursts).toBe(1);
+    const layer = h.byId("ugConfetti");
+    expect(layer.children.length).toBeGreaterThan(50);
+    expect(layer.getAttribute("aria-hidden")).toBe("true");
+    expect(layer.textContent).toBe("");
+  });
+
+  it.each(["host", "participant"] as const)("%s: no burst when nobody scored", async (kind) => {
+    const people = roster(["Ana", "Beto"]);
+    const standings = people.map((p) => ({ ...p, score: 0 }));
+    const h = await loadPage(kind, baseModel({ state: "SESSION_COMPLETE", interactionState: "RESULT_REVEAL", participants: people, standings }));
+    expect(h.byId("winnerBanner").textContent).toBe("No winner determined — no points were awarded.");
+    expect(h.doc.getElementById("ugConfetti")).toBeNull();
+  });
+
+  it("participant: each finished trivia bursts once, with the Session still open", async () => {
+    const people = roster(["Ana", "Beto"]);
+    const at = (segmentId: string, scores: number[]) =>
+      baseModel({
+        interactionState: "RESULT_REVEAL",
+        participants: people,
+        currentQuiz: { segmentId, closed: true, questions: [{ isCorrect: true, pointsForCorrect: 10 }] },
+        standings: people.map((p, i) => ({ ...p, score: scores[i] })),
+      });
+    const h = await loadPage("participant", at("quiz-1", [0, 0]));
+    const count = countBursts(h.win);
+    await h.refresh();
+    expect(count.bursts).toBe(0); // nobody scored
+    h.setModel(at("quiz-1", [10, 0]));
+    await h.refresh();
+    await h.refresh();
+    expect(count.bursts).toBe(1);
+    h.setModel(at("quiz-2", [20, 0]));
+    await h.refresh();
+    expect(count.bursts).toBe(2);
+  });
+
+  it("host: a rematch nobody joined ends without a burst, whatever the last banner said", async () => {
+    const people = roster(["Ana", "Beto"]);
+    const standings = [{ ...people[0], score: 20 }, { ...people[1], score: 10 }];
+    const h = await loadPage("host", baseModel({ state: "SESSION_COMPLETE", interactionState: "RESULT_REVEAL", participants: people, standings }));
+    expect(h.byId("ugConfetti")).not.toBeNull();
+    const count = countBursts(h.win);
+    h.setModel(baseModel({ state: "SESSION_COMPLETE", interactionState: null, participants: [], standings: [] }));
+    h.win.switchToNewSession({ sessionId: SESSION_ID, roomCode: "XYZ789", hostToken: HOST_TOKEN });
+    await settle();
+    await h.refresh();
+    expect(h.byId("standingsCard").style.display).toBe("none");
+    expect(count.bursts).toBe(0);
+  });
+
+  // the harness hands confetti.js to the page itself, so what the browser needs is checked here
+  it.each([["host", HOST_HTML], ["participant", PARTICIPANT_HTML]])("%s.html loads confetti.js before its own script, with the style that moves it", (_page, html) => {
+    const tag = html.indexOf('<script src="/confetti.js"></script>');
+    expect(tag).toBeGreaterThan(0);
+    expect(tag).toBeLessThan(html.indexOf("window.ugConfetti()"));
+    expect(html).toContain('href="/glow.css"');
+    expect(GLOW_CSS).toMatch(/#ugConfetti \{[^}]*pointer-events: none/);
+    expect(GLOW_CSS).toMatch(/#ugConfetti span \{[^}]*animation: ug-fall/);
+  });
+
+  it("stays still for who asked for less motion, and otherwise removes itself", async () => {
+    const h = await loadPage("host", baseModel());
+    h.win.matchMedia = () => ({ matches: true });
+    h.win.ugConfetti();
+    expect(h.doc.getElementById("ugConfetti")).toBeNull();
+
+    h.win.matchMedia = () => ({ matches: false });
+    let finish = () => {};
+    h.win.setTimeout = (run: () => void) => {
+      finish = run;
+      return 1;
+    };
+    h.win.ugConfetti();
+    h.win.ugConfetti(); // a second call replaces the pieces instead of piling them up
+    expect(h.doc.querySelectorAll("#ugConfetti")).toHaveLength(1);
+    expect(h.byId("ugConfetti").children.length).toBe(140);
+    finish();
+    expect(h.doc.getElementById("ugConfetti")).toBeNull();
   });
 });

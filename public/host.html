@@ -825,6 +825,7 @@
 </details>
 
 <script src="/sessionSync.js"></script>
+<script src="/confetti.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -2786,8 +2787,11 @@ function updateExperienceLayer() {
   // around that message would celebrate the absence of a result.
   if (sessionLifecycleState === "SESSION_COMPLETE" && !expCelebrationPlayed) {
     const banner = document.getElementById("winnerBanner");
-    if (banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
+    // A hidden card keeps its old banner text (a rematch nobody joined): only a card on screen announces a winner.
+    const announced = document.getElementById("standingsCard").style.display !== "none";
+    if (announced && banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
       banner.classList.add("exp-celebrate");
+      if (window.ugConfetti) window.ugConfetti(); // /confetti.js
       expCelebrationPlayed = true;
     }
   }

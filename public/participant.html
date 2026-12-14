@@ -608,6 +608,7 @@
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/pokerParticipant.js"></script>
+<script src="/confetti.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -883,6 +884,7 @@ let continuationPrefilled = false;
 // same tab gets its own reveal pulses and its own celebration.
 let expLastInteractionState = null;
 let expCelebrationPlayed = false;
+let expCelebratedQuizId = null; // the finished trivia whose winner already got confetti
 
 function saveParticipantState() {
   sessionStorage.setItem(PARTICIPANT_STORAGE_KEY, JSON.stringify(participantState));
@@ -1869,6 +1871,10 @@ function renderQuizCompleteCard() {
       : winners.length > 1
         ? `Joint winners: ${names} (${maxScore} pts)`
         : `Winner: ${names} (${maxScore} pts)`;
+    if (expCelebratedQuizId !== currentQuiz.segmentId) {
+      expCelebratedQuizId = currentQuiz.segmentId;
+      if (window.ugConfetti) window.ugConfetti();
+    }
   }
 
   // s.displayName is chosen by whoever joined: text nodes only.
@@ -3539,8 +3545,11 @@ function updateExperienceLayer(effectiveState) {
   // around that message would celebrate the absence of a result.
   if (effectiveState === "SESSION_COMPLETE" && !expCelebrationPlayed) {
     const banner = document.getElementById("winnerBanner");
-    if (banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
+    // A hidden card keeps its old banner text (a rematch nobody joined): only a card on screen announces a winner.
+    const announced = document.getElementById("standingsCard").style.display !== "none";
+    if (announced && banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
       banner.classList.add("exp-celebrate");
+      if (window.ugConfetti) window.ugConfetti(); // /confetti.js
       expCelebrationPlayed = true;
     }
   }
