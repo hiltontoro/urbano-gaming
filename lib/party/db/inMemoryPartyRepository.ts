@@ -1,6 +1,7 @@
 import { InMemoryRoomStore } from "../../rooms/db/inMemoryRoomRepository";
 
 import type { ImpostorMatch } from "../../impostor/types";
+import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { Match } from "../../papelitos/types";
 import {
   PartyRoomError,
@@ -12,14 +13,16 @@ import {
   findMember,
   type ActiveMatchStatus,
   type PartyRoom,
+  type PartyGame,
 } from "../partyRoom";
-import { assertStorableImpostorMatch, assertStorableMatch } from "./matchStorageRules";
+import { assertStorableGameMatch, assertStorableMatch } from "./matchStorageRules";
 import {
   MatchVersionConflictError,
   SEAT_RECOVERY_TTL_MS,
   type JoinResult,
   type PartyRepository,
   type StoredImpostorMatch,
+  type StoredPizarrazoMatch,
   type StoredMatch,
   type TokenOwner,
 } from "./partyRepository";
@@ -32,9 +35,11 @@ interface MatchRow {
   updatedAt: number;
 }
 
-interface ImpostorRow {
+/** A match of any game kept in party_game_matches. */
+interface GameRow {
+  game: PartyGame;
   roomId: string;
-  match: ImpostorMatch;
+  match: ImpostorMatch | PizarrazoMatch;
   version: number;
   updatedAt: number;
 }
@@ -56,7 +61,7 @@ export class InMemoryPartyRepository implements PartyRepository {
   private tokenHashByMember = new Map<string, string>();
   private matches = new Map<string, MatchRow>();
   /** The other games' matches (party_game_matches); at most one row per room. */
-  private impostorMatches = new Map<string, ImpostorRow>();
+  private gameMatches = new Map<string, GameRow>();
   /** PR-6: at most one pending code per member, kept as a hash. */
   private recoveries = new Map<string, TokenOwner & { expiresAt: number }>();
   private seq = 0;
@@ -76,8 +81,8 @@ export class InMemoryPartyRepository implements PartyRepository {
     return best;
   }
 
-  private impostorRow(roomId: string): ImpostorRow | null {
-    return [...this.impostorMatches.values()].find((row) => row.roomId === roomId) ?? null;
+  private gameRow(roomId: string): GameRow | null {
+    return [...this.gameMatches.values()].find((row) => row.roomId === roomId) ?? null;
   }
 
   /** The room as callers see it: the stored room plus its latest match reference. */
@@ -86,11 +91,11 @@ export class InMemoryPartyRepository implements PartyRepository {
     // Creating a match of either game removes the last result of both, so a room
     // never has one of each.
     const latest = this.latestRow(room.id);
-    const other = this.impostorRow(room.id);
+    const other = this.gameRow(room.id);
     v.activeMatch = latest
       ? { id: latest.match.id, game: "PAPELITOS", status: latest.match.status as ActiveMatchStatus }
       : other
-        ? { id: other.match.id, game: "IMPOSTOR", status: other.match.status }
+        ? { id: other.match.id, game: other.game, status: other.match.status }
         : null;
     return v;
   }
@@ -278,8 +283,8 @@ export class InMemoryPartyRepository implements PartyRepository {
     for (const [id, row] of this.matches) {
       if (row.roomId === roomId) this.matches.delete(id);
     }
-    for (const [id, row] of this.impostorMatches) {
-      if (row.roomId === roomId) this.impostorMatches.delete(id);
+    for (const [id, row] of this.gameMatches) {
+      if (row.roomId === roomId) this.gameMatches.delete(id);
     }
   }
 
@@ -319,8 +324,8 @@ export class InMemoryPartyRepository implements PartyRepository {
     for (const [id, row] of this.matches) {
       if (row.roomId === room.id) this.matches.delete(id);
     }
-    for (const [id, row] of this.impostorMatches) {
-      if (row.roomId === room.id) this.impostorMatches.delete(id);
+    for (const [id, row] of this.gameMatches) {
+      if (row.roomId === room.id) this.gameMatches.delete(id);
     }
     const stored = clone(match);
     this.matches.set(match.id, {
@@ -367,7 +372,37 @@ export class InMemoryPartyRepository implements PartyRepository {
     return { match: clone(row.match), version: row.version };
   }
 
-  async createImpostorMatch(match: ImpostorMatch, actorMemberId: string): Promise<StoredImpostorMatch> {
+  createImpostorMatch(match: ImpostorMatch, actorMemberId: string): Promise<StoredImpostorMatch> {
+    return this.createGameMatch("IMPOSTOR", match, actorMemberId);
+  }
+
+  getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null> {
+    return this.latestGameMatch<ImpostorMatch>("IMPOSTOR", roomId);
+  }
+
+  saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  createPizarrazoMatch(match: PizarrazoMatch, actorMemberId: string): Promise<StoredPizarrazoMatch> {
+    return this.createGameMatch("PIZARRAZO", match, actorMemberId);
+  }
+
+  getLatestPizarrazoMatch(roomId: string): Promise<StoredPizarrazoMatch | null> {
+    return this.latestGameMatch<PizarrazoMatch>("PIZARRAZO", roomId);
+  }
+
+  savePizarrazoMatch(matchId: string, expectedVersion: number, next: PizarrazoMatch): Promise<StoredPizarrazoMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  // -- every game kept in party_game_matches ----------------------------------
+
+  private async createGameMatch<M extends ImpostorMatch | PizarrazoMatch>(
+    game: PartyGame,
+    match: M,
+    actorMemberId: string
+  ): Promise<{ match: M; version: number }> {
     const room = this.requireRoom(match.roomId);
     if (room.status !== "OPEN") throw new PartyRoomError("ROOM_CLOSED");
     if (room.hostMemberId !== actorMemberId) throw new PartyRoomError("NOT_HOST");
@@ -375,27 +410,34 @@ export class InMemoryPartyRepository implements PartyRepository {
     if (room.activeMatch && (room.activeMatch.status === "SETUP" || room.activeMatch.status === "PLAYING")) {
       throw new PartyRoomError("MATCH_ACTIVE");
     }
-    if (this.impostorMatches.has(match.id)) throw new Error("match id already exists");
-    assertStorableImpostorMatch(match, { id: match.id, roomId: room.id });
+    if (this.gameMatches.has(match.id)) throw new Error("match id already exists");
+    assertStorableGameMatch(match, { id: match.id, roomId: room.id });
     if (match.players.some((p) => !findMember(room, p.memberId))) throw new PartyRoomError("UNKNOWN_MEMBER");
     for (const [id, row] of this.matches) {
       if (row.roomId === room.id) this.matches.delete(id);
     }
-    for (const [id, row] of this.impostorMatches) {
-      if (row.roomId === room.id) this.impostorMatches.delete(id);
+    for (const [id, row] of this.gameMatches) {
+      if (row.roomId === room.id) this.gameMatches.delete(id);
     }
-    this.impostorMatches.set(match.id, { roomId: room.id, match: clone(match), version: 1, updatedAt: this.clock() });
+    this.gameMatches.set(match.id, { game, roomId: room.id, match: clone(match), version: 1, updatedAt: this.clock() });
     return { match: clone(match), version: 1 };
   }
 
-  async getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null> {
-    const row = this.impostorRow(roomId);
-    return row ? { match: clone(row.match), version: row.version } : null;
+  private async latestGameMatch<M extends ImpostorMatch | PizarrazoMatch>(
+    game: PartyGame,
+    roomId: string
+  ): Promise<{ match: M; version: number } | null> {
+    const row = this.gameRow(roomId);
+    return row && row.game === game ? { match: clone(row.match) as M, version: row.version } : null;
   }
 
-  async saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch> {
-    assertStorableImpostorMatch(next, { id: matchId, roomId: next.roomId });
-    const row = this.impostorMatches.get(matchId);
+  private async saveGameMatch<M extends ImpostorMatch | PizarrazoMatch>(
+    matchId: string,
+    expectedVersion: number,
+    next: M
+  ): Promise<{ match: M; version: number }> {
+    assertStorableGameMatch(next, { id: matchId, roomId: next.roomId });
+    const row = this.gameMatches.get(matchId);
     if (!row) throw new PartyRoomError("MATCH_NOT_FOUND");
     if (row.match.status !== "PLAYING") throw new PartyRoomError("MATCH_CLOSED");
     if (row.version !== expectedVersion) throw new MatchVersionConflictError();
@@ -405,7 +447,7 @@ export class InMemoryPartyRepository implements PartyRepository {
     row.match = clone(next);
     row.version += 1;
     row.updatedAt = this.clock();
-    return { match: clone(row.match), version: row.version };
+    return { match: clone(row.match) as M, version: row.version };
   }
 
   // -- test and operations hooks (not part of PartyRepository) ---------------
@@ -429,7 +471,7 @@ export class InMemoryPartyRepository implements PartyRepository {
       if (room.status !== "OPEN") continue;
       let last = room.createdAt;
       for (const member of room.members) last = Math.max(last, member.joinedAt);
-      for (const row of [...this.matches.values(), ...this.impostorMatches.values()]) {
+      for (const row of [...this.matches.values(), ...this.gameMatches.values()]) {
         if (row.roomId === room.id) last = Math.max(last, row.updatedAt);
       }
       if (last < cutoff) {

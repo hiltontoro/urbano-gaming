@@ -10,6 +10,7 @@ import {
   type PartyHttpEnv,
 } from "../lib/party/http/handlers";
 import { ImpostorService } from "../lib/party/service/impostorService";
+import { PizarrazoService } from "../lib/party/service/pizarrazoService";
 import { PapelitosService } from "../lib/party/service/papelitosService";
 import { PartyService } from "../lib/party/service/partyService";
 import { InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
@@ -27,6 +28,7 @@ async function room(count: number) {
     service,
     papelitos: new PapelitosService({ party: service, repo }),
     impostor: new ImpostorService({ party: service, repo, pause: async () => {} }),
+    pizarrazo: new PizarrazoService({ party: service, repo, pause: async () => {} }),
     resolveAccount: async () => ({ status: "guest" }),
     logError: (message, error) => {
       throw new Error(`${message}: ${String(error)}`);

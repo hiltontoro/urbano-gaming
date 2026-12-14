@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
 import type { ImpostorMatch } from "../../impostor/types";
+import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { Match } from "../../papelitos/types";
 import {
   PartyRoomError,
@@ -11,13 +12,15 @@ import {
   type PartyMember,
   type PartyRoom,
   type PartyRoomErrorCode,
+  type PartyGame,
 } from "../partyRoom";
-import { assertStorableImpostorMatch, assertStorableMatch } from "./matchStorageRules";
+import { assertStorableGameMatch, assertStorableMatch } from "./matchStorageRules";
 import {
   MatchVersionConflictError,
   type JoinResult,
   type PartyRepository,
   type StoredImpostorMatch,
+  type StoredPizarrazoMatch,
   type StoredMatch,
   type TokenOwner,
 } from "./partyRepository";
@@ -152,7 +155,7 @@ export class SupabasePartyRepository implements PartyRepository {
         : other.data
           ? {
               id: other.data.match_id as string,
-              game: other.data.game as "IMPOSTOR",
+              game: other.data.game as PartyGame,
               status: other.data.status as ActiveMatchStatus,
             }
           : null,
@@ -353,34 +356,68 @@ export class SupabasePartyRepository implements PartyRepository {
     return { match: roundTrip(next), version: data as number };
   }
 
-  async createImpostorMatch(match: ImpostorMatch, actorMemberId: string): Promise<StoredImpostorMatch> {
-    assertStorableImpostorMatch(match, { id: match.id, roomId: match.roomId });
+  createImpostorMatch(match: ImpostorMatch, actorMemberId: string): Promise<StoredImpostorMatch> {
+    return this.createGameMatch("IMPOSTOR", match, actorMemberId);
+  }
+
+  getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null> {
+    return this.latestGameMatch<ImpostorMatch>("IMPOSTOR", roomId);
+  }
+
+  saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  createPizarrazoMatch(match: PizarrazoMatch, actorMemberId: string): Promise<StoredPizarrazoMatch> {
+    return this.createGameMatch("PIZARRAZO", match, actorMemberId);
+  }
+
+  getLatestPizarrazoMatch(roomId: string): Promise<StoredPizarrazoMatch | null> {
+    return this.latestGameMatch<PizarrazoMatch>("PIZARRAZO", roomId);
+  }
+
+  savePizarrazoMatch(matchId: string, expectedVersion: number, next: PizarrazoMatch): Promise<StoredPizarrazoMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  // -- every game kept in party_game_matches ----------------------------------
+
+  private async createGameMatch<M extends { id: string; roomId: string; status: string }>(
+    game: PartyGame,
+    match: M,
+    actorMemberId: string
+  ): Promise<{ match: M; version: number }> {
+    assertStorableGameMatch(match, { id: match.id, roomId: match.roomId });
     const { error } = await this.client.rpc("create_party_game_match_atomically", {
       p_match_id: match.id,
       p_party_room_id: match.roomId,
       p_actor_member_id: actorMemberId,
-      p_game: "IMPOSTOR",
+      p_game: game,
       p_state: match,
     });
     if (error) fail(error);
     return { match: roundTrip(match), version: 1 };
   }
 
-  async getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null> {
+  private async latestGameMatch<M>(game: PartyGame, roomId: string): Promise<{ match: M; version: number } | null> {
     const { data, error } = await this.client
       .from("party_game_matches")
       .select("state, version")
       .eq("party_room_id", roomId)
-      .eq("game", "IMPOSTOR")
+      .eq("game", game)
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
     if (error) throw error;
-    return data ? { match: data.state as ImpostorMatch, version: data.version as number } : null;
+    return data ? { match: data.state as M, version: data.version as number } : null;
   }
 
-  async saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch> {
-    assertStorableImpostorMatch(next, { id: matchId, roomId: next.roomId });
+  private async saveGameMatch<M extends { id: string; roomId: string; status: string }>(
+    matchId: string,
+    expectedVersion: number,
+    next: M
+  ): Promise<{ match: M; version: number }> {
+    assertStorableGameMatch(next, { id: matchId, roomId: next.roomId });
     const { data, error } = await this.client.rpc("save_party_game_match_atomically", {
       p_match_id: matchId,
       p_expected_version: expectedVersion,

@@ -1,5 +1,6 @@
 import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
+import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { PartyRoom } from "../partyRoom";
 
 /**
@@ -32,6 +33,12 @@ export interface StoredMatch {
 /** The same for an Impostor match. */
 export interface StoredImpostorMatch {
   match: ImpostorMatch;
+  version: number;
+}
+
+/** The same for a Pizarrazo match. */
+export interface StoredPizarrazoMatch {
+  match: PizarrazoMatch;
   version: number;
 }
 
@@ -126,6 +133,11 @@ export interface PartyRepository {
   getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null>;
   /** Like saveMatch: one winner per version, and a finished match is final. */
   saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch>;
+
+  /** The same three steps for Pizarrazo, with the same rules as Impostor's. */
+  createPizarrazoMatch(match: PizarrazoMatch, actorMemberId: string): Promise<StoredPizarrazoMatch>;
+  getLatestPizarrazoMatch(roomId: string): Promise<StoredPizarrazoMatch | null>;
+  savePizarrazoMatch(matchId: string, expectedVersion: number, next: PizarrazoMatch): Promise<StoredPizarrazoMatch>;
 }
 
 /** Another command saved this match first; reload and run the command again. */
