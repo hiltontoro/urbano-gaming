@@ -239,9 +239,9 @@ describe("the rehearsal page", () => {
     expect(html).toContain("node.textContent = String(text)");
   });
 
-  it("says it is a rehearsal, asks not to be indexed and loads nothing from outside", () => {
+  it("no longer says it is a rehearsal, asks not to be indexed and loads nothing from outside", () => {
     expect(html).toContain('<meta name="robots" content="noindex" />');
-    expect(html).toContain("Ensayo local");
+    expect(html).not.toMatch(/ensayo/i);
     expect(/<script[^>]+src=/.test(html)).toBe(false);
     // the one address allowed is the SVG namespace: a name the browser never fetches
     expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', ""))).toBe(false);
