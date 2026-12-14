@@ -42,16 +42,41 @@
       id: "poker",
       title: "Poker",
       link: "Abrir pantalla de anfitrión de Poker",
-      href: "/host.html?experience=poker",
-      detail:
-        "Crear y conducir una mesa, con sus reglas actuales: no pide ingreso. El control queda en la pestaña donde se crea; si la pestaña ya tiene una sala abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
+      href: "/host.html?experience=poker&from=admin",
+      detail: "Crear y conducir una mesa; crearla pide iniciar sesión. El control queda en la pestaña donde se crea; si la pestaña ya tiene una mesa abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
+      steps: ["Elegir el stack inicial y las ciegas", "Compartir el código de la mesa", "Repartir las manos y cerrar la mesa"],
     },
     {
       id: "trivia",
       title: "Trivia",
       link: "Abrir pantalla de anfitrión de Trivia",
-      href: "/host.html?experience=trivia",
+      href: "/host.html?experience=trivia&from=admin",
       detail: "Crear y conducir una sala de trivia.",
+      steps: ["Compartir el código de la sala", "Preparar preguntas, una por una o varias a la vez", "Lanzar cada pregunta y revelar la respuesta"],
+    },
+    {
+      id: "quiz",
+      title: "Quiz",
+      link: "Abrir pantalla de anfitrión de Quiz",
+      href: "/host.html?experience=quiz&from=admin",
+      detail: "Crear una sala donde cada quien responde a su ritmo.",
+      steps: ["Compartir el código de la sala", "Preparar las preguntas", "Cerrar el quiz y mostrar los resultados"],
+    },
+    {
+      id: "duel",
+      title: "Duelos",
+      link: "Abrir pantalla de anfitrión de Duelos",
+      href: "/host.html?experience=duel&from=admin",
+      detail: "Retos uno contra uno entre dos personas de la sala.",
+      steps: ["Compartir el código de la sala", "Elegir a los dos competidores", "Lanzar el duelo y resolverlo"],
+    },
+    {
+      id: "minigames",
+      title: "Minijuegos",
+      link: "Abrir la sala de Minijuegos",
+      href: "/sala.html",
+      detail: "Juegos de grupo en persona: Papelitos e Impostor.",
+      steps: ["Abrir una sala", "Compartir el código", "Cada quien juega desde su teléfono"],
     },
     {
       id: "voting",
@@ -59,6 +84,7 @@
       link: "Abrir la conducción del concurso",
       href: "/community-voting-round-operator.html",
       detail: "Conducir el concurso de votación.",
+      steps: ["Abrir y cerrar las rondas", "Seguir los votos", "Anunciar los resultados"],
     },
     {
       id: "competitions",
@@ -66,6 +92,7 @@
       link: "Abrir administración de torneos",
       href: "/competitions-admin.html",
       detail: "Crear torneos y llevar marcadores.",
+      steps: ["Crear un torneo", "Registrar los marcadores"],
     },
   ];
   const WRITE_TIMEOUT_MS = 30000; // saving, finalizing and handing over are given longer than a read
@@ -416,8 +443,87 @@
     nav.appendChild(list);
 
     function open(id) {
+      if (id === "rooms") loadRooms();
       panels.forEach((panel, key) => (panel.hidden = key !== id));
       links.forEach((button, key) => (key === id ? button.setAttribute("aria-current", "page") : button.removeAttribute("aria-current")));
+    }
+
+    // Every tool tab reads the same way: what it is for, what can be done there, and one button into it.
+    function steps(lines) {
+      const element = node("ul", null, { class: "steps" });
+      element.append(...lines.map((line) => node("li", line)));
+      return element;
+    }
+
+    // ---- my open rooms -----------------------------------------------------------------------------------------------------------
+    // Only the rooms this account opened. The tab is read when it is opened, and it says so if the server cannot keep the record yet.
+
+    const ROOMS_PATH = "/api/gaming/my-rooms";
+    const ROOM_NAMES = { TRIVIA: "Trivia", QUIZ: "Quiz", DUEL: "Duelos", POKER: "Poker" };
+    const roomsItem = node("li");
+    const roomsTab = node("button", "Mis salas", { type: "button", id: "tab-rooms" });
+    roomsTab.addEventListener("click", () => open("rooms"));
+    roomsItem.appendChild(roomsTab);
+    list.appendChild(roomsItem);
+    links.set("rooms", roomsTab);
+
+    const roomsBox = node("section", null, { id: "rooms", class: "card", "aria-labelledby": "rooms-title" });
+    const roomsStatus = node("p", "", { id: "rooms-status", class: "muted", role: "status", "aria-live": "polite" });
+    const roomsList = node("ul", null, { id: "rooms-list", class: "applications" });
+    const refreshRooms = node("button", "Actualizar", { type: "button", id: "btn-rooms-refresh" });
+    refreshRooms.addEventListener("click", () => loadRooms());
+    roomsBox.append(node("h2", "Mis salas abiertas", { id: "rooms-title" }), roomsStatus, roomsList, refreshRooms);
+    panels.set("rooms", roomsBox);
+    let roomsSeq = 0;
+
+    async function loadRooms(after) {
+      const mySeq = (roomsSeq += 1);
+      roomsList.replaceChildren();
+      roomsStatus.textContent = "Cargando salas…";
+      const answer = await requestAs(userId, ROOMS_PATH, mine);
+      if (answer === STALE || mySeq !== roomsSeq) return;
+      if (answer.status === 401) return rejectSession();
+      const body = answer.status === 200 ? answer.body : null;
+      if (!body || !Array.isArray(body.rooms)) {
+        roomsStatus.textContent = "No se pudieron cargar las salas. Usa «Actualizar».";
+        return;
+      }
+      if (body.available === false) {
+        roomsStatus.textContent = "Este servidor todavía no guarda quién abrió cada sala.";
+        return;
+      }
+      const rooms = body.rooms.filter((r) => r && ROOM_NAMES[r.experience] && RECORD_ID.test(String(r.id)));
+      const count = rooms.length === 0 ? "No tienes salas abiertas." : rooms.length === 1 ? "1 sala abierta." : rooms.length + " salas abiertas.";
+      roomsStatus.textContent = after ? after + " " + count : count;
+      roomsList.append(...rooms.map(roomRow));
+    }
+
+    function roomRow(room) {
+      const item = node("li", null, { class: "application" });
+      const name = ROOM_NAMES[room.experience] + " · " + String(room.roomCode);
+      const when = Number.isNaN(Date.parse(room.createdAt)) ? "" : " · " + new Date(room.createdAt).toLocaleString("es");
+      const closeButton = node("button", "Cerrar", { type: "button", "aria-label": "Cerrar " + name });
+      closeButton.addEventListener("click", () => closeRoom(room, name));
+      item.append(node("p", name + when), closeButton);
+      return item;
+    }
+
+    function closeRoom(room, name) {
+      if (writing || !window.confirm("¿Cerrar " + name + "? Quienes estén dentro ya no podrán seguir jugando.")) return;
+      writeOnce(async () => {
+        roomsStatus.textContent = "Cerrando…";
+        const answer = await postAs(userId, ROOMS_PATH + "/close", { kind: room.kind, id: room.id }, mine, () => {
+          sending = "el cierre de " + name;
+          return true;
+        });
+        if (answer === STALE) return;
+        sending = "";
+        if (answer.kind === "unsent") return (roomsStatus.textContent = "No se envió nada. Vuelve a intentarlo.");
+        if (answer.status === 401) return rejectSession();
+        if (answer.status === 409) return (roomsStatus.textContent = "Hay una mano en curso: termínala antes de cerrar la mesa.");
+        // Whatever else happened, the list is read again so that what is on screen is what the server holds.
+        await loadRooms(answer.status === 200 ? name + " cerrada." : "No se pudo confirmar el cierre.");
+      });
     }
 
     TABS.filter((tab) => tab.href).forEach((tab) => {
@@ -425,6 +531,7 @@
       panel.append(
         node("h2", tab.title, { id: tab.id + "-title" }),
         node("p", tab.detail, { class: "muted" }),
+        steps(tab.steps),
         node("a", tab.link, { href: tab.href, class: "open-tool" }),
         node("p", "Este portal no concede permisos: cada herramienta aplica sus propias reglas.", { class: "muted" })
       );

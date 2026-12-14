@@ -152,14 +152,18 @@ describe("the Home card keeps no window of its own: an opening hour appears only
   it("the editorial list carries no window of any kind: each entry has its teams, its competition and EXACTLY ONE timing (an instant, or a Honduras date with no hour)", () => {
     const view = card([]);
     try {
-      expect(view.data.matches).toHaveLength(5);
-      const allowed = ["id", "home", "away", "competition", "kickoffAt", "date", "source", "sourceUrl", "verifiedAt"]; // the last three say where the hour was read and when: nothing about participation
+      expect(view.data.matches).toHaveLength(120);
+      const allowed = ["id", "home", "away", "competition", "kickoffAt", "date", "source", "sourceUrl", "verifiedAt", "tentative"]; // where the hour was read and when, and whether the day is still nominal: nothing about participation
       for (const entry of view.data.matches) {
         expect(Object.keys(entry).filter((k) => !allowed.includes(k)), String(entry.id)).toEqual([]);
         expect(["kickoffAt", "date"].filter((k) => k in entry), String(entry.id)).toHaveLength(1);
+        if ("tentative" in entry) expect([entry.tentative, "date" in entry], String(entry.id)).toEqual([true, true]);
       }
       const code = DATA.replace(/\/\*[\s\S]*?\*\//g, "");
-      expect(code).not.toMatch(/opensAt|participationOpens|opens_at|windowOpens|window[A-Z]|12:30|\b90\b/);
+      expect(code).not.toMatch(/opensAt|participationOpens|opens_at|windowOpens|window[A-Z]/);
+      // 12:30 is also a real kickoff hour: the hours of a window are looked for outside the instant of a match and the sentence that says where it was read
+      expect(code.replace(/"(source|kickoffAt)": "[^"]*"/g, "")).not.toMatch(/12:30|\b90\b/);
+      expect(view.data.matches.map((m: any) => m.source).join("\n")).not.toMatch(/particip|apertura|abre|ventana|minutos/i);
     } finally { view.stop(); }
   });
 

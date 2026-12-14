@@ -158,6 +158,7 @@ interface Options {
   matches?: Responder;
   scripts?: Scripts;
   rotateTokens?: boolean; // every read of the session returns a freshly issued token, as a refresh between two reads would
+  rooms?: (call: Call) => Reply;
   config?: Promise<Reply>;
   portalSource?: string;
   pageHtml?: string;
@@ -311,6 +312,7 @@ function openPortal(options: Options = {}) {
             const reply = await script(token, () => handled(run), call.url);
             return reply instanceof Response ? reply : respond(reply);
           };
+          if (call.url.startsWith("/api/gaming/my-rooms")) return respond((options.rooms ?? (() => ({ status: 200, body: { available: true, rooms: [] } })))(call));
           if (call.url === "/api/gaming/member") return memberDown ? respond("reject") : memberRoute(request());
           if (call.url.startsWith(HOSTS)) {
             const [, , , , , code, operation] = call.url.split("?")[0].split("/");
@@ -1561,8 +1563,11 @@ describe("URBANO Score: winners and handover", () => {
 
 describe("one tab per experience", () => {
   const TOOLS = [
-    ["poker", "/host.html?experience=poker"],
-    ["trivia", "/host.html?experience=trivia"],
+    ["poker", "/host.html?experience=poker&from=admin"],
+    ["trivia", "/host.html?experience=trivia&from=admin"],
+    ["quiz", "/host.html?experience=quiz&from=admin"],
+    ["duel", "/host.html?experience=duel&from=admin"],
+    ["minigames", "/sala.html"],
     ["voting", "/community-voting-round-operator.html"],
     ["competitions", "/competitions-admin.html"],
   ];
@@ -1573,7 +1578,7 @@ describe("one tab per experience", () => {
     await page.until(() => !!page.section() && /partido/.test(page.status()), "the matches");
     expect(visible(page)).toEqual(["hosts"]);
     expect(Array.from(page.doc.querySelectorAll("#portal nav button")).map((b) => b.id)).toEqual(
-      ["hosts", "score", ...TOOLS.map(([id]) => id)].map((id) => "tab-" + id)
+      ["hosts", "score", ...TOOLS.map(([id]) => id), "rooms"].map((id) => "tab-" + id)
     );
     expect(page.doc.querySelector("#tab-canje, a[href*='canje']")).toBeNull();
     for (const [id] of [["score"], ...TOOLS]) {
@@ -1600,8 +1605,8 @@ describe("one tab per experience", () => {
     expect(page.doc.querySelectorAll("#portal *")).toHaveLength(0);
   });
 
-  it("the host page honours the Trivia and Poker links", () => {
-    for (const [experience, title] of [["trivia", "Host Trivia"], ["poker", "Host Poker"]]) {
+  it("the host page honours the portal's links", () => {
+    for (const [experience, title] of [["trivia", "Host Trivia"], ["poker", "Host Poker"], ["quiz", "Host Quiz"], ["duel", "Host Duel"]]) {
       const dom = new JSDOM(read("public/host.html"), {
         url: "http://localhost/host.html?experience=" + experience,
         runScripts: "dangerously",
@@ -1815,5 +1820,45 @@ describe("negative controls: removing a protection from a COPY of the portal mak
     redeemButton(page).click();
     await saying(page, "winners-message", /No lo entregues/);
     expect(redeemButton(page)).not.toBeNull();
+  });
+});
+
+describe("my open rooms", () => {
+  const room = { kind: "SESSION", id: "0b0e2a4c-1111-2222-3333-444455556666", roomCode: "AB12CD", experience: "TRIVIA", createdAt: "2026-12-14T18:00:00Z" };
+  const rooms = (page: Portal) => Array.from(page.doc.querySelectorAll("#rooms-list li"));
+
+  it("lists what the account opened, closes it after asking and reads the list again", async () => {
+    let open = [room];
+    const page = openPortal({
+      session: both(),
+      rooms: (call) => {
+        if (call.method !== "POST") return { status: 200, body: { available: true, rooms: open } };
+        open = [];
+        return { status: 200, body: { closed: true } };
+      },
+    });
+    await loaded(page);
+    expect(page.calls.filter((c) => c.url.startsWith("/api/gaming/my-rooms"))).toHaveLength(0);
+    page.click("#tab-rooms");
+    await page.until(() => rooms(page).length === 1, "the room");
+    expect(rooms(page)[0].textContent).toContain("Trivia · AB12CD");
+
+    page.setConfirm(false);
+    (rooms(page)[0].querySelector("button") as HTMLButtonElement).click();
+    expect(page.calls.filter((c) => c.method === "POST" && c.url.startsWith("/api/gaming/my-rooms"))).toHaveLength(0);
+
+    page.setConfirm(true);
+    (rooms(page)[0].querySelector("button") as HTMLButtonElement).click();
+    await page.until(() => /cerrada\. No tienes salas abiertas/.test(page.text("#rooms-status")), "the closing");
+    const sent = page.calls.find((c) => c.method === "POST" && c.url === "/api/gaming/my-rooms/close")!;
+    expect(JSON.parse(sent.body as string)).toEqual({ kind: "SESSION", id: room.id });
+  });
+
+  it("says so when the server does not keep the record yet", async () => {
+    const page = openPortal({ session: both(), rooms: () => ({ status: 200, body: { available: false, rooms: [] } }) });
+    await loaded(page);
+    page.click("#tab-rooms");
+    await page.until(() => /todavía no guarda/.test(page.text("#rooms-status")), "the notice");
+    expect(rooms(page)).toHaveLength(0);
   });
 });

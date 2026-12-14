@@ -15,3 +15,11 @@
 }
 .ug-glow { background-image: var(--ug-glow-bg); border: 1px solid var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 .ug-win { background-image: var(--ug-win-bg); border: 1px solid var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
+
+/* The winner's confetti (/confetti.js): one burst over everything. It takes no tap. */
+#ugConfetti { position: fixed; inset: 0; z-index: 1000; overflow: hidden; pointer-events: none; }
+#ugConfetti span { position: absolute; top: -24px; width: max(8px, 0.8vmin); height: max(14px, 1.5vmin); border-radius: 2px; animation: ug-fall 3s linear both; }
+#ugConfetti span:nth-child(even) { animation-name: ug-fall-back; }
+@keyframes ug-fall { to { transform: translateY(calc(100vh + 48px)) rotate(720deg); } }
+@keyframes ug-fall-back { to { transform: translateY(calc(100vh + 48px)) rotate(-540deg); } }
+@media (prefers-reduced-motion: reduce) { #ugConfetti { display: none; } }

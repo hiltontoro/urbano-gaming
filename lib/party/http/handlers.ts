@@ -1,10 +1,13 @@
 import type { ImpostorView } from "../../impostor/projection";
 import { ImpostorError, type ImpostorErrorCode } from "../../impostor/types";
+import type { PizarrazoView } from "../../pizarrazo/projection";
+import { PizarrazoError, type PizarrazoErrorCode } from "../../pizarrazo/types";
 import type { MatchView } from "../../papelitos/projection";
 import { PapelitosError, type PapelitosErrorCode } from "../../papelitos/types";
 import { MatchVersionConflictError } from "../db/partyRepository";
 import { PartyRoomError, type PartyRoomErrorCode } from "../partyRoom";
 import type { ImpostorService } from "../service/impostorService";
+import type { PizarrazoService } from "../service/pizarrazoService";
 import type { PapelitosService } from "../service/papelitosService";
 import { PartyService, PartyServiceError } from "../service/partyService";
 
@@ -35,6 +38,7 @@ export interface PartyHttpEnv {
   service: PartyService;
   papelitos: PapelitosService;
   impostor: ImpostorService;
+  pizarrazo: PizarrazoService;
   resolveAccount(authorizationHeader: string | null): Promise<AccountState>;
   logError?: (message: string, error: unknown) => void;
 }
@@ -80,6 +84,13 @@ const IMPOSTOR_ERROR_STATUS: Partial<Record<ImpostorErrorCode, number>> = {
   NOT_YOUR_GUESS: 403,
 };
 
+const PIZARRAZO_ERROR_STATUS: Partial<Record<PizarrazoErrorCode, number>> = {
+  INVALID_TEAMS: 400,
+  INVALID_CONFIG: 400,
+  NOT_HOST: 403,
+  NOT_YOUR_TURN: 403,
+};
+
 export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -97,6 +108,7 @@ export function errorResponse(env: PartyHttpEnv, operation: string, err: unknown
   if (err instanceof MatchVersionConflictError) return fail("MATCH_CHANGED", 409);
   if (err instanceof PapelitosError) return fail(err.code, GAME_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof ImpostorError) return fail(err.code, IMPOSTOR_ERROR_STATUS[err.code] ?? 409);
+  if (err instanceof PizarrazoError) return fail(err.code, PIZARRAZO_ERROR_STATUS[err.code] ?? 409);
   (env.logError ?? ((message, error) => console.error(message, error)))(`${operation} failed`, err);
   return fail("UNEXPECTED", 500);
 }
@@ -335,5 +347,61 @@ export async function impostorCommand(env: PartyHttpEnv, request: Request, comma
   } catch (err) {
     // Never the request body here: it can carry a secret ballot.
     return errorResponse(env, `IMPOSTOR_${command.toUpperCase()}`, err);
+  }
+}
+
+/** GET /api/party/pizarrazo: the room's latest Pizarrazo match as this member may see it, or null. */
+export async function readPizarrazo(env: PartyHttpEnv, request: Request): Promise<Response> {
+  try {
+    return jsonResponse({ match: await env.pizarrazo.read(request.headers.get(PARTY_TOKEN_HEADER)) }, 200);
+  } catch (err) {
+    return errorResponse(env, "READ_PIZARRAZO", err);
+  }
+}
+
+/** POST /api/party/pizarrazo { teams, turnSeconds?, turnsPerTeam? }: starts a match. */
+export async function createPizarrazo(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const token = request.headers.get(PARTY_TOKEN_HEADER);
+    const match = await env.pizarrazo.create(token, {
+      teams: body.teams,
+      turnSeconds: body.turnSeconds,
+      turnsPerTeam: body.turnsPerTeam,
+    });
+    return jsonResponse({ match }, 201);
+  } catch (err) {
+    return errorResponse(env, "CREATE_PIZARRAZO", err);
+  }
+}
+
+type PizarrazoCommand = (
+  service: PizarrazoService,
+  token: string | null,
+  body: Record<string, unknown>
+) => Promise<PizarrazoView>;
+
+const PIZARRAZO_COMMANDS = new Map<string, PizarrazoCommand>([
+  ["start", (s, t, b) => s.start(t, b.matchId, b.turnSeq)],
+  ["guessed", (s, t, b) => s.guessed(t, b.matchId, b.turnSeq, b.wordId)],
+  ["undo", (s, t, b) => s.undo(t, b.matchId, b.turnSeq, b.wordId)],
+  ["end", (s, t, b) => s.end(t, b.matchId, b.turnSeq)],
+  ["cancel", (s, t, b) => s.cancel(t, b.matchId)],
+]);
+
+export const PIZARRAZO_COMMAND_NAMES: readonly string[] = [...PIZARRAZO_COMMANDS.keys()];
+
+/** POST /api/party/pizarrazo/[command] { matchId, ... }: answers with the caller's new view. */
+export async function pizarrazoCommand(env: PartyHttpEnv, request: Request, command: string): Promise<Response> {
+  const run = PIZARRAZO_COMMANDS.get(command);
+  if (!run) return fail("UNKNOWN_COMMAND", 404);
+  const body = await readBody(request);
+  if (!body || typeof body.matchId !== "string") return fail("INVALID_BODY", 400);
+  try {
+    const match = await run(env.pizarrazo, request.headers.get(PARTY_TOKEN_HEADER), body);
+    return jsonResponse({ match }, 200);
+  } catch (err) {
+    return errorResponse(env, `PIZARRAZO_${command.toUpperCase()}`, err);
   }
 }

@@ -1,4 +1,3 @@
-import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
 import { PartyRoomError } from "../partyRoom";
 
@@ -38,7 +37,10 @@ export function assertStorableMatch(match: Match, expected: { id: string; roomId
 }
 
 /** The same structural rules the database puts on party_game_matches. */
-export function assertStorableImpostorMatch(match: ImpostorMatch, expected: { id: string; roomId: string }): void {
+export function assertStorableGameMatch(
+  match: { id: string; roomId: string; status: string },
+  expected: { id: string; roomId: string }
+): void {
   if (match.id !== expected.id || match.roomId !== expected.roomId) {
     throw new PartyRoomError("INVALID_MATCH_STATE", "match identity differs from the stored row");
   }

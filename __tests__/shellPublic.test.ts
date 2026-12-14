@@ -512,45 +512,53 @@ describe("Predictions — Spanish first, header, footer and navigation", () => {
 });
 
 describe("Predictions — the fixtures, the shortlist and the history, in both languages", () => {
+  const LISTED_IDS = Array.from(UPCOMING_DATA_SOURCE.matchAll(/\{"id": "([A-Z0-9-]+)"/g), (m) => m[1]!);
   // the page's clock is fixed (the announced matches leave the list as they pass), and the server's one match starts five hours after it
   const options = { now: HOME_NOW, match: { kickoffAt: new Date(Date.parse(HOME_NOW) + 5 * 3600_000).toISOString() } };
 
-  it("Spanish first: Cartelera, Próximos partidos (preselección) with its note, Historial; the shortlist lists the five announced matches as preselection and every word of it follows the language", async () => {
+  it("Spanish first: Cartelera, Próximos partidos with its note, Historial; the shortlist lists every announced match, by month, as coming soon and every word of it follows the language", async () => {
     const page = await loadPredictions(options);
     expect(page.text("#cartelera-title")).toBe("Cartelera");
-    expect(page.text("#lineup-upcoming h3")).toBe("Próximos partidos (preselección)");
+    expect(page.text("#lineup-upcoming h3")).toBe("Próximos partidos");
     expect(page.text("#lineup-upcoming .score-section-intro")).toBe("Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.");
     expect((page.q("#lineup-upcoming") as HTMLElement).hidden).toBe(false);
     expect(page.text("#historial-title")).toBe("Historial");
-    expect(page.doc.querySelectorAll("#score-upcoming .upcoming-item")).toHaveLength(5);
-    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual(Array(5).fill("Preselección"));
+    // which ones, not only how many: every entry of the data file, in its order (at this date none has passed), under the two months to come
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-item")).map((li) => li.getAttribute("data-match"))).toEqual(LISTED_IDS);
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["Noviembre 2026", "Diciembre 2026", "Enero 2027"]);
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual([]);
+    expect(page.text("#lineup-upcoming .upcoming-soon")).toBe("Próximamente");
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("Lista de próximos partidos");
     expect(page.text("#score-access-history")).toBe("Mis participaciones y premios");
   });
 
-  it("English: the lineup is 'Fixtures', its shortlist 'Upcoming matches (shortlist)' with the English note, the chips say 'Shortlisted', the history is 'History' — all redrawn in place by the selector", async () => {
+  it("English: the lineup is 'Fixtures', its shortlist 'Upcoming matches' with the English note, the chips say 'Coming soon', the history is 'History' — all redrawn in place by the selector", async () => {
     const page = await loadPredictions(options);
     const list = page.q("#score-upcoming")!;
     const heading = page.q("#cartelera-title")!;
     page.en();
     expect(page.text("#cartelera-title")).toBe("Fixtures");
     expect(page.q("#cartelera-title")).toBe(heading); // translated in place, not rebuilt
-    expect(page.text("#lineup-upcoming h3")).toBe("Upcoming matches (shortlist)");
+    expect(page.text("#lineup-upcoming h3")).toBe("Upcoming matches");
     expect(page.text("#lineup-upcoming .score-section-intro")).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
     expect(page.text("#historial-title")).toBe("History");
     expect(page.text("#historial .score-section-intro")).toBe("Finished matches, with your participation and your prizes.");
     expect(page.q("#score-upcoming")).toBe(list);
-    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual(Array(5).fill("Shortlisted"));
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual([]);
+    expect(page.text("#lineup-upcoming .upcoming-soon")).toBe("Coming soon");
+    // a round without an official date reads in the English order, like every other row
+    expect(page.q('#score-upcoming li[data-match="DE26-062"]')!.closest(".upcoming-day")!.querySelector(".upcoming-date")!.textContent).toBe("Round of Jan 10 · date and time to be confirmed");
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["November 2026", "December 2026", "January 2027"]);
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("List of upcoming matches");
     expect(page.text("#score-access-history")).toBe("My participations and prizes");
     expect(page.text(".score-access-note")).toBe("Your participations in finished matches and the status of your prizes.");
     // and a page opened in English draws the same
     const saved = await loadPredictions({ ...options, stored: "en" });
     expect(saved.text("#cartelera-title")).toBe("Fixtures");
-    expect(saved.text("#lineup-upcoming h3")).toBe("Upcoming matches (shortlist)");
+    expect(saved.text("#lineup-upcoming h3")).toBe("Upcoming matches");
     expect(saved.text("#historial-title")).toBe("History");
     // no Spanish word of the old design is left in the English page's lineup and shortlist
-    expect(saved.text("#cartelera")).not.toMatch(/Cartelera|Preselección|Próximos|preselección/);
+    expect(saved.text("#cartelera")).not.toMatch(/Cartelera|Preselección|Próximamente|Próximos|preselección/);
   });
 
   it("the shortlist is announced as a list; the access arrow is decoration (CSS content with an empty alternative text) and never part of the link's name; the crests note closes every drawing, in the language chosen", async () => {
@@ -581,7 +589,7 @@ describe("Predictions — the fixtures, the shortlist and the history, in both l
       expect(page.text("#cartelera .load-error .msg"), name).toBe("Couldn't load the matches. Try again.");
       expect(page.text("#historial .load-error .msg"), name).toBe("Couldn't load your history of participations and prizes. Try again.");
       expect(page.text("#historial [data-retry]"), name).toBe("Try again");
-      expect(page.text("#content"), name).not.toMatch(/Todavía no hay|There are no finished|No matches are open|Preselección|Shortlisted/); // nothing says that there are no matches or no history
+      expect(page.text("#content"), name).not.toMatch(/Todavía no hay|There are no finished|No matches are open|Preselección|Shortlisted|Próximamente|Coming soon/); // nothing says that there are no matches or no history
       expect(page.doc.querySelector("#score-upcoming, #lineup-upcoming, .score-crests-note, .empty-state"), name).toBeNull();
     }
   });

@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
 <style>
   /*
@@ -87,6 +88,18 @@
 
   /* A completed Quiz / Session: the leaderboard is the moment. */
   #standingsCard { overflow: hidden; }
+
+  /* TRIVIA-ANSWER-RELIABILITY-001. The Trivia answer's status keeps its two
+     lines while the question is open, so a change of it never moves the
+     options; a choice not yet saved is drawn apart from a saved one. The
+     shared sheet draws the status as a box (content, 10px padding and 1px
+     border): empty, it holds its place without being drawn. */
+  #optionsSubmittedNote { line-height: 1.4; min-height: calc(2.8em + 22px); }
+  #optionsSubmittedNote:empty { background: transparent; border-color: transparent; }
+  .submitted-note.sending { color: var(--muted); background: transparent; border-color: var(--line-strong); }
+  .submitted-note.problem { color: var(--wrong); background: var(--wrong-bg); border-color: var(--wrong); }
+  .option-btn.pending { border-style: dashed; border-color: var(--accent); }
+  .option-btn.unconfirmed { border-style: dashed; border-color: var(--wrong); }
 
   /* ----------------------------------------------------------------- Pulse
      URBANO Pulse Slice 001. 8x8 board grid — shared visual language with the
@@ -378,6 +391,7 @@
   .pk-root #amount-input[aria-invalid="true"] { border-color: var(--pk-danger); }
   .pk-root .amount-help { margin: 0; font-size: 13px; line-height: 18px; color: var(--pk-felt-ink); }
   /* POKER-PLAYER-TABLE-UI:END */
+  #joinAnotherSection summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -497,7 +511,7 @@
 
   <div class="card" id="optionsCard" style="display:none;">
     <div id="ownCorrectnessBanner"></div>
-    <div class="submitted-note" id="optionsSubmittedNote" style="display:none;">Answer locked in — tap another option to change it until submissions close.</div>
+    <div class="submitted-note" id="optionsSubmittedNote" role="status" aria-live="polite" style="display:none;"></div>
     <div class="option-btn-list" id="optionsList"></div>
   </div>
 
@@ -546,14 +560,15 @@
       <input id="jn-displayName" placeholder="e.g. Alex" />
       <button class="btn-primary" onclick="joinNextSession()">Join Next Session</button>
     </div>
-    <div>
-      <h2>Join Another Session</h2>
+    <!-- Founder, 2026-12-14: rarely needed, and open it confused people who only had to wait for the rematch. -->
+    <details id="joinAnotherSection">
+      <summary>Join Another Session</summary>
       <label>Room code</label>
       <input id="ja-roomCode" placeholder="e.g. AB23CD" />
       <label>Your name</label>
       <input id="ja-displayName" placeholder="e.g. Alex" />
       <button class="btn-primary" onclick="joinAnotherSession()">Join</button>
-    </div>
+    </details>
   </div>
 
   <!-- Frontend Shell Refinement Slice: the visible "Check for updates"
@@ -595,6 +610,7 @@
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/pokerParticipant.js"></script>
+<script src="/confetti.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -806,7 +822,22 @@ let currentSessionState = null;
 // client-side only, exactly the same way the Open Response textarea's
 // draft text is client-side only; GET_SESSION never exposes a
 // participant's own submission before RESULT_REVEAL.
+// TRIVIA-ANSWER-RELIABILITY-001: it holds only what the server has
+// accepted (from reveal on, what the server says it holds). A choice on
+// its way, or one whose fate is unknown, lives apart in answerAttempt.
 let selectedOptionIndex = null;
+// TRIVIA-ANSWER-RELIABILITY-001. One answer request travels at a time,
+// so an earlier choice cannot reach the server after a later one.
+let answerAttempt = null; // { questionId, index: the latest choice, unknown }
+let answerNotice = null; // { questionId, kind }: what the player must be told about this question's answer
+let lateAnswer = null; // { questionId, index }: saved by the server on a question this page had not shown yet
+let answerDoubt = null; // question on which a send got no answer: the server may hold that choice
+let currentQuestionId = null; // currentInteractionInstanceId of the question on screen
+let currentQuestionOpen = false;
+let optionsOnScreen = { key: null, correctIndex: null, clickable: false };
+let answerSeatGeneration = 0; // changes when this tab takes or leaves a seat
+let answerSendingFor = null; // the seat generation whose answers are being sent
+const ANSWER_TIMEOUT_MS = 10000;
 // Slice 007 (Voting Engine). Unlike selectedOptionIndex, this is NOT
 // client-tracked-only — GET_SESSION authoritatively echoes back the
 // caller's own vote before reveal (see getSession.ts's comment on
@@ -855,6 +886,7 @@ let continuationPrefilled = false;
 // same tab gets its own reveal pulses and its own celebration.
 let expLastInteractionState = null;
 let expCelebrationPlayed = false;
+let expCelebratedQuizId = null; // the finished trivia whose winner already got confetti
 
 function saveParticipantState() {
   sessionStorage.setItem(PARTICIPANT_STORAGE_KEY, JSON.stringify(participantState));
@@ -888,6 +920,8 @@ function clearRuntimeState() {
   PokerParticipant.clearPokerSeat();
   activeRuntimeType = null;
   saveActiveRuntimeType();
+  resetAnswerState();
+  selectedOptionIndex = null;
 
   document.getElementById("poker-container").innerHTML = "";
   document.getElementById("poker-panels").style.display = "none";
@@ -989,12 +1023,12 @@ function show(label, data) {
   document.getElementById("output").textContent = label + ":\n" + JSON.stringify(data, null, 2);
 }
 
-async function postJson(path, body, bearerToken) {
+async function postJson(path, body, bearerToken, signal) {
   const headers = { "content-type": "application/json" };
   if (bearerToken) headers["authorization"] = "Bearer " + bearerToken;
   let res;
   try {
-    res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}) });
+    res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}), signal });
   } catch (e) {
     return { status: 0, json: null };
   }
@@ -1441,54 +1475,233 @@ function renderVotingResults(votingResults) {
   );
 }
 
+// TRIVIA-ANSWER-RELIABILITY-001. The option buttons are built once per
+// question and afterwards only repainted: the periodic read must never
+// replace a control a person is pressing or has focused (a mouse press or
+// a key on a button swapped under it is lost; what a touch does then
+// depends on the browser).
 function renderOptionButtons(currentPrompt, revealedCorrectIndex, clickable) {
   const list = document.getElementById("optionsList");
-  document.getElementById("optionsSubmittedNote").style.display =
-    clickable && hasSubmittedThisPageLoad ? "block" : "none";
+  const key = JSON.stringify([currentQuestionId, lastSeenInteractionNumber, currentPrompt.options]);
 
-  // Trivia rendering-safety correction: an option's text is chosen by the
-  // host (typed or imported), so it is set as a text node, and the tap is
-  // wired with addEventListener rather than an inline onclick string.
-  replaceChildrenWith(
-    list,
-    currentPrompt.options.map((option, i) => {
-      let cls = "option-btn";
-      if (selectedOptionIndex === i) cls += " selected";
-      if (revealedCorrectIndex !== null && revealedCorrectIndex === i) cls += " is-correct";
-      if (
-        revealedCorrectIndex !== null &&
-        selectedOptionIndex === i &&
-        selectedOptionIndex !== revealedCorrectIndex
-      ) {
-        cls += " is-wrong-selected";
-      }
-      const button = domEl("button", cls);
-      if (!clickable) button.disabled = true;
-      button.addEventListener("click", () => selectOption(i));
-      button.appendChild(domEl("span", "option-index-badge", i + 1));
-      button.appendChild(domEl("span", "", option));
-      return button;
-    })
-  );
+  if (optionsOnScreen.key !== key || list.children.length !== currentPrompt.options.length) {
+    // Trivia rendering-safety correction: an option's text is chosen by the
+    // host (typed or imported), so it is set as a text node, and the tap is
+    // wired with addEventListener rather than an inline onclick string.
+    replaceChildrenWith(
+      list,
+      currentPrompt.options.map((option, i) => {
+        const button = domEl("button", "option-btn");
+        button.addEventListener("click", () => selectOption(i));
+        button.appendChild(domEl("span", "option-index-badge", i + 1));
+        button.appendChild(domEl("span", "", option));
+        return button;
+      })
+    );
+  }
+  optionsOnScreen = { key, correctIndex: revealedCorrectIndex, clickable };
+  paintOptions();
 }
 
-async function selectOption(index) {
-  const previous = selectedOptionIndex;
-  selectedOptionIndex = index;
-  const r = await postJson(
-    `/api/sessions/${participantState.sessionId}/submit`,
-    { text: String(index) },
-    participantState.participantToken
-  );
-  show("SUBMIT_RESPONSE (option) (" + r.status + ")", r.json);
-  if (r.status === 200) {
-    renderNotice(null);
-    hasSubmittedThisPageLoad = true;
-  } else {
-    renderNotice(classifyError(r));
-    selectedOptionIndex = previous;
+function paintOptions() {
+  const { correctIndex, clickable } = optionsOnScreen;
+  const attempt = answerAttempt && answerAttempt.questionId === currentQuestionId ? answerAttempt : null;
+  Array.from(document.getElementById("optionsList").children).forEach((button, i) => {
+    let cls = "option-btn";
+    if (selectedOptionIndex === i) cls += " selected";
+    else if (attempt && attempt.index === i) cls += attempt.unknown ? " unconfirmed" : " pending";
+    if (correctIndex !== null && correctIndex === i) cls += " is-correct";
+    if (correctIndex !== null && selectedOptionIndex === i && selectedOptionIndex !== correctIndex) {
+      cls += " is-wrong-selected";
+    }
+    button.className = cls;
+    button.disabled = !clickable;
+  });
+  paintAnswerNote(attempt);
+}
+
+// The answer's own status line. It keeps its height while the question is
+// open (see #optionsSubmittedNote), so a change of state does not move the
+// options, and the periodic read does not erase it.
+function paintAnswerNote(attempt) {
+  const note = document.getElementById("optionsSubmittedNote");
+  const { correctIndex, clickable } = optionsOnScreen;
+  const told = answerNotice && answerNotice.questionId === currentQuestionId ? answerNotice.kind : null;
+  let text = "";
+  let tone = "";
+  if (correctIndex === null) {
+    if (attempt && !attempt.unknown) {
+      text = clickable ? "Sending your answer…" : "Checking whether your answer was saved…";
+      tone = "sending";
+    } else if (told) {
+      tone = "problem";
+      // what the server may hold without this page knowing
+      const unsure = answerDoubt === currentQuestionId;
+      text = {
+        unknown: clickable
+          ? "Not confirmed — we couldn't tell if it was saved. Tap an option to send it again."
+          : "Closed. Your last tap wasn't confirmed; results will show what was saved.",
+        closed: unsure
+          ? "Closed. An earlier tap wasn't confirmed; results will show what was saved."
+          : selectedOptionIndex === null
+            ? "Too late — submissions closed before your answer arrived."
+            : "Too late — submissions closed first. The highlighted answer is the one saved.",
+        "not-saved": clickable ? "Not saved. Tap an option to try again." : "Not saved. Submissions are closed.",
+        "late-here": clickable
+          ? "A late tap was saved on this question. Tap another option to change it."
+          : "A late tap was saved on this question.",
+        "late-next": "That question had ended — your tap was saved on the next one.",
+      }[told];
+    } else if (clickable && selectedOptionIndex !== null) {
+      text = "Answer locked in — tap another option to change it until submissions close.";
+    }
   }
-  await participantRefresh();
+  // compared with what was last written here: the text shown may be its translation (sessionSpanish.js)
+  if (note.dataset.said !== text) {
+    note.dataset.said = text;
+    note.textContent = text;
+  }
+  note.className = "submitted-note" + (tone ? " " + tone : "");
+  note.style.display = text || clickable ? "block" : "none";
+}
+
+function tellAnswer(kind) {
+  answerNotice = { questionId: currentQuestionId, kind };
+}
+
+// This tab takes or leaves a seat: nothing about the previous one's answer
+// applies, and a request still travelling for it changes nothing here.
+function resetAnswerState() {
+  answerSeatGeneration += 1;
+  answerAttempt = null;
+  answerNotice = null;
+  lateAnswer = null;
+  answerDoubt = null;
+  currentQuestionId = null;
+  currentQuestionOpen = false;
+  optionsOnScreen = { key: null, correctIndex: null, clickable: false };
+}
+
+// The submit request names no question: the server saves it on whichever is
+// open when it arrives. When that is a later one, it is said there.
+function applyLateAnswer() {
+  if (!lateAnswer || lateAnswer.questionId !== currentQuestionId) return;
+  selectedOptionIndex = lateAnswer.index;
+  hasSubmittedThisPageLoad = true;
+  tellAnswer("late-here");
+  lateAnswer = null;
+}
+
+// From reveal on the server says what it holds: the highlight follows that
+// record, whatever this page last saw (a lost reply, a late tap, a reload).
+// It names the saved option by its text, not its number; the options of a
+// question are distinct by the authoring rules.
+function followRevealedAnswer(data, effectiveState) {
+  if (effectiveState !== "RESULT_REVEAL" || !Array.isArray(data.submissions)) return;
+  if (!data.currentPrompt || !data.currentPrompt.options) return;
+  const own = data.submissions.find((s) => s.participantId === participantState.participantId);
+  const saved = own ? data.currentPrompt.options.indexOf(own.text) : null;
+  if (saved !== -1) selectedOptionIndex = saved; // -1: a record this page cannot read, so what it had stands
+  answerAttempt = null;
+  answerNotice = null;
+}
+
+function selectOption(index) {
+  if (answerAttempt && answerAttempt.questionId === currentQuestionId) {
+    answerAttempt.index = index;
+    answerAttempt.unknown = false;
+  } else {
+    answerAttempt = { questionId: currentQuestionId, index, unknown: false };
+  }
+  answerNotice = null;
+  paintOptions();
+  return sendAnswers();
+}
+
+// Sends the latest choice and then, one after the other, whatever it was
+// changed to while the previous one travelled. Nothing is sent again by
+// itself after an unknown outcome: the player decides, seeing the question.
+async function sendAnswers() {
+  const seat = answerSeatGeneration;
+  if (answerSendingFor === seat) return; // the loop below picks up the latest choice
+  answerSendingFor = seat;
+  let readAfter = false;
+  try {
+    while (seat === answerSeatGeneration && answerAttempt && !answerAttempt.unknown) {
+      const here = answerAttempt.questionId === currentQuestionId;
+      if (!here || !currentQuestionOpen) {
+        // closed, or left behind, before this choice could travel: never sent
+        answerAttempt = null;
+        if (here) tellAnswer("closed");
+        break;
+      }
+      readAfter = await sendAnswer(answerAttempt);
+    }
+  } finally {
+    if (answerSendingFor === seat) answerSendingFor = null;
+  }
+  if (seat !== answerSeatGeneration) return;
+  paintOptions();
+  if (readAfter) await participantRefresh();
+}
+
+// One request. Answers whether the page should read the room afterwards.
+async function sendAnswer(attempt) {
+  const seat = answerSeatGeneration;
+  const sessionId = participantState.sessionId;
+  const token = participantState.participantToken;
+  const index = attempt.index;
+  lateAnswer = null; // the choice now travelling supersedes it
+  const abort = new AbortController();
+  const limit = setTimeout(() => abort.abort(), ANSWER_TIMEOUT_MS);
+  const r = await postJson(`/api/sessions/${sessionId}/submit`, { text: String(index) }, token, abort.signal);
+  clearTimeout(limit);
+  show("SUBMIT_RESPONSE (option) (" + r.status + ")", r.json);
+  if (seat !== answerSeatGeneration) return false;
+  return settleAnswer(attempt, index, token, r);
+}
+
+// What the server's reply, or its absence, says about the choice that travelled.
+function settleAnswer(attempt, index, token, r) {
+  const accepted = r.status === 200 && !!r.json && typeof r.json === "object";
+  const current = answerAttempt === attempt && attempt.questionId === currentQuestionId;
+  if (accepted) {
+    renderNotice(null);
+    const savedOn = r.json.interactionInstanceId || attempt.questionId;
+    if (savedOn !== attempt.questionId) {
+      if (current) {
+        answerAttempt = null;
+        tellAnswer("late-next");
+      }
+      lateAnswer = { questionId: savedOn, index };
+      applyLateAnswer();
+    } else if (attempt.questionId === currentQuestionId) {
+      selectedOptionIndex = index;
+      hasSubmittedThisPageLoad = true;
+      answerNotice = null;
+      answerDoubt = null;
+      if (current && attempt.index === index) answerAttempt = null; // otherwise the newer choice goes next
+    }
+    paintOptions();
+    return true;
+  }
+  const sameCredential = token === participantState.participantToken;
+  if (!current) return true; // about a question that is no longer on screen
+  if (sameCredential && r.status >= 400 && r.status < 500) {
+    // refused, so nothing changed at the server
+    answerAttempt = null;
+    tellAnswer(r.status === 409 ? "closed" : "not-saved");
+    if (r.status !== 409) renderNotice(classifyError(r));
+    paintOptions();
+    return true;
+  }
+  // no reply, the time limit, a server fault or a credential replaced meanwhile: it may or may not be saved
+  attempt.unknown = true;
+  answerDoubt = attempt.questionId;
+  selectedOptionIndex = null;
+  tellAnswer("unknown");
+  paintOptions();
+  return true;
 }
 
 // Quiz Experience (self-paced, independent participant progression).
@@ -1646,6 +1859,7 @@ function renderQuizCompleteCard() {
 
   const winnerEl = document.getElementById("quizCompleteWinner");
   const maxScore = sorted.length > 0 ? sorted[0].score : 0;
+  card.classList.toggle("ug-win", maxScore !== 0); // gold only when there is a winner to announce (/glow.css)
   if (maxScore === 0) {
     winnerEl.style.display = "block";
     winnerEl.textContent = "No winner determined — no points were awarded.";
@@ -1659,6 +1873,10 @@ function renderQuizCompleteCard() {
       : winners.length > 1
         ? `Joint winners: ${names} (${maxScore} pts)`
         : `Winner: ${names} (${maxScore} pts)`;
+    if (expCelebratedQuizId !== currentQuiz.segmentId) {
+      expCelebratedQuizId = currentQuiz.segmentId;
+      if (window.ugConfetti) window.ugConfetti();
+    }
   }
 
   // s.displayName is chosen by whoever joined: text nodes only.
@@ -1944,13 +2162,17 @@ function renderContinuation() {
 // highest score is 0" and "no point award exists" are equivalent.
 function renderWinnerBanner(sortedStandings) {
   const el = document.getElementById("winnerBanner");
+  // The card that announces a winner turns gold (/glow.css); in every other state it keeps the purple glow.
+  const card = document.getElementById("standingsCard");
   if (currentSessionState !== "SESSION_COMPLETE") {
     el.style.display = "none";
+    card.classList.remove("ug-win");
     return;
   }
   el.style.display = "block";
 
   const maxScore = sortedStandings.length > 0 ? sortedStandings[0].score : 0;
+  card.classList.toggle("ug-win", maxScore !== 0);
   if (maxScore === 0) {
     el.textContent = "No winner determined — no points were awarded.";
     return;
@@ -3161,6 +3383,8 @@ function applySessionSnapshot(data) {
     lastKnownSubmissions = null;
     lastKnownVotingResults = null;
     selectedOptionIndex = null;
+    answerAttempt = null;
+    answerNotice = null;
     myVoteCandidateId = null;
     lastSeenInteractionNumber = data.interactionNumber;
   }
@@ -3210,6 +3434,12 @@ function applySessionSnapshot(data) {
   if ("participants" in data) lastKnownParticipants = data.participants;
 
   const effectiveState = computeEffectiveState(data.state, data.interactionState);
+  // TRIVIA-ANSWER-RELIABILITY-001: which question the answer belongs to,
+  // set before renderPrompt paints the options.
+  if ("currentInteractionInstanceId" in data) currentQuestionId = data.currentInteractionInstanceId;
+  currentQuestionOpen = effectiveState === "PROMPT_ACTIVE";
+  applyLateAnswer();
+  followRevealedAnswer(data, effectiveState);
   renderStepper(effectiveState);
   renderStateCard(effectiveState);
   renderPrompt(effectiveState, data.currentPrompt, data.currentVotingCandidates, data.questionProgress);
@@ -3317,8 +3547,11 @@ function updateExperienceLayer(effectiveState) {
   // around that message would celebrate the absence of a result.
   if (effectiveState === "SESSION_COMPLETE" && !expCelebrationPlayed) {
     const banner = document.getElementById("winnerBanner");
-    if (banner && banner.style.display !== "none" && !banner.textContent.startsWith("No winner determined")) {
+    // A hidden card keeps its old banner text (a rematch nobody joined): only a card on screen announces a winner.
+    const announced = document.getElementById("standingsCard").style.display !== "none";
+    if (announced && banner && banner.style.display !== "none" && !/^(No winner determined|No hubo ganador)/.test(banner.textContent)) {
       banner.classList.add("exp-celebrate");
+      if (window.ugConfetti) window.ugConfetti(); // /confetti.js
       expCelebrationPlayed = true;
     }
   }
@@ -3357,6 +3590,7 @@ function switchToJoinedSession(json) {
   lastKnownSubmissions = null;
   lastKnownVotingResults = null;
   currentSessionState = null;
+  resetAnswerState();
   selectedOptionIndex = null;
   myVoteCandidateId = null;
   successorSessionId = null;
@@ -3564,6 +3798,20 @@ if (new URLSearchParams(location.search).has("debug")) {
 }
 
 restoreState();
+// The address in the big screen's QR (/pantalla.html) carries the room code. It only fills the two room-code fields and then
+// leaves the address: nobody is entered by opening it, and a seat already in this tab stays as it is. Only a value with the
+// shape of a room code is taken; any other «code» parameter is left alone.
+(function prefillRoomCode() {
+  const params = new URLSearchParams(location.search);
+  const code = String(params.get("code") || "").trim().toUpperCase();
+  if (!/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(code)) return;
+  params.delete("code");
+  const rest = params.toString();
+  history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
+  document.getElementById("p-roomCode").value = code;
+  document.getElementById("ja-roomCode").value = code;
+  document.getElementById("joinAnotherSection").open = true; // someone who scanned another room's code means to join it
+})();
 initGamingAuthPrefill();
 renderSyncDebug();
 // Participant Unified Entry Slice 002: mirrors the pre-Slice-002
@@ -3580,5 +3828,6 @@ if (activeRuntimeType === "SESSION") {
   PokerParticipant.renderPokerTable(document.getElementById("poker-container"), pokerSeatState);
 }
 </script>
+<script src="/sessionSpanish.js"></script>
 </body>
 </html>

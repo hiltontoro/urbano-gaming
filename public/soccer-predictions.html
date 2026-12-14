@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
    * URBANO Score (historically "Soccer Predictions": this file's name, its route and its identifiers keep that name) — real Experience. Built on Gaming Member
@@ -117,11 +118,13 @@
     color: #b57cff; background: var(--exp-purple-bg); border: 1px solid rgba(124, 58, 237, 0.5); padding: 4px 10px; border-radius: 6px;
   }
 
+  /* The glow of glow.css, shared with the other experiences: purple on every match card, gold only on the card that announces a winner. */
   .card {
-    border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2);
+    border-radius: 14px; border: 1px solid var(--ug-glow-border); background: var(--ug-glow-bg), var(--surface-2);
+    box-shadow: var(--ug-glow-shadow);
     padding: 20px; margin: 0 0 18px;
   }
-  .card.accent { border-color: var(--exp-purple); box-shadow: 0 0 0 1px rgba(124,58,237,0.14), 0 0 24px var(--exp-purple-glow); }
+  .card.ug-win { border-color: var(--ug-win-border); background: var(--ug-win-bg), var(--surface-2); box-shadow: var(--ug-win-shadow); }
 
   .match-teams {
     display: flex; align-items: center; justify-content: center; gap: 14px;
@@ -282,7 +285,9 @@
   .score-crests-note { margin: 28px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 60ch; }
   .score-access-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   .score-access-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); max-width: 52ch; }
-  .score-section { margin: 30px 0 0; scroll-margin-top: 16px; }
+  .score-section { margin: 16px 0 0; scroll-margin-top: 84px; } /* below the sticky header, so a jump does not hide the title */
+  @media (max-width: 640px) { .score-section { scroll-margin-top: 124px; } }
+  @media (max-width: 359px) { .score-section { scroll-margin-top: 156px; } }
   .score-section:first-child { margin-top: 0; }
   .score-section > h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 6px; outline: none; }
   .score-section-intro { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--muted); }
@@ -291,9 +296,36 @@
   .load-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; margin: 8px 0 0; }
   .load-error .msg { margin: 0; }
   .load-error .btn-secondary { min-height: 46px; }
-  .lineup-upcoming { margin: 22px 0 0; }
-  .lineup-upcoming h3 { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
+  /* Each part of the list is a card that opens and closes: the Cartelera, the coming matches and the history (the glow of glow.css gives its
+     border and light). The whole top of a card is its button, so a thumb does not have to find the arrow. */
+  .score-panel { border-radius: 16px; background-color: var(--surface-2); }
+  /* the shared glow grows with the card: on a tall one it would be a stripe from top to bottom, so it stays at the top corner */
+  .score-panel.ug-glow { background-size: 100% min(100%, 420px); background-repeat: no-repeat; }
+  .lineup-upcoming { margin: 16px 0 0; }
+  .panel-head { position: relative; display: flex; align-items: center; gap: 10px; padding: 16px; }
+  .panel-title { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .panel-title .upcoming-chip { padding: 3px 8px; letter-spacing: 0.04em; }
+  .panel-head h2, .panel-head h3 { min-width: 0; margin: 0; outline: none; font-weight: 800; line-height: 1.3; }
+  .panel-head h2 { font-size: 21px; letter-spacing: -0.01em; }
+  .panel-head h3 { font-size: 17px; }
+  .panel-toggle { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+  .panel-toggle::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+  .panel-toggle:focus-visible { outline: none; }
+  .panel-toggle:focus-visible::after { outline: 2px solid var(--gold); outline-offset: -2px; }
+  .panel-chevron { flex: 0 0 auto; width: 8px; height: 8px; margin: 0 4px 4px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); pointer-events: none; }
+  .score-panel[data-open="true"] > .panel-head > .panel-chevron { margin-bottom: -4px; transform: rotate(-135deg); }
+  .panel-body { padding: 0 16px 16px; }
+  .panel-body > .score-section-intro:first-child { margin-top: -6px; }
+  .score-section .panel-body > .empty-state { padding: 0; text-align: left; }
+  /* match cards inside a card: less padding around them than around words, and no second glow (a winner keeps its gold) */
+  .panel-body.panel-cards { padding: 0 8px 8px; }
+  .panel-cards > .score-section-intro { padding: 0 8px; }
+  .panel-cards > .card { margin-bottom: 8px; }
+  .panel-cards > .card:not(.ug-win) { box-shadow: none; }
+  .panel-cards > .card:last-child { margin-bottom: 0; }
+  .lineup-upcoming .score-section-intro { margin-bottom: 0; }
   .upcoming-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+  .upcoming-month h4 { margin: 8px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   .upcoming-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
   .upcoming-teams { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 700; line-height: 1.35; }
   .upcoming-team { display: inline-flex; align-items: center; gap: 6px; }
@@ -306,6 +338,22 @@
   .upcoming-away { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 8px; } /* "vs." stays with the away team when the pair wraps */
   .upcoming-opens { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: #b57cff; }
   .upcoming-none { font-size: 13px; color: var(--muted); }
+  /* The agenda: a month, then one row per day with its date on the left and that day's matches beside it. */
+  .upcoming-agenda { gap: 0; margin-top: 6px; }
+  .upcoming-agenda .upcoming-month h4 { margin: 14px 0 8px; }
+  .upcoming-day { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 0 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .upcoming-date { margin: 0; text-align: center; line-height: 1.15; }
+  .upcoming-dow { display: block; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+  .upcoming-dom { display: block; font-size: 22px; font-weight: 800; color: var(--ink); }
+  .upcoming-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .upcoming-agenda .upcoming-item { display: block; padding: 0; border: 0; border-radius: 0; background: none; }
+  .upcoming-agenda .upcoming-teams { margin-top: 0; }
+  .upcoming-agenda .upcoming-meta { margin-top: 2px; }
+  .upcoming-agenda .upcoming-time { display: inline-block; margin-right: 8px; color: var(--ink); font-weight: 700; }
+  .upcoming-agenda .upcoming-chip, .upcoming-agenda .upcoming-opens { display: inline-block; margin-top: 6px; }
+  .upcoming-round { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .upcoming-round .upcoming-date { text-align: left; font-size: 12.5px; font-weight: 700; font-style: italic; line-height: 1.4; color: var(--muted); }
+  .upcoming-round .upcoming-events { padding-left: 54px; }
   .upcoming-chip {
     justify-self: end; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px;
     background: rgba(255, 255, 255, 0.05); color: var(--muted); border: 1px solid #4a4a4a; white-space: nowrap;
@@ -423,7 +471,7 @@
     "shell.footer.tecnomovi": "TecnoMovi — ir a tecnomovi.com",
     "shell.footer.legal": "Términos, privacidad y reglas",
     "upcoming.vs": "vs",
-    "upcoming.state.next": "Preselección",
+    "upcoming.state.next": "Próximamente",
     "upcoming.state.scheduled": "Participación programada",
     "upcoming.state.open": "Abierto para participar",
     "upcoming.state.closed": "Cerrado",
@@ -541,9 +589,12 @@
     "pred.access.history": "Mis participaciones y premios",
     "pred.access.note": "Tus participaciones en partidos finalizados y el estado de tus premios.",
     "pred.lineup.title": "Cartelera",
-    "pred.lineup.upcomingTitle": "Próximos partidos (preselección)",
+    "pred.lineup.upcomingTitle": "Próximos partidos",
     "pred.lineup.upcomingNote": "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.",
     "pred.lineup.upcomingLabel": "Lista de próximos partidos",
+    "pred.lineup.months": "Enero|Febrero|Marzo|Abril|Mayo|Junio|Julio|Agosto|Septiembre|Octubre|Noviembre|Diciembre",
+    "pred.lineup.agendaTbc": "Horario por confirmar",
+    "pred.lineup.agendaRound": "Jornada del {day} {month} · fecha y horario por confirmar",
     "pred.history.title": "Historial",
     "pred.history.intro": "Partidos finalizados, con tu participación y tus premios.",
     "pred.history.empty": "Todavía no hay partidos finalizados.",
@@ -1024,6 +1075,17 @@ function i18nSpan(key) {
   const span = document.createElement("span");
   setText(span, key);
   return span;
+}
+
+// The card of a match where this person won a prize that stands is the one that announces a winner, so it gets the gold. A prize that a
+// result correction replaced, or that the venue is still reviewing, is not one to announce; nor is a match whose prizes are only proposed
+// (the page says that such a participation creates no right to a prize).
+function markWinnerCard(card, match, qualification) {
+  if (!qualification || qualification.supersededAt || match.provisionalPrizes === true) return;
+  if (qualification.underReview && !qualification.redeemedAt) return;
+  card.classList.add("ug-win");
+  // still to be collected: the history is drawn open for it
+  if (!qualification.redeemedAt && !qualification.alreadyDelivered) card.setAttribute("data-prize-waiting", "");
 }
 
 function buildPrizeQualifiedLine(match, qualification) {
@@ -2562,6 +2624,7 @@ function renderProgressive(card, body, match, mine, authState, kickoffPassed) {
   if (kickoffPassed || match.finalized) removeLadderDraft(draftKey);
   if (match.finalized && mine.evaluation && mine.prediction) {
     body.appendChild(buildLadderResult(match, mine));
+    markWinnerCard(card, match, mine.qualification);
     return card;
   }
   const savedNow = () => (mine.prediction && mine.prediction.predictionContract === "PROGRESSIVE_LADDER_V1" ? mine.prediction : null);
@@ -2743,6 +2806,7 @@ async function renderMatch(match) {
     `));
     if (mine.qualification) {
       body.querySelector("[data-prize-slot]").appendChild(buildPrizeQualifiedLine(match, mine.qualification));
+      markWinnerCard(card, match, mine.qualification);
     }
     return card;
   }
@@ -3020,6 +3084,7 @@ async function retryLoad(event) {
   retrying = true;
   const from = event && event.currentTarget && event.currentTarget.closest ? event.currentTarget.closest("section") : null;
   const fromId = from ? from.id : null;
+  if (fromId) panelChoice[fromId] = true; // the person is looking at that part: it comes back open
   for (const button of content.querySelectorAll("[data-retry]")) {
     button.disabled = true;
     setText(button, "pred.retrying");
@@ -3047,19 +3112,52 @@ async function retryLoad(event) {
   }
 }
 
+// The three cards of the list (the Cartelera, the coming matches, the history) open and close. What the person chose is kept here, outside the
+// drawing, because a change of who is signed in draws the list again. Until they choose, only the Cartelera is open; the history also starts
+// open when it holds something that should not wait behind a closed card: a prize not yet collected, or an answer that could not be read.
+const panelChoice = {};
+
+function setPanel(key, open) {
+  panelChoice[key] = open;
+  const button = content.querySelector(`[aria-controls="${key}-body"]`);
+  if (!button) return; // not drawn yet: it will be drawn that way
+  button.setAttribute("aria-expanded", String(open));
+  button.closest(".score-panel").setAttribute("data-open", String(open));
+  document.getElementById(`${key}-body`).hidden = !open;
+}
+
+function buildPanel(key, { level, headingId, titleKey, badge = "", openByDefault }) {
+  const open = key in panelChoice ? panelChoice[key] : openByDefault;
+  const panel = el(`<div class="score-panel ug-glow" data-open="${open}">
+    <div class="panel-head"><div class="panel-title"><h${level}${headingId ? ` id="${headingId}" tabindex="-1"` : ""}><button type="button" class="panel-toggle" aria-expanded="${open}" aria-controls="${key}-body" ${ix(titleKey)}>${tx(titleKey)}</button></h${level}>${badge}</div><span class="panel-chevron" aria-hidden="true"></span></div>
+    <div class="panel-body" id="${key}-body"${open ? "" : " hidden"}></div>
+  </div>`);
+  panel.querySelector(".panel-toggle").addEventListener("click", (event) => setPanel(key, event.currentTarget.getAttribute("aria-expanded") !== "true"));
+  return panel;
+}
+
 function buildLineup(cards) {
-  const section = el(`<section class="score-section" id="cartelera" aria-labelledby="cartelera-title">
-    <h2 id="cartelera-title" tabindex="-1" ${ix("pred.lineup.title")}>${tx("pred.lineup.title")}</h2>
-  </section>`);
-  if (cards.length) section.append(...cards);
-  else section.appendChild(emptyState("pred.empty"));
+  const section = el(`<section class="score-section" id="cartelera" aria-labelledby="cartelera-title"></section>`);
+  const cartelera = buildPanel("cartelera", { level: 2, headingId: "cartelera-title", titleKey: "pred.lineup.title", openByDefault: true });
+  const body = cartelera.querySelector(".panel-body");
+  if (cards.length) {
+    body.classList.add("panel-cards");
+    body.append(...cards);
+  } else body.appendChild(emptyState("pred.empty"));
   // The preselection (matches that are only announced). It stays hidden until the list has something to say, and it only ever lists matches the
   // server does not have open: the others are cards above.
-  section.appendChild(el(`<div class="lineup-upcoming" id="lineup-upcoming" hidden>
-    <h3 ${ix("pred.lineup.upcomingTitle")}>${tx("pred.lineup.upcomingTitle")}</h3>
-    <p class="score-section-intro" ${ix("pred.lineup.upcomingNote")}>${tx("pred.lineup.upcomingNote")}</p>
-    <ul class="upcoming-list" id="score-upcoming" role="list" aria-label="${tx("pred.lineup.upcomingLabel")}" data-i18n-attr="aria-label:pred.lineup.upcomingLabel"></ul>
-  </div>`));
+  const upcoming = buildPanel("upcoming", {
+    level: 3, titleKey: "pred.lineup.upcomingTitle", openByDefault: false,
+    badge: `<span class="upcoming-chip upcoming-soon" ${ix("upcoming.state.next")}>${tx("upcoming.state.next")}</span>`,
+  });
+  upcoming.id = "lineup-upcoming";
+  upcoming.classList.add("lineup-upcoming");
+  upcoming.hidden = true;
+  upcoming.querySelector(".panel-body").append(
+    el(`<p class="score-section-intro" ${ix("pred.lineup.upcomingNote")}>${tx("pred.lineup.upcomingNote")}</p>`),
+    el(`<ul class="upcoming-list upcoming-agenda" id="score-upcoming" role="list" aria-label="${tx("pred.lineup.upcomingLabel")}" data-i18n-attr="aria-label:pred.lineup.upcomingLabel"></ul>`),
+  );
+  section.append(cartelera, upcoming);
   return section;
 }
 
@@ -3069,12 +3167,16 @@ function buildCrestsNote() {
 }
 
 function buildHistory(cards) {
-  const section = el(`<section class="score-section" id="historial" aria-labelledby="historial-title">
-    <h2 id="historial-title" tabindex="-1" ${ix("pred.history.title")}>${tx("pred.history.title")}</h2>
-    <p class="score-section-intro" ${ix("pred.history.intro")}>${tx("pred.history.intro")}</p>
-  </section>`);
-  if (cards.length) section.append(...cards);
-  else section.appendChild(emptyState("pred.history.empty"));
+  const section = el(`<section class="score-section" id="historial" aria-labelledby="historial-title"></section>`);
+  const waiting = cards.some((card) => card.hasAttribute("data-prize-waiting") || card.querySelector(".load-error") !== null);
+  const panel = buildPanel("historial", { level: 2, headingId: "historial-title", titleKey: "pred.history.title", openByDefault: waiting });
+  const body = panel.querySelector(".panel-body");
+  body.appendChild(el(`<p class="score-section-intro" ${ix("pred.history.intro")}>${tx("pred.history.intro")}</p>`));
+  if (cards.length) {
+    body.classList.add("panel-cards");
+    body.append(...cards);
+  } else body.appendChild(emptyState("pred.history.empty"));
+  section.appendChild(panel);
   return section;
 }
 
@@ -3092,7 +3194,7 @@ function startUpcoming(serverMatches) {
   // The preselection is information and fails alone: if it cannot start, the lineup and the history (the person's prizes) stay as they are.
   // Only matches the server does not have are listed (hideTwins): the server's own card, in the lineup above, is the one that counts.
   try {
-    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
+    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, limit: Infinity, monthsKey: "pred.lineup.months", agenda: { tbcKey: "pred.lineup.agendaTbc", roundKey: "pred.lineup.agendaRound" }, onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
   } catch (err) {
     console.error("Soccer Predictions: the preselection did not start:", err);
     upcomingHandle = null;
@@ -3108,8 +3210,23 @@ let hashTarget = (() => {
   const id = (window.location.hash || "").replace(/^#/, "");
   return id === "historial" || id === "cartelera" ? id : null;
 })();
+if (hashTarget) setPanel(hashTarget, true); // the part the address asks for is drawn open
 for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, () => { hashTarget = null; }, { passive: true, once: true });
-document.getElementById("score-access-history").addEventListener("click", () => { if (!document.getElementById("historial")) hashTarget = "historial"; });
+document.getElementById("score-access-history").addEventListener("click", () => {
+  setPanel("historial", true); // before the browser jumps there
+  if (!document.getElementById("historial")) hashTarget = "historial";
+});
+// A link to a part chosen once the page is up (the menu, the back and forward arrows) opens its card too.
+window.addEventListener("hashchange", () => {
+  const id = window.location.hash.replace(/^#/, "");
+  if (id !== "historial" && id !== "cartelera") return;
+  const body = document.getElementById(`${id}-body`);
+  const wasClosed = !!body && body.hidden;
+  setPanel(id, true);
+  // The browser has already made the jump; the page makes it again only when opening the card changed what is under that point.
+  const section = wasClosed ? document.getElementById(id) : null;
+  if (section && typeof section.scrollIntoView === "function") section.scrollIntoView({ block: "start" });
+});
 function goToHashSection() {
   if (!hashTarget) return;
   const section = document.getElementById(hashTarget);
@@ -3126,6 +3243,8 @@ function resumeIntent(state) {
   if (!intent || (intent.kind !== "predict" && intent.kind !== "view")) return;
   const card = [...content.querySelectorAll("[data-match-id]")].find((c) => c.getAttribute("data-match-id") === String(intent.matchId));
   if (!card) return;
+  const part = card.closest("section");
+  if (part) setPanel(part.id, true); // the match they came for is not left inside a closed card
   if (typeof card.scrollIntoView === "function") card.scrollIntoView({ block: "center" });
   if (intent.kind === "view") return; // consulting: no form to focus and no invitation to predict
   const firstInput = card.querySelector('input[type="number"]');
@@ -3161,6 +3280,7 @@ if (typeof UrbanoAuth.onIdentityReset === "function") {
   // rebuilt for the new one, and a build still waiting on the network is dropped.
   UrbanoAuth.onIdentityReset(() => {
     purgeLadderDrafts(null); // who is signed in changed, or nobody is: no draft survives for anyone
+    if (panelChoice.historial === false) delete panelChoice.historial; // nor a closed history: the next person's prize may be waiting
     ladderUnsent.clear();
     ladderNotices.clear();
     renderGeneration += 1;

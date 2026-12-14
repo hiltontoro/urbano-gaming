@@ -1,0 +1,103 @@
+/*
+ * URBANO Pizarrazo — styles of the game's screens inside the Sala. Cards and buttons come from sala.css, the turn's big type from
+ * papelitos.css. Phone first: every control at least 44 px high.
+ */
+/* names are typed by people: none of them may widen the page */
+#pizarrazo { overflow-wrap: anywhere; }
+/* the game that is on (or the one the link asked for) goes first */
+#games[data-current="PIZARRAZO"] > #pizarrazo { order: -1; }
+/* one game being prepared: the other games' cards step aside */
+#games:has(#pz-config:not([hidden])) #pp-idle,
+#games:has(#pz-config:not([hidden])) #im-idle,
+#games:has(#pp-config:not([hidden])) #pz-idle,
+#games:has(#im-config:not([hidden])) #pz-idle { display: none; }
+
+.pz-team-block { margin-top: 12px; }
+.pz-team-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--exp-purple-soft); }
+.pz-team-block[data-team="-1"] .pz-team-title { color: var(--muted); }
+
+/* the end of a match gets the gold */
+.sala #pz-final {
+  background: var(--ug-win-bg), var(--bg-card);
+  border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow);
+}
+.sala .pz-winner { margin: 0; font-size: 24px; font-weight: 800; }
+.sala #pz-turn .sala-primary, .sala #pz-turn .sala-quiet { margin-top: 12px; }
+.sala #pz-guessed { margin: 12px 0 0; }
+.sala #pz-guessed:empty { display: none; }
+
+.pz-scoreboard { list-style: none; margin: 0; padding: 0; }
+.pz-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.pz-row:first-child { border-top: 0; }
+.pz-row-team { min-width: 0; }
+.pz-row-name { display: block; font-weight: 700; }
+.pz-row-members { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.pz-row-score { flex: none; font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pz-row--now .pz-row-name { color: var(--exp-purple-soft); }
+.pz-row--won .pz-row-name, .pz-row--won .pz-row-score { color: var(--gold); }
+.sala #pz-cancel-match { display: block; margin: 0 0 14px; }
+
+/* somebody else's drawing, as it is made: the same shape as their board */
+.sala .pz-live { margin: 12px 0 0; }
+#pz-live-canvas { display: block; margin: 0 auto; max-width: 100%; border-radius: 12px; background: #fff; }
+.sala .pz-live figcaption { margin-top: 8px; text-align: center; }
+
+/* ---- the board: the whole screen of the person who is drawing ---------- */
+
+body.pz-drawing { overflow: hidden; }
+
+.pz-board {
+  position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; gap: 8px;
+  padding: max(8px, env(safe-area-inset-top)) 8px max(8px, env(safe-area-inset-bottom));
+  background: var(--bg-page); color: var(--ink); overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.pz-board button { font-family: inherit; cursor: pointer; touch-action: manipulation; }
+.pz-board-top { display: flex; align-items: center; gap: 8px; }
+.pz-board-timer { margin: 0; min-width: 2.4em; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pz-pill {
+  min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap;
+}
+.pz-pill:disabled { opacity: 0.45; cursor: default; }
+.pz-board-close { width: 44px; padding: 0; flex: none; }
+#pz-peek { margin-left: auto; touch-action: none; }
+.pz-got { border-color: var(--ug-glow-border); background: var(--violet); color: #14081f; }
+
+.pz-stage { position: relative; flex: 1; min-height: 0; border-radius: 14px; overflow: hidden; background: #fff; }
+#pz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+
+/* the color bar, on the right edge; the wide invisible strip is what the thumb hits */
+.pz-colorbar { position: absolute; top: 12px; right: 0; bottom: 12px; width: 44px; max-height: 420px; touch-action: none; }
+.pz-colors {
+  position: absolute; top: 0; bottom: 0; right: 10px; width: 18px; border-radius: 10px;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.pz-thumb {
+  position: absolute; left: 50%; width: 30px; height: 30px; transform: translate(-50%, -50%); border-radius: 50%;
+  border: 3px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45); pointer-events: none;
+}
+
+.pz-cover {
+  position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  padding: 20px; text-align: center; background: var(--ug-glow-bg), var(--bg-card);
+}
+.pz-cover p { margin: 0; color: var(--muted); font-size: 14px; font-weight: 600; }
+.pz-cover .pz-cover-word { color: var(--ink); font-size: 36px; font-weight: 800; overflow-wrap: anywhere; }
+.pz-cover .sala-primary { max-width: 320px; }
+.pz-peek-word {
+  position: absolute; left: 12px; right: 54px; top: 12px; z-index: 1; margin: 0; padding: 14px; border-radius: 12px; text-align: center;
+  background: var(--bg-card); color: var(--ink); font-size: 26px; font-weight: 800; pointer-events: none;
+}
+.pz-board-error { margin: 0; font-size: 13px; font-weight: 700; color: var(--gold); text-align: center; }
+
+.pz-tools { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.pz-tool {
+  flex: 1 1 0; min-width: 0; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 20px;
+}
+.pz-tool[aria-pressed="true"] { border-color: var(--violet); box-shadow: inset 0 0 0 2px var(--violet); }
+/* the sizes show the ink on paper, so black reads as well as yellow */
+.pz-board .pz-size { background: #f5f1e8; }
+.pz-tool svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pz-dot { display: block; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.3); }

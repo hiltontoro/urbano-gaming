@@ -173,7 +173,7 @@ describe("which team gets which crest", () => {
     const matches = (dom.window as unknown as { UrbanoUpcomingData: { matches: Array<{ home: string; away: string }> } }).UrbanoUpcomingData.matches;
     const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]))];
     const without = teams.filter((name) => crests.forTeam(name) === null).sort();
-    expect(without).toEqual(["Atlético de Madrid", "Liverpool", "Valencia"]);
+    expect(without).toEqual(["AC Milan", "AFC Bournemouth", "Ararat-Armenia", "Arosa SC", "Aston Villa", "Atalanta", "Atlético de Madrid", "Bodø/Glimt", "Bologna", "Bradford City", "Brentford", "Brighton & Hove Albion", "CA Osasuna", "Cagliari", "Celta de Vigo", "Chelsea", "Como", "Coventry City", "Crystal Palace", "Deportivo Alavés", "Elche CF", "Everton", "Exeter City", "Fenerbahçe", "Ferencváros", "Fiorentina", "Frosinone", "Fulham", "Genoa", "Getafe CF", "Hull City", "Ipswich Town", "Juventus", "LASK", "Lazio", "Lecce", "Leeds United", "Lens", "Levante UD", "Levski Sofia", "Liverpool", "Marathón", "Monza", "Málaga CF", "Napoli", "Newcastle United", "Nottingham Forest", "Parma", "RC Deportivo", "RCD Espanyol", "Racing de Santander", "Rayo Vallecano", "Real Betis", "Real Sociedad", "Real Zaragoza", "Real Ávila CF", "Roma", "Sabah", "Sassuolo", "Shakhtar Donetsk", "Slovan Bratislava", "Sporting CP", "Sunderland", "Torino", "Tottenham Hotspur", "Udinese", "Valencia", "Valencia CF", "Venezia", "Viking", "Villarreal"]);
     for (const name of teams.filter((n) => !without.includes(n))) expect(TEN_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
   });
 });
