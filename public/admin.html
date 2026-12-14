@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/experience.css">
 <style>
   /*
@@ -171,6 +172,10 @@
     #gate:has(#gate-detail:empty):has(#gate-actions[hidden])::before { animation: none; }
     *, *::before, *::after { transition: none !important; }
   }
+
+  /* The shared glow (public/glow.css, Founder 2026-12-13). */
+  .admin .card { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+  .admin #winners-box { background: var(--ug-win-bg), var(--bg-card); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
 </style>
 </head>
 <body class="admin">
@@ -216,5 +221,6 @@
 
 <script src="/urbanoAuth.js"></script>
 <script src="/adminPortal.js"></script>
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>
