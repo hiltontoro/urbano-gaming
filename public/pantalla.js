@@ -1,7 +1,9 @@
 // URBANO Gaming — the big screen of a room, for a TV or projector. It asks the server what the room's host sees and draws what
 // players may see, with the Trivia Night design (triviaScreenModel, triviaScreenRender). It reads only. The room is managed
-// from the host page, which also tells this window which room it is; the keys and buttons here move only what this window
-// shows (pages of names, the places after a reveal, the ceremony at the end). No timer or reload advances anything.
+// from the host page, which also tells this window which room it is and what its clock says. Its button and space bar can
+// move the game too: they ask the host page, which does it. After the last answer the screen
+// goes on by itself to the podium, one place at a time; the keys and buttons here move only what this window shows, and going
+// back stops the automatic steps.
 (function () {
   "use strict";
 
@@ -13,6 +15,15 @@
   var ENDING_STORE = "urbanoPantallaEnding";
   var ASK = "urbano-pantalla:sala?";
   var TELL = "urbano-pantalla:sala";
+  var TELL_CLOCK = "urbano-pantalla:reloj";
+  var ASK_STEP = "urbano-pantalla:avanzar";
+  var STEP_LABELS = { start: "Empezar Trivia", answer: "Mostrar respuesta", next: "Siguiente pregunta" };
+  var STEP_AGAIN_MS = 1500; // one press, one step
+  var CLOCK_STALE_MS = 3000; // a host page that stopped telling the time
+  var PLACES_AT = 6; // seconds left of the answer when the places come on
+  var FINALE_MS = 8000; // the last answer stays this long before the podium
+  // how long each step of the ending stays; the final table stays
+  var STEP_MS = { resumen: 6000, "podio-intro": 3500, "podio-3": 4500, "podio-2": 4500, "podio-1": 4500, celebracion: 10000 };
   var ASK_MS = 2000;
   var WIDTH = 1920;
   var HEIGHT = 1080;
@@ -35,6 +46,19 @@
   var data = null; // the screen data of the last answer
   var local = null;
   var trouble = null; // why there is nothing to show
+  var lastRead = null; // the room as last read
+  var clock = null; // what the host's clock says
+  var step = null; // what the host page would do for this window now
+  var stepSentAt = -Infinity;
+  var placesFor = null; // the question whose places already came on by themselves
+  var early = { key: null, at: -Infinity }; // a first press to show an answer while someone is still answering
+  var EARLY_MS = 5000;
+  var clockTimer = 0;
+  var finaleTimer = 0;
+  var finaleFor = null;
+  var stepTimer = 0;
+  var stepFor = null;
+  var heldFor = null; // the ending the presenter took over
   var asking = false;
   var drawn = { id: "", signature: "" };
   var textPages = 1;
@@ -246,6 +270,8 @@
     memory = Sala.initialMemory(match);
     store(ROOM_STORE, JSON.stringify(Object.assign({ number: match }, room)));
     data = null;
+    lastRead = null;
+    showClock(null, null);
     trouble = null;
     drawn.signature = "";
     draw("server");
@@ -266,6 +292,105 @@
     // a question's server state changed under the presenter: nothing of the old one stays
     if (moved || JSON.stringify(before) !== JSON.stringify(answer)) draw("server");
     else updateControls();
+    paintClock();
+    goOn();
+  }
+
+  // ---- what goes on by itself ------------------------------------------------------------------------------------------------
+  /** The number on screen: the time to answer, or the time to the next question. */
+  function paintClock() {
+    var shown = Boolean(clock && !trouble && data && data.scene === "LIVE" && data.live.key === clock.key && clock.phase !== "last"
+      && (clock.phase === "reveal") === (data.live.phase === "REVEALED"));
+    $("clock").hidden = !shown;
+    if (!shown) return;
+    $("clock").classList.toggle("is-paused", clock.paused === true);
+    $("clock").classList.toggle("is-short", clock.phase === "answer" && clock.remaining <= 5);
+    $("clock-number").textContent = String(clock.remaining);
+    $("clock-label").textContent = clock.paused ? "En pausa" : clock.phase === "answer" ? "segundos" : "para la siguiente";
+  }
+
+  /** What a press on «next» does once this window has nothing of its own left to show: the game's next step. */
+  function gameStep() {
+    if (trouble || !data) return null;
+    var scene = currentScreen().scene;
+    if (data.scene === "FINAL") {
+      // the podium played with the room still open: the next round can be started from its last table
+      var again = step && step.step === "next" && step.key === memory.finale && (scene === "clasificacion" || scene === "entre");
+      return again ? { step: "next", key: step.key, label: STEP_LABELS.next } : null;
+    }
+    if (data.scene !== "LIVE" && data.scene !== "LOBBY") return null;
+    if (data.scene === "LIVE" && data.live.last === true && (scene === "reveal" || scene === "posiciones")) return { step: "finale", label: "Ver el podio" };
+    if (!step || !STEP_LABELS[step.step]) return null;
+    var fits = step.step === "start" ? scene === "lobby" || scene === "inicio"
+      : data.scene === "LIVE" && step.key === data.live.key && (step.step === "answer" ? scene === "pregunta" : scene === "reveal" || scene === "posiciones");
+    if (!fits) return null;
+    var missing = step.step === "answer" ? Math.max(0, data.live.playerCount - data.live.answered) : 0;
+    var armed = missing > 0 && early.key === step.key && performance.now() - early.at < EARLY_MS;
+    return { step: step.step, key: step.key, missing: missing, armed: armed, label: armed ? "Sí, mostrar (faltan " + missing + ")" : STEP_LABELS[step.step] };
+  }
+
+  function goForward() {
+    var wanted = gameStep();
+    if (!wanted) return;
+    if (wanted.step === "finale") {
+      startFinale();
+      return;
+    }
+    if (performance.now() - stepSentAt < STEP_AGAIN_MS || !window.opener || window.opener.closed) return;
+    // showing the answer shuts out whoever has not answered: while someone is missing it takes a second press
+    if (wanted.missing > 0 && !wanted.armed) {
+      early = { key: wanted.key, at: performance.now() };
+      notify((wanted.missing === 1 ? "Falta 1 persona" : "Faltan " + wanted.missing + " personas") + " por responder. Presioná otra vez para mostrar la respuesta.");
+      wake();
+      updateControls();
+      window.setTimeout(updateControls, EARLY_MS + 50);
+      return;
+    }
+    stepSentAt = performance.now();
+    window.opener.postMessage({ type: ASK_STEP, step: wanted.step, key: wanted.key }, window.location.origin);
+  }
+
+  function showClock(next, offered) {
+    window.clearTimeout(clockTimer);
+    clock = next && typeof next === "object" && typeof next.remaining === "number" ? next : null;
+    step = offered && typeof offered.step === "string" ? offered : null;
+    if (clock || step) clockTimer = window.setTimeout(function () { showClock(null, null); }, CLOCK_STALE_MS);
+    paintClock();
+    if (!data) return;
+    updateControls();
+    goOn();
+    // with the clock running, the places follow the answer without anyone at this window
+    if (clock && clock.phase === "reveal" && !clock.paused && clock.remaining <= PLACES_AT && placesFor !== clock.key && currentScreen().scene === "reveal") {
+      var toPlaces = Model.actionsOf(data, local, textPages).next;
+      if (toPlaces && toPlaces.move.places !== undefined) {
+        placesFor = clock.key;
+        turn("next");
+      }
+    }
+  }
+
+  /** After the last prepared question: the podium, and then its steps one after another. */
+  function goOn() {
+    var last = data && data.scene === "LIVE" && data.live.last === true && !(clock && clock.paused) ? data.live.key : null;
+    if (last !== finaleFor) {
+      window.clearTimeout(finaleTimer);
+      finaleFor = last;
+      if (last) finaleTimer = window.setTimeout(function () { startFinale(); }, FINALE_MS);
+    }
+    var step = data && data.scene === "FINAL" && local.ending && !local.ending.done && heldFor !== data.final.key
+      ? local.ending.step : null;
+    var id = step ? data.final.key + ":" + step : null;
+    if (id !== stepFor) {
+      window.clearTimeout(stepTimer);
+      stepFor = id;
+      if (step && STEP_MS[step]) stepTimer = window.setTimeout(function () { turn("next"); goOn(); }, STEP_MS[step]);
+    }
+  }
+
+  function startFinale() {
+    if (!data || data.scene !== "LIVE" || !lastRead || !room) return;
+    memory.finale = data.live.key;
+    receive(Sala.adapt(lastRead, room.roomCode, memory));
   }
 
   function poll() {
@@ -298,6 +423,7 @@
           if (!body || typeof body.sessionId !== "string" || !Array.isArray(body.participants)) throw new Error("unreadable");
           connection(false);
           trouble = null;
+          lastRead = body;
           receive(Sala.adapt(body, room.roomCode, memory));
         });
       })
@@ -333,7 +459,7 @@
     draw("presenter");
   }
 
-  function act(action) {
+  function act(action, byKey) {
     if (trouble || !data) return;
     var paced = action === "next" || action === "back" || action === "skip";
     if (paced && performance.now() - lastStepAt < DOUBLE_PRESS_MS) return;
@@ -345,7 +471,19 @@
       return;
     }
     if (paced) lastStepAt = performance.now();
+    var own = action === "next" ? Model.actionsOf(data, local, textPages).next : null;
+    // on the final table, a queued round comes before «continue»
+    var overTable = action === "next" && currentScreen().scene === "clasificacion" && !currentScreen().list && gameStep();
+    if (action === "next" && (!own || overTable)) {
+      // starting the game shuts the door on whoever is still coming in: the button does it, not a stray key
+      var wanted = gameStep();
+      if (wanted && !(byKey && wanted.step === "start")) goForward();
+      return;
+    }
+    // whoever goes back, or opens the list, has taken over: the ending no longer moves by itself
+    if (data.scene === "FINAL" && (action === "back" || action === "skip" || action === "list")) heldFor = data.final.key;
     turn(action);
+    goOn();
     if (action === "more" || action === "fewer") rotateNames(true);
   }
 
@@ -367,8 +505,9 @@
   function updateControls() {
     var actions = trouble || !data ? { next: null, back: null, skip: false, list: false, names: false } : Model.actionsOf(data, local, textPages);
     var screen = currentScreen();
-    $("btn-next").textContent = actions.next ? actions.next.label : "Siguiente";
-    $("btn-next").disabled = !actions.next;
+    var game = !actions.next || screen.scene === "clasificacion" && !screen.list ? gameStep() : null;
+    $("btn-next").textContent = game ? game.label : actions.next ? actions.next.label : "Siguiente";
+    $("btn-next").disabled = !actions.next && !game;
     $("btn-back").disabled = !actions.back;
     offer("btn-alt", actions.skip ? { label: "Saltar la ceremonia", title: "Saltar la ceremonia (S)", action: "skip" } : null);
     offer("btn-view", actions.names
@@ -447,7 +586,7 @@
     var action = KEYS[event.key];
     if (!action) return;
     event.preventDefault();
-    act(action);
+    act(action, true);
   }
 
   function fit() {
@@ -477,6 +616,7 @@
     window.addEventListener("message", function (event) {
       if (event.origin !== window.location.origin || !window.opener || event.source !== window.opener) return;
       if (event.data && event.data.type === TELL && event.data.room) adopt(event.data.room);
+      else if (event.data && event.data.type === TELL_CLOCK) showClock(event.data.clock, event.data.step);
     });
     if (motion && motion.addEventListener) motion.addEventListener("change", function () { drawn.signature = ""; draw("server"); });
 

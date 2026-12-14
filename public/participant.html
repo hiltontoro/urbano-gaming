@@ -391,6 +391,7 @@
   .pk-root #amount-input[aria-invalid="true"] { border-color: var(--pk-danger); }
   .pk-root .amount-help { margin: 0; font-size: 13px; line-height: 18px; color: var(--pk-felt-ink); }
   /* POKER-PLAYER-TABLE-UI:END */
+  #joinAnotherSection summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -559,14 +560,15 @@
       <input id="jn-displayName" placeholder="e.g. Alex" />
       <button class="btn-primary" onclick="joinNextSession()">Join Next Session</button>
     </div>
-    <div>
-      <h2>Join Another Session</h2>
+    <!-- Founder, 2026-12-14: rarely needed, and open it confused people who only had to wait for the rematch. -->
+    <details id="joinAnotherSection">
+      <summary>Join Another Session</summary>
       <label>Room code</label>
       <input id="ja-roomCode" placeholder="e.g. AB23CD" />
       <label>Your name</label>
       <input id="ja-displayName" placeholder="e.g. Alex" />
       <button class="btn-primary" onclick="joinAnotherSession()">Join</button>
-    </div>
+    </details>
   </div>
 
   <!-- Frontend Shell Refinement Slice: the visible "Check for updates"
@@ -3808,6 +3810,7 @@ restoreState();
   history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
   document.getElementById("p-roomCode").value = code;
   document.getElementById("ja-roomCode").value = code;
+  document.getElementById("joinAnotherSection").open = true; // someone who scanned another room's code means to join it
 })();
 initGamingAuthPrefill();
 renderSyncDebug();
