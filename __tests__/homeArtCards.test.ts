@@ -8,7 +8,7 @@ import path from "node:path";
  *
  * What this pins: (1) the five photographs (Halloween on the featured card, then Voting, Score, Trivia and Poker in the panels) are the only pictures, small local
  * WebP derivatives of the reviewed artwork, each pinned by hash and weight, and none is a drawing made in code; (2) the page references exactly these five files,
- * each once, and nothing else (no remote image, no preload, no stadium photograph, no Level 33 art), and loads no script it does not need.
+ * each once, and nothing else (no remote image, no preload, no stadium photograph), and loads no script it does not need.
  *
  * Update of 2026-10-31 (Founder direction: the Home shows four experiences): the Home's panels replaced the editorial cards this file used to test
  * (the featured Score card with its list of coming matches, the Poker / Trivia / Rutas / Towers / Host / Competitions cards, the Halloween announcement).
@@ -53,6 +53,14 @@ const ASSETS: Record<string, { sourceSha256?: string; sha256: string; maxBytes: 
     sha256: "da5e0c07c070abd55abe0beb245d0d687eb41db71502dfff5da682d3effd2043",
     maxBytes: 70_000, width: 1280, height: 720,
   },
+  // URBANO Level 33 (Founder, 2026-12-13, who asked for the card and approved this picture): a board-game scene drawn by code from the game's own
+  // 33-space board, not a photograph. The source is the drawing program, kept with its board data in
+  // Implementation/level33_rooms_2026-12-13/ (render.js; sourceSha256 is its hash). This replaces the earlier rule that no Level 33 art may appear.
+  "urbano-level33.webp": {
+    sourceSha256: "01638659062e179f53725b35ef1b1496f40fc76e6c967d7acddcaf1f2e7234a2", // render.js
+    sha256: "c4a58799c312531f4a3a2826db9757ce4761ebeabd2ebc41e84f4ffef24f5175",
+    maxBytes: 100_000, width: 1280, height: 720,
+  },
   "urbano-poker.webp": {
     sourceSha256: "1eceeddc032f0449eed0daf69ee03f1bccd0960882f6ae33cd999cfc305ed6a1", // "Poker table.png"
     sha256: "af905a88c371277ccafdf0016186cdca8223b7d478ff91fe0ba4c5f99563d892",
@@ -91,11 +99,11 @@ const DRAWINGS = Object.keys(ASSETS).filter((n) => n.endsWith(".svg"));
 const TOTAL_PHOTO_BUDGET_BYTES = 300_000;
 
 describe("Home art — the five photographs", () => {
-  it("public/assets/home holds exactly the reviewed assets: five photographs and nothing else; no drawing, no Level 33 art, no stadium photograph, no PNG original", () => {
+  it("public/assets/home holds exactly the reviewed assets: five photographs, the Level 33 board scene and nothing else; no stadium photograph, no PNG original", () => {
     expect(readdirSync(ASSET_DIR).sort()).toEqual(Object.keys(ASSETS).sort());
     expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "games", "home"]); // official logos and game marks are separate from photographs and club crests
-    expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/level|soccer-predictions|sports|stadium/i);
-    expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
+    expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/soccer-predictions|sports|stadium/i);
+    expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-level33.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
   });
 
   it("each photograph is a real WebP of its pinned size, matches its pinned hash, and the set is light enough not to delay the entries above the fold", () => {
@@ -157,7 +165,7 @@ describe("Home art — the five photographs", () => {
     expect(total).toBeLessThanOrEqual(40_000);
   });
 
-  it("the page references exactly these five, each once, and nothing else besides the brand and the game marks: no other image file, no remote image, no preload", () => {
+  it("the page references exactly these six, each once, and nothing else besides the brand and the game marks: no other image file, no remote image, no preload", () => {
     // (the explanatory comments may name a file; what is referenced is what the code references)
     for (const name of Object.keys(ASSETS)) expect(CODE.split(`/assets/home/${name}`).length - 1, name).toBe(1);
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?:webp|svg)/g)!.sort()).toEqual(Object.keys(ASSETS).map((n) => `/assets/home/${n}`).sort());
@@ -171,7 +179,6 @@ describe("Home art — the five photographs", () => {
     expect(INDEX_HTML).not.toMatch(/(?:src|href)=["']https?:[^"']*\.(png|jpe?g|gif|svg|webp|avif)/i);
     expect(INDEX_HTML).not.toMatch(/url\(\s*["']?https?:/i);
     expect(INDEX_HTML).not.toMatch(/rel=["']preload["']/i);
-    expect(CODE).not.toMatch(/level[-_ ]?33/i);
   });
 
   it("brings nothing from the prototype and no external script besides language, crests, shared sign-in and the two one-question readers of the Competitions doors; the retired promotion no longer reads featured contests", () => {

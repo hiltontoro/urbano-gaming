@@ -131,7 +131,16 @@
   }
   /* Trivia-only session with no question queued: the lone (disabled) turn-type pill is collapsed
      above, and Start Trivia would otherwise be a silent no-op. Say why. */
-  #triviaNextQuestionHint:empty::before { content: "Add questions under Authoring Workspace \2192 Manage Content to start Trivia."; }
+  #triviaNextQuestionHint:empty::before { content: "Add questions to start Trivia: pick a category above, or write your own under Manage Content."; }
+  html[lang="es"] #triviaNextQuestionHint:empty::before { content: "Elegí una categoría arriba, o agregá tus preguntas en «Manage Content»."; }
+  .trivia-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+  .trivia-clock label { font-size: 12px; font-weight: 700; color: var(--muted); }
+  .trivia-clock select { width: auto; margin: 0; }
+  .trivia-clock .clock-left { font-size: 20px; font-weight: 800; min-width: 3ch; }
+  .trivia-clock button { width: auto; margin: 0 0 0 auto; }
+  .trivia-categories { margin-bottom: 12px; }
+  .trivia-categories > div { display: flex; flex-wrap: wrap; gap: 8px; }
+  .trivia-categories button { width: auto; margin: 0; }
   .turn-type-label { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
   .turn-type-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 4px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 20px; }
   .btn-turn-type {
@@ -486,6 +495,28 @@
            Each Interaction Engine's own state answers "what's next"
            (see resolvePrimaryAction) — this is not a fixed Lock/Start/
            Close/Reveal sequence assumed by the UI. -->
+      <!-- Ready-made questions, offered while a Trivia room has none waiting. -->
+      <div class="trivia-categories" id="triviaCategories" style="display:none;">
+        <div class="turn-type-label">Pick a category (10 questions)</div>
+        <div id="triviaCategoryList"></div>
+      </div>
+
+      <!-- The clock: time to answer, then the answer, then the next question by itself. See triviaClock.js. -->
+      <div class="trivia-clock" id="triviaClock" style="display:none;">
+        <label for="triviaClockSeconds">Time per question</label>
+        <select id="triviaClockSeconds" class="ui-input" onchange="chooseClockSeconds()">
+          <option value="0">No clock</option>
+          <option value="10">10 s</option>
+          <option value="15">15 s</option>
+          <option value="20">20 s</option>
+          <option value="30">30 s</option>
+          <option value="45">45 s</option>
+          <option value="60">60 s</option>
+        </select>
+        <span class="clock-left" id="triviaClockLeft" aria-live="off"></span>
+        <button class="btn-secondary" id="btn-clock-pause" onclick="toggleClockPause()" style="display:none;">Pause</button>
+      </div>
+
       <div class="primary-action-bar" id="primaryActionBar" style="display:none;">
         <!-- Trivia Game composition correction (post-Slice-009 founder
              playtest follow-up): shown only when the Multiple Choice
@@ -834,6 +865,8 @@
 
 <script src="/sessionSync.js"></script>
 <script src="/confetti.js"></script>
+<script src="/triviaClock.js"></script>
+<script src="/triviaCategories.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -1383,8 +1416,188 @@ function updateBigScreenButton() {
   for (const id of ["btn-big-screen", "bigScreenHint"]) document.getElementById(id).style.display = bigScreenAllowed() ? "" : "none";
 }
 
-// While it is open, each question stops on its answer until the host asks for the next one: the screen needs the time.
+// While it is open, or while the clock runs, each question stops on its answer: players need the time to see it.
 const bigScreenOpen = () => !!bigScreen && !bigScreen.closed;
+const stopsOnAnswer = () => bigScreenOpen() || clockSeconds() > 0;
+
+// ---- the clock -------------------------------------------------------------------------------------------------------------
+const CLOCK_KEY = "urbano.triviaSeconds";
+// Without its script the page works as before: no clock, and no ready-made questions.
+const triviaClock = window.TriviaClock ? window.TriviaClock.create() : null;
+const PAUSE_KEY = "urbano.triviaPaused"; // a pause outlives a reload of this page
+try { if (triviaClock && window.sessionStorage.getItem(PAUSE_KEY) === "1") triviaClock.setPaused(true, Date.now()); } catch (error) { /* not kept */ }
+const readyMade = () => window.TriviaCategories || [];
+let lastProgress = { submitted: 0, eligible: 0 };
+
+// The host's own choice; without one, 20 seconds when there is a big screen to show them, and no clock otherwise.
+function clockSeconds() {
+  if (!triviaClock) return 0;
+  let chosen = null;
+  try { chosen = window.localStorage.getItem(CLOCK_KEY); } catch (error) { chosen = document.getElementById("triviaClockSeconds").dataset.chosen || null; }
+  return chosen === null ? (bigScreenOpen() ? 20 : 0) : Number(chosen) || 0;
+}
+
+function chooseClockSeconds() {
+  const select = document.getElementById("triviaClockSeconds");
+  select.dataset.chosen = select.value;
+  try { window.localStorage.setItem(CLOCK_KEY, select.value); } catch (error) { /* the choice lasts for this page */ }
+  updateActionAvailability();
+  tickClock();
+}
+
+function toggleClockPause() {
+  triviaClock.setPaused(!triviaClock.isPaused(), Date.now());
+  try { window.sessionStorage.setItem(PAUSE_KEY, triviaClock.isPaused() ? "1" : "0"); } catch (error) { /* not kept */ }
+  tickClock();
+}
+
+function tickClock() {
+  if (!triviaClock) return;
+  // a Quiz, even a closed one, owns its questions until a Trivia one is asked
+  const running = activeHostRuntimeType === "SESSION" && sessionLifecycleState === "LOBBY_LOCKED" && !activeDuel && !currentQuiz && bigScreenAllowed();
+  const seconds = clockSeconds();
+  // with a big screen the game goes on by itself once everyone has answered, time limit or not
+  const auto = seconds > 0 || bigScreenOpen();
+  const asking = running && currentEngineType === "MULTIPLE_CHOICE" && !!interactionLifecycleState;
+  const { view, advance } = triviaClock.tick(Date.now(), {
+    seconds,
+    auto,
+    key: asking ? currentInteractionInstanceId : null,
+    state: interactionLifecycleState,
+    submitted: lastProgress.submitted,
+    eligible: lastProgress.eligible,
+    hasNext: asking && !!lowestUnconsumedPreparedQuestion(),
+  });
+
+  const offered = activeHostRuntimeType === "SESSION" && !!sessionLifecycleState && sessionLifecycleState !== "SESSION_COMPLETE" && bigScreenAllowed();
+  document.getElementById("triviaClock").style.display = offered ? "" : "none";
+  const select = document.getElementById("triviaClockSeconds");
+  if (select.value !== String(seconds)) select.value = String(seconds);
+  const counting = view && view.phase !== "last";
+  const left = document.getElementById("triviaClockLeft");
+  const text = counting ? String(view.remaining) : "";
+  if (left.textContent !== text) left.textContent = text;
+  const pause = document.getElementById("btn-clock-pause");
+  pause.style.display = auto && running ? "" : "none";
+  const label = triviaClock.isPaused() ? "Resume" : "Pause";
+  if (pause.dataset.label !== label) {
+    pause.dataset.label = label;
+    pause.textContent = label;
+  }
+  if (bigScreenOpen()) bigScreen.postMessage({ type: "urbano-pantalla:reloj", clock: view, step: screenStep() }, window.location.origin);
+  if (advance) advanceByItself();
+}
+
+/** After the clock reveals, the button now means something else: it waits a moment, so a press aimed at the reveal is not a skip. */
+async function advanceByItself() {
+  const revealing = interactionLifecycleState !== "RESULT_REVEAL";
+  await triviaNextQuestion();
+  if (!revealing) return;
+  const btn = document.getElementById("btn-primary-action");
+  btn.disabled = true;
+  setTimeout(() => { btn.disabled = false; }, 1200);
+}
+setInterval(tickClock, 250);
+
+// ---- no answer shown by accident --------------------------------------------------------------------------------------------
+// Showing the answer shuts out whoever has not answered. While someone is missing, the button asks for a second press.
+const EARLY_MS = 5000; // how long the second press is waited for
+let early = { key: null, at: 0 };
+const earlyArmed = () => early.key === currentInteractionInstanceId && Date.now() - early.at < EARLY_MS;
+
+function pressToReveal() {
+  const missing = interactionLifecycleState === "PROMPT_ACTIVE" && lastProgress.submitted < lastProgress.eligible;
+  if (missing && !earlyArmed()) {
+    early = { key: currentInteractionInstanceId, at: Date.now() };
+    resolvePrimaryAction();
+    setTimeout(updateActionAvailability, EARLY_MS + 50);
+    return;
+  }
+  if (missing && Date.now() - early.at < 700) return; // a double click is one press
+  early = { key: null, at: 0 };
+  return triviaNextQuestion();
+}
+
+// ---- moving the game from the big screen -----------------------------------------------------------------------------------
+// The screen's own button and space bar ask; this page does it, with the same calls as its own buttons.
+let screenStepBusy = false;
+
+/** What the big screen may ask for now, or null. */
+function screenStep() {
+  if (activeHostRuntimeType !== "SESSION" || activeDuel || (currentQuiz && !currentQuiz.closed)) return null;
+  const waiting = !!lowestUnconsumedPreparedQuestion();
+  if (sessionLifecycleState === "LOBBY_OPEN") return waiting && lastKnownParticipants.length ? { step: "start", key: null } : null;
+  if (sessionLifecycleState !== "LOBBY_LOCKED") return null;
+  if (!interactionLifecycleState) return waiting ? { step: "start", key: null } : null;
+  if (currentEngineType !== "MULTIPLE_CHOICE") return null;
+  if (interactionLifecycleState !== "RESULT_REVEAL") return { step: "answer", key: currentInteractionInstanceId };
+  return waiting ? { step: "next", key: currentInteractionInstanceId } : null;
+}
+
+/** Only what is still on offer is done: a late or repeated press changes nothing. */
+async function doScreenStep(asked) {
+  const now = screenStep();
+  if (screenStepBusy || !now || now.step !== asked.step || now.key !== asked.key) return;
+  screenStepBusy = true;
+  try {
+    if (now.step !== "start") return await triviaNextQuestion();
+    if (sessionLifecycleState === "LOBBY_OPEN") {
+      await lockLobby();
+      await hostRefresh();
+    }
+    selectedTurnType = "MULTIPLE_CHOICE";
+    if (sessionLifecycleState === "LOBBY_LOCKED") await startTurn();
+  } finally {
+    screenStepBusy = false;
+  }
+}
+
+// ---- ready-made questions --------------------------------------------------------------------------------------------------
+let loadingCategory = false;
+
+function shuffled(list) {
+  const out = list.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+async function loadCategory(id) {
+  const category = readyMade().find((c) => c.id === id);
+  if (!category || loadingCategory) return;
+  loadingCategory = true;
+  resolvePrimaryAction();
+  try {
+    const questions = category.questions.map(([promptText, ...options]) => {
+      const mixed = shuffled(options);
+      return { promptText, options: mixed, correctOptionIndex: mixed.indexOf(options[0]), points: 100 };
+    });
+    const r = await postJson(`/api/sessions/${hostState.sessionId}/prepared-questions`, { hostToken: hostState.hostToken, questions });
+    show("PREPARE_QUESTIONS (" + r.status + ")", r.json);
+    if (r.status !== 200) { renderNotice(classifyError(r)); return; }
+    await hostRefresh();
+  } finally {
+    loadingCategory = false;
+    updateActionAvailability();
+  }
+}
+
+function renderCategories(offer) {
+  const card = document.getElementById("triviaCategories");
+  card.style.display = offer && readyMade().length ? "" : "none";
+  const list = document.getElementById("triviaCategoryList");
+  if (offer && !list.firstChild) {
+    for (const category of readyMade()) {
+      const button = domEl("button", "btn-secondary", category.name);
+      button.type = "button";
+      button.onclick = () => loadCategory(category.id);
+      list.appendChild(button);
+    }
+  }
+  for (const button of list.children) button.disabled = loadingCategory;
+}
 
 function openBigScreen() {
   if (bigScreenOpen()) {
@@ -1399,6 +1612,10 @@ function openBigScreen() {
 
 window.addEventListener("message", (event) => {
   if (event.origin !== window.location.origin || !event.source || event.source.opener !== window) return;
+  if (event.data && event.data.type === "urbano-pantalla:avanzar") {
+    if (event.source === bigScreen) doScreenStep(event.data);
+    return;
+  }
   if (!event.data || event.data.type !== "urbano-pantalla:sala?") return;
   bigScreen = event.source; // known again after this page is reloaded
   if (activeHostRuntimeType !== "SESSION" || !hostState.sessionId || !bigScreenAllowed()) return;
@@ -2202,6 +2419,10 @@ function resolvePrimaryAction() {
   // own explicit line.
   const compactLockBtn = document.getElementById("btn-lock-lobby-compact");
   compactLockBtn.style.display = "none";
+  // Ready-made questions and the button's own visibility: decided again on every call.
+  btn.style.display = "";
+  renderCategories(false);
+  document.getElementById("triviaNextQuestionHint").textContent = "";
   atTurnDecisionPoint = false;
   const turnTypeSelector = document.getElementById("turnTypeSelector");
   const openResponseForm = document.getElementById("openResponseStartForm");
@@ -2268,6 +2489,7 @@ function resolvePrimaryAction() {
     btn.onclick = lockLobby;
     compactLockBtn.style.display = "block";
     compactLockBtn.disabled = false;
+    renderCategories(bigScreenAllowed() && !lowestUnconsumedPreparedQuestion());
     return;
   }
 
@@ -2279,8 +2501,8 @@ function resolvePrimaryAction() {
   if (interactionLifecycleState === "PROMPT_ACTIVE") {
     hideTurnTypeUI();
     if (currentEngineType === "MULTIPLE_CHOICE") {
-      btn.textContent = bigScreenOpen() ? "Show Answer" : "Next Question";
-      btn.onclick = triviaNextQuestion;
+      btn.textContent = earlyArmed() ? "Not everyone answered: tap again" : stopsOnAnswer() ? "Show Answer" : "Next Question";
+      btn.onclick = pressToReveal;
     } else {
       btn.textContent = "Close Submissions";
       btn.onclick = closeSubmissions;
@@ -2291,7 +2513,7 @@ function resolvePrimaryAction() {
   if (interactionLifecycleState === "SUBMISSIONS_CLOSED") {
     hideTurnTypeUI();
     if (currentEngineType === "MULTIPLE_CHOICE") {
-      btn.textContent = bigScreenOpen() ? "Show Answer" : "Next Question";
+      btn.textContent = stopsOnAnswer() ? "Show Answer" : "Next Question";
       btn.onclick = triviaNextQuestion;
     } else {
       btn.textContent = "Reveal Results";
@@ -2517,6 +2739,16 @@ function resolvePrimaryAction() {
     btn.textContent = selectedTurnType === "MULTIPLE_CHOICE" ? "Start Trivia" : `Start Turn ${turnNumber}`;
     btn.onclick = startTurn;
   }
+  // With no question waiting, "Start Trivia" would do nothing: offer the ready-made ones instead.
+  if (bigScreenAllowed() && !hasNextQuestion) renderCategories(true);
+  if (selectedTurnType === "MULTIPLE_CHOICE" && !hasNextQuestion) {
+    btn.style.display = "none";
+    if (triviaJustFinished) {
+      document.getElementById("triviaNextQuestionHint").textContent = bigScreenOpen()
+        ? "The podium plays on the big screen. For another round pick a category, or end the session."
+        : "For another round pick a category, or end the session.";
+    }
+  }
 }
 
 // Slice 009 (Engine Selection + PARTICIPANTS Voting).
@@ -2598,6 +2830,7 @@ function renderPrompt(currentPrompt, engineType, votingCandidates) {
 }
 
 function renderProgress(submittedCount, eligibleParticipantCount) {
+  lastProgress = { submitted: submittedCount || 0, eligible: eligibleParticipantCount || 0 };
   const card = document.getElementById("progressCard");
   // Quiz Experience: same leak, same fix as participant.html's own
   // renderProgress — this bar reports the last-created Interaction
@@ -4034,7 +4267,7 @@ async function triviaNextQuestion() {
       if (r.status !== 200) { renderNotice(classifyError(r)); return; }
       renderNotice(null);
       await hostRefresh();
-      if (bigScreenOpen()) return; // stay on the answer; the next click starts the next question
+      if (stopsOnAnswer()) return; // stay on the answer; the next click, or the clock, starts the next question
     }
     if (interactionLifecycleState === "RESULT_REVEAL") {
       const next = lowestUnconsumedPreparedQuestion();

@@ -158,6 +158,14 @@ async function screen(r: Room | null, options: Options = {}) {
       dom.window.dispatchEvent(event);
       await settle();
     },
+    /** What the host's clock says, as the host window sends it. */
+    async clock(clock: Record<string, unknown> | null, step: Record<string, unknown> | null = null) {
+      const event = new w.MessageEvent("message", { data: { type: "urbano-pantalla:reloj", clock, step } });
+      Object.defineProperty(event, "origin", { value: ORIGIN });
+      Object.defineProperty(event, "source", { value: host });
+      dom.window.dispatchEvent(event);
+      await settle();
+    },
     /** The next poll of the room. */
     async poll() {
       await run(2000);
@@ -437,6 +445,351 @@ describe("the files of the big screen", () => {
   });
 });
 
+// ---- what goes on by itself -------------------------------------------------------------------------------------------------
+
+/** A room whose last prepared question has just been answered and revealed, with the screen showing it. */
+async function atLastReveal() {
+  const r = await room();
+  const prepared = await prepare(r);
+  const p = await screen(r);
+  await p.tell(r);
+  for (const [i, question] of prepared.entries()) {
+    await ask(r, question.preparedQuestionId);
+    await p.poll();
+    await answer(r, 0, QUESTIONS[i]!.correctOptionIndex);
+    await answer(r, 1, 0);
+    await reveal(r);
+    await p.poll();
+  }
+  return { r, p };
+}
+
+describe("the podium comes by itself", () => {
+  it("goes from the last answer to the celebration and the final table, without the room being closed", async () => {
+    const { r, p } = await atLastReveal();
+    expect(p.id()).toContain("reveal:");
+    await p.run(8000);
+    expect(p.text()).toContain("¡Partida terminada!");
+    const seen = [];
+    for (const delay of [6000, 3500, 4500, 4500, 4500, 10000]) {
+      await p.run(delay);
+      seen.push(p.id().split(":")[0]);
+    }
+    expect(seen.at(-1)).toBe("clasificacion");
+    expect(seen).toContain("celebracion");
+    // closing the room afterwards keeps the same ending: it does not start over
+    await completeSession(r.repo, r.session.sessionId, r.session.hostToken);
+    await p.poll();
+    expect(p.id()).toContain("clasificacion:");
+  });
+
+  it("plays again for a second round, and waits for a person to start it", async () => {
+    const { r, p } = await atLastReveal();
+    await p.run(8000);
+    await p.next(); // into the ceremony, where it can be skipped
+    await p.press("s"); // to the final table
+    expect(p.id()).toContain("clasificacion:");
+    const more = (await prepareQuestions(r.repo, r.session.sessionId, r.session.hostToken, [QUESTIONS[0]!])).questions;
+    await p.poll();
+    expect(p.id()).toContain("clasificacion:");
+    const last = [...p.host.asked];
+    const key = ((await getSession(r.repo, r.session.sessionId, r.session.hostToken)) as any).currentInteractionInstanceId;
+    await p.clock(null, { step: "next", key });
+    expect(p.$("btn-next").textContent).toBe("Siguiente pregunta");
+    await p.next();
+    expect(p.host.asked.slice(last.length).map((m) => m.data.step)).toEqual(["next"]);
+    await ask(r, more[0]!.preparedQuestionId);
+    await p.poll();
+    await answer(r, 0, 0);
+    await reveal(r);
+    await p.poll();
+    await p.run(8000);
+    expect(p.text()).toContain("¡Partida terminada!");
+  });
+
+  it("is not started before the last question, nor while the clock is paused", async () => {
+    const r = await room();
+    const prepared = await prepare(r);
+    const p = await screen(r);
+    await p.tell(r);
+    await ask(r, prepared[0]!.preparedQuestionId);
+    await p.poll();
+    await answer(r, 0, 0);
+    await reveal(r);
+    await p.poll();
+    await p.run(8000);
+    expect(p.id()).toContain("reveal:");
+
+    const last = await atLastReveal();
+    await last.p.clock({ key: "x", phase: "last", remaining: 0, total: 0, paused: true });
+    await last.p.run(8000);
+    expect(last.p.id()).toContain("reveal:");
+  });
+
+  it("stops moving by itself once whoever is at the screen goes back", async () => {
+    const { p } = await atLastReveal();
+    await p.run(8000);
+    await p.run(6000);
+    await p.press("ArrowLeft");
+    const held = p.id();
+    for (const delay of [6000, 3500, 4500, 10000]) await p.run(delay);
+    expect(p.id()).toBe(held);
+  });
+});
+
+describe("the clock on the big screen", () => {
+  it("counts the time to answer, says when it is paused, and brings the places after the answer", async () => {
+    const r = await room();
+    const prepared = await prepare(r);
+    const p = await screen(r);
+    await p.tell(r);
+    await ask(r, prepared[0]!.preparedQuestionId);
+    await p.poll();
+    const read = await getSession(r.repo, r.session.sessionId, r.session.hostToken);
+    const key = (read as any).currentInteractionInstanceId;
+    await p.clock({ key, phase: "answer", remaining: 4, total: 20, paused: false });
+    expect([p.$("clock").hidden, p.$("clock").textContent]).toEqual([false, "4segundos"]);
+    await p.clock({ key, phase: "answer", remaining: 4, total: 20, paused: true });
+    expect(p.$("clock").textContent).toBe("4En pausa");
+    await p.clock({ key: "another", phase: "answer", remaining: 4, total: 20, paused: false });
+    expect(p.$("clock").hidden).toBe(true);
+
+    await answer(r, 0, 0);
+    await reveal(r);
+    await p.poll();
+    await p.clock({ key, phase: "reveal", remaining: 11, total: 12, paused: false });
+    expect(p.id()).toContain("reveal:");
+    await p.clock({ key, phase: "reveal", remaining: 6, total: 12, paused: false });
+    expect(p.id()).toContain("posiciones:");
+  });
+});
+
+describe("moving the game from the big screen", () => {
+  const asked = (p: Awaited<ReturnType<typeof screen>>) => p.host.asked.filter((m) => m.data.type === "urbano-pantalla:avanzar").map((m) => m.data.step);
+
+  it("offers the next step the host page offers, and asks it for it", async () => {
+    const r = await room();
+    const prepared = await prepare(r);
+    const p = await screen(r);
+    await p.tell(r);
+    await ask(r, prepared[0]!.preparedQuestionId);
+    await p.poll();
+    expect(p.$("btn-next").disabled).toBe(true);
+    const key = ((await getSession(r.repo, r.session.sessionId, r.session.hostToken)) as any).currentInteractionInstanceId;
+    await p.clock(null, { step: "answer", key });
+    expect([p.$("btn-next").textContent, p.$("btn-next").disabled]).toEqual(["Mostrar respuesta", false]);
+    await p.press(" "); // three have not answered: the first press only warns
+    expect(asked(p)).toEqual([]);
+    expect(p.$("notice").textContent).toContain("Faltan 3 personas");
+    expect(p.$("btn-next").textContent).toBe("Sí, mostrar (faltan 3)");
+    await p.press(" ");
+    expect(asked(p)).toEqual(["answer"]);
+
+    await answer(r, 0, 0);
+    await reveal(r);
+    await p.poll();
+    await p.clock(null, { step: "next", key });
+    await p.press(" "); // this window's own step first: the places
+    expect(p.id()).toContain("posiciones:");
+    await p.press(" ");
+    expect(asked(p)).toEqual(["answer", "next"]);
+    await p.clock(null, { step: "next", key: "an older question" });
+    expect(p.$("btn-next").disabled).toBe(true);
+  });
+
+  it("starts the game from its button, not from a stray key", async () => {
+    const r = await room();
+    const p = await screen(r);
+    await p.tell(r);
+    await p.clock(null, { step: "start", key: null });
+    expect(p.$("btn-next").textContent).toBe("Empezar Trivia");
+    await p.press(" ");
+    expect(asked(p)).toEqual([]);
+    await p.next();
+    expect(asked(p)).toEqual(["start"]);
+  });
+
+  it("goes to the podium at once after the last answer", async () => {
+    const { p } = await atLastReveal();
+    await p.press(" "); // the places
+    await p.press(" ");
+    expect(p.text()).toContain("¡Partida terminada!");
+  });
+});
+
+describe("the clock itself", () => {
+  const clock = () => {
+    const scope: Record<string, any> = {};
+    new Function("window", read("public/triviaClock.js"))(scope);
+    return scope.TriviaClock.create();
+  };
+  const asking = { seconds: 20, key: "q1", state: "PROMPT_ACTIVE", submitted: 0, eligible: 3, hasNext: true };
+  const revealed = { ...asking, state: "RESULT_REVEAL" };
+
+  it("asks to go on when the time is up, once, and again if nothing happened", () => {
+    const c = clock();
+    expect(c.tick(0, asking)).toEqual({ view: { key: "q1", phase: "answer", remaining: 20, total: 20, paused: false }, advance: false });
+    expect(c.tick(19_500, asking).advance).toBe(false);
+    expect(c.tick(20_000, asking).advance).toBe(true);
+    expect(c.tick(20_250, asking).advance).toBe(false);
+    expect(c.tick(24_100, asking).advance).toBe(true);
+  });
+
+  it("goes on early when everyone answered, and after the answer goes to the next question", () => {
+    const c = clock();
+    c.tick(0, asking);
+    expect(c.tick(3_000, { ...asking, submitted: 3 }).advance).toBe(true);
+    expect(c.tick(3_500, revealed).view).toEqual({ key: "q1", phase: "reveal", remaining: 12, total: 12, paused: false });
+    expect(c.tick(15_500, revealed).advance).toBe(true);
+    const ended = { view: { key: "q1", phase: "last", remaining: 0, total: 0, paused: false }, advance: false };
+    expect(c.tick(40_000, { ...revealed, hasNext: false })).toEqual(ended);
+    // questions queued afterwards are a new round: a person starts it
+    expect(c.tick(41_000, revealed)).toEqual(ended);
+    expect(c.tick(90_000, revealed)).toEqual(ended);
+  });
+
+  it("with no time limit, goes on only when everyone has answered", () => {
+    const c = clock();
+    const untimed = { ...asking, seconds: 0, auto: true };
+    expect(c.tick(0, untimed)).toEqual({ view: null, advance: false });
+    expect(c.tick(600_000, { ...untimed, submitted: 2 }).advance).toBe(false);
+    expect(c.tick(600_250, { ...untimed, submitted: 3 }).advance).toBe(true);
+    expect(c.tick(601_000, { ...untimed, state: "RESULT_REVEAL" }).view?.remaining).toBe(12);
+  });
+
+  it("keeps the time left while paused, and does nothing without seconds or a question", () => {
+    const c = clock();
+    c.tick(0, asking);
+    c.setPaused(true, 5_000);
+    expect(c.tick(60_000, { ...asking, submitted: 3 })).toEqual({ view: { key: "q1", phase: "answer", remaining: 15, total: 20, paused: true }, advance: false });
+    c.setPaused(false, 60_000);
+    expect(c.tick(74_000, asking).advance).toBe(false);
+    expect(c.tick(75_000, asking).advance).toBe(true);
+    expect(c.tick(80_000, { ...asking, seconds: 0 })).toEqual({ view: null, advance: false });
+    expect(c.tick(80_000, { ...asking, key: null })).toEqual({ view: null, advance: false });
+  });
+});
+
+describe("the host page during a Trivia", () => {
+  const HOSTING = {
+    urbano_gaming_active_host_runtime_type: "SESSION",
+    urbano_gaming_dev_harness_host: JSON.stringify({ sessionId: "11111111-2222-3333-4444-555555555555", roomCode: "H7K2PQ", hostToken: "host-secret" }),
+  };
+  const view = async (over: Record<string, unknown>) => {
+    const r = await room(["Ana"]);
+    const read = JSON.parse(JSON.stringify(await getSession(r.repo, r.session.sessionId, r.session.hostToken)));
+    return { ...read, sessionId: "11111111-2222-3333-4444-555555555555", state: "LOBBY_LOCKED", preparedQuestions: [], ...over };
+  };
+  const hosting = async (state: Record<string, any>) => {
+    const posts: Array<[string, any]> = [];
+    const p = await page("host", {
+      storage: HOSTING,
+      respond: (url, body) => {
+        if (body === null) return { status: 200, json: JSON.parse(JSON.stringify(state)) };
+        const command = url.split("/").pop()!;
+        posts.push([command, body]);
+        if (command === "close-submissions") state.interactionState = "SUBMISSIONS_CLOSED";
+        if (command === "reveal") state.interactionState = "RESULT_REVEAL";
+        return { status: 200, json: {} };
+      },
+    });
+    await p.refresh();
+    return { p, posts };
+  };
+
+  it("offers ready-made questions instead of a button that does nothing, and saves the category picked", async () => {
+    const { p, posts } = await hosting(await view({}));
+    expect(p.byId("btn-primary-action").style.display).toBe("none");
+    const buttons = Array.from(p.byId("triviaCategoryList").children) as HTMLButtonElement[];
+    expect(buttons.map((b) => b.textContent)).toEqual(["Cultura general", "Honduras", "Fútbol", "Ciencia", "Geografía"]);
+    buttons[1]!.click();
+    await settle();
+    expect(posts.map(([command]) => command)).toEqual(["prepared-questions"]);
+    const saved = posts[0]![1].questions as Array<{ promptText: string; options: string[]; correctOptionIndex: number; points: number }>;
+    expect(saved).toHaveLength(10);
+    expect(saved[0]!.options[saved[0]!.correctOptionIndex]).toBe("Tegucigalpa");
+    expect([...saved[0]!.options].sort()).toEqual(["Comayagua", "La Ceiba", "San Pedro Sula", "Tegucigalpa"]);
+  });
+
+  it("says where the podium is once the last question is answered, with no leftover start button", async () => {
+    const { p } = await hosting(await view({
+      interactionState: "RESULT_REVEAL", currentEngineType: "MULTIPLE_CHOICE", currentPrompt: { text: "Q", options: ["a", "b"], correctOptionIndex: 0 },
+    }));
+    expect(p.byId("btn-primary-action").style.display).toBe("none");
+    expect(p.byId("triviaNextQuestionHint").textContent).toContain("pick a category, or end the session");
+    expect(p.byId("triviaCategories").style.display).toBe("");
+  });
+
+  it("does what its own big screen asks, when that is still on offer", async () => {
+    const state = await view({
+      interactionState: "PROMPT_ACTIVE", currentEngineType: "MULTIPLE_CHOICE", currentInteractionInstanceId: "q1",
+      currentPrompt: { text: "Q", options: ["a", "b"], correctOptionIndex: null },
+    });
+    const { p, posts } = await hosting(state);
+    const mine = { closed: false, opener: p.w, postMessage() {} };
+    const send = async (data: Record<string, unknown>, source: unknown = mine) => {
+      const event = new p.w.MessageEvent("message", { data });
+      Object.defineProperty(event, "origin", { value: "http://localhost" });
+      Object.defineProperty(event, "source", { value: source });
+      p.w.dispatchEvent(event);
+      await settle();
+      await settle();
+    };
+    await send({ type: "urbano-pantalla:sala?" });
+    await send({ type: "urbano-pantalla:avanzar", step: "answer", key: "q1" }, { opener: p.w, postMessage() {} });
+    await send({ type: "urbano-pantalla:avanzar", step: "next", key: "q1" });
+    expect(posts).toEqual([]);
+    await send({ type: "urbano-pantalla:avanzar", step: "answer", key: "q1" });
+    expect(posts.map(([command]) => command)).toEqual(["close-submissions", "reveal"]);
+  });
+
+  it("asks for a second press before showing an answer somebody is still working on", async () => {
+    const { p, posts } = await hosting(await view({
+      interactionState: "PROMPT_ACTIVE", currentEngineType: "MULTIPLE_CHOICE", currentInteractionInstanceId: "q1",
+      currentPrompt: { text: "Q", options: ["a", "b"], correctOptionIndex: null }, submittedCount: 0, eligibleParticipantCount: 1,
+    }));
+    let now = 1_000_000;
+    p.w.Date.now = () => now;
+    const button = p.byId("btn-primary-action") as unknown as HTMLButtonElement;
+    button.click();
+    button.click(); // a double click is one press
+    await settle();
+    expect(posts).toEqual([]);
+    expect(button.textContent).toBe("Not everyone answered: tap again");
+    now += 1000;
+    button.click();
+    await settle();
+    await settle();
+    expect(posts.map(([command]) => command).slice(0, 2)).toEqual(["close-submissions", "reveal"]);
+  });
+
+  it("closes and reveals by itself when the time the host chose runs out, and waits while paused", async () => {
+    const state = await view({
+      interactionState: "PROMPT_ACTIVE", currentEngineType: "MULTIPLE_CHOICE", currentInteractionInstanceId: "q1",
+      currentPrompt: { text: "Q", options: ["a", "b"], correctOptionIndex: null }, submittedCount: 0, eligibleParticipantCount: 1,
+    });
+    const { p, posts } = await hosting(state);
+    let now = 1_000_000;
+    p.w.Date.now = () => now;
+    const select = p.byId("triviaClockSeconds");
+    select.value = "15";
+    p.w.chooseClockSeconds();
+    await p.refresh();
+    expect(p.byId("triviaClockLeft").textContent).toBe("15");
+
+    p.w.toggleClockPause();
+    now += 60_000;
+    p.w.tickClock();
+    expect(posts).toEqual([]);
+    p.w.toggleClockPause();
+    now += 15_000;
+    p.w.tickClock();
+    await settle();
+    await settle();
+    expect(posts.map(([command]) => command)).toEqual(["close-submissions", "reveal"]);
+  });
+});
+
 // ---- the two pages that lead there ----------------------------------------------------------------------------------------
 
 /** host.html or participant.html whole, with the real shared polling factory and a stand-in for every request. */
@@ -462,7 +815,7 @@ async function page(
         if (own) return { status: own.status, json: async () => own.json };
         return options.model ? { status: 200, json: async () => options.model } : { status: 404, json: async () => ({}) };
       };
-      for (const script of ["sessionSync.js", "pokerParticipant.js", "confetti.js"]) w.eval(read("public/" + script));
+      for (const script of ["sessionSync.js", "pokerParticipant.js", "confetti.js", "triviaClock.js", "triviaCategories.js"]) w.eval(read("public/" + script));
     },
   });
   openWindows.push(dom.window);
