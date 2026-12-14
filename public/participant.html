@@ -172,7 +172,8 @@
      "Join a different room" button next to the Poker container). The identical block lives in participant.html and
      poker-table.html (shared stylesheet extraction is deferred); __tests__/pokerParticipantUi.test.ts fails if the two copies drift
      apart. The green felt is ONE panel (.pk-table) holding everything needed to act; the page itself, and the information panel
-     below the table, stay on the ordinary URBANO background. Purple means "happening now" (turn), gold means "decided" (a win). */
+     below the table, stay on the ordinary URBANO background. Purple means "happening now" (turn), gold means "decided" (a win).
+     The soft purple glow around the table and the panels, and the gold of the result card that names a winner, come from /glow.css. */
   .pk-root {
     --pk-charcoal: #0a0a0a;
     --pk-surface: #161616;
@@ -218,7 +219,8 @@
   /* panels */
   .pk-root .pk-panel {
     min-width: 0; margin: 0 0 14px; padding: 14px;
-    background: var(--pk-surface); border: 1px solid var(--pk-line); border-radius: 14px;
+    background: var(--ug-glow-bg), var(--pk-surface); border: 1px solid var(--ug-glow-border); border-radius: 14px;
+    box-shadow: var(--ug-glow-shadow);
   }
   .pk-root .pk-title {
     display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 8px; margin: 0 0 10px;
@@ -234,7 +236,7 @@
     position: relative; min-width: 0; margin: 0 0 18px; padding: 22px 14px 14px;
     background: radial-gradient(120% 140% at 50% 0%, var(--pk-felt) 0%, var(--pk-felt-deep) 100%);
     border: 1px solid var(--pk-felt-line); border-radius: 18px;
-    box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.35);
+    box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.35), var(--ug-glow-shadow);
   }
   .pk-root .pk-table .pk-sec { margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--pk-felt-divider); }
   .pk-root .pk-table .pk-turn + .pk-sec { padding-top: 0; border-top: 0; }
@@ -343,6 +345,7 @@
 
   /* hand result */
   .pk-root .poker-result-card { border: 2px solid var(--pk-ivory); border-radius: 16px; }
+  .pk-root .poker-result-card.ug-win { background: var(--ug-win-bg), var(--pk-surface); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
   .pk-root .poker-result-card.poker-result-win { border-color: var(--pk-gold); }
   .pk-root .pk-result-sub { font-size: 13px; line-height: 18px; color: var(--pk-muted); }
   .pk-root .pk-result-headline { font-size: 22px; line-height: 28px; font-weight: 800; overflow-wrap: anywhere; }

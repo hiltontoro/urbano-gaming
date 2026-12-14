@@ -1620,6 +1620,68 @@ async function mountWith(source: string, table: Table) {
   return { win, container, calls };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The shared glow (public/glow.css): purple behind the cards, gold only on a result card that names who won
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+describe("the shared glow", () => {
+  const NAMES = ["Maya", "Sam", "Alex", "Jordan"];
+  const card = async (s: unknown) => (await mount(newTable(s))).container.querySelector(".poker-result-card")!;
+  const split = [[{ seat: 0, amount: 40 }, { seat: 1, amount: 40 }], [{ seat: 0, amount: 150 }, { seat: 1, amount: 150 }]];
+
+  it.each<[string, () => unknown]>([
+    ["a showdown somebody else won", () => showdownState(NAMES, SAM_WINS)],
+    ["a showdown the viewer won", () => showdownState(NAMES, [[{ seat: 0, amount: 80 }], [{ seat: 0, amount: 300 }]])],
+    ["a tied pot", () => showdownState(NAMES, split)],
+    ["a fold the viewer won", () => foldWinState(NAMES, 0)],
+    ["a fold somebody else won", () => foldWinState(NAMES, 1)],
+    ["a fold watched by a viewer who was not dealt in", () => {
+      const s: any = foldWinState(NAMES, 1);
+      s.seats[0].inCurrentHand = false;
+      return s;
+    }],
+  ])("the card that names a winner is gold: %s", async (_label, make) => {
+    expect((await card(make())).classList.contains("ug-win")).toBe(true);
+  });
+
+  it.each<[string, () => unknown]>([
+    ["no eligibility on the pots", () => resultState([{ amount: 300, payouts: [{ seatNumber: 1, amount: 300 }] }])],
+    ["no pots at all", () => resultState([])],
+    ["a pot without a payout list", () => resultState([{ amount: 300, eligibleSeatNumbers: [0, 1, 2] } as any])],
+    ["a pot only one seat could take", () => resultState([{ amount: 300, eligibleSeatNumbers: [1], payouts: [{ seatNumber: 1, amount: 300 }] }])],
+    ["a fold with payouts to two seats", () => {
+      const s: any = foldWinState(NAMES, 1);
+      s.handResult.pots[0] = { amount: 80, eligibleSeatNumbers: [2], payouts: [{ seatNumber: 2, amount: 80 }] };
+      return s;
+    }],
+  ])("a card that names nobody is not gold: %s", async (_label, make) => {
+    expect((await card(make())).classList.contains("ug-win")).toBe(false);
+  });
+
+  // A var() with no definition voids the whole declaration (background, border, shadow), and the CSS guards above read literal text
+  // only, so the sheet itself and the pages that depend on it are checked here.
+  const GLOW_CSS = read("public/glow.css");
+  const PAGES = ["participant.html", "poker-table.html", "poker-host.html", "poker.html"]; // host.html: the session shell glows its cards
+
+  it.each(PAGES)("%s uses the shared variables and links the sheet before any sheet or style of its own", (name) => {
+    const html = read(`public/${name}`);
+    const used = Array.from(new Set(Array.from(html.matchAll(/var\((--ug-[a-z-]+)\)/g), (m) => m[1])));
+    expect(used.length).toBeGreaterThan(0);
+    for (const token of used) expect(GLOW_CSS, `${token} is not defined in glow.css`).toContain(`${token}:`);
+    const link = html.indexOf('<link rel="stylesheet" href="/glow.css">');
+    expect(link).toBeGreaterThan(-1);
+    const own = [html.indexOf("<style>"), html.indexOf('href="/session-shell.css"'), html.indexOf('href="/experience.css"')].filter((i) => i >= 0);
+    expect(link).toBeLessThan(Math.min(...own));
+  });
+
+  it("the sheet paints no felt green and no shadow that reaches further than its own blur", () => {
+    expect(GLOW_CSS).not.toMatch(/#0f3a28|#0a2a1d|#1f5a40|--pk-felt/);
+    const shadows = Array.from(GLOW_CSS.matchAll(/--ug-[a-z]+-shadow:\s*([^;]+);/g), (m) => m[1].replace(/rgba\([^)]*\)/g, "").trim().split(/\s+/).map(parseFloat));
+    expect(shadows.length).toBe(2);
+    for (const lengths of shadows) expect(lengths[3] ?? 0).toBeLessThanOrEqual(0);
+  });
+});
+
 describe("negative controls — removing a protection is caught by the checks above", () => {
   const hostile = HOSTILE[0].value;
   const INJECTED = expect.arrayContaining(["unexpected <img>", "<img> carries onerror"]);
