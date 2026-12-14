@@ -379,6 +379,7 @@ describe("host.html — standings", () => {
     const banner = h.byId("winnerBanner");
     expect(banner.textContent).toBe(`Joint winners: ${names[0]} & ${names[1]} (110 pts)`);
     expect(banner.children.length).toBe(0);
+    expect(h.byId("standingsCard").classList.contains("ug-win")).toBe(true);
     expect(inertnessProblems(h.win, h.byId("standingsList"), ["div"])).toEqual([]);
   });
 });
@@ -699,9 +700,45 @@ describe("participant.html — standings", () => {
     const h = await loadPage("participant", baseModel({ state: "SESSION_COMPLETE", interactionState: "RESULT_REVEAL", participants: people, standings: [{ ...people[0], score: 110 }, { ...people[1], score: 110 }, { ...people[2], score: 50 }] }));
     expect(h.byId("winnerBanner").textContent).toBe(`Joint winners: ${names[0]} & ${names[1]} (110 pts)`);
     expect(h.byId("winnerBanner").children.length).toBe(0);
+    expect(h.byId("standingsCard").classList.contains("ug-win")).toBe(true);
     h.setModel(baseModel({ state: "SESSION_COMPLETE", interactionState: "RESULT_REVEAL", participants: people, standings: people.map((p) => ({ ...p, score: 0 })) }));
     await h.refresh();
     expect(h.byId("winnerBanner").textContent).toBe("No winner determined — no points were awarded.");
+    expect(h.byId("standingsCard").classList.contains("ug-win")).toBe(false);
+  });
+});
+
+// /glow.css: the gold belongs only to a card that is announcing a winner
+describe("winner card", () => {
+  it.each(["host", "participant"] as const)("%s: the standings card is gold only while a winner is on screen", async (kind) => {
+    const people = roster(["Ana", "Beto"]);
+    const standings = [{ ...people[0], score: 20 }, { ...people[1], score: 10 }];
+    const at = (state: string) => baseModel({ state, interactionState: "RESULT_REVEAL", participants: people, standings });
+    const h = await loadPage(kind, at("LOBBY_LOCKED"));
+    const gold = () => h.byId("standingsCard").classList.contains("ug-win");
+    expect(gold()).toBe(false); // scores, but the Session is not over
+    h.setModel(at("SESSION_COMPLETE"));
+    await h.refresh();
+    expect(gold()).toBe(true);
+    expect(h.byId("winnerBanner").classList.contains("exp-celebrate")).toBe(true); // and the winner is still celebrated
+    h.setModel(at("LOBBY_LOCKED"));
+    await h.refresh();
+    expect(gold()).toBe(false);
+  });
+
+  it("participant: the Quiz Complete card is gold when it names a winner, not when nobody scored", async () => {
+    const people = roster(["Ana", "Beto"]);
+    const quiz = { closed: true, questions: [{ isCorrect: true, pointsForCorrect: 10 }] };
+    const at = (scores: number[]) =>
+      baseModel({ interactionState: "RESULT_REVEAL", participants: people, currentQuiz: quiz, standings: people.map((p, i) => ({ ...p, score: scores[i] })) });
+    const h = await loadPage("participant", at([10, 0]));
+    const card = h.byId("quizCompleteCard");
+    expect(card.style.display).toBe("block");
+    expect(card.classList.contains("ug-win")).toBe(true);
+    h.setModel(at([0, 0]));
+    await h.refresh();
+    expect(h.byId("quizCompleteWinner").textContent).toBe("No winner determined — no points were awarded.");
+    expect(card.classList.contains("ug-win")).toBe(false);
   });
 });
 

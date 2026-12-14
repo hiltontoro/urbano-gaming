@@ -8,6 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
 <style>
   /*
@@ -2718,13 +2719,17 @@ function renderStandings(standings) {
 // separate signal is needed to distinguish them.
 function renderWinnerBanner(sortedStandings) {
   const el = document.getElementById("winnerBanner");
+  // The card that announces a winner turns gold (/glow.css); in every other state it keeps the purple glow.
+  const card = document.getElementById("standingsCard");
   if (sessionLifecycleState !== "SESSION_COMPLETE") {
     el.style.display = "none";
+    card.classList.remove("ug-win");
     return;
   }
   el.style.display = "block";
 
   const maxScore = sortedStandings.length > 0 ? sortedStandings[0].score : 0;
+  card.classList.toggle("ug-win", maxScore !== 0);
   if (maxScore === 0) {
     el.textContent = "No winner determined — no points were awarded.";
     return;

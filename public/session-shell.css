@@ -153,22 +153,20 @@ body {
 .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 
 /* ------------------------------------------------------------------- cards */
+/* The glow is /glow.css, shared by every experience (Founder, 2026-12-13): purple behind the cards, gold on the card that
+   announces a winner. One strength everywhere, so a "live" card (.card-glow) no longer glows harder than the rest. */
 .card {
   position: relative;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0) 44%), var(--bg-card);
-  border: 1px solid var(--line); border-radius: var(--r-lg);
-  padding: 20px; margin-bottom: 16px; box-shadow: var(--shadow-1);
+  background: var(--ug-glow-bg), var(--bg-card);
+  border: 1px solid var(--ug-glow-border); border-radius: var(--r-lg);
+  padding: 20px; margin-bottom: 16px; box-shadow: var(--ug-glow-shadow);
 }
 .card h2 {
   font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
   color: var(--muted); margin: 0 0 14px;
 }
-/* Live: something is happening right now (Experience Layer: purple = Activity). */
-.card-glow {
-  border-color: rgba(124, 58, 237, 0.7);
-  background: radial-gradient(120% 140% at 100% 0%, var(--exp-purple-bg), transparent 60%), var(--bg-card);
-  box-shadow: var(--glow-live);
-}
+/* The card that announces a winner. The page scripts set the class only while a winner is on screen. */
+.card.ug-win { background: var(--ug-win-bg), var(--bg-card); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
 /* Recognition: a score or winner (gold). */
 .card-gold {
   border-color: rgba(212, 175, 55, 0.5);
@@ -377,8 +375,8 @@ button:where(:not(.pk-root *)):not(:disabled):active { transform: scale(0.985); 
 /* ----------------------------------------------------------- winner banner */
 .winner-banner {
   margin-top: 14px; padding: 18px; border-radius: var(--r-md); font-weight: 800; font-size: 18px; letter-spacing: -0.005em;
-  text-align: center; color: var(--gold); border: 1px solid rgba(212, 175, 55, 0.6); box-shadow: var(--glow-gold);
-  background: radial-gradient(120% 170% at 50% -30%, rgba(212, 175, 55, 0.24), transparent 62%), var(--bg-card);
+  text-align: center; color: var(--gold); border: 1px solid var(--ug-win-border); box-shadow: var(--ug-win-shadow);
+  background: var(--ug-win-bg), var(--bg-card);
   overflow-wrap: anywhere;
 }
 .winner-banner.tone-loss { background: var(--wrong-bg); color: var(--wrong); border-color: var(--wrong); box-shadow: none; }
