@@ -4,9 +4,10 @@
 // This file owns the game; sala.js owns the room and gives this file only what it needs (UrbanoPizarrazo.create). Every rule is the
 // server's: these screens show what the server's view says and send commands that name the match and the turn.
 //
-// The drawing lives only on the drawer's phone and is never sent anywhere (PZ-7): the team looks at that screen. The word is sent to
-// that phone alone, and the board keeps it covered: it shows when a new word arrives and while "Ver palabra" is held. Everything typed
-// by a person reaches the page through textContent, never as markup.
+// The drawing is stored nowhere: it lives on the drawer's phone and travels stroke by stroke to the other phones of the room while it
+// is made (PZ-10, pizarrazoLive.js). The word is sent to the drawer's phone alone, and the board keeps it covered: it shows when a new
+// word arrives and while "Ver palabra" is held. It never goes on the live line. Everything typed by a person reaches the page through
+// textContent, never as markup.
 (function (root) {
   "use strict";
 
@@ -23,6 +24,11 @@
   ];
   var SIZES = [3, 8, 16, 30];
   var INK_START = 0.13; // black
+  // Strokes go out in bundles: often enough to look live, seldom enough for a full room.
+  var LIVE_EVERY_MS = 250;
+  var ASK_EVERY_MS = 1000;
+  var MAX_STROKES = 2000;
+  var MAX_NUMBERS = 40000;
 
   var STRINGS = {
     es: {
@@ -49,9 +55,12 @@
       "say.readyYou": "Al tocar corre el tiempo y solo vos ves la palabra. Sin letras, sin números, sin hablar y sin señas.",
       "say.ready": "{team}: {name} va a dibujar y ustedes adivinan.",
       "say.readyOthers": "Adivina {team}. Esperando que {name} empiece.",
-      "say.drawing": "Miren el teléfono de {name} y adivinen.",
+      "say.drawing": "Adivinen lo que dibuja {name}.",
       "say.drawingOthers": "{team} está adivinando.",
-      "say.drawingYou": "Tu equipo mira tu teléfono.",
+      "say.drawingYou": "Tu equipo ve en sus teléfonos lo que dibujás.",
+      "live.connecting": "Conectando el dibujo… Mientras tanto, miren el teléfono de {name}.",
+      "live.waiting": "Esperando el primer trazo…",
+      "live.label": "Dibujo de {name}",
       "say.reviewYou": "Revisá las que adivinaron.",
       "say.review": "{name} está revisando los puntos.",
       "turn.begin": "Empezar a dibujar",
@@ -128,9 +137,12 @@
       "say.readyYou": "The clock starts when you tap and only you see the word. No letters, no numbers, no talking and no gestures.",
       "say.ready": "{team}: {name} is going to draw and you guess.",
       "say.readyOthers": "{team} guesses. Waiting for {name} to start.",
-      "say.drawing": "Look at {name}'s phone and guess.",
+      "say.drawing": "Guess what {name} is drawing.",
       "say.drawingOthers": "{team} is guessing.",
-      "say.drawingYou": "Your team looks at your phone.",
+      "say.drawingYou": "Your team sees on their phones what you draw.",
+      "live.connecting": "Connecting the drawing… Meanwhile, look at {name}'s phone.",
+      "live.waiting": "Waiting for the first stroke…",
+      "live.label": "{name}'s drawing",
       "say.reviewYou": "Check the words they got.",
       "say.review": "{name} is checking the points.",
       "turn.begin": "Start drawing",
@@ -254,6 +266,19 @@
       return g;
     }
 
+    /** Points as the live line carries them: x1, y1, x2, y2… in whole pixels of the board. */
+    function flat(points) {
+      var list = [];
+      points.forEach(function (p) { list.push(Math.round(p.x), Math.round(p.y)); });
+      return list;
+    }
+
+    function unflat(list) {
+      var points = [];
+      for (var i = 0; i + 1 < list.length && i < MAX_NUMBERS; i += 2) points.push({ x: Number(list[i]) || 0, y: Number(list[i + 1]) || 0 });
+      return points;
+    }
+
     function redraw() {
       var g = ctx();
       if (!g) return;
@@ -313,6 +338,58 @@
       },
       count: function () {
         return strokes.length;
+      },
+
+      // -- for the live line ----------------------------------------------
+
+      /** [width, height] the drawing is measured in, or null while it is empty. */
+      base: function () {
+        return base ? [Math.round(base.w), Math.round(base.h)] : null;
+      },
+      /** What has not been told yet; `told` keeps how many points of each stroke already went out. */
+      news: function (told) {
+        var list = [];
+        strokes.forEach(function (stroke, i) {
+          var from = told[i] || 0;
+          if (stroke.points.length <= from) return;
+          list.push({ s: i, c: stroke.color, w: stroke.width, f: from, p: flat(stroke.points.slice(from)) });
+          told[i] = stroke.points.length;
+        });
+        return list;
+      },
+      all: function () {
+        return strokes.map(function (stroke) { return { c: stroke.color, w: stroke.width, p: flat(stroke.points) }; });
+      },
+      measure: function (size) {
+        base = size && size[0] > 0 && size[1] > 0 ? { w: size[0], h: size[1] } : base;
+      },
+      /** Adds what another phone drew. False when something before it never arrived. */
+      take: function (item) {
+        if (!(item.s >= 0 && item.s <= strokes.length && item.s < MAX_STROKES)) return false;
+        var stroke = strokes[item.s] || { color: String(item.c), width: Number(item.w) || 1, points: [] };
+        if (item.f > stroke.points.length) return false;
+        var had = Math.max(0, item.f);
+        stroke.points = stroke.points.slice(0, had).concat(unflat(item.p || []));
+        if (!stroke.points.length) return true;
+        strokes[item.s] = stroke;
+        var g = prepare();
+        if (g) paint(g, stroke, Math.max(0, had - 1));
+        return true;
+      },
+      load: function (size, list) {
+        // A clean board has no size of its own: keep the last one, so the sheet does not change shape.
+        if (size) base = { w: size[0], h: size[1] };
+        strokes = (list || []).slice(0, MAX_STROKES).map(function (s) {
+          return { color: String(s.c), width: Number(s.w) || 1, points: unflat(s.p || []) };
+        }).filter(function (s) { return s.points.length; });
+        redraw();
+      },
+      /** Keeps the first `n` strokes: an undo or a clean board on the other phone. */
+      cut: function (n) {
+        if (n >= 0 && n < strokes.length) {
+          strokes.length = n;
+          redraw();
+        }
       }
     };
   }
@@ -323,6 +400,10 @@
     var st = blank();
     var drawing = board(doc.getElementById("pz-canvas"));
     var ticker = null;
+    var mirror = board(doc.getElementById("pz-live-canvas")); // somebody else's drawing, as it arrives
+    var line = null; // the live line of the match on
+    var sender = null;
+    var sized = "";
     var peeking = false;
     var picking = false;
     var ink = { at: INK_START, size: SIZES[1], eraser: false };
@@ -343,7 +424,15 @@
         clock: null, // when the running turn ends, counted from what the server said was left
         canvasWord: null, // the word the strokes on the board belong to
         shut: false, // the drawer left the board on purpose
-        open: false
+        open: false,
+        boardTurn: 0, // the turn the strokes on this board belong to
+        told: [], // points of each stroke already sent
+        wantsAll: false, // somebody asked for the whole drawing
+        sentAllAt: 0,
+        askedAt: 0,
+        connected: false,
+        seenTurn: 0, // the turn the mirrored drawing belongs to
+        watching: "" // the turn this phone already asked about
       };
     }
 
@@ -458,6 +547,8 @@
         api.invalidate();
         if (result.status === 401) return api.seatLost(token);
         if (result.status === 200 || result.status === 201) {
+          // The others read the room every few seconds; this makes them look now.
+          if (line) line.send({ k: "poke" });
           take(result.json.match, sentAt);
           render();
           return api.refresh();
@@ -521,6 +612,7 @@
       }
       st.match = next;
       readClock(sentAt);
+      follow();
     }
 
     /** The settings of the match on, so "another game" starts from them. */
@@ -532,6 +624,148 @@
       st.teamOf = {};
       if (st.room) st.room.members.forEach(function (m) { st.teamOf[m.id] = -1; });
       match.players.forEach(function (p) { st.teamOf[p.id] = p.teamIndex; });
+    }
+
+    // ---- the live line -------------------------------------------------------
+
+    function drawer() {
+      return !!st.match && st.match.turn.isYou;
+    }
+
+    function watching() {
+      return !!st.match && st.match.status === "PLAYING" && !st.match.turn.isYou;
+    }
+
+    function hangUp() {
+      if (line) line.close();
+      line = null;
+      if (sender) root.clearInterval(sender);
+      sender = null;
+      st.connected = false;
+    }
+
+    /** Opens the line of the match on, keeps it to the turn being played and hangs up when the match is over. */
+    function follow() {
+      var match = st.match;
+      var live = !!match && match.status === "PLAYING" && !!root.UrbanoLive;
+      if (line && (!live || line.match !== match.id)) hangUp();
+      if (!live) {
+        mirror.clear();
+        st.seenTurn = 0;
+        st.watching = "";
+        return;
+      }
+      if (match.turn.seq > st.seenTurn) {
+        st.seenTurn = match.turn.seq;
+        mirror.clear();
+      }
+      if (!line) {
+        var handle = { match: match.id };
+        line = handle;
+        var wire = root.UrbanoLive.open("pizarrazo-" + match.id, {
+          message: function (message) {
+            if (line === handle && message) hear(message);
+          },
+          status: function (up) {
+            if (line !== handle) return;
+            st.connected = up;
+            if (up && watching()) ask();
+            render();
+          }
+        });
+        handle.send = wire.send;
+        handle.close = wire.close;
+        sender = root.setInterval(flush, LIVE_EVERY_MS);
+      }
+      // A turn found already running: the strokes made before this phone was listening are asked for, once.
+      var turnKey = match.id + ":" + match.turn.seq;
+      if (watching() && match.turn.phase !== "READY" && st.watching !== turnKey && st.connected) {
+        st.watching = turnKey;
+        ask();
+      }
+    }
+
+    function ask() {
+      if (!line || !line.send || Date.now() - st.askedAt < ASK_EVERY_MS) return;
+      st.askedAt = Date.now();
+      line.send({ k: "hi" });
+    }
+
+    function mine() {
+      return drawer() && st.boardTurn === st.match.turn.seq;
+    }
+
+    /** The drawer's phone tells what is new since the last time. */
+    function flush() {
+      if (!line || !line.send || !mine()) return;
+      var turn = st.match.turn.seq;
+      var all = st.wantsAll && Date.now() - st.sentAllAt >= ASK_EVERY_MS;
+      var list = drawing.news(st.told);
+      if (all) {
+        st.wantsAll = false;
+        st.sentAllAt = Date.now();
+        line.send({ k: "all", t: turn, b: drawing.base(), list: drawing.all() });
+      } else if (list.length) {
+        line.send({ k: "ink", t: turn, b: drawing.base(), list: list });
+      }
+    }
+
+    /** After an undo or a clean board. */
+    function tellCut() {
+      st.told.length = Math.min(st.told.length, drawing.count());
+      if (line && line.send && mine()) line.send({ k: "cut", t: st.match.turn.seq, n: drawing.count() });
+    }
+
+    function hear(message) {
+      if (message.k === "poke") return void api.refresh();
+      if (message.k === "hi") {
+        if (drawer()) st.wantsAll = true;
+        return;
+      }
+      if (!watching() || !(message.t >= st.seenTurn)) return;
+      if (message.t > st.seenTurn) {
+        // The next turn is already drawing and this phone had not heard of it.
+        st.seenTurn = message.t;
+        mirror.clear();
+        api.refresh();
+      }
+      if (message.k === "cut") mirror.cut(message.n);
+      else if (message.k === "all" && Array.isArray(message.list)) mirror.load(message.b, message.list);
+      else if (message.k === "ink" && Array.isArray(message.list)) {
+        mirror.measure(message.b);
+        var whole = true;
+        message.list.forEach(function (item) { whole = mirror.take(item) && whole; });
+        if (!whole) ask();
+      }
+      drawLive();
+    }
+
+    /** The other phones' view of the drawing, shaped like the drawer's board. */
+    function drawLive() {
+      var match = st.match;
+      var turn = match ? match.turn : null;
+      var drawnNow = !!match && st.seenTurn >= turn.seq && mirror.count() > 0;
+      var visible = !!line && watching() && (turn.phase === "DRAWING" || drawnNow);
+      var figure = $("pz-live");
+      var was = !figure.hidden;
+      show("pz-live", visible);
+      if (!visible) return;
+      var name = playerName(turn.drawerId);
+      var canvas = $("pz-live-canvas");
+      var base = mirror.base() || [9, 17]; // about the shape of a phone's board
+      var shape = base.join("x");
+      if (shape !== sized) {
+        sized = shape;
+        canvas.style.aspectRatio = base[0] + " / " + base[1];
+        canvas.style.width = "min(100%, " + (60 * base[0] / base[1]).toFixed(1) + "vh)";
+        mirror.fit();
+      } else if (!was) {
+        mirror.fit();
+      }
+      canvas.setAttribute("aria-label", t("live.label", { name: name }));
+      var note = !st.connected ? t("live.connecting", { name: name }) : mirror.count() ? "" : t("live.waiting");
+      text("pz-live-note", note);
+      show("pz-live-note", !!note);
     }
 
     // ---- the clock ----------------------------------------------------------
@@ -841,11 +1075,15 @@
         else drawTurn(match);
         drawScore(match);
       }
+      drawLive();
       drawBoard();
       drawErrors();
     }
 
     function reset() {
+      hangUp();
+      mirror.clear();
+      sized = "";
       st = blank();
       if (ticker) {
         root.clearInterval(ticker);
@@ -854,6 +1092,7 @@
       drawing.clear();
       hidePeek();
       show("pz-board", false);
+      show("pz-live", false);
       doc.body.classList.remove("pz-drawing");
       ["pz-teams", "pz-scoreboard"].forEach(function (id) {
         $(id).textContent = "";
@@ -935,6 +1174,9 @@
       if (!st.match || !st.match.turn.word) return;
       // A new word starts on a clean board. Until this tap the old drawing is kept, so a mistaken "got it" can be taken back.
       drawing.clear();
+      st.told = [];
+      st.boardTurn = st.match.turn.seq;
+      tellCut();
       st.canvasWord = st.match.turn.word.id;
       ink.eraser = false;
       drawTools();
@@ -1009,10 +1251,21 @@
       ink.eraser = true;
       drawTools();
     });
-    $("pz-stroke-undo").addEventListener("click", function () { drawing.undo(); });
-    $("pz-clear").addEventListener("click", function () { drawing.clear(); });
+    $("pz-stroke-undo").addEventListener("click", function () {
+      drawing.undo();
+      tellCut();
+    });
+    $("pz-clear").addEventListener("click", function () {
+      drawing.clear();
+      tellCut();
+    });
     root.addEventListener("resize", function () {
       if (st.open) drawing.fit();
+      if (!$("pz-live").hidden) mirror.fit();
+    });
+    // A phone that was asleep may have missed strokes.
+    doc.addEventListener("visibilitychange", function () {
+      if (!doc.hidden && watching()) ask();
     });
     drawTools();
 

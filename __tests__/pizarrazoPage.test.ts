@@ -190,6 +190,108 @@ describe("the board", () => {
   });
 });
 
+/** A finger on the board: down, a short line and up. */
+function stroke(page: Page) {
+  const canvas = page.$("pz-canvas");
+  for (const [type, at] of [["pointerdown", 1], ["pointermove", 2], ["pointerup", 2]] as const) {
+    canvas.dispatchEvent(new page.win.MouseEvent(type, { bubbles: true, cancelable: true, clientX: at, clientY: at }));
+  }
+}
+
+const sentKinds = (srv: Server) => srv.live.sent.map((s) => s.message.k);
+/** A stroke went out, in a bundle of new ink or inside the whole drawing somebody asked for. */
+const inkSent = (srv: Server) => srv.live.sent.some((s) => ["ink", "all"].includes(s.message.k) && s.message.list.length > 0);
+
+describe("watching the drawing live", () => {
+  it("the others see the board fill as it is drawn, and empty on undo", async () => {
+    const { srv, drawer, others, name } = await drawing();
+    for (const page of others) {
+      expect(visible(page, "pz-live")).toBe(true);
+      expect(text(page, "pz-live-note")).toBe("Esperando el primer trazo…");
+      expect(page.$("pz-live-canvas").getAttribute("aria-label")).toBe(`Dibujo de ${name}`);
+    }
+    expect(visible(drawer, "pz-live")).toBe(false);
+
+    drawer.click("pz-cover-ok");
+    stroke(drawer);
+    await until(() => inkSent(srv), "the stroke going out");
+    for (const page of others) expect(visible(page, "pz-live-note")).toBe(false);
+
+    drawer.click("pz-stroke-undo");
+    for (const page of others) expect(text(page, "pz-live-note")).toBe("Esperando el primer trazo…");
+  });
+
+  it("the word never travels on the line", async () => {
+    const { srv, drawer } = await drawing();
+    const first = await wordNow(srv);
+    drawer.click("pz-cover-ok");
+    stroke(drawer);
+    await until(() => inkSent(srv), "the stroke going out");
+    await guessedOne(srv, drawer);
+    const second = await wordNow(srv);
+    const wire = JSON.stringify(srv.live.sent);
+    for (const secret of [first.es, first.en, second.es, second.en]) expect(wire).not.toContain(secret);
+    expect(wire).not.toMatch(/"W\d+"/);
+  });
+
+  it("a phone that missed something asks for the whole drawing and gets it", async () => {
+    const { srv, drawer, others } = await drawing();
+    drawer.click("pz-cover-ok");
+    stroke(drawer);
+    await until(() => inkSent(srv), "the stroke going out");
+    const count = (kind: string) => sentKinds(srv).filter((k) => k === kind).length;
+    const asked = count("hi");
+
+    // A stroke arrives whose earlier ones never did.
+    const topic = srv.live.sent[0].topic;
+    const stranger = srv.live.open(topic, { message: () => {}, status: () => {} });
+    await until(() => srv.live.topics.get(topic)!.size >= 5, "on the line");
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    stranger.send({ k: "ink", t: 1, b: [1, 1], list: [{ s: 7, c: "#000", w: 3, f: 0, p: [0, 0] }] });
+    expect(count("hi")).toBeGreaterThan(asked);
+    const answered = count("all");
+    await until(() => count("all") > answered, "the whole drawing");
+    const all = srv.live.sent.filter((s) => s.message.k === "all").pop()!.message;
+    expect(all.list).toHaveLength(1);
+    for (const page of others) expect(visible(page, "pz-live-note")).toBe(false);
+  });
+
+  it("when the time runs out the drawing stays on the others' phones", async () => {
+    const { srv, drawer, others, pages } = await drawing();
+    drawer.click("pz-cover-ok");
+    stroke(drawer);
+    await until(() => inkSent(srv), "the stroke going out");
+    srv.clock.offset += 61_000;
+    await refresh(...pages);
+    for (const page of others) expect(visible(page, "pz-live")).toBe(true);
+  });
+
+  it("a turn that ends with nothing drawn leaves no blank sheet behind", async () => {
+    const { srv, others, pages } = await drawing();
+    srv.clock.offset += 61_000;
+    await refresh(...pages);
+    for (const page of others) expect(visible(page, "pz-live")).toBe(false);
+  });
+
+  it("the next turn starts on an empty view, and a finished match hangs up", async () => {
+    const { srv, host, drawer, pages } = await drawing();
+    drawer.click("pz-cover-ok");
+    stroke(drawer);
+    await until(() => inkSent(srv), "the stroke going out");
+    host.click("pz-skip");
+    host.click("dialog-confirm");
+    await until(() => text(host, "pz-progress") === "Turno 2 de 6", "the next turn");
+    await refresh(...pages);
+    for (const page of pages) expect(visible(page, "pz-live")).toBe(false);
+
+    host.click("pz-cancel-match");
+    host.click("dialog-confirm");
+    await until(() => visible(host, "pz-idle"), "cancelled");
+    await refresh(...pages);
+    expect([...srv.live.topics.values()].map((ends) => ends.size).filter((n) => n > 1)).toEqual([]);
+  });
+});
+
 describe("the end of a turn and of the match", () => {
   it("when the time is up the board closes and the drawer checks the words", async () => {
     const { srv, drawer, pages } = await drawing();

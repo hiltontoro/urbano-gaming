@@ -37,6 +37,11 @@
 .pz-row--won .pz-row-name, .pz-row--won .pz-row-score { color: var(--gold); }
 .sala #pz-cancel-match { display: block; margin: 0 0 14px; }
 
+/* somebody else's drawing, as it is made: the same shape as their board */
+.sala .pz-live { margin: 12px 0 0; }
+#pz-live-canvas { display: block; margin: 0 auto; max-width: 100%; border-radius: 12px; background: #fff; }
+.sala .pz-live figcaption { margin-top: 8px; text-align: center; }
+
 /* ---- the board: the whole screen of the person who is drawing ---------- */
 
 body.pz-drawing { overflow: hidden; }
@@ -51,8 +56,8 @@ body.pz-drawing { overflow: hidden; }
 .pz-board-top { display: flex; align-items: center; gap: 8px; }
 .pz-board-timer { margin: 0; min-width: 2.4em; font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .pz-pill {
-  min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid var(--line);
-  background: var(--surface-2); color: var(--ink); font-size: 14px; font-weight: 700;
+  min-height: 44px; padding: 0 12px; border-radius: 22px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap;
 }
 .pz-pill:disabled { opacity: 0.45; cursor: default; }
 .pz-board-close { width: 44px; padding: 0; flex: none; }
@@ -91,6 +96,8 @@ body.pz-drawing { overflow: hidden; }
   flex: 1 1 0; min-width: 0; height: 48px; padding: 0; display: flex; align-items: center; justify-content: center;
   border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink); font-size: 20px;
 }
-.pz-tool[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.pz-tool[aria-pressed="true"] { border-color: var(--violet); box-shadow: inset 0 0 0 2px var(--violet); }
+/* the sizes show the ink on paper, so black reads as well as yellow */
+.pz-board .pz-size { background: #f5f1e8; }
 .pz-tool svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.pz-dot { display: block; border-radius: 50%; border: 1px solid rgba(255, 255, 255, 0.7); }
+.pz-dot { display: block; border-radius: 50%; border: 1px solid rgba(0, 0, 0, 0.3); }

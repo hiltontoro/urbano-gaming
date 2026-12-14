@@ -380,6 +380,10 @@
           <p class="sala-hint" id="pz-say"></p>
           <p class="pp-timer" id="pz-timer" role="timer" hidden></p>
           <p class="pp-timeup" id="pz-timeup" role="alert" data-pz="turn.timeUp" hidden>¡Tiempo!</p>
+          <figure class="pz-live" id="pz-live" hidden>
+            <canvas id="pz-live-canvas" role="img"></canvas>
+            <figcaption class="sala-hint" id="pz-live-note" hidden></figcaption>
+          </figure>
           <button class="sala-primary pp-big" id="pz-begin" type="button" data-pz="turn.begin" hidden>Empezar a dibujar</button>
           <button class="sala-secondary" id="pz-back" type="button" data-pz="turn.board" hidden>Volver al lienzo</button>
           <p class="sala-hint" id="pz-guessed" role="status"></p>
@@ -469,6 +473,7 @@
 <script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script src="/papelitos.js"></script>
 <script src="/impostor.js"></script>
+<script src="/pizarrazoLive.js"></script>
 <script src="/pizarrazo.js"></script>
 <script src="/sala.js"></script>
 </body>
