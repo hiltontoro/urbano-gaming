@@ -10,7 +10,7 @@
 
   /** What this screen remembers between reads: which match this is, the places before the question, and each reveal. */
   function initialMemory(number) {
-    return { number: number || 1, before: null, tallies: {} };
+    return { number: number || 1, before: null, tallies: {}, finale: null, lastKey: null };
   }
 
   var bestScore = function (standings) {
@@ -58,7 +58,8 @@
   }
 
   /** The end of a match: the ceremony when somebody scored, and a plain closing when nobody did. */
-  function ending(key, room, memory, asked) {
+  function ending(session, room, memory, asked) {
+    var key = session + ":" + asked; // a later round has a ceremony of its own
     var standings = room.standings || [];
     if (bestScore(standings) === 0) return asked > 0 ? message(key, "Trivia", "¡Gracias por jugar!", ["Esta vez nadie sumó puntos."]) : message(key, "Trivia", "La sala terminó", []);
     var tallies = Object.keys(memory.tallies).map(function (k) { return memory.tallies[k]; });
@@ -111,6 +112,12 @@
     live.playerCount = room.participants.length;
     live.reveal = { correctOptionIndex: correct, counts: counts, noAnswer: Math.max(0, room.participants.length - sent.length) };
     live.standings = moved(standings, memory.before && memory.before.key === key ? memory.before.places : null);
+    var prepared = room.preparedQuestions || [];
+    if (prepared.length > 0 && consumed(room).length === prepared.length) memory.lastKey = key;
+    live.last = memory.lastKey === key; // stays so when the next round is queued before the podium has played
+    // once the screen has decided the match is over (memory.finale), it shows the ending without the room having been closed;
+    // another question, or closing the room, goes on from here
+    if (memory.finale === key) return ending(room.sessionId, room, memory, consumed(room).length);
     return { scene: "LIVE", live: live };
   }
 

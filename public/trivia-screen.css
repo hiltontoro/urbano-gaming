@@ -322,3 +322,14 @@ body.idle { cursor: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* The host's clock: the time to answer, then the time to the next question. */
+#clock { position: absolute; left: 80px; bottom: 34px; z-index: 3; display: flex; align-items: baseline; gap: 14px; }
+#clock[hidden] { display: none; }
+#clock-number { font-size: 84px; font-weight: 800; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+#clock-label { font-size: 28px; font-weight: 700; color: var(--muted); }
+#clock.is-short #clock-number { color: var(--gold, #d4af37); }
+#clock.is-paused #clock-number { opacity: 0.55; }
+/* the bottom-left corner is the clock's: what the screen says to whoever runs it goes above */
+#notice, #connection { left: 50%; transform: translateX(-50%); top: 14px; bottom: auto; }
+#connection:not([hidden]) + #notice { top: 92px; bottom: auto; }
