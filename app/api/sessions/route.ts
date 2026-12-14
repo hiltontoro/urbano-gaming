@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { createSession } from "@/lib/session/createSession";
-import { hostSignInRefusal } from "@/lib/gaming/hostSignIn";
+import { signedInHost } from "@/lib/gaming/hostSignIn";
+import { recordRoomOwner, SupabaseRoomOwnerRepository } from "@/lib/gaming/roomOwners";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
 
 /**
  * POST /api/sessions  — CREATE_SESSION
  *
- * Host-initiated only, by a signed-in account (hostSignInRefusal). No request body fields are accepted as canonical
+ * Host-initiated only, by a signed-in account (signedInHost). No request body fields are accepted as canonical
  * input (no client-supplied state, state_version, host_token, or
  * timestamps) — everything server-assigned, per the authority model.
  *
@@ -25,13 +26,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const refusal = await hostSignInRefusal(request, supabaseUrl, supabaseServiceKey);
-  if (refusal) return refusal;
+  const host = await signedInHost(request, supabaseUrl, supabaseServiceKey);
+  if (host.refusal) return host.refusal;
 
   const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
 
   try {
     const result = await createSession(repo);
+    await recordRoomOwner(new SupabaseRoomOwnerRepository(supabaseUrl, supabaseServiceKey), { kind: "SESSION", id: result.sessionId }, host.authUserId);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     console.error("CREATE_SESSION failed:", err);
