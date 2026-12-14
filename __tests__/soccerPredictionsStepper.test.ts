@@ -1393,6 +1393,7 @@ describe("after the match closes", () => {
     ]);
     expect(p.qa("[data-prize-slot] p")).toHaveLength(1);
     expect(p.text(p.q("[data-prize-slot]"))).toContain("Prize L1");
+    expect(p.q("#content .card")!.classList.contains("ug-win"), "a standing prize: the winner's gold").toBe(true);
     expect(p.text(p.q("#content .card"))).not.toContain("de 4 correctas");
     p.close();
   });
@@ -1406,6 +1407,7 @@ describe("after the match closes", () => {
     expect(p.text(p.q("#content .card"))).toContain("Level attempted: Level 4 · Legendary. You did not win any level.");
     expect(p.qa(".dimension-cell.correct")).toHaveLength(3);
     expect(p.qa("[data-prize-slot] p")).toHaveLength(0);
+    expect(p.q("#content .card")!.classList.contains("ug-win")).toBe(false);
     p.close();
   });
 

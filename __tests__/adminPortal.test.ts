@@ -1561,8 +1561,11 @@ describe("URBANO Score: winners and handover", () => {
 
 describe("one tab per experience", () => {
   const TOOLS = [
-    ["poker", "/host.html?experience=poker"],
-    ["trivia", "/host.html?experience=trivia"],
+    ["poker", "/host.html?experience=poker&from=admin"],
+    ["trivia", "/host.html?experience=trivia&from=admin"],
+    ["quiz", "/host.html?experience=quiz&from=admin"],
+    ["duel", "/host.html?experience=duel&from=admin"],
+    ["minigames", "/sala.html"],
     ["voting", "/community-voting-round-operator.html"],
     ["competitions", "/competitions-admin.html"],
   ];
@@ -1600,8 +1603,8 @@ describe("one tab per experience", () => {
     expect(page.doc.querySelectorAll("#portal *")).toHaveLength(0);
   });
 
-  it("the host page honours the Trivia and Poker links", () => {
-    for (const [experience, title] of [["trivia", "Host Trivia"], ["poker", "Host Poker"]]) {
+  it("the host page honours the portal's links", () => {
+    for (const [experience, title] of [["trivia", "Host Trivia"], ["poker", "Host Poker"], ["quiz", "Host Quiz"], ["duel", "Host Duel"]]) {
       const dom = new JSDOM(read("public/host.html"), {
         url: "http://localhost/host.html?experience=" + experience,
         runScripts: "dangerously",
