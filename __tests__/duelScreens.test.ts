@@ -1247,7 +1247,7 @@ describe("the way in", () => {
       { source: "/duelo/:code", destination: "/duelo.html" },
     ]);
     const local = [...PAGE.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://"));
-    expect(local).toEqual(["/session-shell.css", "/duelo.css", "/urbano-mark.svg", "/duelo.js"]);
+    expect(local).toEqual(["/session-shell.css", "/glow.css", "/duelo.css", "/urbano-mark.svg", "/duelo.js"]);
     for (const file of local) expect(() => read(`public${file}`), file).not.toThrow();
   });
 

@@ -1014,7 +1014,7 @@
     var home = player(view, "HOME");
     var away = player(view, "AWAY");
     return card(
-      "card-gold",
+      "card-gold ug-win",
       hiddenTitle("Resultado"),
       roomArena(view, { score: view.match.score, winner: view.match.winner }),
       el("div", { class: "winner-banner top0 " + verdict.tone }, verdict.text),

@@ -7,6 +7,9 @@
 [hidden] { display: none !important; }
 
 .card { padding: 16px; }
+/* The shared glow (glow.css): purple behind every card, gold only on the one that announces a winner. */
+.card, .card.card-glow, .card.card-gold { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+.card.ug-win { background: var(--ug-win-bg), var(--bg-card); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
 .card h2:focus { outline: none; } /* focus is moved there for screen readers when the screen changes */
 
 .wide { display: flex; align-items: center; justify-content: center; width: 100%; margin: 10px 0 0; text-align: center; }
