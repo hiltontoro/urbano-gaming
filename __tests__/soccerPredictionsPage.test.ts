@@ -2047,11 +2047,57 @@ describe("P. The cards open and close", () => {
   it("the arrow takes no tap of its own, and a jump to a part stops below the sticky header", async () => {
     const css = HTML.slice(HTML.indexOf("<style>"), HTML.indexOf("</style>"));
     expect(/\.panel-chevron\s*\{([^}]*)\}/.exec(css)![1]).toMatch(/pointer-events:\s*none/);
-    const margins = [...css.matchAll(/\.score-section\s*\{[^}]*?scroll-margin-top:\s*(\d+)px/g)].map((m) => Number(m[1]));
+    const margins = [...css.matchAll(/\.score-section\s*\{[^}]*?scroll-margin-top:\s*var\(--jump-margin,\s*(\d+)px\)/g)].map((m) => Number(m[1]));
     expect(margins).toHaveLength(3);
     expect(margins[0]).toBeGreaterThanOrEqual(74); // wide screens
     expect(margins[1]).toBeGreaterThanOrEqual(113); // phones
     expect(margins[2]).toBeGreaterThanOrEqual(147); // the narrowest
+  });
+
+  it("the margin of a jump follows the real height of the header, and a jump still held is made again when it grows", async () => {
+    let resized: (() => void) | undefined;
+    const watched: Element[] = [];
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, hash: "#historial", afterModules: (w) => {
+      w.ResizeObserver = class { constructor(callback: () => void) { resized = callback; } observe(target: Element) { watched.push(target); } };
+    } });
+    const header = page.doc.querySelector(".shell-header") as HTMLElement;
+    expect(watched).toEqual([header]);
+    const tall = (height: number) => { header.getBoundingClientRect = () => ({ height }) as DOMRect; resized!(); };
+    const seen: string[] = []; // each jump, with the margin in force at that moment
+    (page.win as any).HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(`${this.id} ${page.doc.documentElement.style.getPropertyValue("--jump-margin")}`); };
+    tall(113);
+    tall(166.5); // signed in as an admin, on a phone
+    expect(seen).toEqual(["historial 123px", "historial 177px"]);
+    tall(166.5); // only the width changed
+    tall(74); // a shorter header covers nothing
+    expect(seen).toHaveLength(2);
+    expect(page.doc.documentElement.style.getPropertyValue("--jump-margin")).toBe("84px");
+    page.win.dispatchEvent(new (page.win as any).Event("wheel")); // the person has moved the page: they are not pulled back
+    tall(200);
+    expect(seen).toHaveLength(2);
+    page.close();
+  });
+
+  it("a jump asked for while the list is loading is let go by the next touch, however the link was tapped", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let resized: (() => void) | undefined;
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, list: () => gate.then(() => undefined), ready: () => true, afterModules: (w) => {
+      w.ResizeObserver = class { constructor(callback: () => void) { resized = callback; } observe() {} };
+    } });
+    const touch = (type: string) => page.win.dispatchEvent(new (page.win as any).Event(type));
+    touch("touchstart"); touch("mousedown"); // a phone sends both with the tap itself, before the click
+    page.doc.getElementById("score-access-history")!.click();
+    release();
+    for (let i = 0; i < 100 && !page.doc.getElementById("historial"); i += 1) await page.flush();
+    const jumps = () => page.scrolled.filter((id) => id === "historial").length;
+    expect(jumps()).toBeGreaterThan(0); // made once the list was drawn
+    touch("touchstart"); // the person swipes away
+    const before = jumps();
+    (page.doc.querySelector(".shell-header") as HTMLElement).getBoundingClientRect = () => ({ height: 167 }) as DOMRect;
+    resized!();
+    expect(jumps()).toBe(before);
+    page.close();
   });
 
   it("coming back from signing in for a match opens the card that holds it", async () => {

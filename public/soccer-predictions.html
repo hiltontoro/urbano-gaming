@@ -285,9 +285,9 @@
   .score-crests-note { margin: 28px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 60ch; }
   .score-access-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   .score-access-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); max-width: 52ch; }
-  .score-section { margin: 16px 0 0; scroll-margin-top: 84px; } /* below the sticky header, so a jump does not hide the title */
-  @media (max-width: 640px) { .score-section { scroll-margin-top: 124px; } }
-  @media (max-width: 359px) { .score-section { scroll-margin-top: 156px; } }
+  .score-section { margin: 16px 0 0; scroll-margin-top: var(--jump-margin, 84px); } /* below the sticky header, so a jump does not hide the title; the page measures the header, these numbers are for when it cannot */
+  @media (max-width: 640px) { .score-section { scroll-margin-top: var(--jump-margin, 124px); } }
+  @media (max-width: 359px) { .score-section { scroll-margin-top: var(--jump-margin, 156px); } }
   .score-section:first-child { margin-top: 0; }
   .score-section > h2 { font-size: 21px; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 6px; outline: none; }
   .score-section-intro { margin: 0 0 14px; font-size: 13px; line-height: 1.5; color: var(--muted); }
@@ -3211,7 +3211,7 @@ let hashTarget = (() => {
   return id === "historial" || id === "cartelera" ? id : null;
 })();
 if (hashTarget) setPanel(hashTarget, true); // the part the address asks for is drawn open
-for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, () => { hashTarget = null; }, { passive: true, once: true });
+for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, () => { hashTarget = null; }, { passive: true });
 document.getElementById("score-access-history").addEventListener("click", () => {
   setPanel("historial", true); // before the browser jumps there
   if (!document.getElementById("historial")) hashTarget = "historial";
@@ -3234,6 +3234,21 @@ function goToHashSection() {
   const heading = section.querySelector("h2");
   if (heading && typeof heading.focus === "function") heading.focus({ preventScroll: true });
   if (typeof section.scrollIntoView === "function") section.scrollIntoView({ block: "start" });
+}
+
+// The header is sticky, and how tall it is depends on the width and on who is signed in (an admin's has one row more):
+// the margin of a jump is read from it, and a jump still being held is made again when the header grows over it.
+const shellHeader = document.querySelector(".shell-header");
+if (shellHeader && typeof window.ResizeObserver === "function") {
+  let headerHeight = 0;
+  new window.ResizeObserver(() => {
+    const height = Math.ceil(shellHeader.getBoundingClientRect().height);
+    if (!height || height === headerHeight) return;
+    const grew = height > headerHeight;
+    headerHeight = height;
+    document.documentElement.style.setProperty("--jump-margin", `${height + 10}px`);
+    if (grew) goToHashSection();
+  }).observe(shellHeader);
 }
 
 // After a successful sign-in, take the person back to the match they came for.
