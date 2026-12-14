@@ -4,5 +4,6 @@
  */
 body .signin-btn, body #btn-signin { background: #d4af37; border: 1px solid #d4af37; color: #0a0a0a; font-weight: 700; border-radius: 99px; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
 body .signin-btn:hover, body #btn-signin:hover { background: #e0bd49; }
-/* Signed in, the same button only says who you are: that is not sign-in, so it goes back to the Gaming look. */
-body .signin-btn:has(+ a[data-urbano-signout]:not([style*="display: none"])), body #btn-signin:has(+ a[data-urbano-signout]:not([style*="display: none"])) { background: transparent; border-color: #3d3a47; color: #f5f1e8; font-family: inherit; font-weight: 600; }
+/* Signed in, or when the session could not be checked and the same button retries, this is not sign-in: it goes back to the Gaming look. */
+body .signin-btn:has(~ [data-urbano-signout]:not([style*="display: none"])), body #btn-signin:has(~ [data-urbano-signout]:not([style*="display: none"])) { background: transparent; border-color: #3d3a47; color: #f5f1e8; font-family: inherit; font-weight: 600; }
+button[data-urbano-signout] { background: transparent; border: 0; color: #b8b2c4; font: inherit; font-size: 13px; text-decoration: underline; cursor: pointer; }
