@@ -282,7 +282,10 @@ document.getElementById("btn-create").addEventListener("click", async () => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ startingStack, smallBlind, bigBlind }),
   });
-  if (res.status === 201) {
+  if (res.status === 401) {
+    // Opening a table needs a signed-in account; the unified host screen is where one signs in.
+    window.location.href = "/host.html?experience=poker";
+  } else if (res.status === 201) {
     saveHost(res.json);
     document.getElementById("pre-create").style.display = "none";
     document.getElementById("post-create").style.display = "block";
