@@ -203,12 +203,103 @@
     "Your cards": "Tus cartas", "Out of date": "Desactualizada", "Room details": "Datos de la sala", "Table information": "Información de la mesa",
     "Poker table": "Mesa de Poker", "Actions are paused until the table refreshes.": "Las acciones esperan a que la mesa se actualice.",
     "Connection problem. This table may be out of date.": "Problema de conexión. La mesa puede estar desactualizada.", "Couldn't load the table.": "No se pudo cargar la mesa.",
-    "Failed to load table.": "No se pudo cargar la mesa.", "Fold": "Fold", "Check": "Check", "Bet": "Bet", "Raise": "Raise", "Raise to": "Subir a",
-    "(all-in)": "(all-in)", "Choose an action": "Elegí tu jugada", "Your actions": "Tus jugadas", "Nothing to call": "Nada que igualar",
+    "Failed to load table.": "No se pudo cargar la mesa.", "Fold": "Fold", "Check": "Check", "Bet": "Bet", "Raise": "Raise", "Raise to": "Raise a",
+    "(all-in)": "(all-in)", "Choose an action": "Elegí tu jugada", "Your actions": "Tus jugadas", "Nothing to call": "No hay call",
     "Enter a whole number.": "Escribí un número entero.", "Sending…": "Enviando…", "Action failed.": "No se pudo hacer la jugada.",
     "Payout is the number of chips a player received this hand. \"Put in\" is the chips that player bet.": "«Cobró» son las fichas que recibió en la mano; «puso», las que apostó.",
-    "Chips are paid out in separate parts. A hand can be paid from a part that a stronger hand could not take part in.": "Las fichas se pagan por partes: una mano puede cobrar una parte en la que una mano más fuerte no participaba."
+    "Chips are paid out in separate parts. A hand can be paid from a part that a stronger hand could not take part in.": "Las fichas se pagan por partes: una mano puede cobrar una parte en la que una mano más fuerte no participaba.",
+    "Couldn't reach the table. Your action may not have been received — check the table before trying again.": "No pudimos llegar a la mesa. Puede que tu jugada no haya llegado: revisá la mesa antes de intentar de nuevo.",
+
+    // what the server says when it refuses a player or a host at the table
+    "No poker table exists for this id.": "No encontramos esa mesa de Poker.",
+    "This poker table is closed.": "Esta mesa de Poker está cerrada.",
+    "This poker table already has the maximum number of seats filled.": "Esta mesa de Poker está llena.",
+    "This display name is already seated at this table.": "Ese nombre ya está en la mesa; probá con otro.",
+    "Display name cannot be empty.": "El nombre no puede estar vacío.",
+    "Display name cannot exceed 40 characters.": "El nombre no puede pasar de 40 caracteres.",
+    "This token does not grant access to this poker table.": "Este acceso no sirve para esta mesa.",
+    "At least two seated players are required to deal a hand.": "Se necesitan al menos dos jugadores sentados para repartir.",
+    "No poker hand exists for this id.": "No encontramos esa mano.",
+    "This poker table has a hand in progress and cannot be closed until it finishes.": "Hay una mano en juego. La mesa se puede cerrar cuando termine.",
+    "Poker table starting stack must be a positive integer.": "El stack inicial tiene que ser un número entero mayor que cero.",
+    "Poker table small blind must be a positive integer.": "El small blind tiene que ser un número entero mayor que cero.",
+    "Poker table big blind must be a positive integer greater than the small blind.": "El big blind tiene que ser un número entero mayor que el small blind.",
+    "Failed to create poker table.": "No se pudo crear la mesa.", "Failed to create table.": "No se pudo crear la mesa.",
+    "Failed to close poker table.": "No se pudo cerrar la mesa.", "Failed to deal poker hand.": "No se pudo repartir la mano.",
+    "Failed to start poker hand.": "No se pudo repartir la mano.", "Failed to retrieve poker table state.": "No se pudo cargar la mesa.",
+    "Failed to join poker table.": "No se pudo entrar a la mesa.", "Failed to join table.": "No se pudo entrar a la mesa.",
+    "Failed to apply player action.": "No se pudo hacer la jugada.", "Invalid action payload.": "La jugada no es válida.",
+    "This hand is no longer accepting actions.": "Esta mano ya no acepta jugadas.", "It is not this seat's turn to act.": "No es tu turno.",
+    "This seat is not part of this hand.": "No estás en esta mano.", "This seat has already folded or is already all-in.": "Ya hiciste fold o estás all-in.",
+    "CHECK is not legal — an amount is owed": "No podés hacer Check: hay una apuesta por pagar.",
+    "CALL is not legal — nothing is owed, use CHECK": "No podés hacer Call: no hay nada que pagar. Usá Check.",
+    "BET is not legal — a bet already exists this street, use RAISE": "No podés hacer Bet: ya hay una apuesta en esta ronda. Usá Raise.",
+    "BET is not legal — a bet already exists, use RAISE": "No podés hacer Bet: ya hay una apuesta en esta ronda. Usá Raise.",
+    "RAISE is not legal — no bet exists yet this street, use BET": "No podés hacer Raise: todavía no hay apuesta en esta ronda. Usá Bet.",
+    "RAISE is not legal — no bet yet, use BET": "No podés hacer Raise: todavía no hay apuesta en esta ronda. Usá Bet.",
+    "no chips remaining to bet": "No te quedan fichas para apostar.", "no chips remaining to push all-in": "No te quedan fichas para ir all-in.",
+    "bet amount must be positive": "La apuesta tiene que ser mayor que cero.",
+    "bet must be at least the big blind unless going all-in for less": "La apuesta mínima es el big blind, salvo que vayas all-in por menos.",
+    "raise-to amount is required": "Escribí a cuánto querés hacer Raise.", "raise-to amount must exceed the current bet": "El Raise tiene que superar la apuesta actual.",
+    "raise is below the minimum legal raise": "El Raise es menor que el mínimo permitido.",
+
+    // setup and request faults, rare but shown as the server sends them
+    "Poker table max seats must be an integer between 2 and 6.": "La mesa tiene que ser de 2 a 6 asientos.",
+    "Server misconfiguration: Supabase credentials not set.": "El servicio no está disponible en este momento.",
+    "Request body must be valid JSON.": "La solicitud no es válida.", "displayName is required and must be a string.": "Falta tu nombre.",
+    "A Bearer token is required in the Authorization header.": "Falta tu acceso a la mesa.",
+
+    // the two older Poker pages that stand on their own (poker-table.html, poker-host.html)
+    "← Back to URBANO Gaming": "← Volver a URBANO Gaming", "🃏 Poker Table": "🃏 Mesa de Poker", "🃏 Poker Table — Host": "🃏 Mesa de Poker — Anfitrión",
+    "Non-wagering — free chips only.": "Sin apuestas con dinero: las fichas son gratis.", "Join Table": "Entrar a la mesa",
+    "Configure the table, then start each Hand. Cards stay private to each player's own device.": "Configurá la mesa y repartí cada mano. Cada quien ve sus cartas en su celular.",
+    "Players join at": "Los jugadores entran en", "with this code.": "con este código.",
+    "Joining…": "Entrando…", "Room code and name are required.": "Faltan el código de la sala y tu nombre.",
+    "Poker Table — URBANO Gaming": "Mesa de Poker — URBANO Gaming", "Poker Host — URBANO Gaming": "Anfitrión de Poker — URBANO Gaming"
   };
+
+  // ---- cards, hands and result lines at the poker table ---------------------------------------------------------------------------
+  var RANK = "(Ace|King|Queen|Jack|Ten|Nine|Eight|Seven|Six|Five|Four|Three|Two|10|[2-9AKQJT])";
+  var ONE = {
+    A: "As", Ace: "As", K: "Rey", King: "Rey", Q: "Reina", Queen: "Reina", J: "Jota", Jack: "Jota", T: "Diez", Ten: "Diez", "10": "Diez",
+    "9": "Nueve", Nine: "Nueve", "8": "Ocho", Eight: "Ocho", "7": "Siete", Seven: "Siete", "6": "Seis", Six: "Seis",
+    "5": "Cinco", Five: "Cinco", "4": "Cuatro", Four: "Cuatro", "3": "Tres", Three: "Tres", "2": "Dos", Two: "Dos"
+  };
+  var MANY = {
+    As: "ases", Rey: "reyes", Reina: "reinas", Jota: "jotas", Diez: "dieces", Nueve: "nueves", Ocho: "ochos", Siete: "sietes",
+    Seis: "seises", Cinco: "cincos", Cuatro: "cuatros", Tres: "treses", Dos: "doses"
+  };
+  var SUITS = { clubs: "tréboles", diamonds: "diamantes", hearts: "corazones", spades: "picas" };
+  var CATEGORIES = {
+    "High Card": "Carta alta", "Pair": "Par", "Two Pair": "Doble par", "Three of a Kind": "Trío", "Straight": "Escalera", "Flush": "Color",
+    "Full House": "Full", "Four of a Kind": "Póker", "Straight Flush": "Escalera de color", "Royal Flush": "Escalera real"
+  };
+  // In each shape a lone capital R stands for a rank.
+  function shape(text) { return new RegExp("^" + text.replace(/R/g, RANK) + "$"); }
+  var HANDS = [
+    [shape("R High"), function (a) { return "Carta alta: " + a; }],
+    [shape("Pair, R's"), function (a) { return "Par de " + MANY[a]; }],
+    [shape("Two Pair, R's & R's"), function (a, b) { return "Doble par: " + MANY[a] + " y " + MANY[b]; }],
+    [shape("Three of a Kind, R's"), function (a) { return "Trío de " + MANY[a]; }],
+    [shape("Straight, R High"), function (a) { return "Escalera al " + a; }],
+    [/^Straight, Wheel$/, function () { return "Escalera al Cinco"; }],
+    [shape("Flush, R High"), function (a) { return "Color al " + a; }],
+    [shape("Full House, R's over R's"), function (a, b) { return "Full de " + MANY[a] + " con " + MANY[b]; }],
+    [shape("Four of a Kind, R's"), function (a) { return "Póker de " + MANY[a]; }],
+    [shape("Straight Flush, R High"), function (a) { return "Escalera de color al " + a; }],
+    [/^Straight Flush, Wheel$/, function () { return "Escalera de color al Cinco"; }]
+  ];
+  // The hand as the server described it, said in Spanish. A description in a shape not listed is shown as it came.
+  function handWords(descr) {
+    if (Object.prototype.hasOwnProperty.call(CATEGORIES, descr)) return CATEGORIES[descr];
+    for (var i = 0; i < HANDS.length; i++) {
+      var m = HANDS[i][0].exec(descr);
+      if (m) return HANDS[i][1](ONE[m[1]], ONE[m[2]]);
+    }
+    return descr;
+  }
+  var STREETS = { PRE_FLOP: "Pre-flop", FLOP: "Flop", TURN: "Turn", RIVER: "River", SHOWDOWN: "Showdown", COMPLETE: "Terminada" };
+  var VERBS = { "won": ["Ganaste", "ganó"], "lost": ["Perdiste", "perdió"], "showed": ["Mostraste", "mostró"], "shared the pot": ["Repartiste el pot", "repartió el pot"] };
 
   // Sentences with something variable inside. $1… is copied as written (a name, a number).
   var PATTERNS = [
@@ -236,7 +327,7 @@
     [/^Joint winners: (.*) \((\d+) pts\)$/, "Ganadores: $1 ($2 pts)"],
     [/^Winner: (.*) \((\d+) pts\)$/, "Ganador: $1 ($2 pts)"],
     [/^The session was created, but its capability could not be declared yet: (.*)$/, "La sala se creó, pero falta activar el juego: $1"],
-    [/^Hand #(\d+) — (.*) — Pot: (\d+) chips$/, "Mano #$1 — $2 — Pot: $3 fichas"],
+    [/^Hand #(\d+) — (.*) — Pot: (\d+) chips$/, function (m) { return "Mano #" + m[1] + " — " + (STREETS[m[2]] || m[2]) + " — Pot: " + m[3] + " fichas"; }],
     [/^Time remaining: (.*)$/, "Tiempo restante: $1"],
     [/^Last Duel: (.*)$/, "Último Duelo: $1"],
     [/^(.*) won by forfeit \((.*) vs (.*)\)\.$/, "$1 ganó por abandono ($2 vs $3)."],
@@ -274,6 +365,7 @@
     [/^You're all-in\. Waiting for (.*) to act$/, "Estás all-in. Esperando a $1"],
     [/^Waiting for (.*) to act$/, "Esperando a $1"],
     [/^(.*) \(another player\)$/, "$1 (otro jugador)"],
+    [/^(.*) \(you\)$/, "$1 (vos)"],
     [/^Seat (\d+)$/, "Asiento $1"],
     [/^Room (\w+)$/, "Sala $1"],
     [/^Hand (\d+) · Showdown$/, "Mano $1 · Showdown"],
@@ -284,25 +376,34 @@
     [/^Your payout: (\S+) chips \(you put in (\S+)\)$/, "Cobraste $1 fichas (pusiste $2)"],
     [/^Your payout: (\S+) chips$/, "Cobraste $1 fichas"],
     [/^(.*) won — everyone else in the hand folded$/, "$1 ganó: todos los demás hicieron fold"],
+    [/^You received (\S+) chips \(put in (\S+)\)$/, "Recibiste $1 fichas (pusiste $2)"],
+    [/^You received (\S+) chips$/, "Recibiste $1 fichas"],
     [/^(.*) received (\S+) chips \(put in (\S+)\)$/, "$1 recibió $2 fichas (puso $3)"],
     [/^(.*) received (\S+) chips$/, "$1 recibió $2 fichas"],
-    [/^(.*) shared the pot — (.*)$/, "$1 repartió el pot — $2"],
-    [/^(.*) won — (.*)$/, "$1 ganó — $2"],
-    [/^(.*) lost — (.*)$/, "$1 perdió — $2"],
-    [/^(.*) showed — (.*)$/, "$1 mostró — $2"],
+    [/^(.*) (won|lost|showed|shared the pot) — (.*)$/, function (m) {
+      var who = m[1] === "You" ? "" : m[1].replace(/ \(another player\)$/, " (otro jugador)") + " ";
+      return who + VERBS[m[2]][who ? 1 : 0] + " — " + handWords(m[3]);
+    }],
     [/^(\S+) in the pot$/, "$1 en el pot"],
     [/^(\d+) of 5$/, "$1 de 5"],
-    [/^Call (\S+)$/, "Igualar $1"],
     [/^All-in (\S+)$/, "All-in $1"],
-    [/^To call (\S+) · Pot (\S+)$/, "Para igualar $1 · Pot $2"],
-    [/^Nothing to call · Pot (\S+)$/, "Nada que igualar · Pot $1"],
+    [/^To call (\S+) · Pot (\S+)$/, "Para el call: $1 · Pot $2"],
+    [/^Nothing to call · Pot (\S+)$/, "No hay call · Pot $1"],
     [/^The most you can (?:bet|raise to) is (\S+) \(all-in\)\.$/, "Lo máximo es $1 (all-in)."],
     [/^The minimum is (\S+)\.$/, "El mínimo es $1."],
     [/^You would put in (\S+) chips\.$/, "Pondrías $1 fichas."],
     [/^Your total bet this round would be (\S+) \((\S+) more chips\)\.$/, "Tu apuesta en esta ronda quedaría en $1 ($2 fichas más)."],
     [/^Your total bet this round would be (\S+)\.$/, "Tu apuesta en esta ronda quedaría en $1."],
     [/^Showing the table as of (.*)\. Actions are paused until the table refreshes\.$/, "Mesa de las $1. Las acciones esperan a que se actualice."],
-    [/^The server said: (.*)$/, "El servidor dijo: $1"]
+    [/^The server said: (.*)$/, function (m) { return "El servidor dijo: " + (translate(m[1]) || m[1]); }],
+    [/^Min (\S+) · Max (\S+) \(all-in\)\.(.*)$/, function (m) {
+      var rest = m[3].trim();
+      return "Mín. " + m[1] + " · Máx. " + m[2] + " (all-in)." + (rest ? " " + (translate(rest) || rest) : "");
+    }],
+    [new RegExp("^" + RANK + " of (clubs|diamonds|hearts|spades)$"), function (m) { return ONE[m[1]] + " de " + SUITS[m[2]]; }],
+    [/^Community cards: (.+)$/, function (m) {
+      return "Cartas comunitarias: " + m[1].split(", ").map(function (card) { return translate(card) || card; }).join(", ");
+    }]
   ];
 
   function translate(text) {
@@ -313,6 +414,7 @@
     for (var i = 0; i < PATTERNS.length; i++) {
       var match = PATTERNS[i][0].exec(text);
       if (!match) continue;
+      if (typeof PATTERNS[i][1] === "function") return PATTERNS[i][1](match);
       return PATTERNS[i][1].replace(/\$(\d)/g, function (_, n) {
         var part = match[Number(n)];
         return part === "Standard" || part === "Sudden Death" ? ES[part].toLowerCase() : part;
@@ -382,6 +484,8 @@
   // The page's own confirmation dialog.
   var ask = window.confirm;
   window.confirm = function (message) { return ask.call(window, shown(String(message), null)); };
+  var tell = window.alert;
+  window.alert = function (message) { tell.call(window, shown(String(message), null)); };
 
   // ---- the menu: home and language ----------------------------------------------------------------------------------------------
 
