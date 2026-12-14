@@ -54,6 +54,15 @@ describe("Spanish on the host and join screens", () => {
     expect(page.q("option").value).toBe("Home");
   });
 
+  it("offers the way back to the portal only to whoever came from it", () => {
+    expect(load("").q('.session-menu a[href="/admin.html"]')).toBeNull();
+    const dom = new JSDOM(`<!doctype html><body><div class="brand"></div></body>`, { url: "https://gaming.example/host.html?experience=quiz&from=admin", runScripts: "outside-only" });
+    const window = dom.window as any;
+    window.HTMLDialogElement.prototype.showModal = function () {};
+    window.eval(SOURCE);
+    expect(window.document.querySelector('.session-menu a[href="/admin.html"]').textContent).toBe("← Administración");
+  });
+
   it("is loaded by both screens", () => {
     for (const page of ["host.html", "participant.html"]) expect(read(page)).toContain('<script src="/sessionSpanish.js"></script>');
   });

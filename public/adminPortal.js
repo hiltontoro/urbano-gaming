@@ -42,16 +42,41 @@
       id: "poker",
       title: "Poker",
       link: "Abrir pantalla de anfitrión de Poker",
-      href: "/host.html?experience=poker",
-      detail:
-        "Crear y conducir una mesa, con sus reglas actuales: no pide ingreso. El control queda en la pestaña donde se crea; si la pestaña ya tiene una sala abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
+      href: "/host.html?experience=poker&from=admin",
+      detail: "Crear y conducir una mesa, con sus reglas actuales: no pide ingreso. El control queda en la pestaña donde se crea; si la pestaña ya tiene una mesa abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
+      steps: ["Elegir el stack inicial y las ciegas", "Compartir el código de la mesa", "Repartir las manos y cerrar la mesa"],
     },
     {
       id: "trivia",
       title: "Trivia",
       link: "Abrir pantalla de anfitrión de Trivia",
-      href: "/host.html?experience=trivia",
+      href: "/host.html?experience=trivia&from=admin",
       detail: "Crear y conducir una sala de trivia.",
+      steps: ["Compartir el código de la sala", "Preparar preguntas, una por una o varias a la vez", "Lanzar cada pregunta y revelar la respuesta"],
+    },
+    {
+      id: "quiz",
+      title: "Quiz",
+      link: "Abrir pantalla de anfitrión de Quiz",
+      href: "/host.html?experience=quiz&from=admin",
+      detail: "Crear una sala donde cada quien responde a su ritmo.",
+      steps: ["Compartir el código de la sala", "Preparar las preguntas", "Cerrar el quiz y mostrar los resultados"],
+    },
+    {
+      id: "duel",
+      title: "Duelos",
+      link: "Abrir pantalla de anfitrión de Duelos",
+      href: "/host.html?experience=duel&from=admin",
+      detail: "Retos uno contra uno entre dos personas de la sala.",
+      steps: ["Compartir el código de la sala", "Elegir a los dos competidores", "Lanzar el duelo y resolverlo"],
+    },
+    {
+      id: "minigames",
+      title: "Minijuegos",
+      link: "Abrir la sala de Minijuegos",
+      href: "/sala.html",
+      detail: "Juegos de grupo en persona: Papelitos e Impostor.",
+      steps: ["Abrir una sala", "Compartir el código", "Cada quien juega desde su teléfono"],
     },
     {
       id: "voting",
@@ -59,6 +84,7 @@
       link: "Abrir la conducción del concurso",
       href: "/community-voting-round-operator.html",
       detail: "Conducir el concurso de votación.",
+      steps: ["Abrir y cerrar las rondas", "Seguir los votos", "Anunciar los resultados"],
     },
     {
       id: "competitions",
@@ -66,6 +92,7 @@
       link: "Abrir administración de torneos",
       href: "/competitions-admin.html",
       detail: "Crear torneos y llevar marcadores.",
+      steps: ["Crear un torneo", "Registrar los marcadores"],
     },
   ];
   const WRITE_TIMEOUT_MS = 30000; // saving, finalizing and handing over are given longer than a read
@@ -420,11 +447,19 @@
       links.forEach((button, key) => (key === id ? button.setAttribute("aria-current", "page") : button.removeAttribute("aria-current")));
     }
 
+    // Every tool tab reads the same way: what it is for, what can be done there, and one button into it.
+    function steps(lines) {
+      const element = node("ul", null, { class: "steps" });
+      element.append(...lines.map((line) => node("li", line)));
+      return element;
+    }
+
     TABS.filter((tab) => tab.href).forEach((tab) => {
       const panel = node("section", null, { id: tab.id, class: "card", "aria-labelledby": tab.id + "-title" });
       panel.append(
         node("h2", tab.title, { id: tab.id + "-title" }),
         node("p", tab.detail, { class: "muted" }),
+        steps(tab.steps),
         node("a", tab.link, { href: tab.href, class: "open-tool" }),
         node("p", "Este portal no concede permisos: cada herramienta aplica sus propias reglas.", { class: "muted" })
       );
