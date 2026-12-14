@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
    * URBANO Score (historically "Soccer Predictions": this file's name, its route and its identifiers keep that name) — real Experience. Built on Gaming Member
@@ -117,11 +118,13 @@
     color: #b57cff; background: var(--exp-purple-bg); border: 1px solid rgba(124, 58, 237, 0.5); padding: 4px 10px; border-radius: 6px;
   }
 
+  /* The glow of glow.css, shared with the other experiences: purple on every match card, gold only on the card that announces a winner. */
   .card {
-    border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2);
+    border-radius: 14px; border: 1px solid var(--ug-glow-border); background: var(--ug-glow-bg), var(--surface-2);
+    box-shadow: var(--ug-glow-shadow);
     padding: 20px; margin: 0 0 18px;
   }
-  .card.accent { border-color: var(--exp-purple); box-shadow: 0 0 0 1px rgba(124,58,237,0.14), 0 0 24px var(--exp-purple-glow); }
+  .card.ug-win { border-color: var(--ug-win-border); background: var(--ug-win-bg), var(--surface-2); box-shadow: var(--ug-win-shadow); }
 
   .match-teams {
     display: flex; align-items: center; justify-content: center; gap: 14px;
@@ -1027,6 +1030,15 @@ function i18nSpan(key) {
   const span = document.createElement("span");
   setText(span, key);
   return span;
+}
+
+// The card of a match where this person won a prize that stands is the one that announces a winner, so it gets the gold. A prize that a
+// result correction replaced, or that the venue is still reviewing, is not one to announce; nor is a match whose prizes are only proposed
+// (the page says that such a participation creates no right to a prize).
+function markWinnerCard(card, match, qualification) {
+  if (!qualification || qualification.supersededAt || match.provisionalPrizes === true) return;
+  if (qualification.underReview && !qualification.redeemedAt) return;
+  card.classList.add("ug-win");
 }
 
 function buildPrizeQualifiedLine(match, qualification) {
@@ -2565,6 +2577,7 @@ function renderProgressive(card, body, match, mine, authState, kickoffPassed) {
   if (kickoffPassed || match.finalized) removeLadderDraft(draftKey);
   if (match.finalized && mine.evaluation && mine.prediction) {
     body.appendChild(buildLadderResult(match, mine));
+    markWinnerCard(card, match, mine.qualification);
     return card;
   }
   const savedNow = () => (mine.prediction && mine.prediction.predictionContract === "PROGRESSIVE_LADDER_V1" ? mine.prediction : null);
@@ -2746,6 +2759,7 @@ async function renderMatch(match) {
     `));
     if (mine.qualification) {
       body.querySelector("[data-prize-slot]").appendChild(buildPrizeQualifiedLine(match, mine.qualification));
+      markWinnerCard(card, match, mine.qualification);
     }
     return card;
   }
