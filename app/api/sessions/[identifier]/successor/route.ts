@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSuccessorSession } from "@/lib/session/createSuccessorSession";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
+import { recordRoomOwner, SupabaseRoomOwnerRepository } from "@/lib/gaming/roomOwners";
 import {
   SessionNotFoundError,
   HostTokenMismatchError,
@@ -62,6 +63,9 @@ export async function POST(
       predecessorSessionId,
       hostToken
     );
+    const owners = new SupabaseRoomOwnerRepository(supabaseUrl, supabaseServiceKey);
+    const organizer = await owners.owner({ kind: "SESSION", id: predecessorSessionId }).catch(() => null);
+    if (organizer) await recordRoomOwner(owners, { kind: "SESSION", id: result.sessionId }, organizer);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof SessionNotFoundError) {
