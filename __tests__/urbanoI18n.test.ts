@@ -199,8 +199,8 @@ describe("the two languages carry the same table", () => {
   });
 
   it("the words of the upcoming-matches card: the state chips never say a match is NOT open, 'vs' is the same word in both languages, and one o'clock takes the singular article only in Spanish", () => {
-    expect(es["upcoming.state.next"]).toBe("Preselección");
-    expect(en["upcoming.state.next"]).toBe("Shortlisted");
+    expect(es["upcoming.state.next"]).toBe("Próximamente");
+    expect(en["upcoming.state.next"]).toBe("Coming soon");
     for (const text of [es["upcoming.state.next"], en["upcoming.state.next"]]) expect(text).not.toMatch(/no abierto|not open/i);
     expect(es["upcoming.vs"]).toBe("vs");
     expect(en["upcoming.vs"]).toBe("vs");
@@ -233,8 +233,8 @@ describe("the two languages carry the same table", () => {
     for (const text of [es["upcoming.disclaimer"], en["upcoming.disclaimer"]]) expect(text).not.toMatch(/premio|prize/i);
     expect(es["pred.lineup.title"]).toBe("Cartelera");
     expect(en["pred.lineup.title"]).toBe("Fixtures");
-    expect(es["pred.lineup.upcomingTitle"]).toBe("Próximos partidos (preselección)");
-    expect(en["pred.lineup.upcomingTitle"]).toBe("Upcoming matches (shortlist)");
+    expect(es["pred.lineup.upcomingTitle"]).toBe("Próximos partidos");
+    expect(en["pred.lineup.upcomingTitle"]).toBe("Upcoming matches");
     expect(es["pred.lineup.upcomingNote"]).toBe("Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.");
     expect(en["pred.lineup.upcomingNote"]).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
   });

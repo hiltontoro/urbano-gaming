@@ -403,6 +403,13 @@
     drawer.innerHTML = '<div class="session-menu-inner"><button type="button" class="session-menu-btn" data-close>' + cross +
       '</button><a href="/" data-home></a><a href="/#experiences" data-experiences></a><div class="session-langs" role="group">' +
       '<button type="button" data-session-lang="es" lang="es">Español</button><button type="button" data-session-lang="en" lang="en">English</button></div></div>';
+    // Whoever came from the administration portal gets the way back. The link grants nothing: the portal asks the server again.
+    var back = null;
+    if (new URLSearchParams(window.location.search).get("from") === "admin") {
+      back = document.createElement("a");
+      back.setAttribute("href", "/admin.html");
+      drawer.querySelector("[data-close]").insertAdjacentElement("afterend", back);
+    }
     brand.insertBefore(open, brand.firstChild);
     document.body.appendChild(drawer);
 
@@ -411,6 +418,7 @@
       open.setAttribute("aria-label", es ? "Menú" : "Menu");
       drawer.setAttribute("aria-label", es ? "Menú" : "Menu");
       drawer.querySelector("[data-close]").setAttribute("aria-label", es ? "Cerrar menú" : "Close menu");
+      if (back) back.textContent = es ? "← Administración" : "← Admin";
       drawer.querySelector("[data-home]").textContent = es ? "Inicio" : "Home";
       drawer.querySelector("[data-experiences]").textContent = es ? "Experiencias" : "Experiences";
       Array.prototype.forEach.call(drawer.querySelectorAll("[data-session-lang]"), function (button) {
