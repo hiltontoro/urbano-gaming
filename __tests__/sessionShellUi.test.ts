@@ -515,3 +515,21 @@ describe("integration with the released Poker table UI", () => {
     }
   });
 });
+
+describe("shared glow (/glow.css, one format for every experience)", () => {
+  const GLOW_CSS = read("public/glow.css");
+
+  it("is linked by both pages before the shared sheet, which takes its colors from it", () => {
+    for (const [name, html] of [["host.html", HOST_HTML], ["participant.html", PARTICIPANT_HTML]] as const) {
+      const glow = html.indexOf('<link rel="stylesheet" href="/glow.css">');
+      expect(glow, `${name} must link /glow.css`).toBeGreaterThan(-1);
+      expect(glow, name).toBeLessThan(html.indexOf('<link rel="stylesheet" href="/session-shell.css">'));
+    }
+  });
+
+  it("defines every glow variable the shared sheet uses", () => {
+    const used = [...new Set(SHELL_CSS.match(/--ug-[a-z-]+/g) ?? [])].sort();
+    expect(used.length).toBe(6);
+    for (const name of used) expect(GLOW_CSS, name).toContain(`${name}:`);
+  });
+});
