@@ -513,6 +513,53 @@ describe("the way to the big screen", () => {
     ]);
   });
 
+  it("stops on each answer while the big screen is open, and goes straight on without it", async () => {
+    for (const withScreen of [false, true]) {
+      const view = await model(["TRIVIA"]);
+      const state: Record<string, any> = {
+        ...view, state: "LOBBY_LOCKED", interactionState: "PROMPT_ACTIVE", currentEngineType: "MULTIPLE_CHOICE",
+        currentPrompt: { text: "Q1", options: ["a", "b"], correctOptionIndex: null },
+        preparedQuestions: [{ preparedQuestionId: "q2", ordinal: 2, promptText: "Q2", options: ["a", "b"], correctOptionIndex: 0, pointsForCorrect: 10, consumedAt: null }],
+      };
+      const posts: string[] = [];
+      const p = await page("host", {
+        storage: HOSTING,
+        respond: (url, body) => {
+          if (body === null) return { status: 200, json: JSON.parse(JSON.stringify(state)) };
+          const command = url.split("/").pop()!;
+          posts.push(command);
+          if (command === "close-submissions") state.interactionState = "SUBMISSIONS_CLOSED";
+          if (command === "reveal") state.interactionState = "RESULT_REVEAL";
+          if (command === "start") state.interactionState = "PROMPT_ACTIVE";
+          return { status: 200, json: {} };
+        },
+      });
+      const screenWindow = { closed: false, opener: p.w, postMessage() {} };
+      if (withScreen) {
+        const event = new p.w.MessageEvent("message", { data: { type: "urbano-pantalla:sala?" } });
+        Object.defineProperty(event, "origin", { value: "http://localhost" });
+        Object.defineProperty(event, "source", { value: screenWindow });
+        p.w.dispatchEvent(event);
+      }
+      await p.refresh();
+      const button = p.byId("btn-primary-action") as unknown as HTMLButtonElement;
+      expect(button.textContent).toBe(withScreen ? "Show Answer" : "Next Question");
+      button.click();
+      await settle();
+      await settle();
+      expect(posts).toEqual(withScreen ? ["close-submissions", "reveal"] : ["close-submissions", "reveal", "start"]);
+      if (withScreen) {
+        expect(button.textContent).toBe("Next Question");
+        button.click();
+        await settle();
+        expect(posts).toEqual(["close-submissions", "reveal", "start"]);
+        screenWindow.closed = true;
+        await p.refresh();
+        expect(button.textContent).toBe("Next Question");
+      }
+    }
+  });
+
   it("opens one window, and says so when the browser blocks it", async () => {
     const p = await page("host", { storage: HOSTING, model: await model(["TRIVIA"]) });
     const opened: unknown[][] = [];
@@ -520,13 +567,14 @@ describe("the way to the big screen", () => {
     p.w.open = (...args: unknown[]) => (opened.push(args), child);
     p.byId("btn-big-screen").click();
     p.byId("btn-big-screen").click();
-    expect(opened).toEqual([["/pantalla.html", "urbano-pantalla"]]);
+    expect(opened).toEqual([["/pantalla.html", "urbano-pantalla", "popup,width=1280,height=720"]]);
     expect(child.focused).toBe(1);
 
     child.closed = true;
     p.w.open = () => null;
     p.byId("btn-big-screen").click();
-    expect(p.byId("status-banner").textContent).toContain("blocked the new window");
+    await p.refresh();
+    expect(p.byId("bigScreenHint").textContent).toContain("blocked the new window");
   });
 
   it("tells which room it hosts only to a window it opened, on this site", async () => {

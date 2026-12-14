@@ -401,7 +401,7 @@
     switch (screen.scene) {
       case "lobby": content = lobby(h, doc, screen); break;
       case "inicio":
-        content = centred(h, NIGHT, "Partida " + screen.matchNumber, [screen.questionCount ? plural(screen.questionCount, "pregunta", "preguntas") + " preparadas" : "¡Atentos a la primera pregunta!"], "opening-title");
+        content = centred(h, NIGHT, "Partida " + screen.matchNumber, [screen.questionCount ? plural(screen.questionCount, "pregunta preparada", "preguntas preparadas") : "¡Atentos a la primera pregunta!"], "opening-title");
         break;
       case "pregunta":
       case "reveal": content = question(h, doc, screen, chosen); break;

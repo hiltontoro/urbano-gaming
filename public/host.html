@@ -1383,18 +1383,24 @@ function updateBigScreenButton() {
   for (const id of ["btn-big-screen", "bigScreenHint"]) document.getElementById(id).style.display = bigScreenAllowed() ? "" : "none";
 }
 
+// While it is open, each question stops on its answer until the host asks for the next one: the screen needs the time.
+const bigScreenOpen = () => !!bigScreen && !bigScreen.closed;
+
 function openBigScreen() {
-  if (bigScreen && !bigScreen.closed) {
+  if (bigScreenOpen()) {
     bigScreen.focus();
     return;
   }
-  bigScreen = window.open("/pantalla.html", "urbano-pantalla");
-  if (!bigScreen) renderNotice({ category: "info", message: "Your browser blocked the new window. Allow pop-ups for this site and try again." });
+  // a window of its own, not a tab: it is dragged to the TV while this page stays with the host
+  bigScreen = window.open("/pantalla.html", "urbano-pantalla", "popup,width=1280,height=720");
+  // said beside the button: the status banner is cleared by the next refresh
+  if (!bigScreen) document.getElementById("bigScreenHint").textContent = "Your browser blocked the new window. Allow pop-ups for this site and try again.";
 }
 
 window.addEventListener("message", (event) => {
   if (event.origin !== window.location.origin || !event.source || event.source.opener !== window) return;
   if (!event.data || event.data.type !== "urbano-pantalla:sala?") return;
+  bigScreen = event.source; // known again after this page is reloaded
   if (activeHostRuntimeType !== "SESSION" || !hostState.sessionId || !bigScreenAllowed()) return;
   event.source.postMessage(
     { type: "urbano-pantalla:sala", room: { sessionId: hostState.sessionId, roomCode: hostState.roomCode, hostToken: hostState.hostToken } },
@@ -2273,7 +2279,7 @@ function resolvePrimaryAction() {
   if (interactionLifecycleState === "PROMPT_ACTIVE") {
     hideTurnTypeUI();
     if (currentEngineType === "MULTIPLE_CHOICE") {
-      btn.textContent = "Next Question";
+      btn.textContent = bigScreenOpen() ? "Show Answer" : "Next Question";
       btn.onclick = triviaNextQuestion;
     } else {
       btn.textContent = "Close Submissions";
@@ -2285,7 +2291,7 @@ function resolvePrimaryAction() {
   if (interactionLifecycleState === "SUBMISSIONS_CLOSED") {
     hideTurnTypeUI();
     if (currentEngineType === "MULTIPLE_CHOICE") {
-      btn.textContent = "Next Question";
+      btn.textContent = bigScreenOpen() ? "Show Answer" : "Next Question";
       btn.onclick = triviaNextQuestion;
     } else {
       btn.textContent = "Reveal Results";
@@ -4028,6 +4034,7 @@ async function triviaNextQuestion() {
       if (r.status !== 200) { renderNotice(classifyError(r)); return; }
       renderNotice(null);
       await hostRefresh();
+      if (bigScreenOpen()) return; // stay on the answer; the next click starts the next question
     }
     if (interactionLifecycleState === "RESULT_REVEAL") {
       const next = lowestUnconsumedPreparedQuestion();

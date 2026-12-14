@@ -30,7 +30,7 @@
     "Sign in to open a room. Whoever joins does not need an account.": "Iniciá sesión para abrir una sala. Quienes entran a jugar no necesitan cuenta.",
     "Sign in to open a room.": "Iniciá sesión para abrir una sala.",
     "Room Code": "Código de la sala", "Share this with participants at": "Compartí el código para que entren en",
-    "Big screen": "Pantalla grande", "For a TV: drag the new window there and choose full screen.": "Para un televisor: arrastrá la ventana nueva y ponela en pantalla completa.",
+    "Big screen": "Pantalla grande", "Show Answer": "Mostrar respuesta", "For a TV: drag the new window there and choose full screen.": "Para un televisor: arrastrá la ventana nueva y ponela en pantalla completa.",
     "Your browser blocked the new window. Allow pop-ups for this site and try again.": "El navegador bloqueó la ventana. Permití las ventanas emergentes de este sitio y probá de nuevo.",
     "Table Ended": "Mesa cerrada", "Start Hand": "Repartir mano", "End Table": "Cerrar mesa", "Seat": "Asiento", "Player": "Jugador",
     "In hand": "En la mano", "Host controls": "Controles del host", "Submission Progress": "Respuestas recibidas",
