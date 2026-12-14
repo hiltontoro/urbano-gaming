@@ -1527,12 +1527,13 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     "overscroll-behavior:contain",
     "box-sizing:border-box",
     "border-radius:24px",
-    "border:1px solid #2a2a2a",
-    "background:linear-gradient(180deg,#1d1a0f 0,#0d0c09 130px,#0a0a0a 190px) #0a0a0a",
+    "border:1px solid rgba(124,58,237,0.3)",
+    // The same purple glow as the cards of the site (public/glow.css); gold stays on what signs in.
+    "background:radial-gradient(130% 60% at 100% 0%,rgba(124,58,237,0.17),transparent 64%) #0a0a0a",
     "color:#f5f1e8",
     // The window is dark on every page, whatever the page is.
     "color-scheme:dark",
-    "box-shadow:0 30px 80px rgba(0,0,0,0.65)",
+    "box-shadow:0 30px 80px rgba(0,0,0,0.65),0 0 44px -8px rgba(124,58,237,0.4)",
     "text-align:left",
     "font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",Roboto,sans-serif",
     "font-size:14px",
@@ -2052,7 +2053,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function renderCodeProfileRetry() {
-    const retry = button(tr("verifiedCode.retry", "Retry sign-in check"), "data-retry-code-profile");
+    const retry = button(tr("verifiedCode.retry", "Retry sign-in check"), "data-retry-code-profile", true);
     const change = linkButton(
       channel === "phone" ? tr("auth.code.otherNumber", "Use a different number") : tr("auth.code.otherEmail", "Use a different email"),
       "data-change"
@@ -2621,7 +2622,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function renderUnverified() {
-    const retry = button(tr("identityRepair.retryAccess", "Retry access check"), "data-retry-access");
+    const retry = button(tr("identityRepair.retryAccess", "Retry access check"), "data-retry-access", true);
     const leave = linkButton(tr("auth.signOut", "Sign out"), "data-access-signout");
     show(note(tr("identityRepair.verifySession", "We couldn't verify your session. Check your access before continuing.")), retry, centered(leave), messageLine());
     retry.addEventListener("click", () => openPanel());

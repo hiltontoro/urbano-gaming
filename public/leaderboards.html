@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
    * URBANO Gaming public shell — the same header, navigation, language selector and footer as the other pages. Built on Gaming Member
@@ -140,6 +141,9 @@
     .primary-nav { padding: 0 16px 2px; }
     .back-link, .content, .page-heading { padding-left: 16px; padding-right: 16px; }
   }
+
+  /* The shared glow (public/glow.css, Founder 2026-12-13). */
+  .card { background-image: var(--ug-glow-bg); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 </style>
 </head>
 <body>
@@ -351,5 +355,6 @@ UrbanoAuth.attachSignInButton(
   { accountLink: document.getElementById("account-link") }
 );
 </script>
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>

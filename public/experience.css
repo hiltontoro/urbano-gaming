@@ -294,6 +294,8 @@ span.xf-btn { cursor: default; color: #d6d1c3; border: 1.5px dashed rgba(245, 24
 .lp-h2 { margin: 0 0 16px; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
 .lp-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
 .lp-step { counter-increment: step; border: 1px solid var(--line); border-radius: 14px; background: var(--bg-card); padding: 18px; }
+/* a page that links /glow.css opts a card in with .ug-glow (the shadow comes from there) */
+.lp-step.ug-glow { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); }
 .lp-step::before {
   content: counter(step); display: inline-grid; place-items: center; width: 30px; height: 30px; margin-bottom: 12px;
   border-radius: 50%; border: 1px solid var(--accent); color: var(--accent); font-size: 14px; font-weight: 800;

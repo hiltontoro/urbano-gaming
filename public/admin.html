@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/experience.css">
 <style>
   /*
@@ -60,7 +61,7 @@
   .muted { color: var(--muted); font-size: 14px; margin: 0; line-height: 1.55; }
 
   /* ---------- tabs: one per experience ---------- */
-  #portal nav ul { list-style: none; display: flex; gap: 8px; margin: 0; padding: 0 0 6px; overflow-x: auto; }
+  #portal nav ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; }
   #portal nav button { white-space: nowrap; font-size: 13px; color: var(--muted); border-color: var(--line); padding: 8px 16px; }
   #portal nav button[aria-current="page"] { color: var(--ink); border-color: var(--ink); }
 
@@ -117,8 +118,9 @@
   /* ---------- URBANO Score: match, result, winners ---------- */
   .card > * + * { margin-top: 14px; }
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  button.primary:not(:disabled), .open-tool { background: var(--gold); border-color: var(--gold); color: #111; font-weight: 700; }
-  button.primary:not([aria-disabled="true"]):hover { background: var(--gold); border-color: #fff; }
+  button.primary:not(:disabled), .open-tool { background: var(--primary-fill); border-color: transparent; color: var(--primary-ink); font-weight: 700; }
+  button.primary:not([aria-disabled="true"]):hover { background: #fff; border-color: transparent; }
+  .steps { margin-bottom: 0; padding-left: 20px; font-size: 14px; line-height: 1.8; }
   select, input[type="text"] {
     font: inherit; font-size: 16px; min-width: 0; max-width: 100%; min-height: 46px; padding: 10px 12px; border-radius: 12px;
     border: 1px solid rgba(245, 241, 232, 0.42); background: var(--bg-page); color: var(--ink);
@@ -171,6 +173,10 @@
     #gate:has(#gate-detail:empty):has(#gate-actions[hidden])::before { animation: none; }
     *, *::before, *::after { transition: none !important; }
   }
+
+  /* The shared glow (public/glow.css, Founder 2026-12-13). */
+  .admin .card { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+  .admin #winners-box { background: var(--ug-win-bg), var(--bg-card); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
 </style>
 </head>
 <body class="admin">
@@ -214,7 +220,9 @@
 
 <footer>URBANO Gaming — Administración</footer>
 
+<script src="/urbanoI18n.js"></script>
 <script src="/urbanoAuth.js"></script>
 <script src="/adminPortal.js"></script>
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>

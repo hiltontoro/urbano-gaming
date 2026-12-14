@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
    * URBANO Score (historically "Soccer Predictions": this file's name, its route and its identifiers keep that name) — real Experience. Built on Gaming Member
@@ -117,11 +118,13 @@
     color: #b57cff; background: var(--exp-purple-bg); border: 1px solid rgba(124, 58, 237, 0.5); padding: 4px 10px; border-radius: 6px;
   }
 
+  /* The glow of glow.css, shared with the other experiences: purple on every match card, gold only on the card that announces a winner. */
   .card {
-    border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2);
+    border-radius: 14px; border: 1px solid var(--ug-glow-border); background: var(--ug-glow-bg), var(--surface-2);
+    box-shadow: var(--ug-glow-shadow);
     padding: 20px; margin: 0 0 18px;
   }
-  .card.accent { border-color: var(--exp-purple); box-shadow: 0 0 0 1px rgba(124,58,237,0.14), 0 0 24px var(--exp-purple-glow); }
+  .card.ug-win { border-color: var(--ug-win-border); background: var(--ug-win-bg), var(--surface-2); box-shadow: var(--ug-win-shadow); }
 
   .match-teams {
     display: flex; align-items: center; justify-content: center; gap: 14px;
@@ -294,6 +297,7 @@
   .lineup-upcoming { margin: 22px 0 0; }
   .lineup-upcoming h3 { font-size: 16px; font-weight: 800; margin: 0 0 4px; }
   .upcoming-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+  .upcoming-month h4 { margin: 8px 0 0; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
   .upcoming-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); }
   .upcoming-teams { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; font-weight: 700; line-height: 1.35; }
   .upcoming-team { display: inline-flex; align-items: center; gap: 6px; }
@@ -423,7 +427,7 @@
     "shell.footer.tecnomovi": "TecnoMovi — ir a tecnomovi.com",
     "shell.footer.legal": "Términos, privacidad y reglas",
     "upcoming.vs": "vs",
-    "upcoming.state.next": "Preselección",
+    "upcoming.state.next": "Próximamente",
     "upcoming.state.scheduled": "Participación programada",
     "upcoming.state.open": "Abierto para participar",
     "upcoming.state.closed": "Cerrado",
@@ -541,9 +545,11 @@
     "pred.access.history": "Mis participaciones y premios",
     "pred.access.note": "Tus participaciones en partidos finalizados y el estado de tus premios.",
     "pred.lineup.title": "Cartelera",
-    "pred.lineup.upcomingTitle": "Próximos partidos (preselección)",
+    "pred.lineup.upcomingTitle": "Próximos partidos",
     "pred.lineup.upcomingNote": "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.",
     "pred.lineup.upcomingLabel": "Lista de próximos partidos",
+    "pred.lineup.months": "Enero|Febrero|Marzo|Abril|Mayo|Junio|Julio|Agosto|Septiembre|Octubre|Noviembre|Diciembre",
+    "pred.lineup.whenTentative": "{weekday} {day} {month} · Fecha y horario por confirmar",
     "pred.history.title": "Historial",
     "pred.history.intro": "Partidos finalizados, con tu participación y tus premios.",
     "pred.history.empty": "Todavía no hay partidos finalizados.",
@@ -1024,6 +1030,15 @@ function i18nSpan(key) {
   const span = document.createElement("span");
   setText(span, key);
   return span;
+}
+
+// The card of a match where this person won a prize that stands is the one that announces a winner, so it gets the gold. A prize that a
+// result correction replaced, or that the venue is still reviewing, is not one to announce; nor is a match whose prizes are only proposed
+// (the page says that such a participation creates no right to a prize).
+function markWinnerCard(card, match, qualification) {
+  if (!qualification || qualification.supersededAt || match.provisionalPrizes === true) return;
+  if (qualification.underReview && !qualification.redeemedAt) return;
+  card.classList.add("ug-win");
 }
 
 function buildPrizeQualifiedLine(match, qualification) {
@@ -2562,6 +2577,7 @@ function renderProgressive(card, body, match, mine, authState, kickoffPassed) {
   if (kickoffPassed || match.finalized) removeLadderDraft(draftKey);
   if (match.finalized && mine.evaluation && mine.prediction) {
     body.appendChild(buildLadderResult(match, mine));
+    markWinnerCard(card, match, mine.qualification);
     return card;
   }
   const savedNow = () => (mine.prediction && mine.prediction.predictionContract === "PROGRESSIVE_LADDER_V1" ? mine.prediction : null);
@@ -2743,6 +2759,7 @@ async function renderMatch(match) {
     `));
     if (mine.qualification) {
       body.querySelector("[data-prize-slot]").appendChild(buildPrizeQualifiedLine(match, mine.qualification));
+      markWinnerCard(card, match, mine.qualification);
     }
     return card;
   }
@@ -3092,7 +3109,7 @@ function startUpcoming(serverMatches) {
   // The preselection is information and fails alone: if it cannot start, the lineup and the history (the person's prizes) stay as they are.
   // Only matches the server does not have are listed (hideTwins): the server's own card, in the lineup above, is the one that counts.
   try {
-    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
+    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, limit: Infinity, monthsKey: "pred.lineup.months", tentativeKey: "pred.lineup.whenTentative", onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
   } catch (err) {
     console.error("Soccer Predictions: the preselection did not start:", err);
     upcomingHandle = null;
@@ -3189,5 +3206,6 @@ UrbanoI18n.onChange(() => {
 });
 </script>
 
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>
