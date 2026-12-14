@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>URBANO Trivia · pantalla grande</title>
+  <link rel="icon" href="/trivia-screen-assets/urbano-gaming-pixel-symbol.png">
+  <link rel="stylesheet" href="/trivia-screen.css">
+</head>
+<body>
+  <main id="viewport">
+    <div id="stage">
+      <div id="scene"></div>
+      <div id="confetti" aria-hidden="true"></div>
+      <div id="measure" aria-hidden="true"></div>
+    </div>
+  </main>
+  <nav id="controls" aria-label="Controles de la pantalla">
+    <button type="button" id="btn-back" title="Atrás (←)" disabled>‹ Atrás</button>
+    <button type="button" id="btn-next" class="primary" title="Siguiente (→ o barra espaciadora)" disabled>Siguiente</button>
+    <button type="button" id="btn-alt" hidden></button>
+    <button type="button" id="btn-view" hidden></button>
+    <button type="button" id="btn-pause" hidden></button>
+    <button type="button" id="btn-fullscreen" title="Pantalla completa (F)">Pantalla completa</button>
+  </nav>
+  <p id="connection" role="status" hidden>Sin conexión con el servidor. Reintentando…</p>
+  <p id="notice" role="status" hidden></p>
+  <p id="announce" class="visually-hidden" aria-live="polite"></p>
+  <noscript><p class="noscript">Esta pantalla necesita JavaScript.</p></noscript>
+  <script src="/triviaScreenQr.js"></script>
+  <script src="/triviaScreenModel.js"></script>
+  <script src="/triviaScreenRender.js"></script>
+  <script src="/pantallaSala.js"></script>
+  <script src="/pantalla.js"></script>
+</body>
+</html>

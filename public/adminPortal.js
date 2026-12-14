@@ -443,6 +443,7 @@
     nav.appendChild(list);
 
     function open(id) {
+      if (id === "rooms") loadRooms();
       panels.forEach((panel, key) => (panel.hidden = key !== id));
       links.forEach((button, key) => (key === id ? button.setAttribute("aria-current", "page") : button.removeAttribute("aria-current")));
     }
@@ -452,6 +453,77 @@
       const element = node("ul", null, { class: "steps" });
       element.append(...lines.map((line) => node("li", line)));
       return element;
+    }
+
+    // ---- my open rooms -----------------------------------------------------------------------------------------------------------
+    // Only the rooms this account opened. The tab is read when it is opened, and it says so if the server cannot keep the record yet.
+
+    const ROOMS_PATH = "/api/gaming/my-rooms";
+    const ROOM_NAMES = { TRIVIA: "Trivia", QUIZ: "Quiz", DUEL: "Duelos", POKER: "Poker" };
+    const roomsItem = node("li");
+    const roomsTab = node("button", "Mis salas", { type: "button", id: "tab-rooms" });
+    roomsTab.addEventListener("click", () => open("rooms"));
+    roomsItem.appendChild(roomsTab);
+    list.appendChild(roomsItem);
+    links.set("rooms", roomsTab);
+
+    const roomsBox = node("section", null, { id: "rooms", class: "card", "aria-labelledby": "rooms-title" });
+    const roomsStatus = node("p", "", { id: "rooms-status", class: "muted", role: "status", "aria-live": "polite" });
+    const roomsList = node("ul", null, { id: "rooms-list", class: "applications" });
+    const refreshRooms = node("button", "Actualizar", { type: "button", id: "btn-rooms-refresh" });
+    refreshRooms.addEventListener("click", () => loadRooms());
+    roomsBox.append(node("h2", "Mis salas abiertas", { id: "rooms-title" }), roomsStatus, roomsList, refreshRooms);
+    panels.set("rooms", roomsBox);
+    let roomsSeq = 0;
+
+    async function loadRooms(after) {
+      const mySeq = (roomsSeq += 1);
+      roomsList.replaceChildren();
+      roomsStatus.textContent = "Cargando salas…";
+      const answer = await requestAs(userId, ROOMS_PATH, mine);
+      if (answer === STALE || mySeq !== roomsSeq) return;
+      if (answer.status === 401) return rejectSession();
+      const body = answer.status === 200 ? answer.body : null;
+      if (!body || !Array.isArray(body.rooms)) {
+        roomsStatus.textContent = "No se pudieron cargar las salas. Usa «Actualizar».";
+        return;
+      }
+      if (body.available === false) {
+        roomsStatus.textContent = "Este servidor todavía no guarda quién abrió cada sala.";
+        return;
+      }
+      const rooms = body.rooms.filter((r) => r && ROOM_NAMES[r.experience] && RECORD_ID.test(String(r.id)));
+      const count = rooms.length === 0 ? "No tienes salas abiertas." : rooms.length === 1 ? "1 sala abierta." : rooms.length + " salas abiertas.";
+      roomsStatus.textContent = after ? after + " " + count : count;
+      roomsList.append(...rooms.map(roomRow));
+    }
+
+    function roomRow(room) {
+      const item = node("li", null, { class: "application" });
+      const name = ROOM_NAMES[room.experience] + " · " + String(room.roomCode);
+      const when = Number.isNaN(Date.parse(room.createdAt)) ? "" : " · " + new Date(room.createdAt).toLocaleString("es");
+      const closeButton = node("button", "Cerrar", { type: "button", "aria-label": "Cerrar " + name });
+      closeButton.addEventListener("click", () => closeRoom(room, name));
+      item.append(node("p", name + when), closeButton);
+      return item;
+    }
+
+    function closeRoom(room, name) {
+      if (writing || !window.confirm("¿Cerrar " + name + "? Quienes estén dentro ya no podrán seguir jugando.")) return;
+      writeOnce(async () => {
+        roomsStatus.textContent = "Cerrando…";
+        const answer = await postAs(userId, ROOMS_PATH + "/close", { kind: room.kind, id: room.id }, mine, () => {
+          sending = "el cierre de " + name;
+          return true;
+        });
+        if (answer === STALE) return;
+        sending = "";
+        if (answer.kind === "unsent") return (roomsStatus.textContent = "No se envió nada. Vuelve a intentarlo.");
+        if (answer.status === 401) return rejectSession();
+        if (answer.status === 409) return (roomsStatus.textContent = "Hay una mano en curso: termínala antes de cerrar la mesa.");
+        // Whatever else happened, the list is read again so that what is on screen is what the server holds.
+        await loadRooms(answer.status === 200 ? name + " cerrada." : "No se pudo confirmar el cierre.");
+      });
     }
 
     TABS.filter((tab) => tab.href).forEach((tab) => {

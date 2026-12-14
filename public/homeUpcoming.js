@@ -370,62 +370,116 @@
     return span;
   }
 
-  /* Draws the list. Every word that comes from data is set as text, never as markup. Two options change what a page shows: `monthsKey` (a
-     "|"-separated list of month names) puts a month heading before the first row of each Honduras month, and `tentativeKey` is the sentence of an
-     entry marked `tentative` (its date is only the round's nominal one); without it such a row reads like any other date without an hour. */
+  /* One match of the list. In the agenda the day heading already says the date, so the row carries only its hour, and the state is named only
+     when it is not the ordinary "announced" one (the agenda says that once, above the list). */
+  function matchRow(doc, item, t, opts, agenda) {
+    var li = make(doc, "li", "upcoming-item");
+    li.setAttribute("data-state", item.state);
+    li.setAttribute("data-match", item.entry.id);
+    li.setAttribute("data-time", item.hasTime ? "set" : "tbc");
+    var teams = make(doc, "div", "upcoming-teams");
+    teams.appendChild(teamNode(doc, item.entry.home));
+    // "vs." and the away team stay together when the pair has to wrap
+    var away = make(doc, "span", "upcoming-away");
+    away.appendChild(make(doc, "span", "upcoming-vs", t("upcoming.vs")));
+    away.appendChild(teamNode(doc, item.entry.away));
+    teams.appendChild(away);
+    var meta = make(doc, "div", "upcoming-meta");
+    var comp = make(doc, "span", "upcoming-comp", typeof item.entry.competition === "string" ? item.entry.competition : "");
+    var tentative = !item.hasTime && item.entry.tentative === true;
+    if (tentative) li.setAttribute("data-tentative", "true");
+    var time = null;
+    if (!agenda) {
+      time = make(doc, "time", "upcoming-time", item.hasTime ? whenText(item.start, t) : whenDateText(item.start, t));
+    } else if (!tentative) {
+      time = make(doc, "time", "upcoming-time", item.hasTime ? clockText(hondurasParts(item.start), t) : t(opts.agenda.tbcKey));
+    }
+    if (time) time.setAttribute("datetime", item.hasTime ? item.entry.kickoffAt : isoDay(item.start));
+    // where the hour (or the date) was read and when it was last compared: carried by the row, so what a person sees can be audited
+    if (item.traceable) {
+      li.setAttribute("data-source", item.entry.source);
+      li.setAttribute("data-verified", item.entry.verifiedAt);
+    }
+    if (agenda && time) meta.appendChild(time);
+    meta.appendChild(comp);
+    if (!agenda) meta.appendChild(time);
+    li.appendChild(teams);
+    li.appendChild(meta);
+    if (!agenda || item.state !== "next") li.appendChild(make(doc, "span", "upcoming-chip state-" + item.state, t(STATE_KEY[item.state])));
+    if (item.state === "scheduled" && item.opensAt != null) {
+      li.appendChild(make(doc, "span", "upcoming-opens", opensAtText(item.opensAt, t)));
+    }
+    return li;
+  }
+
+  /* A month heading, when the month of `ms` is not the one of the last heading. Returns the label now in force. */
+  function monthHeading(host, ms, monthNames, previous) {
+    var p = hondurasParts(ms);
+    var label = (monthNames[p.month] || "") + " " + p.year;
+    if (label !== previous) {
+      var month = make(host.ownerDocument, "li", "upcoming-month"); // a list item like the rest: a list may only own items
+      month.appendChild(make(host.ownerDocument, "h4", null, label));
+      host.appendChild(month);
+    }
+    return label;
+  }
+
+  /* The rows as an agenda: one block per Honduras day, its date on the left and that day's matches beside it. Matches of a round whose date is
+     not set are listed under the round, never under a day. */
+  function renderAgenda(host, items, t, opts, monthNames) {
+    var doc = host.ownerDocument;
+    var groups = [];
+    var byKey = {};
+    items.forEach(function (item) {
+      var round = !item.hasTime && item.entry.tentative === true;
+      var key = (round ? "round " : "day ") + isoDay(item.start);
+      if (!byKey[key]) {
+        byKey[key] = { round: round, start: item.start, items: [] };
+        groups.push(byKey[key]);
+      }
+      byKey[key].items.push(item);
+    });
+    var heading = null;
+    groups.forEach(function (group) {
+      if (monthNames) heading = monthHeading(host, group.start, monthNames, heading);
+      var block = make(doc, "li", group.round ? "upcoming-day upcoming-round" : "upcoming-day");
+      block.setAttribute("data-day", isoDay(group.start));
+      var words = dateVars(hondurasParts(group.start), t);
+      var date = make(doc, "h5", "upcoming-date", group.round ? t(opts.agenda.roundKey, words) : null);
+      if (!group.round) {
+        date.appendChild(make(doc, "span", "upcoming-dow", words.weekday));
+        date.appendChild(doc.createTextNode(" "));
+        date.appendChild(make(doc, "span", "upcoming-dom", words.day));
+      }
+      block.appendChild(date);
+      var events = make(doc, "ul", "upcoming-events");
+      events.setAttribute("role", "list");
+      group.items.forEach(function (item) { events.appendChild(matchRow(doc, item, t, opts, true)); });
+      block.appendChild(events);
+      host.appendChild(block);
+    });
+  }
+
+  /* Draws the list. Every word that comes from data is set as text, never as markup. Options that change what a page shows: `monthsKey` (a
+     "|"-separated list of month names) puts a month heading before the first row of each Honduras month; `agenda` ({ tbcKey, roundKey }: the
+     words for an hour not yet set and for a round without a date) draws the rows grouped by day (see renderAgenda). */
   function render(host, items, t, opts) {
     var doc = host.ownerDocument;
     var monthNames = opts && opts.monthsKey ? String(t(opts.monthsKey)).split("|") : null;
-    var heading = null;
     host.textContent = "";
     if (!items.length) {
       host.appendChild(make(doc, "li", "upcoming-none", t("upcoming.none")));
       return;
     }
-    items.forEach(function (item) {
-      if (monthNames) {
-        var p = hondurasParts(item.start);
-        var label = (monthNames[p.month] || "") + " " + p.year;
-        if (label !== heading) {
-          heading = label;
-          var month = make(doc, "li", "upcoming-month"); // a list item like the rest: a list may only own items
-          month.appendChild(make(doc, "h4", null, label));
-          host.appendChild(month);
-        }
-      }
-      var li = make(doc, "li", "upcoming-item");
-      li.setAttribute("data-state", item.state);
-      li.setAttribute("data-match", item.entry.id);
-      li.setAttribute("data-time", item.hasTime ? "set" : "tbc");
-      var teams = make(doc, "div", "upcoming-teams");
-      teams.appendChild(teamNode(doc, item.entry.home));
-      // "vs." and the away team stay together when the pair has to wrap
-      var away = make(doc, "span", "upcoming-away");
-      away.appendChild(make(doc, "span", "upcoming-vs", t("upcoming.vs")));
-      away.appendChild(teamNode(doc, item.entry.away));
-      teams.appendChild(away);
-      var meta = make(doc, "div", "upcoming-meta");
-      meta.appendChild(make(doc, "span", "upcoming-comp", typeof item.entry.competition === "string" ? item.entry.competition : ""));
-      var tentative = !item.hasTime && item.entry.tentative === true;
-      if (tentative) li.setAttribute("data-tentative", "true");
-      var time = make(doc, "time", "upcoming-time", item.hasTime ? whenText(item.start, t)
-        : tentative && opts && opts.tentativeKey ? t(opts.tentativeKey, dateVars(hondurasParts(item.start), t)) : whenDateText(item.start, t));
-      time.setAttribute("datetime", item.hasTime ? item.entry.kickoffAt : isoDay(item.start));
-      // where the hour (or the date) was read and when it was last compared: carried by the row, so what a person sees can be audited
-      if (item.traceable) {
-        li.setAttribute("data-source", item.entry.source);
-        li.setAttribute("data-verified", item.entry.verifiedAt);
-      }
-      meta.appendChild(time);
-      var chip = make(doc, "span", "upcoming-chip state-" + item.state, t(STATE_KEY[item.state]));
-      li.appendChild(teams);
-      li.appendChild(meta);
-      li.appendChild(chip);
-      if (item.state === "scheduled" && item.opensAt != null) {
-        li.appendChild(make(doc, "span", "upcoming-opens", opensAtText(item.opensAt, t)));
-      }
-      host.appendChild(li);
-    });
+    if (opts && opts.agenda) {
+      renderAgenda(host, items, t, opts, monthNames);
+    } else {
+      var heading = null;
+      items.forEach(function (item) {
+        if (monthNames) heading = monthHeading(host, item.start, monthNames, heading);
+        host.appendChild(matchRow(doc, item, t, opts, false));
+      });
+    }
     // the crests are decoration drawn by the central module; a team without one is just its name
     if (w.UrbanoClubCrests && typeof w.UrbanoClubCrests.decorate === "function") w.UrbanoClubCrests.decorate(host);
   }

@@ -524,7 +524,8 @@ describe("Predictions — the fixtures, the shortlist and the history, in both l
     // which ones, not only how many: every entry of the data file, in its order (at this date none has passed), under the two months to come
     expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-item")).map((li) => li.getAttribute("data-match"))).toEqual(LISTED_IDS);
     expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["Noviembre 2026", "Diciembre 2026", "Enero 2027"]);
-    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual(Array(LISTED_IDS.length).fill("Próximamente"));
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual([]);
+    expect(page.text("#lineup-upcoming .upcoming-soon")).toBe("Próximamente");
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("Lista de próximos partidos");
     expect(page.text("#score-access-history")).toBe("Mis participaciones y premios");
   });
@@ -541,9 +542,10 @@ describe("Predictions — the fixtures, the shortlist and the history, in both l
     expect(page.text("#historial-title")).toBe("History");
     expect(page.text("#historial .score-section-intro")).toBe("Finished matches, with your participation and your prizes.");
     expect(page.q("#score-upcoming")).toBe(list);
-    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual(Array(LISTED_IDS.length).fill("Coming soon"));
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual([]);
+    expect(page.text("#lineup-upcoming .upcoming-soon")).toBe("Coming soon");
     // a round without an official date reads in the English order, like every other row
-    expect(page.text('#score-upcoming li[data-match="DE26-062"] time')).toBe("Sun, Jan 10 · Date and time to be confirmed");
+    expect(page.q('#score-upcoming li[data-match="DE26-062"]')!.closest(".upcoming-day")!.querySelector(".upcoming-date")!.textContent).toBe("Round of Jan 10 · date and time to be confirmed");
     expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["November 2026", "December 2026", "January 2027"]);
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("List of upcoming matches");
     expect(page.text("#score-access-history")).toBe("My participations and prizes");

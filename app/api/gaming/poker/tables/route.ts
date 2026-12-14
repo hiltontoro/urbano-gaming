@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createTable } from "@/lib/gaming/poker/createTable";
-import { hostSignInRefusal } from "@/lib/gaming/hostSignIn";
+import { signedInHost } from "@/lib/gaming/hostSignIn";
+import { recordRoomOwner, SupabaseRoomOwnerRepository } from "@/lib/gaming/roomOwners";
 import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepository";
 
 /**
@@ -24,8 +25,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const refusal = await hostSignInRefusal(request, supabaseUrl, supabaseServiceKey);
-  if (refusal) return refusal;
+  const host = await signedInHost(request, supabaseUrl, supabaseServiceKey);
+  if (host.refusal) return host.refusal;
 
   let body: Record<string, unknown> = {};
   try {
@@ -46,6 +47,7 @@ export async function POST(request: Request) {
 
   try {
     const result = await createTable(repo, config);
+    await recordRoomOwner(new SupabaseRoomOwnerRepository(supabaseUrl, supabaseServiceKey), { kind: "POKER_TABLE", id: result.pokerTableId }, host.authUserId);
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof Error && err.message.startsWith("Poker table")) {
