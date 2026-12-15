@@ -50,10 +50,14 @@ describe.each(repositories)("Level 33 rooms kept in %s", (_name, make) => {
     return { repo, rooms, key, host, ana, beto, code: host.code, roomId };
   }
 
-  /** Plays until the first round game, which in the rehearsal is painting a selfie, and finishes it. */
+  /** Asks for the painted selfie as the first round game, plays until it comes and finishes it. */
   async function paintedRound(t: Awaited<ReturnType<typeof room>>) {
     const { rooms, code, host, ana, beto } = t;
     await rooms.act(code, host.token, { type: "start" }, NOW);
+    const stored = (await t.repo.load(code))!;
+    const document = stored.document as { game: { openingChallenges: string[] } };
+    document.game.openingChallenges = ["P-20"];
+    expect(await t.repo.save(stored.roomId, stored.version, { document, putPhotos: [], deletePhotos: [] })).toBe(true);
     let now = NOW;
     let view = await rooms.read(code, host.token, now);
     for (let i = 0; i < 80 && !view.game!.challenge; i += 1) {

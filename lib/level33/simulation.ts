@@ -81,7 +81,7 @@ export const DEFAULT_BOTS: Bots = { pass: 0.05, fulfil: 0.85, judge: 0.9, duelAc
  * whoever lands on it, with the bots above. A test checks these against
  * what the simulation measures.
  */
-export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 0, ROULETTE: 2.0, ROULETTE_BAD: -2.0, CHOICE: 1.4 } as const;
+export const ASSUMED_VALUES = { TRUTH_OR_DARE: 2.0, DUEL: 0, ROULETTE: 2.0, ROULETTE_BAD: -1.4, CHOICE: 1.4 } as const;
 
 /** Expected points of ending a move on a space. */
 function spaceValue(space: Space): number {

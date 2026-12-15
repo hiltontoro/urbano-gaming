@@ -80,11 +80,13 @@
   .photo img { display:block; width:100%; height:100%; object-fit:cover; }
   .photo canvas { position:absolute; inset:0; background:transparent; }
   .photo .gone { position:absolute; inset:0; display:grid; place-items:center; color:var(--mute); font-size:14px; }
-  .refpic { display:block; width:130px; height:130px; margin:6px auto; background:#fff; border-radius:12px; }
   .rules li { margin:8px 0; }
   #closer { background:#000d; overflow:auto; z-index:6; }
   #closer .sheet { width:100%; max-width:440px; margin:auto; background:var(--card); border:1px solid var(--line2); border-radius:20px; padding:18px; }
   #closer .sheet button { width:100%; }
+  .qr { display:block; width:100%; max-width:300px; margin:10px auto; border-radius:12px; }
+  .link { font-size:13px; color:var(--mute); text-align:center; overflow-wrap:anywhere; user-select:all; }
+  .invited { text-align:center; }
   button.danger { background:var(--red); color:#fff; }
   .farewell { color:var(--good); }
   .choices { display:grid; gap:8px; margin-top:10px; }
@@ -102,12 +104,14 @@
 <main>
   <h1><span class="eyebrow">Juego de mesa</span><br />URBANO Level 33</h1>
   <p id="error"></p>
+  <div id="invited"></div>
   <div id="app"></div>
 </main>
 <div id="dock"><div class="inner"></div></div>
 <div id="modal" class="overlay" role="dialog" aria-modal="true"></div>
 <div id="stage" class="overlay" aria-live="polite"></div>
 <div id="closer" class="overlay" role="dialog" aria-modal="true"></div>
+<script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script>
 (function () {
   "use strict";
@@ -129,7 +133,9 @@
   var tapLocal = null;     // when this phone started its own clock
   var walking = null;      // the move being animated: { playerId, position }
   var minimized = "";      // the popup the player put aside
-  var joinMode = null;     // before a room: null (choose), "join" or "create"
+  var invited = readInvite();  // the room a shared link or QR brought, until it is used or set aside
+  var joinMode = invited ? "join" : null;  // before a room: null (choose), "join" or "create"
+  var showingQr = false;
   var stillOpen = null;    // creating was refused: this phone's room that is still open, and the name typed
   var farewell = "";       // said once, after closing a room
   var closer = document.getElementById("closer");
@@ -145,6 +151,17 @@
     return key;
   }
 
+  // The invitation carries the room code and nothing else: it opens no seat by itself.
+  function readInvite() {
+    var code = (new URLSearchParams(location.search).get("sala") || "").trim().toUpperCase();
+    return /^[A-Z0-9]{4,8}$/.test(code) ? code : null;
+  }
+  function clearInvite() {
+    if (!invited) return;
+    invited = null;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    drawInvited();
+  }
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   function save() { try { if (session) localStorage.setItem(KEY, JSON.stringify(session)); else localStorage.removeItem(KEY); } catch (e) {} }
   function serverNow() { return Date.now() + offset; }
@@ -196,11 +213,17 @@
   function take(result) {
     if (!result.ok) {
       fail(result.data && result.data.error);
-      if (result.status === 401 || result.status === 404) { session = null; view = null; seen = null; save(); render(); }
+      if (result.status === 401 || result.status === 404) {
+        session = null; view = null; seen = null; save();
+        // an old room that is gone says nothing about the one this phone was invited to
+        if (invited) { joinMode = "join"; errorBox.textContent = ""; }
+        render();
+      }
       return;
     }
     errorBox.textContent = "";
     view = result.data;
+    if (invited === view.code) clearInvite();
     if (view.game) offset = view.game.serverNow - Date.now();
     news();
     render();
@@ -215,7 +238,7 @@
     busy = true;
     api("POST", "/" + session.code, action).then(function (r) { busy = false; take(r); }).catch(function () { busy = false; });
   }
-  function leave() { session = null; view = null; seen = null; queue = []; joinMode = null; stillOpen = null; photoCache = {}; save(); render(); }
+  function leave() { session = null; view = null; seen = null; queue = []; joinMode = invited ? "join" : null; stillOpen = null; photoCache = {}; save(); render(); }
 
   // ------------------------------------------------------------------ names
   function member(id) { return (view && view.members.filter(function (x) { return x.id === id; })[0]) || { name: "?", avatar: "❔" }; }
@@ -231,7 +254,7 @@
     "P-01": "Escribe tu respuesta. Luego todos votan la mejor.",
     "P-02": "Inventa tu excusa. Luego todos votan la mejor.",
     "P-03": "Inventa un nombre. Luego todos votan el mejor.",
-    "P-19": "Dibújalo con el dedo. Luego todos votan el mejor.",
+    "P-19": "Dibújalo de memoria con el dedo. Luego todos votan el mejor.",
     "P-20": "Pinta sobre la selfie que te tocó. Luego todos votan.",
     "P-21": "Escribe la frase de la selfie que te tocó. Luego todos votan.",
     "P-22": "Súbete una selfie haciendo esto. Luego todos votan.",
@@ -485,7 +508,69 @@
   }
 
   // ------------------------------------------------------------------ screens
+  // A phone that is already in another room is asked before it goes anywhere.
+  function drawInvited() {
+    var box = document.getElementById("invited");
+    var other = invited && session && view && view.code !== invited;
+    var sig = other ? [invited, view.code, view.you.isHost].join(":") : "";
+    if (box.getAttribute("data-sig") === sig) return;
+    box.setAttribute("data-sig", sig);
+    box.textContent = "";
+    if (!other) return;
+    var c = card("Te invitaron a otra sala");
+    c.classList.add("invited");
+    add(c, el("p", "La invitación es para la sala " + invited + " y ahora estás en la " + view.code + ".", { class: "mute" }));
+    if (view.you.isHost) add(c, el("p", "Tú abriste esta: para entrar a la otra, primero ciérrala.", { class: "mute" }),
+      row(button("Cerrar mi sala", openCloser), button("Quedarme aquí", clearInvite, "ghost")));
+    else add(c, row(button("Salir y entrar a la otra", leave), button("Quedarme aquí", clearInvite, "ghost")));
+    box.appendChild(c);
+  }
+
+  function inviteLink() { return location.origin + "/level33.html?sala=" + encodeURIComponent(view.code); }
+  function shareRoom(event) {
+    var link = inviteLink(), pressed = event.currentTarget;
+    // without a share sheet the link is copied; without a clipboard it is shown to be copied by hand
+    var copy = function () {
+      if (!navigator.clipboard || !navigator.clipboard.writeText) return openQr();
+      navigator.clipboard.writeText(link).then(function () { pressed.textContent = "Enlace copiado ✓"; }, openQr);
+    };
+    if (!navigator.share) return copy();
+    navigator.share({ title: "URBANO Level 33", text: "Entra a mi sala de URBANO Level 33 (código " + view.code + ")", url: link })
+      .catch(function (error) { if (!error || error.name !== "AbortError") copy(); });
+  }
+  function qrPicture(text) {
+    if (typeof window.qrcode !== "function") return null;
+    var qr = window.qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    var count = qr.getModuleCount(), margin = 4, size = count + margin * 2, dark = "";
+    for (var y = 0; y < count; y += 1) for (var x = 0; x < count; x += 1) if (qr.isDark(y, x)) dark += "M" + (x + margin) + " " + (y + margin) + "h1v1h-1z";
+    var root = svg("svg", { class: "qr", viewBox: "0 0 " + size + " " + size, "shape-rendering": "crispEdges", role: "img", "aria-label": "Código QR para entrar a la sala " + view.code });
+    root.appendChild(svg("rect", { width: size, height: size, fill: "#fff" }));  // dark on white, or cameras miss it
+    root.appendChild(svg("path", { d: dark, fill: "#000" }));
+    return root;
+  }
+  function openQr() {
+    var sheet = el("div", null, { class: "sheet" });
+    add(sheet, el("h2", "Escanea para entrar"), qrPicture(inviteLink()),
+      el("div", view.code, { class: "code invited" }), el("p", inviteLink(), { class: "link" }),
+      row(button("Listo", closeQr)));
+    closer.textContent = "";
+    closer.appendChild(sheet);
+    closer.style.display = "grid";
+    showingQr = true;
+  }
+  function closeQr() {
+    if (!showingQr) return;
+    showingQr = false;
+    closer.style.display = "none";
+    closer.textContent = "";
+  }
+
   function render() {
+    // the code on screen belongs to the waiting room: it goes away with it
+    if (!view || view.started) closeQr();
+    drawInvited();
     document.querySelector("h1").style.display = view && view.started ? "none" : "";
     if (!session || !view) { show("lobby", "lobby:" + joinMode + ":" + (stillOpen && stillOpen.room) + ":" + farewell, lobby); closeGame(); return; }
     if (!view.started) { show("waiting", JSON.stringify([view.members, view.settings, view.you]), waiting); closeGame(); return; }
@@ -521,12 +606,12 @@
   // Two doors first, then only what that door needs: one gold button per screen,
   // so nobody creates a room while trying to join one.
   function lobby() {
-    var go = function (mode) { joinMode = mode; stillOpen = null; farewell = ""; errorBox.textContent = ""; render(); };
+    var go = function (mode) { joinMode = mode; stillOpen = null; farewell = ""; errorBox.textContent = ""; if (mode !== "join") clearInvite(); render(); };
     var enter = function (path, body) {
       api("POST", path, body).then(function (r) {
         if (r.data.error === "ALREADY_OPEN") { stillOpen = { room: r.data.room, name: body.name }; errorBox.textContent = ""; return render(); }
         if (!r.ok) return fail(r.data.error);
-        joinMode = null; stillOpen = null; farewell = "";
+        joinMode = null; stillOpen = null; farewell = ""; clearInvite();
         session = { code: r.data.code, token: r.data.token }; save(); refresh();
       });
     };
@@ -552,7 +637,8 @@
     var form = el("form", null, { class: "card" });
     var name = el("input", null, { id: "f-name", maxlength: "40", placeholder: "Tu nombre", autocomplete: "off" });
     var code = el("input", null, { id: "f-code", maxlength: "6", placeholder: "Los 6 caracteres", autocomplete: "off", autocapitalize: "characters", class: "codeinput" });
-    add(form, el("h2", joining ? "Entrar a una sala" : "Crear una sala"));
+    if (joining && invited) code.value = invited;
+    add(form, el("h2", joining ? (invited ? "Te invitaron a una sala" : "Entrar a una sala") : "Crear una sala"));
     if (joining) add(form, el("label", "Código de la sala", { for: "f-code" }), code);
     add(form, el("label", "Tu nombre", { for: "f-name" }), name,
       row(el("button", joining ? "Entrar a la sala" : "Crear sala", { type: "submit" }), button("Volver", function () { go(null); }, "ghost")));
@@ -567,11 +653,13 @@
       enter(path, { name: name.value });
     });
     app.appendChild(form);
+    if (joining && invited) name.focus();
   }
 
   function waiting() {
     var c = card("Sala");
-    add(c, el("div", view.code, { class: "code" }), el("p", "Los demás entran con este código desde su teléfono.", { class: "mute" }),
+    add(c, el("div", view.code, { class: "code" }), row(button("📤 Compartir enlace", shareRoom), button("Mostrar QR", openQr, "ghost")),
+      el("p", "Invita con el enlace o el QR. También pueden entrar escribiendo el código.", { class: "mute" }),
       el("p", "La sala y todo lo que hay en ella se borran al cerrarla, o solas el " + new Date(view.expiresAt).toLocaleString("es", { weekday: "long", hour: "numeric", minute: "2-digit" }) + ".", { class: "mute" }));
     view.members.forEach(function (m) { add(c, el("div", m.avatar + " " + m.name + (m.id === view.you.id ? " (tú)" : ""))); });
     app.appendChild(c);
@@ -692,14 +780,19 @@
     view.wheels[kind].forEach(function (sector) {
       var from = edge, to = edge + sector.width, middle = from + sector.width / 2;
       edge = to;
-      root.appendChild(svg("path", { d: "M100,100 L" + at(from, 97) + " A97,97 0 0 1 " + at(to, 97) + " Z", fill: TONE[Math.abs(sector.points)], stroke: "#0a0a0a", "stroke-width": 1.5 }));
+      root.appendChild(svg("path", { d: "M100,100 L" + at(from, 97) + " A97,97 0 0 1 " + at(to, 97) + " Z", fill: sector.drink ? "#7c4dbb" : bad && sector.points >= 0 ? (sector.points ? "#1f9d6a" : "#2f6fed") : TONE[Math.abs(sector.points)], stroke: "#0a0a0a", "stroke-width": 1.5 }));
       var label = at(middle, 74).split(",");
-      root.appendChild(svg("text", { x: label[0], y: label[1], "text-anchor": "middle", "dominant-baseline": "central", "font-size": 17, "font-weight": 800, fill: "#fff", transform: "rotate(" + middle + " " + label[0] + " " + label[1] + ")" }, signed(sector.points)));
+      root.appendChild(svg("text", { x: label[0], y: label[1], "text-anchor": "middle", "dominant-baseline": "central", "font-size": 17, "font-weight": 800, fill: "#fff", transform: "rotate(" + middle + " " + label[0] + " " + label[1] + ")" }, sector.drink === "TAKE" ? "🥃" : sector.drink === "GIVE" ? "🥃👉" : signed(sector.points)));
     });
     root.appendChild(svg("circle", { cx: 100, cy: 100, r: 13, fill: "#f5f1e8" }));
     return root;
   }
   function wheelBox(node) { return add(el("div", null, { class: "wheel-wrap" }), node, el("div", null, { class: "pointer" })); }
+
+  // a shot is said out loud at the table; the app only calls it
+  function drinkNote(text) {
+    return text && text.indexOf("🥃") === 0 ? el("p", "Quien no toma alcohol, toma otra cosa.", { class: "mute" }) : null;
+  }
 
   function spinSheet(sheet, item) {
     var e = item.event, bad = e.wheel === "BAD";
@@ -710,7 +803,9 @@
       node.style.transform = "rotate(" + (-e.angle) + "deg)";
       result.textContent = item.sector || signed(e.points);
       result.className = "big";
+      add(sheet, drinkNote(item.sector));
       foot.textContent = "";
+      sheet.appendChild(foot);
       foot.appendChild(button("Continuar", function () { queue.shift(); render(); }));
     };
     if (item.done) return finish();
@@ -925,6 +1020,7 @@
   function openCloser() {
     var code = session.code, album = view.album.slice();
     var sheet = el("div", null, { class: "sheet" });
+    showingQr = false;
     var shut = function () { closer.style.display = "none"; closer.textContent = ""; };
     add(sheet, el("h2", "¿Seguro que quieres cerrar la sala?"),
       el("p", "Se borra todo lo que hay en ella: jugadores, puntos y fotos. No se puede deshacer."));
@@ -970,23 +1066,6 @@
     }
     add(sheet, el("p", "La verán los de esta sala y van a jugar con ella. Quien creó la sala puede guardar las fotos de los juegos. Puedes quitarla cuando quieras; todo se borra al cerrar la sala.", { class: "mute" }),
       el("p", "Listas " + ch.selfies.length + " de " + ch.participants.length + ".", { class: "mute" }));
-  }
-
-  // simple reference pictures of our own, one per prompt of the drawing game
-  var REFERENCES = {
-    "P-19-01": ["M50 6 L44 40 L30 92 M50 6 L56 40 L70 92", "M38 62 L62 62 M43 42 L57 42 M34 92 Q50 68 66 92"],
-    "P-19-02": ["M8 90 L38 38 L62 38 L92 90 Z", "M42 38 Q38 20 48 10 M50 36 L50 14 M58 38 Q64 22 56 12 M44 38 L40 58 L48 52 L52 68"],
-    "P-19-03": ["M25 45 L22 14 L40 30 Q50 26 60 30 L78 14 L75 45 Q82 78 50 82 Q18 78 25 45", "M38 50 L38 54 M62 50 L62 54 M46 64 L50 68 L54 64 M10 60 L34 64 M10 74 L34 70 M90 60 L66 64 M90 74 L66 70"],
-    "P-19-04": ["M50 92 L12 22 Q50 2 88 22 Z", "M16 30 Q50 12 84 30", "M38 40 a7 7 0 1 0 0.1 0 M60 34 a7 7 0 1 0 0.1 0 M50 60 a7 7 0 1 0 0.1 0"],
-    "P-19-05": ["M50 6 Q70 26 66 68 L34 68 Q30 26 50 6", "M34 52 L18 76 L34 68 M66 52 L82 76 L66 68 M50 28 a8 8 0 1 0 0.1 0", "M40 72 L44 94 L50 80 L56 94 L60 72"],
-    "P-19-06": ["M52 90 Q44 62 54 34", "M54 34 Q30 16 12 34 M54 34 Q38 8 18 12 M54 34 Q62 8 86 14 M54 34 Q80 24 90 44", "M6 90 Q50 76 94 90"]
-  };
-  function reference(promptId) {
-    var paths = REFERENCES[promptId];
-    if (!paths) return null;
-    var root = svg("svg", { class: "refpic", viewBox: "0 0 100 100" });
-    paths.forEach(function (d) { root.appendChild(svg("path", { d: d, fill: "none", stroke: "#111", "stroke-width": 2.5, "stroke-linecap": "round", "stroke-linejoin": "round" })); });
-    return root;
   }
 
   // ------------------------------------------------------------------ popups
@@ -1047,7 +1126,7 @@
         if (e.outcome !== "NO_OPPONENT" && e.points.player !== e.points.opponent) sheet.classList.add("ug-win");
         if (e.outcome === "NO_OPPONENT") add(sheet, el("p", "No había rival para el duelo."));
         else add(sheet, el("div", e.correct.player + " – " + e.correct.opponent, { class: "big" }), el("p", faceOf(e.playerId) + " " + signed(e.points.player) + " · " + faceOf(e.opponentId) + " " + signed(e.points.opponent)));
-      } else if (e.kind === "ROULETTE") add(sheet, el("p", e.wheel === "BAD" ? "La ruleta negra paró en" : "La ruleta de la suerte paró en"), el("div", item.sector || signed(e.points), { class: "big" }));
+      } else if (e.kind === "ROULETTE") add(sheet, el("p", e.wheel === "BAD" ? "La ruleta negra paró en" : "La ruleta de la suerte paró en"), el("div", item.sector || signed(e.points), { class: "big" }), drinkNote(item.sector));
       else if (e.kind === "SHOT") add(sheet, el("div", e.targetId ? "🥃 " + faceOf(e.targetId) : e.automatic ? "Nadie toma" : "🥃 " + signed(e.points), { class: "big" }), el("p", e.targetId ? who + " le mandó el trago." : ""));
       else add(sheet, el("div", signed(e.points), { class: "big" }), el("p", e.option === 0 ? "Fue a lo seguro." : "Arriesgó."));
       if (e.kind === "SHOT" || e.kind === "CHOICE") { var blue = e.kind === "SHOT" ? !e.automatic && !e.targetId : !e.automatic && e.points > 0; add(sheet, el("div", "Queda en " + (blue ? "Azul" : "Rojo"), { class: "land " + (blue ? "BLUE" : "RED") })); }
@@ -1169,7 +1248,6 @@
       return;
     }
     if (t.prompt && ch.mechanic !== "TIMED_TAP") add(sheet, el("p", t.prompt));
-    if (ch.input === "DRAWING" && ch.step === "WRITE") add(sheet, reference(ch.promptId));
     if (!inIt) { add(sheet, el("p", "Esta la miras desde fuera.", { class: "mute" })); return; }
     if (ch.mechanic === "WRITE_VOTE") {
       var onPhoto = ch.input === "PAINT", strokes = ch.input === "DRAWING" || onPhoto, subject = ch.yourSubjectId;

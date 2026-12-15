@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { STANDARD_BOARD } from "../board";
-import { STANDARD_CONTENT } from "../content";
+import { STANDARD_CONTENT, wheelFor } from "../content";
 import {
   answerDuel,
   answerQuiz,
@@ -289,7 +289,7 @@ function textsFor(view: GameView, stored: Game): Record<string, unknown> {
     texts.question = questionText(asked.id, asked.order);
   }
   if (view.lastChallenge?.id) texts.lastChallengeName = challengeName(view.lastChallenge.id);
-  if (view.lastEvent?.kind === "ROULETTE") texts.lastSector = sectorText(view.lastEvent.sectorId);
+  if (view.lastEvent?.kind === "ROULETTE") texts.lastSector = sectorText(view.lastEvent.sectorId, stored.adultMode);
   if (view.lastEvent?.kind === "TRUTH_OR_DARE" && view.lastEvent.cardId) texts.lastCard = truthOrDareText(view.lastEvent.cardId);
   if (view.lastDecree) texts.decree = decreeText(view.lastDecree.id, view.lastDecree.criterion, view.lastDecree.adult);
   if (view.result) texts.awards = view.result.awards.map((a) => awardText(a.id));
@@ -311,7 +311,10 @@ export function readRoom(store: RoomStore, code: unknown, token: unknown, now: n
     you: { id: member.id, name: member.name, isHost: member.id === room.hostId, noAlcohol: member.noAlcohol },
     started: room.game !== null,
     board: STANDARD_BOARD,
-    wheels: STANDARD_CONTENT.roulette,
+    wheels: {
+      GOOD: wheelFor(STANDARD_CONTENT.roulette.GOOD, room.game?.adultMode ?? room.settings.adultMode),
+      BAD: wheelFor(STANDARD_CONTENT.roulette.BAD, room.game?.adultMode ?? room.settings.adultMode),
+    },
     game,
     photos: Object.fromEntries(Object.entries(room.current).filter(([, key]) => room.photos.has(key)).map(([id, key]) => [id, room.photos.get(key)!.version])),
     // whoever opened the room may save everything before deleting it
@@ -398,8 +401,7 @@ function perform(store: RoomStore, code: unknown, token: unknown, action: Record
     // a new game starts with no selfie in use; what the album holds stays until the room closes
     for (const id of Object.keys(room.current)) dropCurrent(room, id);
     room.game = createGame(
-      // the rehearsal opens with the three selfie games and then the drawing one, so they are sure to be seen
-      { playerIds: room.members.map((m) => m.id), openingChallenges: ["P-20", "P-21", "P-22", "P-19"], ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
+      { playerIds: room.members.map((m) => m.id), ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
       now
     );
     return;

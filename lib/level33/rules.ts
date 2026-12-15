@@ -86,6 +86,8 @@ export const CHALLENGE_PAINT_SECONDS = 90;
 export const CHALLENGE_CAPTION_SECONDS = 60;
 /** A selfie game needs at least this many selfies to be worth playing. */
 export const SELFIE_MINIMUM = 2;
+/** Founder, 2026-12-14: at most one selfie game in this many round games. */
+export const SELFIE_GAME_SPACING = 5;
 /** The countdown once both duelists are ready. */
 export const DUEL_COUNTDOWN_SECONDS = 3;
 export const CHALLENGE_VOTE_SECONDS = 30;
