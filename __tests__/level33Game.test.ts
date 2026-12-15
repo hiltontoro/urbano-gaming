@@ -258,6 +258,9 @@ describe("routes (TN-5, BD-7)", () => {
   it("does not pause when the roll ends exactly on the Crossroads, and asks at the next roll", () => {
     const landed = rollNow(place(start(["a", "b"]), "a", 6), 2);
     expect(landed.players[0].position).toBe(8);
+    // founder, 2026-12-14: stopping on it takes nothing, so it counts as blue
+    expect(landed.colors.a).toBe("BLUE");
+    expect(landed.players[0].score).toBe(0);
     expect(landed.turn!.playerId).toBe("b");
     const second = rollNow(rollNow(landed, 1), 3); // b rolls, then a rolls 3 from the Crossroads
     expect(second.turn).toMatchObject({ playerId: "a", phase: "AWAITING_ROUTE", stepsLeft: 3 });

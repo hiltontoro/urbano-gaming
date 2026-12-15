@@ -229,7 +229,8 @@ describe("what decides a game (founder decision D-8)", () => {
   it("makes the round challenges the main source of points, and the best at them the usual winner", () => {
     const report = everybodyCareful();
     expect(report.challengeShare).toBeGreaterThan(0.6);
-    expect(report.topChallengerWins).toBeGreaterThan(0.7);
+    // founder, 2026-12-14: with duels on five spaces instead of three, the best at the challenges wins 65 to 70 games in 100 (it was 70 to 75)
+    expect(report.topChallengerWins).toBeGreaterThan(0.6);
   }, SLOW);
 
   it("keeps the Center rare and unable to decide a game by itself", () => {
