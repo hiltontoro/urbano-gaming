@@ -37,7 +37,10 @@ export class SupabaseAuthorityRepository implements AuthorityRepository {
   private client: SupabaseClient;
 
   constructor(supabaseUrl: string, supabaseServiceKey: string) {
-    this.client = createClient(supabaseUrl, supabaseServiceKey);
+    // no-store: authority is read live on every request, never from Next's data cache.
+    this.client = createClient(supabaseUrl, supabaseServiceKey, {
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" } as RequestInit) },
+    });
   }
 
   async bootstrapGovernanceAuthority(gamingMemberId: string, reason: string) {

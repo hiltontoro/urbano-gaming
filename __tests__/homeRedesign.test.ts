@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import * as jsdomModule from "jsdom";
+import * as jsdomModule from "./helpers/authBrowser";
 
 const jsdom: typeof import("jsdom") = ((jsdomModule as any).default && (jsdomModule as any).default.JSDOM ? (jsdomModule as any).default : jsdomModule) as any;
 const { JSDOM, VirtualConsole, requestInterceptor } = jsdom as any;
@@ -9,11 +9,21 @@ const { JSDOM, VirtualConsole, requestInterceptor } = jsdom as any;
 /**
  * The Home as redesigned on 2026-12-07 (Founder-approved mockup): a header with a menu and an account button on phones and a navigation,
  * language list and "Entrar" on computers; three featured experiences; the "how do you want to play" card with three tabs; URBANO Voting with
- * the past event inside it; and URBANO Gaming Competitions announced as coming.
+ * the past event inside it; and URBANO Competitions with its two ways in (the doors themselves: __tests__/homeCompetitionsEntries.test.ts).
  *
  * The page is run as a browser runs it, with its REAL scripts (/urbanoI18n.js, /urbanoClubCrests.js, /urbanoAuth.js and its own inline code);
  * only the network and the Supabase client are fakes. What jsdom cannot do (lay out, paint, honour "inert", visibility or media queries) is
  * measured separately in a real browser; the style rules those depend on are pinned here as text.
+ *
+ * The shared sign-in panel since 2026-12-09: 'Iniciar sesión' is by address and PASSWORD (a code is never asked for to log in); a code only
+ * verifies an address, when an account is created ('Crear cuenta': address, code, then a name and a password chosen twice). So every journey
+ * that has a code in flight (a request out, a code waiting to be typed, a code being checked) is the REGISTRATION one. The panel is a window
+ * in the middle of the screen over a dimming layer, it puts itself away when the sign-in is approved, and it carries a quiet 'Acceso admin'
+ * link on its first screens. What a press of the other journey's button does is written down in the tests below.
+ *
+ * The window as redesigned on 2026-12-11: there is no chooser and no 'Volver'. With nobody signed in the header's account button (and
+ * 'Entrar') opens the window directly on 'Iniciar sesión'; 'Crear cuenta' is the link under that form (and a button of the menu). The
+ * account window hanging from the header (#account-sheet) is for somebody signed in or with an account to finish.
  */
 
 const PUBLIC = path.join(process.cwd(), "public");
@@ -38,24 +48,31 @@ const SERVED: Record<string, string> = {
   "/urbanoI18n.js": read("urbanoI18n.js"),
   "/urbanoClubCrests.js": read("urbanoClubCrests.js"),
   "/urbanoAuth.js": read("urbanoAuth.js"),
+  "/hostAvailability.js": read("hostAvailability.js"),
+  "/organizerAccess.js": read("organizerAccess.js"),
+  "/urbanoMenu.js": read("urbanoMenu.js"),
 };
 
-// jsdom ignores @media rules and refuses focus inside a "display: none" box. The computer layout shows the navigation, the language list and
-// "Entrar", which the base (phone) rule hides: for a computer the page is loaded without that one rule.
+// jsdom ignores @media rules and refuses focus inside a "display: none" box. A computer has the phone's header (Founder, 2026-12-14), so it
+// is loaded as it is: "computer" only answers the width question. The old links row and header tools stay in the page, hidden.
 const PHONE_ONLY_RULE = ".header-row > .primary-nav, .header-row > .header-tools { display: none; }";
 const tick = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 const closers: Array<() => void> = [];
 afterEach(() => { while (closers.length) closers.pop()!(); });
 
 type Who = "nobody" | "member" | "unfinished";
+/** The one account that has a password in these tests (synthetic values: nobody's real address or password). */
+const ACCOUNT = { email: "persona@example.com", password: "clave-de-prueba-123" };
 interface BootOptions {
   who?: Who;
   config?: "ok" | "down" | "pending";
   address?: string; // what follows "https://gaming.example/"
-  computer?: boolean; // the computer layout: matchMedia("(min-width: 900px)") answers true and the phone-only rule is not applied
+  computer?: boolean; // the computer layout: matchMedia("(min-width: 900px)") answers true
   signOutFailsOnce?: boolean; // the service refuses the first sign-out
   signOutThrowsOnce?: boolean; // the client blows up on the first sign-out
   offlineAtLoad?: boolean; // the connection is down while the page loads
+  verifies?: "existing" | "new"; // a correct code opens the session of an address that already has an account (default) or of a new one with no name yet
+  passwordAccount?: "member" | "unfinished"; // the account whose password is ACCOUNT's: a finished one (default) or one with no Gaming Member yet
 }
 
 async function boot(options: BootOptions = {}) {
@@ -64,10 +81,16 @@ async function boot(options: BootOptions = {}) {
   const world = { session: who === "nobody" ? null : sessionFor("uid-1"), member: who === "member", offline: options.offlineAtLoad === true };
   const listeners: Array<(event: string, session: unknown) => void> = [];
   const tell = (event: string) => listeners.forEach((callback) => callback(event, world.session));
-  const calls = { signOut: 0, otp: [] as Array<{ email: string; create: boolean }> };
+  // "order" is what reached the service, in sequence: a password is set before the name is saved, and never again for a retry of the name.
+  const calls = {
+    signOut: 0, otp: [] as Array<{ email: string; create: boolean }>, password: [] as Array<{ email: string; password: string }>,
+    newPassword: [] as string[], signUp: 0, memberWrites: 0, order: [] as string[], verify: 0,
+  };
   // "verifyServer" holds the service itself; "verify" holds only the answer, after the session already exists.
-  const held: Record<"otp" | "member" | "verify" | "verifyServer" | "signOut", Promise<void> | null> = { otp: null, member: null, verify: null, verifyServer: null, signOut: null };
+  const held: Record<"otp" | "member" | "verify" | "verifyServer" | "signOut" | "password" | "newPassword", Promise<void> | null> = { otp: null, member: null, verify: null, verifyServer: null, signOut: null, password: null, newPassword: null };
   let otpError: { message: string; status: number } | null = null;
+  let newPasswordError: { message: string; status: number; code: string } | null = null;
+  let memberWriteStatus = 200;
   const errors: string[] = [];
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error: Error) => errors.push(String(error.message ?? error)));
@@ -98,17 +121,36 @@ async function boot(options: BootOptions = {}) {
         return otpError ? { data: null, error: otpError } : { data: {}, error: null };
       },
       async verifyOtp() {
+        calls.verify += 1;
         if (held.verifyServer) await held.verifyServer;
-        world.session = sessionFor("uid-1"); world.member = true; tell("SIGNED_IN");
+        if (options.verifies === "new") { world.session = sessionFor("uid-2"); world.member = false; }
+        else { world.session = sessionFor("uid-1"); world.member = true; }
+        tell("SIGNED_IN");
         if (held.verify) await held.verify;
         return { data: { session: world.session }, error: null };
+      },
+      // Log in by address and password: only ACCOUNT's pair is right, as the service answers (a wrong one is the same refusal for everyone).
+      async signInWithPassword(payload: { email: string; password: string }) {
+        calls.password.push({ email: payload.email, password: payload.password });
+        if (held.password) await held.password;
+        if (payload.email !== ACCOUNT.email || payload.password !== ACCOUNT.password) return { data: { session: null, user: null }, error: { name: "AuthApiError", status: 400, message: "Invalid login credentials" } };
+        const unfinished = options.passwordAccount === "unfinished";
+        world.session = sessionFor(unfinished ? "uid-2" : "uid-1"); world.member = !unfinished; tell("SIGNED_IN");
+        return { data: { session: world.session, user: world.session.user }, error: null };
+      },
+      // Creating an account never goes through here: the sign-up is a code, then a name and a password on the session that code opened.
+      async signUp() { calls.signUp += 1; return { data: null, error: { name: "AuthApiError", status: 500, message: "not used" } }; },
+      async updateUser(payload: { password: string }) {
+        calls.newPassword.push(payload.password); calls.order.push("password");
+        if (held.newPassword) await held.newPassword;
+        if (newPasswordError) return { data: { user: null }, error: newPasswordError };
+        return { data: { user: { id: (world.session as { user: { id: string } } | null)?.user.id } }, error: null };
       },
     },
   };
   const media: Array<() => void> = [];
   const computer = { matches: options.computer === true };
-  if (options.computer) expect(HOME).toContain(PHONE_ONLY_RULE);
-  const dom = new JSDOM(options.computer ? HOME.replace(PHONE_ONLY_RULE, "") : HOME, {
+  const dom = new JSDOM(HOME, {
     url: `https://gaming.example/${options.address ?? ""}`, runScripts: "dangerously", pretendToBeVisual: true, virtualConsole,
     resources: {
       interceptors: [requestInterceptor((request: Request) => {
@@ -133,7 +175,11 @@ async function boot(options: BootOptions = {}) {
         if (url === "/api/gaming/member") {
           if (world.offline) throw new TypeError("Failed to fetch");
           if (held.member) await held.member;
-          if (init?.method === "POST") world.member = true; // saving the display name creates the account
+          if (init?.method === "POST") {
+            calls.memberWrites += 1; calls.order.push("name");
+            if (memberWriteStatus !== 200) return reply(memberWriteStatus, { error: "refused" });
+            world.member = true; // saving the display name creates the account
+          }
           return reply(200, { gamingMember: world.member ? { gamingMemberId: "gm-1", displayName: "Persona A" } : null });
         }
         return reply(404, {});
@@ -166,8 +212,21 @@ async function boot(options: BootOptions = {}) {
     input.value = value;
     input.dispatchEvent(new win.Event("input", { bubbles: true }));
   };
+  /**
+   * Nobody signed in: the header's button opens the shared client's window itself, on 'Iniciar sesión' (a window that is up is put away by a
+   * first press of that button). 'Crear cuenta' is then the link under the log-in form; a screen of a registration that is already on its
+   * way has no log-in form, and is left as it is.
+   */
+  const openFromHeader = async (action: "login" | "register", opener = ".account-btn") => {
+    const up = () => panelBox()?.style.display === "block";
+    if (up()) { await click(opener); expect(up()).toBe(false); }
+    await click(opener);
+    expect(up()).toBe(true);
+    expect($("#account-sheet").hidden).toBe(true); // nothing to choose first
+    if (action === "register" && doc.querySelector("[data-urbano-signin-panel] [data-password-submit]")) await click("[data-urbano-signin-panel] [data-switch-mode]");
+  };
   return {
-    win, doc, errors, calls, $, $$, words, click, key, type,
+    win, doc, errors, calls, $, $$, words, click, key, type, openFromHeader,
     /** The signed-in person changes from somewhere else (another tab). */
     async becomes(next: Who) {
       world.session = next === "nobody" ? null : sessionFor(next === "member" ? "uid-1" : "uid-2");
@@ -192,12 +251,26 @@ async function boot(options: BootOptions = {}) {
     },
     /** From now on the service answers a request for a code with a failure. */
     otpFails() { otpError = { message: "boom", status: 500 }; },
-    /** The way a person gets a code: header button, the sheet, an address, "send". */
-    async asksForCode(action: "login" | "register" = "login", opener = ".account-btn") {
-      await click(opener);
-      await click(`#account-sheet [data-account-action="${action}"]`);
-      type("[data-urbano-signin-panel] [data-contact]", "persona@example.com");
+    /** From now on the service refuses to set a password (as it does for one that is too weak). */
+    newPasswordFails() { newPasswordError = { message: "weak", status: 422, code: "weak_password" }; },
+    /** From now on the service accepts the new password again. */
+    newPasswordWorks() { newPasswordError = null; },
+    /** From now on the member route refuses to save a name (a definite refusal: nothing was written). */
+    nameRefused() { memberWriteStatus = 422; },
+    nameAccepted() { memberWriteStatus = 200; },
+    /** The way a person gets a code, which is only ever to verify an address: header button, 'Crear cuenta' in the window, an address, "send". */
+    async asksForCode(opener = ".account-btn") {
+      await openFromHeader("register", opener);
+      type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
       await click("[data-urbano-signin-panel] [data-send]");
+      await tick(30);
+    },
+    /** The way a person logs in: header button, an address, a password, the button. */
+    async logsIn(opener = ".account-btn", password = ACCOUNT.password) {
+      await openFromHeader("login", opener);
+      type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+      type("[data-urbano-signin-panel] [data-password]", password);
+      await click("[data-urbano-signin-panel] [data-password-submit]");
       await tick(30);
     },
     /** A press as a finger or a mouse makes it (it has a click count). Answers whether the page let the link be followed. */
@@ -212,6 +285,8 @@ async function boot(options: BootOptions = {}) {
     },
     /** The sign-in panel of the shared client: is it on screen, and what does it say. */
     panelShown: () => panelBox()?.style.display === "block",
+    /** What dims the page behind the window: it comes and goes with the panel. */
+    backdrop: () => doc.querySelector("[data-urbano-signin-backdrop]") as HTMLElement | null,
     panelText: () => (panelBox()?.textContent ?? "").replace(/\s+/g, " "),
     /** The window crosses the 900 px breakpoint. */
     crossBreakpoint(toComputer: boolean) { computer.matches = toComputer; media.forEach((callback) => callback()); },
@@ -223,11 +298,40 @@ async function boot(options: BootOptions = {}) {
 }
 type Home = Awaited<ReturnType<typeof boot>>;
 
+/** The screens of the shared client's panel, by words that only that screen has (the Home is in Spanish). */
+const REGISTER_FORM = "Te enviaremos un código para confirmar que sos vos."; // registration, first screen: an address and "send the code"
+const REGISTER_CODE = "Enviamos un código a persona@example.com"; // registration, second screen: the code is on its way
+const LOG_IN_FORM = "Establecer o recuperar mi contraseña"; // log in: an address and a password, never a code
+
 /** Nothing on the page crashed while it ran (a failed image or stylesheet is not a script error). */
 const expectNoScriptError = (home: Home) => expect(home.errors.filter((message) => !/Could not load (img|link)/i.test(message))).toEqual([]);
 
+/** An account action pressed while a panel may be up: from the menu, or from the account button (which first puts the panel away). */
+const press = async (home: Home, route: "menu" | "account", action: "login" | "register") => {
+  if (route === "menu") {
+    await home.click(".menu-btn");
+    await home.click(`.menu-account [data-account-action="${action}"]`);
+  } else {
+    await home.openFromHeader(action);
+  }
+};
+const createAccount = (home: Home, route: "menu" | "account") => press(home, route, "register");
+const sendButton = (home: Home) => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-send]");
+const address = (home: Home) => home.$<HTMLInputElement>("[data-urbano-signin-panel] [data-contact]").value;
+const inPanel = (home: Home, selector: string) => home.panel()!.querySelector(selector);
+/** The status line of the panel's screen, as words ("" when it says nothing). */
+const panelMessage = (home: Home) => (inPanel(home, "[data-msg]")?.textContent ?? "").replace(/\s+/g, " ");
+/** Every password a test types, whatever the reason: none of them may wait in the page once it has been used or put away. */
+const TYPED_PASSWORDS = [ACCOUNT.password, "una-clave-que-no-se-envia", "otra-clave-que-no-es", "una-clave-a-medias", "clave-corta", "clave-de-prueba-124"];
+/** The fields of the whole page (the hidden window included) that still hold a password somebody typed. */
+const passwordsLeft = (home: Home) => home.$$("input").filter((field) => {
+  const { type, value } = field as HTMLInputElement;
+  return TYPED_PASSWORDS.includes(value) || (type === "password" && value !== "");
+});
+const LINK_ERROR = "#error=access_denied&error_code=otp_expired&error_description=expired";
+
 describe("the account in the header, with the real shared client", () => {
-  it("nobody signed in: both account buttons offer to enter; the sheet has 'Iniciar sesión' and 'Crear cuenta'; no 'finish your account' line", async () => {
+  it("nobody signed in: both account buttons offer to enter; the sheet and the menu hold 'Iniciar sesión' and 'Crear cuenta'; no 'finish your account' line", async () => {
     const home = await boot();
     expect(home.account()).toBe("signed-out");
     expect(home.$(".account-btn").hidden).toBe(false);
@@ -243,18 +347,18 @@ describe("the account in the header, with the real shared client", () => {
   });
 
   it("the sheet opens over the page and takes the keyboard; Escape, the close button and a tap outside close it and give the focus back to the button that opened it", async () => {
-    const phone = await boot();
-    const computer = await boot({ computer: true });
+    const phone = await boot({ who: "member" });
+    const computer = await boot({ who: "member", computer: true });
     for (const [home, opener, close] of [
       [phone, ".account-btn", () => phone.key(phone.doc, "Escape")],
-      [computer, ".enter-btn", () => computer.click("#sheet-scrim")],
+      [computer, ".account-btn", () => computer.click("#sheet-scrim")],
       [phone, ".account-btn", () => phone.click("[data-account-close]")],
     ] as Array<[Home, string, () => unknown]>) {
       await home.click(opener);
       expect(home.$("#account-sheet").hidden, opener).toBe(false);
       expect(home.$("#sheet-scrim").hidden).toBe(false);
       expect(home.$(opener).getAttribute("aria-expanded")).toBe("true");
-      expect(home.focused().getAttribute("data-account-action")).toBe("login");
+      expect(home.focused().getAttribute("href")).toBe("/profile.html");
       expect(home.inert()).toEqual([true, true, true, true, true, true]);
       expect(home.doc.documentElement.classList.contains("no-scroll")).toBe(true);
       await close();
@@ -270,12 +374,54 @@ describe("the account in the header, with the real shared client", () => {
     expectNoScriptError(computer);
   });
 
+  it("nobody signed in: each account button opens the sign-in window directly, on 'Iniciar sesión' with 'Crear cuenta' under it: no sheet, no chooser, no 'Volver'; Escape puts it away and gives the keyboard back to the button", async () => {
+    for (const [options, opener] of [[{}, ".account-btn"], [{ computer: true }, ".account-btn"]] as const) {
+      const home = await boot(options);
+      await home.click(opener);
+      expect(home.panelShown(), opener).toBe(true);
+      expect(home.backdrop()!.style.display, opener).toBe("block");
+      expect(home.$("#account-sheet").hidden, opener).toBe(true);
+      expect(home.$("#sheet-scrim").hidden, opener).toBe(true);
+      expect(home.$(opener).getAttribute("aria-expanded"), opener).toBe("false");
+      expect(home.panelText(), opener).toContain(LOG_IN_FORM);
+      expect(home.words(inPanel(home, "[data-switch-mode]")), opener).toBe("Crear cuenta");
+      expect(home.panel()!.contains(home.focused()), opener).toBe(true); // the window takes the keyboard
+      for (const gone of ["[data-choose-login]", "[data-choose-register]", "[data-back]"]) expect(inPanel(home, gone), `${opener} ${gone}`).toBeNull();
+      expect(inPanel(home, "[data-close]"), opener).not.toBeNull();
+      home.key(home.doc, "Escape");
+      expect(home.panelShown(), opener).toBe(false);
+      expect(home.focused(), opener).toBe(home.$(opener));
+      expect(home.calls.password).toEqual([]);
+      expect(home.calls.otp).toEqual([]);
+      expectNoScriptError(home);
+    }
+  });
+
+  it("nobody signed in: the window's close button and a press on the dimming layer put it away and give the keyboard back to the button that opened it", async () => {
+    for (const [options, opener] of [[{}, ".account-btn"], [{ computer: true }, ".account-btn"]] as const) {
+      for (const how of ["close button", "dimming layer"] as const) {
+        const where = `${opener} ${how}`;
+        const home = await boot(options);
+        await home.click(opener);
+        if (how === "close button") {
+          home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-close]").focus();
+          await home.click("[data-urbano-signin-panel] [data-close]");
+        } else await home.click(home.backdrop()!);
+        expect(home.panelShown(), where).toBe(false);
+        expect(home.backdrop()!.style.display, where).toBe("none");
+        expectNoScriptError(home);
+        expect.soft(home.focused(), where).toBe(home.$(opener)); // not left on a control of a window that is gone (soft: every case reports)
+      }
+    }
+  });
+
   it("on a computer the account window is brought into view as it opens (a key can press its button with the page scrolled down)", async () => {
     // jsdom lays nothing out and scrolls nothing: the effect of this call is measured in a real browser. It is the header (which does
     // not move) that is asked for, not the window hanging from it, which slides in and would be measured out of place.
     for (const [options, opener, expected] of [
-      [{ computer: true }, ".enter-btn", [{ behavior: "auto", block: "nearest" }]],
-      [{}, ".account-btn", []], // a phone's window is fixed to the screen
+      [{ computer: true, who: "member" }, ".account-btn", [{ behavior: "auto", block: "nearest" }]],
+      [{ who: "member" }, ".account-btn", []], // a phone's window is fixed to the screen
+      [{ computer: true }, ".account-btn", []], // nobody signed in: the sign-in window is fixed to the middle of the screen
     ] as const) {
       const home = await boot(options);
       const header = home.$("#account-sheet").parentElement!;
@@ -288,19 +434,54 @@ describe("the account in the header, with the real shared client", () => {
     }
   });
 
-  it("'Iniciar sesión' and 'Crear cuenta' (in the sheet and in the menu) close their layer and open the shared client's panel for that action", async () => {
+  it("'Iniciar sesión' and 'Crear cuenta' (from the header's button, in the sheet and in the menu) close their layer and open the shared client's panel for that action: log in by address and password, registration by address and code", async () => {
     const home = await boot();
-    for (const [layer, opener] of [["#account-sheet", ".account-btn"], ["#menu", ".menu-btn"]] as const) {
-      for (const [action, note] of [["login", "Elegí cómo recibir tu código."], ["register", "Te enviaremos un código para confirmar que sos vos."]]) {
-        await home.click(opener);
-        await home.click(`${layer} [data-account-action="${action}"]`);
-        expect(home.$(layer).hidden, `${layer} ${action}`).toBe(true);
-        expect(home.panel()!.style.display, `${layer} ${action}`).toBe("block");
-        expect(home.panel()!.textContent, `${layer} ${action}`).toContain(note);
+    // The sheet is on screen with nobody signed in only when the person signs out elsewhere while it is open: its two buttons still work.
+    const routes = [
+      ["header button", async (action: "login" | "register") => { await home.openFromHeader(action); }, "#account-sheet"],
+      ["sheet", async (action: "login" | "register") => {
+        await home.becomes("member");
+        await home.click(".account-btn");
+        await home.becomes("nobody");
+        expect(home.$("#account-sheet").hidden).toBe(false);
+        await home.click(`#account-sheet [data-account-action="${action}"]`);
+      }, "#account-sheet"],
+      ["menu", async (action: "login" | "register") => {
+        await home.click(".menu-btn");
+        await home.click(`#menu [data-account-action="${action}"]`);
+      }, "#menu"],
+    ] as const;
+    for (const [route, open, layer] of routes) {
+      for (const action of ["login", "register"] as const) {
+        const where = `${route} ${action}`;
+        await open(action);
+        expect(home.$(layer).hidden, where).toBe(true);
+        expect(home.panel()!.style.display, where).toBe("block");
+        expect(home.backdrop()!.style.display, where).toBe("block");
+        const inPanel = (selector: string) => home.panel()!.querySelector(selector);
+        expect(inPanel("[data-back]"), where).toBeNull();
+        expect(inPanel("[data-close]"), where).not.toBeNull();
+        if (action === "login") {
+          // straight to the password screen: an address, a password, and the way to set or recover one. No code is asked for, offered or sent.
+          expect(home.panelText(), where).toContain("Establecer o recuperar mi contraseña");
+          expect(home.panelText(), where).toContain("¿Primera vez?"); // creating an account is one explicit press away
+          expect(home.words(inPanel("[data-switch-mode]")), where).toBe("Crear cuenta");
+          for (const wanted of ["[data-contact]", "[data-password]", "[data-password-submit]", 'a[href="/password.html"]', "[data-switch-mode]"]) expect(inPanel(wanted), `${where} ${wanted}`).not.toBeNull();
+          for (const absent of ["[data-send]", "[data-code]", "[data-method-email]"]) expect(inPanel(absent), `${where} ${absent}`).toBeNull();
+        } else {
+          expect(home.panelText(), where).toContain(REGISTER_FORM);
+          expect(inPanel("[data-send]"), where).not.toBeNull();
+          expect(inPanel("[data-password]"), where).toBeNull(); // the password is chosen later, once the address is verified
+        }
         await home.click(home.doc.body); // outside: the panel closes, as on every page
-        expect(home.panel()!.style.display).toBe("none");
+        expect(home.panel()!.style.display, where).toBe("none");
+        expect(home.backdrop()!.style.display, where).toBe("none");
       }
     }
+    // looking at both journeys sent nothing and made nobody
+    expect(home.calls.otp).toEqual([]);
+    expect(home.calls.password).toEqual([]);
+    expect(home.calls.signUp).toBe(0);
     expectNoScriptError(home);
   });
 
@@ -310,10 +491,13 @@ describe("the account in the header, with the real shared client", () => {
     expect(home.words(home.$(".enter-btn"))).toBe("Persona A");
     expect(home.words(home.$(".account-btn"))).toBe("Hola, Persona A");
     expect(home.words(home.$("#account-title"))).toBe("Hola, Persona A");
-    expect(home.words(home.$("#account-sheet .account-choices"))).toBe("Ver mi perfil Cerrar sesión");
-    expect(home.words(home.$(".menu-account"))).toBe("Hola, Persona A Ver mi perfil Cerrar sesión");
+    expect(home.words(home.$("#account-sheet .account-choices"))).toBe("Ver mi perfil Cerrar sesión Acceso admin");
+    expect(home.words(home.$(".menu-account"))).toBe("Hola, Persona A Ver mi perfil Cerrar sesión Acceso admin");
     expect(home.$(".finish-line").hidden).toBe(true);
     expect(home.$('#account-sheet a[href="/profile.html"]').hidden).toBe(false);
+    // signed in, the menus keep a quiet way to the portal, whose server decides who gets in
+    expect(home.$('#account-sheet a[data-admin-access][href="/admin.html"]').hidden).toBe(false);
+    expect(home.$('.menu-account a[data-admin-access][href="/admin.html"]').hidden).toBe(false);
     // the client adds its own link beside its (hidden) button; the page keeps it out of sight, in the same anchor
     expect(home.$(".auth-anchor [data-urbano-signout]")).not.toBeNull();
     expect(STYLE).toMatch(/\.auth-anchor > \[data-urbano-signout\] \{ display: none !important; \}/);
@@ -357,7 +541,7 @@ describe("the account in the header, with the real shared client", () => {
     const home = await boot({ who: "member" });
     await home.click('.menu-lang [data-lang="en"]');
     expect(home.words(home.$("#account-title"))).toBe("Hi, Persona A");
-    expect(home.words(home.$("#account-sheet .account-choices"))).toBe("View my profile Sign out");
+    expect(home.words(home.$("#account-sheet .account-choices"))).toBe("View my profile Sign out Admin access");
     expectNoScriptError(home);
   });
 
@@ -388,7 +572,15 @@ describe("the account in the header, with the real shared client", () => {
     expect(home.account()).toBe("signed-out");
     expect(home.words(home.$(".enter-btn"))).toBe("Entrar");
     await home.click(".account-btn");
-    expect(home.$("#account-sheet").hidden).toBe(false);
+    expect(home.panelShown()).toBe(true);
+    expect(home.$("#account-sheet").hidden).toBe(true);
+    home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    home.type("[data-urbano-signin-panel] [data-password]", ACCOUNT.password);
+    await home.click("[data-urbano-signin-panel] [data-password-submit]");
+    await tick(30);
+    expect(panelMessage(home)).not.toBe(""); // the panel says what failed
+    expect(home.panelShown()).toBe(true);
+    expect(home.account()).toBe("signed-out");
     expectNoScriptError(home);
   });
 
@@ -400,191 +592,384 @@ describe("the account in the header, with the real shared client", () => {
     expect(home.focused()).toBe(home.$("[data-account-close]"));
   });
 
-  it("a sign-in link that did not work is explained under the header, with a button to ask for a new code", async () => {
+  it("a sign-in link that did not work is explained under the header, with a button to log in", async () => {
     const home = await boot({ address: "#error=access_denied&error_code=otp_expired&error_description=expired" });
     const status = home.$("#signin-status");
     expect(status.style.display).toBe("block");
     expect(status.getAttribute("role")).toBe("alert");
     expect(status.textContent).toContain("Este enlace de acceso no es válido");
     expect(home.win.location.hash).toBe("");
+    expect(status.textContent).toContain("Iniciá sesión con tu contraseña.");
+    expect(home.words(home.$("[data-link-error-retry]"))).toBe("Iniciar sesión");
     await home.click("[data-link-error-retry]");
     expect(home.panel()!.style.display).toBe("block");
+    expect(home.panelText()).toContain(LOG_IN_FORM); // the password, not a code
     expectNoScriptError(home);
   });
 });
 
 describe("signing in from the header: what was started is neither lost nor misread", () => {
-  const LOG_IN_CODE = "Si persona@example.com tiene una cuenta";
-  const REGISTER_FORM = "Te enviaremos un código para confirmar que sos vos.";
-
-  /** "Crear cuenta" pressed while a panel is up: from the menu, or from the account button (whose first press puts the panel away). */
-  const createAccount = async (home: Home, route: "menu" | "account") => {
-    if (route === "menu") {
-      await home.click(".menu-btn");
-      await home.click('.menu-account [data-account-action="register"]');
-    } else {
-      await home.click(".account-btn"); // puts the panel away
-      await home.click(".account-btn");
-      await home.click('#account-sheet [data-account-action="register"]');
-    }
-  };
-  const sendButton = (home: Home) => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-send]");
-
-  it("a log-in code still being asked for stays a log-in however often 'Crear cuenta' is pressed meanwhile, from the menu or from the account button", async () => {
+  it("a verification code still being asked for stays a registration however often 'Iniciar sesión' or 'Crear cuenta' is pressed meanwhile, from the menu or from the account button", async () => {
     for (const route of ["menu", "account"] as const) {
       const home = await boot();
       const release = home.hold("otp");
-      await home.asksForCode("login");
-      for (const press of [1, 2, 3]) {
-        await createAccount(home, route);
-        expect(home.panelShown(), `${route} ${press}`).toBe(true);
-        expect(home.panelText(), `${route} ${press}`).toContain("Elegí cómo recibir tu código.");
-        expect(home.panelText(), `${route} ${press}`).toContain("Solicitando tu código de acceso");
-        expect(sendButton(home).disabled, `${route} ${press}`).toBe(true); // as the client had it: the request is still out
+      await home.asksForCode();
+      for (const press_ of [1, 2, 3]) {
+        for (const action of ["login", "register"] as const) {
+          const where = `${route} ${action} ${press_}`;
+          await press(home, route, action);
+          expect(home.panelShown(), where).toBe(true);
+          expect(home.panelText(), where).toContain(REGISTER_FORM);
+          expect(home.panelText(), where).toContain("Enviando tu código de verificación");
+          expect(inPanel(home, "[data-password]"), where).toBeNull(); // not turned into a log-in while its request is out
+          expect(sendButton(home).disabled, where).toBe(true); // as the client had it: the request is still out
+        }
       }
       await release();
-      // the screen of a log-in: it does not claim a code was sent, and creating an account is one explicit press away
-      expect(home.panelText(), route).toContain(LOG_IN_CODE);
-      expect(home.panelText(), route).toContain("Crear una cuenta en su lugar");
-      expect(home.calls.otp, route).toEqual([{ email: "persona@example.com", create: false }]);
+      // the screen of a registration: the code is on its way, and it was asked for once, as a registration
+      expect(home.panelText(), route).toContain(REGISTER_CODE);
+      expect(home.panelText(), route).not.toContain(LOG_IN_FORM);
+      expect(home.calls.otp, route).toEqual([{ email: "persona@example.com", create: true }]);
+      expect(home.calls.password, route).toEqual([]);
       expectNoScriptError(home);
     }
   });
 
-  it("if that request fails, the send button comes back and 'Crear cuenta' then opens the registration form", async () => {
+  it("if that request fails, the send button comes back, 'Crear cuenta' keeps the registration form and 'Iniciar sesión' then opens the log-in screen with the address kept and none of the registration's failure message", async () => {
     const home = await boot();
     const release = home.hold("otp");
-    await home.asksForCode("login");
-    await createAccount(home, "account");
+    await home.asksForCode();
+    await press(home, "account", "login"); // while the request is out: it is not given up
     expect(sendButton(home).disabled).toBe(true);
+    expect(home.panelText()).toContain(REGISTER_FORM);
     home.otpFails();
     await release();
     expect(sendButton(home).disabled).toBe(false);
-    await createAccount(home, "account");
-    expect(home.panelText()).toContain(REGISTER_FORM);
-    expect(sendButton(home).disabled).toBe(false);
-    expectNoScriptError(home);
-  });
-
-  it("'Pedir un código nuevo' (after a link that failed) pressed while that request is out leaves send off, so it stays a log-in", async () => {
-    const link = "#error=access_denied&error_code=otp_expired&error_description=expired";
-    const askAndPressAgain = async (home: Home) => {
-      await home.click("[data-link-error-retry]");
-      expect(sendButton(home).disabled).toBe(false); // nothing is out yet
-      const release = home.hold("otp");
-      home.type("[data-urbano-signin-panel] [data-contact]", "persona@example.com");
-      await home.click("[data-urbano-signin-panel] [data-send]");
-      for (const press of [1, 2]) {
-        if (press === 2) {
-          await home.click(home.doc.body); // on a phone the panel mostly covers the button, so it is put away first
-          expect(home.panelShown()).toBe(false);
-        }
-        await home.click("[data-link-error-retry]");
-        expect(home.panelShown(), `press ${press}`).toBe(true);
-        expect(sendButton(home).disabled, `press ${press}`).toBe(true);
-      }
-      return release;
-    };
-
-    const answered = await boot({ address: link });
-    const release = await askAndPressAgain(answered);
-    await createAccount(answered, "menu");
-    expect(answered.panelText()).toContain("Elegí cómo recibir tu código.");
-    await release();
-    expect(answered.panelText()).toContain(LOG_IN_CODE);
-    expect(answered.calls.otp).toEqual([{ email: "persona@example.com", create: false }]);
-    expectNoScriptError(answered);
-
-    const failed = await boot({ address: link });
-    const answer = await askAndPressAgain(failed);
-    failed.otpFails();
-    await answer();
-    expect(sendButton(failed).disabled).toBe(false);
-    await failed.click("[data-urbano-signin-panel] [data-contact]"); // a press elsewhere, to correct the address
-    expect(sendButton(failed).disabled).toBe(false);
-    await failed.click("[data-link-error-retry]");
-    expect(sendButton(failed).disabled).toBe(false); // the answer is in: nothing is held off any more
-    expectNoScriptError(failed);
-  });
-
-  it("a log-in code waiting to be typed: 'Iniciar sesión' reopens the panel on it and a resend still asks to log in", async () => {
-    const home = await boot();
-    await home.asksForCode("login");
-    await home.click(home.doc.body);
-    const later = home.win.Date.now() + 120_000; // past the wait before a code can be sent again
-    home.win.Date.now = () => later;
-    await home.click(".account-btn");
-    await home.click('#account-sheet [data-account-action="login"]');
-    expect(home.panelText()).toContain(LOG_IN_CODE);
-    await home.click("[data-urbano-signin-panel] [data-resend]");
-    await tick(30);
-    expect(home.calls.otp.map((call) => call.create)).toEqual([false, false]);
-    expectNoScriptError(home);
-  });
-
-  it("'Crear cuenta' while a log-in code waits opens the registration form with the address kept, and sends nothing by itself", async () => {
+    expect(panelMessage(home)).toBe("Algo salió mal. Intentá de nuevo."); // the registration's own screen says what failed
     for (const route of ["menu", "account"] as const) {
-      const home = await boot();
-      await home.asksForCode("login");
       await createAccount(home, route);
-      expect(home.panelShown(), route).toBe(true);
       expect(home.panelText(), route).toContain(REGISTER_FORM);
-      expect(home.$<HTMLInputElement>("[data-urbano-signin-panel] [data-contact]").value, route).toBe("persona@example.com");
-      expect(home.$("[data-urbano-signin-panel] [data-code]"), route).toBeNull();
-      expect(home.calls.otp, route).toEqual([{ email: "persona@example.com", create: false }]);
+      expect(sendButton(home).disabled, route).toBe(false);
+      expect(address(home), route).toBe(ACCOUNT.email);
+    }
+    await press(home, "account", "login"); // nothing is on its way now: this is a way to the other journey
+    expect(home.panelText()).toContain(LOG_IN_FORM);
+    expect(address(home)).toBe(ACCOUNT.email);
+    expect(panelMessage(home)).toBe(""); // the other journey's first screen does not inherit the failure of the one that was left
+    expect(inPanel(home, "[data-send]")).toBeNull();
+    expect(home.calls.otp).toEqual([{ email: "persona@example.com", create: true }]); // only the one that failed
+    expect(home.calls.password).toEqual([]);
+    expectNoScriptError(home);
+  });
+
+  it("'Iniciar sesión' of the line about a link that failed opens the log-in screen and sends nothing; 'Crear cuenta' under it leads to a registration, where one code is asked for once the person asks, and an address that already has an account is signed in", async () => {
+    const home = await boot({ address: LINK_ERROR });
+    expect(home.words(home.$("[data-link-error-retry]"))).toBe("Iniciar sesión");
+    await home.click("[data-link-error-retry]");
+    expect(home.panelShown()).toBe(true);
+    expect(home.backdrop()!.style.display).toBe("block");
+    expect(home.panelText()).toContain(LOG_IN_FORM);
+    expect(inPanel(home, "[data-password-submit]")).not.toBeNull();
+    expect(inPanel(home, "[data-send]")).toBeNull(); // no code is offered by the log-in screen
+    expect(home.calls.otp).toEqual([]); // nothing is sent by that press
+    expect(home.calls.password).toEqual([]);
+    expect(home.calls.signUp).toBe(0);
+    await home.click("[data-urbano-signin-panel] [data-switch-mode]"); // for a sign-up that never finished
+    expect(home.panelText()).toContain(REGISTER_FORM);
+    expect(home.words(inPanel(home, "[data-send]"))).toBe("Enviar código de verificación"); // the button that asks for the code
+    expect(inPanel(home, "[data-password]")).toBeNull();
+    expect(home.calls.otp).toEqual([]);
+    home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    await home.click("[data-urbano-signin-panel] [data-send]");
+    await tick(30);
+    expect(home.calls.otp).toEqual([{ email: "persona@example.com", create: true }]); // asked once, now that the person asked
+    expect(home.panelText()).toContain(REGISTER_CODE);
+    home.type("[data-urbano-signin-panel] [data-code]", "123456");
+    await home.click("[data-urbano-signin-panel] [data-verify]");
+    await tick(80);
+    expect(home.account()).toBe("signed-in"); // the address already had an account: it signs in
+    expect(inPanel(home, "[data-welcome-continue]")).not.toBeNull();
+    expectNoScriptError(home);
+  });
+
+  it("'Iniciar sesión' of that line pressed while a log-in request is out is the same journey asked for again: the request is kept, its button stays off, and its answer (a refusal, or an approval) is applied", async () => {
+    for (const approved of [false, true]) {
+      const home = await boot({ address: LINK_ERROR });
+      await home.click("[data-link-error-retry]");
+      const release = home.hold("password");
+      const submit = () => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-password-submit]");
+      home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+      home.type("[data-urbano-signin-panel] [data-password]", approved ? ACCOUNT.password : "otra-clave-que-no-es");
+      await home.click("[data-urbano-signin-panel] [data-password-submit]");
+      expect(submit().disabled, `${approved}`).toBe(true);
+      await home.click("[data-link-error-retry]");
+      expect(home.panelShown(), `${approved}`).toBe(true);
+      expect(home.panelText(), `${approved}`).toContain(LOG_IN_FORM);
+      expect(address(home), `${approved}`).toBe(ACCOUNT.email);
+      expect(submit().disabled, `${approved}`).toBe(true); // the request is still on its way
+      await release();
+      await tick(40);
+      if (approved) {
+        expect(home.account()).toBe("signed-in");
+        expect(home.panelShown()).toBe(false);
+      } else {
+        expect(home.account()).toBe("signed-out");
+        expect(submit().disabled).toBe(false);
+        expect(panelMessage(home)).toContain("No pudimos iniciar sesión");
+      }
+      expect(home.calls.password, `${approved}`).toHaveLength(1); // one request, whatever was pressed meanwhile
+      expect(home.calls.otp, `${approved}`).toEqual([]);
       expectNoScriptError(home);
     }
   });
 
-  it("once that journey is over (logged in, then signed out) 'Crear cuenta' opens the registration form, not the old screens", async () => {
-    const home = await boot();
-    await home.asksForCode("login");
-    home.type("[data-urbano-signin-panel] [data-code]", "123456");
-    await home.click("[data-urbano-signin-panel] [data-verify]");
-    await tick(80);
-    expect(home.account()).toBe("signed-in");
-    await home.click(".account-btn");
-    await home.click('#account-sheet [data-account-action="signout"]');
-    await tick(80);
-    expect(home.account()).toBe("signed-out");
-    await home.click(".account-btn");
-    await home.click('#account-sheet [data-account-action="register"]');
-    expect(home.panelShown()).toBe(true);
-    expect(home.panelText()).toContain(REGISTER_FORM);
-    expect(home.$("[data-urbano-signin-panel] [data-code]")).toBeNull();
-    expectNoScriptError(home);
+  it("'Iniciar sesión' of that line pressed while a registration request is out gives that request up: the log-in screen shows with the address and no message, and the late answer (a code sent, or a failure) changes nothing", async () => {
+    for (const fails of [false, true]) {
+      const home = await boot({ address: LINK_ERROR });
+      const release = home.hold("otp");
+      await home.asksForCode();
+      expect(sendButton(home).disabled, `${fails}`).toBe(true);
+      expect(panelMessage(home), `${fails}`).toContain("Enviando tu código de verificación");
+      await home.click("[data-link-error-retry]");
+      const submit = () => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-password-submit]");
+      expect(home.panelShown(), `${fails}`).toBe(true);
+      expect(home.panelText(), `${fails}`).toContain(LOG_IN_FORM);
+      expect(address(home), `${fails}`).toBe(ACCOUNT.email);
+      expect(inPanel(home, "[data-send]"), `${fails}`).toBeNull(); // nothing of the registration goes on
+      expect(submit().disabled, `${fails}`).toBe(false);
+      expect(panelMessage(home), `${fails}`).toBe("");
+      if (fails) home.otpFails();
+      await release();
+      await tick(40);
+      expect(home.panelText(), `${fails}`).toContain(LOG_IN_FORM); // not the code screen
+      expect(inPanel(home, "[data-code]"), `${fails}`).toBeNull();
+      expect(panelMessage(home), `${fails}`).toBe("");
+      expect(submit().disabled, `${fails}`).toBe(false);
+      expect(home.account(), `${fails}`).toBe("signed-out");
+      expect(home.calls.otp, `${fails}`).toEqual([{ email: "persona@example.com", create: true }]);
+      expect(home.calls.password, `${fails}`).toEqual([]);
+      expectNoScriptError(home);
+    }
   });
 
-  it("also when the sign-in came from somewhere else while the code screen was up", async () => {
-    const home = await boot();
-    await home.asksForCode("login");
-    await home.becomes("member"); // another tab, or the link in the email
-    await home.becomes("nobody");
-    await home.click(".account-btn");
-    await home.click('#account-sheet [data-account-action="register"]');
-    expect(home.panelText()).toContain(REGISTER_FORM);
-    expect(home.$("[data-urbano-signin-panel] [data-code]")).toBeNull();
-    expectNoScriptError(home);
+  it("'Iniciar sesión' of that line pressed while a name is being saved keeps 'Continuar' off until the answer, and does not hold it off after the answer", async () => {
+    const next = (home: Home) => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-continue]");
+    for (const refused of [false, true]) {
+      const home = await boot({ who: "unfinished", address: LINK_ERROR });
+      await home.click(".finish-line button");
+      home.type("[data-urbano-signin-panel] [data-display-name]", "Nombre Escrito");
+      home.type("[data-urbano-signin-panel] [data-new-password]", ACCOUNT.password);
+      home.type("[data-urbano-signin-panel] [data-new-password-confirm]", ACCOUNT.password);
+      if (refused) home.nameRefused();
+      const release = home.hold("member");
+      await home.click("[data-urbano-signin-panel] [data-continue]");
+      expect(next(home).disabled, `${refused}`).toBe(true);
+      await home.click("[data-link-error-retry]"); // the client draws the name step again: the page puts the button back off
+      expect(home.panelShown(), `${refused}`).toBe(true);
+      expect(next(home).disabled, `${refused}`).toBe(true);
+      await release();
+      await tick(60);
+      if (refused) {
+        expect(home.account(), `${refused}`).not.toBe("signed-in");
+        expect(next(home).disabled, `${refused}`).toBe(false); // the answer is in: nothing is held off any more
+        await home.click("[data-link-error-retry]");
+        expect(next(home).disabled, `${refused}`).toBe(false);
+      } else {
+        expect(home.account()).toBe("signed-in");
+        expect(home.panelShown()).toBe(false);
+      }
+      expect(home.calls.memberWrites, `${refused}`).toBe(1); // one name request, whatever was pressed meanwhile
+      expectNoScriptError(home);
+    }
   });
 
-  it("signed in from somewhere else while the panel still asks (the e-mailed link, in another tab): the panel is put away", async () => {
+  it("the first screen of a journey opened over one that was left carries no message of it: a refused log-in, a registration request that was given up, and the late answer of that request changes nothing", async () => {
+    // a refused log-in leaves its refusal on the screen; 'Crear cuenta' then opens a registration form that says nothing
+    for (const route of ["menu", "account"] as const) {
+      const refused = await boot();
+      await refused.logsIn(".account-btn", "otra-clave-que-no-es");
+      expect(panelMessage(refused), route).toContain("No pudimos iniciar sesión");
+      await press(refused, route, "register");
+      expect(refused.panelText(), route).toContain(REGISTER_FORM);
+      expect(panelMessage(refused), route).toBe("");
+      expect(address(refused), route).toBe(ACCOUNT.email);
+      expectNoScriptError(refused);
+    }
+
+    // a registration request that is out when another caller of the shared client asks for the log-in journey ('Iniciar sesión' of this
+    // page keeps such a request, so the client is asked directly): the log-in screen does not carry 'Enviando tu código...' for ever
+    for (const fails of [false, true]) {
+      const home = await boot();
+      const release = home.hold("otp");
+      await home.asksForCode();
+      expect(panelMessage(home), `${fails}`).toBe("Enviando tu código de verificación...");
+      home.win.eval('UrbanoAuth.openSignIn({ mode: "login" })');
+      expect(home.panelText(), `${fails}`).toContain(LOG_IN_FORM);
+      expect(panelMessage(home), `${fails}`).toBe("");
+      if (fails) home.otpFails();
+      await release();
+      expect(home.panelText(), `${fails}`).toContain(LOG_IN_FORM); // the old request answered: not the code screen
+      expect(inPanel(home, "[data-code]"), `${fails}`).toBeNull();
+      expect(panelMessage(home), `${fails}`).toBe(""); // neither "Algo salió mal" nor anything else of that request
+      expect(home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-password-submit]").disabled, `${fails}`).toBe(false);
+      expect(home.calls.otp, `${fails}`).toEqual([{ email: "persona@example.com", create: true }]);
+      expectNoScriptError(home);
+    }
+  });
+
+  it("a verification code waiting to be typed: 'Crear cuenta' and 'Iniciar sesión' both reopen the panel on it, and a resend still asks to register", async () => {
+    for (const [route, action] of [["menu", "register"], ["menu", "login"], ["account", "login"]] as const) {
+      const home = await boot();
+      await home.asksForCode();
+      await home.click(home.doc.body);
+      const later = home.win.Date.now() + 120_000; // past the wait before a code can be sent again
+      home.win.Date.now = () => later;
+      await press(home, route, action);
+      expect(home.panelText(), `${route} ${action}`).toContain(REGISTER_CODE);
+      expect(inPanel(home, "[data-password]"), action).toBeNull();
+      await home.click("[data-urbano-signin-panel] [data-resend]");
+      await tick(30);
+      expect(home.calls.otp.map((call) => call.create), action).toEqual([true, true]);
+      expect(home.calls.password, action).toEqual([]);
+      expectNoScriptError(home);
+    }
+  });
+
+  it("'Crear cuenta' pressed on the log-in screen opens the registration form with the address kept, and 'Iniciar sesión' pressed on the registration form (no code on its way) opens the log-in screen with it; neither sends anything", async () => {
+    for (const route of ["menu", "account"] as const) {
+      const home = await boot();
+      await press(home, route, "login");
+      expect(home.panelShown(), route).toBe(true);
+      expect(home.panelText(), route).toContain(LOG_IN_FORM);
+      home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+      home.type("[data-urbano-signin-panel] [data-password]", "una-clave-que-no-se-envia");
+
+      await press(home, route, "register"); // the other journey: the old one is left, the address is not
+      expect(home.panelShown(), route).toBe(true);
+      expect(home.panelText(), route).toContain(REGISTER_FORM);
+      expect(home.panelText(), route).not.toContain(LOG_IN_FORM);
+      expect(address(home), route).toBe(ACCOUNT.email);
+      expect(inPanel(home, "[data-password]"), route).toBeNull(); // what was typed as a password goes nowhere
+      expect(inPanel(home, "[data-code]"), route).toBeNull();
+      expect(sendButton(home).disabled, route).toBe(false);
+
+      await press(home, route, "register"); // the same journey asked for again: it stays
+      expect(home.panelText(), route).toContain(REGISTER_FORM);
+      expect(address(home), route).toBe(ACCOUNT.email);
+
+      await press(home, route, "login"); // no code is on its way: back to the log-in screen, again with the address
+      expect(home.panelShown(), route).toBe(true);
+      expect(home.panelText(), route).toContain(LOG_IN_FORM);
+      expect(home.panelText(), route).not.toContain(REGISTER_FORM);
+      expect(address(home), route).toBe(ACCOUNT.email);
+      expect(home.$<HTMLInputElement>("[data-urbano-signin-panel] [data-password]").value, route).toBe(""); // a password is never carried across
+      expect(inPanel(home, "[data-send]"), route).toBeNull();
+      expect(inPanel(home, "[data-code]"), route).toBeNull();
+
+      await press(home, route, "login"); // and again the same one
+      expect(home.panelText(), route).toContain(LOG_IN_FORM);
+      expect(address(home), route).toBe(ACCOUNT.email);
+
+      // nothing was sent by any of those presses, and nobody was made
+      expect(home.calls.otp, route).toEqual([]);
+      expect(home.calls.password, route).toEqual([]);
+      expect(home.calls.signUp, route).toBe(0);
+      expectNoScriptError(home);
+    }
+  });
+
+  it("once a journey is over (logged in or registered, then signed out) the next 'Iniciar sesión' or 'Crear cuenta' opens that journey's first screen, empty, not the old screens", async () => {
+    const signOut = async (home: Home) => {
+      await home.click(".account-btn");
+      await home.click('#account-sheet [data-account-action="signout"]');
+      await tick(80);
+      expect(home.account()).toBe("signed-out");
+    };
+    // logged in with a password, then signed out
+    const byPassword = await boot();
+    await byPassword.logsIn();
+    expect(byPassword.account()).toBe("signed-in");
+    await signOut(byPassword);
+    await byPassword.openFromHeader("login");
+    expect(byPassword.panelShown()).toBe(true);
+    expect(byPassword.panelText()).toContain(LOG_IN_FORM);
+    expect(address(byPassword)).toBe(""); // not the previous person's address
+    expect(byPassword.$<HTMLInputElement>("[data-urbano-signin-panel] [data-password]").value).toBe("");
+    expectNoScriptError(byPassword);
+
+    // registered (an address that already has an account: 'welcome back'), then signed out
+    const byCode = await boot();
+    await byCode.asksForCode();
+    byCode.type("[data-urbano-signin-panel] [data-code]", "123456");
+    await byCode.click("[data-urbano-signin-panel] [data-verify]");
+    await tick(80);
+    expect(byCode.account()).toBe("signed-in");
+    await byCode.click("[data-urbano-signin-panel] [data-welcome-continue]");
+    expect(byCode.panelShown()).toBe(false);
+    await signOut(byCode);
+    await byCode.openFromHeader("register");
+    expect(byCode.panelShown()).toBe(true);
+    expect(byCode.panelText()).toContain(REGISTER_FORM);
+    expect(inPanel(byCode, "[data-code]")).toBeNull();
+    expect(inPanel(byCode, "[data-welcome-continue]")).toBeNull();
+    expect(address(byCode)).toBe("");
+    expectNoScriptError(byCode);
+  });
+
+  it("also when the sign-in came from somewhere else while the code screen (or the log-in screen) was up", async () => {
     const waiting = await boot();
-    await waiting.asksForCode("login");
+    await waiting.asksForCode();
+    await waiting.becomes("member"); // another tab, or the link in the email
+    await waiting.becomes("nobody");
+    await waiting.openFromHeader("register");
+    expect(waiting.panelText()).toContain(REGISTER_FORM);
+    expect(inPanel(waiting, "[data-code]")).toBeNull();
+    expect(address(waiting)).toBe("");
+    expectNoScriptError(waiting);
+
     const typing = await boot();
-    await typing.click(".account-btn");
-    await typing.click('#account-sheet [data-account-action="login"]'); // the address not even sent yet
-    for (const home of [waiting, typing]) {
+    await typing.openFromHeader("login");
+    typing.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    typing.type("[data-urbano-signin-panel] [data-password]", "una-clave-que-no-se-envia");
+    expect(passwordsLeft(typing)).toHaveLength(1); // (the page's fields do show the password that was typed)
+    await typing.becomes("member");
+    expect(passwordsLeft(typing)).toEqual([]); // right after the sign-in, before anything opens the panel again: no field of the page holds it
+    await typing.becomes("nobody");
+    await typing.openFromHeader("login");
+    expect(typing.panelText()).toContain(LOG_IN_FORM);
+    expect(address(typing)).toBe("");
+    expect(typing.$<HTMLInputElement>("[data-urbano-signin-panel] [data-password]").value).toBe("");
+    expect(typing.calls.password).toEqual([]);
+    expectNoScriptError(typing);
+  });
+
+  it("signed in from somewhere else while the panel still asks (the e-mailed link, in another tab): the panel is put away, and nothing typed stays in it", async () => {
+    const waiting = await boot(); // a registration whose code is on its way
+    await waiting.asksForCode();
+    const typing = await boot(); // the log-in screen, nothing sent yet
+    await typing.openFromHeader("login");
+    typing.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    typing.type("[data-urbano-signin-panel] [data-password]", "una-clave-que-no-se-envia");
+    expect(passwordsLeft(typing)).toHaveLength(1); // (the page's fields do show the password that was typed)
+    const starting = await boot(); // the registration form, nothing sent yet
+    await starting.openFromHeader("register");
+    for (const home of [waiting, typing, starting]) {
       expect(home.panelShown()).toBe(true);
+      expect(home.backdrop()!.style.display).toBe("block");
       await home.becomes("member");
       expect(home.account()).toBe("signed-in");
       expect(home.panelShown()).toBe(false);
+      expect(home.backdrop()!.style.display).toBe("none");
+      // a password typed before the panel was put away does not wait inside it: right now, with nothing opened again, no field of the page
+      // (the hidden window included) holds one
+      expect(passwordsLeft(home)).toEqual([]);
       expectNoScriptError(home);
     }
   });
 
   it("the panel's own verification is not taken for somebody else's: 'welcome back' still shows", async () => {
     const home = await boot();
-    await home.asksForCode("register"); // an address that already has an account
+    await home.asksForCode(); // an address that already has an account
     home.type("[data-urbano-signin-panel] [data-code]", "123456");
     const release = home.hold("verify"); // the header hears of the session before the panel has its own answer
     await home.click("[data-urbano-signin-panel] [data-verify]");
@@ -597,9 +982,9 @@ describe("signing in from the header: what was started is neither lost nor misre
     expectNoScriptError(home);
   });
 
-  it("on a computer, changing the language leaves the panel up with what was typed", async () => {
+  it("on a computer, changing the language leaves the panel up with what was typed (a code, or an address and a password)", async () => {
     const home = await boot({ computer: true });
-    await home.asksForCode("login", ".enter-btn");
+    await home.asksForCode();
     home.type("[data-urbano-signin-panel] [data-code]", "1234");
     await home.click(".lang-trigger");
     expect(home.panelShown()).toBe(true);
@@ -611,11 +996,24 @@ describe("signing in from the header: what was started is neither lost nor misre
     // above the panel on screen (jsdom paints nothing: the order is pinned as text)
     expect(STYLE).toMatch(/z-index: 1001; display: grid; gap: 2px; min-width: 168px;/);
     expectNoScriptError(home);
+
+    const logIn = await boot({ computer: true });
+    await logIn.openFromHeader("login");
+    logIn.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    logIn.type("[data-urbano-signin-panel] [data-password]", "una-clave-a-medias");
+    await logIn.click(".lang-trigger");
+    await logIn.click('#lang-pop [data-lang="en"]');
+    expect(logIn.panelShown()).toBe(true);
+    expect(logIn.panelText()).toContain("Set or recover my password");
+    expect(address(logIn)).toBe(ACCOUNT.email);
+    expect(logIn.$<HTMLInputElement>("[data-urbano-signin-panel] [data-password]").value).toBe("una-clave-a-medias");
+    expect(logIn.calls.password).toEqual([]);
+    expectNoScriptError(logIn);
   });
 
   it("on a phone the language is in the menu: opening and closing it leaves the panel and what was typed", async () => {
     const home = await boot();
-    await home.asksForCode("login");
+    await home.asksForCode();
     home.type("[data-urbano-signin-panel] [data-code]", "1234");
     await home.click(".menu-btn");
     expect(home.panelShown()).toBe(true);
@@ -627,61 +1025,74 @@ describe("signing in from the header: what was started is neither lost nor misre
     expect(home.panelText()).toContain("Enter your code");
     expect(home.$<HTMLInputElement>("[data-urbano-signin-panel] [data-code]").value).toBe("1234");
     expectNoScriptError(home);
+
+    const logIn = await boot();
+    await logIn.openFromHeader("login");
+    logIn.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    logIn.type("[data-urbano-signin-panel] [data-password]", "una-clave-a-medias");
+    await logIn.click(".menu-btn");
+    await logIn.click('.menu-lang [data-lang="en"]');
+    await logIn.click("[data-menu-close]");
+    expect(logIn.panelShown()).toBe(true);
+    expect(logIn.panelText()).toContain("Set or recover my password");
+    expect(address(logIn)).toBe(ACCOUNT.email);
+    expect(logIn.$<HTMLInputElement>("[data-urbano-signin-panel] [data-password]").value).toBe("una-clave-a-medias");
+    expect(logIn.calls.password).toEqual([]);
+    expectNoScriptError(logIn);
   });
 
-  it("the account button puts an open panel away, and the next press opens the account window again", async () => {
+  it("the account button puts an open panel away, and the next press opens the sign-in window again", async () => {
     const home = await boot();
-    await home.click(".account-btn");
-    await home.click('#account-sheet [data-account-action="login"]');
+    await home.openFromHeader("login");
     expect(home.panelShown()).toBe(true);
     await home.click(".account-btn");
     expect(home.panelShown()).toBe(false);
+    expect(home.backdrop()!.style.display).toBe("none");
     expect(home.$("#account-sheet").hidden).toBe(true);
     await home.click(".account-btn");
-    expect(home.$("#account-sheet").hidden).toBe(false);
+    expect(home.panelShown()).toBe(true);
+    expect(home.panelText()).toContain(LOG_IN_FORM);
+    expect(home.$("#account-sheet").hidden).toBe(true);
     expectNoScriptError(home);
   });
 
-  it("Escape puts the panel away and returns the keyboard to the account button; the language list, when it is on top, goes first", async () => {
+  it("Escape puts the panel away and returns the keyboard to the account button, on a computer too", async () => {
     const phone = await boot();
-    await phone.click(".account-btn");
-    await phone.click('#account-sheet [data-account-action="login"]');
+    await phone.openFromHeader("login");
     phone.key(phone.doc, "Escape");
     expect(phone.panelShown()).toBe(false);
+    expect(phone.backdrop()!.style.display).toBe("none");
     expect(phone.focused()).toBe(phone.$(".account-btn"));
 
     const computer = await boot({ computer: true });
-    await computer.click(".enter-btn");
-    await computer.click('#account-sheet [data-account-action="login"]');
-    await computer.click(".lang-trigger");
-    computer.key(computer.doc, "Escape");
-    expect(computer.$("#lang-pop").hidden).toBe(true);
-    expect(computer.panelShown()).toBe(true);
+    await computer.openFromHeader("login");
     computer.key(computer.doc, "Escape");
     expect(computer.panelShown()).toBe(false);
-    expect(computer.focused()).toBe(computer.$(".enter-btn"));
+    expect(computer.focused()).toBe(computer.$(".account-btn"));
+    expectNoScriptError(phone);
+    expectNoScriptError(computer);
+  });
 
+  it("Escape with the menu on top of the panel closes the menu and leaves the panel (the menu goes first)", async () => {
     const under = await boot();
-    await under.click(".account-btn");
-    await under.click('#account-sheet [data-account-action="login"]');
+    await under.openFromHeader("login");
     await under.click(".menu-btn");
     under.key(under.doc, "Escape"); // the menu is on top: it goes, the panel under it stays
     expect(under.$("#menu").hidden).toBe(true);
     expect(under.panelShown()).toBe(true);
     expect(under.focused()).toBe(under.$(".menu-btn"));
-    expectNoScriptError(phone);
-    expectNoScriptError(computer);
     expectNoScriptError(under);
   });
 
   it("Escape also puts away the client's 'welcome back' screen, which its own button does not toggle", async () => {
     const home = await boot();
-    await home.asksForCode("register"); // an address that already has an account
+    await home.asksForCode(); // an address that already has an account
     home.type("[data-urbano-signin-panel] [data-code]", "123456");
     await home.click("[data-urbano-signin-panel] [data-verify]");
     await tick(80);
     expect(home.panelShown()).toBe(true);
     expect(home.$("[data-urbano-signin-panel] [data-welcome-continue]")).not.toBeNull();
+    expect(home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-close]").hidden).toBe(true); // that screen is left with its own button
     home.key(home.doc, "Escape");
     expect(home.panelShown()).toBe(false);
     expect(home.focused()).toBe(home.$(".account-btn"));
@@ -691,15 +1102,14 @@ describe("signing in from the header: what was started is neither lost nor misre
   it("a tap on a card closes the panel without following the card's link; otherwise links work as always", async () => {
     const home = await boot();
     const openPanel = async () => {
-      await home.click(".account-btn");
-      await home.click('#account-sheet [data-account-action="login"]');
+      await home.openFromHeader("login");
       expect(home.panelShown()).toBe(true);
     };
     await openPanel();
     expect(await home.pressLink(".xp-score .xp-cta")).toBe(false);
     expect(home.panelShown()).toBe(false);
     expect(await home.pressLink(".xp-score .xp-cta")).toBe(true); // nothing open: the link is followed
-    for (const card of [".xp-poker .xp-cta", ".xp-trivia .xp-cta", ".xp-voting .voting-actions a", '.game a[href="/sala.html"]', '.game a[href="/towers.html"]']) {
+    for (const card of [".xp-poker .xp-cta", ".xp-trivia .xp-cta", ".xp-voting .voting-actions a", '.game a[href="/sala.html?juego=papelitos"]', '.game a[href="/towers.html"]']) {
       await openPanel();
       expect(await home.pressLink(card), card).toBe(false);
     }
@@ -722,8 +1132,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     // Answers whether a press on a card follows its link.
     const followed = async (bottom: number, screenFrom?: number) => {
       Object.defineProperty(home.win, "visualViewport", { configurable: true, value: screenFrom === undefined ? undefined : { offsetTop: screenFrom } });
-      await home.click(".account-btn");
-      await home.click('#account-sheet [data-account-action="login"]');
+      await home.openFromHeader("login");
       expect(home.panelShown()).toBe(true);
       home.panel()!.getBoundingClientRect = () => ({ height: 276, bottom }) as DOMRect;
       return home.pressLink(".xp-score .xp-cta");
@@ -768,7 +1177,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     expect(note.getAttribute("role")).toBe("alert");
     expect(home.words(note)).toBe("No pudimos cerrar tu sesión. Revisá tu conexión e intentá de nuevo.");
     await home.click(".account-btn"); // the window still offers what a signed-in person has, not a way in
-    expect(home.words(home.$("#account-sheet .account-choices"))).toBe("Ver mi perfil Cerrar sesión");
+    expect(home.words(home.$("#account-sheet .account-choices"))).toBe("Ver mi perfil Cerrar sesión Acceso admin");
     await home.click("[data-account-close]");
     await home.click(".menu-btn");
     expect((note as any).inert).toBe(true);
@@ -827,8 +1236,7 @@ describe("signing in from the header: what was started is neither lost nor misre
 
   it("Escape returns the keyboard to the header button without moving the page", async () => {
     const home = await boot();
-    await home.click(".account-btn");
-    await home.click('#account-sheet [data-account-action="login"]');
+    await home.openFromHeader("login");
     const button = home.$(".account-btn") as any;
     const focus = button.focus.bind(button);
     const asked: unknown[] = [];
@@ -841,13 +1249,13 @@ describe("signing in from the header: what was started is neither lost nor misre
 
   it("a press on the rim of the language list, or on a part of the menu that does nothing, leaves the panel as it was", async () => {
     const computer = await boot({ computer: true });
-    await computer.asksForCode("login", ".enter-btn");
+    await computer.asksForCode();
     await computer.click(".lang-trigger");
     await computer.click("#lang-pop");
     expect(computer.panelShown()).toBe(true);
     expect(computer.$("#lang-pop").hidden).toBe(false);
     const phone = await boot();
-    await phone.asksForCode("login");
+    await phone.asksForCode();
     await phone.click(".menu-btn");
     for (const nothing of ["#menu", ".menu-lang-label", ".menu-top"]) {
       await phone.click(nothing);
@@ -859,10 +1267,10 @@ describe("signing in from the header: what was started is neither lost nor misre
     expectNoScriptError(phone);
   });
 
-  it("while a code is being checked or sent again, 'Crear cuenta' (also after 'Iniciar sesión') keeps that screen, with 'Verificar' off until the answer", async () => {
+  it("while a code is being checked or sent again, 'Iniciar sesión' and 'Crear cuenta' keep that screen, with 'Verificar' off until the answer; once it is answered the code still waiting is not thrown away either", async () => {
     for (const out of ["verifyServer", "otp"] as const) {
       const home = await boot();
-      await home.asksForCode("login");
+      await home.asksForCode();
       home.type("[data-urbano-signin-panel] [data-code]", "123456");
       const later = home.win.Date.now() + 120_000; // past the wait before a code can be sent again
       home.win.Date.now = () => later;
@@ -871,36 +1279,49 @@ describe("signing in from the header: what was started is neither lost nor misre
       const verify = () => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-verify]");
       expect(verify().disabled, out).toBe(true);
       for (const action of ["login", "register"] as const) {
-        await home.click(".account-btn"); // puts the panel away
-        await home.click(".account-btn");
-        await home.click(`#account-sheet [data-account-action="${action}"]`);
+        if (action === "login") await home.openFromHeader("login"); // puts the panel away, then opens it
+        else await createAccount(home, "menu");
         expect(home.panelShown(), `${out} ${action}`).toBe(true);
-        expect(home.panelText(), `${out} ${action}`).toContain(LOG_IN_CODE);
+        expect(home.panelText(), `${out} ${action}`).toContain(REGISTER_CODE);
         expect(verify().disabled, `${out} ${action}`).toBe(true);
       }
       await createAccount(home, "menu");
       expect(home.panelShown(), out).toBe(true);
-      expect(home.panelText(), out).toContain(LOG_IN_CODE);
+      expect(home.panelText(), out).toContain(REGISTER_CODE);
       await release();
       await tick(80);
       if (out === "verifyServer") expect(home.account()).toBe("signed-in");
       else {
         expect(verify().disabled).toBe(false); // the answer is in: nothing is held off any more
-        await createAccount(home, "account");
+        for (const [route, action] of [["account", "login"], ["menu", "register"], ["menu", "login"]] as const) {
+          await press(home, route, action);
+          expect(home.panelText(), `${route} ${action}`).toContain(REGISTER_CODE); // the code is still on its way: the panel reopens on it
+          expect(inPanel(home, "[data-password]"), action).toBeNull();
+        }
+        // the person leaves it with the panel's own button, and then the other journey is theirs to open
+        await home.click("[data-urbano-signin-panel] [data-change]");
         expect(home.panelText()).toContain(REGISTER_FORM);
+        expect(address(home)).toBe(ACCOUNT.email);
+        await press(home, "account", "login");
+        expect(home.panelText()).toContain(LOG_IN_FORM);
+        expect(address(home)).toBe(ACCOUNT.email);
       }
+      expect(home.calls.password, out).toEqual([]);
       expectNoScriptError(home);
     }
   });
 
-  it("a name still being saved keeps 'Continuar' off when the panel is opened again", async () => {
+  it("a name still being saved keeps 'Continuar' off when the panel is opened again, and the password asked for with it is sent once", async () => {
     const home = await boot({ who: "unfinished" });
     await home.click(".finish-line button");
     home.type("[data-urbano-signin-panel] [data-display-name]", "Nombre Escrito");
+    home.type("[data-urbano-signin-panel] [data-new-password]", ACCOUNT.password);
+    home.type("[data-urbano-signin-panel] [data-new-password-confirm]", ACCOUNT.password);
     const release = home.hold("member");
     await home.click("[data-urbano-signin-panel] [data-continue]");
     const next = () => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-continue]");
     expect(next().disabled).toBe(true);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]); // the password went first; the name is the request that is out
     await home.click(home.doc.body);
     expect(home.panelShown()).toBe(false);
     await home.click(".finish-line button");
@@ -909,19 +1330,23 @@ describe("signing in from the header: what was started is neither lost nor misre
     await release();
     await tick(80);
     expect(home.account()).toBe("signed-in");
+    expect(home.panelShown()).toBe(false);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]);
+    expect(home.calls.order).toEqual(["password", "name"]);
     expectNoScriptError(home);
   });
 
-  it("after a read that failed (the connection was down as the page loaded), logging in again reaches the header", async () => {
+  it("after a read that failed (the connection was down as the page loaded), pressing Entrar reads again: the person who was signed in all along is shown, with no log-in form", async () => {
     const home = await boot({ who: "member", offlineAtLoad: true });
     expect(home.account()).toBe("signed-out");
     home.connection(true);
-    await home.asksForCode("login");
-    home.type("[data-urbano-signin-panel] [data-code]", "123456");
-    await home.click("[data-urbano-signin-panel] [data-verify]");
+    await home.click(".account-btn");
     await tick(80);
     expect(home.account()).toBe("signed-in");
     expect(home.words(home.$(".enter-btn"))).toBe("Persona A");
+    expect(home.panelShown()).toBe(false);
+    expect(home.calls.password).toEqual([]);
+    expect(home.calls.otp).toEqual([]);
     expectNoScriptError(home);
   });
 
@@ -991,6 +1416,446 @@ describe("signing in from the header: what was started is neither lost nor misre
   });
 });
 
+describe("logging in with a password and creating an account, from the header, with the real shared client", () => {
+  const field = (home: Home, selector: string) => home.$<HTMLInputElement>(`[data-urbano-signin-panel] ${selector}`);
+  const A_NAME = "Nombre Escrito";
+  /** From 'Crear cuenta' to the step that asks for the name (and, here, a password), for a person whose address is new. */
+  const reachesNameStep = async (home: Home) => {
+    await home.asksForCode();
+    home.type("[data-urbano-signin-panel] [data-code]", "123456");
+    await home.click("[data-urbano-signin-panel] [data-verify]");
+    await tick(80);
+  };
+  const fillsNameStep = (home: Home, name: string, password: string, confirmation = password) => {
+    home.type("[data-urbano-signin-panel] [data-display-name]", name);
+    home.type("[data-urbano-signin-panel] [data-new-password]", password);
+    home.type("[data-urbano-signin-panel] [data-new-password-confirm]", confirmation);
+  };
+
+  it("the right address and password sign in: the panel and the dimming behind it go away, the header names the person, and no code is asked for, no account made, no password set", async () => {
+    const home = await boot();
+    await home.logsIn();
+    expect(home.calls.password).toEqual([{ email: ACCOUNT.email, password: ACCOUNT.password }]);
+    expect(home.account()).toBe("signed-in");
+    expect(home.words(home.$(".enter-btn"))).toBe("Persona A");
+    expect(home.panelShown()).toBe(false);
+    expect(home.backdrop()!.style.display).toBe("none");
+    expect(home.calls.otp).toEqual([]);
+    expect(home.calls.signUp).toBe(0);
+    expect(home.calls.newPassword).toEqual([]);
+    expect(home.calls.memberWrites).toBe(0);
+    expect(passwordsLeft(home)).toEqual([]); // the password does not wait inside the page once it has been used
+    expectNoScriptError(home);
+  });
+
+  it("a wrong password is refused where it was typed: one request, the address kept, the password field emptied, the same refusal that says where to set one; the right one then signs in", async () => {
+    const home = await boot();
+    await home.logsIn(".account-btn", "otra-clave-que-no-es");
+    expect(home.calls.password).toEqual([{ email: ACCOUNT.email, password: "otra-clave-que-no-es" }]);
+    expect(home.panelShown()).toBe(true);
+    expect(home.account()).toBe("signed-out");
+    expect(panelMessage(home)).toContain("Revisá el correo y la contraseña");
+    expect(panelMessage(home)).toContain("Establecer o recuperar mi contraseña");
+    expect(panelMessage(home)).not.toMatch(/código/i); // it no longer points to a code
+    expect(address(home)).toBe(ACCOUNT.email);
+    expect(field(home, "[data-password]").value).toBe("");
+    expect(passwordsLeft(home)).toEqual([]);
+    expect(home.calls.otp).toEqual([]);
+    expect(home.calls.signUp).toBe(0);
+    home.type("[data-urbano-signin-panel] [data-password]", ACCOUNT.password);
+    await home.click("[data-urbano-signin-panel] [data-password-submit]");
+    await tick(30);
+    expect(home.calls.password.map((call) => call.password)).toEqual(["otra-clave-que-no-es", ACCOUNT.password]);
+    expect(home.account()).toBe("signed-in");
+    expect(home.panelShown()).toBe(false);
+    expectNoScriptError(home);
+  });
+
+  it("nothing is sent without a press or without both fields, and a log-in pressed twice, or again from the header while it is out, is one request that still signs in", async () => {
+    const home = await boot();
+    await home.openFromHeader("login");
+    await home.click("[data-urbano-signin-panel] [data-password-submit]"); // nothing typed
+    home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    await home.click("[data-urbano-signin-panel] [data-password-submit]"); // no password
+    expect(home.calls.password).toEqual([]);
+    expect(home.panelShown()).toBe(true);
+    const release = home.hold("password");
+    home.type("[data-urbano-signin-panel] [data-password]", ACCOUNT.password);
+    await home.click("[data-urbano-signin-panel] [data-password-submit]");
+    await home.click("[data-urbano-signin-panel] [data-password-submit]");
+    home.key(field(home, "[data-password]"), "Enter");
+    await press(home, "menu", "login"); // 'Iniciar sesión' again, from the header, while the request is out
+    home.type("[data-urbano-signin-panel] [data-password]", ACCOUNT.password);
+    await home.click("[data-urbano-signin-panel] [data-password-submit]");
+    home.key(field(home, "[data-password]"), "Enter");
+    expect(home.calls.password).toHaveLength(1);
+    await release();
+    await tick(40);
+    expect(home.calls.password).toHaveLength(1);
+    expect(home.account()).toBe("signed-in");
+    expect(home.panelShown()).toBe(false);
+    expect(home.calls.otp).toEqual([]);
+    expectNoScriptError(home);
+  });
+
+  it("Enter pressed again while a code is being asked for, a code is being checked, or a name and password are being saved is still one request each", async () => {
+    const home = await boot({ verifies: "new" });
+    // asking for the code
+    await press(home, "account", "register");
+    home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    const sent = home.hold("otp");
+    const addressField = home.$("[data-urbano-signin-panel] [data-contact]");
+    home.key(addressField, "Enter");
+    home.key(addressField, "Enter");
+    await tick(30);
+    expect(home.calls.otp).toEqual([{ email: "persona@example.com", create: true }]);
+    await sent();
+    expect(home.panelText()).toContain(REGISTER_CODE);
+    expect(home.calls.otp).toHaveLength(1);
+    // checking it
+    home.type("[data-urbano-signin-panel] [data-code]", "123456");
+    const checked = home.hold("verifyServer");
+    const codeField = home.$("[data-urbano-signin-panel] [data-code]");
+    home.key(codeField, "Enter");
+    home.key(codeField, "Enter");
+    await tick(30);
+    expect(home.calls.verify).toBe(1);
+    await checked();
+    await tick(80);
+    expect(home.calls.verify).toBe(1);
+    expect(home.panelText()).toContain("Elegí tu nombre para mostrar");
+    // saving the name, with the password chosen for it
+    fillsNameStep(home, A_NAME, ACCOUNT.password);
+    const saved = home.hold("member");
+    for (const selector of ["[data-display-name]", "[data-new-password]", "[data-new-password-confirm]", "[data-display-name]"]) home.key(home.$(`[data-urbano-signin-panel] ${selector}`), "Enter");
+    await tick(30);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]);
+    await saved();
+    await tick(80);
+    expect(home.calls.order).toEqual(["password", "name"]);
+    expect(home.calls.memberWrites).toBe(1);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]);
+    expect(home.account()).toBe("signed-in");
+    expectNoScriptError(home);
+  });
+
+  it("a log-in pressed again from the header while it is out keeps its button off: the request is still on its way", async () => {
+    const home = await boot();
+    const release = home.hold("password");
+    await home.logsIn();
+    const submit = () => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-password-submit]");
+    expect(submit().disabled).toBe(true);
+    await press(home, "menu", "login"); // 'Iniciar sesión' again: the client draws its screen again
+    expect(home.panelText()).toContain(LOG_IN_FORM);
+    expect(submit().disabled).toBe(true); // as for a code being asked for, checked or a name being saved: nothing offers a press that would do nothing
+    await press(home, "account", "login");
+    expect(submit().disabled).toBe(true);
+    expect(home.calls.password).toHaveLength(1);
+    await release();
+    await tick(40);
+    expect(home.account()).toBe("signed-in");
+    expect(home.calls.password).toHaveLength(1);
+    expectNoScriptError(home);
+  });
+
+  it("'Crear cuenta' pressed from the header while a log-in request is out gives that request up: the registration form opens with the address and no message, and the late answer changes nothing", async () => {
+    for (const approved of [false, true]) {
+      const home = await boot();
+      const release = home.hold("password");
+      await home.logsIn(".account-btn", approved ? ACCOUNT.password : "otra-clave-que-no-es");
+      expect(home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-password-submit]").disabled, `${approved}`).toBe(true);
+      await press(home, "menu", "register");
+      expect(home.panelText(), `${approved}`).toContain(REGISTER_FORM);
+      expect(address(home), `${approved}`).toBe(ACCOUNT.email);
+      expect(inPanel(home, "[data-password]"), `${approved}`).toBeNull();
+      expect(sendButton(home).disabled, `${approved}`).toBe(false);
+      expect(panelMessage(home), `${approved}`).toBe("");
+      await release();
+      await tick(40);
+      if (approved) {
+        expect(home.account()).toBe("signed-in"); // the service did sign them in; the answer is not drawn on the registration form
+        expect(home.panelShown()).toBe(false);
+      } else {
+        expect(home.account()).toBe("signed-out");
+        expect(home.panelText()).toContain(REGISTER_FORM);
+        expect(panelMessage(home)).toBe("");
+        expect(sendButton(home).disabled).toBe(false);
+      }
+      expect(home.calls.password, `${approved}`).toHaveLength(1);
+      expect(home.calls.otp, `${approved}`).toEqual([]);
+      expectNoScriptError(home);
+    }
+  });
+
+  it("a late answer to a request that was given up does not switch the new journey's button back on, and says nothing on its screen: a registration request given up for a log-in that is out", async () => {
+    for (const fails of [false, true]) {
+      const home = await boot();
+      const answerOld = home.hold("otp");
+      await home.asksForCode(); // a registration request is out
+      await home.click("[data-urbano-signin-panel] [data-switch-mode]"); // "Ya tengo una cuenta": that request is given up
+      expect(home.panelText(), `${fails}`).toContain(LOG_IN_FORM);
+      expect(panelMessage(home), `${fails}`).toBe("");
+      home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+      home.type("[data-urbano-signin-panel] [data-password]", ACCOUNT.password);
+      const answerNew = home.hold("password");
+      const submit = () => home.$<HTMLButtonElement>("[data-urbano-signin-panel] [data-password-submit]");
+      await home.click("[data-urbano-signin-panel] [data-password-submit]");
+      expect(submit().disabled, `${fails}`).toBe(true);
+      if (fails) home.otpFails();
+      await answerOld(); // the old request answers late (a code sent, or a failure)
+      expect(submit().disabled, `${fails}`).toBe(true); // it says nothing about this one
+      expect(home.panelText(), `${fails}`).toContain(LOG_IN_FORM);
+      expect(inPanel(home, "[data-code]"), `${fails}`).toBeNull();
+      expect(panelMessage(home), `${fails}`).toBe(""); // not "Algo salió mal" (the failure of a request that is no longer this screen's)
+      await home.click("[data-urbano-signin-panel] [data-password-submit]");
+      home.key(field(home, "[data-password]"), "Enter");
+      expect(home.calls.password, `${fails}`).toHaveLength(1);
+      await answerNew();
+      await tick(40);
+      expect(home.calls.password, `${fails}`).toHaveLength(1);
+      expect(home.calls.otp, `${fails}`).toEqual([{ email: "persona@example.com", create: true }]);
+      expect(home.account(), `${fails}`).toBe("signed-in");
+      expectNoScriptError(home);
+    }
+  });
+
+  it("the other way round: a log-in request given up for a registration request that is out; the late answer of the log-in (refused) does not switch the send button back on and does not replace the message of the registration", async () => {
+    const home = await boot();
+    const answerOld = home.hold("password");
+    await home.logsIn(".account-btn", "otra-clave-que-no-es"); // a log-in request is out
+    await home.click("[data-urbano-signin-panel] [data-switch-mode]"); // "Crear una cuenta en su lugar": that request is given up
+    expect(home.panelText()).toContain(REGISTER_FORM);
+    expect(address(home)).toBe(ACCOUNT.email);
+    const answerNew = home.hold("otp");
+    await home.click("[data-urbano-signin-panel] [data-send]"); // a registration request is out now
+    expect(sendButton(home).disabled).toBe(true);
+    expect(panelMessage(home)).toBe("Enviando tu código de verificación...");
+    await answerOld(); // the old log-in answers late: refused
+    expect(sendButton(home).disabled).toBe(true); // it says nothing about this one
+    expect(panelMessage(home)).toBe("Enviando tu código de verificación..."); // not "No pudimos iniciar sesión..."
+    expect(home.panelText()).toContain(REGISTER_FORM);
+    expect(home.account()).toBe("signed-out");
+    home.key(home.$("[data-urbano-signin-panel] [data-contact]"), "Enter"); // another press of the same request is still one request
+    await home.click("[data-urbano-signin-panel] [data-send]");
+    expect(home.calls.otp).toEqual([{ email: "persona@example.com", create: true }]);
+    await answerNew();
+    expect(home.panelText()).toContain(REGISTER_CODE);
+    expect(home.calls.otp).toEqual([{ email: "persona@example.com", create: true }]);
+    expect(home.calls.password).toHaveLength(1);
+    expectNoScriptError(home);
+  });
+
+  it("an account with no name yet that logs in with its password is asked for the name only (no password again, none set), and the panel goes away when it is saved", async () => {
+    const home = await boot({ passwordAccount: "unfinished" });
+    await home.logsIn();
+    expect(home.panelShown()).toBe(true);
+    expect(home.panelText()).toContain("Encontramos tu acceso pero no una cuenta terminada");
+    expect(inPanel(home, "[data-display-name]")).not.toBeNull();
+    expect(inPanel(home, "[data-new-password]")).toBeNull();
+    expect(inPanel(home, "[data-new-password-confirm]")).toBeNull();
+    home.type("[data-urbano-signin-panel] [data-display-name]", A_NAME);
+    await home.click("[data-urbano-signin-panel] [data-continue]");
+    await tick(60);
+    expect(home.account()).toBe("signed-in");
+    expect(home.panelShown()).toBe(false);
+    expect(home.backdrop()!.style.display).toBe("none");
+    expect(home.calls.newPassword).toEqual([]);
+    expect(home.calls.order).toEqual(["name"]);
+    expect(home.calls.otp).toEqual([]);
+    expectNoScriptError(home);
+  });
+
+  it("the panel is a window in the middle of the screen over a dimming layer that follows it: a press on the layer closes it, Escape closes it, Tab stays inside it", async () => {
+    const home = await boot();
+    const open = async () => {
+      await home.openFromHeader("login");
+    };
+    await open();
+    const window_ = home.panel()!;
+    const layer = home.backdrop()!;
+    expect(window_.getAttribute("role")).toBe("dialog");
+    expect(window_.style.position).toBe("fixed");
+    expect([window_.style.top, window_.style.left, window_.style.transform]).toEqual(["50%", "50%", "translate(-50%, -50%)"]);
+    expect(layer.getAttribute("aria-hidden")).toBe("true");
+    expect(window_.nextElementSibling).toBe(layer); // right after the window, in the header's anchor box
+    expect(window_.parentElement).toBe(home.$(".auth-anchor"));
+    expect(window_.previousElementSibling).toBe(home.$("#btn-signin"));
+    expect([window_.style.display, layer.style.display]).toEqual(["block", "block"]);
+    // a press on the layer is a press outside
+    await home.click(layer);
+    expect([window_.style.display, layer.style.display]).toEqual(["none", "none"]);
+    // Escape
+    await open();
+    expect([window_.style.display, layer.style.display]).toEqual(["block", "block"]);
+    home.key(home.doc, "Escape");
+    expect([window_.style.display, layer.style.display]).toEqual(["none", "none"]);
+    // Tab goes round inside it
+    await open();
+    const items = Array.from(window_.querySelectorAll("a[href], button:not([disabled]), input:not([disabled])")) as HTMLElement[];
+    expect(items.length).toBeGreaterThan(4);
+    const [first, last] = [items[0], items[items.length - 1]];
+    last.focus();
+    expect(home.key(last, "Tab").defaultPrevented).toBe(true);
+    expect(home.focused()).toBe(first);
+    expect(home.key(first, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(home.focused()).toBe(last);
+    // and what is inside it is never taken for a press outside
+    await home.click(window_);
+    expect(window_.style.display).toBe("block");
+    expectNoScriptError(home);
+  });
+
+  it("a password typed and left, with the panel put away by a press outside, the dimming layer, the close button, Escape or the account button, is emptied at once: its field is still in the hidden window, empty, and nothing else in the page holds it", async () => {
+    const closings: Array<[string, (home: Home) => unknown]> = [
+      ["a press outside", (home) => home.click(home.doc.body)],
+      ["the dimming layer", (home) => home.click(home.backdrop()!)],
+      ["the window's close button", (home) => home.click("[data-urbano-signin-panel] [data-close]")],
+      ["Escape", (home) => home.key(home.doc, "Escape")],
+      ["the account button", (home) => home.click(".account-btn")],
+    ];
+    for (const [how, close] of closings) {
+      const home = await boot();
+      await home.openFromHeader("login");
+      home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+      home.type("[data-urbano-signin-panel] [data-password]", "una-clave-que-no-se-envia");
+      expect(field(home, "[data-password]").value, how).toBe("una-clave-que-no-se-envia");
+      expect(passwordsLeft(home), how).toHaveLength(1); // (the scan does see it while it is typed)
+      await close(home);
+      expect(home.panelShown(), how).toBe(false);
+      // right now, before anything opens the panel again: the window is hidden, not drawn anew, so it is its own fields that were emptied
+      expect(inPanel(home, "[data-password]"), how).not.toBeNull();
+      expect(field(home, "[data-password]").value, how).toBe("");
+      expect(passwordsLeft(home), how).toEqual([]);
+      expect(home.calls.password, how).toEqual([]); // nothing was sent by leaving
+      expectNoScriptError(home);
+    }
+    // the password and its confirmation asked for with the name
+    const fresh = await boot({ verifies: "new" });
+    await reachesNameStep(fresh);
+    fillsNameStep(fresh, A_NAME, ACCOUNT.password);
+    expect(passwordsLeft(fresh)).toHaveLength(2);
+    await fresh.click(fresh.doc.body);
+    expect(fresh.panelShown()).toBe(false);
+    expect(inPanel(fresh, "[data-new-password]")).not.toBeNull();
+    expect(field(fresh, "[data-new-password]").value).toBe("");
+    expect(field(fresh, "[data-new-password-confirm]").value).toBe("");
+    expect(passwordsLeft(fresh)).toEqual([]);
+    expect(fresh.calls.newPassword).toEqual([]);
+    expectNoScriptError(fresh);
+  });
+
+  it("'Acceso admin' is a quiet link to /admin.html at the bottom of the log-in screen and of the first screen of 'Crear cuenta', and of no other screen; a press on it is not held back by the page", async () => {
+    const home = await boot();
+    const links = () => home.$$("[data-urbano-signin-panel] a[data-admin-access]");
+    const only = () => {
+      expect(links()).toHaveLength(1);
+      expect(links()[0].getAttribute("href")).toBe("/admin.html");
+      expect(home.words(links()[0])).toBe("Acceso admin");
+      expect(home.panel()!.lastElementChild).toBe(links()[0]); // at the very bottom
+    };
+    await press(home, "account", "login");
+    expect(home.panelText()).toContain(LOG_IN_FORM);
+    only();
+    expect(await home.pressLink("[data-urbano-signin-panel] [data-admin-access]")).toBe(true); // the link is followed, not swallowed by the Home
+    await press(home, "account", "register");
+    expect(home.panelText()).toContain(REGISTER_FORM);
+    only();
+    home.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
+    await home.click("[data-urbano-signin-panel] [data-send]");
+    await tick(30);
+    expect(home.panelText()).toContain(REGISTER_CODE);
+    expect(links()).toHaveLength(0); // the code screen
+    home.type("[data-urbano-signin-panel] [data-code]", "123456");
+    await home.click("[data-urbano-signin-panel] [data-verify]");
+    await tick(80);
+    expect(inPanel(home, "[data-welcome-continue]")).not.toBeNull();
+    expect(links()).toHaveLength(0); // 'welcome back'
+    await home.click("[data-urbano-signin-panel] [data-welcome-continue]");
+    expectNoScriptError(home);
+
+    const fresh = await boot({ verifies: "new" });
+    await reachesNameStep(fresh);
+    expect(inPanel(fresh, "[data-display-name]")).not.toBeNull();
+    expect(fresh.$$("[data-urbano-signin-panel] a[data-admin-access]")).toHaveLength(0); // the name step
+    expectNoScriptError(fresh);
+
+    const english = await boot();
+    await press(english, "account", "login");
+    await english.click(".menu-btn");
+    await english.click('.menu-lang [data-lang="en"]');
+    await english.click("[data-menu-close]");
+    expect(english.words(english.$("[data-urbano-signin-panel] a[data-admin-access]"))).toBe("Admin access");
+    expectNoScriptError(english);
+  });
+
+  it("creating an account for a new address: the code, then the name with a password chosen twice; the password is checked here before anything is sent, set first, and only then is the name saved", async () => {
+    const home = await boot({ verifies: "new" });
+    await reachesNameStep(home);
+    expect(home.panelShown()).toBe(true);
+    expect(home.panelText()).toContain("Elegí tu nombre para mostrar");
+    for (const wanted of ["[data-display-name]", "[data-new-password]", "[data-new-password-confirm]", "[data-continue]"]) expect(inPanel(home, wanted), wanted).not.toBeNull();
+    expect(home.calls.otp).toEqual([{ email: "persona@example.com", create: true }]);
+
+    fillsNameStep(home, A_NAME, "clave-1ab"); // 9 characters
+    await home.click("[data-urbano-signin-panel] [data-continue]");
+    expect(panelMessage(home)).toContain("Usá al menos 10 caracteres, con letras y números");
+    fillsNameStep(home, A_NAME, ACCOUNT.password, "clave-de-prueba-124");
+    await home.click("[data-urbano-signin-panel] [data-continue]");
+    expect(panelMessage(home)).toContain("Las contraseñas no coinciden");
+    expect(home.calls.newPassword).toEqual([]); // both refused here, before anything was sent
+    expect(home.calls.memberWrites).toBe(0);
+    expect(home.account()).not.toBe("signed-in");
+
+    // the service refuses the password: nothing is saved, the panel stays on the name step with its message and what was typed
+    home.newPasswordFails();
+    fillsNameStep(home, A_NAME, ACCOUNT.password);
+    await home.click("[data-urbano-signin-panel] [data-continue]");
+    await tick(40);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]);
+    expect(home.calls.memberWrites).toBe(0);
+    expect(home.panelShown()).toBe(true);
+    expect(inPanel(home, "[data-display-name]")).not.toBeNull();
+    expect(field(home, "[data-display-name]").value).toBe(A_NAME);
+    expect(panelMessage(home)).toContain("Usá al menos 10 caracteres, con letras y números");
+    expect(home.account()).not.toBe("signed-in");
+
+    // accepted now: the password goes first and the name after it, and the panel goes away
+    home.newPasswordWorks();
+    await home.click("[data-urbano-signin-panel] [data-continue]");
+    await tick(60);
+    expect(home.calls.order).toEqual(["password", "password", "name"]);
+    expect(home.calls.memberWrites).toBe(1);
+    expect(home.account()).toBe("signed-in");
+    expect(home.words(home.$(".enter-btn"))).toBe("Persona A");
+    expect(home.panelShown()).toBe(false);
+    expect(home.backdrop()!.style.display).toBe("none");
+    expect(passwordsLeft(home)).toEqual([]);
+    expect(home.calls.signUp).toBe(0);
+    expectNoScriptError(home);
+  });
+
+  it("if the name is refused after the password was set, the retry saves the name without sending the password again", async () => {
+    const home = await boot({ verifies: "new" });
+    await reachesNameStep(home);
+    home.nameRefused();
+    fillsNameStep(home, A_NAME, ACCOUNT.password);
+    await home.click("[data-urbano-signin-panel] [data-continue]");
+    await tick(40);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]);
+    expect(home.calls.memberWrites).toBe(1);
+    expect(home.panelShown()).toBe(true);
+    expect(home.account()).not.toBe("signed-in");
+    home.nameAccepted();
+    await home.click("[data-urbano-signin-panel] [data-continue]"); // the retry: nothing typed again
+    await tick(60);
+    expect(home.calls.newPassword).toEqual([ACCOUNT.password]); // not sent a second time
+    expect(home.calls.order).toEqual(["password", "name", "name"]);
+    expect(home.account()).toBe("signed-in");
+    expect(home.panelShown()).toBe(false);
+    expectNoScriptError(home);
+  });
+});
+
 describe("coming back with the browser's Back button", () => {
   /** The event a browser sends when it shows a page again, as it was left (jsdom keeps no such memory). */
   const shownAgain = (home: Home, persisted: boolean) => {
@@ -1001,7 +1866,7 @@ describe("coming back with the browser's Back button", () => {
 
   it("no menu, account window or language list is still up", async () => {
     for (const [opener, layer] of [[".menu-btn", "#menu"], [".account-btn", "#account-sheet"]] as const) {
-      const home = await boot();
+      const home = await boot(layer === "#account-sheet" ? { who: "member" } : {});
       await home.click(opener);
       shownAgain(home, false); // a first showing closes nothing
       expect(home.$(layer).hidden, layer).toBe(false);
@@ -1077,10 +1942,10 @@ describe("the menu (phones and tablets)", () => {
   });
 
   it("the account window keeps Tab inside it too", async () => {
-    const home = await boot();
+    const home = await boot({ who: "member" });
     await home.click(".account-btn");
     const items = home.$$("#account-sheet a[href], #account-sheet button").filter((e) => !e.closest("[hidden]"));
-    expect(items.map((e) => home.words(e) || e.getAttribute("aria-label"))).toEqual(["Cerrar", "Iniciar sesión", "Crear cuenta"]);
+    expect(items.map((e) => home.words(e) || e.getAttribute("aria-label"))).toEqual(["Cerrar", "Ver mi perfil", "Cerrar sesión", "Acceso admin"]);
     const [first, last] = [items[0], items[items.length - 1]];
     last.focus();
     expect(home.key(last, "Tab").defaultPrevented).toBe(true);
@@ -1099,56 +1964,16 @@ describe("the menu (phones and tablets)", () => {
   });
 });
 
-describe("the language list of the computer header", () => {
-  it("opens on the current language, changes it and closes; Escape or a press elsewhere close it without changing anything", async () => {
-    const home = await boot({ computer: true });
-    const trigger = home.$(".lang-trigger");
-    const list = home.$("#lang-pop");
-    expect(home.words(trigger)).toBe("Idioma: ES");
-    await home.click(trigger);
-    expect(list.hidden).toBe(false);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(home.focused().getAttribute("data-lang")).toBe("es");
-    await home.click('#lang-pop [data-lang="en"]');
-    expect(list.hidden).toBe(true);
-    expect(home.focused()).toBe(trigger);
-    expect(home.words(trigger)).toBe("Language: EN");
-    expect(home.doc.documentElement.lang).toBe("en");
-
-    await home.click(trigger);
-    home.key(home.doc, "Escape");
-    expect(list.hidden).toBe(true);
-    expect(home.focused()).toBe(trigger);
-
-    await home.click(trigger);
-    home.$("main").dispatchEvent(new home.win.Event("pointerdown", { bubbles: true }));
-    expect(list.hidden).toBe(true);
-    expect(home.doc.documentElement.lang).toBe("en");
-    expectNoScriptError(home);
-  });
-
-  it("closes when its own button is pressed again, and when the keyboard moves on", async () => {
-    const home = await boot({ computer: true });
-    const list = home.$("#lang-pop");
-    await home.click(".lang-trigger");
-    await home.click(".lang-trigger");
-    expect(list.hidden).toBe(true);
-    expect(home.$(".lang-trigger").getAttribute("aria-expanded")).toBe("false");
-    await home.click(".lang-trigger");
-    home.$(".enter-btn").focus();
-    expect(list.hidden).toBe(true);
-    expectNoScriptError(home);
-  });
-});
-
 describe("how do you want to play", () => {
   const shownPanels = (home: Home) => home.$$('[role="tabpanel"]').filter((panel) => !panel.hidden).map((panel) => panel.id);
   const selected = (home: Home) => home.$$('[role="tab"]').map((tab) => [tab.id, tab.getAttribute("aria-selected"), tab.tabIndex]);
 
-  it("starts on 'Solo'; a press shows only that group's games", async () => {
+  it("starts on 'En grupo'; a press shows only that group's games", async () => {
     const home = await boot();
+    expect(shownPanels(home)).toEqual(["panel-mini"]);
+    expect(selected(home)).toEqual([["tab-mini", "true", 0], ["tab-duel", "false", -1], ["tab-solo", "false", -1]]);
+    await home.click("#tab-solo");
     expect(shownPanels(home)).toEqual(["panel-solo"]);
-    expect(selected(home)).toEqual([["tab-mini", "false", -1], ["tab-duel", "false", -1], ["tab-solo", "true", 0]]);
     await home.click("#tab-mini");
     expect(shownPanels(home)).toEqual(["panel-mini"]);
     expect(selected(home)).toEqual([["tab-mini", "true", 0], ["tab-duel", "false", -1], ["tab-solo", "false", -1]]);
@@ -1172,25 +1997,30 @@ describe("how do you want to play", () => {
     expect(home.focused().id).toBe("tab-solo");
   });
 
-  it("offers only what can be played: Papelitos opens its room, Towers says it is in English, Math Duel needs a host, and what is not ready has no link", async () => {
+  it("offers only what can be played: the minigames open their room, Math Duel a duel room, Towers says it is in English, and what is not ready has no link", async () => {
     const home = await boot();
     const games = home.$$(".game").map((game) => [
       home.words(game.querySelector(".game-name")), home.words(game.querySelector(".chip")), game.querySelector("a")?.getAttribute("href") ?? null, game.querySelectorAll("button").length,
     ]);
     expect(games).toEqual([
-      ["URBANO Papelitos", "", "/sala.html", 0],
-      ["Math Duel", "Con anfitrión", null, 0],
+      ["URBANO Papelitos", "", "/sala.html?juego=papelitos", 0],
+      ["URBANO Impostor", "", "/sala.html?juego=impostor", 0],
+      ["URBANO Pizarrazo", "", "/sala.html?juego=pizarrazo", 0],
+      ["Math Duel", "", "/host.html?experience=duel", 0],
       ["URBANO Rutas", "Pronto", null, 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);
-    expect(home.words(home.$('.game a[href="/sala.html"]'))).toBe("Jugar: URBANO Papelitos");
+    expect(home.words(home.$('.game a[href="/sala.html?juego=papelitos"]'))).toBe("Jugar: URBANO Papelitos");
+    expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math Duel");
+    expect(home.doc.body.textContent).not.toMatch(/Con anfitrión|With a host/);
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
-    for (const page of ["sala.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
+    for (const page of ["sala.html", "host.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
     const towers = home.$('.game a[href="/towers.html"]');
     expect(home.doc.getElementById(towers.getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(home.words(towers)).toBe("Jugar: URBANO Towers");
-    expect(home.$(".comp").querySelector("a, button")).toBeNull();
-    expect(home.words(home.$(".comp .chip"))).toBe("Pronto");
+    // Competitions: two buttons, how it works and Organizer Access, whose answer is closed until it is pressed (homeCompetitionsEntries.test.ts)
+    expect(home.words(home.$(".comp-actions"))).toBe("Descubrí más: URBANO Competitions Acceso de organizador");
+    expect(home.$("#comp-denied").hidden).toBe(true);
   });
 });
 
@@ -1277,13 +2107,13 @@ describe("the style rules the layout and the keyboard depend on", () => {
     expect(rules(".voting-actions").join(" ")).toMatch(/position: relative; z-index: 1;/);
   });
 
-  it("on a computer the header has its navigation, language list and 'Entrar', and neither phone button", () => {
+  it("on a computer the header is the phone's: menu button, brand and account button; no links row, no language list, no 'Entrar'", () => {
     const computer = mediaBlock("(min-width: 900px)");
-    expect(computer).toMatch(/\.header-row > \.primary-nav \{[^}]*display: flex;/);
-    expect(computer).toMatch(/\.header-row > \.primary-nav \{[^}]*flex-wrap: wrap;/); // links that do not fit take a second line, not the logo
-    expect(computer).toMatch(/\.header-row > \.primary-nav \{[^}]*margin: 0 -10px;/); // ...but first use the space on each side (measured in Chrome)
-    expect(computer).toMatch(/\.header-row > \.header-tools \{[^}]*display: flex;/);
-    expect(computer).toMatch(/\.header-row > \.menu-btn, \.header-row > \.account-btn \{ display: none; \}/);
+    for (const gone of [".header-row > .primary-nav", ".header-row > .header-tools", ".header-row > .menu-btn", ".header-row > .account-btn", ".menu { display: none; }"]) {
+      expect(computer, gone).not.toContain(gone);
+    }
+    expect(STYLE).toContain(PHONE_ONLY_RULE); // the base rule that hides them now holds at every width
+    expect(computer).toMatch(/\.menu-top \{ padding: 10px max\(/); // the menu's close button lands where the menu button was
   });
 
   it("on a computer the three lists of games share one place and only the chosen one is seen", () => {
@@ -1310,11 +2140,16 @@ describe("the style rules the layout and the keyboard depend on", () => {
     expect(STYLE.match(/html\.no-scroll/g)).toHaveLength(1); // no layout lets the page move under a layer
   });
 
-  it("the game marks are drawn at the size approved (44 px), and the Competitions mark in the approved column", () => {
+  it("the cards under Minigames keep a space between them at every width, not only on a computer", () => {
+    const base = rules(".lower").filter((body) => body.includes("display: grid"));
+    expect(base).toHaveLength(1);
+    expect(px(base[0], "gap")).toBeGreaterThanOrEqual(12);
+    expect(px(base[0], "margin-top")).toBeGreaterThanOrEqual(12);
+  });
+
+  it("the game marks are drawn at the size approved (44 px), and the Competitions mark beside its name (36 px, as Voting's)", () => {
     expect(rules(".game-icon img")).toEqual([" width: 44px; height: 44px; "]);
-    for (const body of rules(".comp").filter((rule) => rule.includes("grid-template-columns"))) expect(body).toMatch(/grid-template-columns: 40px minmax\(0, 1fr\)/);
-    expect(rules(".comp-icon").join(" ")).toMatch(/width: 40px; height: 40px;/);
-    expect(rules(".comp-icon img").join(" ")).toMatch(/width: 46px; height: 46px; max-width: none;/);
+    expect(rules(".comp .xp-logo")).toEqual([" flex: none; width: 36px; height: 36px; margin: 0; filter: none; "]);
   });
 
   it("the menu and the account window are announced as dialogs, with a name", () => {
@@ -1340,10 +2175,14 @@ describe("the style rules the layout and the keyboard depend on", () => {
     }
   });
 
-  it("the shared client's panel is anchored under the header, at the right, in a box that is never hidden", () => {
+  it("the shared client's panel is hosted in the header's anchor box, which is never hidden (the window itself is fixed and centered by the client, not placed by this box)", () => {
+    // The panel and its dimming layer are written into this box by /urbanoAuth.js, right after the button. A box that is hidden, or that
+    // fades, would take them with it. The box keeps its old rules: it holds no size, and the window no longer hangs from it.
     const anchor = rules(".auth-anchor")[0];
     expect(anchor).toMatch(/position: absolute; top: 100%; right: 10px; width: 0; height: 0; color-scheme: light;/);
     for (const body of rules(".auth-anchor")) expect(body).not.toMatch(/display\s*:\s*none|visibility\s*:\s*hidden|opacity/);
+    // nothing on the way up from the box makes a "fixed" window relative to itself instead of to the screen
+    for (const selector of [".shell-header", ".auth-anchor", ".header-row"]) for (const body of rules(selector)) expect(body, selector).not.toMatch(/(?:^|[;\s])(?:transform|filter|perspective|backdrop-filter|contain|will-change)\s*:/);
     expect(HOME).toContain('<div class="auth-anchor"><button type="button" id="btn-signin" hidden>');
   });
 

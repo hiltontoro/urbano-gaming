@@ -41,7 +41,7 @@ async function loadLegal(opts: Options = {}) {
       window.eval(I18N_SOURCE);
       w.UrbanoAuth = {
         attachSignInButton: () => {},
-        getAccessToken: async () => (opts.signedIn ? "stub-token" : null),
+        getAccessToken: async () => { if ((opts as any).tokenFails) throw new Error("session cannot be refreshed"); return opts.signedIn ? "stub-token" : null; },
       };
       w.fetch = async (url: string, init: Record<string, any> = {}) => {
         const auth = (init.headers && (init.headers as Record<string, string>).authorization) || null;
@@ -116,6 +116,16 @@ describe("with texts published", () => {
     const rules = groups[2].querySelector("a") as HTMLAnchorElement;
     expect(rules.getAttribute("href")).toBe("/legal.html?doc=EVENT_RULES&version=fixture-2&kickoffAt=2026-10-25T20%3A00%3A00.000Z");
     p.close();
+  });
+
+  it("does not take away a public text opened from a link", async () => {
+    const entry = registry.find((e) => e.key === "ACCOUNT_TERMS" && e.version === "fixture-1")!;
+    const url = "/api/gaming/legal/documents/ACCOUNT_TERMS?version=fixture-1";
+    const page = await loadLegal({ documents, search: "?doc=ACCOUNT_TERMS&version=fixture-1", texts: { [url]: fullText(entry) }, tokenFails: true } as any);
+    expect(page.q("#legal-doc")!.hidden).toBe(false);
+    expect(page.text(page.q("#legal-doc h1"))).toBe("Fixture ACCOUNT_TERMS");
+    expect(page.calls.every((c) => c.auth === null)).toBe(true);
+    page.close();
   });
 
   it("opens one full text from a link: title, version, state, its hash, and every block as text; asks for exactly that version", async () => {

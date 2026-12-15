@@ -20,6 +20,7 @@ import {
   JoinRequestNotRejectedError,
   JoinRequestAlreadyReviewedError,
   FixtureNotOpenForRosterError,
+  CaptainReportsRequiredError,
   FixtureNotReadyForCheckinError,
   FixtureNotInEvidencePhaseError,
   FixtureNotReadyToFinalizeError,
@@ -60,6 +61,7 @@ import {
   CompetitionNotCancellableError,
   CompetitionCancelledError,
 } from "./types";
+import { LifetimeMatchError } from "./lifetimeMatches";
 
 /** Shared boilerplate every app/api/gaming/competitions/* route needs — mirrors lib/gaming/predictions/httpAuth.ts. */
 
@@ -174,6 +176,7 @@ export function statusForCompetitionsError(err: unknown): number | null {
     err instanceof JoinRequestNotRejectedError ||
     err instanceof JoinRequestAlreadyReviewedError ||
     err instanceof FixtureNotOpenForRosterError ||
+    err instanceof CaptainReportsRequiredError ||
     err instanceof FixtureNotReadyForCheckinError ||
     err instanceof FixtureNotInEvidencePhaseError ||
     err instanceof FixtureNotReadyToFinalizeError ||
@@ -218,5 +221,7 @@ export function statusForCompetitionsError(err: unknown): number | null {
   ) {
     return 400;
   }
+  // UG-CR-GATE-CFM-027: the refusals about the date, time and venue of a match the teams arranged, and about a match whose teams are not both known yet, carry their own status.
+  if (err instanceof LifetimeMatchError) return err.status;
   return null;
 }

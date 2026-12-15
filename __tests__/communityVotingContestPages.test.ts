@@ -18,6 +18,19 @@ const voter = (world: World = {}, extra: { auth?: Parameters<typeof loadPage>[0]
   loadPage({ html: PAGES.voter, respond: contestServer(world), auth: extra.auth, query: extra.query, session: extra.session });
 const signedIn = { status: "authenticated", email: "persona@ensayo.invalid" } as const;
 
+describe("a session that is open but whose account cannot be read", () => {
+  it("offers to try again and never a sign-in form that could replace the session", async () => {
+    const p = await loadPage({ html: PAGES.voter, query: `?c=${CONTEST}&participar=1`, respond: contestServer({}), prepare: (w) => {
+      w.UrbanoAuth.getState = async () => { throw new Error("profile unavailable"); };
+      w.UrbanoAuth.getAccessToken = async () => "stub-access-token";
+    } });
+    expect(p.$("#stepUnverified")).not.toBeNull();
+    expect(p.$("#retryIdentity")).not.toBeNull();
+    expect(p.$("#email")).toBeNull();
+    expect(p.$("#sendEmail")).toBeNull();
+  });
+});
+
 describe("public pre-opening entry without a configured contest", () => {
   for (const query of ["?participar=1", ""]) {
     it(`shows a read-only journey, never captures data or votes (${query || "vote"})`, async () => {
@@ -623,6 +636,29 @@ describe("identity: a verified e-mail and a complete profile — through the pla
     expect(p.identity.profiles).toEqual(["Marta"]);
     expect(p.$("#registerForm")).toBeTruthy();
     expect(p.markup()).not.toMatch(/\bSMS\b|tel[eé]fono de contacto/i);
+  });
+
+  it("an accepted code whose first profile read failed goes on when the second read works", async () => {
+    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
+    await p.type(p.$("#email"), "persona@ensayo.invalid");
+    await p.clickSel("#sendEmail");
+    p.answerVerify({ status: "error", kind: "profile_unavailable", message: "double" }, { status: "profile_incomplete", email: "persona@ensayo.invalid" });
+    await p.type(p.$("#authCode"), "12345678");
+    await p.clickSel("#verifyEmail");
+    expect(p.$("#stepProfile")).toBeTruthy(); // the account was read again and the page carries on
+    expect(p.text()).not.toContain("Tu código fue aceptado, pero no pudimos cargar tu perfil.");
+    expect(p.text()).not.toContain("El código no es correcto");
+  });
+
+  it("an accepted code whose profile cannot be read is never called a wrong code", async () => {
+    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
+    await p.type(p.$("#email"), "persona@ensayo.invalid");
+    await p.clickSel("#sendEmail");
+    p.answerVerify({ status: "error", kind: "profile_unavailable", message: "double" });
+    await p.type(p.$("#authCode"), "12345678");
+    await p.clickSel("#verifyEmail");
+    expect(p.text()).toContain("Tu código fue aceptado, pero no pudimos cargar tu perfil.");
+    expect(p.text()).not.toContain("El código no es correcto");
   });
 
   it("a session that appears while the sign-in is open (another tab) is kept: the code is NOT verified over it", async () => {

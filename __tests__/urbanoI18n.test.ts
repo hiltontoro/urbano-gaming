@@ -174,6 +174,7 @@ describe("the two languages carry the same table", () => {
       "home.halloween.event", // "Halloween · Beer Box" is the event's name and its venue's, the same in both languages
       "home.xp.voting.title", "home.xp.score.title", "home.xp.trivia.title", "home.xp.poker.title", // "URBANO Voting", "URBANO Score", "URBANO Trivia" and "URBANO Poker" are product names
       "lp.voting.pageTitle", "lp.score.pageTitle", "lp.trivia.pageTitle", "lp.poker.pageTitle", // (and the page titles made of them)
+      "home.minigames.title", "home.competitions.title", "home.play.duel.title", // product names and "VS", the same in both languages
       "home.feat.product", "home.feat.title", "home.feat.venue", // the featured card: "URBANO Voting", "Halloween" and "The Pub by Beer Box" are names, the same in both languages
       "home.history.title", "home.history.heading", // event name and Founder's "Past events" label, unchanged across languages
       "home.play.solo.title", // "Solo" is the same word in both languages (the games played by one person)
@@ -199,8 +200,8 @@ describe("the two languages carry the same table", () => {
   });
 
   it("the words of the upcoming-matches card: the state chips never say a match is NOT open, 'vs' is the same word in both languages, and one o'clock takes the singular article only in Spanish", () => {
-    expect(es["upcoming.state.next"]).toBe("Preselección");
-    expect(en["upcoming.state.next"]).toBe("Shortlisted");
+    expect(es["upcoming.state.next"]).toBe("Próximamente");
+    expect(en["upcoming.state.next"]).toBe("Coming soon");
     for (const text of [es["upcoming.state.next"], en["upcoming.state.next"]]) expect(text).not.toMatch(/no abierto|not open/i);
     expect(es["upcoming.vs"]).toBe("vs");
     expect(en["upcoming.vs"]).toBe("vs");
@@ -233,8 +234,8 @@ describe("the two languages carry the same table", () => {
     for (const text of [es["upcoming.disclaimer"], en["upcoming.disclaimer"]]) expect(text).not.toMatch(/premio|prize/i);
     expect(es["pred.lineup.title"]).toBe("Cartelera");
     expect(en["pred.lineup.title"]).toBe("Fixtures");
-    expect(es["pred.lineup.upcomingTitle"]).toBe("Próximos partidos (preselección)");
-    expect(en["pred.lineup.upcomingTitle"]).toBe("Upcoming matches (shortlist)");
+    expect(es["pred.lineup.upcomingTitle"]).toBe("Próximos partidos");
+    expect(en["pred.lineup.upcomingTitle"]).toBe("Upcoming matches");
     expect(es["pred.lineup.upcomingNote"]).toBe("Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.");
     expect(en["pred.lineup.upcomingNote"]).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
   });
@@ -273,7 +274,7 @@ describe("the table is tied to the strings it translates", () => {
   });
 
   it("the English fallback text written in the shared sign-in component equals the English table, so the two cannot drift", () => {
-    const auth = read("public/urbanoAuth.js");
+    const auth = read("public/urbanoAuth.js") + read("public/urbanoPassword.js") + read("public/password.html");
     // Both the direct calls (tr / urbanoAuthText) and the message descriptors (msg) carry an English fallback next to their key.
     const calls = Array.from(auth.matchAll(/(?:urbanoAuthText|\btr|\bmsg)\(\s*"([\w.]+)"\s*,\s*"((?:[^"\\]|\\.)*)"/g));
     expect(calls.length).toBeGreaterThanOrEqual(90);
@@ -326,9 +327,9 @@ describe("every public page is wired to the table", () => {
     });
   }
 
+  // The four Competitions pages left this list on 2026-12-11 (Founder: everything in Competitions can be read in Spanish); __tests__/competitionsI18n.test.ts covers them.
   it("the administrative portal and the other consumers of the shared sign-in component do NOT load the language module (they stay in English)", () => {
-    for (const file of ["public/predictions-admin.html", "public/competitions-admin.html", "public/host-applications-admin.html", "public/competitions.html",
-      "public/become-a-host.html", "public/trivia-playtest.html", "public/quiz-playtest.html"]) {
+    for (const file of ["public/predictions-admin.html", "public/trivia-playtest.html", "public/quiz-playtest.html"]) {
       expect(read(file), file).not.toContain("urbanoI18n.js");
     }
   });

@@ -47,10 +47,51 @@
 // address bar ONCE, the Auth return data is removed from the bar, a clear message with an explicit "request a new code" action is
 // shown, and nothing is ever sent automatically. Only a sanitized error code is kept in memory; tokens are never read, stored or logged.
 
+// Additive Identity text for pages whose older Spanish fallback dictionary lacks these namespaces.
+const IDENTITY_FALLBACK_ES = Object.freeze({
+  "identityRepair.logoutUnavailable": "Este navegador no permite coordinar el cierre de sesión de forma segura. Usá un navegador actualizado e intentá de nuevo.",
+  "identityRepair.saveUnconfirmed": "No pudimos confirmar si se guardó. Consultá el estado; no lo envíes de nuevo.",
+  "identityRepair.verifySession": "No pudimos verificar tu sesión. Revisá tu acceso antes de continuar.",
+  "identityRepair.saveRejected": "Revisá el nombre público e intentá de nuevo.",
+  "identityRepair.checkSave": "Consultar perfil guardado",
+  "identityRepair.retryAccess": "Reintentar verificación de acceso",
+  "verifiedCode.profileUnavailable": "Verificamos tu código, pero no pudimos cargar tu perfil.",
+  "verifiedCode.retry": "Reintentar comprobación de acceso",
+  "passwordEntry.choose": "Ingresar con correo y contraseña",
+  "passwordEntry.label": "Contraseña",
+  "passwordEntry.code": "Usar un código de acceso",
+  "passwordEntry.recover": "Establecer o recuperar mi contraseña",
+  "passwordEntry.invalid": "No pudimos iniciar sesión. Revisá el correo y la contraseña. Si todavía no tenés una contraseña, usá «Establecer o recuperar mi contraseña».",
+  "passwordEntry.verificationEnded": "La verificación terminó. Volvé y pedí un código nuevo.",
+  "passwordEntry.codeInvalid": "Ese código de recuperación no es válido o venció. Solicitá otro.",
+  "passwordEntry.proof": "Verificá un nuevo código de recuperación antes de establecer tu contraseña.",
+  "passwordEntry.policy": "Usá al menos 10 caracteres, con letras y números. La contraseña también debe cumplir los requisitos de seguridad de la cuenta.",
+  "passwordEntry.rate": "Demasiados intentos. Esperá un momento e intentá de nuevo.",
+  "passwordEntry.incomplete": "Tu acceso está verificado, pero el perfil de Gaming no está listo. Volvé al ingreso de cuentas para continuar.",
+  "passwordEntry.home": "← Volver al inicio",
+  "passwordEntry.ownership": "Verificá tu correo",
+  "passwordEntry.existing": "Si ya ingresaste con un código, tu cuenta puede no tener contraseña. Verificá el mismo correo para establecerla. No se crea otra cuenta.",
+  "passwordEntry.request": "Solicitar código de recuperación",
+  "passwordEntry.recoveryCode": "Código de recuperación",
+  "passwordEntry.new": "Nueva contraseña (mínimo 10, con letras y números)",
+  "passwordEntry.confirm": "Confirmar contraseña",
+  "passwordEntry.save": "Guardar contraseña",
+  "passwordEntry.restart": "Solicitar otro código",
+  "passwordEntry.doneLink": "Volver al inicio e ingresar",
+  "passwordEntry.sent": "Si existe una cuenta para ese correo, recibirás un código de recuperación. Ingresalo aquí.",
+  "passwordEntry.chooseNew": "Correo verificado. Elegí tu nueva contraseña.",
+  "passwordEntry.mismatch": "Las contraseñas no coinciden.",
+  "passwordEntry.saved": "Contraseña guardada. Ya podés ingresar con tu correo y contraseña.",
+  "passwordRecovery.verifyAgain": "Esta verificación ya no permite cambiar tu contraseña. Solicitá un nuevo código de recuperación para continuar.",
+  "passwordRecovery.unconfirmed": "No pudimos confirmar el cambio de contraseña. No lo vuelvas a enviar desde esta pantalla. Probá ingresar con la contraseña elegida o solicitá un nuevo código de recuperación."
+});
+
 function urbanoAuthText(key, fallback, vars) {
   const i18n = typeof window !== "undefined" ? window.UrbanoI18n : undefined;
   if (i18n && typeof i18n.has === "function" && i18n.has(key)) return i18n.t(key, vars);
-  return String(fallback).replace(/\{(\w+)\}/g, (whole, name) =>
+  const lang = i18n && typeof i18n.getLang === "function" ? i18n.getLang() : (typeof document !== "undefined" ? document.documentElement.lang : "en");
+  const text = lang === "es" && Object.prototype.hasOwnProperty.call(IDENTITY_FALLBACK_ES, key) ? IDENTITY_FALLBACK_ES[key] : fallback;
+  return String(text).replace(/\{(\w+)\}/g, (whole, name) =>
     vars && Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole
   );
 }
@@ -69,13 +110,113 @@ function signInReturnUrl(key) {
   return typeof key === "string" && Object.prototype.hasOwnProperty.call(SIGN_IN_RETURN_TARGETS, key) ? SIGN_IN_RETURN_TARGETS[key] : null;
 }
 
+// The project's own Auth rule for new passwords (10 or more, with a letter and a number), checked here so that the person is told
+// before anything is sent. Used by the module and by its panel. Never applied to a password someone signs in with.
+function meetsPasswordRule(password) {
+  return typeof password === "string" && password.length >= 10 && /[a-z]/i.test(password) && /[0-9]/.test(password);
+}
+
 const UrbanoAuth = (() => {
   const SUPABASE_JS_CDN_URL =
-    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js";
+    "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.7/dist/umd/supabase.js";
   const INTENT_KEY = "urbano.auth.intent";
   const INTENT_MAX_AGE_MS = 30 * 60 * 1000;
 
   let clientPromise = null;
+  let browserConfig = null;
+  let lastSessionFence;
+  let signOutInFlight = null;
+  const INTERACTIVE_SESSION_LOCK = "urbano.gaming.auth.interactive.v1";
+  const SDK_SESSION_LOCK = "urbano.gaming.auth.sdk.v1";
+
+  async function withBrowserSessionLock(name, action, required = false) {
+    const locks = window.navigator && window.navigator.locks;
+    if (!locks || typeof locks.request !== "function") {
+      if (required) throw new Error("SESSION_LOCK_UNAVAILABLE");
+      return action();
+    }
+    return locks.request(name, { mode: "exclusive" }, action);
+  }
+
+  // Preserve the pinned SDK's acquisition contract. Never steal a held lock or impose this timer on an acquired operation.
+  async function acquireSdkSessionLock(acquireTimeout, action) {
+    const locks = window.navigator && window.navigator.locks;
+    if (!locks || typeof locks.request !== "function") throw new Error("SESSION_LOCK_UNAVAILABLE");
+    const timeoutError = () => {
+      const ErrorType = window.supabase && window.supabase.NavigatorLockAcquireTimeoutError;
+      if (typeof ErrorType !== "function") return new Error("SDK_LOCK_ERROR_TYPE_UNAVAILABLE");
+      return new ErrorType("Gaming session lock acquisition timed out.");
+    };
+    if (acquireTimeout === 0) {
+      return locks.request(SDK_SESSION_LOCK, { mode: "exclusive", ifAvailable: true }, (lock) => {
+        if (!lock) throw timeoutError();
+        return action();
+      });
+    }
+    const controller = new AbortController();
+    let acquired = false;
+    const timer = acquireTimeout > 0 ? setTimeout(() => controller.abort(), acquireTimeout) : null;
+    try {
+      return await locks.request(SDK_SESSION_LOCK, { mode: "exclusive", signal: controller.signal }, async (lock) => {
+        if (!lock) throw timeoutError();
+        acquired = true;
+        if (timer !== null) clearTimeout(timer); // acquisition complete: action retains exclusion until it really settles
+        return await action();
+      });
+    } catch (err) {
+      if (!acquired && controller.signal.aborted && err && err.name === "AbortError") throw timeoutError();
+      throw err;
+    } finally { if (timer !== null) clearTimeout(timer); }
+  }
+
+  // Only a local intent fence. These claims NEVER authenticate a user or grant authority; protected reads still use server Auth.
+  function sessionFence(session) {
+    const userId = userIdOf(session);
+    if (!userId) return null;
+    let sessionId = null;
+    try {
+      const piece = session.access_token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      const id = JSON.parse(window.atob(piece)).session_id;
+      if (typeof id === "string" && id) sessionId = id;
+    } catch (_) { /* opaque tokens are compared exactly, only in memory */ }
+    return { userId, sessionId, accessToken: session.access_token };
+  }
+
+  function sameSessionFence(a, b) {
+    if (!a || !b) return a === b;
+    return a.userId === b.userId && (a.sessionId && b.sessionId ? a.sessionId === b.sessionId : a.accessToken === b.accessToken);
+  }
+
+  // A hung Auth request must settle before its fence is released. Abort the actual fetch, never race an unfinished SDK cleanup.
+  async function boundedAuthFetch(input, init = {}) {
+    const controller = new AbortController();
+    const original = init.signal;
+    const abort = () => controller.abort();
+    if (original) {
+      if (original.aborted) abort();
+      else original.addEventListener("abort", abort, { once: true });
+    }
+    const timer = setTimeout(abort, 15000);
+    try {
+      const response = await window.fetch(input, { ...init, signal: controller.signal });
+      // fetch resolves at headers. Buffer Auth's finite response under the SAME deadline so SDK json/error parsing cannot
+      // wait forever on a truncated live body. The SDK receives only a fully read response; no deferred body read escapes.
+      const body = await response.arrayBuffer();
+      return new Response([204, 205, 304].includes(response.status) ? null : body, {
+        status: response.status, statusText: response.statusText, headers: response.headers,
+      });
+    } finally { clearTimeout(timer); if (original) original.removeEventListener("abort", abort); }
+  }
+
+  // Pinned SDK 2.110.7 password and OTP methods do not acquire its custom lock. The two-lock ordering is always interactive -> SDK.
+  function commitInteractiveSession(action) {
+    return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, () => withBrowserSessionLock(SDK_SESSION_LOCK, action));
+  }
+  const uncertainProfileWrites = new Set();
+  // Recovery never replaces the persisted Gaming session, including in other tabs.
+  // Only the SDK holds its proof; we store no password, code or recovery token.
+  let passwordRecovery = null;
+  let passwordRecoverySequence = 0;
 
   // The Gaming Member of the person who is signed in NOW, and of nobody else. A lookup (finished or still in flight) belongs to ONE
   // authenticated person for life: it is keyed by that person's Auth user id, it is created synchronously and never reassigned
@@ -98,6 +239,9 @@ const UrbanoAuth = (() => {
   // that the person changed and are still owed the new state (so a change that ends on the same person is still reported).
   let announcedUserId;
   let resetOwed = false;
+  // Pages that were left without an answer (the account could not be read) are told as soon as a later read works.
+  let identityUnavailableCallbacks = [];
+  let publishOwed = false;
 
   // Which entry methods the deployment DECLARES, as reported by
   // GET /api/gaming/auth-methods. A declaration is not evidence of delivery:
@@ -123,6 +267,7 @@ const UrbanoAuth = (() => {
   const AUTH_ERROR_PARAMS = ["error", "error_code", "error_description"];
   let linkErrorRead = false;
   let pendingLinkError = null; // { code } or null
+  const linkErrorCallbacks = []; // headers to repaint when the error is only learnt once the client reads the address
 
   function splitParams(text) {
     return String(text || "").replace(/^[#?]/, "").split("&").filter((piece) => piece !== "");
@@ -202,9 +347,10 @@ const UrbanoAuth = (() => {
     if (existing) {
       return new Promise((resolve, reject) => {
         existing.addEventListener("load", () => resolve());
-        existing.addEventListener("error", () =>
-          reject(new Error("Failed to load the Supabase client library."))
-        );
+        existing.addEventListener("error", () => {
+          existing.remove();
+          reject(new Error("Failed to load the Supabase client library."));
+        });
       });
     }
 
@@ -213,8 +359,10 @@ const UrbanoAuth = (() => {
       script.src = SUPABASE_JS_CDN_URL;
       script.async = true;
       script.onload = () => resolve();
-      script.onerror = () =>
+      script.onerror = () => {
+        script.remove();
         reject(new Error("Failed to load the Supabase client library."));
+      };
       document.head.appendChild(script);
     });
   }
@@ -227,6 +375,7 @@ const UrbanoAuth = (() => {
           throw new Error("Failed to load browser Supabase configuration.");
         }
         const config = await configResponse.json();
+        browserConfig = config;
 
         // Which entry methods the deployment declares. Best effort and
         // fail-closed: if this cannot be read, phone stays unavailable.
@@ -245,11 +394,27 @@ const UrbanoAuth = (() => {
 
         await loadSupabaseScript();
 
+        return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
         const client = window.supabase.createClient(
           config.supabaseUrl,
           config.supabaseAnonKey,
           {
+            global: { fetch: boundedAuthFetch },
             auth: {
+              ...(window.navigator && window.navigator.locks ? { lock: (_name, acquireTimeout, action) => acquireSdkSessionLock(acquireTimeout, action) } : {}),
+              // The SDK has already parsed params when it calls this hook. Replace the current history entry BEFORE its hash-clear
+              // can create a second entry. No token is copied by this adapter. Recovery links must not replace the Gaming session.
+              detectSessionInUrl: (_url, params) => {
+                const callback = !!(params.access_token || params.error || params.error_code || params.error_description);
+                if (!callback) return false;
+                stripAddressParams(AUTH_RETURN_PARAMS, AUTH_ERROR_PARAMS);
+                if (params.type === "recovery") {
+                  pendingLinkError = { code: "recovery_requires_code" };
+                  linkErrorCallbacks.slice().forEach((callback) => callback());
+                  return false;
+                }
+                return true;
+              },
               persistSession: true,
               autoRefreshToken: true,
               storage: window.localStorage,
@@ -258,6 +423,7 @@ const UrbanoAuth = (() => {
         );
 
         client.auth.onAuthStateChange((_event, session) => {
+          lastSessionFence = sessionFence(session);
           // Every Auth event forgets the stored lookup (a fresh sign-in / sign-out always re-resolves). When the person is no longer
           // the one the lookup was for (a different person, or nobody), the lookup still in flight is cancelled too.
           dropMember(userIdOf(session));
@@ -281,13 +447,17 @@ const UrbanoAuth = (() => {
         // whatever Auth left there, so a person's tokens do not stay in the address bar, the history or a shared screenshot. This
         // runs outside the listener above (no lock is held) and a failure here never affects sign-in.
         if (client.auth && typeof client.auth.getSession === "function") {
-          Promise.resolve(client.auth.getSession())
-            .then(() => stripAddressParams(AUTH_RETURN_PARAMS, AUTH_ERROR_PARAMS))
+          await Promise.resolve(client.auth.getSession())
+            .then((result) => { lastSessionFence = sessionFence(result && result.data && result.data.session); stripAddressParams(AUTH_RETURN_PARAMS, AUTH_ERROR_PARAMS); })
             .catch(() => {});
         }
 
         return client;
-      })();
+        });
+      })().catch((err) => {
+        clientPromise = null; // transient initialization failures must be retryable
+        throw err;
+      });
     }
     return clientPromise;
   }
@@ -297,7 +467,8 @@ const UrbanoAuth = (() => {
       headers: { Authorization: `Bearer ${accessToken}` },
       ...(signal ? { signal } : {}),
     });
-    if (!response.ok) return null;
+    // A missing profile is a successful { gamingMember: null }, not a 401 or 503.
+    if (!response.ok) throw new Error("Gaming profile unavailable; retry the request.");
     const body = await response.json();
     return body.gamingMember ?? null;
   }
@@ -367,7 +538,7 @@ const UrbanoAuth = (() => {
 
   // Is `userId` still the person the Auth client says is signed in? (The authoritative check after any wait.)
   async function stillSignedInAs(client, userId) {
-    const { data } = await client.auth.getSession();
+    const { data } = await readSession(client);
     return userIdOf(data && data.session) === userId;
   }
 
@@ -377,7 +548,7 @@ const UrbanoAuth = (() => {
   async function resolveIdentity() {
     for (let attempt = 0; attempt < MAX_IDENTITY_ATTEMPTS; attempt += 1) {
       const client = await getClient();
-      const { data } = await client.auth.getSession();
+      const { data } = await readSession(client);
       const session = data && data.session;
       const userId = userIdOf(session);
       if (announcedUserId === undefined) announcedUserId = userId; // what pages are about to be shown: the baseline a later change is measured against
@@ -411,9 +582,20 @@ const UrbanoAuth = (() => {
     try {
       state = await resolveState();
     } catch (err) {
+      if (sequence !== publishSequence) return;
+      publishOwed = true;
+      resetOwed = true;
+      identityUnavailableCallbacks.slice().forEach((callback) => {
+        try {
+          callback();
+        } catch (listenerError) {
+          console.error("UrbanoAuth: onIdentityUnavailable listener failed:", listenerError);
+        }
+      });
       return;
     }
     if (sequence !== publishSequence) return;
+    publishOwed = false;
     const key = identityKey(state);
     if (key === lastIdentityKey && !resetOwed) return;
     resetOwed = false; // pages that were told the person changed are always told who is signed in now
@@ -475,6 +657,49 @@ const UrbanoAuth = (() => {
 
   function isPlausibleEmail(value) {
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  async function readSession(client) {
+    const result = await client.auth.getSession();
+    if (result.error) throw new Error("Auth session unavailable; retry the request.");
+    lastSessionFence = sessionFence(result && result.data && result.data.session);
+    return result;
+  }
+
+  function passwordFailure(kind) {
+    const messages = {
+      credentials: ["passwordEntry.invalid", "Couldn't sign in. Check your email and password. If you haven't set a password yet, use \u201cSet or recover my password\u201d."],
+      network: ["auth.err.network", "Couldn't reach the server. Check your connection and try again."],
+      recovery: ["passwordEntry.codeInvalid", "That recovery code isn't valid or has expired. Request a new one."],
+      proof: ["passwordEntry.proof", "Verify a new recovery code before setting your password."],
+      policy: ["passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."],
+      rate: ["passwordEntry.rate", "Too many attempts. Wait a moment and try again."],
+      verification: ["passwordEntry.verificationEnded", "Your verification ended. Go back and request a new code."],
+      retry: ["auth.err.unknown", "Something went wrong. Please try again."],
+      session: ["passwordRecovery.verifyAgain", "This verification can no longer change your password. Request a new recovery code to continue."],
+      uncertain: ["passwordRecovery.unconfirmed", "We couldn't confirm the password change. Do not send it again from this screen. Try logging in with your chosen password, or request a new recovery code."],
+    };
+    const [messageKey, fallback] = messages[kind] || messages.credentials;
+    return { status: "error", kind, messageKey, message: urbanoAuthText(messageKey, fallback) };
+  }
+
+  function passwordErrorKind(error, fallback) {
+    if (error && (error.status === 429 || String(error.code || "").includes("rate_limit"))) return "rate";
+    if (error && (error.status >= 500 || error.name === "AuthRetryableFetchError" || error instanceof TypeError)) return "network";
+    return fallback;
+  }
+
+  // Only an explicit password-policy rejection is safe to correct with the same proof.
+  // Never infer policy from a generic 4xx or from provider message text.
+  function passwordUpdateErrorKind(error) {
+    const code = error && error.code;
+    const status = error && error.status;
+    if ((status === 400 || status === 422) && (code === "weak_password" || code === "same_password")) return "policy";
+    if (status === 401 || status === 403 || (error && error.name === "AuthSessionMissingError") || [
+      "session_not_found", "session_expired", "bad_jwt", "no_authorization", "refresh_token_not_found",
+      "refresh_token_already_used", "reauthentication_needed", "reauthentication_not_valid", "reauth_nonce_missing",
+    ].includes(code)) return "session";
+    return "uncertain";
   }
 
   // ---- error classification -------------------------------------------
@@ -608,6 +833,30 @@ const UrbanoAuth = (() => {
     };
   }
 
+  async function resolveVerifiedCodeSession(client, verifiedUserId, identifier) {
+    if (!verifiedUserId) return identityChangedResult();
+    try {
+      const { data } = await readSession(client);
+      const session = data && data.session;
+      if (userIdOf(session) !== verifiedUserId) return identityChangedResult();
+      const member = await memberFor(session);
+      if (!(await stillSignedInAs(client, verifiedUserId))) return identityChangedResult();
+      if (!member) return { status: "profile_incomplete", email: identifier, authUserId: verifiedUserId };
+      return { status: "authenticated", email: identifier, gamingMemberId: member.gamingMemberId, displayName: member.displayName };
+    } catch (_) {
+      try {
+        if (!(await stillSignedInAs(client, verifiedUserId))) return identityChangedResult();
+      } catch (_) { /* the next identity read must still confirm the same user */ }
+      return { status: "profile_unavailable", authUserId: verifiedUserId };
+    }
+  }
+
+  function profileWriteFailure(kind) {
+    const key = kind === "uncertain" ? "identityRepair.saveUnconfirmed" : kind === "session" ? "identityRepair.verifySession" : "auth.err.profileFailed";
+    const fallback = kind === "uncertain" ? "We couldn't confirm the save. Check its status; don't submit it again." : kind === "session" ? "We couldn't verify your session. Check your access before continuing." : "Failed to complete profile.";
+    return { status: "error", kind, messageKey: key, message: urbanoAuthText(key, fallback) };
+  }
+
   const api = {
     /**
      * Resolves the current Gaming Auth state:
@@ -616,8 +865,16 @@ const UrbanoAuth = (() => {
      *   { status: "authenticated", email, authUserId, gamingMemberId, displayName }
      */
     async getState() {
-      const state = await resolveState();
-      if (lastIdentityKey === null) lastIdentityKey = identityKey(state);
+      let state;
+      try {
+        state = await resolveState();
+      } catch (err) {
+        publishOwed = true; // whoever asked got no answer: the pages are told as soon as one can be had
+        resetOwed = true;
+        throw err;
+      }
+      if (publishOwed) { publishOwed = false; publishIdentity(); }
+      else if (lastIdentityKey === null) lastIdentityKey = identityKey(state);
       return state;
     },
 
@@ -665,6 +922,132 @@ const UrbanoAuth = (() => {
 
     normalizePhone,
     classifyAuthError,
+
+    /** Existing identities only. No signUp, profile creation or protected writes. */
+    async signInWithPassword(email, password) {
+      if (!isPlausibleEmail(String(email || "").trim()) || typeof password !== "string" || !password) return passwordFailure("credentials");
+      try {
+        const client = await getClient();
+        const { data, error } = await commitInteractiveSession(() => client.auth.signInWithPassword({ email: email.trim(), password }));
+        if (error || !userIdOf(data && data.session)) return passwordFailure(passwordErrorKind(error, "credentials"));
+        if (!(await stillSignedInAs(client, data.session.user.id))) return identityChangedResult();
+        const state = await resolveState();
+        return state.authUserId === data.session.user.id ? state : identityChangedResult();
+      } catch (_) { return passwordFailure("network"); }
+    },
+
+    /**
+     * Sets the password of the person who has just verified a code (creating an account). It needs a live session of exactly that person
+     * and writes nothing else: no profile, no second session.
+     */
+    async setPassword(password, expectedAuthUserId) {
+      if (!meetsPasswordRule(password)) return passwordFailure("policy");
+      let client;
+      try { client = await getClient(); } catch (_) { return passwordFailure("network"); }
+      try {
+        // The SDK takes its own lock inside updateUser: only the interactive one is held here (interactive -> SDK, never the other way).
+        return await withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
+          const { data } = await readSession(client);
+          const userId = userIdOf(data && data.session);
+          if (!userId || (expectedAuthUserId && userId !== expectedAuthUserId)) return identityChangedResult();
+          const result = await client.auth.updateUser({ password });
+          if (result && result.error) {
+            const failure = result.error;
+            // "Same as the current password" means the account already has exactly this one (an earlier attempt landed, or it was
+            // set before): the goal is reached, and trying again can never do harm. That is what makes any retry here safe.
+            if ((failure.status === 400 || failure.status === 422) && failure.code === "same_password") return { status: "updated" };
+            const kind = passwordUpdateErrorKind(failure);
+            return passwordFailure(kind === "session" ? "verification" : kind === "uncertain" ? "retry" : kind);
+          }
+          const user = result && result.data && result.data.user;
+          if (!user || user.id !== userId) return passwordFailure("retry");
+          return { status: "updated" };
+        });
+      } catch (error) {
+        return passwordFailure(passwordErrorKind(error, "network"));
+      }
+    },
+
+    /** Requires Reset Password mail to deliver .Token; never creates an account or follows a return URL. */
+    async requestPasswordRecovery(email) {
+      const target = String(email || "").trim().toLowerCase();
+      if (!isPlausibleEmail(target)) return passwordFailure("credentials");
+      const sequence = ++passwordRecoverySequence;
+      passwordRecovery = null;
+      try {
+        await getClient();
+        const client = window.supabase.createClient(browserConfig.supabaseUrl, browserConfig.supabaseAnonKey, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: "urbano-password-recovery" },
+        });
+        const entry = { client, email: target, sequence, userId: null, verifiedAt: null, busy: false };
+        const { error } = await client.auth.resetPasswordForEmail(target);
+        if (sequence !== passwordRecoverySequence) return passwordFailure("proof");
+        const kind = passwordErrorKind(error, "credentials");
+        if (error && (kind === "network" || kind === "rate")) return passwordFailure(kind);
+        // Mask account-existence responses, including provider 4xx for an unknown address.
+        passwordRecovery = entry;
+        return { status: "sent" };
+      } catch (_) { return passwordFailure("network"); }
+    },
+
+    cancelPasswordRecovery() {
+      passwordRecoverySequence += 1;
+      passwordRecovery = null;
+    },
+
+    async verifyPasswordRecovery(code) {
+      const entry = passwordRecovery;
+      if (!entry || entry.busy) return passwordFailure("proof");
+      entry.busy = true;
+      entry.userId = null;
+      entry.verifiedAt = null;
+      try {
+        const { data, error } = await entry.client.auth.verifyOtp({ email: entry.email, token: String(code || "").trim(), type: "recovery" });
+        if (passwordRecovery !== entry) return passwordFailure("proof");
+        const user = data && data.user;
+        if (error || !user || !user.id || String(user.email || "").toLowerCase() !== entry.email || userIdOf(data.session) !== user.id) return passwordFailure(passwordErrorKind(error, "recovery"));
+        entry.userId = user.id;
+        entry.verifiedAt = Date.now();
+        return { status: "verified" };
+      } catch (_) { return passwordFailure("network"); }
+      finally { entry.busy = false; }
+    },
+
+    async setRecoveredPassword(password) {
+      const entry = passwordRecovery;
+      if (!entry || !entry.userId || entry.busy || Date.now() - entry.verifiedAt >= 10 * 60 * 1000) return passwordFailure("proof");
+      if (!meetsPasswordRule(password)) return passwordFailure("policy");
+      entry.busy = true;
+      let writeStarted = false;
+      try {
+        // Auth verifies the isolated recovery session now. Shared Gaming session cannot redirect this write.
+        const { data, error } = await entry.client.auth.getUser();
+        if (passwordRecovery !== entry || Date.now() - entry.verifiedAt >= 10 * 60 * 1000 || !data || !data.user || data.user.id !== entry.userId || error) {
+          if (passwordRecovery === entry) this.cancelPasswordRecovery();
+          return passwordFailure("session");
+        }
+        writeStarted = true;
+        const result = await entry.client.auth.updateUser({ password });
+        if (result && result.error) {
+          const kind = passwordUpdateErrorKind(result.error);
+          if (kind !== "policy" && passwordRecovery === entry) this.cancelPasswordRecovery();
+          return passwordFailure(kind);
+        }
+        const updatedUser = result && result.data && result.data.user;
+        if (!result || result.error !== null || !updatedUser || typeof updatedUser.id !== "string" || !updatedUser.id.trim() || updatedUser.id !== entry.userId) {
+          if (passwordRecovery === entry) this.cancelPasswordRecovery();
+          return passwordFailure("uncertain");
+        }
+        if (passwordRecovery === entry) this.cancelPasswordRecovery();
+        try { await entry.client.auth.signOut({ scope: "local" }); } catch (_) { /* no global revocation claim */ }
+        return { status: "updated" };
+      } catch (error) {
+        // The write may have reached Auth: never blindly reuse proof after a lost response.
+        const kind = writeStarted ? passwordUpdateErrorKind(error) : "session";
+        if (kind !== "policy" && passwordRecovery === entry) this.cancelPasswordRecovery();
+        return passwordFailure(kind);
+      } finally { entry.busy = false; }
+    },
 
     /**
      * Sends a one-time code. mode "login" never creates an account, and an
@@ -738,11 +1121,11 @@ const UrbanoAuth = (() => {
       }
       let outcome;
       try {
-        outcome = await client.auth.verifyOtp(
+        outcome = await commitInteractiveSession(() => client.auth.verifyOtp(
           channel === "phone"
             ? { phone: identifier, token: code, type: "sms" }
             : { email: identifier, token: code, type: "email" }
-        );
+        ));
       } catch (err) {
         const failure = classifyAuthError(err, "verify", "login", channel);
         return Object.assign({ status: "error", detail: err && err.message }, failure);
@@ -755,27 +1138,14 @@ const UrbanoAuth = (() => {
         return Object.assign({ status: "error", detail: error ? error.message : "Verification failed." }, failure);
       }
 
-      // The lookup is made for the person this session belongs to, and is only reported if that person is still the one signed in.
-      const verifiedUserId = userIdOf(data.session);
-      let member;
-      try {
-        member = verifiedUserId ? await memberFor(data.session) : null;
-      } catch (err) {
-        if (!(await stillSignedInAs(client, verifiedUserId))) return identityChangedResult();
-        throw err;
-      }
-      if (!(await stillSignedInAs(client, verifiedUserId))) return identityChangedResult();
+      return resolveVerifiedCodeSession(client, userIdOf(data.session), identifier);
+    },
 
-      if (!member) {
-        return { status: "profile_incomplete", email: identifier };
-      }
-
-      return {
-        status: "authenticated",
-        email: identifier,
-        gamingMemberId: member.gamingMemberId,
-        displayName: member.displayName,
-      };
+    async retryVerifiedCode(authUserId, identifier) {
+      const result = await resolveVerifiedCodeSession(await getClient(), authUserId, identifier);
+      // The sign-in event's own read is what failed: pages have not heard who is here yet.
+      if (result.status === "authenticated" || result.status === "profile_incomplete") publishIdentity();
+      return result;
     },
 
     /** Original email-only entry points, unchanged in meaning for existing callers. */
@@ -789,6 +1159,9 @@ const UrbanoAuth = (() => {
 
     async verifyOtp(email, code) {
       const result = await this.verifyCode({ channel: "email", identifier: email, code });
+      if (result.status === "profile_unavailable") {
+        return { status: "error", kind: "profile_unavailable", message: urbanoAuthText("verifiedCode.profileUnavailable", "Your code was verified. We couldn't load your profile.") };
+      }
       if (result.status === "error") {
         return { status: "error", message: result.detail || result.message };
       }
@@ -802,60 +1175,101 @@ const UrbanoAuth = (() => {
      * current session's own bearer token, never from a client-supplied
      * id.
      */
-    async completeProfile(displayName) {
-      const client = await getClient();
-      const { data } = await client.auth.getSession();
-      const session = data && data.session;
-      if (!session) {
-        return { status: "error", messageKey: "auth.err.notSignedIn", message: urbanoAuthText("auth.err.notSignedIn", "Not signed in.") };
-      }
-
-      const response = await fetch("/api/gaming/member", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${session.access_token}`,
-        },
-        body: JSON.stringify({ displayName }),
-      });
-      const body = await response.json();
-
-      if (!response.ok) {
-        return {
-          status: "error",
-          message: body.error || urbanoAuthText("auth.err.profileFailed", "Failed to complete profile."),
-          ...(body.error ? {} : { messageKey: "auth.err.profileFailed" }),
-        };
-      }
-
-      // The profile was saved for the person whose token was sent. It is only stored, and only reported, if that person is still the
-      // one signed in: otherwise the answer belongs to someone else and must not become the member of whoever is signed in now.
+    async completeProfile(displayName, expectedAuthUserId) {
+      let client, session;
+      try {
+        client = await getClient();
+        session = (await readSession(client)).data?.session;
+      } catch (_) { return profileWriteFailure("session"); }
       const userId = userIdOf(session);
-      if (!userId || !(await stillSignedInAs(client, userId))) return identityChangedResult();
-      memberEntry = { userId, promise: Promise.resolve(body.gamingMember), abort: null, settled: true };
-      // The session did not change, so Supabase raises no event: tell
-      // identity listeners that this person's account is now complete.
+      if (!userId) return { status: "error", kind: "session", messageKey: "auth.err.notSignedIn", message: urbanoAuthText("auth.err.notSignedIn", "Not signed in.") };
+      // Optional for legacy callers; the shared panel MUST supply the identity which opened its name form.
+      if (expectedAuthUserId !== undefined && userId !== expectedAuthUserId) return identityChangedResult();
+      if (uncertainProfileWrites.has(userId)) return profileWriteFailure("uncertain");
+      // Before sending: block concurrent/repeated submissions, including another panel in this page.
+      uncertainProfileWrites.add(userId);
+      let response, body;
+      try {
+        response = await fetch("/api/gaming/member", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${session.access_token}` },
+          body: JSON.stringify({ displayName }),
+        });
+        body = await response.json();
+      } catch (_) { return profileWriteFailure("uncertain"); }
+      if (!response.ok) {
+        if (response.status === 400 || response.status === 422 || response.status === 500) {
+          uncertainProfileWrites.delete(userId); // the route answered that it did not save; never echo server text
+          return profileWriteFailure("rejected");
+        }
+        if (response.status === 401 || response.status === 403) {
+          uncertainProfileWrites.delete(userId); // refused before anything was written
+          return profileWriteFailure("session");
+        }
+        return profileWriteFailure("uncertain");
+      }
+      const member = body && body.gamingMember;
+      if (!member || typeof member.gamingMemberId !== "string" || !member.gamingMemberId || typeof member.displayName !== "string") return profileWriteFailure("uncertain");
+      try {
+        if (!userId || !(await stillSignedInAs(client, userId))) return identityChangedResult();
+      } catch (_) { return profileWriteFailure("uncertain"); }
+      uncertainProfileWrites.delete(userId);
+      memberEntry = { userId, promise: Promise.resolve(member), abort: null, settled: true };
       publishIdentity();
-      return {
-        status: "authenticated",
-        email: session.user.email,
-        gamingMemberId: body.gamingMember.gamingMemberId,
-        displayName: body.gamingMember.displayName,
-      };
+      return { status: "authenticated", authUserId: userId, email: session.user.email, gamingMemberId: member.gamingMemberId, displayName: member.displayName };
+    },
+
+    // Read-only reconciliation after a response was lost. Never resends the profile write.
+    async recheckProfileWrite(expectedAuthUserId) {
+      const client = await getClient();
+      const session = (await readSession(client)).data?.session;
+      if (!expectedAuthUserId || userIdOf(session) !== expectedAuthUserId) return identityChangedResult();
+      dropMember(expectedAuthUserId);
+      const member = await memberFor(session);
+      if (!(await stillSignedInAs(client, expectedAuthUserId))) return identityChangedResult();
+      // Nothing was saved: the form comes back and the person may send it again (the create route is idempotent).
+      uncertainProfileWrites.delete(expectedAuthUserId);
+      if (!member) return profileWriteFailure("rejected");
+      return { status: "authenticated", authUserId: expectedAuthUserId, email: session.user.email, gamingMemberId: member.gamingMemberId, displayName: member.displayName };
     },
 
     async signOut() {
-      const client = await getClient();
-      await client.auth.signOut();
-      dropMember(null); // nobody is signed in: forget the lookup and cancel any still in flight
-      removeIntent();
-      return { status: "unauthenticated" };
+      if (signOutInFlight) return signOutInFlight;
+      const clickedSession = lastSessionFence;
+      const recoverySequence = passwordRecoverySequence;
+      const operation = (async () => {
+        try {
+          const client = await getClient();
+          const seen = sessionFence((await readSession(client)).data?.session);
+          const target = clickedSession === undefined ? seen : clickedSession;
+          return await withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
+            const current = sessionFence((await readSession(client)).data?.session);
+            if (!sameSessionFence(target, current)) return identityChangedResult();
+            // Keep global scope. The SDK's own lock protects its full sign-out/refresh transaction, including cleanup.
+            const result = await client.auth.signOut();
+            // What counts is whether the session is still here: a failed answer with the session already gone is a sign-out.
+            const { data } = await readSession(client);
+            if (data && data.session) return passwordFailure("network");
+            if (result && result.error) console.warn("UrbanoAuth: signed out on this device; other devices may stay signed in.");
+            if (passwordRecoverySequence === recoverySequence) this.cancelPasswordRecovery();
+            dropMember(null);
+            removeIntent();
+            return { status: "unauthenticated" };
+          }, true);
+        } catch (err) {
+          if (err && err.message === "SESSION_LOCK_UNAVAILABLE") return { status: "error", kind: "session_lock_unavailable", messageKey: "identityRepair.logoutUnavailable", message: urbanoAuthText("identityRepair.logoutUnavailable", "This browser cannot safely coordinate sign-out. Use a current browser and try again.") };
+          return passwordFailure("network");
+        }
+      })();
+      signOutInFlight = operation;
+      try { return await operation; }
+      finally { if (signOutInFlight === operation) signOutInFlight = null; }
     },
 
     /** Returns the current Supabase access token, or null if signed out. */
     async getAccessToken() {
       const client = await getClient();
-      const { data } = await client.auth.getSession();
+      const { data } = await readSession(client);
       return (data && data.session && data.session.access_token) || null;
     },
 
@@ -864,8 +1278,8 @@ const UrbanoAuth = (() => {
      * sign out, token refresh). Returns an unsubscribe function.
      */
     async onAuthStateChange(callback) {
+      authChangeCallbacks.push(callback); // before the client: a first load that fails must not lose the subscription
       await getClient();
-      authChangeCallbacks.push(callback);
       return () => {
         authChangeCallbacks = authChangeCallbacks.filter(
           (cb) => cb !== callback
@@ -880,8 +1294,8 @@ const UrbanoAuth = (() => {
      * unsubscribe function.
      */
     async onIdentityReset(callback) {
+      identityResetCallbacks.push(callback); // before the client: a first load that fails must not lose the subscription
       await getClient();
-      identityResetCallbacks.push(callback);
       return () => {
         identityResetCallbacks = identityResetCallbacks.filter((cb) => cb !== callback);
       };
@@ -896,10 +1310,24 @@ const UrbanoAuth = (() => {
      * receives the new state. Returns an unsubscribe function.
      */
     async onIdentityChange(callback) {
+      identityCallbacks.push(callback); // before the client: a first load that fails must not lose the subscription
       await getClient();
-      identityCallbacks.push(callback);
       return () => {
         identityCallbacks = identityCallbacks.filter((cb) => cb !== callback);
+      };
+    },
+
+    /** Fired if the client finds, after the page has painted, that the link in the address did not work here. */
+    onLinkError(callback) {
+      linkErrorCallbacks.push(() => callback(pendingLinkError));
+    },
+
+    /** Fired when who is signed in could not be read; onIdentityChange follows once a later read works. */
+    async onIdentityUnavailable(callback) {
+      identityUnavailableCallbacks.push(callback);
+      await getClient();
+      return () => {
+        identityUnavailableCallbacks = identityUnavailableCallbacks.filter((cb) => cb !== callback);
       };
     },
 
@@ -965,7 +1393,71 @@ const UrbanoAuth = (() => {
  * without polluting the public API surface. All user-supplied text is
  * placed with textContent, never parsed as HTML.
  */
+// The window's look. Its identity is the parent brand, URBANO: charcoal and ivory, gold only on the field being typed in, no purple.
+// (The Founder's choice of 2026-12-11.) Everything is scoped to the window, and specific enough that a page's own button, input and
+// heading rules do not reach inside it.
+const SIGNIN_SCOPE = '[data-urbano-signin-panel][role="dialog"]';
+const SIGNIN_MESSAGE_COLOR = "#b9b4a9";
+const SIGNIN_ERROR_COLOR = "#ff9d94";
+const SIGNIN_STYLE = [
+  "*{box-sizing:border-box}",
+  ".us-close{position:absolute;top:16px;left:16px;width:36px;height:36px;min-height:0;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:#1a1a1a;border:1px solid #2a2a2a;border-radius:99px;color:#f5f1e8;cursor:pointer}",
+  ".us-close[hidden]{display:none}",
+  ".us-lockup{display:flex;justify-content:center;margin:30px 0 28px}",
+  ".us-lockup img{display:block;width:168px;height:auto;max-width:70%;margin:0;padding:0;border:0;border-radius:0}",
+  ".us-title{margin:0 0 6px;padding:0;font-family:inherit;font-size:25px;font-weight:700;line-height:1.2;text-align:left;color:#f5f1e8;letter-spacing:-.022em;text-transform:none}",
+  ".us-sub{margin:0 0 22px;padding:0;font-size:14px;line-height:1.45;text-align:left;color:#98948b;overflow-wrap:anywhere}",
+  ".us-field{display:block;position:relative;margin:0 0 18px;text-align:left}",
+  ".us-label{display:block;margin:0 0 8px;padding:0;font-size:11px;font-weight:600;line-height:1.3;color:#98948b;text-align:left;letter-spacing:.2em;text-transform:uppercase}",
+  // 16px keeps a phone from zooming the page when a field takes the focus.
+  ".us-input{display:block;width:100%;height:52px;margin:0;padding:0 16px;border-radius:14px;border:1px solid #2a2a2a;background:#1a1a1a;color:#f5f1e8;font-family:inherit;font-size:16px;line-height:normal;box-shadow:none}",
+  ".us-input::placeholder{color:#77736a;opacity:1}",
+  ".us-input:focus{outline:none;border-color:rgba(212,175,55,.55);box-shadow:none}",
+  // A password manager repaints a filled field light; this keeps it as drawn.
+  ".us-input:-webkit-autofill{-webkit-box-shadow:0 0 0 1000px #1a1a1a inset;-webkit-text-fill-color:#f5f1e8;caret-color:#f5f1e8}",
+  ".us-input.us-with-icon{padding-left:46px}",
+  ".us-secret .us-input{padding-right:48px}",
+  ".us-box{position:relative}",
+  ".us-icon{position:absolute;top:50%;left:16px;width:19px;height:19px;margin-top:-9.5px;color:#77736a;pointer-events:none}",
+  ".us-eye{position:absolute;top:10px;right:10px;width:32px;height:32px;min-height:0;margin:0;padding:0;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:8px;color:#77736a;cursor:pointer}",
+  ".us-eye[aria-pressed=true]{color:#f5f1e8}",
+  ".us-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:52px;margin:0;padding:8px 16px;border-radius:14px;font-family:inherit;font-size:15px;font-weight:700;line-height:1.3;letter-spacing:normal;text-transform:none;cursor:pointer;box-shadow:none}",
+  ".us-btn:disabled{opacity:.55;cursor:default}",
+  ".us-primary{background:#d4af37;border:0;color:#0a0a0a}",
+  ".us-ghost{background:transparent;border:1px solid #4a4a4a;color:#f5f1e8}",
+  ".us-link{display:inline;width:auto;margin:0;padding:0;background:none;border:0;font-family:inherit;font-size:13px;font-weight:600;line-height:1.5;color:#d4af37;text-decoration:none;cursor:pointer;letter-spacing:normal;text-transform:none}",
+  ".us-center{margin:14px 0 0;text-align:center}",
+  ".us-forgot{margin:-6px 0 18px;text-align:right}",
+  ".us-new{margin:22px 0 0;font-size:14px;line-height:1.5;text-align:center;color:#a5a198}",
+  ".us-new .us-link{margin-left:6px;font-size:14px;font-weight:700}",
+  ".us-row{display:flex;justify-content:space-between;gap:12px;margin:12px 0 0}",
+  ".us-toggles{display:flex;gap:8px;margin:0 0 14px}",
+  ".us-toggle{flex:1;min-height:40px;margin:0;padding:6px 10px;border-radius:12px;border:1px solid #2a2a2a;background:#1a1a1a;color:#f5f1e8;font-family:inherit;font-size:12.5px;font-weight:600;cursor:pointer}",
+  ".us-toggle[aria-pressed=true]{background:rgba(212,175,55,.12);border-color:#d4af37;color:#d4af37}",
+  ".us-toggle[aria-disabled=true]{border-color:#333;color:#77736a;cursor:default}",
+  ".us-msg{margin:10px 0 0;padding:0;min-height:16px;font-size:12.5px;line-height:1.45;text-align:center}",
+  ".us-msg:empty{margin:0;min-height:0}",
+  ".us-admin{display:block;margin:22px 0 0;padding:14px 0 2px;border-top:1px solid #1f1f1f;font-size:12px;font-weight:500;text-align:center;color:#807b71;text-decoration:none}",
+  ".us-admin:hover,.us-admin:focus-visible{color:#f5f1e8;text-decoration:underline}",
+  ".us-close:focus-visible,.us-eye:focus-visible,.us-btn:focus-visible,.us-link:focus-visible,.us-toggle:focus-visible,.us-admin:focus-visible{outline:2px solid #f5f1e8;outline-offset:2px}",
+].map((rule) => rule.split("}").filter(Boolean).map((part) => {
+  const [selectors, body] = part.split("{");
+  return selectors.split(",").map((selector) => SIGNIN_SCOPE + " " + selector).join(",") + "{" + body + "}";
+}).join("")).join("\n");
+
+function installSignInStyle() {
+  if (document.querySelector("style[data-urbano-signin-style]")) return;
+  const style = document.createElement("style");
+  style.setAttribute("data-urbano-signin-style", "");
+  style.textContent = SIGNIN_STYLE;
+  (document.head || document.documentElement).appendChild(style);
+}
+
+let signInPanelCount = 0;
+
 function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, linkError) {
+  installSignInStyle();
+  const panelNumber = ++signInPanelCount;
   const tr = urbanoAuthText;
   const accountLink = (options && options.accountLink) || null;
   // Opt-in (the administration portal): this panel can only LOG IN. It never offers "Create account", never asks for a code in
@@ -984,14 +1476,6 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // 2026-10-22), so a shorter wait here would only turn a legitimate resend
   // into a rate-limit error, one an unknown address would never produce.
   const RESEND_COOLDOWN_SECONDS = 60;
-  const BUTTON_STYLE =
-    "width:100%;padding:8px;border-radius:6px;border:none;background:#111;color:#fff;cursor:pointer;margin-bottom:8px;";
-  const BUTTON_SECONDARY_STYLE =
-    "width:100%;padding:8px;border-radius:6px;border:1px solid #111;background:#fff;color:#111;cursor:pointer;margin-bottom:8px;";
-  const INPUT_STYLE =
-    "width:100%;box-sizing:border-box;padding:8px;margin-bottom:8px;border:1px solid #ccc;border-radius:6px;";
-  const LINK_STYLE = "font-size:12px;color:#111;cursor:pointer;text-decoration:underline;background:none;border:none;padding:0;";
-
   // A panel message is either a plain string (already final text, for example a message a server sent) or a descriptor
   // { key, fallback, vars } that is translated at the moment it is drawn, so changing language re-translates what is on screen.
   const msg = (key, fallback, vars) => ({ key, fallback, vars });
@@ -1027,44 +1511,62 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   panel.setAttribute("aria-label", loginOnly ? "Sign in" : tr("auth.panel.aria", "Log in or create an account"));
   panel.style.cssText = [
     "display:none",
-    "position:absolute",
-    // Anchored to the parent's right edge, not the left — the sign-in
-    // button this panel opens from lives at the far right of the shell
-    // header on every page that calls attachSignInButton. Without an
-    // explicit right anchor, an absolutely positioned block sibling
-    // falls back to its static left:0 position, which pins the panel
-    // to the opposite side of the header from the button that opened
-    // it — invisible on a wide desktop viewport (plenty of clear space
-    // either side) but overlapping the brand mark on a narrow one.
-    "right:0",
-    // Dropped below the header it hangs from. Without an explicit top, an
-    // absolutely positioned child of a vertically centred flex header keeps
-    // its centred static position and a tall panel spills above the page.
-    "top:100%",
+    // A window in the middle of the screen over a dimmed page, not a box that hangs from the header: it is the same on every page
+    // and on every screen size, and what is behind it is out of reach until it is closed.
+    "position:fixed",
+    "top:50%",
+    "left:50%",
+    "transform:translate(-50%, -50%)",
+    "margin:0",
     "z-index:1000",
-    "margin-top:8px",
-    "padding:14px",
-    "width:min(320px, calc(100vw - 24px))",
+    "padding:20px 28px 18px",
+    "width:min(400px, calc(100vw - 32px))",
+    "max-height:calc(100vh - 32px)",
+    "max-height:calc(100dvh - 32px)",
+    "overflow-y:auto",
+    "overscroll-behavior:contain",
     "box-sizing:border-box",
-    "border-radius:10px",
-    "border:1px solid rgba(0,0,0,0.15)",
-    "background:#fff",
-    "color:#111",
-    "box-shadow:0 8px 24px rgba(0,0,0,0.18)",
-    "font-family:inherit",
-    "font-size:13px",
+    "border-radius:24px",
+    "border:1px solid rgba(124,58,237,0.3)",
+    // The same purple glow as the cards of the site (public/glow.css); gold stays on what signs in.
+    "background:radial-gradient(130% 60% at 100% 0%,rgba(124,58,237,0.17),transparent 64%) #0a0a0a",
+    "color:#f5f1e8",
+    // The window is dark on every page, whatever the page is.
+    "color-scheme:dark",
+    "box-shadow:0 30px 80px rgba(0,0,0,0.65),0 0 44px -8px rgba(124,58,237,0.4)",
+    "text-align:left",
+    "font-family:-apple-system,BlinkMacSystemFont,\"SF Pro Text\",\"Segoe UI\",Roboto,sans-serif",
+    "font-size:14px",
   ].join(";");
 
+  // What dims the page behind the window. A press on it is a press outside the window (see the document listener below).
+  const backdrop = document.createElement("div");
+  backdrop.setAttribute("data-urbano-signin-backdrop", "");
+  backdrop.setAttribute("aria-hidden", "true");
+  backdrop.style.cssText = "display:none;position:fixed;top:0;right:0;bottom:0;left:0;z-index:999;background:rgba(6,6,8,0.68);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);cursor:pointer;";
+  // A listener of its own (and the pointer cursor): without one, iOS Safari sends no click for a tap on the dimmed area.
+  // The second tap of a double tap on the button that opens the window lands here: it must not close what the first one opened.
+  let backdropQuietUntil = 0;
+  backdrop.addEventListener("click", (event) => {
+    if (event.detail > 1 || (event.isTrusted && Date.now() < backdropQuietUntil)) { event.stopPropagation(); return; }
+    if (panelOpen) closePanel();
+  });
+
+  let navigationQuietUntil = 0;
+  panel.addEventListener("click", (event) => {
+    if (event.detail > 1 || (event.isTrusted && Date.now() < navigationQuietUntil)) {
+      event.preventDefault(); event.stopImmediatePropagation(); return;
+    }
+    if (event.target.closest("[data-change], [data-back], [data-switch-mode], [data-create-instead]")) navigationQuietUntil = Date.now() + 350;
+  }, true);
   buttonEl.insertAdjacentElement("afterend", panel);
-  if (getComputedStyle(buttonEl.parentElement || document.body).position === "static") {
-    buttonEl.parentElement.style.position = "relative";
-  }
+  panel.insertAdjacentElement("afterend", backdrop);
 
   let mode = loginOnly ? "login" : null; // "login" | "register"
   let channel = "email"; // "email" | "phone"
   let identifier = ""; // the email address, or the E.164 number, a code was sent to
   let typedIdentifier = ""; // what the person typed (kept when they go back)
-  let step = loginOnly ? "method" : "entry"; // entry | method | code | displayName | welcomeBack
+  let step = loginOnly ? "password" : "entry"; // entry | method | password | code | codeProfile | displayName | welcomeBack
   let panelOpen = false;
   let phoneAvailable = false;
   let incompleteProfile = false;
@@ -1072,6 +1574,15 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // reply that arrives for an older flow is ignored, never applied.
   let flowId = 0;
   let busy = false; // one request at a time per panel: a double click is one request
+  let verifiedCodeUserId = null;
+  let formOwner = null;
+  let shownAuthUserId = null;
+  let profileWriteUncertain = false;
+  let typedName = ""; // the name last sent, so a check that finds nothing gives it back
+  let accessNotice = false; // the header's "could not verify" line is up
+  let accessUnverified = false; // ...and there IS a session it could not verify
+  let panelStateSequence = 0;
+  let checkingCodeFlow = null;
   let resendReadyAt = 0;
   let resendTimer = null;
   let lastMessage = { message: "", error: false };
@@ -1079,11 +1590,15 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   let welcomeState = null; // what the "welcome back" screen shows (kept for the same reason)
   let shownStatus = "unauthenticated"; // what the header currently shows: unauthenticated | profile_incomplete | authenticated
   let justOpened = false; // the click that opened the panel must not also count as an outside click
+  // Whose password this panel has just proved (signed in with it) or just set (right after the code that verified the address). Only a
+  // user id, never a password. The name step asks for a password only for a person this panel has not already done either for.
+  let passwordKnownFor = null;
 
   function node(tag, options, children) {
     const element = document.createElement(tag);
     const opts = options || {};
     if (opts.style) element.style.cssText = opts.style;
+    if (opts.className) element.className = opts.className;
     if (opts.text !== undefined) element.textContent = opts.text;
     if (opts.attrs) {
       Object.keys(opts.attrs).forEach((name) => element.setAttribute(name, opts.attrs[name]));
@@ -1093,32 +1608,109 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function title(text) {
-    return node("div", { text, style: "margin-bottom:8px;font-weight:600;font-size:14px;" });
+    return node("h2", { text, className: "us-title" });
   }
 
   function note(text) {
-    return node("div", { text, style: "margin-bottom:8px;color:#555;" });
+    return node("div", { text, className: "us-sub" });
   }
 
   function button(label, dataAttr, secondary) {
-    return node("button", {
+    const element = node("button", {
       text: label,
       attrs: { type: "button", [dataAttr]: "" },
-      style: secondary ? BUTTON_SECONDARY_STYLE : BUTTON_STYLE,
+      className: "us-btn " + (secondary ? "us-ghost" : "us-primary"),
     });
+    return secondary ? element : arrowed(element);
+  }
+
+  function arrowed(element) {
+    element.appendChild(icon([["path", { d: "M4 12h15" }], ["path", { d: "m13 6 6 6-6 6" }]]));
+    return element;
   }
 
   function linkButton(label, dataAttr) {
-    return node("button", { text: label, attrs: { type: "button", [dataAttr]: "" }, style: LINK_STYLE });
+    return node("button", { text: label, attrs: { type: "button", [dataAttr]: "" }, className: "us-link" });
+  }
+
+  function centered(child) {
+    return node("div", { className: "us-center" }, [child]);
+  }
+
+  // Line icons are built as nodes: no markup string is ever parsed here.
+  function icon(shapes) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    Object.entries({ width: "20", height: "20", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", "stroke-width": "1.8", "aria-hidden": "true", focusable: "false" })
+      .forEach(([name, value]) => svg.setAttribute(name, value));
+    shapes.forEach(([tag, attrs]) => {
+      const shape = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      Object.entries(attrs).forEach(([name, value]) => shape.setAttribute(name, value));
+      svg.appendChild(shape);
+    });
+    return svg;
+  }
+
+  function field(labelText, name, input) {
+    input.id = "urbano-signin-" + panelNumber + "-" + name;
+    input.className = "us-input";
+    const label = node("label", { text: labelText, className: "us-label", attrs: { for: input.id } });
+    const box = node("div", { className: "us-box" }, [input]);
+    const shapes = input.type === "email" ? [["rect", { x: "3", y: "5", width: "18", height: "14", rx: "2" }], ["path", { d: "m3.5 7 8.5 6 8.5-6" }]]
+      : input.type === "password" ? [["rect", { x: "5", y: "10.5", width: "14", height: "10", rx: "2" }], ["path", { d: "M8 10.5V8a4 4 0 0 1 8 0v2.5" }]] : null;
+    if (shapes) {
+      const mark = icon(shapes);
+      mark.setAttribute("class", "us-icon");
+      input.className = "us-input us-with-icon";
+      box.appendChild(mark);
+    }
+    return node("div", { className: "us-field" }, [label, box]);
+  }
+
+  // A password field with a control that shows what is being typed. Nothing is remembered: a redrawn screen hides it again.
+  function secretField(labelText, name, input) {
+    const wrapper = field(labelText, name, input);
+    wrapper.className = "us-field us-secret";
+    const showLabel = () => (loginOnly ? "Show password" : tr("auth.password.show", "Show password"));
+    const hideLabel = () => (loginOnly ? "Hide password" : tr("auth.password.hide", "Hide password"));
+    const eye = node("button", { className: "us-eye", attrs: { type: "button", "data-reveal": "", "aria-pressed": "false", "aria-label": showLabel() } });
+    eye.appendChild(icon([["path", { d: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" }], ["circle", { cx: "12", cy: "12", r: "3" }]]));
+    eye.addEventListener("click", () => {
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      eye.setAttribute("aria-pressed", String(show));
+      eye.setAttribute("aria-label", show ? hideLabel() : showLabel());
+    });
+    wrapper.querySelector(".us-box").appendChild(eye);
+    return wrapper;
+  }
+
+  // Every screen of the window: the close control, the URBANO lockup, then the screen's own content.
+  let closeControl = null;
+  let lockup = null;
+  function show(...children) {
+    if (!closeControl) {
+      closeControl = node("button", { className: "us-close", attrs: { type: "button", "data-close": "" } });
+      closeControl.appendChild(icon([["path", { d: "M6 6l12 12M18 6L6 18" }]]));
+      closeControl.addEventListener("click", dismissPanel);
+      // Made on the first draw, not with the window: a page nobody signs in on never asks for the picture.
+      lockup = node("div", { className: "us-lockup" }, [node("img", { attrs: { src: "/assets/brand/urbano-horizontal.png", alt: "URBANO", width: "172", height: "41" } })]);
+    }
+    closeControl.setAttribute("aria-label", loginOnly ? "Close" : tr("auth.close", "Close"));
+    closeControl.hidden = step === "welcomeBack"; // that screen is left with its own button
+    panel.replaceChildren(closeControl, lockup, ...children.filter(Boolean));
+  }
+
+  // The close control does what Escape does. In the login-only window it also gives the attempt up, as its "Close" link did.
+  function dismissPanel() {
+    if (loginOnly) abandonFlow();
+    closePanel();
+    if (typeof buttonEl.focus === "function" && buttonEl.style.display !== "none" && buttonEl.style.visibility !== "hidden") buttonEl.focus({ preventScroll: true });
   }
 
   function messageLine() {
-    const line = node("p", {
-      attrs: { "data-msg": "", role: "status", "aria-live": "polite" },
-      style: "margin:8px 0 0;min-height:16px;",
-    });
+    const line = node("p", { className: "us-msg", attrs: { "data-msg": "", role: "status", "aria-live": "polite" } });
     line.textContent = resolveMessage(lastMessage.message);
-    line.style.color = lastMessage.error ? "#b3261e" : "#555";
+    line.style.color = lastMessage.error ? SIGNIN_ERROR_COLOR : SIGNIN_MESSAGE_COLOR;
     return line;
   }
 
@@ -1127,14 +1719,14 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const el = panel.querySelector("[data-msg]");
     if (!el) return;
     el.textContent = resolveMessage(lastMessage.message);
-    el.style.color = isError ? "#b3261e" : "#555";
+    el.style.color = isError ? SIGNIN_ERROR_COLOR : SIGNIN_MESSAGE_COLOR;
   }
 
   // While a request is in flight the action buttons are off (a double click is one request), but Back, "different
   // email/number" and the mode switch stay usable: the person can always leave a slow request, and its late answer is ignored.
   function setBusy(value) {
     busy = value;
-    panel.querySelectorAll("[data-send], [data-verify], [data-continue]").forEach((b) => {
+    panel.querySelectorAll("[data-send], [data-verify], [data-continue], [data-password-submit], [data-retry-code-profile]").forEach((b) => {
       b.disabled = value;
     });
     refreshResendLabel();
@@ -1142,6 +1734,9 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
 
   function abandonFlow() {
     flowId += 1;
+    verifiedCodeUserId = null;
+    checkingCodeFlow = null;
+    setBusy(false);
     stopResendTimer();
   }
 
@@ -1153,22 +1748,35 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
 
   function openPanel(options) {
     if (shownStatus === "authenticated") return; // signed in: there is nothing to log in to
+    if (accessUnverified) {
+      auth.getState().then((state) => {
+        applyState(state);
+        if (state.status !== "authenticated") openPanel(options);
+      }).catch(() => { renderUnavailable(); showUnverified(); });
+      return;
+    }
     panelOpen = true;
     justOpened = true;
+    backdropQuietUntil = Date.now() + 350;
     setTimeout(() => {
       justOpened = false;
     }, 0);
-    panel.style.display = "block";
+    setPanelVisible(true);
     const requestedMode = options && options.mode;
     if (incompleteProfile) {
       goTo("displayName", msg("auth.msg.lastStep", "One last step to finish creating your account."));
+      setBusy(busy); // a request that is still out keeps its button off on the redrawn screen
       return;
     }
     if (requestedMode === "login" || requestedMode === "register") {
-      mode = loginOnly ? "login" : requestedMode;
-      if (step === "entry") step = "method";
+      const next = loginOnly ? "login" : requestedMode;
+      // Asking for the other journey (Log in -> Create account) starts it; asking for the one already on screen leaves it as it is.
+      if (mode !== null && mode !== next) { abandonFlow(); step = "entry"; lastMessage = { message: "", error: false }; }
+      mode = next;
+      if (step === "entry") step = firstStepFor(next);
     }
     renderStep();
+    setBusy(busy); // pressing "Log in" again while a request is out redraws the screen: its button must still be off until the answer
     auth
       .getAuthMethods()
       .then((methods) => {
@@ -1181,9 +1789,29 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function closePanel() {
+    // Hiding a busy panel is not abandoning the request. Explicit back/change-address actions invalidate it; a hidden
+    // verification still resolves against its original identity. Preserve Home's in-flight journey when its menu opens.
     panelOpen = false;
-    panel.style.display = "none";
+    panel.querySelectorAll("[data-password], [data-new-password], [data-new-password-confirm]").forEach((field) => { field.value = ""; });
+    setPanelVisible(false);
     stopResendTimer();
+  }
+
+  // The window and the dimming behind it come and go together. (The page watches this window's own style attribute.)
+  function setPanelVisible(visible) {
+    panel.style.display = visible ? "block" : "none";
+    backdrop.style.display = visible ? "block" : "none";
+  }
+
+  // Log in is by email and password; a code is only for verifying an address (creating an account, or setting a password).
+  function firstStepFor(journey) {
+    return journey === "login" ? "password" : "method";
+  }
+
+  // What sits at the very bottom of the first screens: quiet, so that nobody who is not looking for it finds it in the way.
+  function adminAccessLink() {
+    if (loginOnly) return document.createDocumentFragment();
+    return node("a", { text: tr("auth.adminAccess", "Admin access"), attrs: { href: "/admin.html", "data-admin-access": "" }, className: "us-admin" });
   }
 
   // ---- resend countdown ------------------------------------------------
@@ -1221,24 +1849,6 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
 
   // ---- screens ------------------------------------------------------------
 
-  function renderEntry() {
-    panel.replaceChildren(
-      title(tr("auth.entry.title", "Enter URBANO")),
-      note(tr("auth.entry.note", "Log in to your account, or create one.")),
-      button(tr("auth.login", "Log in"), "data-choose-login"),
-      button(tr("auth.register", "Create account"), "data-choose-register", true),
-      messageLine()
-    );
-    panel.querySelector("[data-choose-login]").addEventListener("click", () => {
-      mode = "login";
-      goTo("method");
-    });
-    panel.querySelector("[data-choose-register]").addEventListener("click", () => {
-      mode = "register";
-      goTo("method");
-    });
-  }
-
   function renderMethod() {
     if (channel === "phone" && !phoneAvailable) channel = "email";
     const isLogin = mode === "login";
@@ -1246,13 +1856,13 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const emailToggle = node("button", {
       text: tr("auth.method.email", "Email"),
       attrs: { type: "button", "data-method-email": "", "aria-pressed": String(emailActive) },
-      style: `flex:1;padding:8px;border-radius:6px;border:1px solid #111;cursor:pointer;background:${emailActive ? "#111" : "#fff"};color:${emailActive ? "#fff" : "#111"};`,
+      className: "us-toggle",
     });
     const phoneActive = channel === "phone" && phoneAvailable;
     const phoneToggle = node("button", {
       text: phoneAvailable ? tr("auth.method.phone", "Phone") : tr("auth.method.phoneSoon", "Phone — not available yet"),
       attrs: { type: "button", "data-method-phone": "", "aria-pressed": String(phoneActive) },
-      style: `flex:1;padding:8px;border-radius:6px;border:1px solid ${phoneAvailable ? "#111" : "#bbb"};background:${phoneActive ? "#111" : "#fff"};color:${phoneActive ? "#fff" : phoneAvailable ? "#111" : "#888"};cursor:${phoneAvailable ? "pointer" : "not-allowed"};font-size:${phoneAvailable ? "13px" : "11px"};`,
+      className: "us-toggle",
     });
     if (!phoneAvailable) {
       phoneToggle.setAttribute("aria-disabled", "true");
@@ -1262,27 +1872,19 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       attrs: emailActive
         ? { "data-contact": "", type: "email", placeholder: tr("auth.input.emailPlaceholder", "you@example.com"), autocomplete: "email", "aria-label": tr("auth.input.emailAria", "Email address") }
         : { "data-contact": "", type: "tel", placeholder: "+504 9999 9999", autocomplete: "tel", "aria-label": tr("auth.input.phoneAria", "Phone number") },
-      style: INPUT_STYLE,
     });
     input.value = typedIdentifier;
-    const children = [
+    show(
       title(loginOnly ? "Sign in" : isLogin ? tr("auth.login", "Log in") : tr("auth.register", "Create account")),
       note(isLogin ? tr("auth.method.loginNote", "Choose how to get your code.") : tr("auth.method.registerNote", "We'll send a code to confirm it's really you.")),
-      node("div", { style: "display:flex;gap:6px;margin-bottom:8px;" }, [emailToggle, phoneToggle]),
-      input,
+      node("div", { className: "us-toggles" }, [emailToggle, phoneToggle]),
+      field(emailActive ? tr("auth.input.emailAria", "Email address") : tr("auth.input.phoneAria", "Phone number"), "contact", input),
       button(isLogin ? tr("auth.sendLogin", "Send login code") : tr("auth.sendVerification", "Send verification code"), "data-send"),
-    ];
-    if (!emailActive) {
-      children.push(note(tr("auth.phoneHint", "Use the country code, for example +504 9999 9999.")));
-    }
-    children.push(messageLine());
-    const switchRow = node("div", { style: "display:flex;justify-content:space-between;margin-top:4px;" });
-    switchRow.appendChild(linkButton(loginOnly ? "Close" : tr("auth.back", "Back"), "data-back"));
-    if (!loginOnly) {
-      switchRow.appendChild(linkButton(isLogin ? tr("auth.switch.toRegister", "Create an account instead") : tr("auth.switch.toLogin", "I already have an account"), "data-switch-mode"));
-    }
-    children.push(switchRow);
-    panel.replaceChildren.apply(panel, children);
+      emailActive ? null : note(tr("auth.phoneHint", "Use the country code, for example +504 9999 9999.")),
+      messageLine(),
+      loginOnly ? null : centered(linkButton(isLogin ? tr("auth.switch.toRegister", "Create an account instead") : tr("auth.switch.toLogin", "I already have an account"), "data-switch-mode")),
+      adminAccessLink()
+    );
 
     emailToggle.addEventListener("click", () => {
       if (channel === "email") return;
@@ -1310,15 +1912,6 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       }
     });
     panel.querySelector("[data-send]").addEventListener("click", sendCode);
-    panel.querySelector("[data-back]").addEventListener("click", () => {
-      abandonFlow();
-      if (loginOnly) {
-        closePanel();
-        return;
-      }
-      mode = null;
-      goTo("entry");
-    });
     const switchMode = panel.querySelector("[data-switch-mode]");
     if (switchMode) {
       switchMode.addEventListener("click", () => {
@@ -1328,6 +1921,63 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       });
     }
     input.focus();
+  }
+
+  function renderPassword() {
+    const email = node("input", { attrs: { type: "email", "data-contact": "", autocomplete: "username", placeholder: tr("auth.input.emailPlaceholder", "you@example.com"), "aria-label": tr("auth.input.emailAria", "Email address") } });
+    email.value = typedIdentifier;
+    const password = node("input", { attrs: { type: "password", "data-password": "", autocomplete: "current-password", "aria-label": tr("passwordEntry.label", "Password") } });
+    const recovery = node("a", { text: loginOnly ? "Set or recover my password" : tr("passwordEntry.recover", "Set or recover my password"), attrs: { href: "/password.html" }, className: "us-link" });
+    show(
+      title(loginOnly ? "Sign in" : tr("auth.login", "Log in")),
+      note(loginOnly ? "Sign in with your email and password." : tr("auth.login.note", "Sign in with your email and password.")),
+      field(loginOnly ? "Email address" : tr("auth.input.emailAria", "Email address"), "email", email),
+      secretField(loginOnly ? "Password" : tr("passwordEntry.label", "Password"), "password", password),
+      node("div", { className: "us-forgot" }, [recovery]),
+      button(loginOnly ? "Sign in" : tr("auth.login", "Log in"), "data-password-submit"),
+      messageLine(),
+      loginOnly ? null : node("div", { className: "us-new" }, [
+        node("span", { text: tr("auth.login.firstTime", "First time here?") }),
+        linkButton(tr("auth.register", "Create account"), "data-switch-mode"),
+      ]),
+      adminAccessLink()
+    );
+    email.addEventListener("input", () => { typedIdentifier = email.value; });
+    const submit = async () => {
+      if (busy) return;
+      const myFlow = flowId;
+      setBusy(true);
+      let result;
+      try { result = await auth.signInWithPassword(email.value, password.value); }
+      finally { password.value = ""; if (myFlow === flowId) { panel.querySelectorAll("[data-password]").forEach((input) => { input.value = ""; }); setBusy(false); } }
+      if (myFlow !== flowId) return;
+      if (result.status === "authenticated") { passwordKnownFor = result.authUserId || null; closePanel(); renderSignedIn(result); }
+      else if (result.status === "profile_incomplete" && !loginOnly) {
+        // Signed in, but no Gaming Member yet: the last step is the name, and this person has just proved a password.
+        passwordKnownFor = result.authUserId || null;
+        incompleteProfile = true;
+        formOwner = result.authUserId;
+        shownAuthUserId = result.authUserId;
+        shownStatus = "profile_incomplete";
+        buttonEl.setAttribute("data-urbano-state", shownStatus);
+        identityChangedUnderHeader = false;
+        goTo("displayName", msg("auth.msg.incompleteLogin", "We found your sign-in but no finished account. Choose a display name to finish."));
+      }
+      else if (result.status === "profile_incomplete") { closePanel(); renderSignedOut(true); } // the portal creates nobody: its page says what is missing
+      else setPanelMessage(resultMessage(result), true);
+    };
+    panel.querySelector("[data-password-submit]").addEventListener("click", submit);
+    password.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } });
+    email.addEventListener("keydown", (event) => { if (event.key === "Enter" && email.value.trim()) { event.preventDefault(); password.focus(); } });
+    const switchMode = panel.querySelector("[data-switch-mode]");
+    if (switchMode) switchMode.addEventListener("click", () => {
+      typedIdentifier = email.value;
+      password.value = "";
+      abandonFlow();
+      mode = "register";
+      goTo("method");
+    });
+    (email.value ? password : email).focus();
   }
 
   function renderCode() {
@@ -1346,35 +1996,32 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const input = node("input", {
       attrs: {
         "data-code": "", type: "text", inputmode: "numeric", autocomplete: "one-time-code",
-        placeholder: tr("auth.code.placeholder", "Verification code"), "aria-label": tr("auth.code.placeholder", "Verification code"),
+        placeholder: isPhone ? tr("auth.code.placeholder", "Verification code") : tr("auth.code.hint", "The one that reached your email"),
+        "aria-label": tr("auth.code.placeholder", "Verification code"),
       },
-      style: INPUT_STYLE,
     });
     const resend = node("button", {
       text: tr("auth.code.resend", "Resend code"),
       attrs: { type: "button", "data-resend": "" },
-      style: LINK_STYLE,
+      className: "us-link",
     });
-    const children = [
+    show(
       title(tr("auth.code.title", "Enter your code")),
       note(intro),
-      input,
+      field(tr("auth.code.placeholder", "Verification code"), "code", input),
       button(tr("auth.code.verify", "Verify"), "data-verify"),
-      node("div", { style: "display:flex;justify-content:space-between;margin-top:8px;" }, [
+      node("div", { className: "us-row" }, [
         resend,
         linkButton(isPhone ? tr("auth.code.otherNumber", "Use a different number") : tr("auth.code.otherEmail", "Use a different email"), "data-change"),
       ]),
-    ];
-    if (mode === "login" && !loginOnly) {
-      children.push(
-        node("div", { style: "margin-top:8px;font-size:12px;" }, [
-          document.createTextNode(isPhone ? tr("auth.code.noCodePhone", "No code from your text message? ") : tr("auth.code.noCodeEmail", "No code from your email? ")),
-          linkButton(tr("auth.switch.toRegister", "Create an account instead"), "data-create-instead"),
-        ])
-      );
-    }
-    children.push(messageLine());
-    panel.replaceChildren.apply(panel, children);
+      mode === "login" && !loginOnly
+        ? node("div", { className: "us-center" }, [
+            node("span", { text: isPhone ? tr("auth.code.noCodePhone", "No code from your text message? ") : tr("auth.code.noCodeEmail", "No code from your email? "), className: "us-sub" }),
+            linkButton(tr("auth.switch.toRegister", "Create an account instead"), "data-create-instead"),
+          ])
+        : null,
+      messageLine()
+    );
     panel.querySelector("[data-verify]").addEventListener("click", verifyCode);
     const createInstead = panel.querySelector("[data-create-instead]");
     if (createInstead) {
@@ -1406,31 +2053,87 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     input.focus();
   }
 
+  function renderCodeProfileRetry() {
+    const retry = button(tr("verifiedCode.retry", "Retry sign-in check"), "data-retry-code-profile", true);
+    const change = linkButton(
+      channel === "phone" ? tr("auth.code.otherNumber", "Use a different number") : tr("auth.code.otherEmail", "Use a different email"),
+      "data-change"
+    );
+    show(retry, centered(change), messageLine());
+    retry.addEventListener("click", () => checkCodeSession(null));
+    change.addEventListener("click", () => {
+      abandonFlow();
+      goTo("method");
+    });
+    retry.disabled = busy;
+    retry.focus();
+  }
+
   function renderDisplayName() {
+    if (profileWriteUncertain) {
+      const check = button(tr("identityRepair.checkSave", "Check saved profile"), "data-check-profile");
+      show(note(tr("identityRepair.saveUnconfirmed", "We couldn't confirm the save. Check its status; don't submit it again.")), check, messageLine());
+      check.addEventListener("click", () => saveDisplayName(null));
+      return;
+    }
     const input = node("input", {
       attrs: { "data-display-name": "", type: "text", maxlength: "40", placeholder: tr("auth.name.placeholder", "How you'll appear in games"), "aria-label": tr("auth.name.aria", "Display name") },
-      style: INPUT_STYLE,
     });
-    panel.replaceChildren(
+    const fields = [input];
+    const children = [
       title(tr("auth.name.title", "Choose your display name")),
       note(tr("auth.name.note", "This is how you'll appear in games.")),
-      input,
-      button(tr("auth.continue", "Continue"), "data-continue"),
-      messageLine()
-    );
-    input.addEventListener("keydown", (event) => {
+      field(tr("auth.name.aria", "Display name"), "name", input),
+    ];
+    const settingPassword = passwordPending();
+    if (settingPassword) {
+      // The address has just been verified with a code; this is what the person logs in with from now on.
+      const first = node("input", { attrs: { type: "password", "data-new-password": "", autocomplete: "new-password", placeholder: tr("auth.name.passwordHint", "At least 10, with letters and numbers"), "aria-label": tr("passwordEntry.new", "New password (at least 10, with letters and numbers)") } });
+      const again = node("input", { attrs: { type: "password", "data-new-password-confirm": "", autocomplete: "new-password", placeholder: tr("auth.name.again", "Once more"), "aria-label": tr("passwordEntry.confirm", "Confirm password") } });
+      children.push(note(tr("auth.name.passwordNote", "Choose a password to log in with next time.")),
+        secretField(tr("passwordEntry.label", "Password"), "new-password", first),
+        secretField(tr("passwordEntry.confirm", "Confirm password"), "new-password-confirm", again));
+      fields.push(first, again);
+    }
+    children.push(button(settingPassword ? tr("auth.name.save", "Save and enter") : tr("auth.continue", "Continue"), "data-continue"), messageLine());
+    show(...children);
+    fields.forEach((field) => field.addEventListener("keydown", (event) => {
       if (event.key === "Enter") {
         event.preventDefault();
         saveDisplayName(input);
       }
-    });
+    }));
     panel.querySelector("[data-continue]").addEventListener("click", () => saveDisplayName(input));
     input.focus();
   }
 
+  // When the password is refused there must be a way out: leave this session and verify the address again with a new code.
+  function offerRestart() {
+    if (panel.querySelector("[data-restart]")) return;
+    const restart = linkButton(tr("auth.name.restart", "Start again with a new code"), "data-restart");
+    panel.querySelector("[data-continue]").insertAdjacentElement("afterend", centered(restart));
+    restart.addEventListener("click", async () => {
+      if (busy) return;
+      setBusy(true);
+      const contact = identifier || typedIdentifier; // signing out forgets it
+      const result = await auth.signOut();
+      setBusy(false);
+      if (result.status !== "unauthenticated") { setPanelMessage(resultMessage(result), true); return; }
+      renderSignedOut(false);
+      typedIdentifier = contact;
+      openPanel({ mode: "register" });
+    });
+  }
+
+  // A person who gets here through a code has no password yet: it is asked for together with the name. (Not in the portal, which never
+  // creates anyone, nor for a phone number, which has none, nor for someone who has just signed in with theirs.)
+  function passwordPending() {
+    return !loginOnly && channel === "email" && !!formOwner && passwordKnownFor !== formOwner;
+  }
+
   function renderWelcomeBack(state) {
     welcomeState = state;
-    panel.replaceChildren(
+    show(
       title(tr("auth.welcome.title", "Welcome back")),
       note(
         channel === "phone"
@@ -1445,13 +2148,18 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function renderStep() {
+    if (step === "entry") { mode = mode || "login"; step = firstStepFor(mode); } // no chooser: the window opens on Log in
     if (loginOnly) {
       mode = "login";
-      if (step === "entry" || step === "displayName") step = "method";
+      if (step === "displayName" || step === "method") step = "password";
     }
-    if (step === "entry") renderEntry();
+    // Logging in with an email is by password; the code screens belong to creating an account and to a phone number.
+    if (step === "method" && mode === "login" && channel === "email") step = "password";
+    if (step === "unverified") renderUnverified();
     else if (step === "method") renderMethod();
+    else if (step === "password") renderPassword();
     else if (step === "code") renderCode();
+    else if (step === "codeProfile") renderCodeProfileRetry();
     else if (step === "displayName") renderDisplayName();
   }
 
@@ -1484,8 +2192,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     setBusy(true);
     setPanelMessage(mode === "login" ? msg("auth.msg.requestingLogin", "Requesting your login code...") : msg("auth.msg.sendingVerification", "Sending your verification code..."));
     const result = await auth.requestCode({ channel, identifier: target, mode: loginOnly ? "login" : mode, returnTo });
+    if (myFlow !== flowId) return; // a given-up request's late answer must not switch the buttons of the journey that replaced it
     setBusy(false);
-    if (myFlow !== flowId) return;
     if (result.status === "error") {
       setPanelMessage(resultMessage(result), true);
       if (result.kind === "rate_limited") startResendCountdown(result.retryAfterSeconds || 60);
@@ -1502,8 +2210,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     setBusy(true);
     setPanelMessage(msg("auth.msg.sendingNew", "Sending a new code..."));
     const result = await auth.requestCode({ channel, identifier, mode: loginOnly ? "login" : mode, returnTo });
-    setBusy(false);
     if (myFlow !== flowId) return;
+    setBusy(false);
     if (result.status === "error") {
       setPanelMessage(resultMessage(result), true);
       if (result.kind === "rate_limited") startResendCountdown(result.retryAfterSeconds || 60);
@@ -1518,19 +2226,52 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   async function verifyCode() {
-    if (busy) return;
+    if (busy || step !== "code") return;
     const input = panel.querySelector("[data-code]");
     const code = ((input && input.value) || "").replace(/\s+/g, "");
     if (!code) {
       setPanelMessage(channel === "phone" ? msg("auth.msg.codeEmptyPhone", "Enter the code from your text message.") : msg("auth.msg.codeEmptyEmail", "Enter the code from your email."), true);
       return;
     }
+    await checkCodeSession(code, input);
+  }
+
+  async function checkCodeSession(code, input) {
+    if (busy || (code === null && (step !== "codeProfile" || !verifiedCodeUserId))) return;
     const myFlow = flowId;
+    checkingCodeFlow = myFlow;
     setBusy(true);
     setPanelMessage(msg("auth.msg.verifying", "Verifying..."));
-    const result = await auth.verifyCode({ channel, identifier, code });
-    setBusy(false);
+    let result;
+    try {
+      result = code === null
+        ? await auth.retryVerifiedCode(verifiedCodeUserId, identifier)
+        : await auth.verifyCode({ channel, identifier, code });
+    } catch (_) {
+      if (myFlow === flowId) setPanelMessage(msg("auth.err.network", "Couldn't reach the server. Check your connection and try again."), true);
+      return;
+    } finally {
+      if (myFlow === flowId) {
+        checkingCodeFlow = null;
+        setBusy(false);
+      }
+    }
     if (myFlow !== flowId) return;
+
+    if (result.status === "profile_unavailable") {
+      verifiedCodeUserId = result.authUserId;
+      if (input) input.value = "";
+      goTo("codeProfile", msg("verifiedCode.profileUnavailable", "Your code was verified. We couldn't load your profile."), true);
+      return;
+    }
+    verifiedCodeUserId = null;
+    if (result.kind === "identity_changed") {
+      abandonFlow();
+      goTo("method", resultMessage(result), true);
+      // Verification belongs to the old account; reconcile the header with the current one without resending the code.
+      if (code !== null) auth.getState().then(applyState).catch(renderUnavailable);
+      return;
+    }
     if (result.status === "error") {
       setPanelMessage(resultMessage(result), true);
       if (result.kind === "code_invalid" && input) {
@@ -1547,7 +2288,13 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     }
     if (result.status === "profile_incomplete") {
       incompleteProfile = true;
+      formOwner = result.authUserId;
+      shownAuthUserId = result.authUserId;
       shownStatus = "profile_incomplete";
+      buttonEl.setAttribute("data-urbano-state", shownStatus);
+      // The panel has just taken this identity in. A later auth event of the SAME person (updateUser reports USER_UPDATED) must not be
+      // read as "somebody else signed in", which would rebuild the name step under their hands and drop the save that is in flight.
+      identityChangedUnderHeader = false;
       goTo("displayName", mode === "login" ? msg("auth.msg.incompleteLogin", "We found your sign-in but no finished account. Choose a display name to finish.") : "");
       return;
     }
@@ -1565,22 +2312,73 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   async function saveDisplayName(input) {
-    if (busy || loginOnly) return;
-    const name = input.value.trim();
-    if (!name) {
+    if (busy || loginOnly || !formOwner) return;
+    const name = input ? input.value.trim() : null;
+    if (input && !name) {
       setPanelMessage(msg("auth.msg.nameEmpty", "Enter a display name."), true);
       return;
     }
+    const newPassword = panel.querySelector("[data-new-password]");
+    const newPasswordConfirm = panel.querySelector("[data-new-password-confirm]");
+    const password = newPassword && passwordPending() ? newPassword.value : null;
+    if (password !== null) {
+      if (!meetsPasswordRule(password)) { setPanelMessage(msg("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."), true); return; }
+      if (password !== (newPasswordConfirm ? newPasswordConfirm.value : "")) { setPanelMessage(msg("passwordEntry.mismatch", "Passwords do not match."), true); return; }
+    }
     const myFlow = flowId;
+    const owner = formOwner;
     setBusy(true);
     setPanelMessage(msg("auth.msg.saving", "Saving..."));
-    const result = await auth.completeProfile(name);
-    setBusy(false);
-    if (myFlow !== flowId) return;
+    let result;
+    try {
+      if (password !== null) {
+        const set = await auth.setPassword(password, owner);
+        if (myFlow !== flowId || formOwner !== owner) return;
+        if (set.kind === "identity_changed") {
+          abandonFlow();
+          formOwner = null;
+          closePanel();
+          return;
+        }
+        if (set.status !== "updated") { setPanelMessage(resultMessage(set), true); offerRestart(); return; }
+        // Done once for this person: a retry of the name must not send the same password again (the service refuses an unchanged one).
+        passwordKnownFor = owner;
+        panel.querySelectorAll("[data-new-password], [data-new-password-confirm]").forEach((field) => { field.value = ""; });
+        if (panelOpen && input) {
+          // The password fields are done with: draw the name form without them (keeping the typed name) so a correction of the name
+          // is one press away, and the password is never asked for, or sent, a second time.
+          renderDisplayName();
+          const nameField = panel.querySelector("[data-display-name]");
+          if (nameField) nameField.value = input.value;
+          setBusy(true);
+        }
+      }
+      if (name !== null) typedName = name;
+      result = profileWriteUncertain ? await auth.recheckProfileWrite(owner) : await auth.completeProfile(name, owner);
+    } catch (_) {
+      result = { status: "error", kind: "uncertain", messageKey: "identityRepair.saveUnconfirmed" };
+    } finally {
+      if (myFlow === flowId) setBusy(false);
+    }
+    if (myFlow !== flowId || formOwner !== owner) return;
+    if (result.kind === "identity_changed") {
+      abandonFlow();
+      formOwner = null;
+      closePanel();
+      return;
+    }
     if (result.status === "error") {
+      const wasChecking = profileWriteUncertain;
+      profileWriteUncertain = result.kind === "uncertain";
+      if (profileWriteUncertain || wasChecking) {
+        renderDisplayName();
+        const nameField = panel.querySelector("[data-display-name]");
+        if (nameField) nameField.value = typedName;
+      }
       setPanelMessage(resultMessage(result), true);
       return;
     }
+    profileWriteUncertain = false;
     incompleteProfile = false;
     closePanel();
     renderSignedIn(result);
@@ -1600,9 +2398,23 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       buttonEl.textContent = hi;
     }
     buttonEl.style.visibility = "";
+    // What the header shows, for the stylesheet that draws this control as an icon on a phone (public/urbanoMenu.js).
+    buttonEl.setAttribute("data-urbano-state", "authenticated");
+  }
+
+  function leaveUnverified() {
+    accessUnverified = false;
+    if (step === "unverified") step = "entry";
+    if (!accessNotice) return;
+    accessNotice = false;
+    if (statusEl && !linkErrorVisible) statusEl.style.display = "none";
   }
 
   function renderSignedIn(state) {
+    leaveUnverified();
+    shownAuthUserId = state.authUserId || null;
+    typedIdentifier = "";
+    identifier = "";
     shownStatus = "authenticated";
     shownDisplayName = state.displayName;
     paintSignedInLabel();
@@ -1623,7 +2435,11 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     signOutLink.style.display = "inline";
     signOutLink.onclick = async (e) => {
       e.preventDefault();
-      await auth.signOut();
+      const result = await auth.signOut();
+      if (result && result.status === "error") {
+        if (statusEl) { statusEl.textContent = result.message; statusEl.style.display = "block"; }
+        return;
+      }
       renderSignedOut();
     };
     if (statusEl) {
@@ -1632,8 +2448,13 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     hideLinkError(); // a signed-in person has no use for a message about a link that did not work
   }
 
-  function renderSignedOut(profileIncomplete) {
+  function renderSignedOut(profileIncomplete, authUserId) {
+    leaveUnverified();
+    shownAuthUserId = authUserId || null;
+    formOwner = profileIncomplete ? authUserId || null : null;
+    profileWriteUncertain = false;
     shownStatus = profileIncomplete ? "profile_incomplete" : "unauthenticated";
+    buttonEl.setAttribute("data-urbano-state", shownStatus);
     abandonFlow();
     if (accountLink) {
       accountLink.hidden = true;
@@ -1648,7 +2469,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     );
     if (signOutLink) signOutLink.style.display = "none";
     incompleteProfile = !!profileIncomplete && !loginOnly;
-    step = loginOnly ? "method" : profileIncomplete ? "displayName" : "entry";
+    step = loginOnly ? "password" : profileIncomplete ? "displayName" : "entry";
     mode = loginOnly ? "login" : null;
     channel = "email";
     identifier = "";
@@ -1659,6 +2480,10 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   buttonEl.addEventListener("click", () => {
+    if (shownStatus === "unavailable") {
+      auth.getState().then(applyState).catch(renderUnavailable);
+      return;
+    }
     if (shownStatus === "authenticated") return; // a profile view is a later feature; never show log-in options to a signed-in person
     if (panelOpen) {
       closePanel();
@@ -1681,13 +2506,34 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     }
   });
 
+  document.addEventListener("keydown", (e) => {
+    if (!panelOpen) return;
+    if (e.key === "Escape") {
+      if (e.defaultPrevented) return; // something on top of the panel (a menu) already took this press
+      // The "welcome back" screen is left with its own button, as before.
+      if (step === "welcomeBack") return;
+      e.preventDefault();
+      closePanel();
+      if (typeof buttonEl.focus === "function" && buttonEl.style.display !== "none" && buttonEl.style.visibility !== "hidden") buttonEl.focus({ preventScroll: true });
+      return;
+    }
+    if (e.key !== "Tab") return;
+    const items = Array.from(panel.querySelectorAll("a[href], button:not([disabled]), input:not([disabled])")).filter((item) => !item.hidden);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (!panel.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
+
   registerOpener((options) => {
     openPanel(options);
   });
 
   // ---- a sign-in link that did not work ----------------------------------------
   // Shown in the page's own status line (or, if the page has none, a line at the top of the page). It says what happened in plain
-  // words and offers ONE explicit action: open the log-in panel to request a new code. Nothing is sent until the person asks.
+  // words and offers ONE explicit action: open the verification screen to request a new code. Nothing is sent until the person asks.
   let linkErrorHost = null;
   let linkErrorVisible = false;
 
@@ -1704,21 +2550,28 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     }
     const text = document.createElement("span");
     text.setAttribute("data-link-error-text", "");
-    text.textContent = tr("auth.link.error", "This sign-in link isn't valid, was already used, or has expired. Request a new one to sign in.");
+    const recovery = linkError.code === "recovery_requires_code";
+    text.textContent = recovery ? tr("auth.link.recovery", "That link was for password recovery and doesn't work this way. Request a recovery code.") : tr("auth.link.error", "This sign-in link isn't valid, was already used, or has expired. Log in with your password.");
     const retry = node("button", {
-      text: tr("auth.link.retry", "Request a new code"),
+      text: tr("auth.link.retry", "Log in"),
       attrs: { type: "button", "data-link-error-retry": "" },
       style: "font:inherit;color:inherit;cursor:pointer;text-decoration:underline;background:none;border:none;padding:10px 6px;margin-left:4px;",
     });
     retry.addEventListener("click", () => {
+      // Log in: the password, with the way to set or recover one and, below, Create account for a sign-up that never finished.
       openPanel({ mode: "login" });
     });
-    linkErrorHost.replaceChildren(text, retry);
+    const action = recovery
+      ? node("a", { text: tr("passwordEntry.recover", "Set or recover my password"), attrs: { href: "/password.html", "data-link-recovery": "" }, style: "color:inherit;text-decoration:underline;padding:10px 6px;margin-left:4px;" })
+      : retry;
+    linkErrorHost.replaceChildren(text, action);
     linkErrorHost.style.display = "block";
     linkErrorVisible = true;
   }
 
   function hideLinkError() {
+    // A recovery link pressed by someone who is signed in still needs its answer.
+    if (linkError && linkError.code === "recovery_requires_code") return;
     if (linkErrorHost && linkErrorVisible) linkErrorHost.style.display = "none";
     linkErrorVisible = false;
   }
@@ -1730,6 +2583,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const nameEl = panel.querySelector("[data-display-name]");
     const contactEl = panel.querySelector("[data-contact]");
     const typed = { code: codeEl ? codeEl.value : "", name: nameEl ? nameEl.value : "" };
+    const secrets = ["[data-password]", "[data-new-password]", "[data-new-password-confirm]"].map((selector) => [selector, (panel.querySelector(selector) || {}).value || ""]);
     if (contactEl) typedIdentifier = contactEl.value;
     if (step === "welcomeBack" && welcomeState) renderWelcomeBack(welcomeState);
     else renderStep();
@@ -1737,6 +2591,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     if (codeNow && typed.code) codeNow.value = typed.code;
     const nameNow = panel.querySelector("[data-display-name]");
     if (nameNow && typed.name) nameNow.value = typed.name;
+    secrets.forEach(([selector, value]) => { const field = panel.querySelector(selector); if (field && value) field.value = value; });
     setBusy(busy);
   }
 
@@ -1758,7 +2613,68 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   const pageI18n = typeof window !== "undefined" ? window.UrbanoI18n : undefined;
   if (pageI18n && typeof pageI18n.onChange === "function") pageI18n.onChange(relabel);
 
+  if (typeof auth.onLinkError === "function") auth.onLinkError((found) => { linkError = found; paintLinkError(); });
   if (linkError) paintLinkError();
+
+  // Instead of log-in forms for someone who may well be signed in: check again, or leave.
+  function showUnverified() {
+    step = "unverified";
+    panelOpen = true;
+    justOpened = true;
+    setTimeout(() => { justOpened = false; }, 0);
+    setPanelVisible(true);
+    renderStep();
+  }
+
+  function renderUnverified() {
+    const retry = button(tr("identityRepair.retryAccess", "Retry access check"), "data-retry-access", true);
+    const leave = linkButton(tr("auth.signOut", "Sign out"), "data-access-signout");
+    show(note(tr("identityRepair.verifySession", "We couldn't verify your session. Check your access before continuing.")), retry, centered(leave), messageLine());
+    retry.addEventListener("click", () => openPanel());
+    leave.addEventListener("click", async () => {
+      const result = await auth.signOut();
+      if (result.status === "unauthenticated") renderSignedOut(false);
+      else setPanelMessage(resultMessage(result), true);
+    });
+  }
+
+  function renderUnavailable() {
+    accessNotice = true;
+    // With no session to protect (or no way to tell, the client never loaded) the log-in forms stay as they were.
+    Promise.resolve()
+      .then(() => auth.getAccessToken())
+      .then((token) => { if (accessNotice && token) accessUnverified = true; })
+      .catch(() => {});
+    abandonFlow();
+    formOwner = null;
+    shownAuthUserId = null;
+    shownStatus = "unavailable";
+    buttonEl.setAttribute("data-urbano-state", "unavailable");
+    buttonEl.style.visibility = "";
+    buttonEl.style.display = "";
+    if (accountLink) accountLink.hidden = true;
+    buttonEl.textContent = tr("identityRepair.retryAccess", "Retry access check");
+    if (statusEl && !linkErrorVisible) {
+      statusEl.textContent = tr("identityRepair.verifySession", "We couldn't verify your session. Check your access before continuing.");
+      statusEl.style.display = "block";
+    }
+    let exit = buttonEl.parentElement.querySelector("[data-urbano-signout]");
+    if (!exit) {
+      exit = document.createElement("button");
+      exit.type = "button";
+      exit.setAttribute("data-urbano-signout", "");
+      buttonEl.parentElement.appendChild(exit);
+    }
+    exit.textContent = tr("auth.signOut", "Sign out");
+    exit.style.display = "";
+    exit.onclick = async (event) => {
+      event.preventDefault();
+      const result = await auth.signOut();
+      if (result.status === "unauthenticated") renderSignedOut(false);
+      else if (statusEl) statusEl.textContent = result.message;
+    };
+    closePanel();
+  }
 
   function applyState(state) {
     if (state.status === "authenticated") {
@@ -1769,7 +2685,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       if (panelOpen && step !== "welcomeBack") closePanel();
       renderSignedIn(state);
     } else if (state.status === "profile_incomplete") {
-      renderSignedOut(true);
+      renderSignedOut(true, state.authUserId);
     } else {
       renderSignedOut(false);
     }
@@ -1784,7 +2700,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       console.error("UrbanoAuth: failed to resolve initial state:", err);
       // Fail open to the signed-out control rather than leaving the
       // button permanently hidden if state resolution itself errors.
-      renderSignedOut(false);
+      renderUnavailable();
     });
 
   // The signed-in person changed under a header that was naming someone (another tab signed in as somebody else, or the session
@@ -1793,7 +2709,23 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   let identityChangedUnderHeader = false;
   if (typeof auth.onIdentityReset === "function") {
     auth
-      .onIdentityReset(() => {
+      .onIdentityReset(({ userId }) => {
+        panelStateSequence += 1;
+        if (checkingCodeFlow === null && !(busy && step === "password")) {
+          abandonFlow();
+          formOwner = null;
+          profileWriteUncertain = false;
+          typedIdentifier = "";
+          identifier = "";
+          welcomeState = null;
+          verifiedCodeUserId = null;
+          typedName = "";
+          step = "entry";
+          mode = null;
+          panel.replaceChildren();
+          closePanel();
+        }
+        identityChangedUnderHeader = true;
         if (shownStatus !== "authenticated") return;
         identityChangedUnderHeader = true;
         shownDisplayName = "…";
@@ -1806,22 +2738,15 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // tab signs out, the session expires): signed out stays signed out.
   auth
     .onAuthStateChange(() => {
-      auth
-        .getState()
-        .then((state) => {
-          if (identityChangedUnderHeader) {
-            identityChangedUnderHeader = false;
-            applyState(state);
-            return;
-          }
-          // Only a real transition resets the journey: an event that leaves
-          // the header unchanged (initial session, refocus) must never wipe a
-          // code the person is in the middle of entering.
-          if (state.status === shownStatus) return;
-          if (state.status === "unauthenticated") renderSignedOut(false);
-          else if (state.status === "profile_incomplete") renderSignedOut(true);
-        })
-        .catch(() => {});
+      if (checkingCodeFlow !== null || step === "codeProfile") return;
+      const sequence = ++panelStateSequence;
+      auth.getState().then((state) => {
+        if (sequence !== panelStateSequence || (busy && step === "password") || checkingCodeFlow !== null || step === "codeProfile") return;
+        const changed = identityChangedUnderHeader || state.status !== shownStatus || (state.authUserId || null) !== shownAuthUserId;
+        identityChangedUnderHeader = false;
+        if (changed) applyState(state);
+        if (state.status === "authenticated") hideLinkError();
+      }).catch(() => { if (sequence === panelStateSequence) renderUnavailable(); });
     })
     // If the Auth client cannot be loaded at all (the library's CDN is unreachable), registering fails; the header already fails open
     // to the signed-out control above, so this is not an error worth an unhandled rejection.

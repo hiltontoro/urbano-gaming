@@ -22,19 +22,29 @@ export const jitteredPause: RetryPause = (attempt) =>
  * `apply` returns the next state; returning the same state (a repeated tap, a
  * retried request) saves nothing.
  */
-export async function saveWithRetry(
+export function saveWithRetry(
   repo: PartyRepository,
   load: () => Promise<StoredMatch | null>,
   apply: (match: Match) => Match,
   pause: RetryPause = jitteredPause
 ): Promise<StoredMatch | null> {
+  return retrySave(load, apply, (stored, next) => repo.saveMatch(stored.match.id, stored.version, next), pause);
+}
+
+/** The same loop for any game's match document. */
+export async function retrySave<M, S extends { match: M; version: number }>(
+  load: () => Promise<S | null>,
+  apply: (match: M) => M,
+  save: (stored: S, next: M) => Promise<S>,
+  pause: RetryPause = jitteredPause
+): Promise<S | null> {
   for (let attempt = 1; attempt <= MAX_MATCH_SAVE_ATTEMPTS; attempt++) {
     const stored = await load();
     if (!stored) return null;
     const next = apply(stored.match);
     if (JSON.stringify(next) === JSON.stringify(stored.match)) return stored;
     try {
-      return await repo.saveMatch(stored.match.id, stored.version, next);
+      return await save(stored, next);
     } catch (err) {
       if (!(err instanceof MatchVersionConflictError)) throw err;
       await pause(attempt);

@@ -123,16 +123,18 @@ describe("the Home: a featured card, then four experiences with one way into eac
     expect(existsSync(path.join(PUBLIC, "halloween-2026.html"))).toBe(true);
   });
 
-  it("has no link into a flow: the page body links to the four experiences, to the room of URBANO Papelitos, to URBANO Towers and to the past event; its buttons only show and hide what is already written; there is no form", () => {
+  it("has no link into a flow: the page body links to the four experiences, to URBANO Level 33, to the minigames (their room, a duel room, URBANO Towers), to the past event, to Competitions and to applying; its buttons only show and hide what is already written or ask about Organizer Access; there is no form", () => {
     const main = doc.querySelector("main")!;
-    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+    // Organizer Access is a button with no address: where it leads is decided when it is pressed (homeCompetitionsEntries.test.ts)
+    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html"]);
+    expect(Array.from(main.querySelectorAll("a:not([href])")).map((a) => a.getAttribute("data-href"))).toEqual([]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
-    expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle"]);
+    expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle", "comp-organizer", "login", "finish"]);
     expect(Array.from(doc.querySelectorAll("button")).map(name)).toEqual([
       "menu-btn", "lang-trigger", "es", "en", "account-open", "account-open", "btn-signin", "account-close", "login", "register", "finish", "signout", // the header and its account sheet
       "finish", // the line that offers to finish a half-made account
-      "tab-mini", "tab-duel", "tab-solo", "past-toggle", // the page body
+      "tab-mini", "tab-duel", "tab-solo", "past-toggle", "comp-organizer", "login", "finish", // the page body
       "menu-close", "login", "register", "finish", "signout", "es", "en", // the full-screen menu
     ]);
     expect(doc.querySelectorAll("form, input, select, textarea, [role='button'], [onclick]").length).toBe(0);
@@ -153,10 +155,11 @@ describe("the Home: a featured card, then four experiences with one way into eac
   it("is static where it matters: its own code makes no request (the featured card's one read is made by /featuredContest.js, the account control's by the shared client), and it carries none of the old Home's data scripts", () => {
     const html = HTML["index.html"];
     const scripts = Array.from(doc.querySelectorAll("script")).map((s) => s.getAttribute("src") ?? (s.id ? `inline#${s.id}` : "inline"));
-    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "inline"]);
+    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js", "inline", "/urbanoMenu.js"]);
     const inline = Array.from(doc.querySelectorAll("script:not([src])")).filter((s) => s.id !== "i18n-fallback").map((s) => s.textContent).join("\n");
     expect(inline).not.toMatch(/fetch\(|XMLHttpRequest|\/api\//);
-    for (const gone of ["hostAvailability.js", "homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/halloween.html", "halloween-memories.js"]) expect(html, gone).not.toContain(gone);
+    // The two Competitions doors ask one yes-or-no question each, through their own small scripts; the page itself names no endpoint.
+    for (const gone of ["homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/api/gaming/competitions", "/halloween.html", "halloween-memories.js"]) expect(html, gone).not.toContain(gone);
     expect(doc.querySelector('link[href="/experience.css"]'), "the Home carries its own styles").toBeNull();
   });
 
@@ -222,17 +225,17 @@ describe("the Home: a featured card, then four experiences with one way into eac
     const imgs = Array.from(doc.querySelectorAll("main img"));
     for (const img of imgs) expect(img.getAttribute("alt"), img.getAttribute("src")!).toBe("");
     const photos = imgs.filter((i) => i.getAttribute("src")!.startsWith("/assets/home/"));
-    expect(photos).toHaveLength(5); // the four experience cards and the past event
+    expect(photos).toHaveLength(8); // the four experience cards, the past event, Level 33, Minigames and Competitions (not all of them are "experiences")
     for (const img of photos) {
       expect(img.getAttribute("width")).toBe("1280");
       expect(img.getAttribute("height")).toBe("720");
     }
-    // five different files: no card shows the same photograph as another
+    // eight different files: no card shows the same photograph as another
     expect(new Set(photos.map((i) => i.getAttribute("src"))).size).toBe(photos.length);
     // the other pictures are the games' own marks, one per game, in page order
     const marks = imgs.filter((i) => !photos.includes(i)).map((i) => i.getAttribute("src"));
     expect(marks).toEqual(["score", "poker", "trivia"].map((k) => `/assets/games/${k}.svg`)
-      .concat(["/duel-mark.svg"], ["papelitos", "math-duel", "rutas", "towers", "voting", "competitions"].map((k) => `/assets/games/${k}.svg`)));
+      .concat(["/duel-mark.svg", "/assets/games/papelitos.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg"], ["math-duel", "rutas", "towers", "voting", "competitions"].map((k) => `/assets/games/${k}.svg`)));
   });
 });
 
@@ -247,7 +250,7 @@ describe("the header's sign-in control works on all five pages, with the real sh
 
   /** The page as a browser runs it: its own <script> tags are fetched (here from disk, through jsdom's own loader) and executed in order, as classic scripts. */
   async function boot(file: string) {
-    const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE };
+    const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoMenu.js": read("urbanoMenu.js"), "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE, "/hostAvailability.js": read("hostAvailability.js"), "/organizerAccess.js": read("organizerAccess.js") };
     const dom = new JSDOM(htmlOf(file), {
       url: `https://gaming.example/${file === "index.html" ? "" : file}`, runScripts: "dangerously", pretendToBeVisual: true,
       resources: {
@@ -295,46 +298,67 @@ describe("the header's sign-in control works on all five pages, with the real sh
       expect(button.style.visibility, "revealed by the shared client once it has attached").not.toBe("hidden");
       expect(button.textContent).toBe("Iniciar sesión / Crear cuenta");
       if (file === "index.html") {
-        // the Home keeps the client's own button out of sight: the way in is the header's account button, then the sheet
+        // the Home keeps the client's own button out of sight: the way in is the header's account button, which opens the window itself
         expect(button.hidden).toBe(true);
         const opener = doc.querySelector(".account-btn") as HTMLButtonElement;
         expect(opener.hidden).toBe(false);
         opener.click();
-        (doc.querySelector('#account-sheet [data-account-action="login"]') as HTMLElement).click();
+        expect((doc.getElementById("account-sheet") as HTMLElement).hidden, "nothing to choose first").toBe(true);
       } else {
         button.click();
       }
       await new Promise((r) => setTimeout(r, 40));
       const panel = (doc.querySelector("[data-urbano-signin-panel]")?.textContent ?? "").replace(/\s+/g, " ");
-      if (file === "index.html") {
-        expect(panel).toContain("Iniciar sesión");
-        expect(panel).toContain("Elegí cómo recibir tu código.");
-      } else {
-        expect(panel).toContain("Entrá a URBANO");
-        expect(panel).toContain("Iniciar sesión");
-        expect(panel).toContain("Crear cuenta");
-      }
+      expect((doc.querySelector("[data-urbano-signin-panel]") as HTMLElement).style.display).toBe("block");
+      // The window opens on the log-in screen: an address and a password, the way to set or recover one, and 'Crear cuenta' under it. No code is offered.
+      expect(panel).toContain("Iniciar sesión");
+      expect(panel).toContain("Entrá con tu correo y tu contraseña.");
+      expect(panel).toContain("Establecer o recuperar mi contraseña");
+      expect(panel).toContain("¿Primera vez?");
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-switch-mode]")!.textContent).toBe("Crear cuenta");
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-contact]")).not.toBeNull();
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-password]")).not.toBeNull();
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-send]")).toBeNull();
+      expect(doc.querySelector("[data-urbano-signin-panel] [data-code]")).toBeNull();
+      expect(panel).not.toContain("Elegí cómo recibir tu código.");
     });
   }
 
-  it("index.html: the new header's own controls appear once the shared client answers, and 'Iniciar sesión' and 'Crear cuenta' open that client's panel at the matching step", async () => {
+  it("index.html: the new header's own controls appear once the shared client answers; the account button opens that client's window at once, and 'Iniciar sesión' and 'Crear cuenta' (in the menu, and inside the window) reach the matching step", async () => {
     const w = await boot("index.html");
     const doc = w.document as Document;
     const opener = doc.querySelector(".account-btn") as HTMLButtonElement;
     const sheet = doc.getElementById("account-sheet") as HTMLElement;
+    const menu = doc.getElementById("menu") as HTMLElement;
     const panel = () => doc.querySelector("[data-urbano-signin-panel]") as HTMLElement;
     expect(opener.hidden).toBe(false);
     expect(doc.documentElement.getAttribute("data-account")).toBe("signed-out");
-    for (const [action, note] of [["login", "Elegí cómo recibir tu código."], ["register", "Te enviaremos un código para confirmar que sos vos."]]) {
-      opener.click();
-      expect(sheet.hidden, action).toBe(false);
-      (sheet.querySelector(`[data-account-action="${action}"]`) as HTMLElement).click();
+    const backdrop = () => doc.querySelector("[data-urbano-signin-backdrop]") as HTMLElement;
+    // log in is by address and password (the log-in screen), creating an account is by address and code (the registration form)
+    const LOGIN = ["Establecer o recuperar mi contraseña", "[data-password]"];
+    const REGISTER = ["Te enviaremos un código para confirmar que sos vos.", "[data-send]"];
+    const press = (selector: string) => (doc.querySelector(selector) as HTMLElement).click();
+    const ways: Array<[string, () => void, string[], () => void]> = [
+      // the header button: no sheet with two choices first, the window itself
+      ["header button", () => opener.click(), LOGIN, () => doc.body.click()],
+      ["header button, then 'Crear cuenta' in the window", () => { opener.click(); press("[data-urbano-signin-panel] [data-switch-mode]"); }, REGISTER, () => backdrop().click()],
+      ["menu 'Iniciar sesión'", () => { press(".menu-btn"); expect(menu.hidden).toBe(false); press('#menu [data-account-action="login"]'); }, LOGIN, () => press("[data-urbano-signin-panel] [data-close]")],
+      ["menu 'Crear cuenta'", () => { press(".menu-btn"); expect(menu.hidden).toBe(false); press('#menu [data-account-action="register"]'); }, REGISTER, () => doc.body.click()],
+    ];
+    for (const [way, open, [note, field], dismiss] of ways) {
+      open();
       await new Promise((r) => setTimeout(r, 40));
-      expect(sheet.hidden, action).toBe(true);
-      expect(panel().style.display, action).toBe("block");
-      expect(panel().textContent, action).toContain(note);
-      doc.body.click(); // outside the panel: it closes, as on every page
-      expect(panel().style.display, action).toBe("none");
+      expect(sheet.hidden, way).toBe(true);
+      expect(menu.hidden, way).toBe(true);
+      expect(panel().style.display, way).toBe("block");
+      expect(backdrop().style.display, way).toBe("block"); // the window is over a dimming layer that follows it
+      expect(panel().nextElementSibling, way).toBe(backdrop());
+      expect(panel().textContent, way).toContain(note);
+      expect(panel().querySelector(field), way).not.toBeNull();
+      expect(panel().querySelector("a[data-admin-access][href='/admin.html']"), way).not.toBeNull(); // the quiet way to the portal, on both first screens
+      dismiss(); // outside the panel, the dimmed page or its close button: it closes, as on every page
+      expect(panel().style.display, way).toBe("none");
+      expect(backdrop().style.display, way).toBe("none");
     }
   });
 });
@@ -372,7 +396,12 @@ describe("no link on any of the five pages leads nowhere", () => {
           // The Score page builds its two sections (cartelera, historial) with its own script and documents arriving on either one from another
           // page ("from Home, 'Mis participaciones y premios'"); for those, the proof is that the page's source builds that very id.
           const builtByScript = target === "soccer-predictions.html" && (id === "historial" || id === "cartelera");
-          const present = idsOf(target).has(id) || (builtByScript && read(target).includes(`id="${id}"`) && read(target).includes("hashTarget"));
+          // The Competitions page builds «Cómo funciona» with its own script, at the top of its list once the list has loaded; the Home's
+          // «Descubrí más» points at it.
+          const builtAtTheTop = target === "competitions.html" && id === "como-funciona";
+          const present = idsOf(target).has(id)
+            || (builtByScript && read(target).includes(`id="${id}"`) && read(target).includes("hashTarget"))
+            || (builtAtTheTop && read(target).includes(`id="${id}"`));
           expect(present, `${file}: ${value} -> #${id} in ${target}`).toBe(true);
         }
       }
@@ -388,11 +417,17 @@ describe("no link on any of the five pages leads nowhere", () => {
     }
   });
 
-  it("the only links from the experience pages into the application are the two on the Score page (and the featured card's two, which exist only once the server says so)", () => {
+  it("the only links from the experience pages into the application are Score's two, the host/join pair on Trivia and Poker, and the duel room, Competitions and applying on the Home (and the featured card's two, which exist only once the server says so)", () => {
     const APP = /host\.html|participant\.html|poker-(host|table)|trivia-playtest|quiz-playtest|become-a-host|competitions|soccer-predictions|community-voting|\/api\//;
     for (const file of ALL_PAGES) {
       const hits = references(file).filter((r) => r.tag === "a" && APP.test(r.value)).map((r) => r.value);
-      expect(hits, file).toEqual(file === "score.html" ? ["/soccer-predictions.html", "/soccer-predictions.html#historial"] : []);
+      const allowed: Record<string, string[]> = {
+        "score.html": ["/soccer-predictions.html", "/soccer-predictions.html#historial"],
+        "trivia.html": ["/host.html?experience=trivia", "/participant.html"],
+        "poker.html": ["/host.html?experience=poker", "/participant.html"],
+        "index.html": ["/host.html?experience=duel", "/competitions.html#como-funciona", "/become-a-host.html"],
+      };
+      expect(hits, file).toEqual(allowed[file] ?? []);
     }
   });
 
@@ -461,14 +496,17 @@ describe("the four experience pages", () => {
     expect(HTML["voting.html"]).not.toContain('<script src="/featuredContest.js"></script>');
   });
 
-  it("Score names the access it already has (cartelera, historial) with the words the application already uses; the other three have no link into any flow", () => {
+  it("Score names the access it already has (cartelera, historial) with the words the application already uses; Trivia and Poker link to hosting and joining; Voting has no link into any flow", () => {
     const doc = dom("score.html");
     const hero = Array.from(doc.querySelectorAll(".xp--hero a")).map((a) => [a.getAttribute("href"), visibleText(a)]);
     expect(hero).toEqual([["/soccer-predictions.html", "Ver cartelera de Score"], ["/soccer-predictions.html#historial", "Mis participaciones y premios"]]);
     expect(ES["lp.score.know1"]).toBe(ES["home.upcoming.note"]);
     expect(ES["lp.score.cta.lineup"]).toBe(ES["home.upcoming.play"]);
     expect(ES["lp.score.cta.history"]).toBe(ES["home.upcoming.past"]);
-    for (const k of ["voting", "trivia", "poker"] as const) expect(dom(PAGE_FILE[k]).querySelectorAll(".xp--hero a"), k).toHaveLength(0);
+    expect(dom("voting.html").querySelectorAll(".xp--hero a")).toHaveLength(0);
+    for (const k of ["trivia", "poker"] as const) {
+      expect(Array.from(dom(PAGE_FILE[k]).querySelectorAll(".xp--hero a")).map((a) => a.getAttribute("href")), k).toEqual([`/host.html?experience=${k}`, "/participant.html"]);
+    }
   });
 
   it("Trivia, Poker and Voting name no club, league, sponsor or venue other than the featured card's (a crest or a team is never implied)", () => {

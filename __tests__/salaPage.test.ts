@@ -66,8 +66,8 @@ function drawnSquares(node: Element) {
 }
 
 describe("creating and joining", () => {
-  it("names the game and shows its mark on the first screen, and keeps that to one line inside a room", async () => {
-    const page = open(server());
+  it("names the game the link asked for, shows its mark, and keeps that to one line inside a room", async () => {
+    const page = open(server(), { url: "/sala.html?juego=papelitos" });
     await until(() => page.view() === "entry", "entry");
     const header = () => page.$("sala-game");
     expect(header().querySelector("h1")!.textContent).toBe("URBANO Papelitos");
@@ -724,8 +724,8 @@ describe("two languages", () => {
 
     host.click(host.doc.querySelector('[data-lang="en"]')!);
     expect(host.doc.documentElement.lang).toBe("en");
-    expect(host.doc.title).toBe("Papelitos — URBANO Gaming");
-    expect(host.doc.querySelector(".sala-game-lead")!.textContent).toBe("Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.");
+    expect(host.doc.title).toBe("Party games — URBANO Gaming");
+    expect(host.doc.querySelector(".sala-game-lead")!.textContent).toBe("Group games played in person, each one on their own phone.");
     expect(host.$("members-title").textContent).toBe("In the room (2)");
     expect([...host.memberItem("Ana").querySelectorAll(".sala-badge")].map((b) => b.textContent)).toEqual(["You"]);
     expect(host.$("dialog-title").textContent).toBe("Remove Beto?");
@@ -765,6 +765,7 @@ describe("the entry page sends a room code to the Sala", () => {
       classifyError: () => null,
       classifyPokerError: () => null,
       PokerParticipant: { joinPokerTable: async () => (seen.joined.push("poker"), { status: 400, json: {} }) },
+      creatorFor: () => null, // this tab opened no Poker table
       gamingAccessToken: null,
     });
     vm.runInContext(`${source("joinSession")}\nthis.run = joinSession;`, context);

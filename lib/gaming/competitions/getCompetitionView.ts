@@ -1,7 +1,10 @@
+import { buildTournamentPlan } from "./tournamentStructure";
 import type { CompetitionsRepository } from "./db/competitionsRepository";
-import type { CompetitionView, CompetitionFixtureViewEntry, FixtureState } from "./types";
+import type { CompetitionView, CompetitionFixtureViewEntry, FixtureState, LifetimeMatchRecord } from "./types";
 import { CompetitionNotFoundError } from "./types";
 import { isActiveOrganizer, toPublicCompetition } from "./organizerAccess";
+import { appointedFixtureIds } from "./administration";
+import { buildRegistrationReadiness, summarizeRegistrationFreeze, toRegistrationStatus } from "./registrationFreeze";
 
 const EVIDENCE_VISIBLE_STATES: FixtureState[] = [
   "EVIDENCE_SUBMITTED",
@@ -67,6 +70,45 @@ export async function getCompetitionView(
     myTeamMemberships = rawMemberships; // display names attached below, once resolved
   }
 
+  // UG-CR-GATE-SSS-007 — the registration deadline, as the server derives it, for THIS addressed competition only. A draft has none (its plan is still
+  // a draft), and neither does a competition with no USABLE plan: for that one the answer is null, and null means CLOSED (UG-CR-GATE-SSS-007A) — the page offers
+  // no write for a missing status, and the database refuses every write the same way. The read is the database's own word on "passed" and "accepting"; it is
+  // not part of the general list, and a failure to read it fails the whole view rather than rendering a page that could offer a write it cannot vouch for.
+  const registrationRead = competition.state === "DRAFT" ? null : await repo.getRegistrationStatus(competitionId);
+  const registration = toRegistrationStatus(registrationRead, competition.state);
+  let registrationReadiness: CompetitionView["registrationReadiness"] = null;
+  let registrationFreeze: CompetitionView["registrationFreeze"] = null;
+  if (registrationRead && registration && isOrganizer) {
+    if (registration.frozen) {
+      const evidence = await repo.getRegistrationFreeze(competitionId);
+      registrationFreeze = evidence ? summarizeRegistrationFreeze(evidence, acceptedTeams) : null;
+    } else if (competition.state === "TEAM_REGISTRATION_OPEN") {
+      // What the freeze still needs, as counts: bounded by the four accepted teams, and read only for the organizer who administers them.
+      const perTeam = await Promise.all(
+        acceptedTeams.map(async (team) => {
+          const [memberships, requests] = await Promise.all([repo.getTeamMemberships(team.competitionTeamId), repo.getPendingJoinRequestsForTeam(team.competitionTeamId)]);
+          return { name: team.name, memberCount: memberships.length, pendingRequests: requests.length };
+        })
+      );
+      registrationReadiness = buildRegistrationReadiness(
+        registrationRead,
+        perTeam,
+        allTeams.filter((t) => t.status === "PENDING_ORGANIZER_APPROVAL").length,
+        perTeam.reduce((sum, t) => sum + t.pendingRequests, 0)
+      );
+    }
+  }
+
+  // UG-CR-GATE-SSS-011 — the one bounded signal a later page gate can use: present only while registration is frozen and the competition is ready to publish,
+  // and only for the active organizer and for a captain of an accepted team (the same four captains the freeze recorded). It is built from what this view
+  // has already read, carries no proposal and no digest, and is ABSENT for everyone else, so an unrelated member's view is exactly what it was. The amendment
+  // routes and the database decide every right to act; this decides nothing.
+  const isAcceptedCaptain = acceptedTeams.some((t) => t.captainGamingMemberId === callerGamingMemberId);
+  const amendmentSignal =
+    competition.state === "READY_TO_PUBLISH" && registration?.frozen === true && (isOrganizer || isAcceptedCaptain)
+      ? { planAmendment: { organizer: isOrganizer, captain: isAcceptedCaptain } }
+      : {};
+
   const displayNames = await repo.getDisplayNames(Array.from(displayNameIds));
   const withCaptainName = (t: (typeof allTeams)[number]) => ({ ...t, captainDisplayName: displayNames[t.captainGamingMemberId] });
   const teams = acceptedTeams.map(withCaptainName);
@@ -95,6 +137,7 @@ export async function getCompetitionView(
       let assistProviders: CompetitionFixtureViewEntry["assistProviders"] = null;
       let finalization: CompetitionFixtureViewEntry["finalization"] = null;
       let myDisputableFacts: CompetitionFixtureViewEntry["myDisputableFacts"] = null;
+      let matchRecord: LifetimeMatchRecord | null = null;
 
       if (EVIDENCE_VISIBLE_STATES.includes(fixture.state)) {
         const [evidence, goalEvents, assistEvents, currentFinalization, attestations] = await Promise.all([
@@ -117,6 +160,10 @@ export async function getCompetitionView(
           .filter((a) => goalIdToIndex.has(a.assistedGoalEventId))
           .map((a) => ({ gamingMemberId: a.assistingGamingMemberId, goalEventIndex: goalIdToIndex.get(a.assistedGoalEventId)! }));
         finalization = currentFinalization;
+
+        // UG-CR-GATE-CFM-027: a match the teams arranged has no scheduled time; the date, time and venue it was played at are recorded with its result and are as visible as
+        // that result is. A scheduled fixture never asks.
+        if (fixture.scheduledAt === null) matchRecord = await repo.getLifetimeMatchRecord(fixture.competitionFixtureId);
 
         // UG-CR-GATE-033: the viewer's OWN disputable facts only — every
         // source here (goalEvents/assistEvents/attestations) already
@@ -141,12 +188,15 @@ export async function getCompetitionView(
         assistProviders,
         finalization,
         myDisputableFacts,
+        ...(matchRecord ? { matchRecord } : {}),
       };
     })
   );
 
   return {
     competition: toPublicCompetition(competition),
+    ...(isOrganizer && competition.state === "DRAFT" && competition.structure
+      ? { structurePreview: buildTournamentPlan(competition.structure) } : {}),
     teams,
     pendingTeamProposals: pendingTeamProposalsNamed,
     rejectedTeamProposals: rejectedTeamProposalsNamed,
@@ -158,5 +208,12 @@ export async function getCompetitionView(
     myPendingJoinRequest,
     myPersistentRecords,
     isOrganizer,
+    // UG-CR-GATE-100: the fixtures of THIS addressed competition the caller is currently appointed to score — the only way the member
+    // competition page learns it may offer the scorekeeper action. Decided here, per competition; never a list across competitions.
+    myScorekeeperFixtureIds: appointedFixtureIds(competition, fixtures, callerGamingMemberId),
+    registration,
+    registrationReadiness,
+    registrationFreeze,
+    ...amendmentSignal,
   };
 }

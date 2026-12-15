@@ -35,3 +35,16 @@ export function assertStorableMatch(match: Match, expected: { id: string; roomId
     throw new PartyRoomError("INVALID_MATCH_STATE", "authorship must be gone once the match starts");
   }
 }
+
+/** The same structural rules the database puts on party_game_matches. */
+export function assertStorableGameMatch(
+  match: { id: string; roomId: string; status: string },
+  expected: { id: string; roomId: string }
+): void {
+  if (match.id !== expected.id || match.roomId !== expected.roomId) {
+    throw new PartyRoomError("INVALID_MATCH_STATE", "match identity differs from the stored row");
+  }
+  if (!["PLAYING", "FINISHED", "CANCELLED"].includes(match.status)) {
+    throw new PartyRoomError("INVALID_MATCH_STATE", "unknown status");
+  }
+}

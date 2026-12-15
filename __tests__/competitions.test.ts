@@ -72,6 +72,7 @@ import {
   JoinRequestNotRejectedError,
   JoinRequestAlreadyReviewedError,
   FixtureNotOpenForRosterError,
+  CaptainReportsRequiredError,
   FixtureNotReadyForCheckinError,
   FixtureNotInEvidencePhaseError,
   FixtureNotReadyToFinalizeError,
@@ -201,6 +202,11 @@ function makeFakeRepository(): CompetitionsRepository {
     getDisputes: vi.fn(),
     getCurrentFinalization: vi.fn(),
     getMemberParticipationRecords: vi.fn(),
+    // UG-CR-GATE-SSS-007: the two server-only registration reads the addressed view and the close command are built on.
+    getRegistrationStatus: vi.fn(),
+    getRegistrationFreeze: vi.fn(),
+    // UG-CR-GATE-CFM-027: the read of when and where a match the teams arranged was played (only ever asked for a fixture with no scheduled time).
+    getLifetimeMatchRecord: vi.fn(),
   };
 }
 
@@ -346,6 +352,7 @@ describe("statusForCompetitionsError — complete domain-error to HTTP-status ma
     ["JoinRequestNotRejectedError", new JoinRequestNotRejectedError()],
     ["JoinRequestAlreadyReviewedError", new JoinRequestAlreadyReviewedError()],
     ["FixtureNotOpenForRosterError", new FixtureNotOpenForRosterError()],
+    ["CaptainReportsRequiredError", new CaptainReportsRequiredError()],
     ["FixtureNotReadyForCheckinError", new FixtureNotReadyForCheckinError()],
     ["FixtureNotInEvidencePhaseError", new FixtureNotInEvidencePhaseError()],
     ["FixtureNotReadyToFinalizeError", new FixtureNotReadyToFinalizeError()],
@@ -703,6 +710,19 @@ describe("Competitions API routes — client-supplied field rejection and malfor
   function jsonRequest(method: string, body: unknown) {
     return new Request("http://localhost/probe", { method, headers: { authorization: "Bearer token" }, body: JSON.stringify(body) });
   }
+
+  it("POST /competitions rejects impossible structures before creation and sends valid settings with the verified organizer", async () => {
+    const { POST } = await import("../app/api/gaming/competitions/route");
+    const payload = { name: "Cup", activityKey: "SOCCER_5V5" };
+    for (const structure of [null, { kind: "LEAGUE", teamCount: 4 }, { kind: "KNOCKOUT", teamCount: 10 }]) {
+      expect((await POST(jsonRequest("POST", { ...payload, structure }))).status).toBe(400);
+    }
+    expect(repo.createCompetition).not.toHaveBeenCalled();
+    const structure = { kind: "LEAGUE", teamCount: 9 };
+    (repo.createCompetition as ReturnType<typeof vi.fn>).mockResolvedValue({ competitionId: "c1", state: "DRAFT", createdAt: "x" });
+    expect((await POST(jsonRequest("POST", { ...payload, structure }))).status).toBe(201);
+    expect(repo.createCompetition).toHaveBeenCalledWith("auth-derived-member", "Cup", "SOCCER_5V5", expect.any(String), structure);
+  });
 
   it("POST /competitions never forwards a client-supplied organizerGamingMemberId — the acting identity is always the one requireGamingMember resolved", async () => {
     const { POST } = await import("../app/api/gaming/competitions/route");
@@ -1625,11 +1645,11 @@ describe("Competitions production-availability guard (UG-CR-GATE-036)", () => {
       else process.env.COMPETITIONS_SCHEMA_READY = ORIGINAL;
     });
 
-    it("discovered exactly the 26 known route files (canary — bump this alongside the review if a route is genuinely added or removed; UG-CR-RPT-041/042 added open-team-registration, close-team-registration, teams/propose, teams/[teamId]/decide, and teams/[teamId]/invitation-preview; UG-CR-GATE-081 added resolve and [competitionId]/cancel)", () => {
-      expect(routeFiles).toHaveLength(26);
+    it("discovered exactly the 64 known route files including captain-result, rounds and override (canary — bump this alongside the review if a route is genuinely added or removed; UG-CR-RPT-041/042 added open-team-registration, close-team-registration, teams/propose, teams/[teamId]/decide, and teams/[teamId]/invitation-preview; UG-CR-GATE-081 added resolve and [competitionId]/cancel; UG-CR-GATE-SSS-004 added [competitionId]/planning; UG-CR-GATE-SSS-011 added [competitionId]/plan-amendment, plan-amendment/decision and plan-amendment/withdraw; UG-CR-GATE-SSS-019 added [competitionId]/draw; UG-CR-GATE-SSS-022 added [competitionId]/schedule-proposal; UG-CR-GATE-CFM-007 added lifetime-teams and lifetime-teams/[lifetimeTeamId]/disband; UG-CR-GATE-CFM-010 added lifetime-teams/[lifetimeTeamId]/memberships, memberships/end, leadership-offers and leadership/end, lifetime-memberships/[membershipId]/decision, lifetime-offers/[offerId]/withdraw and lifetime-leaderships/[leadershipId]/decision; UG-CR-GATE-CFM-012 added lifetime-offers, the member's own offer inbox, GET only; UG-CR-GATE-CFM-014 added [competitionId]/lifetime-entry-flow/enable and disable, [competitionId]/lifetime-entries (GET and POST), lifetime-entries/freeze, lifetime-entries/[competitionTeamId]/decision, withdraw and roster-claims, [competitionId]/lifetime-roster-claims/[claimId]/decision and release, and the two member reads lifetime-entries and lifetime-roster-claims, GET only; UG-CR-GATE-CFM-016A added lifetime-teams/by-code/[teamCode] and [competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates (one GET each); UG-CR-GATE-CFM-017 added [competitionId]/lifetime-entry-flow, GET only; UG-CR-GATE-CFM-027 added [competitionId]/lifetime-matches, POST only; 2026-12-14 added lifetime-teams/name-availability, GET only)", () => {
+      expect(routeFiles).toHaveLength(64);
     });
 
-    it("with readiness disabled, every one of the 27 discovered handlers (GET+POST both counted on the base route) returns 503 immediately, WITHOUT authenticating (including the deliberately-unauthenticated invitation-preview and resolve routes — the schema-readiness guard fires before either route's own intentional auth omission is reached), parsing the request body, or constructing a repository", async () => {
+    it("with readiness disabled, every one of the 74 discovered handlers including captain-result and rounds (GET+POST both counted on the base route, on [competitionId]/planning, on [competitionId]/plan-amendment, on [competitionId]/draw, on [competitionId]/schedule-proposal, on lifetime-teams and on [competitionId]/lifetime-entries; the lifetime-teams/[lifetimeTeamId]/disband route and the seven UG-CR-GATE-CFM-010 membership and leadership routes are POST only; the UG-CR-GATE-CFM-012 lifetime-offers inbox route is GET only; of the UG-CR-GATE-CFM-014 routes, the two member reads are GET only and every other one is POST only) returns 503 immediately, WITHOUT authenticating (including the deliberately-unauthenticated invitation-preview and resolve routes — the schema-readiness guard fires before either route's own intentional auth omission is reached), parsing the request body, or constructing a repository; UG-CR-GATE-CFM-016A added lifetime-teams/by-code/[teamCode] and [competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates (one GET each); UG-CR-GATE-CFM-017 added [competitionId]/lifetime-entry-flow, GET only", async () => {
       delete process.env.COMPETITIONS_SCHEMA_READY;
       let handlersTested = 0;
 
@@ -1666,7 +1686,7 @@ describe("Competitions production-availability guard (UG-CR-GATE-036)", () => {
         }
       }
 
-      expect(handlersTested).toBe(27);
+      expect(handlersTested).toBe(74);
     });
   });
 });
@@ -1730,11 +1750,13 @@ describe("Competitions UI — no raw gaming-member ID entry or display in match-
   it("the admin page builds every member selector from this competition's own eligibleMembers, via the shared populateMemberOptions helper (DOM APIs, UG-CR-GATE-083) — never free text", () => {
     expect(adminHtml).toContain("function populateMemberOptions(select, eligibleMembers, selectedId)");
     expect(adminHtml).toContain("populateMemberOptions(skForm.querySelector(\".sk-input\"), detail.eligibleMembers, f.scorekeeperGamingMemberId);");
-    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-goals"), detail.eligibleMembers, "goal")');
-    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-assists"), detail.eligibleMembers, "assist")');
-    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-attestations"), detail.eligibleMembers, "attestation")');
-    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-goals"), detail.eligibleMembers, "goal")');
-    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-assists"), detail.eligibleMembers, "assist")');
+    // UG-CR-GATE-CFM-027: the players a result may name are this competition's own eligibleMembers, or — for a match the teams arranged — exactly the two frozen rosters of that match.
+    expect(adminHtml).toContain("const players = arranged ? matchPlayers(detail, f, teams) : detail.eligibleMembers;");
+    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-goals"), players, "goal")');
+    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-assists"), players, "assist")');
+    expect(adminHtml).toContain('eventRowsEditor(evidenceForm.querySelector(".ev-attestations"), players, "attestation")');
+    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-goals"), players, "goal")');
+    expect(adminHtml).toContain('eventRowsEditor(correctForm.querySelector(".cor-assists"), players, "assist")');
   });
 
   it("the admin page renders the scorekeeper, both rosters, and check-ins by display name, never a raw gaming-member id", () => {
@@ -1766,7 +1788,7 @@ describe("Competitions UI — truthful unavailable state, never a masked empty/a
     const fnStart = html.indexOf("async function renderCompetitionList() {");
     expect(fnStart).toBeGreaterThan(-1);
     const statusCheckIndex = html.indexOf("res.status !== 200", fnStart);
-    const emptyMessageIndex = html.indexOf("No competitions have been created yet", fnStart);
+    const emptyMessageIndex = html.indexOf("There are no tournaments available yet", fnStart);
     expect(statusCheckIndex).toBeGreaterThan(fnStart);
     expect(emptyMessageIndex).toBeGreaterThan(statusCheckIndex);
   });
@@ -1810,7 +1832,7 @@ describe("Competitions UI — truthful unavailable state, never a masked empty/a
     const fnStart = adminHtml.indexOf("async function loadCompetitions() {");
     expect(fnStart).toBeGreaterThan(-1);
     const statusCheckIndex = adminHtml.indexOf("res.status !== 200", fnStart);
-    const dropdownFillIndex = adminHtml.indexOf("for (const c of cachedCompetitions)", fnStart);
+    const dropdownFillIndex = adminHtml.indexOf("for (const c of listed)", fnStart);
     expect(statusCheckIndex).toBeGreaterThan(fnStart);
     expect(statusCheckIndex).toBeLessThan(dropdownFillIndex);
   });
@@ -1830,17 +1852,17 @@ describe("public/competitions.html — dispute UI does not expose an obviously u
   const adminHtml = readFileSync("public/competitions-admin.html", "utf-8");
 
   it("the SCORE dispute control is gated behind isCaptainOfFixtureTeam, the same variable already used to gate roster declaration to the fixture's own team captain — an ordinary member never sees it", () => {
-    const gateIndex = html.indexOf('if (isCaptainOfFixtureTeam && entry.score) {\n          actions.appendChild(buildDisputeControl("the Score", "SCORE"');
+    const gateIndex = html.indexOf('if (isCaptainOfFixtureTeam && entry.score) {\n          actions.appendChild(buildDisputeControl(say("the Score"), "SCORE"');
     expect(gateIndex).toBeGreaterThan(-1);
   });
 
   it("never sends the fixture's own id as a dispute target — SCORE always targets the real evidence record's own id", () => {
     expect(html).not.toMatch(/targetFactId:\s*f\.competitionFixtureId/);
-    expect(html).toContain('buildDisputeControl("the Score", "SCORE", entry.score.competitionFixtureEvidenceId)');
+    expect(html).toContain('buildDisputeControl(say("the Score"), "SCORE", entry.score.competitionFixtureEvidenceId)');
   });
 
   it("the member's own participation/goal/assist dispute controls read exclusively from entry.myDisputableFacts (the role-aware projection's own caller-scoped ids) — never an id sourced from anywhere else", () => {
-    expect(html).toContain('buildDisputeControl("Your Participation", "PARTICIPATION_ATTESTATION", entry.myDisputableFacts.participationAttestationId)');
+    expect(html).toContain('buildDisputeControl(say("Your Participation"), "PARTICIPATION_ATTESTATION", entry.myDisputableFacts.participationAttestationId)');
     expect(html).toMatch(/entry\.myDisputableFacts\.goalEventIds\.forEach/);
     expect(html).toMatch(/entry\.myDisputableFacts\.assistEventIds\.forEach/);
     expect(html).toMatch(/"GOAL_EVENT",\s*id/);
@@ -1883,7 +1905,7 @@ describe("competitions-admin.html — inline organizer rejection interaction rep
     // UG-CR-GATE-083: names are assigned via .textContent, never interpolated
     // into the markup string parsed by el().
     expect(fnBody).toContain('row.querySelector(".reject-team-name").textContent = t.name;');
-    expect(fnBody).toContain('row.querySelector(".reject-captain-name").textContent = t.captainDisplayName || "Unknown";');
+    expect(fnBody).toContain('row.querySelector(".reject-captain-name").textContent = t.captainDisplayName || say("Unknown");');
     expect(fnBody).not.toContain("${t.name}");
     expect(fnBody).not.toContain("${t.captainDisplayName");
     // t.competitionTeamId is used only inside the reason input's `id`
@@ -1938,7 +1960,7 @@ describe("competitions-admin.html — inline organizer rejection interaction rep
     expect(elseIndex).toBeGreaterThan(-1);
     const elseBranch = handlerBody.slice(elseIndex);
     expect(elseBranch).toContain("cancelBtn.disabled = false; reasonInput.disabled = false;");
-    expect(elseBranch).toContain('(res.json && res.json.error) || "Failed to reject."');
+    expect(elseBranch).toContain('(res.json && res.json.error) || say("Failed to reject.")');
     expect(elseBranch).toContain('"msg reject-status error"');
   });
 
@@ -2090,12 +2112,12 @@ describe("competitions-admin.html — mobile organizer team-table layout (UG-CR-
     // Exact call counts across the three tables (Accepted, Pending, Rejected); the real
     // per-table order, labels and roles are pinned by executing the page in the jsdom suite.
     const counts: Array<[string, number]> = [
-      ['makeCell("Team", t.name)', 3],
-      ['makeCell("Captain", t.captainDisplayName || "Unknown")', 1],
-      ['makeCell("Invitation")', 1],
-      ['makeCell("Proposed by", t.captainDisplayName || "Unknown")', 2],
-      ['makeCell("Decision")', 1],
-      ['makeCell("Reason", t.rejectionReason || "")', 1],
+      ['makeCell(say("Team"), t.name)', 3],
+      ['makeCell(say("Captain"), t.captainDisplayName || say("Unknown"))', 1],
+      ['makeCell(say("Invitation"))', 1],
+      ['makeCell(say("Proposed by"), t.captainDisplayName || say("Unknown"))', 2],
+      ['makeCell(say("Decision"))', 1],
+      ['makeCell(say("Reason"), t.rejectionReason || "")', 1],
     ];
     for (const [call, n] of counts) {
       expect(adminHtml.split(call).length - 1).toBe(n);
@@ -2107,9 +2129,10 @@ describe("competitions-admin.html — mobile organizer team-table layout (UG-CR-
     expect(adminHtml).toContain('row.firstElementChild.setAttribute("role", "cell");');
   });
 
+  // The pinned source says say("…") since 2026-12-11 (Spanish): the English wording a reader sees is the same.
   it("the copy-invitation behavior and its feedback labels are unchanged by the layout work", () => {
-    expect(adminHtml).toContain('inviteBtn.className = "secondary"; inviteBtn.textContent = "Copy Invitation Link";');
-    expect(adminHtml).toContain('inviteBtn.textContent = ok ? "Copied!" : "Copy failed";');
-    expect(adminHtml).toContain('setTimeout(() => { inviteBtn.textContent = "Copy Invitation Link"; }, 1800);');
+    expect(adminHtml).toContain('inviteBtn.className = "secondary"; inviteBtn.textContent = say("Copy Invitation Link");');
+    expect(adminHtml).toContain('inviteBtn.textContent = ok ? say("Copied!") : say("Copy failed");');
+    expect(adminHtml).toContain('setTimeout(() => { inviteBtn.textContent = say("Copy Invitation Link"); }, 1800);');
   });
 });

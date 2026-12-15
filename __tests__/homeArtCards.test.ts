@@ -8,7 +8,7 @@ import path from "node:path";
  *
  * What this pins: (1) the five photographs (Halloween on the featured card, then Voting, Score, Trivia and Poker in the panels) are the only pictures, small local
  * WebP derivatives of the reviewed artwork, each pinned by hash and weight, and none is a drawing made in code; (2) the page references exactly these five files,
- * each once, and nothing else (no remote image, no preload, no stadium photograph, no Level 33 art), and loads no script it does not need.
+ * each once, and nothing else (no remote image, no preload, no stadium photograph), and loads no script it does not need.
  *
  * Update of 2026-10-31 (Founder direction: the Home shows four experiences): the Home's panels replaced the editorial cards this file used to test
  * (the featured Score card with its list of coming matches, the Poker / Trivia / Rutas / Towers / Host / Competitions cards, the Halloween announcement).
@@ -18,6 +18,9 @@ import path from "node:path";
  * nothing faded, nothing that scrolls sideways), is pinned for the panels of the pages that load /experience.css in __tests__/experienceHome.test.ts; since
  * 2026-12-07 the Home carries its own styles, and its own pins (the picture under the words, the scrim, nothing dimmed) are in __tests__/homeRedesign.test.ts.
  * The assets, and their provenance, stay here.
+ *
+ * Update of 2026-12-14 (Founder: an AI photo for the Minigames card and a podium for Competitions): two more photographs, and the Minigames card names
+ * URBANO Impostor and URBANO Pizarrazo with their own marks (/impostor-mark.svg, /pizarrazo-mark.svg), already published for the minigames room.
  *
  * Update of 2026-12-07 (Founder: the Home redesign, with the game logos they approved): besides the five photographs the Home now shows the games' own
  * marks, nine small SVG files in public/assets/games/ copied byte for byte from the approved set (Design/Logos de juegos/Aprobados) and pinned by hash
@@ -47,10 +50,31 @@ const ASSET_DIR = path.join(ROOT, "public/assets/home");
 //    photograph, NOT a screenshot of an implemented interface (the portraits on the phone are not the screen of any URBANO page). Same recipe as the others: 1280x720,
 //    lossy WebP (quality 72), simple "VP8 " container. It REPLACES a drawing made in code (a podium and a ballot) that stood in for it and was removed from the tree.
 //    The Halloween photograph is NOT used for Voting (it belongs to the featured card, and no picture appears twice on the Home).
+//  - URBANO Minigames and URBANO Competitions (Founder, 2026-12-14): conceptual promotional photographs of fictional people, made with ElevenLabs image
+//    generation (gpt-image-2.5-sunburst). The originals and their prompts are kept in Product/AI Photos/2026-12-14/. Same recipe: 1280x720, lossy WebP
+//    (quality 72), simple "VP8 " container. No real sportswear brand may show in the podium kits (a first pair was rejected for that).
 const ASSETS: Record<string, { sourceSha256?: string; sha256: string; maxBytes: number; width?: number; height?: number }> = {
   "halloween-community.webp": {
     sourceSha256: "19934289111eea1de6aec1c278f6b1e37220eac51b1cdad769068f6ce547630d", // "Halloween voting.png"
     sha256: "da5e0c07c070abd55abe0beb245d0d687eb41db71502dfff5da682d3effd2043",
+    maxBytes: 70_000, width: 1280, height: 720,
+  },
+  "urbano-competitions.webp": {
+    sourceSha256: "eaaa112236e6283073b1bb6fb91d190c413b6b374c156716648ef2de3ad40fb6", // "URBANO Competitions.png"
+    sha256: "85709f61ad11c04eb786e91136841b0dced916ccb25d47edb14420d56d376cc1",
+    maxBytes: 70_000, width: 1280, height: 720,
+  },
+  // URBANO Level 33 (Founder, 2026-12-13, who asked for the card and approved this picture): a board-game scene drawn by code from the game's own
+  // 33-space board, not a photograph. The source is the drawing program, kept with its board data in
+  // Implementation/level33_rooms_2026-12-13/ (render.js; sourceSha256 is its hash). This replaces the earlier rule that no Level 33 art may appear.
+  "urbano-level33.webp": {
+    sourceSha256: "01638659062e179f53725b35ef1b1496f40fc76e6c967d7acddcaf1f2e7234a2", // render.js
+    sha256: "c4a58799c312531f4a3a2826db9757ce4761ebeabd2ebc41e84f4ffef24f5175",
+    maxBytes: 100_000, width: 1280, height: 720,
+  },
+  "urbano-minigames.webp": {
+    sourceSha256: "badd8dc74ad1ea0ec895e88fb1683e4a740e43ef77b19ee26062b05d0358e2f9", // "URBANO Minigames.png"
+    sha256: "cacfceb5159843a7dffa05ea3b3cd2e79e2b2eed14b16a2ec4d8451de2d8b7eb",
     maxBytes: 70_000, width: 1280, height: 720,
   },
   "urbano-poker.webp": {
@@ -88,14 +112,15 @@ const GAME_MARKS: Record<string, string> = {
 };
 const PHOTOS = Object.keys(ASSETS).filter((n) => n.endsWith(".webp"));
 const DRAWINGS = Object.keys(ASSETS).filter((n) => n.endsWith(".svg"));
-const TOTAL_PHOTO_BUDGET_BYTES = 300_000;
+// Raised from 300 KB on 2026-12-14 with the Minigames and Competitions photographs (two cards below the fold).
+const TOTAL_PHOTO_BUDGET_BYTES = 400_000;
 
-describe("Home art — the five photographs", () => {
-  it("public/assets/home holds exactly the reviewed assets: five photographs and nothing else; no drawing, no Level 33 art, no stadium photograph, no PNG original", () => {
+describe("Home art — the photographs", () => {
+  it("public/assets/home holds exactly the reviewed assets: seven photographs, the Level 33 board scene and nothing else; no stadium photograph, no PNG original", () => {
     expect(readdirSync(ASSET_DIR).sort()).toEqual(Object.keys(ASSETS).sort());
     expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "games", "home"]); // official logos and game marks are separate from photographs and club crests
-    expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/level|soccer-predictions|sports|stadium/i);
-    expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
+    expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/soccer-predictions|sports|stadium/i);
+    expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-competitions.webp", "urbano-level33.webp", "urbano-minigames.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
   });
 
   it("each photograph is a real WebP of its pinned size, matches its pinned hash, and the set is light enough not to delay the entries above the fold", () => {
@@ -157,25 +182,25 @@ describe("Home art — the five photographs", () => {
     expect(total).toBeLessThanOrEqual(40_000);
   });
 
-  it("the page references exactly these five, each once, and nothing else besides the brand and the game marks: no other image file, no remote image, no preload", () => {
+  it("the page references exactly these eight, each once, and nothing else besides the brand and the game marks: no other image file, no remote image, no preload", () => {
     // (the explanatory comments may name a file; what is referenced is what the code references)
     for (const name of Object.keys(ASSETS)) expect(CODE.split(`/assets/home/${name}`).length - 1, name).toBe(1);
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?:webp|svg)/g)!.sort()).toEqual(Object.keys(ASSETS).map((n) => `/assets/home/${n}`).sort());
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?!webp|svg)\w+/g) ?? []).toEqual([]);
     const imageRefs = CODE.match(/[\w/.-]+\.(png|jpe?g|gif|svg|webp|avif)\b/gi) ?? [];
-    // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel mark is the one already published
+    // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel, Impostor and Pizarrazo marks are the ones already published
     expect(imageRefs.filter((r) => !r.startsWith("/assets/home/")).sort()).toEqual([
       "/assets/brand/tecnomovi.svg", "/assets/brand/urbano-horizontal.png", "/assets/brand/urbano-horizontal.png",
-      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/duel-mark.svg",
+      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/duel-mark.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg",
     ].sort());
     expect(INDEX_HTML).not.toMatch(/(?:src|href)=["']https?:[^"']*\.(png|jpe?g|gif|svg|webp|avif)/i);
     expect(INDEX_HTML).not.toMatch(/url\(\s*["']?https?:/i);
     expect(INDEX_HTML).not.toMatch(/rel=["']preload["']/i);
-    expect(CODE).not.toMatch(/level[-_ ]?33/i);
   });
 
-  it("brings nothing from the prototype and no external script besides language, crests and shared sign-in; the retired promotion no longer reads featured contests", () => {
-    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js"]);
-    expect(CODE).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
+  it("brings nothing from the prototype and no external script besides language, crests, shared sign-in and the two one-question readers of the Competitions doors; the retired promotion no longer reads featured contests", () => {
+    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js", "/urbanoMenu.js"]);
+    // The variables of the shared glow (/glow.css) are the one "ug-" name the page may use.
+    expect(CODE.replace(/var\(--ug-glow-[a-z]+\)/g, "")).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
   });
 });

@@ -90,31 +90,71 @@
     h1 { font-size: 22px; } .card { padding: 16px; }
     .actions > button { flex: 1 1 100%; }
   }
+  .lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex-shrink: 0; margin-left: auto; margin-right: 12px; }
+  .lang-switch button { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); background: transparent; border: none; padding: 9px 12px; min-height: 44px; min-width: 44px; cursor: pointer; }
+  .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
+  .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 </style>
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/competitions-look.css">
+<link rel="stylesheet" href="/competitions-signin.css">
+<link rel="stylesheet" href="/competitions-portal.css">
 </head>
 <body>
 
-<div class="shell-header">
+<header class="shell-header">
   <div class="brand">
-    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
-    <span class="brand-word">URBANO</span>
+    <a class="brand-link" href="/" aria-label="URBANO Gaming"><img class="brand-logo" src="/assets/brand/urbano-horizontal.png" alt="URBANO" width="134" height="32" /></a>
     <span class="brand-badge">Gaming</span>
   </div>
-  <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
-</div>
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+    <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+    <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+  </div>
+    <div class="account account-group">
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
+    </div>
+  </div>
+</header>
 <p class="signin-status" id="signin-status" role="status" aria-live="polite"></p>
 
 <a class="back-link" href="/">← Back to URBANO Gaming</a>
 
 <main class="content" id="main">
+  <p class="portal-eyebrow">Competitions</p>
   <h1 id="page-title" tabindex="-1">Host applications</h1>
   <p>Review applications from people who want to host a private pilot competition. Approving lets the applicant create one pilot; you can revoke that access later.</p>
   <p class="msg" id="page-status" role="status" aria-live="polite"></p>
   <div id="app" aria-busy="true"><div class="empty-state">Loading…</div></div>
 </main>
 
+<script src="/urbanoI18n.js"></script>
+<script src="/competitionsI18n.es.js"></script>
+<script src="/competitionsI18n.js"></script>
+<script src="/competitionsBack.js"></script>
 <script src="/urbanoAuth.js"></script>
 <script>
+// Server sentences are shown in the reader's language; codes, field names and sentences it does not know stay exactly as they are.
+function readable(json) {
+  const i18n = window.CompetitionsI18n;
+  if (i18n && json && typeof json === "object") {
+    if (typeof json.error === "string") json.error = i18n.serverMessage(json.error);
+    if (Array.isArray(json.problems)) json.problems.forEach((p) => { if (p && typeof p.message === "string") p.message = i18n.serverMessage(p.message); });
+  }
+  return json;
+}
+// The words here are English; /competitionsI18n.es.js holds the Spanish. Without it, say() just fills in the values.
+function say(source) {
+  const values = Array.prototype.slice.call(arguments, 1);
+  const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+  return i18n ? i18n.t(source, values) : source.replace(/\{(\d+)\}/g, (whole, n) => (n < values.length ? String(values[n]) : whole));
+}
+// Dates follow the chosen language; in English they keep the browser's own format, as before.
+function uiLocale() {
+  const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+  return i18n ? i18n.locale() : undefined;
+}
 UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"));
 
 const appEl = document.getElementById("app");
@@ -123,10 +163,11 @@ let currentView = "PENDING";
 let cardCounter = 0;
 
 // All applicant and reviewer text reaches the DOM through textContent only.
+// Only for markup this page wrote itself: the shells hold no data, so every word in them is the page's own.
 function el(html) {
   const div = document.createElement("div");
   div.innerHTML = html.trim();
-  return div.firstElementChild;
+  return window.CompetitionsI18n ? window.CompetitionsI18n.translate(div.firstElementChild) : div.firstElementChild;
 }
 
 function node(tag, className, text) {
@@ -146,7 +187,7 @@ async function authedFetch(path, options) {
     if (token) headers.authorization = "Bearer " + token;
     const res = await fetch(path, Object.assign({ cache: "no-store", signal: controller.signal }, options, { headers }));
     const json = await res.json().catch(() => null);
-    return { status: res.status, json };
+    return { status: res.status, json: readable(json) };
   } catch (err) {
     return { status: 0, json: null };
   } finally {
@@ -155,10 +196,10 @@ async function authedFetch(path, options) {
 }
 
 function messageFor(res, fallback) {
-  if (res.status === 0) return "We could not reach URBANO. Check your connection and try again.";
-  if (res.status === 401) return "Please sign in again to continue.";
-  if (res.status === 403) return "You do not have access to review host applications.";
-  if (res.status === 503) return "Become a Host is not open yet.";
+  if (res.status === 0) return say("We could not reach URBANO. Check your connection and try again.");
+  if (res.status === 401) return say("Please sign in again to continue.");
+  if (res.status === 403) return say("You do not have access to review host applications.");
+  if (res.status === 503) return say("Become a Host is not open yet.");
   if (res.json && typeof res.json.error === "string" && res.status >= 400 && res.status < 500) return res.json.error;
   return fallback;
 }
@@ -167,14 +208,14 @@ function formatDateTime(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return d.toLocaleString(undefined, { year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return d.toLocaleString(uiLocale(), { year: "numeric", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
-const STATE_LABEL = { PENDING: "Pending", APPROVED: "Approved", REJECTED: "Rejected", WITHDRAWN: "Withdrawn" };
+const STATE_LABEL = { PENDING: say("Pending"), APPROVED: say("Approved"), REJECTED: say("Rejected"), WITHDRAWN: say("Withdrawn") };
 const STATE_CLASS = { PENDING: "gold", APPROVED: "good", REJECTED: "bad", WITHDRAWN: "" };
 const COMPETITION_STATE_LABEL = {
-  DRAFT: "Not yet open", TEAM_REGISTRATION_OPEN: "Open for team registration", READY_TO_PUBLISH: "Finalizing bracket",
-  PUBLISHED: "In progress", COMPLETE: "Complete", CANCELLED_WITHOUT_CHAMPION: "Cancelled",
+  DRAFT: say("Not yet open"), TEAM_REGISTRATION_OPEN: say("Open for team registration"), READY_TO_PUBLISH: say("Finalizing bracket"),
+  PUBLISHED: say("In progress"), COMPLETE: say("Complete"), CANCELLED_WITHOUT_CHAMPION: say("Cancelled"),
 };
 
 function fact(dl, term, value, wide) {
@@ -185,12 +226,12 @@ function fact(dl, term, value, wide) {
 }
 
 function accessSummary(a) {
-  if (a.capabilityState === "AVAILABLE") return "Hosting access is available. The pilot has not been created yet.";
+  if (a.capabilityState === "AVAILABLE") return say("Hosting access is available. The pilot has not been created yet.");
   if (a.capabilityState === "CONSUMED") {
     const label = a.competitionState ? (COMPETITION_STATE_LABEL[a.competitionState] || "") : "";
-    return "Pilot created" + (a.competitionName ? ": " + a.competitionName : "") + (label ? " (" + label + ")" : "") + ".";
+    return say("Pilot created{0}{1}.", (a.competitionName ? ": " + a.competitionName : ""), (label ? " (" + label + ")" : ""));
   }
-  if (a.capabilityState === "REVOKED") return "Hosting access was revoked" + (a.capabilityRevokedAt ? " on " + formatDateTime(a.capabilityRevokedAt) : "") + ".";
+  if (a.capabilityState === "REVOKED") return say("Hosting access was revoked{0}.", (a.capabilityRevokedAt ? say(" on {0}", formatDateTime(a.capabilityRevokedAt)) : ""));
   return "";
 }
 
@@ -211,26 +252,30 @@ function renderApplication(a, reload) {
   const whoId = "who-" + (++cardCounter);
   card.querySelector(".who").id = whoId;
   card.setAttribute("aria-labelledby", whoId);
-  const forWhom = " — application from " + a.applicantDisplayName;
   card.querySelector(".where").textContent = a.venueName + " — " + a.cityArea;
   const pill = card.querySelector(".status-pill");
   pill.textContent = STATE_LABEL[a.state] || a.state;
   if (STATE_CLASS[a.state]) pill.classList.add(STATE_CLASS[a.state]);
 
   const facts = card.querySelector(".facts");
-  fact(facts, "Playing fields", String(a.playingFields));
-  fact(facts, "Teams expected", String(a.expectedTeamCount));
-  fact(facts, "Expected date or window", a.expectedWindow);
-  fact(facts, "Submitted", formatDateTime(a.submittedAt));
-  fact(facts, "Venue and tournament experience", a.venueDescription, true);
+  // Who to reach and where, first: it is what a reviewer checks before approving. Text only, never a link built from applicant input.
+  fact(facts, say("Person responsible"), a.contactName || say("Not provided"));
+  fact(facts, say("Phone number"), a.contactPhone || say("Not provided"));
+  fact(facts, say("Contact email"), a.contactEmail || say("Not provided"));
+  fact(facts, say("Venue address"), a.venueAddress || say("Not provided"));
+  fact(facts, say("Playing fields"), String(a.playingFields));
+  fact(facts, say("Teams expected"), String(a.expectedTeamCount));
+  fact(facts, say("Expected date or window"), a.expectedWindow);
+  fact(facts, say("Submitted"), formatDateTime(a.submittedAt));
+  fact(facts, say("Venue and tournament experience"), a.venueDescription, true);
   if (a.state === "APPROVED" || a.state === "REJECTED") {
-    fact(facts, "Decided", formatDateTime(a.decidedAt) + (a.decidedByDisplayName ? " by " + a.decidedByDisplayName : ""));
-    if (a.decisionReason) fact(facts, "Internal reason", a.decisionReason, true);
+    fact(facts, say("Decided"), formatDateTime(a.decidedAt) + (a.decidedByDisplayName ? say(" by {0}", a.decidedByDisplayName) : ""));
+    if (a.decisionReason) fact(facts, say("Internal reason"), a.decisionReason, true);
   }
-  if (a.state === "WITHDRAWN" && a.withdrawnAt) fact(facts, "Withdrawn", formatDateTime(a.withdrawnAt));
+  if (a.state === "WITHDRAWN" && a.withdrawnAt) fact(facts, say("Withdrawn"), formatDateTime(a.withdrawnAt));
   if (a.state === "APPROVED") {
-    fact(facts, "Hosting access", accessSummary(a), true);
-    if (a.capabilityState === "REVOKED" && a.capabilityRevokeReason) fact(facts, "Internal revocation reason", a.capabilityRevokeReason, true);
+    fact(facts, say("Hosting access"), accessSummary(a), true);
+    if (a.capabilityState === "REVOKED" && a.capabilityRevokeReason) fact(facts, say("Internal revocation reason"), a.capabilityRevokeReason, true);
   }
 
   const actions = card.querySelector(".actions");
@@ -273,7 +318,7 @@ function renderApplication(a, reload) {
     const row = node("div", "actions");
     const confirmBtn = node("button", config.danger ? "btn-danger" : "btn-primary", config.confirmText);
     confirmBtn.type = "button";
-    const cancelBtn = node("button", "btn-secondary", "Cancel");
+    const cancelBtn = node("button", "btn-secondary", say("Cancel"));
     cancelBtn.type = "button";
     row.appendChild(confirmBtn);
     row.appendChild(cancelBtn);
@@ -288,7 +333,7 @@ function renderApplication(a, reload) {
       if (busy) return;
       const reason = textarea ? (textarea.value || "").trim() : null;
       if (textarea && !reason) {
-        errorEl.textContent = "A reason is required.";
+        errorEl.textContent = say("A reason is required.");
         errorEl.hidden = false;
         textarea.setAttribute("aria-invalid", "true");
         textarea.focus();
@@ -298,7 +343,7 @@ function renderApplication(a, reload) {
       confirmBtn.disabled = true;
       cancelBtn.disabled = true;
       status.className = "msg card-status";
-      status.textContent = "Saving…";
+      status.textContent = say("Saving…");
       const res = await authedFetch(config.path, { method: "POST", body: JSON.stringify(config.body(reason)) });
       if (res.status === 200) {
         await reload(config.doneMessage(res.json && res.json.application));
@@ -306,59 +351,59 @@ function renderApplication(a, reload) {
       }
       if (res.status === 409 || res.status === 404) {
         // Someone else decided it, or it was withdrawn: the card on screen is stale, so show the truth rather than live buttons.
-        await reload(messageFor(res, "That application has changed."), "error");
+        await reload(messageFor(res, say("That application has changed.")), "error");
         return;
       }
       busy = false;
       confirmBtn.disabled = false;
       cancelBtn.disabled = false;
       status.className = "msg error card-status";
-      status.textContent = messageFor(res, "We could not save that. Please try again.");
+      status.textContent = messageFor(res, say("We could not save that. Please try again."));
     });
   }
 
   const code = a.publicCode;
   if (a.state === "PENDING") {
-    const approve = node("button", "btn-primary", "Approve");
+    const approve = node("button", "btn-primary", say("Approve"));
     approve.type = "button";
-    approve.setAttribute("aria-label", "Approve" + forWhom);
-    const reject = node("button", "btn-danger", "Reject");
+    approve.setAttribute("aria-label", say("Approve — application from {0}", a.applicantDisplayName));
+    const reject = node("button", "btn-danger", say("Reject"));
     reject.type = "button";
-    reject.setAttribute("aria-label", "Reject" + forWhom);
+    reject.setAttribute("aria-label", say("Reject — application from {0}", a.applicantDisplayName));
     actions.appendChild(approve);
     actions.appendChild(reject);
     approve.addEventListener("click", () => openPanel(approve, {
-      label: "Confirm approval",
-      prompt: "Approve this application? The applicant will be able to create one private pilot competition.",
-      confirmText: "Yes, approve",
+      label: say("Confirm approval"),
+      prompt: say("Approve this application? The applicant will be able to create one private pilot competition."),
+      confirmText: say("Yes, approve"),
       path: "/api/gaming/host/review/" + encodeURIComponent(code) + "/decide",
       body: () => ({ decision: "APPROVE" }),
-      doneMessage: (r) => (r && r.alreadyDecided ? "That application had already been approved." : "Application approved."),
+      doneMessage: (r) => (r && r.alreadyDecided ? say("That application had already been approved.") : say("Application approved.")),
     }));
     reject.addEventListener("click", () => openPanel(reject, {
-      label: "Confirm rejection",
-      prompt: "Reject this application? The applicant sees only that it was not approved; your reason stays internal.",
-      reasonLabel: "Internal reason (required)",
-      confirmText: "Yes, reject",
+      label: say("Confirm rejection"),
+      prompt: say("Reject this application? The applicant sees only that it was not approved; your reason stays internal."),
+      reasonLabel: say("Internal reason (required)"),
+      confirmText: say("Yes, reject"),
       danger: true,
       path: "/api/gaming/host/review/" + encodeURIComponent(code) + "/decide",
       body: (reason) => ({ decision: "REJECT", reason }),
-      doneMessage: (r) => (r && r.alreadyDecided ? "That application had already been rejected." : "Application rejected."),
+      doneMessage: (r) => (r && r.alreadyDecided ? say("That application had already been rejected.") : say("Application rejected.")),
     }));
   } else if (a.state === "APPROVED" && a.capabilityState !== "REVOKED") {
-    const revoke = node("button", "btn-danger", "Revoke hosting access");
+    const revoke = node("button", "btn-danger", say("Revoke hosting access"));
     revoke.type = "button";
-    revoke.setAttribute("aria-label", "Revoke hosting access" + forWhom);
+    revoke.setAttribute("aria-label", say("Revoke hosting access — application from {0}", a.applicantDisplayName));
     actions.appendChild(revoke);
     revoke.addEventListener("click", () => openPanel(revoke, {
-      label: "Confirm revocation",
-      prompt: "Revoke this host's access? They will no longer be able to administer their pilot or create one. Every record is kept.",
-      reasonLabel: "Internal reason (required)",
-      confirmText: "Yes, revoke access",
+      label: say("Confirm revocation"),
+      prompt: say("Revoke this host's access? They will no longer be able to administer their pilot or create one. Every record is kept."),
+      reasonLabel: say("Internal reason (required)"),
+      confirmText: say("Yes, revoke access"),
       danger: true,
       path: "/api/gaming/host/review/" + encodeURIComponent(code) + "/revoke",
       body: (reason) => ({ reason }),
-      doneMessage: (r) => (r && r.alreadyRevoked ? "That access had already been revoked." : "Hosting access revoked."),
+      doneMessage: (r) => (r && r.alreadyRevoked ? say("That access had already been revoked.") : say("Hosting access revoked.")),
     }));
   }
   return card;
@@ -377,9 +422,9 @@ async function loadList(message, kind) {
   if (res.status !== 200 || !res.json) {
     appEl.textContent = "";
     const box = node("div", "empty-state");
-    box.appendChild(node("p", null, messageFor(res, "We could not load host applications.")));
+    box.appendChild(node("p", null, messageFor(res, say("We could not load host applications."))));
     if (res.status !== 403) {
-      const retry = node("button", "btn-secondary", "Try again");
+      const retry = node("button", "btn-secondary", say("Try again"));
       retry.type = "button";
       retry.addEventListener("click", () => loadList());
       box.appendChild(retry);
@@ -393,8 +438,8 @@ async function loadList(message, kind) {
 
   const toolbar = node("div", "toolbar");
   toolbar.setAttribute("role", "group");
-  toolbar.setAttribute("aria-label", "Application list");
-  for (const [tab, label] of [["PENDING", "Pending"], ["ACTIVE", "Active hosts"], ["HISTORY", "History"]]) {
+  toolbar.setAttribute("aria-label", say("Application list"));
+  for (const [tab, label] of [["PENDING", say("Pending")], ["ACTIVE", say("Active hosts")], ["HISTORY", say("History")]]) {
     const b = node("button", "tab-btn", label);
     b.type = "button";
     b.setAttribute("aria-pressed", String(view === tab));
@@ -404,7 +449,7 @@ async function loadList(message, kind) {
   appEl.appendChild(toolbar);
 
   if (applications.length === 0) {
-    appEl.appendChild(node("div", "empty-state", view === "PENDING" ? "No applications are waiting for review." : view === "ACTIVE" ? "No hosts have active access." : "No decisions in the history yet."));
+    appEl.appendChild(node("div", "empty-state", view === "PENDING" ? say("No applications are waiting for review.") : view === "ACTIVE" ? say("No hosts have active access.") : say("No decisions in the history yet.")));
   } else {
     for (const a of applications) appEl.appendChild(renderApplication(a, loadList));
   }
@@ -473,8 +518,8 @@ async function renderApp(force) {
     if (myGeneration !== renderGeneration) return;
     appEl.textContent = "";
     const box = node("div", "empty-state");
-    box.appendChild(node("p", null, "We could not check your sign-in."));
-    const retry = node("button", "btn-secondary", "Try again");
+    box.appendChild(node("p", null, say("We could not check your sign-in.")));
+    const retry = node("button", "btn-secondary", say("Try again"));
     retry.type = "button";
     retry.addEventListener("click", () => renderApp(true));
     box.appendChild(retry);
@@ -497,7 +542,7 @@ async function renderApp(force) {
   }
   if (authState.status === "profile_incomplete") {
     appEl.textContent = "";
-    appEl.appendChild(node("div", "empty-state", "Finish signing in with URBANO to continue."));
+    appEl.appendChild(node("div", "empty-state", say("Finish signing in with URBANO to continue.")));
     appEl.setAttribute("aria-busy", "false");
     startAuthPoll();
     return;
@@ -510,5 +555,7 @@ UrbanoAuth.onAuthStateChange(() => renderApp(false));
 renderApp(true);
 </script>
 
+<footer class="portal-foot">URBANO Gaming</footer>
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>

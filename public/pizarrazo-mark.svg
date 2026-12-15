@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Pizarra">
+  <!-- URBANO Pizarrazo: a purple board with a gold frame, a chalk stroke and a gold pencil. -->
+  <defs>
+    <linearGradient id="p" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8B4DF0"/><stop offset="1" stop-color="#3B1578"/></linearGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFEBA8"/><stop offset="0.5" stop-color="#D4AF37"/><stop offset="1" stop-color="#A8861F"/></linearGradient>
+  </defs>
+  <rect x="26" y="40" width="204" height="168" rx="26" fill="url(#p)" stroke="url(#g)" stroke-width="11"/>
+  <path fill="none" stroke="#F5F1E8" stroke-width="13" stroke-linecap="round" stroke-linejoin="round" d="M58 150c14-44 40-52 42-24 2 26 20 34 34 6 10-20 24-24 34-10"/>
+  <g transform="rotate(40 184 160)">
+    <path fill="url(#g)" stroke="#0B0B0D" stroke-width="5" stroke-linejoin="round" d="M170 96h28v78l-14 26-14-26z"/>
+    <path fill="#0B0B0D" d="M178 189h12l-6 11z"/>
+  </g>
+</svg>

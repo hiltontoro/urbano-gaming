@@ -5,6 +5,7 @@ import type { PokerRepository } from "./db/pokerRepository";
 import type { CreatePokerTableResult, PokerTableRecord } from "./types";
 import { PokerRoomCodeCollisionError } from "./types";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
+import { POKER_MAX_SEATS } from "./pokerRules";
 
 /**
  * CREATE_POKER_TABLE command handler. Mirrors createSession.ts's own
@@ -25,7 +26,6 @@ import { RoomCodeRegistryCollisionError } from "../../rooms/types";
  */
 
 const MAX_ROOM_CODE_RETRIES = 5;
-const DEFAULT_MAX_SEATS = 6;
 const MIN_MAX_SEATS = 2;
 const DEFAULT_STARTING_STACK = 1000;
 const DEFAULT_SMALL_BLIND = 5;
@@ -35,9 +35,9 @@ export async function createTable(
   repo: PokerRepository,
   input: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number } = {}
 ): Promise<CreatePokerTableResult> {
-  const maxSeats = input.maxSeats ?? DEFAULT_MAX_SEATS;
-  if (!Number.isInteger(maxSeats) || maxSeats < MIN_MAX_SEATS || maxSeats > DEFAULT_MAX_SEATS) {
-    throw new Error("Poker table max seats must be an integer between 2 and 6.");
+  const maxSeats = input.maxSeats ?? POKER_MAX_SEATS;
+  if (!Number.isInteger(maxSeats) || maxSeats < MIN_MAX_SEATS || maxSeats > POKER_MAX_SEATS) {
+    throw new Error(`Poker table max seats must be an integer between ${MIN_MAX_SEATS} and ${POKER_MAX_SEATS}.`);
   }
 
   const startingStack = input.startingStack ?? DEFAULT_STARTING_STACK;

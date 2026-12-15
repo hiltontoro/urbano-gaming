@@ -94,6 +94,10 @@ const VALID_INPUT: HostApplicationInput = {
   confirmAllAdults: true,
   confirmIndependentScorekeepers: true,
   confirmPilotExclusions: true,
+  contactName: "Alex Applicant",
+  contactPhone: "+1 (555) 010-2030",
+  contactEmail: "alex.applicant@example.com",
+  venueAddress: "12 Fictional Road, Riverside",
 };
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
@@ -127,8 +131,33 @@ describe("validateHostApplication — what the application collects, and nothing
         "playingFields",
         "venueDescription",
         "venueName",
+        "contactEmail",
+        "contactName",
+        "contactPhone",
+        "venueAddress",
       ].sort()
     );
+  });
+
+  it.each([
+    ["contactPhone", ["", "555 0100", "1234567890123456", "call me at 12345678", "12345678+", "++5491155555555", "+1 (555) 010-2030 ext. 4", "1".repeat(31), "+54 9 11 5555\n5555", 5491155555555]],
+    ["contactEmail", ["", "alex", "alex@example", "alex.example.com", "alex @example.com", "a@b@example.com", "a@b." + "c".repeat(260), null]],
+    ["contactName", ["", "A", "x".repeat(81), "Alex\u0000Applicant", "Alex\nApplicant", undefined]],
+    ["venueAddress", ["", "Rd 1", "x".repeat(161), "12 Road\u0007", {}]],
+  ] as Array<[string, unknown[]]>)("refuses a %s that could not be used to reach anyone, naming the field", (field, values) => {
+    for (const value of values) {
+      let thrown: unknown;
+      try { validateHostApplication({ ...VALID_INPUT, [field]: value }); } catch (e) { thrown = e; }
+      expect(thrown, `${field}=${String(value).slice(0, 30)}`).toBeInstanceOf(InvalidHostApplicationError);
+      expect((thrown as InvalidHostApplicationError).field).toBe(field);
+    }
+  });
+
+  it("accepts the ways people actually write a phone number and an email, trimmed", () => {
+    for (const phone of ["+54 9 11 5555-5555", "(011) 4555-5555", "555.010.2030", "12345678", "+123456789012345"]) {
+      expect(validateHostApplication({ ...VALID_INPUT, contactPhone: `  ${phone}  ` }).contactPhone).toBe(phone);
+    }
+    expect(validateHostApplication({ ...VALID_INPUT, contactEmail: "  Alex.Applicant+cup@Example.co  " }).contactEmail).toBe("Alex.Applicant+cup@Example.co");
   });
 
   it("drops every unknown field — identity, status, reviewer and timestamp fields included — so none can reach the repository", () => {
@@ -218,11 +247,11 @@ describe("validateHostApplication — what the application collects, and nothing
   });
 });
 
-describe("the application collects no private contact, identity, financial, roster or medical data", () => {
+describe("the application collects the contact the Founder required (2026-12-11), and no identity, financial, roster or medical data", () => {
   it("has no such field in the input type, the validator, the status record or the review record", () => {
     const source = readFileSync(path.join(process.cwd(), "lib/gaming/host/types.ts"), "utf8");
     const validator = readFileSync(path.join(process.cwd(), "lib/gaming/host/validateHostApplication.ts"), "utf8");
-    for (const forbidden of [/\bemail\b/i, /\bphone\b/i, /\baddress\b/i, /passport/i, /\bssn\b/i, /national_?id/i, /\bbank/i, /\bcard\b/i, /\broster\b/i, /medical/i, /birth/i, /\btoken\b/i]) {
+    for (const forbidden of [/passport/i, /\bssn\b/i, /national_?id/i, /\bbank/i, /\bcard\b/i, /\broster\b/i, /medical/i, /birth/i, /\btoken\b/i]) {
       expect(source.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(forbidden);
       expect(validator.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(forbidden);
     }
@@ -698,7 +727,7 @@ describe("phaseOf — plain-language phases, one per situation", () => {
   const base = {
     publicCode: "A".repeat(22), venueName: "v", cityArea: "c", playingFields: 1, venueDescription: "d", expectedWindow: "w",
     expectedTeamCount: 4, submittedAt: "2026-10-07T12:00:00Z", decidedAt: null, withdrawnAt: null,
-    competitionName: null, competitionPublicCode: null, competitionState: null,
+    competitionName: null, competitionPublicCode: null, competitionState: null, contactName: null, contactPhone: null, contactEmail: null, venueAddress: null,
   } as const;
   it("maps every application/capability combination", () => {
     expect(phaseOf(null)).toBe("NOT_APPLIED");
@@ -1042,7 +1071,8 @@ describe("host routes (the HTTP boundary)", () => {
     vi.mocked(httpAuth.requireGamingMember).mockResolvedValue({ gamingMemberId: "applicant" });
     const code = await submitAndGetCode(repo);
     await decideHostApplication(repo, "reviewer", code, "APPROVE", null);
-    const first = await POST(request("POST", { name: "Riverside Pilot Cup", activityKey: "POKER", organizerGamingMemberId: "attacker" }));
+    expect((await POST(request("POST", { name: "Riverside Pilot Cup", activityKey: "POKER" }))).status).toBe(400);
+    const first = await POST(request("POST", { name: "Riverside Pilot Cup", organizerGamingMemberId: "attacker" }));
     expect(first.status).toBe(201);
     expect(repo.competitionCount()).toBe(1);
     const second = await POST(request("POST", { name: "Another Cup" }));
@@ -1201,6 +1231,7 @@ describe("SupabaseHostRepository — RPC mapping and error translation", () => {
       [
         "p_city_area", "p_confirm_all_adults", "p_confirm_independent_scorekeepers", "p_confirm_pilot_exclusions",
         "p_expected_team_count", "p_expected_window", "p_gaming_member_id", "p_playing_fields", "p_venue_description", "p_venue_name",
+        "p_contact_email", "p_contact_name", "p_contact_phone", "p_venue_address",
       ].sort()
     );
   });

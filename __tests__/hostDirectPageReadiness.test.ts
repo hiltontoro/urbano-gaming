@@ -21,7 +21,7 @@ const HOST_FLAG = "BECOME_A_HOST_SCHEMA_READY";
 const AVAILABILITY_URL = "/api/gaming/host/availability";
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const TOKEN_VALUE = "stub-access-token-value-12345";
-const CLOSED_HEADING = "Host applications are not open yet";
+const CLOSED_HEADING = "Applications to host competitions are not open yet";
 
 type AuthState =
   | { status: "unauthenticated" }
@@ -185,8 +185,8 @@ function expectTruthfulClosedState(page: Page) {
   // The program may still be explained.
   expect(page.doc.getElementById("program-info")).toBeTruthy();
   expect((page.doc.getElementById("program-info") as HTMLDetailsElement).open).toBe(true);
-  expect(page.text()).toContain("About the pilot program");
-  expect(page.text()).toContain("one private, invite-only pilot competition");
+  expect(page.text()).toContain("About hosting");
+  expect(page.text()).toContain("one private, invite-only competition");
   // The sentence that tells a reader what to do to apply is not shown while applications are closed.
   expect(page.doc.getElementById("apply-requirements")!.hidden).toBe(true);
 }
@@ -327,7 +327,7 @@ describe("before readiness resolves nothing actionable is ever shown", () => {
   it("while the request is PENDING the page shows a neutral checking state: no button, no form, no panel, no session read", async () => {
     const page = await loadPage({ availability: () => "hang" });
     await page.settle(60);
-    expect(page.doc.getElementById("checking-state")?.textContent).toBe("Checking whether host applications are open…");
+    expect(page.doc.getElementById("checking-state")?.textContent).toBe("Checking whether applications to host competitions are open…");
     expect(page.doc.getElementById("app")!.getAttribute("aria-busy")).toBe("true");
     expect(page.doc.getElementById("closed-title")).toBeNull(); // not claiming "closed" before it knows
     expect(page.headerButton().style.visibility).toBe("hidden");

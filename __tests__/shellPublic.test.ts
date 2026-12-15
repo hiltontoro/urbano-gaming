@@ -10,7 +10,7 @@ import path from "node:path";
  *
  * Proves: Spanish first, never from the browser; the visible ES/EN selector and its persistence (and the page working without storage);
  * the header (logo link, selector, account group), the footer (Powered by TecnoMovi) and the internal navigation; honest cards (what is
- * informational stays informational, Level 33 is gone, no card gains a new operational link); Predictions' dynamic states, validations and
+ * informational stays informational, Level 33 has its one link, no other card gains a new operational link); Predictions' dynamic states, validations and
  * known server errors in both languages, translated IN PLACE so what a person typed survives a change of language; and that language never
  * changes data, API requests or the time-zone policy.
  *
@@ -127,11 +127,13 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
 type HomePage = Awaited<ReturnType<typeof loadHome>>;
 
 /** The Home pushes nobody into a flow: no element anywhere on the page says "Jugar ahora" / "Play now"; the links in its body are the four experiences'
- *  "Descubrí más" / "Discover more", the games open to play (Papelitos, Towers) and the past event; its only buttons there show and hide what is already written. */
+ *  "Descubrí más" / "Discover more", the minigames open to play, a duel room, the past event and applying to organize; Organizer Access is a button with no
+ *  address, and the other buttons show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
-  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual([]);
+  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past", "comp-organizer", "btn btn-secondary", "btn btn-secondary"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
 }
 
@@ -145,11 +147,11 @@ describe("Home — Spanish first, never from the browser", () => {
     expect(page.text("#featured-title")).toBe("Destacados");
     expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Descubrí más: URBANO Score", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting",
+      "Descubrí más: URBANO Score", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting", "Descubrí más: URBANO Competitions",
     ]);
-    expect(page.text("#play-title")).toBe("¿Cómo querés jugar?");
+    expect(page.text("#play-title")).toBe("URBANO Minigames");
     expect(page.text(".past-toggle")).toBe("Ver eventos anteriores");
-    expect(page.text(".comp p")).toBe("Un espacio para organizar torneos.");
+    expect(page.text(".comp p")).toBe("Torneos de tu comunidad: equipos, partidos y resultados.");
     expect(page.text("#halloween-history .xf-label")).toBe("Evento finalizado");
     expect(page.text("#halloween-history .xf-title")).toBe("Halloween 2026");
     expect(page.text("#halloween-history a")).toBe("Ver el evento");
@@ -200,11 +202,11 @@ describe("Home — the visible, accessible, remembered ES / EN selector", () => 
     expect(page.text("#featured-title")).toBe("Featured");
     expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Discover more: URBANO Score", "Discover more: URBANO Poker", "Discover more: URBANO Trivia", "Discover more: URBANO Voting",
+      "Discover more: URBANO Score", "Discover more: URBANO Poker", "Discover more: URBANO Trivia", "Discover more: URBANO Voting", "Discover more: URBANO Competitions",
     ]);
-    expect(page.text("#play-title")).toBe("How do you want to play?");
+    expect(page.text("#play-title")).toBe("URBANO Minigames");
     expect(page.text(".past-toggle")).toBe("View past events");
-    expect(page.text(".comp p")).toBe("A space to organize tournaments.");
+    expect(page.text(".comp p")).toBe("Your community's tournaments: teams, matches and results.");
     expect(page.text("#halloween-history .xf-label")).toBe("Event ended");
     expect(page.text("#halloween-history .xf-title")).toBe("Halloween 2026");
     expect(page.text("#halloween-history a")).toBe("View the event");
@@ -321,12 +323,14 @@ describe("Home — honest panels", () => {
       expect(panel.querySelector(".status-pill"), panel.className).toBeNull();
       expect(panel.textContent, panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
     }
-    // Quiz is not shown on the Home; the one duel named is Math Duel, which is played inside a host's room and so has no link of its own.
+    // Quiz is not shown on the Home; the one duel named is Math Duel, whose button opens a duel room.
     expect(visibleStrings(page.doc).join(" ").replace(/Math Duel/g, "")).not.toMatch(/\bQuiz\b|\bDuel\b/);
-    expect(page.doc.querySelector('a[href*="quiz"], a[href*="competitions"], a[href*="community-voting"]')).toBeNull();
+    expect(page.doc.querySelector('a[href*="quiz"], a[href*="community-voting"]')).toBeNull();
+    // Competitions: how it works and applying have an address (applying sits inside the organizer's answer, hidden); Organizer Access has none
+    expect(Array.from(page.doc.querySelectorAll('a[href*="competitions"], a[href*="become-a-host"]')).map((a) => a.getAttribute("href"))).toEqual(["/competitions.html#como-funciona", "/become-a-host.html"]);
   });
 
-  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are URBANO Papelitos, through its room (Founder, 2026-12-08), and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
+  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are the minigames of the room (Papelitos, Founder 2026-12-08; Impostor and Pizarrazo, 2026-12-13) and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
     const page = await loadHome();
     expect(page.doc.querySelector('a[href*="rutas"], a[href*="race"], a[href*="pulse"]')).toBeNull();
     expect(INDEX_HTML).not.toMatch(/rutas\.html|race\.html|pulse/i);
@@ -336,19 +340,25 @@ describe("Home — honest panels", () => {
     expect(page.doc.getElementById(towers[0].getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(towers[0].closest("article.xp")).toBeNull(); // not one of the four experiences
     const room = page.doc.querySelectorAll('a[href*="sala"]');
-    expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html"]);
+    expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo"]);
     expect(room[0].closest("#panel-mini .game")).not.toBeNull();
   });
 
-  it("the retired Level 33 is gone from the page and from every language, and URBANO Score is a panel of its own", async () => {
+  it("Level 33 is open to play (Founder, 2026-12-13): one link to its own screen, in both languages; URBANO Score is still a panel of its own", async () => {
     const page = await loadHome();
+    const card = page.doc.querySelector("article.l33")!;
+    const links = card.querySelectorAll("a, button");
+    expect(links).toHaveLength(1);
+    expect(links[0].getAttribute("href")).toBe("/level33.html");
+    expect(links[0].textContent).toContain("Jugar");
     expect(Array.from(page.doc.querySelectorAll("article.xp")).map((c) => c.textContent).join(" ")).not.toMatch(/Level\s*33/i);
     (page.doc.querySelector('[data-lang="en"]') as HTMLElement).click();
-    expect(Array.from(page.doc.querySelectorAll("article.xp")).map((c) => c.textContent).join(" ")).not.toMatch(/Level\s*33/i);
+    expect(links[0].textContent).toContain("Play");
+    expect(card.querySelector(".l33-title")!.textContent).toBe("URBANO Level 33");
     expect(page.doc.querySelector("article.xp-score .xp-title")!.textContent).toBe("URBANO Score");
   });
 
-  it("the Home page's own code requests nothing from the application: no matches list, no host availability (the one request of the featured card is made by /featuredContest.js, and is tested in experienceHome.test.ts)", async () => {
+  it("the Home page's own code requests nothing from the application: no matches list (the one request of the featured card is made by /featuredContest.js, and is tested in experienceHome.test.ts; the two questions of the Competitions doors are made by their own readers, in homeCompetitionsEntries.test.ts)", async () => {
     const page = await loadHome();
     await tick(60);
     expect(page.calls).toEqual([]);
@@ -481,7 +491,7 @@ describe("Predictions — Spanish first, header, footer and navigation", () => {
     const page = await loadPredictions({ authenticated: false });
     expect(page.doc.documentElement.lang).toBe("es");
     expect(page.doc.title).toBe("URBANO Score — URBANO Gaming");
-    expect(Array.from(page.doc.querySelectorAll(".primary-nav a")).map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Clasificaciones", "Premios"]);
+    expect(page.doc.querySelector(".primary-nav")).toBeNull(); // Founder, 2026-12-14: no tabs here, the menu and the way back are enough
     expect(page.text(".back-link")).toBe("← Volver a URBANO Gaming");
     expect(page.q(".back-link")!.getAttribute("href")).toBe("/");
     expect(page.doc.querySelector("a.brand-link")!.getAttribute("href")).toBe("https://urbanohn.com/");
@@ -506,45 +516,53 @@ describe("Predictions — Spanish first, header, footer and navigation", () => {
 });
 
 describe("Predictions — the fixtures, the shortlist and the history, in both languages", () => {
+  const LISTED_IDS = Array.from(UPCOMING_DATA_SOURCE.matchAll(/\{"id": "([A-Z0-9-]+)"/g), (m) => m[1]!);
   // the page's clock is fixed (the announced matches leave the list as they pass), and the server's one match starts five hours after it
   const options = { now: HOME_NOW, match: { kickoffAt: new Date(Date.parse(HOME_NOW) + 5 * 3600_000).toISOString() } };
 
-  it("Spanish first: Cartelera, Próximos partidos (preselección) with its note, Historial; the shortlist lists the five announced matches as preselection and every word of it follows the language", async () => {
+  it("Spanish first: Cartelera, Próximos partidos with its note, Historial; the shortlist lists every announced match, by month, as coming soon and every word of it follows the language", async () => {
     const page = await loadPredictions(options);
     expect(page.text("#cartelera-title")).toBe("Cartelera");
-    expect(page.text("#lineup-upcoming h3")).toBe("Próximos partidos (preselección)");
+    expect(page.text("#lineup-upcoming h3")).toBe("Próximos partidos");
     expect(page.text("#lineup-upcoming .score-section-intro")).toBe("Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.");
     expect((page.q("#lineup-upcoming") as HTMLElement).hidden).toBe(false);
     expect(page.text("#historial-title")).toBe("Historial");
-    expect(page.doc.querySelectorAll("#score-upcoming .upcoming-item")).toHaveLength(5);
-    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual(Array(5).fill("Preselección"));
+    // which ones, not only how many: every entry of the data file, in its order (at this date none has passed), under the two months to come
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-item")).map((li) => li.getAttribute("data-match"))).toEqual(LISTED_IDS);
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["Noviembre 2026", "Diciembre 2026", "Enero 2027"]);
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual([]);
+    expect(page.text("#lineup-upcoming .upcoming-soon")).toBe("Próximamente");
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("Lista de próximos partidos");
     expect(page.text("#score-access-history")).toBe("Mis participaciones y premios");
   });
 
-  it("English: the lineup is 'Fixtures', its shortlist 'Upcoming matches (shortlist)' with the English note, the chips say 'Shortlisted', the history is 'History' — all redrawn in place by the selector", async () => {
+  it("English: the lineup is 'Fixtures', its shortlist 'Upcoming matches' with the English note, the chips say 'Coming soon', the history is 'History' — all redrawn in place by the selector", async () => {
     const page = await loadPredictions(options);
     const list = page.q("#score-upcoming")!;
     const heading = page.q("#cartelera-title")!;
     page.en();
     expect(page.text("#cartelera-title")).toBe("Fixtures");
     expect(page.q("#cartelera-title")).toBe(heading); // translated in place, not rebuilt
-    expect(page.text("#lineup-upcoming h3")).toBe("Upcoming matches (shortlist)");
+    expect(page.text("#lineup-upcoming h3")).toBe("Upcoming matches");
     expect(page.text("#lineup-upcoming .score-section-intro")).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
     expect(page.text("#historial-title")).toBe("History");
     expect(page.text("#historial .score-section-intro")).toBe("Finished matches, with your participation and your prizes.");
     expect(page.q("#score-upcoming")).toBe(list);
-    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual(Array(5).fill("Shortlisted"));
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).map((c) => c.textContent)).toEqual([]);
+    expect(page.text("#lineup-upcoming .upcoming-soon")).toBe("Coming soon");
+    // a round without an official date reads in the English order, like every other row
+    expect(page.q('#score-upcoming li[data-match="DE26-062"]')!.closest(".upcoming-day")!.querySelector(".upcoming-date")!.textContent).toBe("Round of Jan 10 · date and time to be confirmed");
+    expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["November 2026", "December 2026", "January 2027"]);
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("List of upcoming matches");
     expect(page.text("#score-access-history")).toBe("My participations and prizes");
-    expect(page.text(".score-access-note")).toBe("Your participations in finished matches and the status of your prizes.");
+    expect(page.doc.querySelector(".score-access-note")).toBeNull();
     // and a page opened in English draws the same
     const saved = await loadPredictions({ ...options, stored: "en" });
     expect(saved.text("#cartelera-title")).toBe("Fixtures");
-    expect(saved.text("#lineup-upcoming h3")).toBe("Upcoming matches (shortlist)");
+    expect(saved.text("#lineup-upcoming h3")).toBe("Upcoming matches");
     expect(saved.text("#historial-title")).toBe("History");
     // no Spanish word of the old design is left in the English page's lineup and shortlist
-    expect(saved.text("#cartelera")).not.toMatch(/Cartelera|Preselección|Próximos|preselección/);
+    expect(saved.text("#cartelera")).not.toMatch(/Cartelera|Preselección|Próximamente|Próximos|preselección/);
   });
 
   it("the shortlist is announced as a list; the access arrow is decoration (CSS content with an empty alternative text) and never part of the link's name; the crests note closes every drawing, in the language chosen", async () => {
@@ -575,7 +593,7 @@ describe("Predictions — the fixtures, the shortlist and the history, in both l
       expect(page.text("#cartelera .load-error .msg"), name).toBe("Couldn't load the matches. Try again.");
       expect(page.text("#historial .load-error .msg"), name).toBe("Couldn't load your history of participations and prizes. Try again.");
       expect(page.text("#historial [data-retry]"), name).toBe("Try again");
-      expect(page.text("#content"), name).not.toMatch(/Todavía no hay|There are no finished|No matches are open|Preselección|Shortlisted/); // nothing says that there are no matches or no history
+      expect(page.text("#content"), name).not.toMatch(/Todavía no hay|There are no finished|No matches are open|Preselección|Shortlisted|Próximamente|Coming soon/); // nothing says that there are no matches or no history
       expect(page.doc.querySelector("#score-upcoming, #lineup-upcoming, .score-crests-note, .empty-state"), name).toBeNull();
     }
   });

@@ -176,9 +176,19 @@
     "auth.profile.title": "Ver mi perfil",
     "auth.signOut": "Cerrar sesión",
     "auth.panel.aria": "Iniciar sesión o crear una cuenta",
-    "auth.entry.title": "Entrá a URBANO",
-    "auth.entry.note": "Iniciá sesión en tu cuenta o creá una.",
     "auth.login": "Iniciar sesión",
+    "auth.adminAccess": "Acceso admin",
+    "auth.close": "Cerrar",
+    "auth.login.note": "Entrá con tu correo y tu contraseña.",
+    "auth.login.firstTime": "¿Primera vez?",
+    "auth.code.hint": "El que llegó a tu correo",
+    "auth.name.passwordHint": "Al menos 10, con letras y números",
+    "auth.name.again": "Otra vez",
+    "auth.name.save": "Guardar y entrar",
+    "auth.password.show": "Mostrar contraseña",
+    "auth.password.hide": "Ocultar contraseña",
+    "auth.name.passwordNote": "Elegí una contraseña para ingresar la próxima vez.",
+    "auth.name.restart": "Empezar de nuevo con un código nuevo",
     "auth.register": "Crear cuenta",
     "auth.method.loginNote": "Elegí cómo recibir tu código.",
     "auth.method.registerNote": "Te enviaremos un código para confirmar que sos vos.",
@@ -193,7 +203,6 @@
     "auth.sendLogin": "Enviar código de acceso",
     "auth.sendVerification": "Enviar código de verificación",
     "auth.phoneHint": "Usá el código de país, por ejemplo +504 9999 9999.",
-    "auth.back": "Volver",
     "auth.switch.toRegister": "Crear una cuenta en su lugar",
     "auth.switch.toLogin": "Ya tengo una cuenta",
     "auth.code.title": "Ingresá tu código",
@@ -249,8 +258,9 @@
     "auth.err.profileFailed": "No se pudo completar el perfil.",
     "auth.srv.nameEmpty": "El nombre para mostrar no puede estar vacío.",
     "auth.srv.nameTooLong": "El nombre para mostrar no puede superar los 40 caracteres.",
-    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Pedí uno nuevo para iniciar sesión.",
-    "auth.link.retry": "Pedir un código nuevo"
+    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.",
+    "auth.link.retry": "Iniciar sesión",
+    "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación."
   };
   var SERVER = {};
   function own(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
@@ -295,5 +305,6 @@
   }
 </script>
 
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>

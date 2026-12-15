@@ -51,6 +51,7 @@ export interface HostRepository {
     hostGamingMemberId: string,
     name: string,
     activityKey: string,
-    publicCode: string
+    publicCode: string,
+    structure?: import("../../competitions/tournamentStructure").TournamentStructure
   ): Promise<CreateHostCompetitionResult>;
 }

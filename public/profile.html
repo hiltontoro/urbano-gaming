@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
    * Member profile — a READ-ONLY shell. It shows only what the existing identity already provides: the Gaming Member's display name,
@@ -165,6 +166,9 @@
     .primary-nav { padding: 0 16px 2px; }
     .content { padding-left: 16px; padding-right: 16px; }
   }
+
+  /* The shared glow (public/glow.css, Founder 2026-12-13). */
+  .card { background-image: var(--ug-glow-bg); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 </style>
 </head>
 <body>
@@ -242,9 +246,19 @@
     "auth.profile.title": "Ver mi perfil",
     "auth.signOut": "Cerrar sesión",
     "auth.panel.aria": "Iniciar sesión o crear una cuenta",
-    "auth.entry.title": "Entrá a URBANO",
-    "auth.entry.note": "Iniciá sesión en tu cuenta o creá una.",
     "auth.login": "Iniciar sesión",
+    "auth.adminAccess": "Acceso admin",
+    "auth.close": "Cerrar",
+    "auth.login.note": "Entrá con tu correo y tu contraseña.",
+    "auth.login.firstTime": "¿Primera vez?",
+    "auth.code.hint": "El que llegó a tu correo",
+    "auth.name.passwordHint": "Al menos 10, con letras y números",
+    "auth.name.again": "Otra vez",
+    "auth.name.save": "Guardar y entrar",
+    "auth.password.show": "Mostrar contraseña",
+    "auth.password.hide": "Ocultar contraseña",
+    "auth.name.passwordNote": "Elegí una contraseña para ingresar la próxima vez.",
+    "auth.name.restart": "Empezar de nuevo con un código nuevo",
     "auth.register": "Crear cuenta",
     "auth.method.loginNote": "Elegí cómo recibir tu código.",
     "auth.method.registerNote": "Te enviaremos un código para confirmar que sos vos.",
@@ -259,7 +273,6 @@
     "auth.sendLogin": "Enviar código de acceso",
     "auth.sendVerification": "Enviar código de verificación",
     "auth.phoneHint": "Usá el código de país, por ejemplo +504 9999 9999.",
-    "auth.back": "Volver",
     "auth.switch.toRegister": "Crear una cuenta en su lugar",
     "auth.switch.toLogin": "Ya tengo una cuenta",
     "auth.code.title": "Ingresá tu código",
@@ -315,8 +328,9 @@
     "auth.err.profileFailed": "No se pudo completar el perfil.",
     "auth.srv.nameEmpty": "El nombre para mostrar no puede estar vacío.",
     "auth.srv.nameTooLong": "El nombre para mostrar no puede superar los 40 caracteres.",
-    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Pedí uno nuevo para iniciar sesión.",
-    "auth.link.retry": "Pedir un código nuevo",
+    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.",
+    "auth.link.retry": "Iniciar sesión",
+    "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación.",
     "profile.title": "Mi perfil — URBANO Gaming",
     "profile.heading": "Mi perfil",
     "profile.loading": "Cargando tu perfil…",
@@ -714,6 +728,13 @@ if (typeof UrbanoAuth.onIdentityChange === "function") {
   }).catch(() => {});
 }
 
+if (typeof UrbanoAuth.onIdentityUnavailable === "function") {
+  UrbanoAuth.onIdentityUnavailable(() => {
+    generation += 1;
+    load(); // ends on this page's own "could not load" message instead of "loading" for ever
+  }).catch(() => {});
+}
+
 UrbanoI18n.onChange(() => {
   renderTimeNodes(body);
   const since = body.querySelector("[data-since]");
@@ -721,5 +742,6 @@ UrbanoI18n.onChange(() => {
 });
 </script>
 
+<script src="/urbanoMenu.js"></script>
 </body>
 </html>

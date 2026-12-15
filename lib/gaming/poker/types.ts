@@ -28,6 +28,8 @@ export interface PokerSeatRecord {
   participantToken: string;
   joinedAt: string;
   stack: number;
+  /** The chair of the person who opened the table. At most one per table; never part of a table or seats view. */
+  isHost: boolean;
 }
 
 /**
@@ -130,6 +132,17 @@ export interface JoinPokerTableResult {
   stack: number;
 }
 
+/**
+ * What the account that opened a table gets back on another phone: the table's host token and, when that person had sat
+ * down, their own seat with its token. Only RESUME answers with this.
+ */
+export interface ResumePokerTableResult {
+  pokerTableId: string;
+  roomCode: string;
+  hostToken: string;
+  seat: JoinPokerTableResult | null;
+}
+
 export interface DealPokerHandResult {
   pokerHandId: string;
   pokerTableId: string;
@@ -167,6 +180,16 @@ export interface PlayerActionResult {
   showdownReached: boolean;
   earlyWinWinnerSeatNumber: number | null;
   alreadyApplied: boolean;
+}
+
+/**
+ * What anyone holding the room code may see before sitting down: which
+ * chairs are taken and by what name. Deliberately nothing else — no
+ * token, no card, no stack.
+ */
+export interface PokerSeatsView {
+  maxSeats: number;
+  seats: Array<{ seatNumber: number; displayName: string }>;
 }
 
 /** A seat as exposed by GET_TABLE_STATE — no participantToken. */
@@ -216,6 +239,8 @@ export interface GetTableStateResult {
   currentHandId: string | null;
   currentHandOrdinal: number | null;
   street: PokerStreet | null;
+  /** Milliseconds until a seated player may deal the next hand (0: now). null when that cannot happen as things stand. */
+  continueAvailableInMs: number | null;
   board: string[];
   pot: number;
   myHoleCards: [string, string] | null;
@@ -253,6 +278,20 @@ export class PokerTableFullError extends Error {
   }
 }
 
+export class PokerSeatTakenError extends Error {
+  constructor() {
+    super("That seat is already taken.");
+    this.name = "PokerSeatTakenError";
+  }
+}
+
+export class PokerInvalidSeatError extends Error {
+  constructor() {
+    super("That seat does not exist at this table.");
+    this.name = "PokerInvalidSeatError";
+  }
+}
+
 export class PokerDisplayNameTakenError extends Error {
   constructor() {
     super("This display name is already seated at this table.");
@@ -278,6 +317,28 @@ export class PokerTableAccessDeniedError extends Error {
   constructor() {
     super("This token does not grant access to this poker table.");
     this.name = "PokerTableAccessDeniedError";
+  }
+}
+
+export class PokerHostDealsNextHandError extends Error {
+  constructor() {
+    super("The host can still deal the next hand.");
+    this.name = "PokerHostDealsNextHandError";
+  }
+}
+
+export class PokerDealerSeatError extends Error {
+  constructor() {
+    super("Pick a seated player to deal first.");
+    this.name = "PokerDealerSeatError";
+  }
+}
+
+/** Somebody else's table, an unknown id and a closed table all answer with this, so none can be told apart. */
+export class PokerNoOpenTableError extends Error {
+  constructor() {
+    super("You have no open table with that id.");
+    this.name = "PokerNoOpenTableError";
   }
 }
 

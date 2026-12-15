@@ -23,6 +23,8 @@ interface Overrides {
   authenticated?: boolean;
   /** What getState reports when authenticated is false: "unauthenticated" (default) or "profile_incomplete". */
   authStatus?: string;
+  /** getState cannot be answered (the profile read fails). */
+  unreadable?: boolean;
   /** What the member's own route answers (default: a saved prediction with its evaluation and qualification). */
   mine?: Record<string, unknown>;
   /** The page language (default English; this file asserts English wording). */
@@ -89,7 +91,7 @@ async function loadPage(over: Overrides = {}) {
       window.eval(I18N_SOURCE); // jsdom does not load external scripts: the REAL shipped module is evaluated, as the script tag would
       w.UrbanoAuth = {
         attachSignInButton: () => {},
-        getState: async () => (over.authenticated === false ? { status: over.authStatus ?? "unauthenticated" } : { status: "authenticated", email: "m@example.com", gamingMemberId: "member-1", displayName: "Member" }),
+        getState: async () => { if (over.unreadable) throw new Error("profile unavailable"); return (over.authenticated === false ? { status: over.authStatus ?? "unauthenticated" } : { status: "authenticated", email: "m@example.com", gamingMemberId: "member-1", displayName: "Member" }); },
         // The panel is not run here: what the page ASKS for is recorded, and the stored intent is what a test hands back.
         openSignIn: (options: Record<string, any>) => { signIns.push(options); w.__intent = options && options.intent ? options.intent : null; return true; },
         consumeIntent: () => { const intent = w.__intent || null; w.__intent = null; return intent; },
@@ -114,6 +116,15 @@ async function loadPage(over: Overrides = {}) {
   const prizeLine = () => [...doc.querySelectorAll("p.msg")].find((p) => (p.textContent ?? "").startsWith("Prize qualified"));
   return { win, doc, calls, signIns, prizeLine, card: () => doc.querySelector("#content .card") as HTMLElement | null, close: () => dom.window.close() };
 }
+
+describe("an account that cannot be read", () => {
+  it("still shows the public list of matches, and asks for nothing of the member's", async () => {
+    const page = await loadPage({ unreadable: true });
+    expect(page.card()).not.toBeNull();
+    expect(page.calls.some((url) => url.endsWith("/mine"))).toBe(false);
+    page.close();
+  });
+});
 
 describe("D. Prize qualified line names the prize", () => {
   it("pending: shows the prize label resolved from the member's venue activation and the not-yet-redeemed instruction", async () => {
@@ -224,6 +235,54 @@ describe("D. Prize qualified line names the prize", () => {
     expect(page.doc.querySelector("#content img")).toBeNull();
     expect((page.win as any).__xss).toBeUndefined();
     page.close();
+  });
+});
+
+describe("the shared glow (public/glow.css)", () => {
+  const GLOW = readFileSync(path.join(process.cwd(), "public/glow.css"), "utf8");
+  const LINK = '<link rel="stylesheet" href="/glow.css">';
+  const gold = async (over: Overrides) => {
+    const page = await loadPage(over);
+    const has = page.card()!.classList.contains("ug-win");
+    page.close();
+    return has;
+  };
+
+  it.each([
+    ["not yet redeemed", true, {}],
+    ["already redeemed", true, { redeemedAt: "x" }],
+    ["already handed over under an earlier result", true, { alreadyDelivered: true }],
+    ["redeemed and later put under review", true, { underReview: true, redeemedAt: "x" }],
+    ["being reviewed by the venue", false, { underReview: true }],
+    ["superseded by a correction", false, { supersededAt: "x" }],
+    ["superseded after being redeemed", false, { supersededAt: "x", redeemedAt: "y" }],
+  ])("the card of a prize %s gets the gold: %s", async (_state, expected, over) => {
+    expect(await gold({ qualification: qualification(over as Record<string, unknown>) })).toBe(expected);
+  });
+
+  it("a match whose prizes are only proposed gives no right to a prize, so it announces no winner", async () => {
+    expect(await gold({ match: { provisionalPrizes: true } })).toBe(false);
+  });
+
+  it("no prize, or nobody signed in, is no winner to announce", async () => {
+    expect(await gold({ qualification: null })).toBe(false);
+    expect(await gold({ authenticated: false })).toBe(false);
+  });
+
+  it("is linked before the page's own styles, and every glow variable the page uses exists in it", () => {
+    expect(HTML.indexOf(LINK)).toBeGreaterThan(-1);
+    expect(HTML.indexOf(LINK)).toBeLessThan(HTML.indexOf("<style>"));
+    const used = [...new Set([...HTML.matchAll(/var\((--ug-[a-z-]+)\)/g)].map((m) => m[1]))].sort();
+    expect(used).toEqual(["--ug-glow-bg", "--ug-glow-border", "--ug-glow-shadow", "--ug-win-bg", "--ug-win-border", "--ug-win-shadow"]);
+    for (const name of used) expect(GLOW).toContain(`${name}:`);
+  });
+
+  it("on the Score landing, the classes come after experience.css so they win, and the three steps carry the glow", () => {
+    const landing = readFileSync(path.join(process.cwd(), "public/score.html"), "utf8");
+    expect(landing.indexOf(LINK)).toBeGreaterThan(landing.indexOf('<link rel="stylesheet" href="/experience.css">'));
+    const doc = new JSDOM(landing).window.document;
+    expect(doc.querySelectorAll("ol.lp-steps > li.lp-step.ug-glow")).toHaveLength(3);
+    expect(GLOW).toMatch(/^\.ug-glow \{/m);
   });
 });
 
@@ -929,7 +988,7 @@ describe("I. Lineup and history", () => {
     page.close();
   });
 
-  it("the preselection lists the announced matches in the lineup, with the hour or 'Horario por confirmar', each 'Preselección' (it never says a match is NOT open), and never as a card", async () => {
+  it("the preselection lists the announced matches in the lineup, with the hour or 'Horario por confirmar', under one 'Próximamente' (it never says a match is NOT open), and never as a card", async () => {
     const entries = [
       { ...SRC, id: "E1", kickoffAt: inHours(30), home: "Valencia", away: "Real Madrid", competition: "LaLiga" },
       { id: "E2", date: new Date(Date.now() + 72 * HOUR - 6 * HOUR).toISOString().slice(0, 10), home: "Motagua", away: "Olimpia", competition: "Liga Nacional" },
@@ -941,7 +1000,8 @@ describe("I. Lineup and history", () => {
     expect(page.doc.getElementById("historial")!.contains(block)).toBe(false);
     const rows = [...page.doc.querySelectorAll("#score-upcoming li.upcoming-item")];
     expect(rows.map((r) => r.getAttribute("data-match"))).toEqual(["E1", "E2"]);
-    expect(rows.map((r) => page.text(r.querySelector(".upcoming-chip")))).toEqual(["Preselección", "Preselección"]);
+    expect(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).toHaveLength(0); // the state is named once, above the agenda
+    expect(page.text(page.doc.querySelector("#lineup-upcoming .upcoming-soon"))).toBe("Próximamente");
     expect(rows.map((r) => page.text(r.querySelector(".upcoming-vs")))).toEqual(["vs", "vs"]);
     expect(page.text(page.content())).not.toMatch(/Aún no abierto|Not open yet/);
     expect(rows[0].getAttribute("data-time")).toBe("set");
@@ -999,9 +1059,9 @@ describe("I. Lineup and history", () => {
     expect(page.text(page.doc.getElementById("cartelera-title"))).toBe("Fixtures");
     expect(page.text(page.doc.getElementById("historial-title"))).toBe("History");
     expect(page.text(page.history().querySelector(".score-section-intro"))).toBe("Finished matches, with your participation and your prizes.");
-    expect(page.text(page.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches (shortlist)");
+    expect(page.text(page.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches");
     expect(page.text(page.doc.querySelector("#lineup-upcoming .score-section-intro"))).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
-    expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-chip"))).toBe("Shortlisted");
+    expect(page.text(page.doc.querySelector("#lineup-upcoming .upcoming-soon"))).toBe("Coming soon");
     expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-vs"))).toBe("vs");
     expect(page.text(page.doc.querySelector("#score-upcoming time"))).toMatch(/Time to be confirmed$/);
     expect(page.text(page.content())).not.toMatch(/Not open yet|Aún no abierto|Lineup/); // (the page's script text is not what a person reads: only #content is looked at)
@@ -1326,7 +1386,7 @@ describe("The preselection fails alone", () => {
 
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Twins. A server match that is, beyond reasonable doubt, the same fixture as an editorial row is already a card in the lineup (or in the
-// history): a row that says «Preselección» beside it would contradict the card, so the row is left out. The strict tie (exact instant AND both
+// history): a row that says «Próximamente» beside it would contradict the card, so the row is left out. The strict tie (exact instant AND both
 // clubs) is unchanged and is what the Home card uses; the Score page only HIDES.
 // ---------------------------------------------------------------------------------------------------------------------------------
 
@@ -1727,7 +1787,7 @@ describe("M. The note about the crests, list semantics and the words of the shor
     page.win.UrbanoI18n.setLang("es");
     await page.flush();
     expect(page.text(page.content().lastElementChild)).toBe(NOTE_ES);
-    expect(page.text(page.doc.querySelector("#score-upcoming .upcoming-chip"))).toBe("Preselección");
+    expect(page.text(page.doc.querySelector("#lineup-upcoming .upcoming-soon"))).toBe("Próximamente");
     page.close();
   });
 
@@ -1777,18 +1837,282 @@ describe("M. The note about the crests, list semantics and the words of the shor
     expect(rule[1]).toMatch(/max-width:\s*60ch/);
   });
 
-  it("the shortlist chips say «Preselección» in Spanish and «Shortlisted» in English — never that a match is not open — and the section titles in English are «Fixtures» and «Upcoming matches (shortlist)»", async () => {
+  it("the shortlist chips say «Próximamente» in Spanish and «Coming soon» in English — never that a match is not open — and the section titles in English are «Fixtures» and «Upcoming matches (shortlist)»", async () => {
     const entries = [{ ...SRC, id: "E1", kickoffAt: inHours(30), home: "Valencia", away: "Real Madrid", competition: "LaLiga" }, { id: "E2", date: hnDate(72), home: "Motagua", away: "Olimpia", competition: "Liga Nacional" }];
     const es = await loadScore({ matches: [CLASICO], mine: MINE_BY_MATCH, entries });
-    expect([...es.doc.querySelectorAll("#score-upcoming .upcoming-chip")].map((c) => es.text(c))).toEqual(["Preselección", "Preselección"]);
-    expect(es.text(es.doc.querySelector("#lineup-upcoming h3"))).toBe("Próximos partidos (preselección)");
+    expect([...es.doc.querySelectorAll("#score-upcoming .upcoming-item")].map((r) => r.getAttribute("data-match"))).toEqual(["E1", "E2"]);
+    expect(es.doc.querySelectorAll("#score-upcoming .upcoming-chip")).toHaveLength(0);
+    expect(es.text(es.doc.querySelector("#lineup-upcoming .upcoming-soon"))).toBe("Próximamente");
+    expect(es.text(es.doc.querySelector("#lineup-upcoming h3"))).toBe("Próximos partidos");
     expect(es.text(es.doc.getElementById("cartelera-title"))).toBe("Cartelera");
     es.close();
     const en = await loadScore({ matches: [CLASICO], mine: MINE_BY_MATCH, entries, lang: "en" });
-    expect([...en.doc.querySelectorAll("#score-upcoming .upcoming-chip")].map((c) => en.text(c))).toEqual(["Shortlisted", "Shortlisted"]);
-    expect(en.text(en.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches (shortlist)");
+    expect([...en.doc.querySelectorAll("#score-upcoming .upcoming-item")].map((r) => r.getAttribute("data-match"))).toEqual(["E1", "E2"]);
+    expect(en.doc.querySelectorAll("#score-upcoming .upcoming-chip")).toHaveLength(0);
+    expect(en.text(en.doc.querySelector("#lineup-upcoming .upcoming-soon"))).toBe("Coming soon");
+    expect(en.text(en.doc.querySelector("#lineup-upcoming h3"))).toBe("Upcoming matches");
     expect(en.text(en.doc.getElementById("cartelera-title"))).toBe("Fixtures");
     expect(en.text(en.doc.querySelector("#lineup-upcoming .score-section-intro"))).toBe("They are not open for participation for now. Dates and times are informational and may change. Honduras time.");
     en.close();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// O. The coming matches as an agenda (2026-12-14): one block per Honduras day with its date beside that day's matches; a round whose date
+//    is not set is listed under the round, never under a day; the state is named once. The words of the Cartelera and the agenda each sit
+//    in a card; an open match is its own card and gets no second one around it.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+const AGENDA = [
+  { ...SRC, id: "A1", kickoffAt: "2099-03-10T20:00:00Z", home: "Valencia", away: "Real Madrid", competition: "LaLiga" },
+  { ...SRC, id: "A2", kickoffAt: "2099-03-10T23:00:00Z", home: "Atlético de Madrid", away: "FC Barcelona", competition: "LaLiga" },
+  { ...SRC, id: "A3", kickoffAt: "2099-03-11T02:00:00Z", home: "Chelsea", away: "Arsenal", competition: "Premier League" }, // 8 p.m. of the 10th in Honduras
+  { ...SRC, id: "B1", date: "2099-03-12", home: "Arsenal", away: "Brentford", competition: "Premier League" },
+  { ...SRC, id: "C1", date: "2099-04-05", tentative: true, home: "Málaga CF", away: "Real Madrid", competition: "LaLiga" },
+  { ...SRC, id: "C2", kickoffAt: "2099-04-05T16:30:00Z", home: "Chelsea", away: "Manchester United", competition: "FA Cup" },
+];
+
+describe("O. The coming matches are an agenda, inside their own card", () => {
+  const blocks = (page: { doc: Document }) => [...page.doc.querySelectorAll("#score-upcoming > li.upcoming-day")].map((block) => ({
+    date: (block.querySelector(".upcoming-date")!.textContent ?? "").replace(/\s+/g, " ").trim(),
+    round: block.classList.contains("upcoming-round"),
+    matches: [...block.querySelectorAll(".upcoming-item")].map((row) => [row.getAttribute("data-match"), row.querySelector(".upcoming-time")?.textContent ?? ""]),
+  }));
+
+  it("groups each day's matches under its date, keeps an undated round apart and names the state only once", async () => {
+    const page = await loadScore({ matches: [], entries: AGENDA });
+    expect([...page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")].map((h) => h.textContent)).toEqual(["Marzo 2099", "Abril 2099"]);
+    expect(blocks(page)).toEqual([
+      { date: "mar 10", round: false, matches: [["A1", "2:00 p. m."], ["A2", "5:00 p. m."], ["A3", "8:00 p. m."]] },
+      { date: "jue 12", round: false, matches: [["B1", "Horario por confirmar"]] },
+      { date: "Jornada del 5 abr · fecha y horario por confirmar", round: true, matches: [["C1", ""]] },
+      { date: "dom 5", round: false, matches: [["C2", "10:30 a. m."]] },
+    ]);
+    // each month heading sits before its own days: a row no longer says the month
+    expect([...page.doc.querySelectorAll("#score-upcoming > li")].map((li) => li.classList.contains("upcoming-month") ? li.textContent
+      : [...li.querySelectorAll(".upcoming-item")].map((r) => r.getAttribute("data-match")).join(" "))).toEqual(["Marzo 2099", "A1 A2 A3", "B1", "Abril 2099", "C1", "C2"]);
+    expect(page.doc.querySelector('#score-upcoming [data-match="A1"] img.club-crest')?.getAttribute("src")).toBe("/assets/clubs/real-madrid-cf.png"); // Valencia has no crest here
+    expect(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).toHaveLength(0);
+    expect(page.doc.querySelectorAll("#lineup-upcoming .upcoming-soon")).toHaveLength(1);
+    expect(page.doc.querySelector('#score-upcoming [data-match="A1"] time')!.getAttribute("datetime")).toBe("2099-03-10T20:00:00Z");
+    expect(page.doc.querySelector('#score-upcoming [data-match="B1"] time')!.getAttribute("datetime")).toBe("2099-03-12");
+    page.close();
+  });
+
+  it("in English the days, the round and the pending hour follow the language", async () => {
+    const page = await loadScore({ matches: [], entries: AGENDA, lang: "en" });
+    expect(blocks(page).map((b) => b.date)).toEqual(["Tue 10", "Thu 12", "Round of Apr 5 · date and time to be confirmed", "Sun 5"]);
+    expect(page.text(page.doc.querySelector('#score-upcoming [data-match="B1"] time'))).toBe("Time to be confirmed");
+    page.close();
+  });
+
+  it("with nothing open the Cartelera's words are inside its card; an open match is a card inside it", async () => {
+    const quiet = await loadScore({ matches: [], entries: AGENDA });
+    expect(quiet.doc.querySelector("#cartelera-body > .empty-state")).not.toBeNull();
+    quiet.close();
+    const open = await loadScore({ matches: [FUTURE_OPEN], entries: AGENDA });
+    expect(open.doc.querySelector('#cartelera-body.panel-cards > .card[data-match-id="open1"]')).not.toBeNull();
+    expect(open.doc.querySelector("#lineup-upcoming .card")).toBeNull();
+    open.close();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// P. The three cards of the list open and close (2026-12-14). Only the Cartelera starts open; the history also starts open when it holds
+//    something that should not wait behind a closed card. What the person chooses is kept when the page draws itself again, and whatever
+//    takes someone to a part opens it.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+describe("P. The cards open and close", () => {
+  type Page = Awaited<ReturnType<typeof loadScore>>;
+  const toggle = (page: Page, key: string) => page.doc.querySelector<HTMLButtonElement>(`[aria-controls="${key}-body"]`)!;
+  /** Which cards are open: each button says so, and the body is hidden exactly when the button says it is not open. */
+  const cards = (page: Page) => Object.fromEntries(["cartelera", "upcoming", "historial"].map((key) => {
+    const open = toggle(page, key).getAttribute("aria-expanded") === "true";
+    expect(page.doc.getElementById(`${key}-body`)!.hidden, `${key}: the body follows its button`).toBe(!open);
+    expect(toggle(page, key).closest(".score-panel")!.getAttribute("data-open"), `${key}: and so does the arrow`).toBe(String(open));
+    return [key, open];
+  }));
+  const AT_FIRST = { cartelera: true, upcoming: false, historial: false };
+  const NOTHING_OPEN = { cartelera: true, upcoming: true, historial: false };
+  const REDEEMED = { clasico: { ...MINE_CLASICO, qualification: qualification({ redeemedAt: "2026-10-26T00:00:00.000Z" }) } };
+
+  it("only the Cartelera starts open, and each card is opened and closed by the button in its heading", async () => {
+    const page = await loadScore({ matches: [FUTURE_OPEN], entries: AGENDA });
+    expect(cards(page)).toEqual(AT_FIRST);
+    expect(["cartelera", "upcoming", "historial"].map((key) => [toggle(page, key).parentElement!.tagName, page.text(toggle(page, key)), toggle(page, key).type]))
+      .toEqual([["H2", "Cartelera", "button"], ["H3", "Próximos partidos", "button"], ["H2", "Historial", "button"]]);
+    toggle(page, "upcoming").click(); toggle(page, "historial").click(); toggle(page, "cartelera").click();
+    expect(cards(page)).toEqual({ cartelera: false, upcoming: true, historial: true });
+    toggle(page, "cartelera").click(); toggle(page, "upcoming").click();
+    expect(cards(page)).toEqual({ cartelera: true, upcoming: false, historial: true });
+    page.close();
+  });
+
+  it("with no match open to predict, the coming matches start open: there is something to see from the start", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, entries: AGENDA });
+    expect(cards(page)).toEqual(NOTHING_OPEN);
+    page.close();
+  });
+
+  it("what the person chose survives the redraw that a change of who is signed in causes, and a change of language", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, entries: AGENDA });
+    expect(cards(page)).toEqual(NOTHING_OPEN);
+    toggle(page, "cartelera").click(); toggle(page, "upcoming").click(); toggle(page, "historial").click();
+    const before = page.doc.getElementById("historial-body");
+    await page.changeTo(OTHER_MEMBER);
+    expect(page.doc.getElementById("historial-body")).not.toBe(before); // drawn again, not the same nodes
+    expect(cards(page)).toEqual({ cartelera: false, upcoming: false, historial: true });
+    expect(page.doc.querySelectorAll("#score-upcoming .upcoming-item").length).toBeGreaterThan(0);
+    page.win.UrbanoI18n.setLang("en");
+    await page.flush();
+    expect(page.text(toggle(page, "cartelera"))).toBe("Fixtures");
+    expect(cards(page)).toEqual({ cartelera: false, upcoming: false, historial: true });
+    page.close();
+  });
+
+  it("a prize not yet collected opens the history by itself; one that was collected, handed over, held or replaced does not", async () => {
+    const cases: Array<[Record<string, unknown>, boolean]> = [
+      [{}, true],
+      [{ redeemedAt: "2026-10-26T00:00:00.000Z" }, false],
+      [{ alreadyDelivered: true }, false],
+      [{ underReview: true }, false],
+      [{ supersededAt: "2026-10-26T00:00:00.000Z" }, false],
+    ];
+    for (const [over, open] of cases) {
+      const page = await loadScore({ matches: [CLASICO], mine: { clasico: { ...MINE_CLASICO, qualification: qualification(over) } } });
+      expect(cards(page).historial, JSON.stringify(over)).toBe(open);
+      page.close();
+    }
+  });
+
+  it("a participation that could not be read opens the history, so the way to try again is not hidden", async () => {
+    const page = await loadScore({ matches: [CLASICO], mineAnswer: () => ({ status: 500, body: { error: "x" } }) });
+    expect(page.doc.querySelector("#historial-body [data-retry]")).not.toBeNull();
+    expect(cards(page).historial).toBe(true);
+    page.close();
+  });
+
+  it("the access under the heading opens the history, also after the person closed it", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED });
+    const access = page.doc.getElementById("score-access-history") as HTMLAnchorElement;
+    access.click();
+    expect(cards(page).historial).toBe(true);
+    await page.flush();
+    toggle(page, "historial").click();
+    expect(cards(page).historial).toBe(false);
+    access.click(); // the address already says #historial: no hashchange comes, the click itself must open it
+    expect(cards(page).historial).toBe(true);
+    page.close();
+  });
+
+  it("arriving on #historial draws it open, and so does a link chosen once the page is up", async () => {
+    const arrived = await loadScore({ matches: [CLASICO], mine: REDEEMED, hash: "#historial" });
+    expect(cards(arrived).historial).toBe(true);
+    arrived.close();
+    const later = await loadScore({ matches: [CLASICO], mine: REDEEMED });
+    expect(cards(later).historial).toBe(false);
+    later.win.location.hash = "#historial";
+    await later.flush();
+    expect(cards(later).historial).toBe(true);
+    expect(later.scrolled).toContain("historial");
+    later.close();
+  });
+
+  it("a retry comes back to the history with it open", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, list: (n) => (n === 1 ? "reject" : undefined), ready: (doc) => !!doc.querySelector("#historial [data-retry]") });
+    (page.doc.querySelector("#historial [data-retry]") as HTMLButtonElement).click();
+    for (let i = 0; i < 100 && !toggle(page, "historial"); i += 1) await page.flush();
+    expect(cards(page)).toEqual({ cartelera: true, upcoming: true, historial: true });
+    page.close();
+  });
+
+  it("a Cartelera the person closed opens again for #cartelera and for a retry from it", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, list: (n) => (n === 2 ? "reject" : undefined) });
+    toggle(page, "cartelera").click();
+    page.win.location.hash = "#cartelera";
+    await page.flush();
+    expect(cards(page).cartelera).toBe(true);
+    toggle(page, "cartelera").click();
+    await page.changeTo(OTHER_MEMBER); // this redraw cannot read its list
+    (page.doc.querySelector("#cartelera [data-retry]") as HTMLButtonElement).click();
+    for (let i = 0; i < 100 && !toggle(page, "cartelera"); i += 1) await page.flush();
+    expect(cards(page).cartelera).toBe(true);
+    page.close();
+  });
+
+  it("a history one person closed is not closed for the next one, whose prize is waiting", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: MINE_BY_MATCH });
+    toggle(page, "historial").click();
+    expect(cards(page).historial).toBe(false);
+    await page.reset();
+    await page.changeTo(OTHER_MEMBER);
+    expect(cards(page).historial).toBe(true);
+    page.close();
+  });
+
+  it("the arrow takes no tap of its own, and a jump to a part stops below the sticky header", async () => {
+    const css = HTML.slice(HTML.indexOf("<style>"), HTML.indexOf("</style>"));
+    expect(/\.panel-chevron\s*\{([^}]*)\}/.exec(css)![1]).toMatch(/pointer-events:\s*none/);
+    const margins = [...css.matchAll(/\.score-section\s*\{[^}]*?scroll-margin-top:\s*var\(--jump-margin,\s*(\d+)px\)/g)].map((m) => Number(m[1]));
+    expect(margins).toHaveLength(3);
+    expect(margins[0]).toBeGreaterThanOrEqual(74); // wide screens
+    expect(margins[1]).toBeGreaterThanOrEqual(113); // phones
+    expect(margins[2]).toBeGreaterThanOrEqual(147); // the narrowest
+  });
+
+  it("the margin of a jump follows the real height of the header, and a jump still held is made again when it grows", async () => {
+    let resized: (() => void) | undefined;
+    const watched: Element[] = [];
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, hash: "#historial", afterModules: (w) => {
+      w.ResizeObserver = class { constructor(callback: () => void) { resized = callback; } observe(target: Element) { watched.push(target); } };
+    } });
+    const header = page.doc.querySelector(".shell-header") as HTMLElement;
+    expect(watched).toEqual([header]);
+    const tall = (height: number) => { header.getBoundingClientRect = () => ({ height }) as DOMRect; resized!(); };
+    const seen: string[] = []; // each jump, with the margin in force at that moment
+    (page.win as any).HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { seen.push(`${this.id} ${page.doc.documentElement.style.getPropertyValue("--jump-margin")}`); };
+    tall(113);
+    tall(166.5); // signed in as an admin, on a phone
+    expect(seen).toEqual(["historial 123px", "historial 177px"]);
+    tall(166.5); // only the width changed
+    tall(74); // a shorter header covers nothing
+    expect(seen).toHaveLength(2);
+    expect(page.doc.documentElement.style.getPropertyValue("--jump-margin")).toBe("84px");
+    page.win.dispatchEvent(new (page.win as any).Event("wheel")); // the person has moved the page: they are not pulled back
+    tall(200);
+    expect(seen).toHaveLength(2);
+    page.close();
+  });
+
+  it("a jump asked for while the list is loading is let go by the next touch, however the link was tapped", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    let resized: (() => void) | undefined;
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, list: () => gate.then(() => undefined), ready: () => true, afterModules: (w) => {
+      w.ResizeObserver = class { constructor(callback: () => void) { resized = callback; } observe() {} };
+    } });
+    const touch = (type: string) => page.win.dispatchEvent(new (page.win as any).Event(type));
+    touch("touchstart"); touch("mousedown"); // a phone sends both with the tap itself, before the click
+    page.doc.getElementById("score-access-history")!.click();
+    release();
+    for (let i = 0; i < 100 && !page.doc.getElementById("historial"); i += 1) await page.flush();
+    const jumps = () => page.scrolled.filter((id) => id === "historial").length;
+    expect(jumps()).toBeGreaterThan(0); // made once the list was drawn
+    touch("touchstart"); // the person swipes away
+    const before = jumps();
+    (page.doc.querySelector(".shell-header") as HTMLElement).getBoundingClientRect = () => ({ height: 167 }) as DOMRect;
+    resized!();
+    expect(jumps()).toBe(before);
+    page.close();
+  });
+
+  it("coming back from signing in for a match opens the card that holds it", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, authenticated: false });
+    expect(cards(page).historial).toBe(false);
+    page.win.UrbanoAuth.consumeIntent = () => ({ kind: "view", matchId: "clasico" });
+    await page.changeTo(MEMBER);
+    expect(cards(page).historial).toBe(true);
+    page.close();
   });
 });

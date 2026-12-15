@@ -256,6 +256,7 @@ const upcomingRows = (doc: Document, listSelector: string) => Array.from(doc.que
   teams: Array.from(row.querySelectorAll(".upcoming-team")).map((t) => norm(t.textContent)), vs: norm(row.querySelector(".upcoming-vs")?.textContent),
   competition: norm(row.querySelector(".upcoming-comp")?.textContent), when: norm(row.querySelector(".upcoming-time")?.textContent), datetime: row.querySelector("time")?.getAttribute("datetime") ?? null,
   chip: norm(row.querySelector(".upcoming-chip")?.textContent), opens: norm(row.querySelector(".upcoming-opens")?.textContent),
+  day: norm(row.closest(".upcoming-day")?.querySelector(".upcoming-date")?.textContent),
 }));
 
 function homeSnapshot(page: Page) {
@@ -285,7 +286,11 @@ function homeSnapshot(page: Page) {
       toggle: text(".past-toggle"), label: text("#halloween-history .xf-label"), title: text("#halloween-history .xf-title"), meta: text("#halloween-history .past-meta"),
       buttons: all("#halloween-history a").map((e) => [e.tagName, norm(e.textContent), e.getAttribute("href")]),
     },
-    competitions: [text("#comp-title"), text(".comp p"), text(".comp .chip")],
+    competitions: [
+      text("#comp-title"), text(".comp .xp-desc"), text(".comp .xp-cta"), text("#comp-organizer"), text("#comp-denied h3"),
+      text('#comp-denied [data-denied-when="signed-out"]'), text('#comp-denied [data-denied-when="incomplete"]'), text('#comp-denied [data-denied-when="signed-in"]'),
+      text("#comp-denied a.btn"), text("#comp-apply-closed"), text("#comp-apply-open p"),
+    ],
     teams: all("article.xp-score li.crest-chip").map((li) => [li.getAttribute("data-club"), norm(li.querySelector(".crest-name")?.textContent), li.querySelector("img.club-crest")?.getAttribute("data-crest") ?? null]),
     teamsLabel: text("#featured-teams-label"), teamsLegal: text("article.xp-score .featured-legal"),
     nav: all(".primary-nav a").map((a) => [a.textContent, a.getAttribute("href")]),
@@ -299,7 +304,7 @@ function expectHomeSnapshotReadsThePage(snapshot: ReturnType<typeof homeSnapshot
   expect(snapshot.panels).toHaveLength(4);
   expect(snapshot.play.tabs).toHaveLength(3);
   expect(snapshot.play.lines).toHaveLength(3);
-  expect(snapshot.play.games).toHaveLength(4);
+  expect(snapshot.play.games).toHaveLength(6); // Papelitos, Impostor, Pizarrazo, Math Duel, Rutas, Towers
   expect(snapshot.teams).toHaveLength(10);
   expect(snapshot.past.buttons).toHaveLength(1);
   expect(snapshot.menu.length).toBeGreaterThanOrEqual(5);
@@ -385,25 +390,40 @@ describe("Home without the module: the same content, the same behaviour", () => 
       page.q("#btn-signin")!.click();
       await tick(30);
       const panel = norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
-      expect(panel, mode).toContain("Entrá a URBANO");
+      expect(panel, mode).toContain("Entrá con tu correo y tu contraseña.");
       expect(panel, mode).toContain("Iniciar sesión");
+      expect(panel, mode).toContain("¿Primera vez?");
       expect(panel, mode).toContain("Crear cuenta");
-      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO|Sign in|First time|Password|Email address/);
+      // the words that are only in attributes come from the page's fallback table too
+      expect(page.q("[data-urbano-signin-panel] [data-close]")!.getAttribute("aria-label"), mode).toBe("Cerrar");
+      expect(page.q("[data-urbano-signin-panel] [data-reveal]")!.getAttribute("aria-label"), mode).toBe("Mostrar contraseña");
     }
   });
 
-  it("the header's own account controls open the same panel in Spanish: account button, then 'Crear cuenta', with the module gone", async () => {
+  it("the header's own account controls open the same panel in Spanish: the account button opens it directly, and 'Crear cuenta' leads to registration, with the module gone", async () => {
     for (const mode of FAILURES) {
+      const panelText = (page: Page) => norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
+      // the account button, with nobody signed in: the window itself, no sheet with choices first
       const page = await open("index.html", mode);
       page.q(".account-btn")!.click();
       await tick(30);
-      expect(page.q("#account-sheet")!.hidden, mode).toBe(false);
-      page.q('#account-sheet [data-account-action="register"]')!.click();
-      await tick(30);
       expect(page.q("#account-sheet")!.hidden, mode).toBe(true);
-      const panel = norm(page.doc.querySelector("[data-urbano-signin-panel]")?.textContent);
-      expect(panel, mode).toContain("Crear cuenta");
-      expect(panel, mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+      expect(page.q("[data-urbano-signin-panel]")!.style.display, mode).toBe("block");
+      expect(page.q("[data-urbano-signin-panel] [data-password-submit]"), mode).not.toBeNull();
+      page.q("[data-urbano-signin-panel] [data-switch-mode]")!.click();
+      await tick(30);
+      expect(page.q("[data-urbano-signin-panel] [data-send]"), mode).not.toBeNull();
+      expect(panelText(page), mode).toContain("Crear cuenta");
+      expect(panelText(page), mode).not.toMatch(/Log in|Create account|Enter URBANO/);
+      // and the page's own 'Crear cuenta' control opens the window on registration
+      const other = await open("index.html", mode);
+      other.q('[data-account-action="register"]')!.click();
+      await tick(30);
+      expect(other.q("#account-sheet")!.hidden, mode).toBe(true);
+      expect(other.q("[data-urbano-signin-panel] [data-send]"), mode).not.toBeNull();
+      expect(panelText(other), mode).toContain("Crear cuenta");
+      expect(panelText(other), mode).not.toMatch(/Log in|Create account|Enter URBANO/);
     }
   });
 
@@ -449,12 +469,11 @@ describe("URBANO Score without the module: loaded, in Spanish, with every condit
     });
   }
 
-  it("the name, descriptor and scope are on screen before and whatever happens to the list", async () => {
+  it("the name and the sports are on screen before and whatever happens to the list", async () => {
     for (const mode of FAILURES) {
       const page = await open("soccer-predictions.html", mode, { matches: [] });
       expect(page.text("h1")).toBe("URBANO Score");
-      expect(page.text(".score-descriptor")).toBe("Tus predicciones deportivas");
-      expect(page.text(".score-scope")).toBe("Por ahora solo hay fútbol disponible.");
+      expect(Array.from(page.doc.querySelectorAll(".score-sports .sport-name")).map((n) => n.textContent)).toEqual(["Fútbol", "Básquetbol", "Fútbol americano", "Béisbol"]);
       expect(page.doc.title).toBe("URBANO Score — URBANO Gaming");
     }
   });
@@ -544,8 +563,8 @@ describe("URBANO Score without the module: the same sections, the same access to
   const openMatch = () => futureMatch({ matchId: "m-open", kickoffAt: "2026-10-30T20:00:00.000Z" }); // a day after SCORE_NOW
 
   const section = (page: Page, id: string) => ({
-    id, heading: page.text(`#${id} > h2`), intro: page.text(`#${id} > .score-section-intro`),
-    cards: Array.from(page.doc.querySelectorAll(`#${id} [data-match-id]`)).map((c) => c.getAttribute("data-match-id")), empty: page.text(`#${id} > .empty-state`),
+    id, heading: page.text(`#${id} > h2, #${id} > .score-panel > .panel-head h2`), intro: page.text(`#${id} > .score-section-intro, #${id} > .score-panel:not(.lineup-upcoming) > .panel-body > .score-section-intro`),
+    cards: Array.from(page.doc.querySelectorAll(`#${id} [data-match-id]`)).map((c) => c.getAttribute("data-match-id")), empty: page.text(`#${id} > .empty-state, #${id} > .score-panel > .panel-body > .empty-state`),
   });
   const scoreSnapshot = (page: Page) => {
     const { doc, text } = page;
@@ -555,21 +574,32 @@ describe("URBANO Score without the module: the same sections, the same access to
       access: { label: doc.querySelector(".score-access")?.getAttribute("aria-label") ?? null, text: text(".score-access-link"), href: doc.querySelector(".score-access-link")?.getAttribute("href") ?? null, note: text(".score-access-note") },
       order: Array.from(doc.querySelectorAll("#content > section")).map((e) => e.id),
       sections: [section(page, "cartelera"), section(page, "historial")],
-      upcoming: block ? { hidden: block.hidden, title: text("#lineup-upcoming h3"), note: text("#lineup-upcoming .score-section-intro"), label: doc.getElementById("score-upcoming")?.getAttribute("aria-label") ?? null, role: doc.getElementById("score-upcoming")?.getAttribute("role") ?? null, rows: upcomingRows(doc, "#score-upcoming") } : null,
+      // which cards are open: the same with and without the language module
+      open: Array.from(doc.querySelectorAll(".panel-toggle")).map((b) => [b.getAttribute("aria-controls"), b.getAttribute("aria-expanded")]),
+      months: Array.from(doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => norm(h.textContent)),
+      upcoming: block ? { hidden: block.hidden, title: text("#lineup-upcoming h3"), note: text("#lineup-upcoming .score-section-intro"), soon: text("#lineup-upcoming .upcoming-soon"), label: doc.getElementById("score-upcoming")?.getAttribute("aria-label") ?? null, role: doc.getElementById("score-upcoming")?.getAttribute("role") ?? null, rows: upcomingRows(doc, "#score-upcoming") } : null,
       // the note about the crests: drawn after every successful drawing as the LAST child of #content, never in a loading or an error state
       crestsNote: (() => { const note = doc.querySelector(".score-crests-note"); const content = doc.getElementById("content"); return note ? { text: norm(note.textContent), last: content?.lastElementChild === note, parentIsContent: note.parentElement === content, count: doc.querySelectorAll(".score-crests-note").length } : null; })(),
       history: Array.from(doc.querySelectorAll("#historial [data-match-id]")).map((c) => ({ id: c.getAttribute("data-match-id"), result: norm(c.querySelector(".status-pill")?.textContent), prize: norm(c.querySelector("[data-prize-slot]")?.textContent) })),
     };
   };
   const ROWS_ES = [
-    ["N26-26", "next", "set", "sáb 7 nov · 🇭🇳 2:00 p. m.", "Preselección"], ["N26-27", "next", "set", "dom 8 nov · 🇭🇳 2:00 p. m.", "Preselección"], ["N26-46", "next", "tbc", "jue 19 nov · Horario por confirmar", "Preselección"],
-    ["N26-22", "next", "set", "dom 22 nov · 🇭🇳 10:30 a. m.", "Preselección"], ["N26-24", "next", "set", "dom 29 nov · 🇭🇳 10:30 a. m.", "Preselección"],
+    ["N26-26", "next", "set", "sáb 7", "2:00 p. m."], ["N26-27", "next", "set", "dom 8", "2:00 p. m."], ["N26-46", "next", "tbc", "jue 19", "Horario por confirmar"],
+    ["N26-22", "next", "set", "dom 22", "10:30 a. m."], ["N26-24", "next", "set", "dom 29", "10:30 a. m."],
   ];
+  // the Score page shows every announced match as an agenda under a heading for each month: the five of November and then 14 December to 31 January
+  const SIXTH_ES = ["DE26-015", "next", "set", "lun 14", "1:45 p. m."];
+  const LISTED = 120;
+  /** The first rows, word for word, and how many there are in all: the approved list itself is pinned in homePredictionsEntry.test.ts. */
+  const expectList = (snapshot: ReturnType<typeof scoreSnapshot>, first: unknown[], total: number) => {
+    expect(rowsOf(snapshot).slice(0, first.length)).toEqual(first);
+    expect(rowsOf(snapshot)).toHaveLength(total);
+  };
   const CRESTS_NOTE_ES = { text: "Los escudos solo identifican a los equipos. URBANO no está afiliado a estos clubes ni a las ligas o competiciones que se nombran, ni cuenta con su patrocinio o respaldo.", last: true, parentIsContent: true, count: 1 };
   const LOAD_ERROR_ES = "No pudimos cargar los partidos. Intentá de nuevo.";
   const HISTORY_ERROR_ES = "No pudimos cargar tu historial de participaciones y premios. Intentá de nuevo.";
-  const rowsOf = (snapshot: ReturnType<typeof scoreSnapshot>) => (snapshot.upcoming?.rows ?? []).map((r) => [r.id, r.state, r.time, r.when, r.chip]);
-  const ACCESS_ES = { label: "Accesos de URBANO Score", text: "Mis participaciones y premios", href: "#historial", note: "Tus participaciones en partidos finalizados y el estado de tus premios." };
+  const rowsOf = (snapshot: ReturnType<typeof scoreSnapshot>) => (snapshot.upcoming?.rows ?? []).map((r) => [r.id, r.state, r.time, r.day, r.when]);
+  const ACCESS_ES = { label: "Accesos de URBANO Score", text: "Mis participaciones y premios", href: "#historial", note: "" };
   const CLASICO_ES = { id: "clasico", result: "Resultado: 2–1", prize: "Premio obtenido: Pitcher gratis — todavía sin canjear — consultá con un anfitrión de URBANO." };
 
   /** The page with the module, and with each failure of it: the same snapshot, no raw key, nothing left on 'Cargando', and the access always has somewhere to go. */
@@ -587,7 +617,21 @@ describe("URBANO Score without the module: the same sections, the same access to
     return expected;
   }
 
-  it("the finished Clásico is in the History only, with its result, the member's participation and the prize; the Lineup says nothing is open and lists the shortlist (the match without an hour included, every one 'Preselección')", async () => {
+  it("on 12 December the Score page lists every match of December and January by month, each with its Honduras hour or what is still pending, with and without the module", async () => {
+    const snapshot = await sameWithoutTheModule({ matches: [clasico()], session: "A", mine: MINE, now: "2026-12-12T15:00:00Z" });
+    expectList(snapshot, [
+      SIXTH_ES,
+      ["DE26-201", "next", "set", "mar 15", "2:00 p. m."], ["DE26-202", "next", "set", "mar 15", "2:00 p. m."],
+      ["DE26-203", "next", "set", "mié 16", "2:00 p. m."], ["DE26-204", "next", "set", "mié 16", "2:00 p. m."],
+    ], 115);
+    expect(snapshot.upcoming!.rows.slice(0, 5).map((r) => r.teams.join(" vs "))).toEqual(["Juventus vs Monza", "Manchester City vs Bradford City", "Real Zaragoza vs FC Barcelona", "Liverpool vs AFC Bournemouth", "Napoli vs Fiorentina"]);
+    expect(snapshot.months).toEqual(["Diciembre 2026", "Enero 2027"]);
+    const when = (home: string, away: string) => { const row = snapshot.upcoming!.rows.find((r) => r.teams.join(" vs ") === `${home} vs ${away}`); return [row?.day, row?.when]; };
+    expect(when("Arsenal", "Brentford")).toEqual(["mar 5", "Horario por confirmar"]); // the date is settled, the hour is not
+    expect(when("Atlético de Madrid", "Racing de Santander")).toEqual(["Jornada del 10 ene · fecha y horario por confirmar", ""]); // neither is
+  });
+
+  it("the finished Clásico is in the History only, with its result, the member's participation and the prize; the Lineup says nothing is open and lists the shortlist (the match without an hour included, every one 'Próximamente')", async () => {
     const snapshot = await sameWithoutTheModule({ matches: [clasico()], session: "A", mine: MINE });
     expect(snapshot.lang).toBe("es");
     expect(snapshot.access).toEqual(ACCESS_ES);
@@ -597,11 +641,13 @@ describe("URBANO Score without the module: the same sections, the same access to
       { id: "historial", heading: "Historial", intro: "Partidos finalizados, con tu participación y tus premios.", cards: ["clasico"], empty: "" },
     ]);
     expect(snapshot.history).toEqual([CLASICO_ES]);
-    expect(snapshot.upcoming).toMatchObject({ hidden: false, title: "Próximos partidos (preselección)", note: "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.", label: "Lista de próximos partidos", role: "list" });
+    expect(snapshot.upcoming).toMatchObject({ hidden: false, title: "Próximos partidos", note: "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.", label: "Lista de próximos partidos", role: "list" });
     expect(snapshot.crestsNote).toEqual(CRESTS_NOTE_ES); // the same words, the same place (the last child of the content), with and without the language module
-    expect(rowsOf(snapshot)).toEqual(ROWS_ES);
-    expect(snapshot.upcoming!.rows.map((r) => r.teams.join(" vs "))).toEqual(["Valencia vs Real Madrid", "Atlético de Madrid vs FC Barcelona", "Motagua vs Olimpia", "Liverpool vs Manchester United", "Arsenal vs Manchester City"]);
-    expect(snapshot.upcoming!.rows.map((r) => r.opens)).toEqual(["", "", "", "", ""]); // no window hour: the server reported none
+    expectList(snapshot, ROWS_ES, LISTED);
+    expect(snapshot.upcoming!.soon).toBe("Próximamente"); // once, above the agenda
+    expect(snapshot.upcoming!.rows.map((r) => r.chip)).toEqual(Array(LISTED).fill(""));
+    expect(snapshot.upcoming!.rows.slice(0, 5).map((r) => r.teams.join(" vs "))).toEqual(["Valencia vs Real Madrid", "Atlético de Madrid vs FC Barcelona", "Motagua vs Olimpia", "Liverpool vs Manchester United", "Arsenal vs Manchester City"]);
+    expect(snapshot.upcoming!.rows.map((r) => r.opens)).toEqual(Array(LISTED).fill("")); // no window hour: the server reported none
     expect(snapshot.upcoming!.rows[2].datetime).toBe("2026-11-19"); // the match without an hour keeps a date and no instant
   });
 
@@ -609,14 +655,14 @@ describe("URBANO Score without the module: the same sections, the same access to
     const snapshot = await sameWithoutTheModule({ matches: [clasico(), openMatch()], session: "A", mine: MINE });
     expect(snapshot.sections.map((s) => [s.id, s.heading, s.cards, s.empty])).toEqual([["cartelera", "Cartelera", ["m-open"], ""], ["historial", "Historial", ["clasico"], ""]]);
     expect(snapshot.history).toEqual([CLASICO_ES]);
-    expect(rowsOf(snapshot)).toEqual(ROWS_ES);
+    expectList(snapshot, ROWS_ES, LISTED);
     expect(snapshot.access).toEqual(ACCESS_ES);
   });
 
   it("the server's word is honoured: an announced match it says is open is a card in the Lineup and leaves the preselection (which lists only matches that are just announced)", async () => {
     const snapshot = await sameWithoutTheModule({ matches: [clasico(), announcedMatch()], session: "A", mine: MINE });
     expect(snapshot.sections[0].cards).toEqual(["n26-26"]);
-    expect(rowsOf(snapshot)).toEqual(ROWS_ES.slice(1));
+    expectList(snapshot, [...ROWS_ES.slice(1), SIXTH_ES], LISTED - 1);
   });
 
   it("with no match at all both sections still exist, say so in Spanish, and the access to the history still works; the preselection is still listed", async () => {
@@ -627,12 +673,12 @@ describe("URBANO Score without the module: the same sections, the same access to
       { id: "historial", heading: "Historial", intro: "Partidos finalizados, con tu participación y tus premios.", cards: [], empty: "Todavía no hay partidos finalizados." },
     ]);
     expect(snapshot.history).toEqual([]);
-    expect(rowsOf(snapshot)).toEqual(ROWS_ES);
+    expectList(snapshot, ROWS_ES, LISTED);
     expect(snapshot.crestsNote).toEqual(CRESTS_NOTE_ES); // the note closes every successful drawing, matches or not
   });
 
   it("when every announced match has passed the preselection is not shown at all (no empty heading, no raw key), and the History and the access remain", async () => {
-    const snapshot = await sameWithoutTheModule({ matches: [clasico()], session: "A", mine: MINE, now: "2026-12-30T00:00:00Z" });
+    const snapshot = await sameWithoutTheModule({ matches: [clasico()], session: "A", mine: MINE, now: "2027-02-02T00:00:00Z" }); // after the last entry (31 January)
     expect(snapshot.upcoming).toMatchObject({ hidden: true, rows: [] });
     expect(snapshot.history).toEqual([CLASICO_ES]);
     expect(snapshot.access).toEqual(ACCESS_ES);
@@ -643,11 +689,11 @@ describe("URBANO Score without the module: the same sections, the same access to
   it("a server match that is the announced one under another spelling (a twin) is a card in the Lineup and its row leaves the shortlist, with and without the module; a server match with nothing in common leaves every row", async () => {
     const twin = await sameWithoutTheModule({ matches: [clasico(), respelled()], session: "A", mine: MINE });
     expect(twin.sections[0].cards).toEqual(["n26-26"]);
-    expect(rowsOf(twin)).toEqual(ROWS_ES.slice(1)); // Valencia CF – Real Madrid CF is the card; its row «Valencia – Real Madrid» would contradict it
+    expectList(twin, [...ROWS_ES.slice(1), SIXTH_ES], LISTED - 1); // Valencia CF – Real Madrid CF is the card; its row «Valencia – Real Madrid» would contradict it
     expect(twin.crestsNote).toEqual(CRESTS_NOTE_ES);
     const unrelated = await sameWithoutTheModule({ matches: [openElsewhere()], session: "A", mine: MINE });
     expect(unrelated.sections[0].cards).toEqual(["elsewhere"]);
-    expect(rowsOf(unrelated)).toEqual(ROWS_ES);
+    expectList(unrelated, ROWS_ES, LISTED);
   });
 
   it("the note about the crests is the last thing of a drawing and exists only in a drawing: not while the list is still loading, and not in the error state — the same with and without the module", async () => {
@@ -875,7 +921,7 @@ describe("negative controls", () => {
     // (words that the page draws in script; the ones written in its static markup, such as the access link, are held by the drift test above instead:
     // the markup is the Spanish first paint and stays on screen whatever the block says)
     const lines = [
-      '    "upcoming.state.next": "Preselección",\n', '    "pred.history.title": "Historial",\n',
+      '    "upcoming.state.next": "Próximamente",\n', '    "pred.history.title": "Historial",\n',
       '    "pred.lineup.upcomingNote": "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.",\n',
       '    "upcoming.disclaimer": "Los escudos solo identifican a los equipos. URBANO no está afiliado a estos clubes ni a las ligas o competiciones que se nombran, ni cuenta con su patrocinio o respaldo.",\n',
     ];

@@ -18,14 +18,28 @@
  * active Poker identity of every other tab, matching how Session
  * participant identity already works on this same page.
  *
+ * The table (Founder, 2026-12-13/14): a casino half oval with the dealer at the top, the community cards and pot in the middle and
+ * six seats along the curve (seat number 0 at the RIGHT end, 5 at the LEFT, so turns read clockwise). Positions are fixed: everyone
+ * sees the same table. Cards are dealt one by one with CSS animation only, and each card animates exactly once: the table is redrawn
+ * by comparing what this module GENERATES now with what it generated before (never with the screen, which the translator rewrites),
+ * so an unchanged card stays the same element however many polls arrive — see redraw() and dealNewCards().
+ *
+ * One table screen for everyone (Founder, 2026-12-14). renderPokerTable(container, viewer) takes either
+ *   - a seat: { pokerTableId, participantToken, seatNumber } (what join returns), or
+ *   - the screen that is nobody's seat, for a creator who only hosts: { pokerTableId, hostToken, spectator: true }. The same table with
+ *     no own-hand area and no action buttons, and bigger on a laptop or TV.
+ * The creator (the spectator screen, or a seat in a tab holding this table's host key) sees the room code large above the table
+ * (and above the seat choice) and gets "Start game"/"Continue" and "End Table" under it. Any other seat gets a "Continue" of its
+ * own only when the read model says the host is late.
+ *
  * Active Input Preservation (Poker Playtest UX Slice; see
  * ENGINEERING_PATTERNS.md's own named invariant): the live Bet/Raise
  * amount <input> must never be destroyed by a poll tick. The output is
  * split into a stable shell — #poker-live (screen-reader turn
  * announcements); #poker-table, the one green playing surface, holding
- * #poker-chrome (turn, pot, community cards, the player's own cards —
- * none of it is ever mid-edit, so it refreshes unconditionally every
- * successful poll), #poker-action-area (rebuilt only when the decision
+ * #poker-chrome (turn, dealer, pot, community cards, seats, the
+ * player's own cards — none of it is ever mid-edit; on every successful
+ * poll the parts that changed are redrawn), #poker-action-area (rebuilt only when the decision
  * it represents has genuinely changed — see renderPokerActionArea()) and
  * #poker-notice (the connection notice, last); and #poker-info, outside
  * the table, holding the hand result, the players and the room details
@@ -57,6 +71,9 @@
  */
 (function (global) {
   const POKER_SEAT_STORAGE_KEY = "urbano_poker_seat";
+  // Written by host.html when the creator of a table chooses to sit down at it: { pokerTableId, roomCode, hostToken }.
+  const POKER_HOST_STORAGE_KEY = "urbano_poker_host";
+  const TABLE_SEATS = 6;
 
   function savePokerSeat(seat) {
     sessionStorage.setItem(POKER_SEAT_STORAGE_KEY, JSON.stringify(seat));
@@ -70,6 +87,25 @@
   }
   function clearPokerSeat() {
     sessionStorage.removeItem(POKER_SEAT_STORAGE_KEY);
+  }
+  // The host key of THIS table, or null: a key left over from another table gives nothing.
+  function loadPokerHost(pokerTableId) {
+    try {
+      const host = JSON.parse(sessionStorage.getItem(POKER_HOST_STORAGE_KEY) || "null");
+      return host && host.pokerTableId === pokerTableId && typeof host.hostToken === "string" && host.hostToken ? host : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Before joining there is only the room code to go by: whether this tab holds the key of the table that has it.
+  function holdsKeyForRoom(roomCode) {
+    try {
+      const host = JSON.parse(sessionStorage.getItem(POKER_HOST_STORAGE_KEY) || "null");
+      return !!(host && host.roomCode === roomCode && typeof host.hostToken === "string" && host.hostToken);
+    } catch {
+      return false;
+    }
   }
 
   // A seat's display name is chosen by whoever joined the table, so it is escaped wherever it is written into the HTML templates below.
@@ -162,12 +198,28 @@
     return crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random();
   }
 
-  async function joinPokerTable(roomCode, displayName) {
+  // Who sits where, readable before joining: { maxSeats, seats: [{ seatNumber, displayName }] }.
+  async function loadSeats(roomCode) {
+    return pokerApiFetch(`/api/gaming/poker/tables/${encodeURIComponent(roomCode)}/seats`);
+  }
+
+  // Without a seatNumber the server gives the lowest free seat. The creator sends their host token, which marks the seat as theirs.
+  async function joinPokerTable(roomCode, displayName, seatNumber, hostToken) {
+    const body = { displayName };
+    if (Number.isInteger(seatNumber)) body.seatNumber = seatNumber;
+    if (hostToken) body.hostToken = hostToken;
     return pokerApiFetch(`/api/gaming/poker/tables/${roomCode}/join`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ displayName }),
+      body: JSON.stringify(body),
     });
+  }
+
+  // The token that starts hands and ends the table for this viewer, or null. A seat has it only where this tab holds the table's key.
+  function hostTokenFor(viewer) {
+    if (viewer.spectator) return viewer.hostToken || null;
+    const host = loadPokerHost(viewer.pokerTableId);
+    return host ? host.hostToken : null;
   }
 
   async function sendPokerAction(seat, pokerHandId, actionType, amount) {
@@ -276,7 +328,7 @@
   function resultName(state, seatNumber, mySeatNumber) {
     if (seatNumber === mySeatNumber) return "You";
     const seatInfo = findSeat(state, seatNumber);
-    if (!seatInfo) return `Seat ${seatNumber}`;
+    if (!seatInfo) return `Seat ${seatNumber + 1}`;
     return /^\s*you\s*$/i.test(seatInfo.displayName) ? `${seatInfo.displayName} (another player)` : seatInfo.displayName;
   }
   // The chips a seat bet this hand, as the read model reports it (not a profit figure: nothing is subtracted).
@@ -285,23 +337,39 @@
     return seatInfo && seatInfo.inCurrentHand && seatInfo.committedThisHand > 0 ? seatInfo.committedThisHand : 0;
   }
 
+  // The one seat left with chips once a hand has ended, or null while the game can go on. A newcomer brings chips, so it can.
+  function chipHolder(state) {
+    if (!state.currentHandId || state.street !== "COMPLETE") return null;
+    const holders = (state.seats || []).filter((s) => s.stack > 0);
+    return holders.length === 1 ? holders[0] : null;
+  }
+
   // What the player is waiting for / being asked to do, as plain text parts. `name` is raw (unescaped) and optional.
-  function describeTurn(state, mySeatNumber) {
-    if (isClosed(state)) return { kind: "closed", before: "This table has ended. Thanks for playing.", name: null, after: "" };
-    if (!state.currentHandId) return { kind: "idle", before: "Waiting for the host to deal.", name: null, after: "" };
+  // mySeatNumber is null on the screen that is nobody's seat: it is never "you" and never "the next hand". isHost is the creator's
+  // own screen, seated or not: it is never told to wait for the host, but which button under the table to tap.
+  function describeTurn(state, mySeatNumber, isHost) {
+    const say = (kind, before, name, after) => ({ kind, before, name: name === undefined ? null : name, after: after || "" });
+    if (isClosed(state)) return say("closed", "This table has ended. Thanks for playing.");
+    if (!state.currentHandId) return say("idle", isHost ? "Tap Start game below." : "Waiting for the host to deal.");
     const me = findSeat(state, mySeatNumber);
-    if (!me || !me.inCurrentHand) return { kind: "next", before: "You'll join the next hand.", name: null, after: "" };
-    if (state.street === "COMPLETE") {
-      return { kind: "complete", before: "Hand complete. Waiting for the host to deal the next hand.", name: null, after: "" };
+    // A seat dealt into the hand in progress still has the chips it started it with, so none here means none left.
+    const broke = !!me && me.stack <= 0;
+    const holder = chipHolder(state);
+    if (holder) {
+      if (holder.seatNumber === mySeatNumber) return say("over", "Game over. You have all the chips.");
+      return say("over", (broke ? "Out of chips. " : "") + "Game over. ", resultName(state, holder.seatNumber, mySeatNumber), " has all the chips.");
     }
-    if (state.street === "SHOWDOWN") return { kind: "showdown", before: "Showdown. Waiting for the result.", name: null, after: "" };
-    if (state.myLegalActions) return { kind: "mine", before: "Your turn", name: null, after: "" };
-    const prefix = me.folded ? "You folded. " : me.allIn ? "You're all-in. " : "";
+    const complete = state.street === "COMPLETE";
+    if (broke) return say("out", complete && isHost ? "Out of chips. Tap Continue below." : "Out of chips");
+    if (complete && isHost) return say("complete", "Hand complete. Tap Continue below.");
+    if (mySeatNumber !== null && (!me || !me.inCurrentHand)) return say("next", "You'll join the next hand.");
+    if (complete) return say("complete", "Hand complete. Waiting for the host to deal the next hand.");
+    if (state.street === "SHOWDOWN") return say("showdown", "Showdown. Waiting for the result.");
+    if (state.myLegalActions) return say("mine", "Your turn");
+    const prefix = !me ? "" : me.folded ? "You folded. " : me.allIn ? "You're all-in. " : "";
     const actor = (state.seats || []).find((s) => s.isCurrentActor);
-    if (actor && actor.seatNumber !== mySeatNumber) {
-      return { kind: "waiting", before: prefix + "Waiting for ", name: actor.displayName, after: " to act" };
-    }
-    return { kind: "waiting", before: prefix + "Waiting for the table to continue.", name: null, after: "" };
+    if (actor && actor.seatNumber !== mySeatNumber) return say("waiting", prefix + "Waiting for ", actor.displayName, " to act");
+    return say("waiting", prefix + "Waiting for the table to continue.");
   }
   function turnPlainText(turn) {
     return turn.before + (turn.name !== null && turn.name !== undefined ? turn.name : "") + (turn.after || "");
@@ -311,7 +379,7 @@
   }
 
   // ------------------------------------------------------------------------------------------------------------------------------
-  // Chrome (rebuilt on every successful poll — contains no editable control)
+  // Chrome (redrawn on successful polls — contains no editable control)
   // ------------------------------------------------------------------------------------------------------------------------------
 
   // Poker Playtest UX Slice (showdown transparency, §6-8): every
@@ -375,6 +443,25 @@
       .join("");
   }
 
+  // The winner of a hand that ended without a showdown, or null. Named only when the evidence is unambiguous: exactly one payee, that
+  // seat is not folded, every pot lists only that seat as eligible, and every other seat that was dealt in is marked folded (so
+  // "everyone else in the hand folded" is itself true).
+  function soleFoldWinner(state) {
+    const hr = state.handResult;
+    const payoutBySeat = payoutsBySeat(hr);
+    const payeeSeats = Object.keys(payoutBySeat).map(Number).filter((n) => payoutBySeat[n] > 0);
+    const sole = payeeSeats.length === 1 ? payeeSeats[0] : null;
+    const soleSeat = sole === null ? null : findSeat(state, sole);
+    const unambiguous =
+        sole !== null &&
+        !!soleSeat &&
+        !soleSeat.folded &&
+        (hr.pots || []).length > 0 &&
+        hr.pots.every((p) => Array.isArray(p.eligibleSeatNumbers) && p.eligibleSeatNumbers.length === 1 && p.eligibleSeatNumbers[0] === sole) &&
+        (state.seats || []).every((x) => x.seatNumber === sole || !x.inCurrentHand || x.folded);
+    return unambiguous ? sole : null;
+  }
+
   function buildResultHtml(state, mySeatNumber) {
     const hr = state.handResult;
     if (!hr) return "";
@@ -388,6 +475,7 @@
     let headlineHtml = "Hand complete";
     let detail = "";
     let iWon = false;
+    let announcesWinner = false; // gold: only a card that names who won (or who tied)
     let partsNote = false;
     let sub;
 
@@ -396,24 +484,16 @@
       // The headline stays neutral. Who won which pot is stated per player below, and only where the record supports it.
       const verbs = showdownVerbs(hr);
       iWon = verbs.explicitWinners.has(mySeatNumber);
+      announcesWinner = verbs.explicitWinners.size > 0;
       // "No chips" is a statement about the record, so it is made only when the record is complete enough to bear it out.
       if (played && myPayout > 0) detail = `Your payout: ${fmt(myPayout)} chips${putIn(state, mySeatNumber) > 0 ? ` (you put in ${fmt(putIn(state, mySeatNumber))})` : ""}`;
       else if (played && verbs.usable) detail = "You received no chips this hand.";
       partsNote = verbs.partsDiffer;
     } else {
       sub = `Hand ${escapeHtml(String(state.currentHandOrdinal))} · Ended without a showdown`;
-      // Name a winner only when the evidence is unambiguous: exactly one payee, that seat is not folded, every pot lists only that seat
-      // as eligible, and every other seat that was dealt in is marked folded (so "everyone else in the hand folded" is itself true).
-      const sole = payeeSeats.length === 1 ? payeeSeats[0] : null;
-      const soleSeat = sole === null ? null : findSeat(state, sole);
-      const unambiguous =
-        sole !== null &&
-        !!soleSeat &&
-        !soleSeat.folded &&
-        (hr.pots || []).length > 0 &&
-        hr.pots.every((p) => Array.isArray(p.eligibleSeatNumbers) && p.eligibleSeatNumbers.length === 1 && p.eligibleSeatNumbers[0] === sole) &&
-        (state.seats || []).every((x) => x.seatNumber === sole || !x.inCurrentHand || x.folded);
-      if (unambiguous) {
+      const sole = soleFoldWinner(state);
+      if (sole !== null) {
+        announcesWinner = true;
         if (sole === mySeatNumber) {
           iWon = true;
           headlineHtml = "You won — everyone else in the hand folded";
@@ -432,7 +512,7 @@
     const payoutLines = buildPayoutLines(state, mySeatNumber, listed);
     const anyPayout = payeeSeats.length > 0;
 
-    return `<div class="pk-panel poker-result-card${iWon ? " poker-result-win" : ""}" role="group" aria-label="Hand result">
+    return `<div data-slot="result" class="pk-panel poker-result-card${announcesWinner ? " ug-win" : ""}${iWon ? " poker-result-win" : ""}" role="group" aria-label="Hand result">
       <div class="pk-result-sub">${sub}</div>
       <div class="pk-result-headline">${headlineHtml}</div>
       ${detail ? `<div class="pk-result-detail">${detail}</div>` : ""}
@@ -458,7 +538,7 @@
         betting && s.isCurrentActor ? '<span class="seat-badge turn">Acting</span>' : "",
         hasHand && s.allIn ? '<span class="seat-badge allin">All-in</span>' : "",
         hasHand && s.folded ? '<span class="seat-badge out">Folded</span>' : "",
-        hasHand && !s.inCurrentHand ? '<span class="seat-badge wait">Joins next hand</span>' : "",
+        hasHand && !s.inCurrentHand ? `<span class="seat-badge wait">${s.stack > 0 ? "Joins next hand" : "Out of chips"}</span>` : "",
       ].join("");
       const left = chipsLeft(s, inProgress);
       const inPot = inProgress && s.committedThisHand > 0 ? `<span class="pk-seat-pot">${fmt(s.committedThisHand)} in the pot</span>` : "";
@@ -482,14 +562,22 @@
   // ------------------------------------------------------------------------------------------------------------------------------
 
   // Whose turn it is, in words (the colour is only emphasis). It stays inside the table so nobody has to scroll to learn whether to act.
+  // (data-slot names a section for redraw(); data-parts marks an element whose children are redrawn one by one; data-deal holds the
+  // hand those children belong to, so a new hand always gets new elements.)
   function buildTurnHtml(turn) {
-    return `<div class="pk-turn is-${turn.kind}" role="group" aria-label="Whose turn">${turnHtml(turn)}</div>`;
+    return `<div data-slot="turn" class="pk-turn is-${turn.kind}" role="group" aria-label="Whose turn">${turnHtml(turn)}</div>`;
+  }
+  const handKey = (state) => escapeHtml(String(state.currentHandId || ""));
+
+  // The croupier's hands and the deck: a picture only (the rotating dealer BUTTON is the "D" at a seat).
+  function buildDealerHtml() {
+    return `<div data-slot="dealer" class="pk-sec pk-dealer" aria-hidden="true"><div class="pk-dealer-art"></div></div>`;
   }
 
   function buildPotHtml(state) {
     if (!state.currentHandId) return "";
     const inProgress = handInProgress(state);
-    return `<div class="pk-sec pk-pot">
+    return `<div data-slot="pot" class="pk-sec pk-pot">
       <div class="pk-potrow">
         <span class="pk-pot-label">${inProgress ? "Pot" : "Final pot"}</span>
         <span class="pk-pot-value">${fmt(state.pot)}</span>
@@ -505,9 +593,9 @@
     const slots = [];
     for (let i = 0; i < 5; i++) slots.push(board[i] ? renderCard(board[i]) : `<div class="playing-card slot" aria-hidden="true"></div>`);
     const boardLabel = board.length ? "Community cards: " + board.map(cardName).join(", ") : "Community cards: none yet";
-    return `<div class="pk-sec pk-board">
-      <div class="pk-board-label"><span>Community cards</span> <span class="pk-count">${board.length} of 5</span></div>
-      <div class="board-cards" role="group" aria-label="${boardLabel}">${slots.join("")}</div>
+    return `<div data-slot="board" data-parts class="pk-sec pk-board">
+      <div class="pk-board-label pk-sr-only"><span>Community cards</span> <span class="pk-count">${board.length} of 5</span></div>
+      <div data-parts data-deal="${handKey(state)}" class="board-cards" role="group" aria-label="${boardLabel}">${slots.join("")}</div>
     </div>`;
   }
 
@@ -519,15 +607,220 @@
     const hr = state.handResult;
     const revealed = !!(hr && hr.showdownHands && hr.showdownHands[String(mySeatNumber)]);
     const note = folded ? `<span class="seat-badge out">Folded</span>` : revealed ? "" : `<span class="pk-private">Only you can see these</span>`;
-    return `<div class="pk-sec pk-hand${folded ? " is-folded" : ""}" role="group" aria-label="Your cards">
+    return `<div data-slot="hand" data-parts class="pk-sec pk-hand${folded ? " is-folded" : ""}" role="group" aria-label="Your cards">
       <div class="pk-title"><span>Your cards</span>${note}</div>
-      <div class="hole-cards">${state.myHoleCards.map((c) => renderCard(c)).join("")}</div>
+      <div data-parts data-deal="${handKey(state)}" class="hole-cards">${state.myHoleCards.map((c) => renderCard(c)).join("")}</div>
     </div>`;
   }
 
-  // The part of the table rebuilt on every successful poll. It contains nothing editable.
+  const initialOf = (name) => escapeHtml((Array.from(String(name).trim())[0] || "?").toLocaleUpperCase());
+
+  // Gold at a seat follows the same evidence as the result card: showdown winners as showdownVerbs() states them, or the one
+  // unambiguous winner of a hand everyone else folded.
+  function winnerSeats(state) {
+    const hr = state.handResult;
+    if (!hr) return new Set();
+    if (hr.showdownHands) return showdownVerbs(hr).explicitWinners;
+    const sole = soleFoldWinner(state);
+    return new Set(sole === null ? [] : [sole]);
+  }
+
+  // One place along the curve. Its two parts (cards, then everything else) are redrawn apart, so a change of chips or turn never
+  // touches a card in flight.
+  function buildSpotHtml(state, number, mySeatNumber, winners) {
+    const player = findSeat(state, number);
+    const spot = (classes, label, cards, info) =>
+      `<div data-parts class="pk-spot pk-p${Number(number)}${classes}" role="group" aria-label="${label}">` +
+      `<div data-parts data-deal="${handKey(state)}" class="pk-spot-cards">${cards}</div>` +
+      `<div class="pk-spot-info">${info}</div></div>`;
+    if (!player) {
+      return spot(" is-empty", `Seat ${number + 1}: empty`, "", `<div class="pk-spot-face"><span class="pk-spot-initial" aria-hidden="true">${number + 1}</span></div><span class="pk-spot-label" aria-hidden="true">Empty</span>`);
+    }
+    const hasHand = !!state.currentHandId;
+    const me = number === mySeatNumber;
+    const acting = bettingOpen(state) && player.isCurrentActor;
+    const folded = hasHand && player.folded;
+    const waiting = hasHand && !player.inCurrentHand;
+    const winner = winners.has(number);
+    const shown = hasHand && Array.isArray(player.revealedHoleCards) ? player.revealedHoleCards : null;
+    let cards = "";
+    if (shown) cards = shown.map((c) => renderCard(c, "pk-peek")).join("");
+    else if (hasHand && !isClosed(state) && player.inCurrentHand && !player.folded) cards = renderCard(null, "pk-tiny") + renderCard(null, "pk-tiny");
+
+    const mark = (cls, text) => `<span class="pk-spot-mark ${cls}">${text}</span>`;
+    const marks = [
+      acting ? `<span class="pk-sr-only">Acting</span>` : "",
+      bettingOpen(state) && player.committedThisStreet > 0 ? mark("is-bet", `<span class="pk-sr-only">Bet</span> <span>${fmt(player.committedThisStreet)}</span>`) : "",
+      hasHand && player.allIn ? mark("is-allin", "All-in") : "",
+      folded ? mark("is-out", "Folded") : "",
+      winner ? mark("is-win", "Winner") : "",
+      waiting ? `<span class="pk-sr-only">${player.stack > 0 ? "Joins next hand" : "Out of chips"}</span>` : "",
+    ].join("");
+    const button = hasHand && player.isDealer ? `<span class="pk-spot-button"><span aria-hidden="true">D</span><span class="pk-sr-only">Dealer button</span></span>` : "";
+    const classes = [me ? "is-me" : "", acting ? "is-turn" : "", folded ? "is-folded" : "", waiting ? "is-waiting" : "", winner ? "is-winner" : ""]
+      .filter(Boolean)
+      .map((c) => " " + c)
+      .join("");
+    return spot(
+      classes,
+      `Seat ${number + 1}: ${escapeHtml(player.displayName)}${me ? " (you)" : ""}`,
+      cards,
+      `<div class="pk-spot-face"><span class="pk-spot-initial" aria-hidden="true">${initialOf(player.displayName)}</span>${button}</div>` +
+        `<span class="pk-spot-name" aria-hidden="true">${escapeHtml(player.displayName)}</span>` +
+        (me ? `<span class="pk-spot-you" aria-hidden="true">You</span>` : "") +
+        `<span class="pk-spot-chips"><span>${fmt(chipsLeft(player, handInProgress(state)))}</span> <span class="pk-sr-only">chips</span></span>` +
+        marks
+    );
+  }
+
+  // Six places, always. (A seat number beyond them cannot exist any more; the guard stays so nobody is ever left off the screen.)
+  function buildRingHtml(state, mySeatNumber) {
+    const numbers = Array.from({ length: TABLE_SEATS }, (_, i) => i);
+    (state.seats || []).forEach((s) => {
+      if (Number.isInteger(s.seatNumber) && numbers.indexOf(s.seatNumber) === -1) numbers.push(s.seatNumber);
+    });
+    const winners = winnerSeats(state);
+    const spots = numbers.map((n) => buildSpotHtml(state, n, mySeatNumber, winners)).join("");
+    return `<div data-slot="ring" data-parts class="pk-sec pk-ring" role="group" aria-label="Seats at the table"><div class="pk-rail" aria-hidden="true"></div>${spots}</div>`;
+  }
+
+  // The part of the table redrawn on every successful poll. It contains nothing editable.
   function buildChromeHtml(state, mySeatNumber, turn) {
-    return [buildTurnHtml(turn), buildPotHtml(state), buildBoardHtml(state), buildHandHtml(state, mySeatNumber)].join("");
+    return [buildTurnHtml(turn), buildDealerHtml(), buildPotHtml(state), buildBoardHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber)].join("");
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------------------
+  // Redrawing without restarting anything. A CSS animation starts again whenever its element is new or moved, so an element is
+  // replaced only when the HTML generated for it differs from the HTML it was made from, and kept elements are never moved.
+  // ------------------------------------------------------------------------------------------------------------------------------
+
+  const DRAWN = new WeakMap(); // element on screen -> the element this module generated it from, never touched afterwards
+
+  function adopt(made) {
+    const copy = made.cloneNode(true);
+    (function link(onScreen, source) {
+      DRAWN.set(onScreen, source);
+      for (let i = 0; i < source.children.length; i++) link(onScreen.children[i], source.children[i]);
+    })(copy, made);
+    return copy;
+  }
+
+  function update(onScreen, next) {
+    const was = DRAWN.get(onScreen);
+    if (was.outerHTML === next.outerHTML) return;
+    const inPlace = next.hasAttribute("data-parts") && was.getAttribute("data-deal") === next.getAttribute("data-deal") && was.children.length === next.children.length;
+    if (!inPlace) {
+      onScreen.replaceWith(adopt(next));
+      return;
+    }
+    new Set([...was.getAttributeNames(), ...next.getAttributeNames()]).forEach((name) => {
+      const value = next.getAttribute(name);
+      if (was.getAttribute(name) === value) return;
+      if (value === null) onScreen.removeAttribute(name);
+      else onScreen.setAttribute(name, value);
+    });
+    for (let i = 0; i < next.children.length; i++) update(onScreen.children[i], next.children[i]);
+    DRAWN.set(onScreen, next);
+  }
+
+  // Brings root's children to what `html` describes. Anything not drawn from here (the "Out of date" tag) is removed.
+  function redraw(root, html) {
+    const template = root.ownerDocument.createElement("template");
+    template.innerHTML = html;
+    const wanted = Array.from(template.content.children);
+    const slot = (el) => el.getAttribute("data-slot") || el.outerHTML;
+    const keys = new Set(wanted.map(slot));
+    Array.from(root.children).forEach((el) => {
+      if (!DRAWN.has(el) || !keys.has(slot(DRAWN.get(el)))) el.remove();
+    });
+    wanted.forEach((next, i) => {
+      const here = root.children[i];
+      if (here && slot(DRAWN.get(here)) === slot(next)) update(here, next);
+      else root.insertBefore(adopt(next), here || null);
+    });
+    while (root.children.length > wanted.length) root.lastElementChild.remove();
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------------------
+  // Dealing. The animation is in the stylesheet: .pk-deal flies a card from the deck, .pk-flip turns it face up, .pk-dN is its
+  // turn in the queue. The classes are added to elements just drawn, and are not part of the generated HTML, so a later poll that
+  // generates the same card leaves the element (and its animation) alone.
+  // ------------------------------------------------------------------------------------------------------------------------------
+
+  // The dealt seats by number, starting after the dealer button (the server's own dealing order).
+  function dealingOrder(state) {
+    const numbers = (state.seats || []).filter((s) => s.inCurrentHand).map((s) => Number(s.seatNumber)).sort((a, b) => a - b);
+    const dealer = (state.seats || []).find((s) => s.isDealer);
+    const at = dealer ? numbers.indexOf(dealer.seatNumber) : -1;
+    return numbers.slice(at + 1).concat(numbers.slice(0, at + 1));
+  }
+
+  // `before` is what the previous successful response showed; a first render has none, so nothing already on the table is replayed.
+  // Returns how many cards are in the queue when community cards are among them, else 0.
+  function dealNewCards(chrome, state, before) {
+    if (!state.currentHandId || isClosed(state)) return 0;
+    const newHand = state.currentHandId !== before.handId;
+    let turn = 0;
+    let thrown = 0;
+    const animate = (card, motion) => {
+      if (card) card.classList.add(motion, "pk-d" + Math.min(turn, 19));
+    };
+    if (newHand) {
+      const order = dealingOrder(state);
+      for (let round = 0; round < 2; round++) {
+        for (const number of order) {
+          animate(chrome.querySelectorAll(`.pk-spot.pk-p${number} .playing-card`)[round], "pk-deal");
+          turn++;
+          thrown++;
+        }
+      }
+      // Once the round is over, the player's own two cards turn face up.
+      chrome.querySelectorAll(".hole-cards > .playing-card").forEach((card) => {
+        animate(card, "pk-flip");
+        turn++;
+      });
+    }
+    const board = chrome.querySelectorAll(".board-cards > .playing-card");
+    let community = 0;
+    for (let i = newHand ? 0 : before.board; i < (state.board || []).length; i++) {
+      animate(board[i], "pk-deal");
+      turn++;
+      thrown++;
+      community++;
+    }
+    if (thrown) moveDealerHands(chrome, thrown);
+    return community ? turn : 0;
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------------------
+  // The winner is told only once the community cards have landed. What tells it (the turn line, the gold at the seats, the result
+  // card) gets .pk-reveal and a .pk-dN wait, only on an element drawn just now, so nothing already seen is taken back.
+  // ------------------------------------------------------------------------------------------------------------------------------
+
+  const DEAL_STEP_MS = 180; // one .pk-dN step in the stylesheet
+  const WINNER_PARTS = ".pk-turn, .pk-spot.is-winner .pk-spot-initial, .pk-spot.is-winner .pk-spot-name, .pk-spot-mark.is-win, .poker-result-card";
+
+  // `shown` is what was on screen before this redraw. The queue is remembered, so a result that arrives while the cards are still
+  // flying waits for what is left of it.
+  function holdWinner(container, state, ctx, queued, shown) {
+    const now = Date.now();
+    // Two steps past the queue: the last card has landed by then.
+    if (queued) ctx.landing = { handId: state.currentHandId, at: now + (queued + 2) * DEAL_STEP_MS };
+    const landing = ctx.landing;
+    if (state.street !== "COMPLETE" || !landing || landing.handId !== state.currentHandId || landing.at <= now) return;
+    const wait = Math.min(Math.ceil((landing.at - now) / DEAL_STEP_MS), 19);
+    container.querySelectorAll(WINNER_PARTS).forEach((el) => {
+      if (!shown.has(el)) el.classList.add("pk-reveal", "pk-d" + wait);
+    });
+  }
+
+  // One small throwing motion per card. A fresh element is what starts the motion again.
+  function moveDealerHands(chrome, cards) {
+    const art = chrome.querySelector(".pk-dealer-art");
+    if (!art) return;
+    const fresh = adopt(DRAWN.get(art));
+    fresh.classList.add("pk-throwing", "pk-throws-" + Math.min(cards, 17));
+    art.replaceWith(fresh);
   }
 
   // While the table is out of date a small tag sits in the table's own top band. It is positioned out of the flow (CSS reserves the band
@@ -569,7 +862,7 @@
   function buildInfoHtml(state, mySeatNumber) {
     return (
       buildResultHtml(state, mySeatNumber) +
-      `<div class="pk-panel pk-info" role="group" aria-label="Table information">${buildSeatsHtml(state, mySeatNumber)}${buildRoomHtml(state)}</div>`
+      `<div data-slot="info" class="pk-panel pk-info" role="group" aria-label="Table information">${buildSeatsHtml(state, mySeatNumber)}${buildRoomHtml(state)}</div>`
     );
   }
 
@@ -582,17 +875,20 @@
   function getContext(container) {
     let ctx = CONTEXTS.get(container);
     if (!ctx) {
-      ctx = { requestSeq: 0, appliedSeq: 0, stale: false, busy: false, hasRendered: false, lastOkAt: null, announced: "" };
+      // viewer is who the last successful response was drawn for: the buttons under the table act for that one.
+      ctx = { requestSeq: 0, appliedSeq: 0, stale: false, busy: false, hasRendered: false, lastOkAt: null, announced: "", seen: null, landing: null, viewer: null, hostBusy: false, continueBusy: false, handOver: false, gameOver: false, firstDealer: null, players: [] };
       CONTEXTS.set(container, ctx);
     }
     return ctx;
   }
 
   // The shell is created once per container and left alone afterwards, so the editable subtree and the notice survive every poll.
-  //   #poker-table  the ONE green playing surface: #poker-chrome (turn, pot, community cards, the player's cards, rebuilt every poll),
+  //   #poker-table  the ONE green playing surface: #poker-chrome (turn, dealer, pot, community cards, seats, the player's cards),
   //                 #poker-action-area (the actions and amount field, rebuilt only when the decision changes) and #poker-notice (the
   //                 connection notice, last, so it never moves the controls)
-  //   #poker-info   outside the table: the hand result, the players, the room details (rebuilt every poll)
+  //   #poker-info   outside the table: the hand result, the players, the room details (the parts that changed are redrawn)
+  // Between the two come #poker-host-controls (the creator) or #poker-continue (another seat, when the host is late); the creator
+  // also has #poker-room-code above the table.
   function ensureShell(container, ctx) {
     container.classList.add("pk-root");
     let live = container.querySelector("#poker-live");
@@ -621,6 +917,8 @@
       ctx.hasRendered = false;
       ctx.lastOkAt = null;
       ctx.announced = "";
+      ctx.seen = null;
+      ctx.landing = null;
     }
     return { live, table, chrome, area, notice, info };
   }
@@ -666,6 +964,7 @@
   // thing in the action area, so writing it moves nothing above it), and taken back when the table refreshes. Only an empty line or a
   // "Sending…" line is replaced; a failure message from an earlier action is never overwritten, here or by a press of Enter.
   function syncActionState(container, ctx) {
+    syncHostControls(container, ctx);
     const area = container.querySelector("#poker-action-area");
     if (!area) return;
     const blocked = ctx.busy || ctx.stale;
@@ -688,20 +987,321 @@
     }
   }
 
+  // ------------------------------------------------------------------------------------------------------------------------------
+  // Under the table. The creator starts hands and ends the table from there; before the first hand they may say who deals it. Without
+  // this table's host key nothing is added for them. Any other seat gets one "Continue", only once the host is late.
+  // ------------------------------------------------------------------------------------------------------------------------------
+
+  const END_TABLE_QUESTION = "End this table? Players will no longer be able to join or start a new hand. This cannot be undone.";
+  const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
+
+  function say(panel, text, isError) {
+    const line = panel.querySelector(".msg");
+    line.className = isError ? "msg error" : "msg";
+    line.textContent = text;
+  }
+
+  // "Automatic" plus every seated player with chips, as toggle buttons. Redrawn like the table, so a button that stays keeps its focus.
+  function drawDealerChoices(panel, ctx) {
+    const choice = (number, label) =>
+      `<button type="button" data-slot="d${number === null ? "" : Number(number)}" data-parts class="pk-choice" data-dealer="${number === null ? "" : Number(number)}" aria-pressed="${number === ctx.firstDealer}">${label}</button>`;
+    redraw(
+      panel.querySelector(".pk-choices"),
+      choice(null, "Automatic") + ctx.players.map((p) => choice(p.seatNumber, `<span class="pk-choice-name">${escapeHtml(p.displayName)}</span>`)).join("")
+    );
+  }
+
+  function renderHostControls(container, viewer, state, ctx, info) {
+    let panel = container.querySelector("#poker-host-controls");
+    if (!hostTokenFor(viewer) || isClosed(state)) {
+      if (panel) panel.remove();
+      return;
+    }
+    if (!panel) {
+      panel = container.ownerDocument.createElement("div");
+      panel.id = "poker-host-controls";
+      panel.className = "pk-panel pk-host";
+      panel.setAttribute("role", "group");
+      panel.setAttribute("aria-label", "Host controls");
+      panel.innerHTML =
+        `<div class="pk-title"><span>You are the host</span></div>` +
+        `<div class="pk-first-dealer" role="group" aria-label="Who deals first?" hidden>` +
+        `<div class="pk-title"><span>Who deals first?</span></div><div class="pk-choices"></div></div>` +
+        `<div class="pk-host-buttons">` +
+        `<button type="button" class="pk-host-btn is-start" data-host="hand"></button>` +
+        `<button type="button" class="pk-host-btn is-end" data-host="close">End Table</button>` +
+        `</div>` +
+        `<p class="msg" role="status"></p>`;
+      panel.addEventListener("click", (event) => {
+        const button = event.target.closest("button");
+        if (!button) return;
+        if (button.dataset.host) {
+          hostCommand(container, ctx, button.dataset.host);
+          return;
+        }
+        ctx.firstDealer = button.dataset.dealer === "" ? null : Number(button.dataset.dealer);
+        drawDealerChoices(panel, ctx);
+      });
+      ctx.hostBusy = false;
+      ctx.startLabel = null;
+      ctx.firstDealer = null;
+      container.insertBefore(panel, info);
+    }
+    ctx.handOver = !state.currentHandId || state.street === "COMPLETE";
+    ctx.gameOver = !!chipHolder(state);
+    const startLabel = state.currentHandId ? "Continue" : "Start game";
+    if (ctx.startLabel !== startLabel) {
+      ctx.startLabel = startLabel;
+      panel.querySelector('[data-host="hand"]').textContent = startLabel;
+    }
+    const first = !state.currentHandId;
+    panel.querySelector(".pk-first-dealer").hidden = !first;
+    ctx.players = first ? (state.seats || []).filter((p) => p.stack > 0).sort((a, b) => a.seatNumber - b.seatNumber) : [];
+    if (!ctx.players.some((p) => p.seatNumber === ctx.firstDealer)) ctx.firstDealer = null;
+    if (first) drawDealerChoices(panel, ctx);
+    else panel.querySelector(".pk-choices").replaceChildren();
+  }
+
+  function renderContinue(container, viewer, state, ctx, info) {
+    let panel = container.querySelector("#poker-continue");
+    // The server says when (null or a wait in milliseconds until then); nothing is shown before it says 0.
+    const late = !viewer.spectator && !hostTokenFor(viewer) && !isClosed(state) && state.continueAvailableInMs === 0;
+    if (!late) {
+      if (panel) panel.remove();
+      return;
+    }
+    if (panel) return;
+    panel = container.ownerDocument.createElement("div");
+    panel.id = "poker-continue";
+    panel.className = "pk-panel pk-continue";
+    panel.innerHTML =
+      `<p class="pk-continue-line">The host hasn't continued. Anyone at the table can deal.</p>` +
+      `<button type="button" class="pk-host-btn is-start">Continue</button>` +
+      `<p class="msg" role="status"></p>`;
+    panel.querySelector("button").addEventListener("click", () => continueGame(container, ctx));
+    ctx.continueBusy = false;
+    container.insertBefore(panel, info);
+  }
+
+  // Open or shut the creator's room code. Shut, the code is not on the screen at all (hidden, so a screen reader skips it too).
+  function setRoomCodeOpen(panel, open) {
+    panel.setAttribute("data-open", open ? "true" : "false");
+    panel.querySelector(".pk-code-toggle").setAttribute("aria-expanded", open ? "true" : "false");
+    panel.querySelector(".pk-code-value").hidden = !open;
+  }
+
+  // The creator, seated or not: the room code, large, so people can join from across the room. It is open until the game starts, then
+  // shuts by itself every time a hand begins; a tap opens it again (between hands, for a player who is arriving), and the row says how
+  // many chairs are free so the creator knows whether anybody can still sit.
+  function renderRoomCode(container, viewer, state) {
+    let panel = container.querySelector("#poker-room-code");
+    if (!hostTokenFor(viewer) || isClosed(state)) {
+      if (panel) panel.remove();
+      return;
+    }
+    if (!panel) {
+      panel = container.ownerDocument.createElement("div");
+      panel.id = "poker-room-code";
+      panel.className = "pk-panel pk-code";
+      panel.setAttribute("role", "group");
+      panel.setAttribute("aria-label", "Room code");
+      panel.innerHTML =
+        `<button type="button" class="pk-code-toggle" aria-expanded="true" aria-controls="poker-room-code-value">` +
+        `<span class="pk-code-label">Room code</span><span class="pk-code-hint"></span><span class="pk-code-chev" aria-hidden="true"></span></button>` +
+        `<div class="pk-code-value" id="poker-room-code-value"></div>`;
+      panel.querySelector(".pk-code-toggle").addEventListener("click", () => setRoomCodeOpen(panel, panel.getAttribute("data-open") !== "true"));
+      setRoomCodeOpen(panel, true);
+      container.insertBefore(panel, container.querySelector("#poker-table"));
+    }
+    // A hand this panel has not seen yet (the first one, a later one, or the one a new phone arrives in): shut. No hand yet: open.
+    const hand = state.currentHandId || "";
+    if (panel.getAttribute("data-hand") !== hand) {
+      panel.setAttribute("data-hand", hand);
+      setRoomCodeOpen(panel, hand === "");
+    }
+    const value = panel.querySelector(".pk-code-value");
+    if (value.textContent !== String(state.roomCode)) value.textContent = String(state.roomCode);
+    const chairs = Number.isInteger(state.maxSeats) ? Math.min(state.maxSeats, TABLE_SEATS) : TABLE_SEATS;
+    const free = Math.max(0, chairs - (Array.isArray(state.seats) ? state.seats.length : 0));
+    const hint = free === 0 ? "Table full" : free === 1 ? "1 free seat" : `${free} free seats`;
+    const hintEl = panel.querySelector(".pk-code-hint");
+    if (hintEl.textContent !== hint) hintEl.textContent = hint;
+  }
+
+  // The creator's buttons work only between hands, and Continue not at all once one seat has every chip; no button under the table
+  // works while the table on screen is out of date.
+  function syncHostControls(container, ctx) {
+    container.querySelectorAll("#poker-host-controls button").forEach((b) => {
+      b.disabled = ctx.hostBusy || ctx.stale || !ctx.handOver || (ctx.gameOver && b.dataset.host === "hand");
+    });
+    container.querySelectorAll("#poker-continue button").forEach((b) => {
+      b.disabled = ctx.continueBusy || ctx.stale;
+    });
+  }
+
+  // One POST under the table (start a hand, or end the table). Returns false when the page has left that panel meanwhile.
+  async function tableCommand(container, panel, viewer, command, token, body) {
+    const headers = { authorization: "Bearer " + token };
+    if (body) headers["content-type"] = "application/json";
+    const res = await pokerApiFetch(`/api/gaming/poker/tables/${viewer.pokerTableId}/${command}`, {
+      method: "POST",
+      headers,
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!container.contains(panel)) return false; // draw and fetch nothing
+    if (res.status === 200) {
+      say(panel, "", false);
+      await renderPokerTable(container, viewer);
+    } else if (res.status === 0) {
+      say(panel, UNREACHABLE, true);
+    } else {
+      say(panel, (res.json && res.json.error) || (command === "hand" ? "Failed to start hand." : "Failed to end table."), true);
+    }
+    return true;
+  }
+
+  async function hostCommand(container, ctx, command) {
+    const panel = container.querySelector("#poker-host-controls");
+    const viewer = ctx.viewer;
+    const token = viewer && hostTokenFor(viewer);
+    if (!panel || !token || ctx.hostBusy || ctx.stale) return;
+    if (command === "close" && !global.confirm(END_TABLE_QUESTION)) return;
+    // Sent only before the first hand (the choice is dropped once a hand exists); "Automatic" sends no body at all.
+    const body = command === "hand" && ctx.firstDealer !== null ? { dealerSeatNumber: ctx.firstDealer } : null;
+    ctx.hostBusy = true;
+    syncHostControls(container, ctx);
+    say(panel, command === "hand" ? "Starting…" : "Ending table…", false);
+    if (!(await tableCommand(container, panel, viewer, command, token, body))) return;
+    ctx.hostBusy = false;
+    syncHostControls(container, ctx);
+  }
+
+  // A seated player dealing for a late host, with their own participant token. The server decides whether it is allowed.
+  async function continueGame(container, ctx) {
+    const panel = container.querySelector("#poker-continue");
+    const viewer = ctx.viewer;
+    if (!panel || !viewer || ctx.continueBusy || ctx.stale) return;
+    ctx.continueBusy = true;
+    syncHostControls(container, ctx);
+    say(panel, "Starting…", false);
+    if (!(await tableCommand(container, panel, viewer, "hand", viewer.participantToken, null))) return;
+    ctx.continueBusy = false;
+    syncHostControls(container, ctx);
+  }
+
+  // ------------------------------------------------------------------------------------------------------------------------------
+  // Choosing a seat, before joining: the same half oval, the free places as buttons.
+  // ------------------------------------------------------------------------------------------------------------------------------
+
+  const PICKERS = new WeakMap();
+
+  function buildPickerSpotHtml(number, player) {
+    if (player) {
+      return (
+        `<div data-slot="p${number}" class="pk-spot pk-p${number} is-taken" role="group" aria-label="Seat ${number + 1}: ${escapeHtml(player.displayName)}">` +
+        `<span class="pk-spot-initial" aria-hidden="true">${initialOf(player.displayName)}</span>` +
+        `<span class="pk-spot-name" aria-hidden="true">${escapeHtml(player.displayName)}</span></div>`
+      );
+    }
+    return (
+      `<button type="button" data-slot="p${number}" class="pk-spot pk-p${number} pk-seat-pick" data-seat="${number}" aria-label="Sit in seat ${number + 1}">` +
+      `<span class="pk-spot-initial" aria-hidden="true">${number + 1}</span>` +
+      `<span class="pk-spot-label" aria-hidden="true">Sit</span></button>`
+    );
+  }
+
+  function openPicker(container, roomCode) {
+    container.classList.add("pk-root");
+    container.innerHTML =
+      `<div class="pk-table felt pk-picker" role="group" aria-label="Choose your seat">` +
+      `<div class="pk-title"><span>Choose your seat</span></div>` +
+      (holdsKeyForRoom(roomCode)
+        ? `<div class="pk-code" role="group" aria-label="Room code"><div class="pk-title"><span>Room code</span></div><div class="pk-code-value"></div></div>`
+        : "") +
+      `<div class="pk-dealer" aria-hidden="true"><div class="pk-dealer-art"></div></div>` +
+      `<div class="pk-ring"></div>` +
+      `<p class="msg" role="status"></p>` +
+      `<button type="button" class="pk-host-btn pk-retry" data-retry="1" hidden>Try again</button>` +
+      `</div>`;
+    const code = container.querySelector(".pk-code-value");
+    if (code) code.textContent = String(roomCode);
+    const picker = { shell: container.firstElementChild, seq: 0, picked: null, choosing: false, drawn: false, options: null };
+    picker.shell.addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (!button) return;
+      if (button.dataset.retry) {
+        renderSeatPicker(container, picker.options);
+        return;
+      }
+      if (picker.choosing) return;
+      picker.picked = Number(button.dataset.seat);
+      // While the page's own join is pending (it returns a promise) a second tap chooses nothing.
+      const done = picker.options.onPick(picker.picked);
+      if (done && typeof done.then === "function") {
+        picker.choosing = true;
+        const release = () => {
+          picker.choosing = false;
+        };
+        done.then(release, release);
+      }
+    });
+    PICKERS.set(container, picker);
+    return picker;
+  }
+
+  // Draws (or refreshes) the seat choice in `container`. After a join that lost its seat to somebody else, calling this again
+  // shows the seat as taken and says so.
+  async function renderSeatPicker(container, options) {
+    let picker = PICKERS.get(container);
+    if (!picker || !container.contains(picker.shell) || picker.options.roomCode !== options.roomCode) picker = openPicker(container, options.roomCode);
+    picker.options = options;
+    const requestId = ++picker.seq;
+    const line = picker.shell.querySelector(".msg");
+    const retry = picker.shell.querySelector(".pk-retry");
+    const say = (text, isError) => {
+      line.className = isError ? "msg error" : "msg";
+      line.textContent = text;
+    };
+    if (!picker.drawn) say("Loading seats…", false);
+
+    const res = await loadSeats(options.roomCode);
+    // A newer call answers instead, or the page has put this choice away: draw nothing.
+    if (requestId !== picker.seq || !container.contains(picker.shell)) return res;
+    if (res.status !== 200 || !res.json || !Array.isArray(res.json.seats)) {
+      const message = res.status === 0 ? "Could not reach the server. Check your connection and try again." : (res.json && res.json.error) || "Couldn't load the seats.";
+      say(String(message), true);
+      retry.hidden = false;
+      return res;
+    }
+    const taken = new Map(res.json.seats.map((s) => [s.seatNumber, s]));
+    const count = Number.isInteger(res.json.maxSeats) ? Math.min(res.json.maxSeats, TABLE_SEATS) : TABLE_SEATS;
+    const spots = Array.from({ length: count }, (_, n) => buildPickerSpotHtml(n, taken.get(n)));
+    redraw(picker.shell.querySelector(".pk-ring"), `<div data-slot="rail" class="pk-rail" aria-hidden="true"></div>` + spots.join(""));
+    picker.drawn = true;
+    retry.hidden = true;
+    if (picker.picked !== null && taken.has(picker.picked)) say("That seat was just taken. Pick another one.", true);
+    else if (Array.from({ length: count }, (_, n) => n).every((n) => taken.has(n))) say("This Poker table is full.", true);
+    else say("", false);
+    picker.picked = null;
+    return res;
+  }
+
   // container is the element to render into — participant.html and
   // poker-table.html each pass their own (#poker-container /
   // #table-card) so this module owns no page-specific DOM assumptions
   // beyond "give me somewhere to render." The stable shell is created
-  // once per container on first call; thereafter chrome is refreshed on
-  // every successful poll and the action area is rebuilt only when its
-  // own decision context changes — see renderPokerActionArea().
+  // once per container on first call; thereafter the parts of the chrome
+  // that changed are redrawn on each successful poll and the action area
+  // is rebuilt only when its own decision context changes — see renderPokerActionArea().
+  // `seat` is one of the two viewers described at the top of this file.
   async function renderPokerTable(container, seat) {
     const ctx = getContext(container);
     const shell = ensureShell(container, ctx);
+    container.classList.toggle("pk-spectator", !!seat.spectator);
     const requestId = ++ctx.requestSeq;
 
     const res = await pokerApiFetch(`/api/gaming/poker/tables/${seat.pokerTableId}`, {
-      headers: { authorization: "Bearer " + seat.participantToken },
+      headers: { authorization: "Bearer " + (seat.spectator ? seat.hostToken : seat.participantToken) },
     });
 
     // The page may have left the table while the request was in flight (it clears the container), or a newer response may already
@@ -726,18 +1326,28 @@
       return;
     }
 
-    const state = res.json;
-    const mySeatNumber = seat.seatNumber;
+    // The screen that is nobody's seat never draws a hand of its own or an action, whatever it was sent.
+    const state = seat.spectator ? { ...res.json, myHoleCards: null, myLegalActions: null } : res.json;
+    const mySeatNumber = seat.spectator ? null : seat.seatNumber;
+    ctx.viewer = seat;
     ctx.stale = false;
     ctx.hasRendered = true;
     ctx.lastOkAt = new Date();
     setNotice(shell.notice, null, []);
 
-    const turn = describeTurn(state, mySeatNumber);
-    shell.chrome.innerHTML = buildChromeHtml(state, mySeatNumber, turn);
-    shell.info.innerHTML = buildInfoHtml(state, mySeatNumber);
+    const turn = describeTurn(state, mySeatNumber, !!hostTokenFor(seat));
+    const shown = new Set(container.querySelectorAll(WINNER_PARTS));
+    redraw(shell.chrome, buildChromeHtml(state, mySeatNumber, turn));
+    redraw(shell.info, buildInfoHtml(state, mySeatNumber));
+    const before = ctx.seen && ctx.seen.tableId === seat.pokerTableId ? ctx.seen : null;
+    const queued = before ? dealNewCards(shell.chrome, state, before) : 0;
+    ctx.seen = { tableId: seat.pokerTableId, handId: state.currentHandId || null, board: (state.board || []).length };
+    holdWinner(container, state, ctx, queued, shown);
+    renderRoomCode(container, seat, state);
+    renderHostControls(container, seat, state, ctx, shell.info);
+    renderContinue(container, seat, state, ctx, shell.info);
 
-    // A screen reader hears the turn only when it actually changes (the chrome itself is rebuilt on every poll).
+    // A screen reader hears the turn only when it actually changes.
     const spoken = turnPlainText(turn);
     if (spoken !== ctx.announced) {
       ctx.announced = spoken;
@@ -999,8 +1609,10 @@
     savePokerSeat,
     loadPokerSeat,
     clearPokerSeat,
+    loadSeats,
     joinPokerTable,
     sendPokerAction,
+    renderSeatPicker,
     renderPokerTable,
     randomIdempotencyKey,
   };

@@ -14,7 +14,9 @@ export async function createCompetition(
   repo: CompetitionsRepository,
   organizerGamingMemberId: string,
   name: string,
-  activityKey: string
+  activityKey: string,
+  structure?: import("./tournamentStructure").TournamentStructure
 ): Promise<StartCompetitionResult> {
+  if (structure) return repo.createCompetition(organizerGamingMemberId, name, activityKey, generatePublicCode(), structure);
   return repo.createCompetition(organizerGamingMemberId, name, activityKey, generatePublicCode());
 }

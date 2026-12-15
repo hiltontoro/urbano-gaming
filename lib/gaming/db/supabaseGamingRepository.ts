@@ -19,7 +19,10 @@ export class SupabaseGamingRepository implements GamingRepository {
   private client: SupabaseClient;
 
   constructor(supabaseUrl: string, supabaseServiceKey: string) {
-    this.client = createClient(supabaseUrl, supabaseServiceKey);
+    // no-store: the profile is read live on every request, never from Next's data cache.
+    this.client = createClient(supabaseUrl, supabaseServiceKey, {
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: "no-store" } as RequestInit) },
+    });
   }
 
   async resolveGamingMemberByAuthUserId(

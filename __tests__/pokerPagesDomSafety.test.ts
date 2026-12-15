@@ -369,7 +369,7 @@ function expectSeatRows(body: HTMLElement, names: string[]) {
   expect(rows).toHaveLength(names.length);
   rows.forEach((row, i) => {
     expect(row.querySelectorAll("td")).toHaveLength(5);
-    expect(row.children[0].textContent).toBe(String(i));
+    expect(row.children[0].textContent).toBe(String(i + 1));
     expect(ownText(row.children[1])).toBe(names[i]);
     expect(row.children[1].children).toHaveLength(0);
   });

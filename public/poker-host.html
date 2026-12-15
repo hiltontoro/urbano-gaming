@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
    * Poker Gameplay Phase — host surface. Smallest responsibility:
@@ -69,7 +70,7 @@
   h1 { font-size: 18px; margin: 0 0 4px; }
   .sub { color: var(--muted); font-size: 13px; margin: 0 0 20px; }
 
-  .card { border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); padding: 20px; margin: 0 0 16px; }
+  .card { border-radius: 14px; border: 1px solid var(--ug-glow-border); background: var(--ug-glow-bg), var(--surface-2); box-shadow: var(--ug-glow-shadow); padding: 20px; margin: 0 0 16px; }
 
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
@@ -111,9 +112,9 @@
   .msg.success { color: var(--good); }
 
   .room-code-card {
-    border-radius: 16px; border: 1px solid var(--exp-purple);
-    background: radial-gradient(120% 140% at 100% 0%, var(--exp-purple-bg), transparent 60%), var(--bg-card);
-    box-shadow: 0 0 0 1px rgba(124, 58, 237, 0.14), 0 0 30px var(--exp-purple-glow);
+    border-radius: 16px; border: 1px solid var(--ug-glow-border);
+    background: var(--ug-glow-bg), var(--bg-card);
+    box-shadow: var(--ug-glow-shadow);
     padding: 24px; text-align: center; margin: 0 0 16px;
   }
   .room-code-label {
@@ -261,11 +262,13 @@ async function refreshTable(table) {
     ].join("");
     const tr = document.createElement("tr");
     // The seat name is chosen by whoever joined the table: text nodes only, never markup. Only the fixed badge strings above are parsed as HTML.
-    for (const value of [seat.seatNumber, seat.displayName, seat.stack, state.currentHandId && seat.inCurrentHand ? "Yes" : "—"]) {
+    // Seats are 0 to 5 in the data; people see 1 to 6.
+    for (const value of [seat.seatNumber + 1, seat.displayName, seat.stack, state.currentHandId && seat.inCurrentHand ? "Yes" : "—"]) {
       const td = document.createElement("td");
       td.textContent = String(value);
       tr.appendChild(td);
     }
+    tr.children[1].classList.add("seat-name"); // what someone typed: the translator leaves it as it is
     const badgesTd = document.createElement("td");
     badgesTd.innerHTML = badges;
     tr.appendChild(badgesTd);
@@ -282,7 +285,10 @@ document.getElementById("btn-create").addEventListener("click", async () => {
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ startingStack, smallBlind, bigBlind }),
   });
-  if (res.status === 201) {
+  if (res.status === 401) {
+    // Opening a table needs a signed-in account; the unified host screen is where one signs in.
+    window.location.href = "/host.html?experience=poker";
+  } else if (res.status === 201) {
     saveHost(res.json);
     document.getElementById("pre-create").style.display = "none";
     document.getElementById("post-create").style.display = "block";
@@ -357,5 +363,6 @@ document.getElementById("btn-end-table").addEventListener("click", async () => {
 })();
 </script>
 
+<script src="/sessionSpanish.js"></script>
 </body>
 </html>

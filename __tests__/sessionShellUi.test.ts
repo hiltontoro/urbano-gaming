@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
-import { JSDOM } from "jsdom";
+import { afterEach, describe, expect, it } from "vitest";
+import { JSDOM, VirtualConsole } from "jsdom";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import vm from "node:vm";
 
 /**
  * Session shell UI contract (host.html + participant.html + session-shell.css).
@@ -73,18 +74,19 @@ const declares = (body: string, property: string) => new RegExp(`(^|[;\\s])${pro
  * these would be overridden the moment the script runs.
  */
 const HOST_TOGGLED_IDS = [
-  "status-banner", "picker", "pre-create", "poker-host-panels", "session-panels", "interactionLabel", "capabilityDeclareError",
+  "status-banner", "pre-create", "poker-host-panels", "session-panels", "interactionLabel", "capabilityDeclareError",
   "pokerConfigFields", "btn-save-items", "btn-new-session", "btn-change-game-session", "btn-rematch", "rematchHint", "manageContentToggle",
   "btn-lock-lobby-compact", "primaryActionBar", "turnTypeSelector", "triviaFinalResultsBanner", "quizFinalResultsBanner",
   "btn-turn-type-open-response", "btn-turn-type-trivia", "btn-turn-type-quiz", "btn-turn-type-voting", "votingCandidatesInput",
   "promptCard", "progressCard", "resultsCard", "votingResultsCard", "standingsCard", "winnerBanner", "quizCard", "pokerTableEndedBanner",
-  "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "duelCard", "duelSetupState", "duelActiveState", "duelLastResult",
+  "btn-poker-open", "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "btn-poker-new-table", "duelCard", "duelSetupState", "duelActiveState", "duelLastResult",
   "duelMultipleChoiceFields", "duelMathDuelFields", "duelPulseFields", "syncDebugPanel", "devInfoCard", "debugOutputDetails",
 ];
 const PARTICIPANT_TOGGLED_IDS = [
-  "status-banner", "join-panel", "game-panels", "poker-panels", "state-card", "promptCard", "quizCard", "quizCompleteCard", "duelCard",
+  "status-banner", "join-panel", "game-panels", "poker-panels", "poker-seat-panel", "state-card", "promptCard", "quizCard", "quizCompleteCard", "duelCard",
   "submitCard", "optionsCard", "votingCard", "progressCard", "resultsCard", "votingResultsCard", "standingsCard", "continuationCard",
   "joinNextSection", "winnerBanner", "quizCompleteWinner", "questionProgressLabel", "stepper", "quizNextButton", "quizWaitingMessage",
+  "poker-own-table", "btn-back-to-table-form", "btn-back-to-table-seats",
   "submittedNote", "optionsSubmittedNote", "votingSubmittedNote", "mathDuelRace", "pageSubtitle", "syncDebugPanel", "debugOutputDetails",
 ];
 
@@ -513,5 +515,578 @@ describe("integration with the released Poker table UI", () => {
       expect(inlineCss(HOST_HTML), `host.html ${name}`).not.toContain(`@keyframes ${name}`);
       expect(inlineCss(PARTICIPANT_HTML), `participant.html ${name}`).not.toContain(`@keyframes ${name}`);
     }
+  });
+});
+
+describe("shared glow (/glow.css, one format for every experience)", () => {
+  const GLOW_CSS = read("public/glow.css");
+
+  it("is linked by both pages before the shared sheet, which takes its colors from it", () => {
+    for (const [name, html] of [["host.html", HOST_HTML], ["participant.html", PARTICIPANT_HTML]] as const) {
+      const glow = html.indexOf('<link rel="stylesheet" href="/glow.css">');
+      expect(glow, `${name} must link /glow.css`).toBeGreaterThan(-1);
+      expect(glow, name).toBeLessThan(html.indexOf('<link rel="stylesheet" href="/session-shell.css">'));
+    }
+  });
+
+  it("defines every glow variable the shared sheet uses", () => {
+    const used = [...new Set(SHELL_CSS.match(/--ug-[a-z-]+/g) ?? [])].sort();
+    expect(used.length).toBe(6);
+    for (const name of used) expect(GLOW_CSS, name).toContain(`${name}:`);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Poker: a seat is chosen before joining, a room link opens the table it names, and the person who opened the table can play.
+// The pages are loaded whole, with the real table module; only the network is made up.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+type Reply = { status: number; json: unknown };
+type Respond = (url: string, method: string) => Reply;
+
+const pokerWindows: Array<{ close(): void }> = [];
+afterEach(() => {
+  while (pokerWindows.length) pokerWindows.pop()!.close();
+});
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+/** jsdom's "not implemented" (navigation, scrolling) is expected here; any other page error must be seen. */
+function pageConsole() {
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on("jsdomError", (error) => {
+    if (!/Not implemented/.test(String(error?.message))) console.error(error);
+  });
+  return virtualConsole;
+}
+
+async function loadWhole(file: string, respond: Respond, o: { query?: string; session?: Record<string, string>; local?: Record<string, string>; scripts?: string[]; account?: object } = {}) {
+  const calls: Array<{ url: string; method: string; body: any; auth: string | undefined }> = [];
+  const dom = new JSDOM(read(`public/${file}`), {
+    url: `http://localhost/${file}${o.query ?? ""}`,
+    runScripts: "dangerously",
+    pretendToBeVisual: true,
+    virtualConsole: pageConsole(),
+    beforeParse(window) {
+      const w = window as any;
+      w.scrollTo = () => {};
+      if (o.account) w.UrbanoAuth = o.account; // urbanoAuth.js is not fetched here; this stands in for it
+      for (const [k, v] of Object.entries(o.session ?? {})) w.sessionStorage.setItem(k, v);
+      for (const [k, v] of Object.entries(o.local ?? {})) w.localStorage.setItem(k, v);
+      w.fetch = async (url: string, init: any = {}) => {
+        const method = init.method ?? "GET";
+        calls.push({ url: String(url), method, body: init.body ? JSON.parse(init.body) : undefined, auth: init.headers?.authorization });
+        const reply = respond(String(url), method);
+        return { status: reply.status, json: async () => reply.json };
+      };
+      for (const script of o.scripts ?? ["sessionSync.js", "pokerParticipant.js"]) w.eval(read(`public/${script}`));
+    },
+  });
+  pokerWindows.push(dom.window);
+  await settle();
+  const w = dom.window as any;
+  const byId = (id: string) => w.document.getElementById(id) as HTMLElement & { value: string; disabled: boolean };
+  return { w, byId, calls, posts: () => calls.filter((c) => c.method === "POST"), display: (id: string) => byId(id).style.display };
+}
+
+const player = (seatNumber: number, displayName: string) => ({ seatNumber, displayName, isDealer: false, inCurrentHand: false, stack: 1000, committedThisHand: 0, committedThisStreet: 0, folded: false, allIn: false, isCurrentActor: false, revealedHoleCards: null });
+const idleTable = (seats: ReturnType<typeof player>[], o: object = {}) => ({ pokerTableId: "t1", roomCode: "ABC234", maxSeats: 5, closedAt: null, startingStack: 1000, smallBlind: 5, bigBlind: 10, seats, currentHandId: null, currentHandOrdinal: null, street: null, board: [], pot: 0, myHoleCards: null, myLegalActions: null, handResult: null, ...o });
+const SEAT = { pokerSeatId: "s1", pokerTableId: "t1", seatNumber: 2, displayName: "Maya", participantToken: "tok", stack: 1000 };
+const roomAt = (runtimeId: string, runtimeType = "POKER_TABLE"): Reply => ({ status: 200, json: { roomCode: "ABC234", runtimeType, runtimeId } });
+
+describe("participant.html: the seat is chosen before joining", () => {
+  function joinServer() {
+    const taken = [{ seatNumber: 1, displayName: "Sam" }];
+    const joins: Array<() => Reply> = [];
+    const respond: Respond = (url, method) => {
+      if (url === "/api/rooms/ABC234") return roomAt("t1");
+      if (url.endsWith("/ABC234/seats")) return { status: 200, json: { maxSeats: 5, seats: taken } };
+      if (method === "POST" && url.endsWith("/ABC234/join")) return joins.shift()!();
+      if (url === "/api/gaming/poker/tables/t1") return { status: 200, json: idleTable([player(1, "Sam"), player(2, "Maya")]) };
+      return { status: 404, json: { error: "not in this test" } };
+    };
+    return { taken, joins, respond };
+  }
+  async function typeAndJoin(page: Awaited<ReturnType<typeof loadWhole>>) {
+    page.byId("p-roomCode").value = "abc234";
+    page.byId("p-displayName").value = "Maya";
+    await page.w.joinSession();
+    await settle();
+  }
+  const tap = async (page: Awaited<ReturnType<typeof loadWhole>>, seat: number) => {
+    (page.w.document.querySelector(`#poker-seat-picker button[data-seat="${seat}"]`) as HTMLButtonElement).click();
+    await settle();
+  };
+
+  it("joins nobody until a free seat is tapped; a seat taken meanwhile redraws the choice", async () => {
+    const server = joinServer();
+    const page = await loadWhole("participant.html", server.respond);
+    await typeAndJoin(page);
+    expect([page.display("join-panel"), page.display("poker-seat-panel"), page.posts().length]).toEqual(["none", "block", 0]);
+
+    server.joins.push(() => {
+      server.taken.push({ seatNumber: 0, displayName: "Alex" });
+      return { status: 409, json: { error: "That seat is already taken." } };
+    });
+    await tap(page, 0);
+    expect(page.posts()[0].body).toEqual({ displayName: "Maya", seatNumber: 0 });
+    expect(page.display("poker-seat-panel")).toBe("block");
+    expect(page.display("status-banner")).toBe("none");
+    expect(page.byId("poker-seat-picker").querySelector(".msg")!.textContent).toBe("That seat was just taken. Pick another one.");
+    expect(page.byId("poker-seat-picker").querySelector('button[data-seat="0"]')).toBeNull();
+
+    server.joins.push(() => ({ status: 201, json: SEAT }));
+    await tap(page, 2);
+    expect(page.posts()[1].body).toEqual({ displayName: "Maya", seatNumber: 2 });
+    expect([page.display("poker-seat-panel"), page.display("poker-panels")]).toEqual(["none", "block"]);
+    expect(page.byId("poker-seat-picker").innerHTML).toBe("");
+    expect(JSON.parse(page.w.sessionStorage.getItem("urbano_poker_seat"))).toEqual(SEAT);
+    expect(page.byId("poker-container").querySelector("#poker-chrome .pk-ring")).not.toBeNull();
+  });
+
+  it("a refused name goes back to the form with what was typed; Join a different room puts the choice away", async () => {
+    const server = joinServer();
+    const page = await loadWhole("participant.html", server.respond);
+    await typeAndJoin(page);
+    server.joins.push(() => ({ status: 409, json: { error: "This display name is already seated at this table." } }));
+    await tap(page, 0);
+    expect([page.display("join-panel"), page.display("poker-seat-panel")]).toEqual(["block", "none"]);
+    expect([page.byId("p-roomCode").value, page.byId("p-displayName").value]).toEqual(["abc234", "Maya"]);
+    expect(page.byId("status-banner").textContent).toBe("That name is already seated at this table — try a different one.");
+
+    await typeAndJoin(page);
+    expect(page.display("poker-seat-panel")).toBe("block");
+    page.byId("btn-leave-seats").click();
+    expect([page.display("join-panel"), page.display("poker-seat-panel")]).toEqual(["block", "none"]);
+    expect(page.byId("poker-seat-picker").innerHTML).toBe("");
+    expect(page.byId("p-roomCode").value).toBe("");
+    expect(page.posts()).toHaveLength(1);
+  });
+
+  const held = { urbano_gaming_active_runtime_type: "POKER_TABLE", urbano_poker_seat: JSON.stringify(SEAT) };
+  const linkServer = (runtimeId: string, runtimeType?: string): Respond => (url) => {
+    if (url === "/api/rooms/XYZ789") return roomAt(runtimeId, runtimeType);
+    if (url === "/api/gaming/poker/tables/t1") return { status: 200, json: idleTable([player(2, "Maya")]) };
+    return { status: 404, json: { error: "not in this test" } };
+  };
+
+  it("a room link to the table already held keeps the seat", async () => {
+    const page = await loadWhole("participant.html", linkServer("t1"), { query: "?code=XYZ789", session: held });
+    expect([page.display("join-panel"), page.display("poker-panels")]).toEqual(["none", "block"]);
+    expect(page.byId("poker-container").querySelector("#poker-chrome")).not.toBeNull();
+  });
+
+  it("a room link to another table offers that one, and keeps the old seat stored until the person joins", async () => {
+    const page = await loadWhole("participant.html", linkServer("t2"), { query: "?code=XYZ789", session: held });
+    expect([page.display("join-panel"), page.display("poker-panels")]).toEqual(["block", "none"]);
+    expect(page.byId("p-roomCode").value).toBe("XYZ789");
+    expect(page.w.sessionStorage.getItem("urbano_poker_seat")).toBe(held.urbano_poker_seat);
+    expect(page.calls.some((c) => c.url === "/api/gaming/poker/tables/t1")).toBe(false);
+  });
+
+  it("a room link to a table leaves an earlier session's screen too", async () => {
+    const session = { urbano_gaming_active_runtime_type: "SESSION", urbano_gaming_dev_harness_participant: JSON.stringify({ sessionId: "s1", participantId: "p", participantToken: "x", displayName: "Maya" }) };
+    const page = await loadWhole("participant.html", linkServer("t2"), { query: "?code=XYZ789", session });
+    expect([page.display("join-panel"), page.display("game-panels")]).toEqual(["block", "none"]);
+    expect(page.calls.some((c) => /\/api\/sessions\//.test(c.url))).toBe(false);
+  });
+
+  it("a room link that cannot be checked leaves the seat as it is", async () => {
+    const page = await loadWhole("participant.html", (url) => (url === "/api/gaming/poker/tables/t1" ? { status: 200, json: idleTable([player(2, "Maya")]) } : { status: 500, json: {} }), { query: "?code=XYZ789", session: held });
+    expect(page.display("poker-panels")).toBe("block");
+    expect(page.byId("poker-container").querySelector("#poker-chrome")).not.toBeNull();
+  });
+});
+
+describe("poker-table.html: the seat is chosen before joining", () => {
+  it("shows the seats on Join, joins on the tap, and draws the table", async () => {
+    const page = await loadWhole("poker-table.html", (url, method) => {
+      if (url.endsWith("/ABC234/seats")) return { status: 200, json: { maxSeats: 5, seats: [] } };
+      if (method === "POST") return { status: 201, json: SEAT };
+      return { status: 200, json: idleTable([player(2, "Maya")]) };
+    });
+    page.byId("join-room-code").value = "abc234";
+    page.byId("join-display-name").value = "Maya";
+    page.byId("btn-join").click();
+    await settle();
+    expect([page.display("join-card"), page.display("seat-card"), page.posts().length]).toEqual(["none", "block", 0]);
+    (page.w.document.querySelector('#seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect(page.posts().map((c) => c.body)).toEqual([{ displayName: "Maya", seatNumber: 2 }]);
+    expect([page.display("seat-card"), page.display("table-card")]).toEqual(["none", "block"]);
+    expect(page.byId("table-card").querySelector("#poker-chrome .pk-ring")).not.toBeNull();
+  });
+});
+
+/** A stand-in for public/urbanoAuth.js: signed in as `name`, or signed out. */
+const account = (name: string | null) => ({
+  attachSignInButton() {},
+  getState: async () => (name ? { status: "authenticated", displayName: name } : { status: "guest", displayName: null }),
+  getAccessToken: async () => (name ? "account-token" : null),
+  onIdentityChange: async () => {},
+  onIdentityReset: async () => {},
+});
+const HOST_KEY = (playing: boolean) => ({ pokerTableId: "t1", roomCode: "ABC234", hostToken: "h", playing });
+const kept = (w: any, name: string) => JSON.parse(w.sessionStorage.getItem(name));
+
+describe("host.html: the creator's way to the table screen", () => {
+  const stored = { urbano_gaming_active_host_runtime_type: "POKER_TABLE", urbano_gaming_host_poker: JSON.stringify({ pokerTableId: "t1", roomCode: "ABC234", hostToken: "h" }) };
+  const seats = [player(0, "Maya"), player(3, "Sam")];
+  const tableServer = (o: object = {}): Respond => () => ({ status: 200, json: idleTable(seats, o) });
+  const firstCells = (rows: NodeListOf<Element>) => Array.from(rows).map((r) => r.children[0].textContent);
+
+  it("offers the table screen while the table is open, and seats read 1 to 5", async () => {
+    const open = await loadWhole("host.html", tableServer(), { session: stored, scripts: ["sessionSync.js"] });
+    expect(open.display("btn-poker-open")).toBe("block");
+    expect(firstCells(open.w.document.querySelectorAll("#pokerSeatsBody tr"))).toEqual(["1", "4"]);
+    const closed = await loadWhole("host.html", tableServer({ closedAt: "x" }), { session: { ...stored, urbano_poker_host: JSON.stringify(HOST_KEY(true)) }, scripts: ["sessionSync.js"] });
+    expect(closed.display("btn-poker-open")).toBe("none");
+    expect(closed.w.sessionStorage.getItem("urbano_poker_host")).toBeNull();
+    const alone = await loadWhole("poker-host.html", tableServer(), { local: { urbano_poker_host: JSON.stringify({ pokerTableId: "t1", roomCode: "ABC234", hostToken: "h" }) }, scripts: [] });
+    expect(firstCells(alone.w.document.querySelectorAll("#seats-body tr"))).toEqual(["1", "4"]);
+  });
+
+  it("keeps this table's key in the tab and goes to the table screen, without cards for a creator who only hosts", () => {
+    const start = HOST_HTML.indexOf("function openPokerTable(");
+    const source = HOST_HTML.slice(start, HOST_HTML.indexOf("\n}\n", start) + 3);
+    for (const [playing, url] of [[true, "/participant.html?code=ABC234"], [false, "/participant.html?code=ABC234&view=host"]] as const) {
+      const saved: Record<string, string> = {};
+      const visited: string[] = [];
+      const context = vm.createContext({
+        pokerHostState: HOST_KEY(playing),
+        sessionStorage: { setItem: (k: string, v: string) => void (saved[k] = v), getItem: (k: string) => saved[k] ?? null },
+        window: { location: { assign: (to: string) => void visited.push(to) } },
+        encodeURIComponent,
+      });
+      vm.runInContext(`${source}\nopenPokerTable();`, context);
+      expect(Object.keys(saved)).toEqual(["urbano_poker_host"]);
+      expect(JSON.parse(saved.urbano_poker_host)).toEqual(HOST_KEY(playing));
+      expect(visited).toEqual([url]);
+    }
+  });
+
+  it("never undoes a 'playing' already recorded for this table, nor ignores a chair the tab holds for it", () => {
+    const start = HOST_HTML.indexOf("function openPokerTable(");
+    const source = HOST_HTML.slice(start, HOST_HTML.indexOf("\n}\n", start) + 3);
+    const chair = (pokerTableId: string) => JSON.stringify({ ...SEAT, pokerTableId });
+    const cases: Array<[Record<string, string>, boolean]> = [
+      [{ urbano_poker_host: JSON.stringify(HOST_KEY(true)) }, true],
+      [{ urbano_poker_seat: chair("t1") }, true],
+      [{ urbano_poker_host_seat: chair("t1") }, true],
+      [{ urbano_poker_seat: chair("t9"), urbano_poker_host_seat: chair("t9") }, false],
+      [{ urbano_poker_host: JSON.stringify({ ...HOST_KEY(true), pokerTableId: "t9" }) }, false],
+      [{ urbano_poker_host: "{", urbano_poker_seat: "{" }, false],
+    ];
+    for (const [held, playing] of cases) {
+      const saved: Record<string, string> = { ...held };
+      const visited: string[] = [];
+      const context = vm.createContext({
+        pokerHostState: HOST_KEY(false),
+        sessionStorage: { setItem: (k: string, v: string) => void (saved[k] = v), getItem: (k: string) => saved[k] ?? null },
+        window: { location: { assign: (to: string) => void visited.push(to) } },
+        encodeURIComponent,
+      });
+      vm.runInContext(`${source}\nopenPokerTable();`, context);
+      expect(JSON.parse(saved.urbano_poker_host), JSON.stringify(held)).toEqual(HOST_KEY(playing));
+      expect(visited).toEqual([playing ? "/participant.html?code=ABC234" : "/participant.html?code=ABC234&view=host"]);
+    }
+  });
+
+  it("asks whether the creator plays, yes unless unchecked, and creating goes straight to the table", async () => {
+    const respond: Respond = (_url, method) => (method === "POST" ? { status: 201, json: { pokerTableId: "t1", roomCode: "ABC234", hostToken: "h" } } : { status: 200, json: idleTable([]) });
+    for (const playing of [true, false]) {
+      const page = await loadWhole("host.html", respond, { query: "?experience=poker", scripts: ["sessionSync.js"] });
+      const box = page.byId("cfg-poker-playing") as unknown as HTMLInputElement;
+      expect(box.checked).toBe(true);
+      box.checked = playing;
+      await page.w.createSelectedGame();
+      expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(playing));
+      expect(page.posts()[0].body).toEqual({ startingStack: 1000, smallBlind: 5, bigBlind: 10 });
+    }
+  });
+
+  const rooms = [
+    { kind: "SESSION", id: "s9", roomCode: "QQQ222", experience: "trivia" },
+    { kind: "POKER_TABLE", id: "t1", roomCode: "<img src=x>", experience: "poker" },
+  ];
+  const onPoker = (respond: Respond, name: string | null = "Maya") => loadWhole("host.html", respond, { query: "?experience=poker", scripts: ["sessionSync.js"], account: account(name) });
+  const openMine = async (page: Awaited<ReturnType<typeof loadWhole>>) => {
+    (page.w.document.querySelector("#poker-my-tables-list button") as HTMLButtonElement).click();
+    await settle();
+  };
+
+  it("lists the signed-in account's open Poker tables and takes one over, chair included", async () => {
+    for (const seat of [SEAT, null]) {
+      const page = await onPoker((url, method) => {
+        if (url === "/api/gaming/my-rooms") return { status: 200, json: { available: true, rooms } };
+        if (method === "POST" && url === "/api/gaming/poker/tables/t1/resume") return { status: 200, json: { pokerTableId: "t1", roomCode: "ABC234", hostToken: "h", seat } };
+        return { status: 200, json: idleTable([]) };
+      });
+      const list = page.byId("poker-my-tables-list");
+      expect(page.byId("poker-my-tables").hidden).toBe(false);
+      expect(Array.from(list.querySelectorAll("span")).map((e) => e.textContent)).toEqual(["Room <img src=x>"]);
+      expect(list.querySelector("img")).toBeNull();
+      expect(page.calls.find((c) => c.url === "/api/gaming/my-rooms")!.auth).toBe("Bearer account-token");
+
+      await openMine(page);
+      expect(page.posts().map((c) => [c.url, c.auth])).toEqual([["/api/gaming/poker/tables/t1/resume", "Bearer account-token"]]);
+      expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(seat !== null));
+      expect(kept(page.w, "urbano_poker_seat")).toEqual(seat);
+      expect(page.byId("output").textContent).not.toContain("tok");
+    }
+  });
+
+  it("shows no list signed out, or with no open table", async () => {
+    const out = await onPoker(() => ({ status: 200, json: { available: true, rooms } }), null);
+    expect(out.byId("poker-my-tables").hidden).toBe(true);
+    expect(out.calls.some((c) => c.url === "/api/gaming/my-rooms")).toBe(false);
+    const none = await onPoker(() => ({ status: 200, json: { available: true, rooms: [rooms[0]] } }));
+    expect(none.byId("poker-my-tables").hidden).toBe(true);
+  });
+
+  it("says when a listed table is gone, and lists what is left", async () => {
+    let open = [rooms[1]];
+    const page = await onPoker((_url, method) => {
+      if (method !== "POST") return { status: 200, json: { available: true, rooms: open } };
+      open = [];
+      return { status: 404, json: { error: "You have no open table with that id." } };
+    });
+    await openMine(page);
+    expect(page.byId("status-banner").textContent).toBe("You have no open table with that id.");
+    expect(page.byId("poker-my-tables").hidden).toBe(true);
+    expect(page.w.sessionStorage.getItem("urbano_poker_host")).toBeNull();
+  });
+
+  it("changes the role wording for Poker only", async () => {
+    const page = await loadWhole("host.html", () => ({ status: 404, json: {} }), { query: "?experience=poker", scripts: ["sessionSync.js"] });
+    const role = () => [page.w.document.querySelector(".identity-role-badge").getAttribute("aria-label"), page.w.document.querySelector(".subtitle").textContent];
+    expect(role()).toEqual(["Host — runs the table and can play at it", "Runs the table and can play at it."]);
+    page.w.selectGame("trivia");
+    expect(role()).toEqual(["Host — drives the session forward, does not participate", "Drives the session forward; does not participate."]);
+  });
+});
+
+describe("participant.html: the creator uses the same table screen", () => {
+  const key = (playing: boolean) => ({ urbano_poker_host: JSON.stringify(HOST_KEY(playing)) });
+  const server = (o: object = {}): Respond => (url, method) => {
+    if (url === "/api/rooms/ABC234") return roomAt("t1");
+    if (url.endsWith("/ABC234/seats")) return { status: 200, json: { maxSeats: 5, seats: [] } };
+    if (method === "POST" && url.endsWith("/ABC234/join")) return { status: 201, json: SEAT };
+    if (url === "/api/gaming/poker/tables/t1") return { status: 200, json: idleTable([player(2, "Maya"), player(3, "Sam")], o) };
+    return { status: 404, json: { error: "not in this test" } };
+  };
+  const container = (page: Awaited<ReturnType<typeof loadWhole>>) => page.byId("poker-container");
+
+  it("view=host shows the table with the host key, the room code large and the creator's buttons", async () => {
+    for (const playing of [false, true]) {
+      const page = await loadWhole("participant.html", server(), { query: "?code=ABC234&view=host", session: key(playing) });
+      expect([page.display("join-panel"), page.display("poker-panels")]).toEqual(["none", "block"]);
+      expect(page.calls.find((c) => c.url === "/api/gaming/poker/tables/t1")!.auth).toBe("Bearer h");
+      expect(container(page).querySelector("#poker-room-code .pk-code-value")!.textContent).toBe("ABC234");
+      expect(container(page).querySelector("#poker-host-controls")).not.toBeNull();
+      expect(container(page).querySelector(".hole-cards")).toBeNull();
+      expect(page.w.location.search).toBe("");
+      expect(page.w.sessionStorage.getItem("urbano_gaming_active_runtime_type")).toBe("POKER_HOST");
+      expect(page.posts()).toHaveLength(0);
+    }
+  });
+
+  it("a reload stays on the creator's screen, and without the key goes back to the form", async () => {
+    const hosting = { urbano_gaming_active_runtime_type: "POKER_HOST" };
+    const page = await loadWhole("participant.html", server(), { session: { ...hosting, ...key(false) } });
+    expect(page.display("poker-panels")).toBe("block");
+    expect(container(page).querySelector("#poker-room-code")).not.toBeNull();
+    const lost = await loadWhole("participant.html", server(), { session: hosting });
+    expect([lost.display("join-panel"), lost.display("poker-panels")]).toEqual(["block", "none"]);
+  });
+
+  it("ignores view=host in a tab without that room's key", async () => {
+    const other = { urbano_poker_host: JSON.stringify({ pokerTableId: "t9", roomCode: "XYZ789", hostToken: "other", playing: false }) };
+    for (const session of [{}, other] as Record<string, string>[]) {
+      const page = await loadWhole("participant.html", server(), { query: "?code=ABC234&view=host", session });
+      expect([page.display("join-panel"), page.display("poker-panels")]).toEqual(["", "none"]); // the form as the page opens
+      expect(page.byId("p-roomCode").value).toBe("ABC234");
+      expect(page.calls.some((c) => c.url.startsWith("/api/gaming/poker/"))).toBe(false);
+    }
+  });
+
+  it("a playing creator goes straight to the chairs and joins with the table's key", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234", session: key(true), account: account("Maya") });
+    expect([page.display("join-panel"), page.display("poker-seat-panel"), page.posts().length]).toEqual(["none", "block", 0]);
+    (page.w.document.querySelector('#poker-seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect(page.posts()[0].body).toEqual({ displayName: "Maya", seatNumber: 2, hostToken: "h" });
+    expect(page.display("poker-panels")).toBe("block");
+    expect(container(page).querySelector("#poker-host-controls")).not.toBeNull();
+    expect(container(page).querySelector("#poker-room-code .pk-code-value")!.textContent).toBe("ABC234");
+    expect(kept(page.w, "urbano_poker_host_seat")).toEqual(SEAT);
+  });
+
+  it("without an account name the form waits with the code filled in, and the join still carries the key", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234", session: key(true) });
+    expect([page.display("join-panel"), page.byId("p-roomCode").value]).toEqual(["block", "ABC234"]);
+    page.byId("p-displayName").value = "Maya";
+    await page.w.joinSession();
+    await settle();
+    (page.w.document.querySelector('#poker-seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect(page.posts()[0].body).toEqual({ displayName: "Maya", seatNumber: 2, hostToken: "h" });
+  });
+
+  it("leaving the room keeps the creator's way back: the code alone returns them to their chair", async () => {
+    const page = await loadWhole("participant.html", server(), { session: { ...key(true), urbano_gaming_active_runtime_type: "POKER_TABLE", urbano_poker_seat: JSON.stringify(SEAT) } });
+    page.w.clearRuntimeState();
+    expect(page.w.sessionStorage.getItem("urbano_poker_seat")).toBeNull();
+    expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(true));
+    page.byId("p-roomCode").value = "abc234";
+    await page.w.joinSession();
+    await settle();
+    expect(page.display("poker-panels")).toBe("block");
+    expect(kept(page.w, "urbano_poker_seat")).toEqual(SEAT);
+    expect(page.posts()).toHaveLength(0);
+  });
+
+  const sitButton = "btn-sit-at-table";
+
+  it("offers a chair from the screen with nobody's cards, and a creator who takes one plays from then on", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234&view=host", session: key(false), account: account("Maya") });
+    expect(page.display(sitButton)).toBe("");
+    page.byId(sitButton).click();
+    await settle();
+    expect([page.display("poker-panels"), page.display("poker-seat-panel"), page.posts().length]).toEqual(["none", "block", 0]);
+    expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(false)); // nothing is recorded before there is a chair
+    (page.w.document.querySelector('#poker-seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect(page.posts()[0].body).toEqual({ displayName: "Maya", seatNumber: 2, hostToken: "h" });
+    expect([page.display("poker-panels"), page.display(sitButton)]).toEqual(["block", "none"]);
+    expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(true));
+    expect(kept(page.w, "urbano_poker_host_seat")).toEqual(SEAT);
+  });
+
+  it("without an account name, the chair is reached through the form; leaving the chairs keeps them hosting only", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234&view=host", session: key(false) });
+    page.byId(sitButton).click();
+    await settle();
+    expect([page.display("join-panel"), page.byId("p-roomCode").value]).toEqual(["block", "ABC234"]);
+    page.byId("p-displayName").value = "Maya";
+    await page.w.joinSession();
+    await settle();
+    expect(page.display("poker-seat-panel")).toBe("block");
+    page.byId("btn-leave-seats").click();
+    page.byId("p-roomCode").value = "abc234";
+    await page.w.joinSession();
+    await settle();
+    expect([page.display("poker-panels"), page.display(sitButton)]).toEqual(["block", ""]);
+    expect(container(page).querySelector("#poker-room-code")).not.toBeNull();
+    expect(page.posts()).toHaveLength(0);
+  });
+
+  it("goes back to the chair this tab already has, and offers none once the table has ended", async () => {
+    const session = { ...key(false), urbano_poker_seat: JSON.stringify(SEAT) };
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234&view=host", session });
+    page.byId(sitButton).click();
+    await settle();
+    expect([page.display("poker-panels"), page.display(sitButton), page.posts().length]).toEqual(["block", "none", 0]);
+    expect(container(page).querySelector(".hole-cards, .pk-spot.is-me")).not.toBeNull(); // their chair, not the screen with nobody's cards
+    const ended = await loadWhole("participant.html", server({ closedAt: "x" }), { query: "?code=ABC234&view=host", session: key(false) });
+    expect(ended.display(sitButton)).toBe("none");
+  });
+
+  const toTableSeats = "btn-back-to-table-seats";
+  const toTableForm = "btn-back-to-table-form";
+  const fullTable: Respond = (url, method) =>
+    url.endsWith("/ABC234/seats") ? { status: 200, json: { maxSeats: 5, seats: [0, 1, 2, 3, 4].map((n) => ({ seatNumber: n, displayName: `P${n}` })) } } : server()(url, method);
+  const storedIn = (w: any): Record<string, string> => Object.fromEntries(Array.from({ length: w.sessionStorage.length }, (_, i) => w.sessionStorage.key(i) as string).map((k) => [k, w.sessionStorage.getItem(k)]));
+  async function expectAtOwnScreen(page: Awaited<ReturnType<typeof loadWhole>>) {
+    await settle();
+    expect([page.display("join-panel"), page.display("poker-seat-panel"), page.display("poker-panels")]).toEqual(["none", "none", "block"]);
+    expect(container(page).querySelector("#poker-room-code .pk-code-value")!.textContent).toBe("ABC234");
+    expect(container(page).querySelector(".hole-cards")).toBeNull();
+    expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(true));
+    const again = await loadWhole("participant.html", fullTable, { session: storedIn(page.w) });
+    expect([again.display("join-panel"), again.display("poker-panels")]).toEqual(["none", "block"]);
+    expect(container(again).querySelector("#poker-room-code")).not.toBeNull();
+  }
+
+  it("a playing creator who finds every chair taken gets back to the table, and a reload stays there", async () => {
+    const page = await loadWhole("participant.html", fullTable, { query: "?code=ABC234", session: key(true), account: account("Maya") });
+    expect([page.display("poker-seat-panel"), page.display(toTableSeats)]).toEqual(["block", ""]);
+    // a reload on the chairs comes back to the chairs, not to a blank form
+    const reloaded = await loadWhole("participant.html", fullTable, { session: storedIn(page.w), account: account("Maya") });
+    expect([reloaded.display("poker-seat-panel"), reloaded.display(toTableSeats)]).toEqual(["block", ""]);
+    page.byId(toTableSeats).click();
+    await expectAtOwnScreen(page);
+    expect(page.posts()).toHaveLength(0);
+  });
+
+  it("the join form that stands in for the chairs offers the same way back", async () => {
+    const page = await loadWhole("participant.html", fullTable, { query: "?code=ABC234", session: key(true) });
+    expect([page.display("join-panel"), page.display(toTableForm), page.byId("p-roomCode").value]).toEqual(["block", "", "ABC234"]);
+    page.byId(toTableForm).click();
+    await expectAtOwnScreen(page);
+  });
+
+  it("chairs reached by typing the room code again are kept by a reload too", async () => {
+    const page = await loadWhole("participant.html", fullTable, { session: key(true) });
+    expect(page.display(toTableForm)).toBe("none");
+    page.byId("p-roomCode").value = "abc234";
+    page.byId("p-displayName").value = "Maya";
+    await page.w.joinSession();
+    await settle();
+    expect([page.display("poker-seat-panel"), page.display(toTableSeats)]).toEqual(["block", ""]);
+    expect(page.w.sessionStorage.getItem("urbano_gaming_active_runtime_type")).toBe("POKER_SEAT_CHOICE");
+    page.byId("btn-leave-seats").click();
+    expect(page.display(toTableForm)).toBe("none"); // they chose to leave
+  });
+
+  it("a guest is offered no way back to a table that is not theirs", async () => {
+    const page = await loadWhole("participant.html", fullTable);
+    page.byId("p-roomCode").value = "abc234";
+    page.byId("p-displayName").value = "Maya";
+    await page.w.joinSession();
+    await settle();
+    expect([page.display("poker-seat-panel"), page.display(toTableSeats), page.display(toTableForm)]).toEqual(["block", "none", "none"]);
+    expect(page.byId("poker-seat-picker").querySelector(".pk-code-value")).toBeNull();
+    expect(page.w.sessionStorage.getItem("urbano_gaming_active_runtime_type")).toBeNull();
+  });
+
+  it.each<[string, string]>([
+    ["This display name is already seated at this table.", ""],
+    ["This poker table already has the maximum number of seats filled.", "none"],
+  ])("after a refusal (%s) the pointer to Host shows only for a taken name", async (error, shown) => {
+    const refusing: Respond = (url, method) => (method === "POST" ? { status: 409, json: { error } } : server()(url, method));
+    const page = await loadWhole("participant.html", refusing);
+    expect(page.display("poker-own-table")).toBe("none");
+    page.byId("p-roomCode").value = "abc234";
+    page.byId("p-displayName").value = "Sam";
+    await page.w.joinSession();
+    await settle();
+    (page.w.document.querySelector('#poker-seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect(page.display("poker-own-table")).toBe(shown);
+    const link = page.byId("poker-own-table").querySelector("a")!;
+    expect([link.getAttribute("href"), link.textContent]).toEqual(["/host.html?experience=poker", "Is this your table? Open it from Host"]);
+    page.w.renderNotice(null);
+    expect(page.display("poker-own-table")).toBe("none");
+  });
+
+  it("the standalone page points to Host after a taken name too", async () => {
+    const refusing: Respond = (url, method) => (method === "POST" ? { status: 409, json: { error: "This display name is already seated at this table." } } : server()(url, method));
+    const page = await loadWhole("poker-table.html", refusing);
+    page.byId("join-room-code").value = "abc234";
+    page.byId("join-display-name").value = "Sam";
+    page.byId("btn-join").click();
+    await settle();
+    (page.w.document.querySelector('#seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect([page.display("join-card"), page.display("poker-own-table")]).toEqual(["block", ""]);
+    expect(page.byId("poker-own-table").querySelector("a")!.getAttribute("href")).toBe("/host.html?experience=poker");
+  });
+
+  it("drops the creator's key once the table has ended", async () => {
+    const session = { ...key(true), urbano_gaming_active_runtime_type: "POKER_TABLE", urbano_poker_seat: JSON.stringify(SEAT) };
+    const page = await loadWhole("participant.html", server({ closedAt: "x" }), { session });
+    expect(container(page).querySelector(".pk-turn.is-closed")).not.toBeNull();
+    expect(page.w.sessionStorage.getItem("urbano_poker_host")).toBeNull();
+    expect(page.w.sessionStorage.getItem("urbano_poker_host_seat")).toBeNull();
   });
 });

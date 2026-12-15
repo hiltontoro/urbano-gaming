@@ -1,4 +1,6 @@
+import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
+import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { PartyRoom } from "../partyRoom";
 
 /**
@@ -25,6 +27,18 @@ export const SEAT_RECOVERY_TTL_MS = 5 * 60 * 1000;
 /** A match as it is stored, with the version the next save must name. */
 export interface StoredMatch {
   match: Match;
+  version: number;
+}
+
+/** The same for an Impostor match. */
+export interface StoredImpostorMatch {
+  match: ImpostorMatch;
+  version: number;
+}
+
+/** The same for a Pizarrazo match. */
+export interface StoredPizarrazoMatch {
+  match: PizarrazoMatch;
   version: number;
 }
 
@@ -108,6 +122,22 @@ export interface PartyRepository {
    * MatchVersionConflictError and the caller reloads and decides again.
    */
   saveMatch(matchId: string, expectedVersion: number, next: Match): Promise<StoredMatch>;
+
+  /**
+   * An Impostor match starts already being played. Only the room's current host
+   * may create it, with no other match of any game on, and every player must be
+   * a member. It replaces the last result, whichever game that was.
+   */
+  createImpostorMatch(match: ImpostorMatch, actorMemberId: string): Promise<StoredImpostorMatch>;
+  /** The room's most recent Impostor match, if its last game was Impostor. */
+  getLatestImpostorMatch(roomId: string): Promise<StoredImpostorMatch | null>;
+  /** Like saveMatch: one winner per version, and a finished match is final. */
+  saveImpostorMatch(matchId: string, expectedVersion: number, next: ImpostorMatch): Promise<StoredImpostorMatch>;
+
+  /** The same three steps for Pizarrazo, with the same rules as Impostor's. */
+  createPizarrazoMatch(match: PizarrazoMatch, actorMemberId: string): Promise<StoredPizarrazoMatch>;
+  getLatestPizarrazoMatch(roomId: string): Promise<StoredPizarrazoMatch | null>;
+  savePizarrazoMatch(matchId: string, expectedVersion: number, next: PizarrazoMatch): Promise<StoredPizarrazoMatch>;
 }
 
 /** Another command saved this match first; reload and run the command again. */

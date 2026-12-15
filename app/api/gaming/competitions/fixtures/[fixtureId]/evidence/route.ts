@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { submitFixtureEvidence } from "@/lib/gaming/competitions/submitFixtureEvidence";
+import { LifetimeMatchValidationError, parseMatchDetails, submitLifetimeMatchResult } from "@/lib/gaming/competitions/lifetimeMatches";
 import type { GoalEventInput, AssistEventInput, ParticipationAttestationInput } from "@/lib/gaming/competitions/types";
 
 function isGoalEvents(value: unknown): value is GoalEventInput[] {
@@ -19,6 +20,12 @@ function isAttestations(value: unknown): value is ParticipationAttestationInput[
  * score, goal/assist events, attestations, and — when regulation is
  * tied — the penalty-shootout winner. scorekeeperGamingMemberId is
  * always the verified caller's own.
+ *
+ * UG-CR-GATE-CFM-027: for a match the teams arranged themselves (no scheduled
+ * time) the bundle also carries `matchDetails` — { playedOn, playedAt, venue },
+ * the date and time on the venue's own clock and the place it was played — and
+ * the result and those details are stored in the same transaction. A scheduled
+ * fixture sends none, and its submission is exactly what it was.
  */
 export async function POST(request: Request, { params }: { params: { fixtureId: string } }) {
   const unavailable = requireCompetitionsSchemaReady();
@@ -49,12 +56,20 @@ export async function POST(request: Request, { params }: { params: { fixtureId: 
 
   const repo = buildCompetitionsRepo(credentials);
   try {
-    const result = await submitFixtureEvidence(
-      repo, params.fixtureId, auth.gamingMemberId, teamAScore, teamBScore,
-      goalEvents, assistEvents, participationAttestations, penaltyShootoutWinningTeamId ?? null
-    );
+    // Only an explicit, non-null `matchDetails` is the arranged-match path; it is judged strictly, and anything malformed is a 400 naming every problem.
+    const rawDetails = (body as Record<string, unknown>).matchDetails;
+    const result = rawDetails === undefined || rawDetails === null
+      ? await submitFixtureEvidence(
+          repo, params.fixtureId, auth.gamingMemberId, teamAScore, teamBScore,
+          goalEvents, assistEvents, participationAttestations, penaltyShootoutWinningTeamId ?? null
+        )
+      : await submitLifetimeMatchResult(
+          repo, params.fixtureId, auth.gamingMemberId, teamAScore, teamBScore,
+          goalEvents, assistEvents, participationAttestations, penaltyShootoutWinningTeamId ?? null, parseMatchDetails(rawDetails)
+        );
     return NextResponse.json({ result }, { status: result.alreadySubmitted ? 200 : 201 });
   } catch (err) {
+    if (err instanceof LifetimeMatchValidationError) return NextResponse.json({ error: err.message, problems: err.violations }, { status: 400 });
     const status = statusForCompetitionsError(err);
     if (status) return NextResponse.json({ error: (err as Error).message }, { status });
     console.error("SUBMIT_FIXTURE_EVIDENCE failed:", err);

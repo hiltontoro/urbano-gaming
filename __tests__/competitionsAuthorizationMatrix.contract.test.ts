@@ -160,6 +160,7 @@ const RPC_ARGS: Record<(typeof COMPETITIONS_RPCS)[number], Record<string, unknow
   submit_host_application_atomically: {
     p_gaming_member_id: randomUUID(), p_venue_name: "Authz Probe", p_city_area: "Authz Probe", p_playing_fields: 1, p_venue_description: "Authz probe description of sufficient length.",
     p_expected_window: "soon", p_expected_team_count: 4, p_confirm_all_adults: true, p_confirm_independent_scorekeepers: true, p_confirm_pilot_exclusions: true,
+    p_contact_name: "Authz Probe", p_contact_phone: "+1 555 010 0000", p_contact_email: "authz.probe@example.com", p_venue_address: "1 Authz Probe Road",
   },
   withdraw_host_application_atomically: { p_gaming_member_id: randomUUID(), p_public_code: "authzprobeauthzprobe00" },
   decide_host_application_atomically: { p_reviewer_gaming_member_id: randomUUID(), p_public_code: "authzprobeauthzprobe00", p_decision: "APPROVE", p_reason: null },
