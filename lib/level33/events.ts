@@ -1,10 +1,14 @@
 import { normalizeAngle, sectorAt, wheelFor } from "./content";
-import { drawQuestions, isChoice, rightChoice } from "./questions";
+import { drawMath, drawQuestions, isChoice, rightChoice } from "./questions";
 import { award, countMiss, pick, playerOf, present } from "./core";
 import { endTurn } from "./flow";
 import {
   CHOICE_SECONDS,
+  CHALLENGE_TAP_TARGET_MS,
   DUEL_CHOOSE_SECONDS,
+  DUEL_CHUG_SECONDS,
+  DUEL_CLOCK_SECONDS,
+  DUEL_PICK_SECONDS,
   DUEL_COUNTDOWN_SECONDS,
   DUEL_LOSS_POINTS,
   DUEL_STEAL_POINTS,
@@ -13,6 +17,7 @@ import {
   DUEL_QUESTION_SECONDS,
   DUEL_READY_SECONDS,
   DUEL_WIN_POINTS,
+  ROULETTE_LATENCY_WINDOW_MS,
   ROULETTE_MAX_SPEED,
   ROULETTE_MIN_SPEED,
   ROULETTE_SECONDS,
@@ -30,6 +35,7 @@ import type {
   Color,
   ChoiceEvent,
   Deps,
+  DuelChoice,
   DuelEvent,
   Game,
   PlayerState,
@@ -76,7 +82,7 @@ export function eventWaitsForTurnPlayer(turn: Turn): boolean {
   const event = turn.event;
   if (!event) return false;
   if (event.kind === "TRUTH_OR_DARE") return event.step !== "VOTE";
-  return event.kind === "ROULETTE" || event.kind === "CHOICE" || event.kind === "DUEL_CHOICE" || event.kind === "SHOT";
+  return event.kind === "ROULETTE" || event.kind === "CHOICE" || event.kind === "DUEL_CHOICE" || event.kind === "DUEL_PICK" || event.kind === "SHOT";
 }
 
 function truthOrDareOf(turn: Turn): TruthOrDareEvent {
@@ -362,14 +368,34 @@ function beginDuel(game: Game, turn: Turn, player: PlayerState, now: number, dep
     open(turn, { kind: "DUEL_CHOICE", candidates: candidates.map((p) => p.id) }, own(game, now, DUEL_CHOOSE_SECONDS));
     return true;
   }
-  startDuel(game, turn, player, pick(candidates, deps.rng).id, false, now, deps);
+  offerDuel(game, turn, player, pick(candidates, deps.rng).id, false, now, deps);
   return true;
 }
 
-function startDuel(game: Game, turn: Turn, player: PlayerState, opponentId: string, steal: boolean, now: number, deps: Deps): void {
+/** With the menu the player in turn says what to duel at; without it the duel is plain questions. */
+function offerDuel(game: Game, turn: Turn, player: PlayerState, opponentId: string, steal: boolean, now: number, deps: Deps): void {
+  if (!game.duelMenu) return startDuel(game, turn, player, opponentId, steal, now, deps);
+  const topics = (Object.keys(deps.content.duelTopics) as DuelChoice[]).filter((topic) => (deps.content.duelTopics[topic]?.length ?? 0) >= DUEL_QUESTIONS);
+  const choices: DuelChoice[] = [...topics, "MATH", "CLOCK"];
+  if (game.adultMode) choices.push("CHUG"); // offered whoever plays: a missing button would tell who does not drink
+  open(turn, { kind: "DUEL_PICK", opponentId, steal, choices }, own(game, now, DUEL_PICK_SECONDS));
+}
+
+export function applyDuelPick(game: Game, turn: Turn, player: PlayerState, choice: unknown, now: number, deps: Deps): void {
+  if (turn.phase === "EVENT" && turn.event?.kind === "DUEL") return; // replay of the pick
+  if (turn.phase !== "EVENT" || turn.event?.kind !== "DUEL_PICK") throw new Level33Error("WRONG_PHASE", "there is no duel to pick now");
+  const event = turn.event;
+  if (!event.choices.includes(choice as DuelChoice)) throw new Level33Error("BAD_INPUT", "that duel is not on offer");
+  present(player);
+  startDuel(game, turn, player, event.opponentId, event.steal, now, deps, choice as DuelChoice);
+}
+
+function startDuel(game: Game, turn: Turn, player: PlayerState, opponentId: string, steal: boolean, now: number, deps: Deps, topic?: DuelChoice): void {
   const opponent = playerOf(game, opponentId);
   player.lastDuelOpponentId = opponent.id;
-  const questions = drawQuestions(game, DUEL_QUESTIONS, deps);
+  if (topic === "CLOCK" || topic === "CHUG") return startContest(game, turn, player, opponent.id, steal, now, topic);
+  const questions =
+    topic === "MATH" ? drawMath(DUEL_QUESTIONS, deps) : drawQuestions(game, DUEL_QUESTIONS, deps, topic ? deps.content.duelTopics[topic] : undefined);
   const keys = questions.map(rightChoice);
   // with a turn timer the duel starts by itself; otherwise when both say so
   const openedAt = game.turnTimer ? now + DUEL_READY_SECONDS * SECOND : NOT_STARTED;
@@ -377,6 +403,7 @@ function startDuel(game: Game, turn: Turn, player: PlayerState, opponentId: stri
     turn,
     {
       kind: "DUEL",
+      ...(topic ? { topic } : {}),
       steal,
       opponentId: opponent.id,
       ready: [],
@@ -389,6 +416,87 @@ function startDuel(game: Game, turn: Turn, player: PlayerState, opponentId: stri
     },
     game.turnTimer ? openedAt + DUEL_QUESTION_MS : null
   );
+}
+
+/** The duels without questions: the stopwatch, and who drinks fastest. */
+function startContest(game: Game, turn: Turn, player: PlayerState, opponentId: string, steal: boolean, now: number, topic: "CLOCK" | "CHUG"): void {
+  const others = game.players.filter((p) => p.id !== player.id && p.id !== opponentId && !p.automatic).map((p) => p.id);
+  // with nobody else at the table, the two of them have to agree
+  const judges = others.length > 0 ? others : [player.id, opponentId];
+  open(
+    turn,
+    {
+      kind: "DUEL",
+      topic,
+      steal,
+      opponentId,
+      ready: [],
+      questions: [],
+      index: 0,
+      openedAt: now,
+      answered: { [player.id]: 0, [opponentId]: 0 },
+      last: null,
+      ...(topic === "CLOCK" ? { clock: { started: [], tapped: [] } } : { chug: { judges, voted: [] } }),
+      secret: { keys: [], answers: { [player.id]: [], [opponentId]: [] }, starts: {}, taps: {}, votes: {} },
+    },
+    own(game, now, topic === "CLOCK" ? DUEL_CLOCK_SECONDS : DUEL_CHUG_SECONDS)
+  );
+}
+
+function duelist(turn: Turn, event: DuelEvent, actorId: string): void {
+  if (actorId !== turn.playerId && actorId !== event.opponentId) throw new Level33Error("NOT_ALLOWED", "this player is not in the duel");
+}
+
+export function applyDuelClockStart(game: Game, turn: Turn, actorId: string, now: number): void {
+  const event = duelOf(turn);
+  if (!event.clock) throw new Level33Error("WRONG_PHASE", "this duel has no clock");
+  duelist(turn, event, actorId);
+  if (event.clock.started.includes(actorId)) return; // the first start counts
+  present(playerOf(game, actorId));
+  event.secret.starts![actorId] = now;
+  event.clock.started.push(actorId);
+}
+
+/** As in the round's clock game: the phone's own measure, accepted only near what the server saw pass. */
+export function applyDuelClockStop(game: Game, turn: Turn, player: PlayerState, actorId: string, elapsedMs: unknown, now: number, deps: Deps): void {
+  const event = duelOf(turn);
+  if (!event.clock) throw new Level33Error("WRONG_PHASE", "this duel has no clock");
+  duelist(turn, event, actorId);
+  if (event.clock.tapped.includes(actorId)) return;
+  if (!event.clock.started.includes(actorId)) throw new Level33Error("WRONG_PHASE", "start your clock first");
+  present(playerOf(game, actorId));
+  const seen = now - event.secret.starts![actorId];
+  const claimed = typeof elapsedMs === "number" && Number.isFinite(elapsedMs) ? elapsedMs : seen;
+  event.secret.taps![actorId] = Math.max(0, Math.min(seen + ROULETTE_LATENCY_WINDOW_MS, Math.max(seen - ROULETTE_LATENCY_WINDOW_MS, claimed)));
+  event.clock.tapped.push(actorId);
+  if (event.clock.tapped.length === 2) closeClock(game, turn, player, event, now, deps);
+}
+
+function closeClock(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, now: number, deps: Deps): void {
+  const off = (id: string) => (event.secret.taps![id] === undefined ? null : Math.abs(event.secret.taps![id] - CHALLENGE_TAP_TARGET_MS));
+  const mine = off(player.id);
+  const theirs = off(event.opponentId);
+  const verdict = mine === null ? (theirs === null ? 0 : -1) : theirs === null ? 1 : theirs - mine;
+  settleDuel(game, turn, player, event, verdict, { offBy: { player: mine, opponent: theirs } }, now, deps);
+}
+
+/** Whoever watched says who finished the drink first. */
+export function applyDuelVote(game: Game, turn: Turn, player: PlayerState, voterId: string, winnerId: unknown, now: number, deps: Deps): void {
+  const event = duelOf(turn);
+  if (!event.chug) throw new Level33Error("WRONG_PHASE", "this duel is not voted");
+  if (!event.chug.judges.includes(voterId)) throw new Level33Error("NOT_ALLOWED", "this player does not judge this duel");
+  if (winnerId !== player.id && winnerId !== event.opponentId) throw new Level33Error("BAD_INPUT", "vote for one of the two");
+  if (event.chug.voted.includes(voterId)) return; // one vote
+  present(playerOf(game, voterId));
+  event.secret.votes![voterId] = winnerId as string;
+  event.chug.voted.push(voterId);
+  if (event.chug.voted.length === event.chug.judges.length) closeChug(game, turn, player, event, now, deps);
+}
+
+function closeChug(game: Game, turn: Turn, player: PlayerState, event: DuelEvent, now: number, deps: Deps): void {
+  const votes = Object.values(event.secret.votes!);
+  const verdict = votes.filter((id) => id === player.id).length - votes.filter((id) => id === event.opponentId).length;
+  settleDuel(game, turn, player, event, verdict, {}, now, deps);
 }
 
 /** Starts the countdown of a duel that was waiting for its duelists. */
@@ -417,7 +525,7 @@ export function applyDuelOpponent(game: Game, turn: Turn, player: PlayerState, o
     throw new Level33Error("BAD_INPUT", "that player cannot be chosen");
   }
   present(player);
-  startDuel(game, turn, player, opponentId, true, now, deps);
+  offerDuel(game, turn, player, opponentId, true, now, deps);
 }
 
 /** DU-3, DU-4: more correct answers wins, then less time; winner and loser score. */
@@ -437,6 +545,21 @@ function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent
   // Missing a duel loses it and nothing more: nobody is marked absent for it (founder, 2026-12-13).
   const forfeit = (mine.silent ? -1 : 0) - (theirs.silent ? -1 : 0);
   const verdict = forfeit !== 0 ? forfeit : mine.correct !== theirs.correct ? mine.correct - theirs.correct : theirs.ms - mine.ms;
+  settleDuel(game, turn, player, event, verdict, { correct: { player: mine.correct, opponent: theirs.correct }, ms: { player: mine.ms, opponent: theirs.ms } }, now, deps);
+}
+
+/** Positive: the player in turn won. Pays it, records it and ends the turn. */
+function settleDuel(
+  game: Game,
+  turn: Turn,
+  player: PlayerState,
+  event: DuelEvent,
+  verdict: number,
+  detail: { correct?: { player: number; opponent: number }; ms?: { player: number; opponent: number }; offBy?: { player: number | null; opponent: number | null } },
+  now: number,
+  deps: Deps
+): void {
+  const opponent = playerOf(game, event.opponentId);
   const outcome = verdict > 0 ? "WON" : verdict < 0 ? "LOST" : "DRAW";
   const space = player.position;
   let points: { player: number; opponent: number };
@@ -472,8 +595,10 @@ function closeDuel(game: Game, turn: Turn, player: PlayerState, event: DuelEvent
     opponentId: opponent.id,
     outcome,
     steal: event.steal,
-    correct: { player: mine.correct, opponent: theirs.correct },
-    ms: { player: mine.ms, opponent: theirs.ms },
+    ...(event.topic ? { topic: event.topic } : {}),
+    correct: detail.correct ?? { player: 0, opponent: 0 },
+    ms: detail.ms ?? { player: 0, opponent: 0 },
+    ...(detail.offBy ? { offBy: detail.offBy } : {}),
     points,
   };
   endTurn(game, turn, now, deps);
@@ -691,10 +816,16 @@ export function expireEvent(
     case "DUEL_CHOICE":
       // CF-5: no choice in time, or an automatic player: the opponent is drawn
       if (reason === "DEADLINE") countMiss(player);
-      startDuel(game, turn, player, pick(event.candidates, deps.rng), true, now, deps);
+      offerDuel(game, turn, player, pick(event.candidates, deps.rng), true, now, deps);
+      return;
+    case "DUEL_PICK":
+      // nobody drinks because a clock ran out, and missing a duel marks nobody absent (founder, 2026-12-13)
+      startDuel(game, turn, player, event.opponentId, event.steal, now, deps, pick(event.choices.filter((c) => c !== "CHUG"), deps.rng));
       return;
     case "DUEL":
-      timeoutDuelQuestion(game, turn, player, event, now, deps);
+      if (event.clock) closeClock(game, turn, player, event, now, deps);
+      else if (event.chug) closeChug(game, turn, player, event, now, deps);
+      else timeoutDuelQuestion(game, turn, player, event, now, deps);
       return;
     case "ROULETTE":
       if (reason === "DEADLINE") countMiss(player);

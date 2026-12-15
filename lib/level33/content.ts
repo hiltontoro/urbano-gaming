@@ -52,7 +52,7 @@ function wheel(prefix: string, sign: 1 | -1): RouletteSector[] {
 }
 
 /** How many multiple-choice questions the story pack holds. */
-export const QUESTION_COUNT = 44;
+export const QUESTION_COUNT = 92;
 export const STANDARD_QUESTIONS: readonly string[] = Array.from({ length: QUESTION_COUNT }, (_, i) => `Q-${String(i + 1).padStart(2, "0")}`);
 
 /**
@@ -126,6 +126,13 @@ export const STANDARD_CONTENT: Content = {
   choices: STANDARD_CHOICES,
   roulette: STANDARD_ROULETTE,
   questions: STANDARD_QUESTIONS,
+  // the story pack keeps them in blocks: general first, then sixteen of each topic
+  duelTopics: {
+    GENERAL: STANDARD_QUESTIONS.slice(0, 44),
+    HONDURAS: STANDARD_QUESTIONS.slice(44, 60),
+    FUTBOL: STANDARD_QUESTIONS.slice(60, 76),
+    CINE: STANDARD_QUESTIONS.slice(76, 92),
+  },
   challenges: STANDARD_CHALLENGES,
 };
 

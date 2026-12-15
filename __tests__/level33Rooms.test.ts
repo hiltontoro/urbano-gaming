@@ -66,6 +66,7 @@ describe.each(repositories)("Level 33 rooms kept in %s", (_name, make) => {
       const token = [host, ana, beto].find((who) => who.memberId === turn?.playerId)?.token;
       if (turn?.phase === "AWAITING_ROLL") await rooms.act(code, token, { type: "roll", turnSeq: turn.seq }, now);
       else if (turn?.phase === "AWAITING_ROUTE") await rooms.act(code, token, { type: "route", turnSeq: turn.seq, fork: turn.forksDecided, route: 0 }, now);
+      else if (turn && view.game!.turn!.event?.kind === "DUEL_PICK") await rooms.act(code, token, { type: "duelPick", turnSeq: turn.seq, choice: "CLOCK" }, now);
       else if (turn) await rooms.act(code, host.token, { type: "skip", turnSeq: turn.seq }, now).catch(() => (now += 60_000));
       else now += 60_000;
       view = await rooms.read(code, host.token, now);
