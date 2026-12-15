@@ -37,13 +37,16 @@ export const BOARD_SIZE = RING_LENGTH + 2 * ROUTE_LENGTH + 1;
  * one after the second, so no route choice avoids both. Two lucky spaces
  * of +5 sit right after each Crossroads on the ring side, which keeps the
  * ring and the routes even (BD-6).
+ *
+ * Founder, 2026-12-14: two points spaces became duels (ids 12 and 22), so a
+ * duel comes up more often and each side of the board has one.
  */
 export const STANDARD_PARAMS: BoardParams = {
   centerBonus: 10,
   ring: [
     "S", "+1", "T", "+2", "!5", "D", "+1", "R+",
-    "XA", "+5", "-2", "T", "+1", "-1", "C", "+2",
-    "XB", "D", "+5", "!5", "R-", "T", "+2", "-2",
+    "XA", "+5", "-2", "T", "D", "-1", "C", "+2",
+    "XB", "D", "+5", "!5", "R-", "T", "D", "-2",
   ],
   routeA: ["-2", "-3", "R-", "D"],
   routeB: ["T", "-3", "C", "-1"],

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { STANDARD_PARAMS, buildBoard } from "../lib/level33/board";
 import { STANDARD_CONTENT, validateContent } from "../lib/level33/content";
 import { decreeTargets } from "../lib/level33/decrees";
 import { createGame, pickOption, replaceDecree, roll } from "../lib/level33/game";
@@ -40,18 +41,24 @@ function expectCode(fn: () => unknown, code: string): void {
  * and the Majority challenge closes with everybody on the same option, so
  * the four players stay level unless `tilt` changes a score on the way.
  */
+const ring = [...STANDARD_PARAMS.ring];
+ring[12] = "+1";
+ring[22] = "+2";
+const board = buildBoard({ ...STANDARD_PARAMS, ring });
+
 function playRounds(content: Content, upTo: number, options: { adultMode?: boolean; rounds?: 5 | 10 | 15; tilt?: (g: Game) => void; rng?: () => number } = {}): { g: Game; now: number } {
   const die = options.rng ?? (() => face(3));
+  // These tests are about decrees and awards: the walk stays on the board without the two later duel spaces.
   let g = createGame({ turnTimer: true, playerIds: FOUR, rounds: options.rounds ?? 5, adultMode: options.adultMode }, T0, { rng: () => 0.9999 });
   let now = T0;
   while (g.status === "PLAYING" && g.round <= upTo) {
-    if (g.turn) ({ game: g, now } = playTurn(g, now, { rng: die, content }));
+    if (g.turn) ({ game: g, now } = playTurn(g, now, { rng: die, content, board }));
     else {
       if (options.tilt && g.challenge!.round === upTo) {
         g = JSON.parse(JSON.stringify(g)) as Game;
         options.tilt(g);
       }
-      ({ game: g, now } = closeChallenge(g, now, { rng: die, content }));
+      ({ game: g, now } = closeChallenge(g, now, { rng: die, content, board }));
     }
   }
   return { g, now };
@@ -234,10 +241,10 @@ describe("the final awards (SC-3)", () => {
   function finished(change?: (g: Game) => void): Game {
     // stop when the last challenge of the game is open, adjust the statistics, then close it
     let { g, now } = playRounds(quiet, 4);
-    while (g.turn) ({ game: g, now } = playTurn(g, now, { rng: () => face(3), content: quiet }));
+    while (g.turn) ({ game: g, now } = playTurn(g, now, { rng: () => face(3), content: quiet, board }));
     g = JSON.parse(JSON.stringify(g)) as Game;
     change?.(g);
-    return closeChallenge(g, now, { content: quiet }).game;
+    return closeChallenge(g, now, { content: quiet, board }).game;
   }
 
   it("are given after the last challenge, before the winner is decided, each for +5", () => {

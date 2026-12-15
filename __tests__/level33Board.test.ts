@@ -38,14 +38,14 @@ describe("Level 33 board (BD-1 to BD-5)", () => {
     expect(composition(STANDARD_BOARD, "RING")).toEqual({
       START: 1,
       CROSSROADS: 2,
-      "+1": 3,
-      "+2": 3,
+      "+1": 2, // founder, 2026-12-14: one +1 and one +2 became duels
+      "+2": 2,
       "+5": 2,
       "-1": 1,
       "-2": 2,
       TRAP: 2,
       TRUTH_OR_DARE: 3,
-      DUEL: 2,
+      DUEL: 4,
       ROULETTE: 2,
       CHOICE: 1,
     });

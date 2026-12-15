@@ -201,8 +201,8 @@ function walk(game: Game, turn: Turn, player: PlayerState, now: number, deps: De
       record(space.points > 0 ? "BLUE" : "RED");
     } else {
       const opened = beginEvent(game, turn, player, space, now, deps);
-      // blue for Salida and the lucky wheel; red for whatever else opens something, until a choice earns blue
-      record(space.kind === "START" || (space.kind === "ROULETTE" && space.wheel !== "BAD") ? "BLUE" : "RED");
+      // blue for Salida, a Crossroads and the lucky wheel; red for whatever else opens something, until a choice earns blue
+      record(space.kind === "START" || space.kind === "CROSSROADS" || (space.kind === "ROULETTE" && space.wheel !== "BAD") ? "BLUE" : "RED");
       if (opened) return;
     }
   } else {
