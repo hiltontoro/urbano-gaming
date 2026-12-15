@@ -242,10 +242,10 @@ describe("the rehearsal page", () => {
   it("no longer says it is a rehearsal, asks not to be indexed and loads nothing from outside", () => {
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).not.toMatch(/ensayo/i);
-    // the only script it loads is our own copy of the QR generator
-    expect(html.match(/<script[^>]+src="[^"]*"/g)).toEqual(['<script src="/vendor/qrcode-generator-2.0.4.js"']);
-    // the one address allowed is the SVG namespace: a name the browser never fetches
-    expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', ""))).toBe(false);
+    // it loads only our own scripts: the shared header's and the QR generator
+    expect(html.match(/<script[^>]+src="[^"]*"/g)).toEqual(["urbanoI18n", "urbanoAuth", "urbanoMenu", "vendor/qrcode-generator-2.0.4"].map((name) => `<script src="/${name}.js"`));
+    // two addresses are allowed: the SVG namespace, never fetched, and the header's link to urbanohn.com, followed only if pressed
+    expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', "").replace('href="https://urbanohn.com/"', ""))).toBe(false);
   });
 
   it("sends the member's token in a header and never in the address", () => {
@@ -259,8 +259,9 @@ describe("the rehearsal page", () => {
   });
 
   it("is valid JavaScript", () => {
-    const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
-    expect(() => new (require("node:vm").Script)(script)).not.toThrow();
+    const scripts = Array.from(html.matchAll(/<script>([\s\S]*?)<\/script>/g), (found) => found[1]);
+    expect(scripts).toHaveLength(2);
+    for (const script of scripts) expect(() => new (require("node:vm").Script)(script)).not.toThrow();
   });
 });
 
