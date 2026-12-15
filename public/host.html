@@ -294,27 +294,7 @@
   .ui-input { width: 100%; margin-bottom: 10px; }
   .ui-label { display: block; font-size: 12px; margin-bottom: 6px; }
 
-  /* ------------------------------------------------- picker + pre-create */
-  #picker { margin-top: 6px; }
-  .picker-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-  @media (min-width: 760px) { .picker-options { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-  .btn-picker {
-    display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 10px;
-    width: 100%; min-height: 176px; margin: 0; padding: 20px; text-align: left;
-    border-radius: var(--r-lg); border: 1px solid var(--line); color: var(--ink);
-    font-size: 20px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.15;
-    background: radial-gradient(120% 120% at 100% 0%, var(--exp-purple-bg), transparent 55%), var(--bg-card);
-    box-shadow: var(--shadow-1);
-  }
-  @media (hover: hover) {
-    .btn-picker:hover {
-      transform: translateY(-4px); border-color: rgba(124, 58, 237, 0.7);
-      box-shadow: 0 22px 44px -24px rgba(0, 0, 0, 0.9), 0 0 38px -12px var(--exp-purple);
-    }
-  }
-  .picker-icon { font-size: 38px; line-height: 1; }
-  .picker-desc { font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--muted); line-height: 1.45; }
-
+  /* ------------------------------------------------- pre-create */
   #pre-create { max-width: 560px; margin: 8px auto 16px; padding: 24px; }
   #preCreateTitle { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; text-transform: none; color: var(--ink); margin: 6px 0 18px; }
   .btn-change-game { margin: 0 0 12px; min-height: 40px; padding: 9px 16px; font-size: 13px; }
@@ -375,30 +355,13 @@
      once passive sync is confirmed stable on a real device. -->
 <div id="syncDebugPanel" style="display:none; font-family:'SF Mono',Menlo,monospace; font-size:11px; line-height:1.5; background:#111; color:#4ade80; padding:8px 10px; border-radius:6px; margin-bottom:14px; white-space:pre-wrap;">(sync debug loading…)</div>
 
-<!-- Host Unified Entry Slice 003. Member-facing picker — "what do you
-     want to host," not an architecture chooser. Shown whenever no
-     runtime is active and no game has been selected yet (fresh
-     /host.html, or after "Change Game"). See selectGame()/showPicker(). -->
-<div id="picker">
-  <div class="hero">
-    <h2 class="hero-title">What do you want to host?</h2>
-    <p class="hero-sub">Pick a game, open the room and share the code.</p>
-  </div>
-  <div class="picker-options">
-    <button class="btn-picker" onclick="selectGame('trivia')"><span class="picker-icon">🧠</span> Trivia<span class="picker-desc">Host-paced: one question at a time, reveal after each.</span></button>
-    <button class="btn-picker" onclick="selectGame('quiz')"><span class="picker-icon">📝</span> Quiz<span class="picker-desc">Self-paced: everyone answers on their own time, results reveal together.</span></button>
-    <button class="btn-picker" onclick="selectGame('poker')"><span class="picker-icon">🃏</span> Poker<span class="picker-desc">A private No-Limit Hold'em table for your group.</span></button>
-    <button class="btn-picker" onclick="selectGame('duel')"><span class="picker-icon"><img class="duel-mark duel-mark-picker" src="/duel-mark.svg" alt="" /></span> Duel<span class="picker-desc">Head-to-head challenges between two members.</span></button>
-  </div>
-</div>
-
-<!-- The compact config/create step for whichever game was just
-     selected. Poker shows its existing config fields; every
+<!-- The compact config/create step for the game this page was
+     opened for (?experience=…); the games themselves are chosen on the Home. Poker shows its existing config fields; every
      Session-backed game shows only a one-line confirmation and a
      Create button — no config exists for them today, and none is
      added here merely because the backend could support it. -->
 <div id="pre-create" class="card" style="display:none;">
-  <button type="button" class="btn-ghost btn-change-game" onclick="showPicker()">← Change Game</button>
+  <button type="button" class="btn-ghost btn-change-game" onclick="changeGame()">← Change Game</button>
   <h2 id="preCreateTitle">Start a session</h2>
 
   <div id="pokerConfigFields" style="display:none;">
@@ -432,8 +395,9 @@
   </div>
 
   <div class="card">
-    <button type="button" class="btn-ghost btn-change-game" id="btn-change-game-poker" onclick="showPicker()" style="display:none;">← Change Game</button>
+    <button type="button" class="btn-ghost btn-change-game" id="btn-change-game-poker" onclick="changeGame()" style="display:none;">← Change Game</button>
     <div id="pokerTableEndedBanner" class="poker-table-ended-banner" style="display:none;">Table Ended</div>
+    <button class="btn-primary" id="btn-poker-new-table" onclick="newPokerTable()" style="display:none;">Create New Table</button>
     <button class="btn-primary" id="btn-poker-start-hand" onclick="startPokerHandUnified()">Start Hand</button>
     <!-- Poker End Table Lifecycle (Slice 12): legal only between
          hands, mirroring computeLegalActions' own precedent of
@@ -652,7 +616,7 @@
              SESSION_COMPLETE (see updateActionAvailability) — a live
              Session is never abandoned by this control, matching the
              same terminal-only gate Poker's own Change Game uses. -->
-        <button type="button" class="btn-ghost" id="btn-change-game-session" onclick="showPicker()" style="display:none;">← Change Game</button>
+        <button type="button" class="btn-ghost" id="btn-change-game-session" onclick="changeGame()" style="display:none;">← Change Game</button>
         <div id="rematchHint" class="room-code-hint" style="display:none;"></div>
       </div>
       </section>
@@ -993,13 +957,13 @@ let hostState = { sessionId: null, roomCode: null, hostToken: null };
 // object is never sent to a Session API.
 let pokerHostState = { pokerTableId: null, roomCode: null, hostToken: null };
 let activeHostRuntimeType = null;
-// Which game the Host picked on the picker screen — "poker" | "trivia"
+// Which game this page is setting up or running — "poker" | "trivia"
 // | "quiz" | "duel" | null. Purely a UI-routing value: it decides which
 // config screen shows and which capability array (if any) gets
 // declared on create; it is never sent to any API as authority, and it
 // persists across a completed/ended runtime only so "Create New
-// Session"/"Create New Table" can quickly repeat the same game type —
-// showPicker() is the only thing that clears it.
+// Session" can quickly repeat the same game type — forgetRoom() is the
+// only thing that clears it.
 let selectedGame = null;
 // Session Capability Architecture v1. Populated from GET_SESSION's own
 // declaredCapabilities field (see getSession.ts) — drives which Turn
@@ -1204,7 +1168,7 @@ function restoreState() {
     } catch (e) {
       console.warn("Discarding malformed poker host state from sessionStorage:", e);
     }
-    resetToPicker();
+    forgetRoom();
     return;
   }
 
@@ -1224,7 +1188,7 @@ function restoreState() {
 function restoreStoredSession(discriminatorAlreadySet) {
   const stored = sessionStorage.getItem(HOST_STORAGE_KEY) || (STORAGE_SLOT ? null : sessionStorage.getItem(LEGACY_HOST_STORAGE_KEY));
   if (!stored) {
-    if (discriminatorAlreadySet) resetToPicker();
+    if (discriminatorAlreadySet) forgetRoom();
     return;
   }
   try {
@@ -1238,12 +1202,12 @@ function restoreStoredSession(discriminatorAlreadySet) {
       saveActiveHostRuntimeType();
       showSessionPanels();
     } else if (discriminatorAlreadySet) {
-      resetToPicker();
+      forgetRoom();
     }
   } catch (e) {
     console.warn("Discarding malformed host state from sessionStorage:", e);
     sessionStorage.removeItem(HOST_STORAGE_KEY);
-    if (discriminatorAlreadySet) resetToPicker();
+    if (discriminatorAlreadySet) forgetRoom();
   }
 }
 
@@ -1626,7 +1590,6 @@ window.addEventListener("message", (event) => {
 });
 
 function showSessionPanels() {
-  document.getElementById("picker").style.display = "none";
   document.getElementById("pre-create").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "none";
   document.getElementById("session-panels").style.display = "block";
@@ -1638,7 +1601,6 @@ function showSessionPanels() {
 // Host Unified Entry Slice 003. Mirrors showSessionPanels() above
 // exactly, for the other runtime.
 function showPokerHostPanels() {
-  document.getElementById("picker").style.display = "none";
   document.getElementById("pre-create").style.display = "none";
   document.getElementById("session-panels").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "block";
@@ -1647,17 +1609,13 @@ function showPokerHostPanels() {
   pokerHostRefresh();
 }
 
-// The one truthful reset path back to the picker — mirrors
-// participant.html's clearRuntimeState() exactly: stops both sync
-// loops (idempotent — stopping one that never started is a no-op),
-// clears both runtimes' stored identity, clears the discriminator, and
-// restores the picker. Reachable from two contexts only, both safe by
-// construction: before any runtime has been created (pre-create's own
-// "← Change Game", where both credential objects are already empty),
-// and once the active runtime has reached a genuinely terminal state
-// (SESSION_COMPLETE / a closed Poker table) — never from a live
-// runtime, since no visible control calls this while one is running.
-function resetToPicker() {
+// Forgets this tab's room: stops both sync loops (stopping one that never
+// started is a no-op), clears both runtimes' stored identity and the
+// discriminator. Reached only where that is safe: nothing has been
+// created yet, the room has reached a terminal state (SESSION_COMPLETE /
+// a closed Poker table — no visible control leaves a live one), or what
+// was stored cannot be restored.
+function forgetRoom() {
   sessionSync.stop();
   pokerSync.stop();
 
@@ -1673,15 +1631,13 @@ function resetToPicker() {
   document.getElementById("session-panels").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "none";
   document.getElementById("pre-create").style.display = "none";
-  document.getElementById("picker").style.display = "block";
   // Host Unified Entry Slice 003 defect fix (caught during this Slice's
   // own browser operational simulation): the stepper and interaction
   // label live outside #session-panels in the DOM (shared chrome, not
   // Session-panel content), so hiding #session-panels alone left a
-  // completed Session's stepper/label visibly stuck on screen above
-  // the picker. sessionLifecycleState is reset alongside it so no
-  // stale Session-lifecycle value can be read by a render function
-  // before the next runtime's own first snapshot arrives.
+  // completed Session's stepper/label visibly stuck on screen.
+  // sessionLifecycleState is reset alongside it so no stale value can be
+  // read by a render function before the page is left.
   sessionLifecycleState = null;
   document.getElementById("stepper").innerHTML = "";
   const interactionLabelEl = document.getElementById("interactionLabel");
@@ -1690,14 +1646,26 @@ function resetToPicker() {
   renderNotice(null);
 }
 
-function showPicker() {
-  resetToPicker();
+// "← Change Game": the games are chosen on the Home, so this tab's room is forgotten and the Home takes over.
+// replace, not assign: "back" must not return to a page whose room is already gone (a phone may restore it as it was, empty).
+function changeGame() {
+  forgetRoom();
+  location.replace("/");
+}
+
+// "Create New Table": forget the closed one and load the Poker setup afresh, so it starts clean (the last table's
+// disabled buttons and messages would otherwise carry over into the next).
+function newPokerTable() {
+  forgetRoom();
+  const url = new URL(location.href);
+  url.searchParams.set("experience", "poker");
+  location.replace(url.href);
 }
 
 // Host Unified Entry Slice 003. Bounded, static mapping — runtime
 // selection plus, for a Session-backed game, the exact capability
 // array to declare. Deliberately not configurable/dynamic: this is a
-// picker, not an Experience Template (see the readiness gate's own
+// lookup, not an Experience Template (see the readiness gate's own
 // pressure-test). Poker never gets a capabilities array — it is not a
 // Session capability and never becomes one.
 const GAME_CONFIG = {
@@ -1711,7 +1679,6 @@ function selectGame(game) {
   if (!GAME_CONFIG[game]) return;
   selectedGame = game;
   pendingCapabilitySession = null;
-  document.getElementById("picker").style.display = "none";
   document.getElementById("pre-create").style.display = "block";
   document.getElementById("capabilityDeclareError").style.display = "none";
   document.getElementById("preCreateTitle").textContent = "Host " + GAME_CONFIG[game].label;
@@ -3237,7 +3204,15 @@ function switchToNewSession(json) {
 // thing selectGame() ever sets — to exactly one runtime's own existing
 // creation path. Poker and Session-backed games never share a code
 // path beyond this one dispatch point.
+// The game the room on screen declared; for a room that declared none, the game this page is for.
+function gameOfThisRoom() {
+  const declared = Object.keys(GAME_CONFIG).find((game) => (GAME_CONFIG[game].capabilities || []).some((c) => declaredCapabilities.includes(c)));
+  return declared || (GAME_CONFIG[PAGE_EXPERIENCE] ? PAGE_EXPERIENCE : null);
+}
+
 async function createSelectedGame() {
+  // After a reload nothing was "picked", yet "Create New Session" must still repeat the game of the room on screen.
+  if (!selectedGame) selectedGame = gameOfThisRoom();
   if (!selectedGame) return;
   const config = GAME_CONFIG[selectedGame];
   if (config.runtime === "POKER_TABLE") {
@@ -3389,6 +3364,7 @@ async function pokerHostRefresh() {
   // Host Unified Entry Slice 003 §15: only reachable once the table is
   // genuinely terminal — a live table is never silently abandoned.
   changeGameBtn.style.display = isClosed ? "block" : "none";
+  document.getElementById("btn-poker-new-table").style.display = isClosed ? "block" : "none";
   startBtn.textContent = state.currentHandId ? "Start Next Hand" : "Start Hand";
   startBtn.disabled = !handOver;
   endBtn.disabled = !handOver;
@@ -4406,19 +4382,12 @@ if (hostState.sessionId) {
   hostRefresh();
 }
 
-// Host Unified Entry Slice 003 §3 (landing-page preselection). Purely
-// client-side UI convenience — it can only select which config screen
-// the picker jumps straight to; it never creates anything by itself,
-// never bypasses CREATE_SESSION/SET_SESSION_CAPABILITIES, and is
-// authoritative for nothing. Runs only when no runtime was actually
-// restored above — a real active/terminal runtime always wins over a
-// query-param hint. An unknown/invalid experience value is ignored,
-// falling safely back to the picker.
+// Which game to set up comes from the address (each game's page and the admin portal link here with ?experience=…). It can only
+// choose the setup screen: it creates nothing and is authoritative for nothing. A restored room always wins over it.
+// With neither, there is nothing to show here, and the Home is where a game is chosen.
 if (!activeHostRuntimeType) {
-  const experience = new URLSearchParams(location.search).get("experience");
-  if (experience && GAME_CONFIG[experience]) {
-    selectGame(experience);
-  }
+  if (GAME_CONFIG[PAGE_EXPERIENCE]) selectGame(PAGE_EXPERIENCE);
+  else location.replace("/");
 }
 </script>
 <script src="/urbanoI18n.js"></script>
