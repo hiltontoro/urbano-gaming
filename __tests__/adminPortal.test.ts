@@ -689,7 +689,7 @@ describe("access by authority class — real routes, in-memory repositories", ()
   it.each(CLASSES)("a member holding only %s sees URBANO Score and reads the matches", async (authorityClass) => {
     const page = openPortal({ session: person("uno", { classes: [authorityClass] }) });
     await loaded(page);
-    expect(page.doc.querySelector("#tab-score")!.textContent).toBe("URBANO Score");
+    expect(page.doc.querySelector("#tab-score")!.textContent).toBe("Score");
     expect(page.names()).toEqual(LISTED);
     expect(page.status()).toBe("1 partido.");
     const matchesCall = page.calls.find((c) => c.url === MATCHES)!;

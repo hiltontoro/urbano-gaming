@@ -37,7 +37,7 @@
   // its own rules: the portal grants nothing and reads nothing from it.
   const TABS = [
     { id: "hosts", title: "Anfitriones" },
-    { id: "score", title: "URBANO Score" },
+    { id: "score", title: "Score" },
     {
       id: "poker",
       title: "Poker",
