@@ -4514,7 +4514,7 @@ if (!activeHostRuntimeType) {
     );
     var followHost = function (state) {
       if (state && state.status) {
-        showHostSignIn(state.status === "guest");
+        showHostSignIn(state.status === "unauthenticated");
         refreshMyTables();
       }
     };

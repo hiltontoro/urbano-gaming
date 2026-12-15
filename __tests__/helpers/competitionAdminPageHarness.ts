@@ -7,7 +7,8 @@ import path from "node:path";
  * and the network supplied by the test. It exists so a test can say, for a given caller, exactly which actionable controls a page shows.
  */
 
-const ADMIN_HTML = readFileSync(path.join(process.cwd(), "public/competitions-admin.html"), "utf8");
+// The panel is opened with "Show cancelled" ticked, so every state can be selected; the default (hidden) has its own test in competitionOrganizerViewOnly.test.ts.
+const ADMIN_HTML = readFileSync(path.join(process.cwd(), "public/competitions-admin.html"), "utf8").replace('id="show-cancelled"', 'id="show-cancelled" checked');
 const MEMBER_HTML = readFileSync(path.join(process.cwd(), "public/competitions.html"), "utf8");
 const LIFECYCLE_SOURCE = readFileSync(path.join(process.cwd(), "public/competitionsLifecycle.js"), "utf8");
 const INTENT_SOURCE = readFileSync(path.join(process.cwd(), "public/competitionsIntent.js"), "utf8");

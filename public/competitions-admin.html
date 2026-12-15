@@ -289,6 +289,7 @@
   <div id="create-section" hidden>
   <h2>Create Competition</h2>
   <div class="row">
+    <div class="field"><label for="c-type">Competition type</label><br /><select id="c-type"><option value="SOCCER">Soccer</option><option value="PADEL" disabled>Padel (coming soon)</option><option value="VIRTUAL" disabled>Virtual games (coming soon)</option><option value="TENNIS" disabled>Tennis (coming soon)</option></select></div>
     <div class="field"><label for="c-name">Competition name</label><br /><input id="c-name" placeholder="Competition name" style="min-width:min(240px,100%)" /></div>
     <div class="field"><label for="c-activity">Format</label><br /><select id="c-activity"><option value="SOCCER_5V5">Soccer 5v5</option><option value="SOCCER_6V6">Soccer 6v6</option><option value="SOCCER_7V7">Soccer 7v7</option><option value="SOCCER_8V8">Soccer 8v8</option></select></div>
     <div class="field"><label for="c-kind">Structure</label><br />
@@ -309,10 +310,11 @@
 
   <div id="select-section" hidden>
   <h2>Select Competition</h2>
-  <div class="row">
+  <div id="select-row" class="row">
     <select id="comp-select" style="min-width:min(320px,100%)"></select>
     <button id="btn-load-competition">Load</button>
   </div>
+    <p id="show-cancelled-row" class="msg" hidden><label><input type="checkbox" id="show-cancelled" /> <span>Show cancelled</span></label></p>
   <p class="msg" id="msg-load"></p>
   </div>
 
@@ -839,11 +841,17 @@ async function loadCompetitions() {
   applyOperations(res.json.operations);
   cachedCompetitions = entries;
   if (currentAccess && currentAccess.access === "ORGANIZER" && !entries.some((c) => c.competitionId === currentAccess.competitionId)) { removeAmendmentSection(false); removeScheduleSection(); removeDrawSection(); removeEntriesSection(); }
+  // Founder, 2026-12-14: cancelled competitions stay out of the way. Nothing is deleted: the box brings them back.
+  const showCancelled = document.getElementById("show-cancelled");
+  const cancelled = entries.filter((c) => c.state === "CANCELLED_WITHOUT_CHAMPION").length;
+  document.getElementById("show-cancelled-row").hidden = cancelled === 0;
+  const listed = entries.filter((c) => showCancelled.checked || c.state !== "CANCELLED_WITHOUT_CHAMPION" || (currentAccess && currentAccess.competitionId === c.competitionId));
+  document.getElementById("select-row").hidden = listed.length === 0;
   select.innerHTML = "";
   document.getElementById("admin-gate").hidden = true;
   document.getElementById("admin-gate").textContent = "";
   document.getElementById("select-section").hidden = false;
-  for (const c of cachedCompetitions) {
+  for (const c of listed) {
     const opt = document.createElement("option");
     opt.value = c.competitionId;
     opt.textContent = `${c.name} (${humanizeCompetitionState(c.state)}${c.access === "ORGANIZER_VIEW_ONLY" ? say(" · view only") : ""})`;
@@ -937,6 +945,8 @@ function populateCounts() {
 kindInput.addEventListener("change", populateCounts);
 countInput.addEventListener("change", previewStructure);
 populateCounts();
+
+document.getElementById("show-cancelled").addEventListener("change", () => { loadCompetitions(); });
 
 document.getElementById("btn-create-competition").addEventListener("click", async () => {
   const name = document.getElementById("c-name").value.trim();

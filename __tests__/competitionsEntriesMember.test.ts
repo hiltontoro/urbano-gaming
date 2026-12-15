@@ -669,7 +669,7 @@ describe("a team's join link (UG-CR-GATE-CFM-016A)", () => {
     expect(joinCard(page)!.querySelector(".ce-join-name")!.textContent).toBe("Los Halcones");
     expect(lookups(page).map((r) => [r.method, r.url, r.token(), r.cache])).toEqual([["GET", `${API}/lifetime-teams/by-code/${JOIN_CODE}`, "token-sam", "no-store"]]);
     expect(writesOf(page)).toEqual([]);
-    expect((page.$("#team-entries-host") as HTMLElement).nextElementSibling?.textContent).toBe("Competitions");
+    expect((page.$("#team-entries-host") as HTMLElement).previousElementSibling).toBeNull(); // the team surface comes first
     page.close();
   });
 
@@ -755,15 +755,15 @@ describe("a team's join link (UG-CR-GATE-CFM-016A)", () => {
     }
     const world = newWorld(memberBase({ list: [] }));
     const page = await visit(world);
-    expect(page.text()).toContain("There are no competitions to show right now");
+    expect(page.text()).toContain("There are no tournaments available yet");
     expect(joinCard(page)!.querySelector(".ce-join-name")!.textContent).toBe("Los Halcones");
     page.close();
-    // without a link the empty catalog is exactly as before: no team surface
+    // Founder, 2026-12-14: without a link too, the list page shows the member's team (they create one there before applying)
     const none = openMemberPage({ auth: signedIn(SAM, "Sam"), transport: transportOf(newWorld(memberBase({ list: [] }))), search: "" });
-    await none.settle(() => none.text().includes("There are no competitions to show right now"), "the empty list");
+    await none.settle(() => none.text().includes("There are no tournaments available yet"), "the empty list");
     await none.idle(60);
-    expect(none.$("#team-entries-host")).toBeNull();
-    expect(none.requests.filter((r) => r.url.includes("/lifetime-"))).toEqual([]);
+    expect(none.$("#team-entries-host")).not.toBeNull();
+    expect(none.text()).toContain("Your team");
     none.close();
   });
 
@@ -794,7 +794,7 @@ describe("a team's join link (UG-CR-GATE-CFM-016A)", () => {
     expect(XSS(page)).toBeUndefined();
     page.close();
     const bare = openMemberPage({ auth: signedIn(SAM, "Sam"), transport: transportOf(newWorld(memberBase())), search: JOIN, script: false });
-    await bare.settle(() => bare.text().includes("Competitions") && !bare.text().includes("Loading Competitions"), "the page");
+    await bare.settle(() => bare.text().includes("Available tournaments") && !bare.text().includes("Loading Competitions"), "the page");
     await bare.idle(60);
     expect(bare.requests.filter((r) => r.url.includes("/lifetime-"))).toEqual([]);
     expect(bare.$("#team-entries-host")).toBeNull();
@@ -1015,5 +1015,29 @@ describe("V1 and the page's existing behaviour are untouched", () => {
     expect(MEMBER_HTML).toContain('<script src="/competitionsEntries.js"></script>');
     expect(ADMIN_HTML).toContain('<script src="/competitionsEntries.js"></script>');
     expect(ENTRIES_SOURCE).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function|localStorage|sessionStorage|document\.cookie|history\.(push|replace)State/);
+  });
+});
+
+describe("the team name is checked while it is typed", () => {
+  it("shows a check for a free name and says a taken one is taken, holding the button", async () => {
+    const world = newWorld(memberBase());
+    const base = transportOf(world);
+    const page = openMemberPage({ auth: signedIn(SAM, "Sam"), search: "", transport: async (request) => {
+      if (request.url.includes("/name-availability")) return { status: 200, json: { available: !request.url.includes("Halcones") } };
+      return base(request);
+    } });
+    await page.settle(() => !!page.$("#create-team-name"), "the form");
+    const input = page.$("#create-team-name") as HTMLInputElement;
+    const submit = page.$("#create-team-submit") as HTMLButtonElement;
+    const type = async (value: string, expected: string) => {
+      input.value = value;
+      input.dispatchEvent(new (page.win as any).Event("input", { bubbles: true }));
+      await page.settle(() => page.$("#create-team-name-check")!.textContent === expected, expected);
+    };
+    await type("Las Aguilas", "✓ Available");
+    expect(submit.disabled).toBe(false);
+    await type("Los Halcones", "✕ This name is already taken.");
+    expect(submit.disabled).toBe(true);
+    page.close();
   });
 });

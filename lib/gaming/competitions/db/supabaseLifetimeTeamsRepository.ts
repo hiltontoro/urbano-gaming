@@ -7,8 +7,7 @@ import {
   type EntryWithdrawn, type LedEntryView, type LegacyBackfillResult, type LeadershipDecision, type LeadershipEnded,
   type LeadershipOffer, type LifetimeEntryView, type LifetimeTeamCreated, type LifetimeTeamDisbanded, type LifetimeTeamsStore, type LifetimeTeamView, type LiveEntryStatus, type MemberTeamSummary,
   type MembershipDecision, type MembershipEnded, type MembershipOffer, type OfferDecision, type OfferKind, type OfferWithdrawn, type OpenClaimStatus, type OrganizerEntryView, type OwnClaimView,
-  type PendingOfferView, type RosterClaimDecision, type RosterClaimProposed, type RosterClaimReleased, type TeamRole, type JoinLinkTeam, type RosterCandidate, type RegistrationFacts,
-} from "../lifetimeTeams";
+  type PendingOfferView, type RosterClaimDecision, type RosterClaimProposed, type RosterClaimReleased, type TeamRole, type JoinLinkTeam, type RosterCandidate, type RegistrationFacts, teamNameKey } from "../lifetimeTeams";
 import { CompetitionAccessDeniedError, CompetitionNotFoundError, TeamRegistrationNotOpenError } from "../types";
 import { translateError } from "./supabaseCompetitionsRepository";
 
@@ -601,6 +600,19 @@ export class SupabaseLifetimeTeamsRepository implements LifetimeTeamsStore {
   // ---------------------------------------------------------------------------------------------------------------------------------------------
   // UG-CR-GATE-CFM-016A — the join link's lookup and the roster picker's read
   // ---------------------------------------------------------------------------------------------------------------------------------------------
+
+  async isTeamNameTaken(name: string): Promise<boolean> {
+    // The pattern only narrows (the letters in order, anything between them); the exact comparison is the index's own, made here.
+    const key = teamNameKey(name);
+    const pattern = "%" + Array.from(key, (c) => (c === "%" || c === "_" || c === "\\" ? "\\" + c : c)).join("%") + "%";
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await this.client.from("lifetime_teams").select("name").eq("status", "ACTIVE").eq("origin", "NEW").ilike("name", pattern).order("lifetime_team_id").range(from, from + 999);
+      if (error) throw translateLifetimeError(error);
+      const rows = Array.isArray(data) ? data : [];
+      if (rows.some((row) => typeof row?.name === "string" && teamNameKey(row.name) === key)) return true;
+      if (rows.length < 1000) return false;
+    }
+  }
 
   async findActiveTeamByPublicCode(publicCode: string): Promise<JoinLinkTeam | null> {
     // One exact code, one ACTIVE team, two fields. Nothing about who is on it, and no other way to find it: no pattern, no name.

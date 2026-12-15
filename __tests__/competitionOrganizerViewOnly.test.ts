@@ -98,6 +98,27 @@ describe("a finished tournament in the organizer panel", () => {
     page.close();
   });
 
+  it("keeps a cancelled tournament out of the list until the organizer asks to see it", async () => {
+    let calls = 0;
+    const page = await openAdminPage({ auth: SIGNED_IN, transport: async (request) => {
+      if (!request.url.endsWith("/competitions/administration")) return { status: 404, json: { error: "unexpected request" } };
+      calls += 1;
+      return { status: 200, json: { operations: { createCompetition: true }, competitions: [
+        { competitionId: "c-live", name: "Live Cup", state: "PUBLISHED", access: "ORGANIZER" },
+        { competitionId: "c-old", name: "Old Cup", state: "CANCELLED_WITHOUT_CHAMPION", access: "ORGANIZER_VIEW_ONLY" },
+      ] } };
+    } });
+    const box = page.doc.getElementById("show-cancelled") as HTMLInputElement;
+    const names = () => [...page.doc.querySelectorAll("#comp-select option")].map((o) => o.textContent!.split(" (")[0]);
+    await page.settle(() => names().length > 0, "the list");
+    box.checked = false; // the harness opens the panel with the box ticked; this is the page as shipped
+    box.dispatchEvent(new (page.doc.defaultView as unknown as Window & typeof globalThis).Event("change", { bubbles: true }));
+    await page.settle(() => names().length === 1, "the list without the cancelled one");
+    expect(names()).toEqual(["Live Cup"]);
+    expect((page.doc.getElementById("show-cancelled-row") as HTMLElement).hidden).toBe(false);
+    expect(calls).toBeGreaterThan(1);
+  });
+
   it("a cancelled tournament says so with its reason, keeps the teams and names no champion", async () => {
     const page = await open(server([entry(DONE, "CANCELLED_WITHOUT_CHAMPION", "ORGANIZER_VIEW_ONLY")], { [DONE]: view(DONE, { state: "CANCELLED_WITHOUT_CHAMPION", cancelledReason: "Rain all month." }) }));
     expect(page.doc.querySelector("#comp-select option")!.textContent).toBe("Cup c-done (Cancelled · view only)");

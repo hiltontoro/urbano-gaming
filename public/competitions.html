@@ -79,6 +79,7 @@
   .msg { font-size: 14px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; }
   .msg.error { color: var(--bad); }
   .msg.success { color: var(--good); }
+  .how-steps { margin: 0; padding-left: 20px; line-height: 1.7; }
   .empty-state { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 16px; }
   .record-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .record-row:last-child { border-bottom: none; }
@@ -453,6 +454,18 @@ function readRegistrationState(competitionId) {
   return Promise.race([read, limit]).catch(() => null).finally(() => clearTimeout(timer));
 }
 
+function buildHowItWorks() {
+  // The Home's "Descubrí más" points at #como-funciona (signed in or not).
+  return el(`<div class="card" id="como-funciona">
+    <h2>How it works</h2>
+    <ol class="how-steps">
+      <li>Join a team, or create your own.</li>
+      <li>Apply with your team to an available tournament.</li>
+      <li>Play your matches and follow the results.</li>
+    </ol>
+  </div>`);
+}
+
 async function renderCompetitionList() {
   const generation = renderGeneration; // the render this list is for
   const res = await authedFetch("/api/gaming/competitions");
@@ -468,24 +481,19 @@ async function renderCompetitionList() {
     errDiv.textContent = (res.json && res.json.error) || say("Failed to load competitions.");
     return errDiv;
   }
-  const competitions = (res.json && res.json.competitions) || [];
-  if (competitions.length === 0) {
-    // Neutral on purpose (UG-CR-RPT-099B): it does not say that none exist (private, invitation-only tournaments are not listed to people who were not invited)
-    // and it does not send a member to an organizer's page they cannot use.
-    const none = el(`<div class="empty-state">There are no competitions to show right now.</div>`);
-    // A join link is about a team, not a competition: it is answered even when there is no competition to list.
-    if (!currentJoinCode) return none;
-    const alone = el(`<div></div>`);
-    mountTeamEntries(alone, null);
-    alone.appendChild(none);
-    return alone;
-  }
+  // Founder, 2026-12-14: how it works, then the member's team, then the tournaments. Cancelled ones are not listed (nothing is deleted).
+  const competitions = ((res.json && res.json.competitions) || []).filter((c) => c.state !== "CANCELLED_WITHOUT_CHAMPION");
   const wrap = el(`<div></div>`);
-  wrap.appendChild(el(`<h2>Competitions</h2>`));
+  wrap.appendChild(buildHowItWorks());
+  const teamSlot = el(`<div></div>`);
+  wrap.appendChild(teamSlot);
+  wrap.appendChild(el(`<h2>Available tournaments</h2>`));
+  // Private, invitation-only tournaments are not listed to people who were not invited, so this speaks only of what is available to this member.
+  if (competitions.length === 0) wrap.appendChild(el(`<div class="empty-state">There are no tournaments available yet.</div>`));
   for (const c of competitions) {
     const row = el(`<button type="button" class="team-row">
       <span class="competition-name"></span>
-      <span class="status-pill ${c.state === "COMPLETE" ? "good" : c.state === "CANCELLED_WITHOUT_CHAMPION" ? "bad" : ""}">${humanizeState("competition", c.state)}</span>
+      <span class="status-pill ${c.state === "COMPLETE" ? "good" : ""}">${humanizeState("competition", c.state)}</span>
     </button>`);
     row.querySelector(".competition-name").textContent = c.name;
     // The list response already carries both the real id (for the
@@ -503,7 +511,8 @@ async function renderCompetitionList() {
     wrap.appendChild(row);
   }
   // A visitor who came by a join link sees the team surface first.
-  mountTeamEntries(wrap, null, currentJoinCode ? wrap.firstChild : null);
+  if (currentJoinCode) mountTeamEntries(wrap, null, wrap.firstChild);
+  else mountTeamEntries(teamSlot, null);
   return wrap;
 }
 
@@ -1223,6 +1232,7 @@ async function renderApp() {
       content.appendChild(preview);
       content.appendChild(el(`<div class="empty-state">Sign in with URBANO to continue.</div>`));
     } else {
+      if (!currentCompetitionCode) content.appendChild(buildHowItWorks());
       const message = currentCompetitionCode
         ? say("Sign in with URBANO to continue to this competition.")
         : currentJoinCode ? say("Sign in with URBANO to see this team and ask to join it.") : say("Sign in with URBANO to view and join Competitions.");

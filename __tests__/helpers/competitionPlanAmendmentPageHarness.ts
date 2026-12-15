@@ -14,7 +14,8 @@ import path from "node:path";
  * honors the abort signal like a real fetch, lets a test answer a request later (or never), and can apply a page-level setting from inside the page.
  */
 
-const ADMIN_HTML = readFileSync(path.join(process.cwd(), "public/competitions-admin.html"), "utf8");
+// The panel is opened with "Show cancelled" ticked, so every state can be selected; the default (hidden) has its own test in competitionOrganizerViewOnly.test.ts.
+const ADMIN_HTML = readFileSync(path.join(process.cwd(), "public/competitions-admin.html"), "utf8").replace('id="show-cancelled"', 'id="show-cancelled" checked');
 const MEMBER_HTML = readFileSync(path.join(process.cwd(), "public/competitions.html"), "utf8");
 const LIFECYCLE_SOURCE = readFileSync(path.join(process.cwd(), "public/competitionsLifecycle.js"), "utf8");
 const INTENT_SOURCE = readFileSync(path.join(process.cwd(), "public/competitionsIntent.js"), "utf8");

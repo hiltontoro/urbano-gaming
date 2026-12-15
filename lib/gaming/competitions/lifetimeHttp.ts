@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSupabaseCredentials, requireCompetitionsSchemaReady, requireGamingMember } from "./httpAuth";
 import { SupabaseLifetimeTeamsRepository } from "./db/supabaseLifetimeTeamsRepository";
-import { LifetimeTeamError, createLifetimeTeam, disbandLifetimeTeam, normalizeLifetimeTeamName, requireUuid, type LifetimeProblem } from "./lifetimeTeams";
+import { LifetimeTeamError, createLifetimeTeam, checkLifetimeTeamName, disbandLifetimeTeam, normalizeLifetimeTeamName, requireUuid, type LifetimeProblem } from "./lifetimeTeams";
 
 /**
  * UG-CR-GATE-CFM-007 / CFM-007A — the ONE bounded HTTP adapter between the lifetime-team foundation and a route.
@@ -156,6 +156,21 @@ export async function handleListMyTeams(request: Request): Promise<Response> {
   } catch (err) {
     // A read has no refusal of its own: whatever went wrong, the list is unavailable.
     return unavailable("list", err);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+// GET — is this team name free? Signed-in members only; the answer is one boolean and nothing about who holds the name.
+// ---------------------------------------------------------------------------------------------------------------------------------------------
+
+export async function handleTeamNameAvailability(request: Request): Promise<Response> {
+  try {
+    const opened = await open(request);
+    if ("response" in opened) return opened.response;
+    const name = normalizeLifetimeTeamName(new URL(request.url).searchParams.get("name")); // refused before any repository exists
+    return respond(await checkLifetimeTeamName(repositoryFor(opened.credentials), name), 200);
+  } catch (err) {
+    return refused("name", err);
   }
 }
 
