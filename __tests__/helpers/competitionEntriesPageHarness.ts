@@ -17,7 +17,8 @@ import path from "node:path";
  */
 
 const ROOT = process.cwd();
-const ADMIN_HTML = readFileSync(path.join(ROOT, "public/competitions-admin.html"), "utf8");
+// The panel is opened with "Show cancelled" ticked, so every state can be selected; the default (hidden) has its own test in competitionOrganizerViewOnly.test.ts.
+const ADMIN_HTML = readFileSync(path.join(ROOT, "public/competitions-admin.html"), "utf8").replace('id="show-cancelled"', 'id="show-cancelled" checked');
 const MEMBER_HTML = readFileSync(path.join(ROOT, "public/competitions.html"), "utf8");
 const LIFECYCLE_SOURCE = readFileSync(path.join(ROOT, "public/competitionsLifecycle.js"), "utf8");
 const INTENT_SOURCE = readFileSync(path.join(ROOT, "public/competitionsIntent.js"), "utf8");

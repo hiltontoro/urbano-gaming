@@ -544,7 +544,7 @@ describe("controls: what the server's per-caller answer lets the page show (no c
   const ADMIN = "/api/gaming/competitions/administration";
   const organizerEntry = { competitionId: "c-mine", name: "My Cup", state: "DRAFT", access: "ORGANIZER" };
   const NAV = ["a[Explore Competitions]", "a[Apply to Host Competitions]"];
-  const CREATE_FORM = ["input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"];
+  const CREATE_FORM = ["select#c-type", "input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"];
 
   async function controlsFor(body: unknown, status = 200) {
     const page = await openAdminPage({ auth: SIGNED, transport: (r) => (r.url === ADMIN ? { status, json: body } : { status: 404, json: { error: "unexpected" } }) });

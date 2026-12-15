@@ -191,6 +191,7 @@
     ".ce-region h3{font-size:13px;margin:16px 0 6px;padding:0;border:0;color:var(--muted,#9b9689);text-transform:uppercase;letter-spacing:.06em}",
     ".ce-head{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}",
     ".ce-badge{font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;padding:3px 8px;border-radius:999px;border:1px solid var(--exp-purple,#7c3aed);color:#b57cff;margin-left:8px}",
+    ".ce-name-check{margin:4px 0}.ce-name-check:empty{display:none}.ce-name-check[data-kind=free]{color:#4ade80}.ce-name-check[data-kind=taken]{color:#f87171}",
     ".ce-note{font-size:13px;color:var(--muted,#9b9689);border-left:3px solid var(--exp-purple,#7c3aed);padding:4px 10px;margin:10px 0}",
     ".ce-msg{font-size:14px;color:var(--muted,#9b9689);margin:8px 0;overflow-wrap:anywhere}",
     ".ce-msg.error{color:var(--bad,#f87171)}.ce-msg.success{color:var(--good,#4ade80)}",
@@ -508,10 +509,11 @@
   function buildMember(region) {
     const model = region.model;
     const competition = region.options.competition;
-    const { root, head } = regionShell(region, "team-entries", say("Team entries"), say("Invitation only"));
+    // On the list page this is simply the member's team; inside a competition it is that competition's team entries.
+    const { root, head } = regionShell(region, "team-entries", competition ? say("Team entries") : say("Your team"), competition ? say("Invitation only") : "");
     const active = model.join !== null || (model.offers && model.offers.some((o) => o.kind === "MEMBERSHIP")) || (model.teams && model.teams.length > 0)
       || (model.entries && model.entries.length > 0) || (model.claims && model.claims.length > 0);
-    if (region.ui.expanded === null) region.ui.expanded = keptOpen || !!active || !!region.status.text;
+    if (region.ui.expanded === null) region.ui.expanded = !competition || keptOpen || !!active || !!region.status.text;
     const toggle = button(region.ui.expanded ? say("Hide") : say("Show"), "secondary", "toggle");
     toggle.id = "team-entries-toggle";
     toggle.setAttribute("aria-expanded", region.ui.expanded ? "true" : "false");
@@ -525,7 +527,8 @@
     body.id = "team-entries-body";
     body.hidden = !region.ui.expanded;
     if (model.join !== null) put(body, buildJoin(region, model));
-    put(body, make("p", "ce-note", COPY.distinct));
+    if (competition) put(body, make("p", "ce-note", COPY.distinct)); // the note is about an entry in ONE competition
+    else toggle.hidden = true; // the member's own team is not folded away on the list page
     if (competition && stageOf(model.state) !== "OPEN") put(body, make("p", "ce-note ce-stage", MEMBER_STAGE_NOTE[stageOf(model.state)]));
     put(body, buildInvitations(region, model), buildTeams(region, model, competition));
     if (competition) put(body, buildOwnProposals(region, model, competition));
@@ -718,15 +721,41 @@
     input.autocomplete = "off";
     input.setAttribute("maxlength", "120"); // a bound on the payload only: the server decides what a valid name is
     put(form, labelled(say("Team name"), "create-team-name", input));
+    const check = make("p", "ce-line ce-name-check");
+    check.id = "create-team-name-check";
+    check.setAttribute("aria-live", "polite");
+    put(form, check);
     const submit = button(say("Create team"), "", "create-team");
     submit.id = "create-team-submit";
     put(form, submit);
+    watchTeamName(region, input, check, submit);
     submit.addEventListener("click", () => {
       const name = input.value.trim();
       if (!name) { setStatus(region, say("A team name is required."), "error"); return; }
       createTeam(region, name);
     });
     return form;
+  }
+
+  /** As the name is typed: ✓ free, ✕ taken. Only a hint (creation decides), so an unreadable answer shows nothing. */
+  function watchTeamName(region, input, check, submit) {
+    let timer;
+    let serial = 0;
+    const show = (text, kind) => { check.textContent = text; check.setAttribute("data-kind", kind); submit.disabled = kind === "taken"; };
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      const mine = ++serial;
+      const name = input.value.trim();
+      show("", "");
+      if (name.length < 2) return;
+      timer = setTimeout(async () => {
+        if (region.disposed || mine !== serial) return;
+        const res = await request(region, "GET", `${API}/lifetime-teams/name-availability?name=${encodeURIComponent(name)}`).catch(() => null);
+        if (region.disposed || mine !== serial || !res || res.status !== 200 || !isObject(res.json)) return;
+        if (res.json.available === true) show("✓ " + say("Available"), "free");
+        else if (res.json.available === false) show("✕ " + say("This name is already taken."), "taken");
+      }, 350);
+    });
   }
 
   function createTeam(region, name) {

@@ -1681,7 +1681,7 @@ describe("no public surface", () => {
       ...namesIn(/^export (?:interface|type) (\w+)/gm, FOUNDATION).filter((n) => n !== "LifetimeTeamsStore"),
     ];
     // What the adapter may use: the two operations it calls, the member's own list (a store method), the two parsers, the typed refusal and the records those return.
-    const ALLOWED = ["createLifetimeTeam", "disbandLifetimeTeam", "listActiveTeamsOfMember", "normalizeLifetimeTeamName", "requireUuid", "LifetimeProblem", "LifetimeTeamCreated", "LifetimeTeamDisbanded", "MemberTeamSummary", "LIFETIME_TEAM_NAME_MIN", "LIFETIME_TEAM_NAME_MAX"];
+    const ALLOWED = ["checkLifetimeTeamName", "createLifetimeTeam", "disbandLifetimeTeam", "listActiveTeamsOfMember", "normalizeLifetimeTeamName", "requireUuid", "LifetimeProblem", "LifetimeTeamCreated", "LifetimeTeamDisbanded", "MemberTeamSummary", "LIFETIME_TEAM_NAME_MIN", "LIFETIME_TEAM_NAME_MAX"];
     const FORBIDDEN = [...new Set(FOUNDATION_NAMES)].filter((n) => !ALLOWED.includes(n));
     const named = (code: string, candidates: string[]) => candidates.filter((n) => new RegExp(`\\b${n}\\b`).test(code));
 
@@ -1718,9 +1718,9 @@ describe("no public surface", () => {
       expect(adapterCode()).not.toMatch(/\.rpc\s*\(|\.from\s*\(|createClient|@supabase\/supabase-js/);
     });
 
-    it("exports exactly its three handlers and no helper", () => {
+    it("exports exactly its four handlers and no helper", () => {
       const code = adapterCode();
-      expect(namesIn(/^export\s+(?:async\s+)?(?:function|const|let|var|class|interface|type|enum)\s+(\w+)/gm, code).sort()).toEqual(["handleCreateTeam", "handleDisbandTeam", "handleListMyTeams"]);
+      expect(namesIn(/^export\s+(?:async\s+)?(?:function|const|let|var|class|interface|type|enum)\s+(\w+)/gm, code).sort()).toEqual(["handleCreateTeam", "handleDisbandTeam", "handleListMyTeams", "handleTeamNameAvailability"]);
       expect(code).not.toMatch(/^export\s*(?:\{|\*|default)/m);
     });
 
@@ -1734,15 +1734,15 @@ describe("no public surface", () => {
         "next/server": ["NextResponse"],
         "./httpAuth": ["getSupabaseCredentials", "requireCompetitionsSchemaReady", "requireGamingMember"],
         "./db/supabaseLifetimeTeamsRepository": ["SupabaseLifetimeTeamsRepository"],
-        "./lifetimeTeams": ["LifetimeProblem", "LifetimeTeamError", "createLifetimeTeam", "disbandLifetimeTeam", "normalizeLifetimeTeamName", "requireUuid"],
+        "./lifetimeTeams": ["LifetimeProblem", "LifetimeTeamError", "checkLifetimeTeamName", "createLifetimeTeam", "disbandLifetimeTeam", "normalizeLifetimeTeamName", "requireUuid"],
       });
       expect([...code.matchAll(/^import\b/gm)], "no other form of import (default, namespace, side-effect, type-only statement)").toHaveLength(4);
       expect(code).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
     });
 
-    it("is reached only by its two routes, which import nothing but the adapter and name no foundation symbol", () => {
+    it("is reached only by its three routes, which import nothing but the adapter and name no foundation symbol", () => {
       const routes = routesImporting("@/lib/gaming/competitions/lifetimeHttp");
-      expect(routes).toEqual(["app/api/gaming/competitions/lifetime-teams/[lifetimeTeamId]/disband/route.ts", "app/api/gaming/competitions/lifetime-teams/route.ts"]);
+      expect(routes).toEqual(["app/api/gaming/competitions/lifetime-teams/[lifetimeTeamId]/disband/route.ts", "app/api/gaming/competitions/lifetime-teams/name-availability/route.ts", "app/api/gaming/competitions/lifetime-teams/route.ts"]);
       for (const route of routes) {
         const code = stripComments(read(route));
         expect([...code.matchAll(/from\s+["']([^"']+)["']/g)].map((m) => m[1]), route).toEqual(["@/lib/gaming/competitions/lifetimeHttp"]);
@@ -1751,7 +1751,7 @@ describe("no public surface", () => {
       }
       const surfaces = ["app", "lib", "public"].flatMap((dir) => walk(path.join(ROOT, dir))).filter((f) => /\.(ts|tsx|js|mjs|html)$/.test(f));
       const mentioning = surfaces.map(unix).filter((f) => f !== HTTP_ADAPTER && /lifetimeHttp/.test(read(f))).sort();
-      expect(mentioning, "nothing but the two routes reaches the adapter").toEqual(routes);
+      expect(mentioning, "nothing but the three routes reaches the adapter").toEqual(routes);
     });
   });
 
@@ -1873,7 +1873,7 @@ describe("no public surface", () => {
       const matchesRoute = "app/api/gaming/competitions/[competitionId]/lifetime-matches/route.ts";
       expect(competitionRoutes()).toContain(matchesRoute);
       const family = competitionRoutes().filter((f) => /\/lifetime-[a-z-]+\//.test(f) && f !== matchesRoute);
-      expect(family).toHaveLength(24);
+      expect(family).toHaveLength(25);
       for (const route of family) expect([["@/lib/gaming/competitions/lifetimeHttp"], [SPECIFIER], ["@/lib/gaming/competitions/lifetimeEntryHttp"]], route).toContainEqual(importsOf(route));
     });
 
@@ -2017,7 +2017,7 @@ describe("no public surface", () => {
     it("no V1 route, no discovery route and no page is touched: the routes of this adapter are all new, and every one of them is a lifetime route", () => {
       const all = competitionRoutes();
       const family = all.filter((f) => /\/lifetime-[a-z-]+\//.test(f));
-      expect(family).toHaveLength(25);
+      expect(family).toHaveLength(26);
       const entryRoutes = routesImporting("@/lib/gaming/competitions/lifetimeEntryHttp");
       expect(entryRoutes.filter((f) => !family.includes(f)), "every route of this adapter is in the lifetime family").toEqual([]);
       // the V1 routes under a competition keep importing what they always did: none of them imports an adapter of the lifetime family

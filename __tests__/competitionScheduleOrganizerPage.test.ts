@@ -47,7 +47,7 @@ const BASELINE_LOADED_STATES: Array<[string, string, unknown[]]> = [
   ["TEAM_REGISTRATION_OPEN", "TEAM_REGISTRATION_OPEN", ["select#comp-select", "button#btn-load-competition", "button#btn-close-registration", "button#btn-open-cancel", ...COPY4]],
   ["PUBLISHED with two fixtures", "PUBLISHED", ["select#comp-select", "button#btn-load-competition", ...COPY4, "button[Load Fixture Detail]", "button[Load Fixture Detail]"]],
   ["COMPLETE with two fixtures", "COMPLETE", ["select#comp-select", "button#btn-load-competition", ...COPY4, "button[Load Fixture Detail]", "button[Load Fixture Detail]"]],
-  ["CANCELLED", "CANCELLED_WITHOUT_CHAMPION", ["select#comp-select", "button#btn-load-competition", ...COPY4]],
+  ["CANCELLED", "CANCELLED_WITHOUT_CHAMPION", ["select#comp-select", "button#btn-load-competition", "input#show-cancelled", ...COPY4]],
 ];
 const FIXTURES = [
   { competitionFixtureId: "fx-1", fixtureRole: "SEMIFINAL_1", state: "CHECKIN_OPEN", scheduledAt: "2026-11-14T16:00:00.000Z", teamACompetitionTeamId: "t1", teamBCompetitionTeamId: "t2", scorekeeperGamingMemberId: null },
@@ -144,7 +144,7 @@ describe("first paint, authority and visibility: the surface exists only for the
       await page.settle(() => scheduleRequests(page).length >= 1, `${label}: the schedule read`);
       await tick(page, 120);
       expect(page.$$('input[type="datetime-local"]'), label).toHaveLength(0);
-      expect(page.$$("select").map((s: Element) => s.id).filter((id: string) => !id.startsWith("schedule-") && id !== "comp-select" && !["c-activity", "c-kind", "c-count"].includes(id)), label).toEqual([]);
+      expect(page.$$("select").map((s: Element) => s.id).filter((id: string) => !id.startsWith("schedule-") && id !== "comp-select" && !["c-type", "c-activity", "c-kind", "c-count"].includes(id)), label).toEqual([]);
       expect(page.controls().filter((c) => /p-sf|p-final|btn-publish|datetime/.test(c)), label).toEqual([]);
       page.close();
     }
@@ -1647,7 +1647,7 @@ describe("everything else on the organizer page is exactly what it was", () => {
       transport: (r) => r.url === ADMIN_SOURCE ? { status: 200, json: { competitions: [{ competitionId: CID, name: "Frozen Cup", state: "READY_TO_PUBLISH", access: "ORGANIZER" }], operations: { createCompetition: true } } } : { status: 404, json: { error: "x" } },
     });
     await creation.settle(() => creation.visible(creation.$("#create-section")), "the creation form");
-    expect(creation.controls().slice(0, 5)).toEqual(["input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"]);
+    expect(creation.controls().slice(0, 6)).toEqual(["select#c-type", "input#c-name", "select#c-activity", "select#c-kind", "select#c-count", "button#btn-create-competition"]);
     creation.close();
   });
 
