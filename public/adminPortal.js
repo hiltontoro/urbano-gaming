@@ -1463,6 +1463,7 @@
     const pending = !!(leaving && leaving.pending);
     if (!offered && document.activeElement === button) byId("btn-signin").focus();
     button.hidden = !offered;
+    button.classList.toggle("leaving", !!leaving);
     // aria-disabled, not disabled: the button keeps keyboard focus while Auth answers.
     if (pending) button.setAttribute("aria-disabled", "true");
     else button.removeAttribute("aria-disabled");
