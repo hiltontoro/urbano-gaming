@@ -1263,6 +1263,7 @@ describe("the way in", () => {
       document: { getElementById: (id: string) => inputs[id] },
       window: { location: { assign: (url: string) => void visited.push(url) } },
       encodeURIComponent,
+      creatorFor: () => null, // the creator's own-table shortcut of the general entry: none for this code
       getJson: async () => ({ status: 200, json: { runtimeType: "DUEL_ROOM" } }),
       show: () => {},
       renderNotice: () => {},
