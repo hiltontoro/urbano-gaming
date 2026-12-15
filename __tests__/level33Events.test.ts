@@ -603,7 +603,14 @@ describe("Roulette (section 8)", () => {
     expect(new Set([100, 700, 2500].map(at))).toEqual(new Set([108]));
   });
 
-  it("spins the bad wheel on its own space, which only takes points", () => {
+  it("lets the bad wheel give points or nothing at all", () => {
+    const g = landOn(start(["a", "b", "c"]), 20, [0, 0.5], {}, 10);
+    expect(scoreOf(spin(g, 3.5 / 12), "a")).toBe(12);
+    expect(scoreOf(spin(g, 5.5 / 12), "a")).toBe(10);
+    expect(spin(g, 11.5 / 12).lastEvent).toMatchObject({ sectorId: "B_12", points: -2 });
+  });
+
+  it("spins the bad wheel on its own space", () => {
     const g = landOn(start(["a", "b", "c"]), 20, [0, 0.5], {}, 10);
     expect(roulette(g)).toMatchObject({ kind: "ROULETTE", wheel: "BAD" });
     const hit = spin(g, 6.5 / 12);

@@ -78,6 +78,10 @@ export interface ChoiceCard {
 
 /** RL-1: a sector of the wheel; its width, in degrees, is its difficulty. */
 export interface RouletteSector {
+  /** A shot instead of points, in rooms with alcohol: TAKE it yourself, or GIVE it to whoever you choose. */
+  drink?: "TAKE" | "GIVE";
+  /** What the sector is worth where the room plays without alcohol. */
+  dry?: number;
   id: string;
   points: number;
   width: number;

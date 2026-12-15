@@ -242,7 +242,8 @@ describe("the rehearsal page", () => {
   it("no longer says it is a rehearsal, asks not to be indexed and loads nothing from outside", () => {
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).not.toMatch(/ensayo/i);
-    expect(/<script[^>]+src=/.test(html)).toBe(false);
+    // the only script it loads is our own copy of the QR generator
+    expect(html.match(/<script[^>]+src="[^"]*"/g)).toEqual(['<script src="/vendor/qrcode-generator-2.0.4.js"']);
     // the one address allowed is the SVG namespace: a name the browser never fetches
     expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', ""))).toBe(false);
   });
@@ -250,6 +251,11 @@ describe("the rehearsal page", () => {
   it("sends the member's token in a header and never in the address", () => {
     expect(html).toContain('headers["x-level33-token"] = session.token');
     expect(/\?token=|&token=/.test(html)).toBe(false);
+  });
+
+  it("asks for the drawing from memory, with no sample picture", () => {
+    expect(html).toContain("Dibújalo de memoria");
+    expect(html).not.toMatch(/refpic|REFERENCES/);
   });
 
   it("is valid JavaScript", () => {

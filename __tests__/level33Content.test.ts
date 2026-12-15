@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { STANDARD_CONTENT, normalizeAngle, sectorAt, validateContent } from "../lib/level33/content";
+import { STANDARD_CONTENT, normalizeAngle, sectorAt, validateContent, wheelFor } from "../lib/level33/content";
 import type { Content } from "../lib/level33/types";
 
 function withContent(change: (c: { -readonly [K in keyof Content]: Content[K] }) => void): Content {
@@ -34,7 +34,7 @@ describe("Level 33 content in force (TD-5, SP-5, RL-1)", () => {
     }
   });
 
-  it("has a lucky wheel that only gives and a bad one that only takes, each with its extreme sector narrowest", () => {
+  it("has a lucky wheel that never takes and a bad one with a way out, each with its extreme sector narrowest", () => {
     const { GOOD, BAD } = STANDARD_CONTENT.roulette;
     for (const wheel of [GOOD, BAD]) {
       expect(wheel.reduce((sum, s) => sum + s.width, 0)).toBe(360);
@@ -42,8 +42,19 @@ describe("Level 33 content in force (TD-5, SP-5, RL-1)", () => {
       expect(Math.abs(extreme.points)).toBe(5);
       expect(extreme.width).toBe(Math.min(...wheel.map((s) => s.width)));
     }
-    expect(GOOD.every((s) => s.points > 0)).toBe(true);
-    expect(BAD.every((s) => s.points < 0)).toBe(true);
+    expect(GOOD.every((s) => s.points >= 0)).toBe(true);
+  });
+
+  it("always gives the bad wheel a way out, and names a shot only where the room has alcohol (founder, 2026-12-14)", () => {
+    const { GOOD, BAD } = STANDARD_CONTENT.roulette;
+    for (const adult of [true, false]) {
+      expect(wheelFor(BAD, adult).some((s) => s.points > 0)).toBe(true);
+      expect(wheelFor(BAD, adult).some((s) => s.points === 0 && !s.drink)).toBe(true);
+    }
+    expect(wheelFor(BAD, true).filter((s) => s.drink).map((s) => s.drink)).toEqual(["TAKE"]);
+    expect(wheelFor(GOOD, true).filter((s) => s.drink).map((s) => s.drink)).toEqual(["GIVE"]);
+    for (const wheel of [GOOD, BAD]) expect(wheelFor(wheel, false).some((s) => s.drink)).toBe(false);
+    expect(wheelFor(GOOD, false).every((s) => s.points > 0)).toBe(true);
   });
 });
 
@@ -52,7 +63,7 @@ describe("the wheel's geometry", () => {
 
   it("finds the sector under an angle, edges included", () => {
     expect(wheel.map((s) => s.width)).toEqual(new Array(12).fill(30)); // every sector the same size
-    expect(wheel.map((s) => s.points)).toEqual([1, 2, 1, 3, 1, 2, 5, 2, 1, 3, 1, 2]);
+    expect(wheel.map((s) => s.points)).toEqual([1, 2, 1, 3, 1, 2, 5, 2, 0, 3, 1, 2]);
     expect(sectorAt(wheel, 0).id).toBe("G_01");
     expect(sectorAt(wheel, 29.99).id).toBe("G_01");
     expect(sectorAt(wheel, 30).id).toBe("G_02");

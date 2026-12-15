@@ -1,3 +1,4 @@
+import { openChallenge } from "../lib/level33/challenges";
 import { cleanDrawing } from "../lib/level33/drawing";
 import type { DuelEvent, WriteVoteChallenge } from "../lib/level33/types";
 import { describe, expect, it } from "vitest";
@@ -276,6 +277,52 @@ describe("the selfie games (founder, 2026-12-13)", () => {
   const deps = (id: string) => ({ content: only(id), rng: () => 0.3 });
   const selfie = (g: Game, who: string, id = "P-20") => submitSelfie(g, who, 1, T0 + 2000, deps(id));
   const all = (g: Game, id = "P-20") => wv(g).participants.reduce((game, who) => selfie(game, who, id), g);
+
+  it("is never played between uneven sides, nor are drawing or writing: each player then scores alone", () => {
+    const colored = (id: string, players: string[], red: string[]) => {
+      const content = only(id);
+      let g = createGame({ turnTimer: true, playerIds: players, rounds: 5 }, T0, { rng: () => 0.9999 });
+      for (let i = 0; i < players.length - 1; i += 1) g = landOn(g, 3, [], content);
+      for (const player of players) g.colors[player] = red.includes(player) ? "RED" : "BLUE";
+      g = landOn(g, 3, [], content);
+      // the last landing paints its own player; put the colours asked for back and draw again
+      for (const player of players) g.colors[player] = red.includes(player) ? "RED" : "BLUE";
+      g.challenge = null;
+      openChallenge(g, T0 + 1000, { content, rng: () => 0.3 } as never);
+      return g.challenge!;
+    };
+    for (const id of ["P-20", "P-21", "P-22", "P-19", "P-01"]) {
+      expect(colored(id, ["a", "b", "c"], ["a"])).toMatchObject({ format: "ALL", sides: null });
+      expect(colored(id, ["a", "b", "c", "d", "e"], ["a", "b"])).toMatchObject({ format: "ALL", sides: null });
+    }
+    // even teams keep their sides, and so do the games where nobody votes
+    expect(colored("P-20", ["a", "b", "c", "d"], ["a", "b"]).format).toBe("TEAMS");
+    expect(colored("P-11", ["a", "b", "c"], ["a"]).format).toBe("ONE_VS_ALL");
+  });
+
+  it("comes at most once in five round games, and still comes", () => {
+    const played = (seed: number) => {
+      let n = seed;
+      const rng = () => ((n = (n * 48271) % 2147483647) / 2147483647);
+      const g = createGame({ turnTimer: true, playerIds: ["a", "b", "c"], rounds: 15 }, T0, { rng });
+      const ids: string[] = [];
+      g.round = 2; // round one only offers the easy games
+      for (let i = 0; i < 40; i += 1) {
+        g.challenge = null;
+        openChallenge(g, T0, { content: STANDARD_CONTENT, rng } as never);
+        ids.push((g.challenge as unknown as { id: string }).id);
+      }
+      return ids;
+    };
+    let selfies = 0;
+    for (let seed = 1; seed <= 30; seed += 1) {
+      const ids = played(seed);
+      const at = ids.flatMap((id, i) => (["P-20", "P-21", "P-22"].includes(id) ? [i] : []));
+      for (let i = 1; i < at.length; i += 1) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(5);
+      selfies += at.length;
+    }
+    expect(selfies).toBeGreaterThan(30);
+  });
 
   it("asks for the selfie without saying what it is for", () => {
     const g = opened("P-20");

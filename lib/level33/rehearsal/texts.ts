@@ -8,7 +8,7 @@
  * story pack before anything is shown to players outside a rehearsal.
  */
 
-import { STANDARD_CONTENT } from "../content";
+import { STANDARD_CONTENT, wheelFor } from "../content";
 
 const number = (id: string): number => Number((id.match(/(\d+)$/) ?? ["0", "0"])[1]);
 const cycle = (list: readonly string[], id: string): string => list[(Math.max(1, number(id)) - 1) % list.length];
@@ -76,9 +76,12 @@ const CHOICES: Record<string, [string, string]> = {
 export const choiceText = (cardId: string): [string, string] => CHOICES[cardId] ?? ["Opción 1", "Opción 2"];
 
 /** Sector ids are "G_01"… on the lucky wheel and "B_01"… on the bad one. */
-export const sectorText = (sectorId: string): string => {
-  const sector = [...STANDARD_CONTENT.roulette.GOOD, ...STANDARD_CONTENT.roulette.BAD].find((s) => s.id === sectorId);
-  return sector ? (sector.points > 0 ? "+" : "−") + Math.abs(sector.points) : sectorId;
+export const sectorText = (sectorId: string, adultMode = false): string => {
+  const sector = wheelFor([...STANDARD_CONTENT.roulette.GOOD, ...STANDARD_CONTENT.roulette.BAD], adultMode).find((s) => s.id === sectorId);
+  if (!sector) return sectorId;
+  if (sector.drink) return sector.drink === "TAKE" ? "🥃 Te toca un shot" : "🥃 Elige quién toma";
+  if (sector.points === 0) return "0 · te salvaste";
+  return (sector.points > 0 ? "+" : "−") + Math.abs(sector.points);
 };
 
 const CHALLENGE_NAMES: Record<string, string> = {

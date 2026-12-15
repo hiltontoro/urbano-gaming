@@ -1,4 +1,4 @@
-import { normalizeAngle, sectorAt } from "./content";
+import { normalizeAngle, sectorAt, wheelFor } from "./content";
 import { drawQuestions, isChoice, rightChoice } from "./questions";
 import { award, countMiss, pick, playerOf, present } from "./core";
 import { endTurn } from "./flow";
@@ -559,7 +559,7 @@ function resolveRoulette(
   deps: Deps
 ): void {
   const angle = normalizeAngle(stoppedAt);
-  const sector = sectorAt(deps.content.roulette[event.wheel], angle);
+  const sector = sectorAt(wheelFor(deps.content.roulette[event.wheel], game.adultMode), angle);
   const points = award(game, turn, player, "ROULETTE", sector.points, player.position);
   player.stats.roulette.spins += 1;
   game.lastEvent = {

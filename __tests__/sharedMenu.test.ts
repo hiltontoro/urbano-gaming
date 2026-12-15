@@ -8,13 +8,20 @@ const read = (file: string) => readFileSync(path.join(process.cwd(), "public", f
 const SOURCE = read("urbanoMenu.js");
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-async function load(opts: { pathname?: string; token?: string | null; status?: number; ownMenu?: boolean }) {
+async function load(opts: { pathname?: string; token?: string | null; status?: number; ownMenu?: boolean; account?: "header" | "home"; phone?: boolean; dialogs?: boolean }) {
+  // The two places a page keeps its sign-in control: in the header's account group, or (the Home) in its own anchor.
+  const group = opts.account === "header"
+    ? '<div class="account-group"><a id="account-link" href="/profile.html" hidden></a><button id="btn-signin">Iniciar sesión / Crear cuenta</button></div>'
+    : "";
+  const anchor = opts.account === "home" ? '<div class="auth-anchor"><button id="btn-signin" hidden>Iniciar sesión / Crear cuenta</button></div>' : "";
   const dom = new JSDOM(
-    `<!doctype html><header class="shell-header">${opts.ownMenu ? '<button class="menu-btn"></button>' : ""}<div class="header-tools"></div></header>`,
+    `<!doctype html><header class="shell-header">${opts.ownMenu ? '<button class="menu-btn"></button>' : ""}<div class="header-tools">${group}</div>${anchor}</header>`,
     { url: "https://gaming.example" + (opts.pathname ?? "/poker.html"), runScripts: "outside-only" },
   );
   const window = dom.window as any;
-  window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  window.HTMLDialogElement.prototype.showModal = opts.dialogs === false ? undefined : function (this: any) { this.setAttribute("open", ""); };
+  window.HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
+  window.matchMedia = (media: string) => ({ media, matches: opts.phone !== false });
   const calls: string[] = [];
   let reset = () => {};
   window.fetch = async (url: string) => { calls.push(url); return { status: opts.status ?? 200 }; };
@@ -48,6 +55,92 @@ describe("shared menu", () => {
     const guest = await load({ token: null });
     expect(guest.calls).toEqual([]);
     expect(guest.q(".ug-admin-pill").hidden).toBe(true);
+  });
+
+  describe("the account icon on a phone", () => {
+    const signedIn = (page: Awaited<ReturnType<typeof load>>) => {
+      const link = page.q("#account-link");
+      const control = page.q("#btn-signin");
+      link.textContent = "Hola, Ana";
+      link.hidden = false;
+      control.setAttribute("data-urbano-state", "authenticated");
+      control.insertAdjacentHTML("afterend", '<a data-urbano-signout href="#">Cerrar sesión</a>');
+      const presses: number[] = [];
+      page.q("[data-urbano-signout]").addEventListener("click", () => presses.push(1));
+      return { link, control, presses };
+    };
+    // false when something called preventDefault, so the press did not follow the link
+    const press = (page: Awaited<ReturnType<typeof load>>, element: any) =>
+      element.dispatchEvent(new page.window.MouseEvent("click", { bubbles: true, cancelable: true }));
+
+    it("is drawn where this header has an account control, and not on the Home, the portal or a header without one", async () => {
+      const page = await load({ account: "header" });
+      expect(page.q(".shell-header").classList.contains("ug-account-icons")).toBe(true);
+      expect(page.q(".ug-account-menu")).not.toBeNull();
+      const css = page.q("style[data-urbano-menu-style]").textContent as string;
+      // /urbanoAuth.js hides the control with an inline style, so the only rule allowed to force anything is the sign-out one.
+      expect(css.match(/!important/g)).toHaveLength(1);
+      expect(css).toContain("[data-urbano-signout]{display:none !important}");
+
+      for (const other of [{ account: "home" as const, ownMenu: true }, { account: "header" as const, pathname: "/admin.html" }, {}]) {
+        const without = await load(other);
+        expect(without.q(".shell-header").classList.contains("ug-account-icons")).toBe(false);
+        expect(without.q(".ug-account-menu")).toBeNull();
+      }
+    });
+
+    it("signed in, a press opens the account choices instead of leaving, and Sign out is the header's own", async () => {
+      const page = await load({ account: "header" });
+      const { link, presses } = signedIn(page);
+      expect(press(page, link)).toBe(false);
+      expect(page.q(".ug-account-menu").hasAttribute("open")).toBe(true);
+      expect(page.q("#ug-account-hello").textContent).toBe("Hola, Ana");
+      expect(page.q('.ug-account-menu a[href="/profile.html"]')).not.toBeNull();
+
+      page.q(".ug-account-menu button").click();
+      expect(presses).toHaveLength(1);
+      expect(page.q(".ug-account-menu").hasAttribute("open")).toBe(false);
+    });
+
+    it("signed out, or on a computer, it does not get in the way", async () => {
+      const phone = await load({ account: "header" });
+      phone.q("#btn-signin").setAttribute("data-urbano-state", "unauthenticated");
+      expect(press(phone, phone.q("#btn-signin"))).toBe(true);
+      expect(phone.q(".ug-account-menu").hasAttribute("open")).toBe(false);
+
+      const computer = await load({ account: "header", phone: false });
+      const { link } = signedIn(computer);
+      expect(press(computer, link)).toBe(true);
+      expect(computer.q(".ug-account-menu").hasAttribute("open")).toBe(false);
+    });
+
+    it("leaves the header as it was in a browser without dialogs, which gets no menu button to make room for", async () => {
+      const page = await load({ account: "header", dialogs: false });
+      expect(page.q(".shell-header").classList.contains("ug-account-icons")).toBe(false);
+      expect(page.q(".ug-account-menu")).toBeNull();
+      expect(page.q(".ug-burger")).toBeNull();
+    });
+
+    it("closes the choices the moment the person changes, so nobody is greeted by another's name or signs them out", async () => {
+      const page = await load({ account: "header" });
+      const { link } = signedIn(page);
+      press(page, link);
+      expect(page.q(".ug-account-menu").hasAttribute("open")).toBe(true);
+      page.reset();
+      expect(page.q(".ug-account-menu").hasAttribute("open")).toBe(false);
+    });
+
+    it("says that the link opens a dialog on a phone, and only there", async () => {
+      expect((await load({ account: "header" })).q("#account-link").getAttribute("aria-haspopup")).toBe("dialog");
+      expect((await load({ account: "header", phone: false })).q("#account-link").hasAttribute("aria-haspopup")).toBe(false);
+    });
+
+    it("offers the portal in the account choices to the owner only", async () => {
+      const owner = await load({ account: "header", token: "t" });
+      expect(owner.q('.ug-account-menu a[href="/admin.html"]').hidden).toBe(false);
+      const member = await load({ account: "header", token: "t", status: 403 });
+      expect(member.q('.ug-account-menu a[href="/admin.html"]').hidden).toBe(true);
+    });
   });
 
   it("is loaded by every page with the shared header, except the frozen Halloween one", () => {
