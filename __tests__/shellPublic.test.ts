@@ -487,7 +487,7 @@ describe("Predictions — Spanish first, header, footer and navigation", () => {
     const page = await loadPredictions({ authenticated: false });
     expect(page.doc.documentElement.lang).toBe("es");
     expect(page.doc.title).toBe("URBANO Score — URBANO Gaming");
-    expect(Array.from(page.doc.querySelectorAll(".primary-nav a")).map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Clasificaciones", "Premios"]);
+    expect(page.doc.querySelector(".primary-nav")).toBeNull(); // Founder, 2026-12-14: no tabs here, the menu and the way back are enough
     expect(page.text(".back-link")).toBe("← Volver a URBANO Gaming");
     expect(page.q(".back-link")!.getAttribute("href")).toBe("/");
     expect(page.doc.querySelector("a.brand-link")!.getAttribute("href")).toBe("https://urbanohn.com/");
@@ -551,7 +551,7 @@ describe("Predictions — the fixtures, the shortlist and the history, in both l
     expect(Array.from(page.doc.querySelectorAll("#score-upcoming .upcoming-month h4")).map((h) => h.textContent)).toEqual(["November 2026", "December 2026", "January 2027"]);
     expect(page.q("#score-upcoming")!.getAttribute("aria-label")).toBe("List of upcoming matches");
     expect(page.text("#score-access-history")).toBe("My participations and prizes");
-    expect(page.text(".score-access-note")).toBe("Your participations in finished matches and the status of your prizes.");
+    expect(page.doc.querySelector(".score-access-note")).toBeNull();
     // and a page opened in English draws the same
     const saved = await loadPredictions({ ...options, stored: "en" });
     expect(saved.text("#cartelera-title")).toBe("Fixtures");

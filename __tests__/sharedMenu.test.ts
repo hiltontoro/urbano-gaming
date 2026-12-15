@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 /** public/urbanoMenu.js: the shared header pieces. The server, not this file, decides who may use the portal; here only what is drawn. */
@@ -37,6 +37,27 @@ async function load(opts: { pathname?: string; token?: string | null; status?: n
 }
 
 describe("shared menu", () => {
+  // Founder, 2026-12-14: the same header on a phone and on a computer.
+  it("draws the menu button, the account icon and the hidden language selector without waiting for a narrow screen", async () => {
+    const css = (await load({ account: "header" })).q("style[data-urbano-menu-style]").textContent as string;
+    const narrowOnly = css.split("\n").filter((line) => line.startsWith("@media (max-width:899px)"));
+    expect(narrowOnly).toEqual(["@media (max-width:899px){.shell-header{padding-bottom:8px}}"]);
+    expect(css).toMatch(/^\.ug-burger\{display:inline-flex;/m);
+    expect(css).toMatch(/^\.ug-has-drawer \.header-tools \.lang-switch\{display:none\}$/m);
+    expect(css).toMatch(/^\.shell-header\.ug-account-icons\{[^}]*display:grid;/m);
+  });
+
+  it("shows the URBANO logo in place of the square mark and the word, inside the same link", async () => {
+    const window = new JSDOM(`<!doctype html><header class="shell-header"><div class="brand"><a class="brand-link" href="https://urbanohn.com/" aria-label="URBANO"><span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt=""></span> <span class="brand-word">URBANO</span></a><a class="brand-badge" href="/">Gaming</a></div></header>`, { url: "https://gaming.example/score.html", runScripts: "outside-only" }).window as any;
+    window.eval(SOURCE);
+    const link = window.document.querySelector(".brand-link");
+    expect(link.getAttribute("href")).toBe("https://urbanohn.com/");
+    expect(Array.from(link.children).map((e: any) => [e.getAttribute("src"), e.getAttribute("alt")])).toEqual([["/assets/brand/urbano-horizontal.png", "URBANO"]]);
+    expect(link.textContent).toBe("");
+    expect(window.document.querySelector(".brand-badge").textContent).toBe("Gaming");
+    expect(existsSync(path.join(process.cwd(), "public/assets/brand/urbano-horizontal.png"))).toBe(true);
+  });
+
   it("adds a menu only where the page has none", async () => {
     expect((await load({})).q(".ug-burger")).not.toBeNull();
     expect((await load({ ownMenu: true })).q(".ug-burger")).toBeNull();
@@ -57,7 +78,7 @@ describe("shared menu", () => {
     expect(guest.q(".ug-admin-pill").hidden).toBe(true);
   });
 
-  describe("the account icon on a phone", () => {
+  describe("the account icon, at every width", () => {
     const signedIn = (page: Awaited<ReturnType<typeof load>>) => {
       const link = page.q("#account-link");
       const control = page.q("#btn-signin");
@@ -102,7 +123,7 @@ describe("shared menu", () => {
       expect(page.q(".ug-account-menu").hasAttribute("open")).toBe(false);
     });
 
-    it("signed out, or on a computer, it does not get in the way", async () => {
+    it("signed out it does not get in the way; signed in on a computer it opens the choices too (one header at every width)", async () => {
       const phone = await load({ account: "header" });
       phone.q("#btn-signin").setAttribute("data-urbano-state", "unauthenticated");
       expect(press(phone, phone.q("#btn-signin"))).toBe(true);
@@ -110,8 +131,8 @@ describe("shared menu", () => {
 
       const computer = await load({ account: "header", phone: false });
       const { link } = signedIn(computer);
-      expect(press(computer, link)).toBe(true);
-      expect(computer.q(".ug-account-menu").hasAttribute("open")).toBe(false);
+      expect(press(computer, link)).toBe(false);
+      expect(computer.q(".ug-account-menu").hasAttribute("open")).toBe(true);
     });
 
     it("leaves the header as it was in a browser without dialogs, which gets no menu button to make room for", async () => {
@@ -130,9 +151,9 @@ describe("shared menu", () => {
       expect(page.q(".ug-account-menu").hasAttribute("open")).toBe(false);
     });
 
-    it("says that the link opens a dialog on a phone, and only there", async () => {
+    it("says that the link opens a dialog, on a phone and on a computer", async () => {
       expect((await load({ account: "header" })).q("#account-link").getAttribute("aria-haspopup")).toBe("dialog");
-      expect((await load({ account: "header", phone: false })).q("#account-link").hasAttribute("aria-haspopup")).toBe(false);
+      expect((await load({ account: "header", phone: false })).q("#account-link").getAttribute("aria-haspopup")).toBe("dialog");
     });
 
     it("offers the portal in the account choices to the owner only", async () => {
