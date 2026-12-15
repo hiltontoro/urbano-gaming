@@ -73,12 +73,12 @@ const declares = (body: string, property: string) => new RegExp(`(^|[;\\s])${pro
  * these would be overridden the moment the script runs.
  */
 const HOST_TOGGLED_IDS = [
-  "status-banner", "picker", "pre-create", "poker-host-panels", "session-panels", "interactionLabel", "capabilityDeclareError",
+  "status-banner", "pre-create", "poker-host-panels", "session-panels", "interactionLabel", "capabilityDeclareError",
   "pokerConfigFields", "btn-save-items", "btn-new-session", "btn-change-game-session", "btn-rematch", "rematchHint", "manageContentToggle",
   "btn-lock-lobby-compact", "primaryActionBar", "turnTypeSelector", "triviaFinalResultsBanner", "quizFinalResultsBanner",
   "btn-turn-type-open-response", "btn-turn-type-trivia", "btn-turn-type-quiz", "btn-turn-type-voting", "votingCandidatesInput",
   "promptCard", "progressCard", "resultsCard", "votingResultsCard", "standingsCard", "winnerBanner", "quizCard", "pokerTableEndedBanner",
-  "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "duelCard", "duelSetupState", "duelActiveState", "duelLastResult",
+  "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "btn-poker-new-table", "duelCard", "duelSetupState", "duelActiveState", "duelLastResult",
   "duelMultipleChoiceFields", "duelMathDuelFields", "duelPulseFields", "syncDebugPanel", "devInfoCard", "debugOutputDetails",
 ];
 const PARTICIPANT_TOGGLED_IDS = [

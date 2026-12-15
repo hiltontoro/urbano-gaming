@@ -421,7 +421,6 @@ pre { background: var(--surface-2); color: var(--ink); padding: 12px; border-rad
 :root { --duel-home: #e5484d; --duel-away: #2f7de1; }
 
 .duel-mark { width: 22px; height: 22px; vertical-align: -5px; }
-.duel-mark-picker { width: 42px; height: 42px; vertical-align: top; }
 
 .duel-arena, .duel-corners {
   display: grid; grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr); align-items: stretch; gap: 8px; margin: 0 0 14px;
