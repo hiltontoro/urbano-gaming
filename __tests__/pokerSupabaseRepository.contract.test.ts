@@ -20,6 +20,9 @@ import {
   PokerDisplayNameTakenError,
   PokerTableAccessDeniedError,
   PokerTableHasActiveHandError,
+  PokerSeatTakenError,
+  PokerInvalidSeatError,
+  PokerTableFullError,
 } from "../lib/gaming/poker/types";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { localSettlementDatabaseUrl } from "./helpers/localSettlementCleanup";
@@ -127,6 +130,83 @@ describe("SupabasePokerRepository contract", () => {
     const seatNumbers = results.map((r) => r.seatNumber).sort((a, b) => a - b);
     expect(seatNumbers).toEqual([0, 1, 2, 3]);
     expect(new Set(seatNumbers).size).toBe(4);
+  }, 30000);
+
+  it("gives the chair that was picked, fills gaps when none is, and stops at six", async () => {
+    const table = await createTable(repo);
+    createdTableIds.push(table.pokerTableId);
+
+    expect((await joinTable(repo, table.roomCode, "Ana", 4)).seatNumber).toBe(4);
+    expect((await joinTable(repo, table.roomCode, "Beto", 1)).seatNumber).toBe(1);
+    await expect(joinTable(repo, table.roomCode, "Caro", 4)).rejects.toBeInstanceOf(PokerSeatTakenError);
+    // Past the domain's own check, straight to the function.
+    await expect(
+      repo.joinTable({
+        pokerTableId: table.pokerTableId, displayName: "Caro", normalizedDisplayName: "caro",
+        participantToken: generateHostToken(), seatNumber: 6,
+      })
+    ).rejects.toBeInstanceOf(PokerInvalidSeatError);
+
+    for (const [name, chair] of [["Caro", 0], ["Dani", 2], ["Eli", 3], ["Fede", 5]] as const) {
+      expect((await joinTable(repo, table.roomCode, name)).seatNumber).toBe(chair);
+    }
+    await expect(joinTable(repo, table.roomCode, "Gigi")).rejects.toBeInstanceOf(PokerTableFullError);
+  }, 30000);
+
+  it("two concurrent picks of one chair seat exactly one player", async () => {
+    const table = await createTable(repo);
+    createdTableIds.push(table.pokerTableId);
+
+    const results = await Promise.allSettled([
+      joinTable(repo, table.roomCode, "Ana", 2),
+      joinTable(repo, table.roomCode, "Beto", 2),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(refused.reason).toBeInstanceOf(PokerSeatTakenError);
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.seatNumber)).toEqual([2]);
+  }, 30000);
+
+  it("marks one chair per table as the creator's, only for the host token", async () => {
+    const table = await createTable(repo);
+    createdTableIds.push(table.pokerTableId);
+    const marked = async () =>
+      (await repo.listSeatsForTable(table.pokerTableId)).filter((s) => s.isHost).map((s) => s.seatNumber);
+
+    await joinTable(repo, table.roomCode, "Ana", 0, generateHostToken());
+    expect(await marked()).toEqual([]);
+    await joinTable(repo, table.roomCode, "Beto", 2, table.hostToken);
+    await joinTable(repo, table.roomCode, "Caro", 1, table.hostToken);
+    expect(await marked()).toEqual([2]);
+
+    // The index itself, past the function.
+    const { error } = await cleanupClient
+      .from("poker_seats")
+      .update({ is_host: true })
+      .eq("poker_table_id", table.pokerTableId)
+      .eq("seat_number", 0);
+    expect(error?.code).toBe("23505");
+  }, 30000);
+
+  it("a late request for a hand already dealt and ended deals nothing", async () => {
+    const table = await createTable(repo);
+    createdTableIds.push(table.pokerTableId);
+    await joinTable(repo, table.roomCode, "Alex");
+    await joinTable(repo, table.roomCode, "Jordan");
+    const fold = (hand: { pokerHandId: string; currentActorSeatNumber: number | null }) =>
+      applyPlayerAction(repo, {
+        pokerHandId: hand.pokerHandId, seatNumber: hand.currentActorSeatNumber!,
+        actionType: "FOLD", amount: null, idempotencyKey: randomUUID(),
+      });
+
+    await fold(await startHand(repo, table.pokerTableId));
+    const previousHand = await repo.getMostRecentHandForTable(table.pokerTableId);
+    const second = await startHand(repo, table.pokerTableId);
+    await fold(second);
+
+    const late = await startHand(repo, table.pokerTableId, { previousHand });
+    expect([late.pokerHandId, late.alreadyStarted]).toEqual([second.pokerHandId, true]);
+    expect((await repo.getMostRecentHandForTable(table.pokerTableId))!.handOrdinal).toBe(2);
   }, 30000);
 
   it("concurrent double-tapped deal never produces two Hands for the same table", async () => {
@@ -297,7 +377,7 @@ const POKER_TABLES = [
 
 const POKER_FUNCTION_SIGNATURES = [
   "create_poker_table_atomically(uuid, text, text, integer, integer, integer, integer)",
-  "join_poker_table_atomically(uuid, uuid, text, text, text, timestamp with time zone)",
+  "join_poker_table_atomically(uuid, uuid, text, text, text, timestamp with time zone, integer, boolean)",
   "deal_poker_hand_atomically(uuid, uuid, integer, integer[], jsonb)",
   "start_poker_hand_atomically(uuid, uuid, integer, integer[], integer, integer, integer, jsonb)",
   "apply_player_action_atomically(uuid, integer, text, integer, text)",

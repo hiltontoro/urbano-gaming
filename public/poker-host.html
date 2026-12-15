@@ -262,7 +262,8 @@ async function refreshTable(table) {
     ].join("");
     const tr = document.createElement("tr");
     // The seat name is chosen by whoever joined the table: text nodes only, never markup. Only the fixed badge strings above are parsed as HTML.
-    for (const value of [seat.seatNumber, seat.displayName, seat.stack, state.currentHandId && seat.inCurrentHand ? "Yes" : "—"]) {
+    // Seats are 0 to 5 in the data; people see 1 to 6.
+    for (const value of [seat.seatNumber + 1, seat.displayName, seat.stack, state.currentHandId && seat.inCurrentHand ? "Yes" : "—"]) {
       const td = document.createElement("td");
       td.textContent = String(value);
       tr.appendChild(td);

@@ -1,22 +1,27 @@
 import { NextResponse } from "next/server";
-import { startHand } from "@/lib/gaming/poker/startHand";
+import { requestHand } from "@/lib/gaming/poker/requestHand";
 import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepository";
 import {
   PokerTableNotFoundError,
   PokerTableClosedError,
   PokerTableAccessDeniedError,
   NotEnoughSeatedPlayersError,
+  PokerHostDealsNextHandError,
+  PokerDealerSeatError,
 } from "@/lib/gaming/poker/types";
 
 /**
  * POST /api/gaming/poker/tables/[identifier]/hand — START_HAND / NEXT_HAND
  *
- * Host-only, same authority pattern as .../deal (Poker Foundation).
- * One command for both the very first Hand and every subsequent one —
- * startHand.ts itself determines which via the table's own most
- * recent Hand state. Idempotent: a double-tapped "Start Hand"/"Next
- * Hand" returns the existing in-progress Hand rather than starting a
- * second one.
+ * The bearer token is the host token or a seated player's token; who may
+ * deal when is decided by requestHand.ts (a player only once the last
+ * hand has been over for 30 seconds). One command for both the very first
+ * Hand and every subsequent one. Idempotent: a double-tapped "Start
+ * Hand"/"Next Hand", or several players pressing at once, gets the hand
+ * already dealt rather than a second one.
+ *
+ * Body, optional: { dealerSeatNumber? }, the host's choice of who deals the
+ * first hand. No body and an empty one are both fine.
  */
 export async function POST(
   request: Request,
@@ -44,28 +49,30 @@ export async function POST(
   }
   const bearerToken = bearerMatch[1];
 
+  let dealerSeatNumber: unknown;
+  try {
+    const text = await request.text();
+    if (text.trim().length > 0) {
+      dealerSeatNumber = (JSON.parse(text) as { dealerSeatNumber?: unknown } | null)?.dealerSeatNumber;
+    }
+  } catch {
+    return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
+  }
+
   const repo = new SupabasePokerRepository(supabaseUrl, supabaseServiceKey);
 
   try {
-    const table = await repo.getTableById(pokerTableId);
-    if (!table) {
-      return NextResponse.json(
-        { error: "No poker table exists for this id." },
-        { status: 404 }
-      );
-    }
-    if (bearerToken !== table.hostToken) {
-      throw new PokerTableAccessDeniedError();
-    }
-
-    const result = await startHand(repo, pokerTableId);
+    const result = await requestHand(repo, pokerTableId, bearerToken, { dealerSeatNumber });
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     if (err instanceof PokerTableNotFoundError) {
       return NextResponse.json({ error: err.message }, { status: 404 });
     }
-    if (err instanceof PokerTableAccessDeniedError) {
+    if (err instanceof PokerTableAccessDeniedError || err instanceof PokerHostDealsNextHandError) {
       return NextResponse.json({ error: err.message }, { status: 403 });
+    }
+    if (err instanceof PokerDealerSeatError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
     }
     if (err instanceof PokerTableClosedError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
