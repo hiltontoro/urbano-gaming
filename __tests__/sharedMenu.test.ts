@@ -8,7 +8,7 @@ const read = (file: string) => readFileSync(path.join(process.cwd(), "public", f
 const SOURCE = read("urbanoMenu.js");
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
-async function load(opts: { pathname?: string; token?: string | null; status?: number; ownMenu?: boolean; account?: "header" | "home"; phone?: boolean }) {
+async function load(opts: { pathname?: string; token?: string | null; status?: number; ownMenu?: boolean; account?: "header" | "home"; phone?: boolean; dialogs?: boolean }) {
   // The two places a page keeps its sign-in control: in the header's account group, or (the Home) in its own anchor.
   const group = opts.account === "header"
     ? '<div class="account-group"><a id="account-link" href="/profile.html" hidden></a><button id="btn-signin">Iniciar sesión / Crear cuenta</button></div>'
@@ -19,7 +19,7 @@ async function load(opts: { pathname?: string; token?: string | null; status?: n
     { url: "https://gaming.example" + (opts.pathname ?? "/poker.html"), runScripts: "outside-only" },
   );
   const window = dom.window as any;
-  window.HTMLDialogElement.prototype.showModal = function () { this.setAttribute("open", ""); };
+  window.HTMLDialogElement.prototype.showModal = opts.dialogs === false ? undefined : function (this: any) { this.setAttribute("open", ""); };
   window.HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
   window.matchMedia = (media: string) => ({ media, matches: opts.phone !== false });
   const calls: string[] = [];
@@ -112,6 +112,13 @@ describe("shared menu", () => {
       const { link } = signedIn(computer);
       expect(press(computer, link)).toBe(true);
       expect(computer.q(".ug-account-menu").hasAttribute("open")).toBe(false);
+    });
+
+    it("leaves the header as it was in a browser without dialogs, which gets no menu button to make room for", async () => {
+      const page = await load({ account: "header", dialogs: false });
+      expect(page.q(".shell-header").classList.contains("ug-account-icons")).toBe(false);
+      expect(page.q(".ug-account-menu")).toBeNull();
+      expect(page.q(".ug-burger")).toBeNull();
     });
 
     it("closes the choices the moment the person changes, so nobody is greeted by another's name or signs them out", async () => {

@@ -71,7 +71,9 @@
     "}",
     // A session that could not be verified keeps its worded buttons, on a row of their own.
     "@media (max-width:899px){.shell-header.ug-account-icons:has(#btn-signin[data-urbano-state=unavailable]) > .header-tools,.shell-header.ug-account-icons > #btn-signin[data-urbano-state=unavailable]{grid-column:1 / -1;grid-row:2;justify-self:end}}",
-    "@media (max-width:374px){.shell-header.ug-account-icons{padding-left:10px;padding-right:10px;column-gap:4px}.ug-account-icons .brand,.ug-account-icons .brand-link{gap:6px}}"
+    "@media (max-width:374px){.shell-header.ug-account-icons{padding-left:10px;padding-right:10px;column-gap:4px}.ug-account-icons .brand,.ug-account-icons .brand-link{gap:6px}}",
+    // A contrast theme paints over backgrounds, which is what draws the figure and the dot: name a system colour (same selectors).
+    "@media (max-width:899px) and (forced-colors:active){.shell-header.ug-account-icons #btn-signin:not([data-urbano-state=unavailable])::before,.shell-header.ug-account-icons #account-link:not([hidden])::before,.shell-header.ug-account-icons #btn-signin[data-urbano-state=profile_incomplete]::after{background:ButtonText}}"
   ].join("\n");
 
   var style = document.createElement("style");
@@ -141,54 +143,53 @@
   // focus back as before. The Home draws its own icon (its control sits in .auth-anchor); the portal keeps its worded button.
   var accountAdmin = null, choices = null;
   var control = header.querySelector("#btn-signin");
-  if (control && !control.closest(".auth-anchor") && location.pathname !== "/admin.html") {
+  // A browser without dialogs gets no menu button either, so its header stays exactly as it was.
+  var dialogs = !!(window.HTMLDialogElement && HTMLDialogElement.prototype.showModal);
+  if (dialogs && control && !control.closest(".auth-anchor") && location.pathname !== "/admin.html") {
     header.classList.add("ug-account-icons");
+    var profileLink = header.querySelector("#account-link");
+    var phone = window.matchMedia ? window.matchMedia("(max-width:899px)") : null;
+    choices = make("dialog", { "class": "ug-account-menu", "aria-labelledby": "ug-account-hello" });
+    var list = make("div", { tabindex: "-1", autofocus: "" });
+    var hello = make("p", { "class": "ug-hello", id: "ug-account-hello" });
+    var profile = make("a", { "class": "ug-link", href: (profileLink && profileLink.getAttribute("href")) || "/profile.html" }, "Ver mi perfil");
+    var out = make("button", { type: "button", "class": "ug-link" }, "Cerrar sesión");
+    accountAdmin = make("a", { "class": "ug-link", href: "/admin.html", hidden: "" }, "Acceso admin");
+    [[profile, "auth.profile.title"], [out, "auth.signOut"], [accountAdmin, "auth.adminAccess"]].forEach(function (pair) {
+      if (i18n && i18n.has(pair[1])) pair[0].setAttribute("data-i18n", pair[1]);
+    });
+    [hello, profile, out, accountAdmin].forEach(function (node) { list.appendChild(node); });
+    choices.appendChild(list);
+    document.body.appendChild(choices);
+    header.classList.add("ug-has-account-menu");
+    if (i18n) i18n.apply(choices);
 
-    if (window.HTMLDialogElement && HTMLDialogElement.prototype.showModal) {
-      var profileLink = header.querySelector("#account-link");
-      var phone = window.matchMedia ? window.matchMedia("(max-width:899px)") : null;
-      choices = make("dialog", { "class": "ug-account-menu", "aria-labelledby": "ug-account-hello" });
-      var list = make("div", { tabindex: "-1", autofocus: "" });
-      var hello = make("p", { "class": "ug-hello", id: "ug-account-hello" });
-      var profile = make("a", { "class": "ug-link", href: (profileLink && profileLink.getAttribute("href")) || "/profile.html" }, "Ver mi perfil");
-      var out = make("button", { type: "button", "class": "ug-link" }, "Cerrar sesión");
-      accountAdmin = make("a", { "class": "ug-link", href: "/admin.html", hidden: "" }, "Acceso admin");
-      [[profile, "auth.profile.title"], [out, "auth.signOut"], [accountAdmin, "auth.adminAccess"]].forEach(function (pair) {
-        if (i18n && i18n.has(pair[1])) pair[0].setAttribute("data-i18n", pair[1]);
-      });
-      [hello, profile, out, accountAdmin].forEach(function (node) { list.appendChild(node); });
-      choices.appendChild(list);
-      document.body.appendChild(choices);
-      header.classList.add("ug-has-account-menu");
-      if (i18n) i18n.apply(choices);
-
-      // Only a signed-in person on a phone: signed out, the press is the sign-in window's; on a computer, the link goes to the profile.
-      var openChoices = function (event) {
-        if (!phone || !phone.matches || control.getAttribute("data-urbano-state") !== "authenticated") return;
-        event.preventDefault();
-        hello.textContent = (profileLink && !profileLink.hidden ? profileLink : control).textContent;
-        choices.showModal();
+    // Only a signed-in person on a phone: signed out, the press is the sign-in window's; on a computer, the link goes to the profile.
+    var openChoices = function (event) {
+      if (!phone || !phone.matches || control.getAttribute("data-urbano-state") !== "authenticated") return;
+      event.preventDefault();
+      hello.textContent = (profileLink && !profileLink.hidden ? profileLink : control).textContent;
+      choices.showModal();
+    };
+    control.addEventListener("click", openChoices);
+    if (profileLink) {
+      profileLink.addEventListener("click", openChoices);
+      // On a phone the link opens a dialog rather than a page, so a screen reader has to be told.
+      var announce = function () {
+        if (phone && phone.matches) profileLink.setAttribute("aria-haspopup", "dialog");
+        else profileLink.removeAttribute("aria-haspopup");
       };
-      control.addEventListener("click", openChoices);
-      if (profileLink) {
-        profileLink.addEventListener("click", openChoices);
-        // On a phone the link opens a dialog rather than a page, so a screen reader has to be told.
-        var announce = function () {
-          if (phone && phone.matches) profileLink.setAttribute("aria-haspopup", "dialog");
-          else profileLink.removeAttribute("aria-haspopup");
-        };
-        announce();
-        if (phone && phone.addEventListener) phone.addEventListener("change", announce);
-      }
-      profile.addEventListener("click", function () { choices.close(); });
-      out.addEventListener("click", function () {
-        choices.close();
-        var exit = header.querySelector("[data-urbano-signout]"); // the header's own way out, with its error handling
-        if (exit) exit.click();
-      });
-      // A press on the dimmed page reports the dialog itself; anything inside reports the list or one of its parts.
-      choices.addEventListener("click", function (event) { if (event.target === choices) choices.close(); });
+      announce();
+      if (phone && phone.addEventListener) phone.addEventListener("change", announce);
     }
+    profile.addEventListener("click", function () { choices.close(); });
+    out.addEventListener("click", function () {
+      choices.close();
+      var exit = header.querySelector("[data-urbano-signout]"); // the header's own way out, with its error handling
+      if (exit) exit.click();
+    });
+    // A press on the dimmed page reports the dialog itself; anything inside reports the list or one of its parts.
+    choices.addEventListener("click", function (event) { if (event.target === choices) choices.close(); });
   }
 
   // ---- the owner's Admin button -------------------------------------------------------------------------------------------------
