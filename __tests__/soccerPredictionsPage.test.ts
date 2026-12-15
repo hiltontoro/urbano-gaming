@@ -1934,6 +1934,7 @@ describe("P. The cards open and close", () => {
     return [key, open];
   }));
   const AT_FIRST = { cartelera: true, upcoming: false, historial: false };
+  const NOTHING_OPEN = { cartelera: true, upcoming: true, historial: false };
   const REDEEMED = { clasico: { ...MINE_CLASICO, qualification: qualification({ redeemedAt: "2026-10-26T00:00:00.000Z" }) } };
 
   it("only the Cartelera starts open, and each card is opened and closed by the button in its heading", async () => {
@@ -1948,19 +1949,25 @@ describe("P. The cards open and close", () => {
     page.close();
   });
 
+  it("with no match open to predict, the coming matches start open: there is something to see from the start", async () => {
+    const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, entries: AGENDA });
+    expect(cards(page)).toEqual(NOTHING_OPEN);
+    page.close();
+  });
+
   it("what the person chose survives the redraw that a change of who is signed in causes, and a change of language", async () => {
     const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, entries: AGENDA });
-    expect(cards(page)).toEqual(AT_FIRST);
+    expect(cards(page)).toEqual(NOTHING_OPEN);
     toggle(page, "cartelera").click(); toggle(page, "upcoming").click(); toggle(page, "historial").click();
     const before = page.doc.getElementById("historial-body");
     await page.changeTo(OTHER_MEMBER);
     expect(page.doc.getElementById("historial-body")).not.toBe(before); // drawn again, not the same nodes
-    expect(cards(page)).toEqual({ cartelera: false, upcoming: true, historial: true });
+    expect(cards(page)).toEqual({ cartelera: false, upcoming: false, historial: true });
     expect(page.doc.querySelectorAll("#score-upcoming .upcoming-item").length).toBeGreaterThan(0);
     page.win.UrbanoI18n.setLang("en");
     await page.flush();
     expect(page.text(toggle(page, "cartelera"))).toBe("Fixtures");
-    expect(cards(page)).toEqual({ cartelera: false, upcoming: true, historial: true });
+    expect(cards(page)).toEqual({ cartelera: false, upcoming: false, historial: true });
     page.close();
   });
 
@@ -2016,7 +2023,7 @@ describe("P. The cards open and close", () => {
     const page = await loadScore({ matches: [CLASICO], mine: REDEEMED, list: (n) => (n === 1 ? "reject" : undefined), ready: (doc) => !!doc.querySelector("#historial [data-retry]") });
     (page.doc.querySelector("#historial [data-retry]") as HTMLButtonElement).click();
     for (let i = 0; i < 100 && !toggle(page, "historial"); i += 1) await page.flush();
-    expect(cards(page)).toEqual({ cartelera: true, upcoming: false, historial: true });
+    expect(cards(page)).toEqual({ cartelera: true, upcoming: true, historial: true });
     page.close();
   });
 
