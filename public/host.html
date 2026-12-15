@@ -4400,7 +4400,7 @@ if (!activeHostRuntimeType) {
       { accountLink: document.getElementById("host-account") }
     );
     var followHost = function (state) {
-      if (state && state.status) showHostSignIn(state.status === "guest");
+      if (state && state.status) showHostSignIn(state.status === "unauthenticated");
     };
     UrbanoAuth.onIdentityChange(followHost).catch(function () {});
     UrbanoAuth.getState().then(followHost).catch(function () {});

@@ -431,19 +431,16 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .play-title { padding-inline: 0; }
 }
 
-/* ---------- computer: navigation in the header, no menu button ---------- */
+/* ---------- computer: the same header as the phone (Founder, 2026-12-14); the menu and the account hang from it ---------- */
 @media (min-width: 900px) {
   .shell-header { border-bottom: 1px solid rgba(245, 241, 232, 0.08); }
-  .header-row { grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 20px; padding: 10px 24px; }
-  .header-row > .menu-btn, .header-row > .account-btn { display: none; }
-  .header-row > .brand { grid-column: 1; justify-self: start; }
-  /* the links may use half of the space on each side (so a narrow window with a visible scrollbar keeps them on one line) and take a
-     second line only when that is not enough, as with a raised minimum text size: they never lie over the logo or the controls */
-  .header-row > .primary-nav { grid-column: 2; grid-row: 1; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin: 0 -10px; }
+  .header-row { padding: 10px 24px; }
+  /* the menu's close button sits where the menu button was */
+  .menu-top { padding: 10px max(24px, calc(50% - 560px + var(--menu-x) + 24px)); }
+  /* without JavaScript there is no menu: the links stay, as a second row (see the noscript styles) */
   .primary-nav a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 10px; color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
   .primary-nav a[aria-current="page"] { color: var(--ink); }
   .primary-nav a[aria-current="page"]::after { content: ""; position: absolute; left: 12px; right: 12px; bottom: 5px; height: 2px; border-radius: 2px; background: var(--purple-soft); }
-  .header-row > .header-tools { grid-column: 3; grid-row: 1; display: flex; align-items: center; gap: 10px; }
   .lang-menu { position: relative; }
   .lang-trigger { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 68px; min-height: 44px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
   .lang-trigger[aria-expanded="true"] { background: var(--surface); color: var(--ink); }
@@ -468,7 +465,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     box-shadow: 0 28px 64px rgba(0, 0, 0, 0.66);
   }
   .sheet-handle { display: none; }
-  .menu { display: none; }
 
   .hero { padding-top: 20px; padding-bottom: 18px; }
   .hero h1 { max-width: none; font-size: 38px; }
@@ -1329,7 +1325,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         else if (signInPanel()) {
           // The client's own button opens and closes its panel, except on its "welcome back" screen: there only "continue" does.
           ($("[data-urbano-signin-panel] [data-welcome-continue]") || $("#btn-signin")).click();
-          if (!signInPanel()) (computer && computer.matches ? $(".enter-btn") : $(".account-btn")).focus({ preventScroll: true });
+          if (!signInPanel()) $(".account-btn").focus({ preventScroll: true });
         }
         return;
       }
