@@ -111,7 +111,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   border: 1px solid rgba(245, 241, 232, 0.34); color: var(--ink);
   font-size: 12px; font-weight: 700; line-height: 1.2; white-space: nowrap;
 }
-.chip-host { border-color: var(--purple); color: var(--purple-soft); }
 
 /* ---------- hero ---------- */
 .hero { padding-top: 10px; padding-bottom: 16px; }
@@ -198,13 +197,19 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .xp-tile .xp-title .by { color: rgba(245, 241, 232, 0.84); font-size: 14px; font-weight: 700; letter-spacing: 0.08em; line-height: 1.35; }
 }
 
-/* ---------- lower block: how to play, and Voting ---------- */
-.lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 16px; }
+/* the two cards under Minigames: one under the other, side by side on a computer (below) */
+.lower { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin-top: 14px; }
 
-.play-card { min-width: 0; padding: 14px 12px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
-.play-title { grid-area: title; padding: 0 2px; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
+/* ---------- URBANO Minigames: its photo, then three ways to play ---------- */
+.play-card { --pad: 12px; min-width: 0; margin-top: 14px; padding: 0 var(--pad) var(--pad); overflow: hidden; border: 1px solid color-mix(in srgb, var(--violet) 30%, var(--line)); border-radius: var(--radius); background: var(--card); box-shadow: 0 20px 44px -34px var(--violet); }
+/* the photograph runs to the card's edges and the name sits on it, as in the other experiences */
+.play-head { --accent: var(--violet); grid-area: head; position: relative; isolation: isolate; margin: 0 calc(-1 * var(--pad)); }
+.play-head .xp-media { aspect-ratio: 2 / 1; }
+.play-head .xp-art { object-position: 60% 35%; }
+.play-head .xp-body { position: relative; margin-top: -34px; padding: 0 14px; }
+.play-title { font-size: 27px; }
+.play-head .xp-desc { margin-top: 4px; text-wrap: pretty; }
 .play-card .chip { min-height: 26px; padding: 2px 11px; font-size: 13px; line-height: 1.3; }
-.play-card .chip-host { background: rgba(124, 58, 237, 0.1); }
 .choices { grid-area: choices; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
 .choice {
   position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px;
@@ -214,15 +219,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .choice > svg { width: 30px; height: 30px; color: var(--muted); }
 .choice > .mark { width: 34px; height: 34px; margin-block: -2px; filter: saturate(0) brightness(0.82); }
 .choice[aria-selected="true"] > .mark { filter: none; }
-.choice-text { display: flex; flex-direction: column; align-items: inherit; gap: 2px; min-width: 0; max-width: 100%; }
-.choice-title, .choice-sub { max-width: 100%; font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
-.choice-title { font-weight: 700; }
-.choice-sub { color: var(--muted); }
-/* what each choice offers today, before tapping it */
-.choice .chip { min-height: 0; max-width: 100%; margin-top: auto; padding: 3px 5px; border-radius: 11px; line-height: 1.2; text-align: center; white-space: normal; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
+.choice-title { max-width: 100%; font-size: 14px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; -webkit-hyphens: auto; hyphens: auto; }
 .choice[aria-selected="true"] { border-color: var(--purple-soft); background: #231a35; box-shadow: inset 0 0 0 1px var(--purple-soft); }
 .choice[aria-selected="true"] > svg { color: var(--purple-soft); }
-.choice[aria-selected="true"] .choice-sub { color: var(--ink-soft); }
 /* the little notch ties the chosen tile to the games below it */
 .choice[aria-selected="true"]::after {
   content: ""; position: absolute; left: 50%; bottom: -8px; width: 12px; height: 12px; margin-left: -6px;
@@ -269,20 +268,25 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .past-row .xf-label::before { content: ""; width: 6px; height: 6px; border: 1px solid currentColor; border-radius: 50%; }
 .past-row .past-link { grid-column: 1 / -1; min-height: 44px; }
 
-/* ---------- Competitions: what it is, then its three doors (explore, apply, organizer access) ---------- */
-.comp { margin-top: 12px; padding: 12px 14px 2px; border: 1px solid var(--line); border-radius: 16px; background: var(--inset); }
-.comp-head { display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: start; column-gap: 12px; }
-/* the mark is a little larger than its box, as in the approved design: it must not make the head taller */
-.comp-icon { width: 40px; height: 40px; }
-.comp-icon img { width: 46px; height: 46px; max-width: none; }
-.comp h2 { font-size: 14px; font-weight: 700; line-height: 1.35; }
-.comp-head p { margin-top: 2px; color: var(--muted); font-size: 14px; line-height: 1.45; }
-.comp-list { margin-top: 10px; }
-.comp-item { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
-.comp-item h3 { font-size: 15px; font-weight: 700; line-height: 1.35; }
-.comp-item p { margin-top: 2px; color: var(--ink-soft); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
-.comp-item .btn { justify-self: start; min-width: 104px; min-height: 44px; padding-block: 8px; }
-.comp-item .chip { justify-self: start; }
+/* ---------- URBANO Competitions: its photo, then two ways in (how it works, and the organizer's) ---------- */
+.comp { --accent: var(--violet); position: relative; overflow: hidden; min-width: 0; border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line)); border-radius: var(--radius); background: var(--card); }
+.comp-head { position: relative; isolation: isolate; }
+.comp-head .xp-media { aspect-ratio: 2.2 / 1; }
+.comp-head .xp-art { object-position: 60% 12%; }
+.comp-head .xp-body { position: relative; margin-top: -30px; padding: 0 14px 10px; }
+.comp .xp-title { display: flex; align-items: center; gap: 8px; font-size: 18px; line-height: 1.2; }
+.comp .xp-logo { flex: none; width: 36px; height: 36px; margin: 0; filter: none; }
+.comp .xp-desc { margin-top: 4px; text-wrap: pretty; }
+/* above the photograph, so the whole focus ring of its buttons shows */
+.comp-actions { position: relative; z-index: 1; display: grid; gap: 8px; padding: 2px 14px 14px; }
+.comp-denied { padding: 12px 14px 14px; border-top: 1px solid var(--line); background: #111; scroll-margin-block: 12px; }
+.comp-denied:focus-visible { outline-offset: -3px; }
+.comp-actions [aria-busy="true"] { cursor: progress; opacity: 0.6; }
+.comp-denied h3 { font-size: 15px; font-weight: 700; line-height: 1.35; }
+.comp-denied p { margin-top: 2px; color: var(--ink-soft); font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+.comp-denied-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.comp-denied-actions .btn { min-height: 44px; }
+.comp-denied .note { margin-top: 8px; color: var(--muted); }
 
 /* ---------- footer ---------- */
 .site-footer { max-width: 1120px; margin: 32px auto 0; padding: 0 var(--gutter) 28px; color: var(--muted); font-size: 14px; }
@@ -360,7 +364,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 
 /* ---------- narrow phones: a few more pixels for the three choices ---------- */
 @media (max-width: 359px) {
-  .play-card { padding-inline: 8px; }
+  .play-card { --pad: 8px; }
   .choices { gap: 6px; }
   .choice { padding-inline: 1px; }
 }
@@ -382,9 +386,30 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .auth-anchor { right: 18px; }
   .menu { --menu-x: 18px; }
   .sheet { max-width: 480px; margin-inline: auto; }
-  .play-card { padding: 16px; }
-  .play-title { padding-inline: 0; }
+  .play-card { --pad: 16px; }
+  .play-head { display: flex; flex-direction: column; justify-content: flex-end; min-height: 236px; }
+  .play-head .xp-media { position: absolute; top: 0; right: 0; bottom: 0; width: 62%; aspect-ratio: auto; }
+  .play-head .xp-art { object-position: 60% 30%; }
+  .play-head .xp-scrim {
+    background:
+      linear-gradient(90deg, var(--card) 0%, rgba(22, 22, 22, 0.62) 22%, rgba(22, 22, 22, 0) 52%),
+      linear-gradient(0deg, var(--card) 0%, rgba(22, 22, 22, 0) 30%);
+  }
+  .play-head .xp-top { top: 20px; left: 22px; }
+  .play-head .xp-body { width: 46%; margin-top: 0; padding: 60px 22px 6px; }
+  .play-title { font-size: 32px; }
   .choice-title { font-size: 16px; }
+
+  .comp-head { display: flex; flex-direction: column; justify-content: flex-end; min-height: 240px; }
+  .comp-head .xp-media { position: absolute; top: 0; right: 0; bottom: 0; width: 62%; aspect-ratio: auto; }
+  .comp-head .xp-scrim {
+    background:
+      linear-gradient(90deg, var(--card) 0%, rgba(22, 22, 22, 0.62) 22%, rgba(22, 22, 22, 0) 52%),
+      linear-gradient(0deg, var(--card) 0%, rgba(22, 22, 22, 0) 30%);
+  }
+  .comp-head .xp-body { width: 50%; margin-top: 0; padding: 60px 14px 10px; }
+  .comp-actions { display: flex; flex-wrap: wrap; }
+  .comp-actions > * { min-width: 164px; white-space: nowrap; }
 
   .l33 { display: flex; min-height: 320px; }
   .l33-media { position: absolute; top: 0; right: 0; bottom: 0; width: 62%; aspect-ratio: auto; }
@@ -420,15 +445,10 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .past-row { grid-template-columns: 104px minmax(0, 1fr) auto; gap: 16px; }
   .past-thumb { width: 104px; height: 78px; }
   .past-row .past-link { grid-column: auto; }
-
-  .comp { padding: 14px 18px 4px; }
-  .comp-item { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 16px; }
-  .comp-item .btn, .comp-item .chip { justify-self: end; }
 }
 /* below the computer layout the card sits right above Voting: same left and right edges for their content */
 @media (min-width: 360px) and (max-width: 899px) {
-  .play-card { padding-inline: 14px; }
-  .play-title { padding-inline: 0; }
+  .play-card { --pad: 14px; }
 }
 
 /* ---------- computer: the same header as the phone (Founder, 2026-12-14); the menu and the account hang from it ---------- */
@@ -496,16 +516,31 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .xp-tile .xp-desc { margin-bottom: 14px; }
   .xp-tile .xp-cta { margin-top: 0; }
 
-  /* same two columns as Poker and Trivia, and a row no taller than its content needs */
-  .lower { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 14px; margin-top: 28px; }
-  /* once the past event is open, each card keeps its own height */
-  .lower:has(.past-toggle[aria-expanded="true"]) { align-items: start; }
-  .play-card { padding: 16px; }
+  /* Voting and Competitions: the same two columns as Poker and Trivia, and a row no taller than its content needs */
+  .lower { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 14px; margin-top: 14px; }
+  /* once the past event or the organizer's answer is open, each card keeps its own height */
+  .lower:has(.past-toggle[aria-expanded="true"], .comp-denied:not([hidden])) { align-items: start; }
   /* the three lists of games share one cell, so changing tab never moves the page */
-  .play-card[data-ready] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: "title" "choices" "panel"; }
+  .play-card[data-ready] { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; grid-template-areas: "head" "choices" "panel"; }
   .play-card[data-ready] .panel[hidden] { display: block !important; visibility: hidden; }
-  .play-title { font-size: 20px; }
+  .play-head { min-height: 260px; }
   .choices { margin-top: 14px; }
+  .choice { flex-direction: row; justify-content: center; align-items: center; gap: 10px; padding: 12px; }
+  .comp { display: flex; flex-direction: column; }
+  .comp-head { flex: 1; padding-top: 0; }
+  .comp-head .xp-media { left: 0; width: auto; }
+  .comp-head .xp-art { object-position: 60% 20%; }
+  .comp-head .xp-scrim {
+    background:
+      linear-gradient(0deg, var(--card) 0%, rgba(22, 22, 22, 0.72) 22%, rgba(22, 22, 22, 0.05) 60%),
+      linear-gradient(90deg, rgba(22, 22, 22, 0.6), rgba(22, 22, 22, 0) 55%);
+  }
+  .comp-head .xp-body { width: auto; padding: 72px 16px 12px; }
+  .comp .xp-title { font-size: 20px; }
+  .comp .xp-desc { max-width: 34ch; }
+  .comp-actions { padding: 4px 16px 16px; }
+  .comp-actions > * { flex: 1 1 auto; min-width: 0; }
+  .comp-denied { padding: 14px 16px 16px; }
   .xp-voting { display: flex; flex-direction: column; }
   .voting-head { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-height: 188px; padding: 16px 16px 12px; }
   .voting-head .xp-top { margin-bottom: auto; }
@@ -524,8 +559,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .past-row { grid-template-columns: 76px minmax(0, 1fr); gap: 14px; }
   .past-thumb { width: 76px; height: 84px; }
   .past-row .past-link { grid-column: 1 / -1; }
-  .comp { margin-top: 14px; padding: 16px 20px 4px; }
-  .comp h2 { font-size: 15px; }
 
   .site-footer { margin-top: 44px; padding-inline: 24px; }
 }
@@ -635,8 +668,8 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     <p data-i18n="home.hero.sub">Predicciones, trivia, poker, votaciones y más juegos para vivir juntos.</p>
   </section>
 
-  <!-- The page's sections: three featured experiences (Score, Poker, Trivia), then the "how do you want to play" card beside URBANO Voting, then
-       Competitions. Every word is written here (and translated by the language table), every picture is decoration (empty alt text), and nothing in
+  <!-- The page's sections: three featured experiences (Score, Poker, Trivia), then URBANO Level 33, URBANO Minigames, and URBANO Voting beside
+       Competitions (one under the other below 900px). Every word is written here (and translated by the language table), every picture is decoration (empty alt text), and nothing in
        them is read from a server, so they are the same for the first visitor and for the thousandth. Score, Poker, Trivia and Voting each have ONE
        link to their own page. What is not ready yet says "Pronto" and has no link. The two anchors (#experiences, #play) are what the navigation of
        every page points at; #history is where the Halloween page links back to. -->
@@ -712,27 +745,32 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         </div>
       </article>
 
-      <div class="lower">
-        <section class="play-card" aria-labelledby="play-title">
-          <h2 class="play-title" id="play-title" data-i18n="home.play.title">¿Cómo querés jugar?</h2>
+      <section class="play-card" aria-labelledby="play-title">
+          <div class="play-head">
+            <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-minigames.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
+            <div class="xp-top"><span class="xp-kicker" data-i18n="home.minigames.label">Minijuegos</span></div>
+            <div class="xp-body">
+              <h2 class="xp-title play-title" id="play-title" data-i18n="home.minigames.title">URBANO Minigames</h2>
+              <p class="xp-desc" data-i18n="home.minigames.desc">Para jugar en grupo, uno contra uno o por tu cuenta.</p>
+            </div>
+          </div>
           <div class="choices" role="tablist" aria-labelledby="play-title">
             <button class="choice" type="button" role="tab" id="tab-mini" aria-controls="panel-mini" aria-selected="true">
               <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.1"/><path d="M6.8 19.5a5.2 5.2 0 0 1 10.4 0"/><circle cx="4.7" cy="10" r="2"/><path d="M1.8 17.8a3.6 3.6 0 0 1 4.4-3.3"/><circle cx="19.3" cy="10" r="2"/><path d="M22.2 17.8a3.6 3.6 0 0 0-4.4-3.3"/></svg>
-              <span class="choice-text"><span class="choice-title" data-i18n="home.play.group.title">En grupo</span> <span class="choice-sub" data-i18n="home.minigames.label">Minijuegos</span></span>
+              <span class="choice-title" data-i18n="home.play.group.title">En grupo</span>
             </button>
             <button class="choice" type="button" role="tab" id="tab-duel" aria-controls="panel-duel" aria-selected="false" tabindex="-1">
               <img class="mark" src="/duel-mark.svg" alt="" width="34" height="34">
-              <span class="choice-text"><span class="choice-title" data-i18n="home.play.duel.title">Cara a cara</span> <span class="choice-sub" data-i18n="home.play.duel.sub">Duelos</span></span>
-              <span class="chip chip-host" data-i18n="home.chip.hosted">Con anfitrión</span>
+              <span class="choice-title" data-i18n="home.play.duel.title">VS</span>
             </button>
             <button class="choice" type="button" role="tab" id="tab-solo" aria-controls="panel-solo" aria-selected="false" tabindex="-1">
               <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="8" r="3.4"/><path d="M5.5 19.5a6.5 6.5 0 0 1 13 0"/></svg>
-              <span class="choice-text"><span class="choice-title" data-i18n="home.play.solo.title">Solo</span></span>
+              <span class="choice-title" data-i18n="home.play.solo.title">Solo</span>
             </button>
           </div>
 
           <div class="panel" role="tabpanel" id="panel-mini" aria-labelledby="tab-mini" tabindex="0">
-            <h3 class="sr-only" data-i18n="home.minigames.label">Minijuegos</h3>
+            <h3 class="sr-only" data-i18n="home.play.group.title">En grupo</h3>
             <p class="panel-line" data-i18n="home.play.group.line">Juegos de fiesta en persona</p>
             <ul class="games" role="list">
               <li class="game">
@@ -741,7 +779,23 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
                   <h4 class="game-name">URBANO Papelitos</h4>
                   <p class="game-desc" data-i18n="home.play.papelitos.desc">Equipos, papelitos secretos y tres rondas. El celular solo organiza.</p>
                 </div>
-                <div class="game-foot"><a class="btn btn-secondary" href="/sala.html"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Papelitos</span></a></div>
+                <div class="game-foot"><a class="btn btn-secondary" href="/sala.html?juego=papelitos"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Papelitos</span></a></div>
+              </li>
+              <li class="game">
+                <span class="game-icon" aria-hidden="true"><img src="/impostor-mark.svg" alt="" width="44" height="44"></span>
+                <div>
+                  <h4 class="game-name">URBANO Impostor</h4>
+                  <p class="game-desc" data-i18n="home.play.impostor.desc">Todos ven la misma palabra menos el impostor.</p>
+                </div>
+                <div class="game-foot"><a class="btn btn-secondary" href="/sala.html?juego=impostor"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Impostor</span></a></div>
+              </li>
+              <li class="game">
+                <span class="game-icon" aria-hidden="true"><img src="/pizarrazo-mark.svg" alt="" width="44" height="44"></span>
+                <div>
+                  <h4 class="game-name">URBANO Pizarrazo</h4>
+                  <p class="game-desc" data-i18n="home.play.pizarrazo.desc">Uno dibuja en su teléfono y su equipo adivina.</p>
+                </div>
+                <div class="game-foot"><a class="btn btn-secondary" href="/sala.html?juego=pizarrazo"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Pizarrazo</span></a></div>
               </li>
             </ul>
           </div>
@@ -753,9 +807,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
                 <span class="game-icon" aria-hidden="true"><img src="/assets/games/math-duel.svg" alt="" width="44" height="44"></span>
                 <div>
                   <h4 class="game-name">Math Duel</h4>
-                  <p class="game-desc" data-i18n="home.play.mathDuel.desc">El anfitrión elige a dos jugadores y el resto mira.</p>
+                  <p class="game-desc" data-i18n="home.play.mathDuel.desc">Dos jugadores se enfrentan en vivo y el resto mira.</p>
                 </div>
-                <div class="game-foot"><span class="chip chip-host" data-i18n="home.chip.hosted">Con anfitrión</span></div>
+                <div class="game-foot"><a class="btn btn-secondary" href="/host.html?experience=duel"><span data-i18n="home.play.duel.cta">Crear sala</span><span class="sr-only">: Math Duel</span></a></div>
               </li>
             </ul>
           </div>
@@ -784,8 +838,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
               </li>
             </ul>
           </div>
-        </section>
+      </section>
 
+      <div class="lower">
         <article class="xp xp-voting" aria-labelledby="xp-voting-title">
           <div class="voting-head">
             <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-voting.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
@@ -815,47 +870,39 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
             </div>
           </div>
         </article>
-      </div>
 
-      <!-- Competitions: three SEPARATE doors, each answering a different question, none implying another (UG-CR-RPT-099B).
-           Explore: for everyone, one link; the page it opens handles signing in. It never names a tournament here: private ones are by invitation.
-           Apply: written LOCKED, with no link at all; it is opened only when /hostAvailability.js reads exactly { "available": true } from the server.
-           Organizer Access: written HIDDEN, with no link at all; it is shown only to a signed-in person for whom /organizerAccess.js reads exactly
-           { "organizerAccess": true }, and put away the moment that person changes. Neither answer is kept, and nothing else is read from the server. -->
-      <article class="comp" aria-labelledby="comp-title">
-        <div class="comp-head">
-          <span class="comp-icon" aria-hidden="true"><img src="/assets/games/competitions.svg" alt="" width="46" height="46"></span>
-          <div>
-            <h2 id="comp-title">URBANO Gaming Competitions</h2>
-            <p data-i18n="home.competitions.teaser">Un espacio para organizar torneos.</p>
+        <!-- Competitions: how it works (for everyone; the page it opens handles signing in) and Organizer Access. The organizer button is
+             written HIDDEN and leads nowhere by itself: the page script shows it, and only an exact { "organizerAccess": true } read by
+             /organizerAccess.js at the moment it is pressed opens the organizer page. Anyone else is told so here and offered to apply.
+             The answer is not kept. It never names a tournament here: private ones are by invitation. -->
+        <article class="comp" aria-labelledby="comp-title">
+          <div class="comp-head">
+            <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-competitions.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
+            <div class="xp-top"><span class="xp-kicker" data-i18n="home.competitions.kicker">Torneos</span></div>
+            <div class="xp-body">
+              <h2 class="xp-title" id="comp-title"><img class="xp-logo" src="/assets/games/competitions.svg" alt="" width="36" height="36"><span data-i18n="home.competitions.title">URBANO Competitions</span></h2>
+              <p class="xp-desc" data-i18n="home.competitions.teaser">Torneos de tu comunidad: equipos, partidos y resultados.</p>
+            </div>
           </div>
-        </div>
-        <ul class="comp-list" role="list">
-          <li class="comp-item" id="comp-explore">
-            <div>
-              <h3 data-i18n="home.competitions.explore.title">Explorar competencias</h3>
-              <p data-i18n="home.competitions.explore.desc">Las competencias de tu comunidad y en las que participás. Los torneos privados solo se ven con invitación.</p>
+          <div class="comp-actions">
+            <a class="xp-cta" href="/competitions.html#como-funciona"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.competitions.title">URBANO Competitions</span></span></a>
+            <button type="button" class="btn btn-secondary" id="comp-organizer" aria-expanded="false" aria-controls="comp-denied" hidden><span data-i18n="home.competitions.organizer.title">Acceso de organizador</span></button>
+          </div>
+          <div class="comp-denied" id="comp-denied" tabindex="-1" role="group" aria-labelledby="comp-denied-title" hidden>
+            <h3 id="comp-denied-title" data-i18n="home.competitions.denied.title">Acceso no autorizado</h3>
+            <p data-denied-when="signed-out" data-i18n="home.competitions.denied.signedOut">Iniciá sesión con una cuenta de organizador.</p>
+            <p data-denied-when="incomplete" data-i18n="home.competitions.denied.incomplete" hidden>Terminá de crear tu cuenta y volvé a probar.</p>
+            <p data-denied-when="signed-in" data-i18n="home.competitions.denied.signedIn" hidden>No pudimos confirmar que tu cuenta sea de organizador.</p>
+            <div class="comp-denied-actions">
+              <button type="button" class="btn btn-secondary" data-denied-when="signed-out" data-account-action="login" data-i18n="home.competitions.denied.signIn">Iniciar sesión</button>
+              <button type="button" class="btn btn-secondary" data-denied-when="incomplete" data-account-action="finish" data-i18n="home.header.finish" hidden>Terminar cuenta</button>
+              <a class="btn btn-secondary" href="/become-a-host.html" data-i18n="home.competitions.apply.action">Postularme para ser organizador</a>
             </div>
-            <a class="btn btn-secondary" href="/competitions.html"><span data-i18n="home.competitions.explore.action">Explorar</span><span class="sr-only"> <span data-i18n="home.competitions.explore.sr">competencias</span></span></a>
-          </li>
-          <li class="comp-item" id="comp-apply" data-apply="closed">
-            <div>
-              <h3 data-i18n="home.competitions.apply.title">Postularme para organizar competencias</h3>
-              <p data-apply-when="closed" data-i18n="home.competitions.apply.closed">Las postulaciones para organizar competencias todavía no están abiertas.</p>
-              <p data-apply-when="open" data-i18n="home.competitions.apply.open" hidden>Postulate para organizar un torneo privado, solo por invitación, en tu local, para adultos que conocés.</p>
-            </div>
-            <span class="chip" data-apply-when="closed" data-i18n="home.chip.soon">Pronto</span>
-            <a class="btn btn-secondary" data-apply-when="open" data-href="/become-a-host.html" hidden><span data-i18n="home.competitions.apply.action">Postularme</span><span class="sr-only"> <span data-i18n="home.competitions.apply.sr">para organizar competencias</span></span></a>
-          </li>
-          <li class="comp-item" id="comp-organizer" hidden>
-            <div>
-              <h3 data-i18n="home.competitions.organizer.title">Acceso de organizador</h3>
-              <p data-i18n="home.competitions.organizer.desc">Administrá tu competencia: equipos, partidos y resultados.</p>
-            </div>
-            <a class="btn btn-secondary" data-href="/competitions-admin.html"><span data-i18n="home.competitions.organizer.action">Abrir</span><span class="sr-only"> <span data-i18n="home.competitions.organizer.sr">acceso de organizador</span></span></a>
-          </li>
-        </ul>
-      </article>
+            <div id="comp-apply-open" hidden><p class="note" data-denied-when="signed-in" data-i18n="home.competitions.apply.applied" hidden>¿Ya te postulaste? Con ese mismo botón ves tu solicitud y, si te aprobaron, creás tu competencia.</p></div>
+            <p class="note" id="comp-apply-closed" data-i18n="home.competitions.apply.closed">Las postulaciones para organizar competencias todavía no están abiertas.</p>
+          </div>
+        </article>
+      </div>
     </div>
   </section>
 </div>
@@ -989,19 +1036,17 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "home.trivia.sub": "Organizá o unite a una sesión en vivo — probá el playtest actual de Trivia.",
     "home.rutas.sub": "Deslizá cada pieza hasta su salida. Elegí un escenario para empezar.",
     "home.towers.sub": "Llevá toda la pila a la torre objetivo. Una pieza grande nunca queda sobre una más pequeña.",
-    "home.competitions.explore.title": "Explorar competencias",
-    "home.competitions.explore.desc": "Las competencias de tu comunidad y en las que participás. Los torneos privados solo se ven con invitación.",
-    "home.competitions.explore.action": "Explorar",
-    "home.competitions.explore.sr": "competencias",
-    "home.competitions.apply.title": "Postularme para organizar competencias",
     "home.competitions.apply.closed": "Las postulaciones para organizar competencias todavía no están abiertas.",
-    "home.competitions.apply.open": "Postulate para organizar un torneo privado, solo por invitación, en tu local, para adultos que conocés.",
-    "home.competitions.apply.action": "Postularme",
-    "home.competitions.apply.sr": "para organizar competencias",
+    "home.competitions.apply.action": "Postularme para ser organizador",
+    "home.competitions.apply.applied": "¿Ya te postulaste? Con ese mismo botón ves tu solicitud y, si te aprobaron, creás tu competencia.",
     "home.competitions.organizer.title": "Acceso de organizador",
-    "home.competitions.organizer.desc": "Administrá tu competencia: equipos, partidos y resultados.",
-    "home.competitions.organizer.action": "Abrir",
-    "home.competitions.organizer.sr": "acceso de organizador",
+    "home.competitions.title": "URBANO Competitions",
+    "home.competitions.kicker": "Torneos",
+    "home.competitions.denied.title": "Acceso no autorizado",
+    "home.competitions.denied.signedOut": "Iniciá sesión con una cuenta de organizador.",
+    "home.competitions.denied.incomplete": "Terminá de crear tu cuenta y volvé a probar.",
+    "home.competitions.denied.signedIn": "No pudimos confirmar que tu cuenta sea de organizador.",
+    "home.competitions.denied.signIn": "Iniciar sesión",
     "home.halloween.title": "Concurso de disfraces",
     "home.halloween.event": "Halloween · Beer Box",
     "home.halloween.date": "Sábado 31 de octubre",
@@ -1028,23 +1073,26 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "home.menu.label": "Menú",
     "home.menu.close": "Cerrar menú",
     "home.featured.title": "Destacados",
-    "home.play.title": "¿Cómo querés jugar?",
+    "home.minigames.title": "URBANO Minigames",
+    "home.minigames.desc": "Para jugar en grupo, uno contra uno o por tu cuenta.",
     "home.play.group.title": "En grupo",
     "home.play.group.line": "Juegos de fiesta en persona",
-    "home.play.duel.title": "Cara a cara",
+    "home.play.duel.title": "VS",
+    "home.play.duel.cta": "Crear sala",
     "home.play.duel.sub": "Duelos",
     "home.play.duel.line": "Uno contra uno, dentro de una sala",
     "home.play.solo.title": "Solo",
     "home.play.solo.line": "Para jugar por tu cuenta",
     "home.play.papelitos.desc": "Equipos, papelitos secretos y tres rondas. El celular solo organiza.",
-    "home.play.mathDuel.desc": "El anfitrión elige a dos jugadores y el resto mira.",
+    "home.play.mathDuel.desc": "Dos jugadores se enfrentan en vivo y el resto mira.",
+    "home.play.impostor.desc": "Todos ven la misma palabra menos el impostor.",
+    "home.play.pizarrazo.desc": "Uno dibuja en su teléfono y su equipo adivina.",
     "home.play.rutas.desc": "Deslizá las piezas hasta su salida.",
     "home.play.towers.desc": "Mové la pila a la torre indicada.",
     "home.play.cta": "Jugar",
     "home.play.inEnglish": "En inglés",
     "home.chip.soon": "Pronto",
-    "home.chip.hosted": "Con anfitrión",
-    "home.competitions.teaser": "Un espacio para organizar torneos.",
+    "home.competitions.teaser": "Torneos de tu comunidad: equipos, partidos y resultados.",
     "home.feat.label": "Destacado",
     "home.feat.product": "URBANO Voting",
     "home.feat.title": "Halloween",
@@ -1325,7 +1373,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         else if (signInPanel()) {
           // The client's own button opens and closes its panel, except on its "welcome back" screen: there only "continue" does.
           ($("[data-urbano-signin-panel] [data-welcome-continue]") || $("#btn-signin")).click();
-          if (!signInPanel()) $(".account-btn").focus({ preventScroll: true });
+          if (!signInPanel()) (openedFrom || $(".account-btn")).focus({ preventScroll: true });
         }
         return;
       }
@@ -1440,78 +1488,109 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 
     // ---------- the account ----------
     // The header shows who /urbanoAuth.js says is here, and its controls open that module's own panel: this page signs nobody in by itself.
-    // ---------- Competitions: the two doors that depend on the server's answer ----------
-    // Both only show or hide what is written in the page. A "no", a slow or late answer, a missing script, a network error: the page stays
-    // exactly as it was written (Apply locked, Organizer Access away). Neither answer is kept anywhere.
-    function setDoor(link, on) {
-      if (on) link.setAttribute("href", link.getAttribute("data-href"));
-      else link.removeAttribute("href"); // a door that is shut has no address at all
-    }
-
-    // Apply to Host Competitions: opened only when the server says, strictly, that applications are open.
+    // ---------- Competitions: whether applications are open, and Organizer Access ----------
+    // The "not open yet" line stays unless the server says, strictly, that applications are open; only then does a signed-in person who
+    // was refused read where to see an application already sent (an approved organizer with no competition yet is still refused).
     (function wireApply() {
-      var card = $("#comp-apply");
+      var line = $("#comp-apply-closed");
+      var applied = $("#comp-apply-open");
       var reader = window.HostAvailability;
-      if (!card || !reader || typeof reader.resolve !== "function") return;
-      reader.resolve().then(function (open) {
-        if (open !== true) return;
-        card.setAttribute("data-apply", "open");
-        $$("[data-apply-when]", card).forEach(function (element) {
-          var on = element.getAttribute("data-apply-when") === "open";
-          element.hidden = !on;
-          if (element.hasAttribute("data-href")) setDoor(element, on);
-        });
-      }, function () {});
+      if (!line || !applied || !reader || typeof reader.resolve !== "function") return;
+      reader.resolve().then(function (open) { if (open === true) { line.hidden = true; applied.hidden = false; } }, function () {});
     })();
 
-    // Organizer Access: shown only to the signed-in person the server says holds it, and away the moment that person changes. A person is
-    // asked about once (their Auth user id is what the answer belongs to); an answer that arrives after the person changed, or that is
-    // for somebody else than who is signed in when it arrives, is thrown away.
+    // "Organizer Access" leads nowhere by itself: where it goes is decided when it is pressed. Only an exact yes from the server, for the
+    // person who is still signed in when the answer arrives, opens the organizer page. Anyone else is told so in the card and offered to
+    // apply. A "no", a slow or late answer, an error or a missing script never opens it, and no answer is kept.
     var organizer = (function () {
-      var item = $("#comp-organizer");
-      var link = item ? $("a[data-href]", item) : null;
+      var button = $("#comp-organizer");
+      var panel = $("#comp-denied");
       var epoch = 0;
-      var asked = ""; // the Auth user id the request on its way, or the answer on screen, belongs to
-      var request = null; // the AbortController of the request on its way
-      var last = null; // the last state the account reported
-      function put(on) {
-        if (!item || !link) return;
-        item.hidden = !on;
-        setDoor(link, on);
+      var request = null; // the AbortController of the check on its way
+      var seen; // the account the page last reported: its status and Auth user id
+      var last = "signed-out"; // and which of the three answers below fits it
+      var asked = ""; // the account the check on its way is about
+      var checking = false; // one check at a time; the page keeps no timer of its own (the reader limits its own request to 4 s; getState() has no limit of its own and ends when the network gives up)
+
+      function identity(state) { return state && state.status === "authenticated" && typeof state.authUserId === "string" ? state.authUserId : ""; }
+      function account(state) { return String((state && state.status) || "") + "|" + String((state && state.authUserId) || ""); }
+      function kindOf(state) { return !state ? "signed-out" : state.status === "authenticated" ? "signed-in" : state.status === "profile_incomplete" ? "incomplete" : "signed-out"; }
+      function busy(on) {
+        checking = on;
+        ["aria-busy", "aria-disabled"].forEach(function (name) { if (on) button.setAttribute(name, "true"); else button.removeAttribute(name); });
       }
+      // Whatever is on its way or on screen belongs to the moment it was asked: it is dropped.
       function reset() {
+        if (!button || !panel) return;
         epoch += 1;
         asked = "";
         if (request) { request.abort(); request = null; }
-        put(false);
+        busy(false);
+        // An answer that goes away may hold the keyboard: it goes back to the button.
+        if (panel.contains(document.activeElement)) button.focus({ preventScroll: true });
+        panel.hidden = true;
+        button.setAttribute("aria-expanded", "false");
       }
-      function sync(state) {
-        last = state;
-        var who = state && state.status === "authenticated" && typeof state.authUserId === "string" ? state.authUserId : "";
-        if (!who) { reset(); return; } // nobody, an unfinished account, or a person not yet known: no door and no question
-        if (who === asked) return; // the same person again (the page can hear about them twice at start-up): no new question, and no flicker if the door is already shown
+      function deny(shown) {
+        $$("[data-denied-when]", panel).forEach(function (element) { element.hidden = element.getAttribute("data-denied-when") !== shown; });
+        panel.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        panel.focus({ preventScroll: true });
+        reveal(panel, true);
+      }
+      function press() {
+        if (checking) return;
+        if (!panel.hidden) { reset(); return; }
         reset();
-        var reader = window.OrganizerAccess;
-        if (!item || !reader || typeof reader.resolve !== "function" || typeof UrbanoAuth === "undefined" || typeof UrbanoAuth.getAccessToken !== "function") return;
         var mine = epoch;
-        asked = who;
+        var who = "";
+        var kind = "";
+        busy(true);
         request = typeof AbortController === "function" ? new AbortController() : null;
         var signal = request ? request.signal : undefined;
-        Promise.resolve(UrbanoAuth.getAccessToken())
-          .then(function (token) { return mine === epoch ? reader.resolve(token, signal) : false; })
+        Promise.resolve(UrbanoAuth.getState())
+          .then(function (state) {
+            who = identity(state);
+            kind = kindOf(state);
+            asked = account(state);
+            var reader = window.OrganizerAccess;
+            if (mine !== epoch || !who || !reader || typeof reader.resolve !== "function") return false;
+            return Promise.resolve(UrbanoAuth.getAccessToken()).then(function (token) { return mine === epoch ? reader.resolve(token, signal) : false; });
+          })
           .then(function (yes) {
-            if (mine !== epoch || yes !== true) return null;
-            // Still the same person? The client is asked once more, so that a change it has not announced yet cannot show this door to someone else.
+            if (mine !== epoch) return null;
+            // Still the same person? The client is asked once more, so that a change it has not announced yet cannot open the page for someone else.
             return UrbanoAuth.getState().then(function (now) {
-              if (mine === epoch && now && now.status === "authenticated" && now.authUserId === who) put(true);
+              if (mine !== epoch) return;
+              busy(false);
+              if (identity(now) !== who) return;
+              if (who && yes === true) window.location.assign("/competitions-admin.html");
+              else deny(kind);
             });
           })
-          .catch(function () {});
+          .catch(function () {
+            if (mine !== epoch) return;
+            busy(false);
+            deny(kind || last);
+          });
       }
       return {
-        sync: sync,
+        // The button is written hidden and is shown to everybody, signed out too, once the shared client is ready; what a press does depends on the answer.
+        enable: function () {
+          if (!button || !panel || typeof UrbanoAuth.getAccessToken !== "function") return;
+          button.hidden = false;
+          button.addEventListener("click", press);
+        },
+        sync: function (state) {
+          var now = account(state);
+          // A report of the very account a check on its way is about (the client had not yet told the page, after a read that failed)
+          // changes nothing: the check goes on.
+          if (seen !== undefined && now !== seen && !(checking && now === asked)) reset();
+          seen = now;
+          last = kindOf(state);
+        },
         // Back from the browser's cache: the page may be as it was left, and what the person organizes may have changed meanwhile.
-        refresh: function () { var state = last; reset(); if (state) sync(state); },
+        refresh: reset,
       };
     })();
 
@@ -1632,11 +1711,14 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 
       openSignInWindow = function () { openPanel("login"); };
       $$("[data-account-open], [data-account-block]").forEach(function (element) { element.hidden = false; });
+      organizer.enable();
       paint();
       document.addEventListener("click", function (event) {
         var button = event.target.closest("[data-account-action]");
         if (!button) return;
         var action = button.getAttribute("data-account-action");
+        // Pressed in the Competitions card's answer (which may be gone by then): the keyboard goes back to the card's own button.
+        if (button.closest("#comp-denied")) openedFrom = $("#comp-organizer");
         if (action === "signout") signOut(); else openPanel(action);
       });
       // Someone else (or nobody) is signed in now: the previous name leaves the screen at once.

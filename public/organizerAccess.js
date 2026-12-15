@@ -2,7 +2,8 @@
  * Organizer Access, exactly as the SERVER answers it (UG-CR-GATE-100, the "HOME INTEGRATION CONTRACT" written on
  * GET /api/gaming/competitions/organizer-access).
  *
- * The Home draws its "Organizer Access" entry only when this reader resolves to true. The browser never decides who organizes a
+ * The Home shows its "Organizer Access" button to everyone (Founder, 2026-12-14) and opens the organizer page only when this reader
+ * resolves to true; before that date the entry itself was drawn only then. The browser never decides who organizes a
  * competition: it relays one authenticated request and keeps nothing of the answer except a yes or a no, so the strict reading of it
  * exists in exactly one place (the same shape as /hostAvailability.js, which answers the other question: are applications open).
  *
@@ -12,8 +13,8 @@
  * (401, 403, 500, 503...), a body that is not JSON, not an object, an array, with more or fewer keys, or any other value (the string
  * "true", the number 1, null). It never throws and never rejects, so a caller that waits on it can only ever see "yes" or "no".
  *
- * The request is uncached and carries no cookies: the bearer token is the only identity it sends. The page asks again for every
- * person who signs in, and puts the entry away the moment that person changes (see public/index.html).
+ * The request is uncached and carries no cookies: the bearer token is the only identity it sends. The page asks each time the button
+ * is pressed, and drops whatever it asked or said the moment the person changes (see public/index.html).
  */
 (function (root) {
   var ACCESS_URL = "/api/gaming/competitions/organizer-access";

@@ -31,10 +31,12 @@ function noStore<T extends Response>(response: T): T {
  * Authentication follows the existing bounded contract (requireGamingMember): a missing, invalid or expired token is a 401.
  * Any internal failure is a 500 with a generic message, never a `true`.
  *
- * HOME INTEGRATION CONTRACT (the consumer is the Home page; this route changes nothing there):
- *   - show `Organizer Access` ONLY when the page has an authenticated session AND this request returned HTTP 200 with a body
+ * HOME INTEGRATION CONTRACT (the consumer is the Home page; this route changes nothing there). Since 2026-12-14 (Founder) the Home
+ * shows the `Organizer Access` button to everyone and asks when it is pressed; before that, it showed the entry only to organizers.
+ *   - open the destination ONLY when the page has an authenticated session AND this request returned HTTP 200 with a body
  *     that is exactly one key, `organizerAccess`, whose value is the boolean `true`;
- *   - signed out, first paint, pending, `false`, 401/403/500/503, timeout, network error or any malformed body: do not show it;
+ *   - signed out, `false`, 401/403/500/503, timeout, network error or any malformed body: do not open it; the Home says the access
+ *     is not authorized and offers to apply;
  *   - destination: /competitions-admin.html. This route says nothing about member discovery or about application availability.
  */
 export async function GET(request: Request) {
