@@ -316,12 +316,14 @@
     max-width: 100%; overflow-wrap: anywhere; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; color: var(--pk-felt-ink);
   }
   .pk-root .pk-spot-mark {
-    max-width: 100%; margin-top: 1px; padding: 0 4px; overflow-wrap: anywhere; font-size: 10px; line-height: 13px; font-weight: 800;
+    max-width: none; margin-top: 1px; padding: 0 3px; white-space: nowrap; font-size: 10px; line-height: 13px; font-weight: 800;
     color: var(--pk-ivory); background: var(--pk-felt-shade); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px;
   }
   .pk-root .pk-spot-mark.is-bet { color: var(--pk-warn); }
   .pk-root .pk-spot-mark.is-allin { color: var(--pk-lilac); border-color: var(--pk-lilac); }
   .pk-root .pk-spot-mark.is-win { color: var(--pk-card-ink); background: var(--pk-gold); border-color: var(--pk-gold); }
+  /* six places on a very narrow phone: the label stays on one line, a little smaller */
+  @media (max-width: 359px) { .pk-root .pk-spot-mark { font-size: 9px; } }
   /* states: the viewer's own place, whose turn (purple), folded or waiting (dimmed), a winner (gold), an empty place */
   .pk-root .pk-spot.is-me .pk-spot-initial { border: 3px solid var(--pk-ivory); }
   .pk-root .pk-spot.is-me .pk-spot-you { color: var(--pk-ivory); font-weight: 800; }

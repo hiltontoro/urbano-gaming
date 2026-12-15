@@ -2323,6 +2323,10 @@ describe("six places around the table", () => {
       expect(drop(1)).toBeGreaterThan(drop(0));
       expect(drop(2)).toBeGreaterThan(drop(1));
       expect(rules.find((r) => r.selectors.includes(".pk-root .pk-ring"))!.decl).toContain("repeat(6, minmax(0, 1fr))");
+      // A place is narrow with six of them: the little labels (a bet, all-in, "Ganador") stay on one line instead of breaking a word.
+      const mark = rules.find((r) => r.selectors.includes(".pk-root .pk-spot-mark"))!.decl;
+      expect(mark).toContain("white-space: nowrap");
+      expect(mark).not.toContain("overflow-wrap");
     }
   });
 
