@@ -13,7 +13,7 @@ import { SUDDEN_DEATH_FORMS, evaluateStatement, seededRandom, suddenDeathForm } 
  * in the duel migration (Postgres). Nothing here trusts a copy: every operation is worked out again.
  */
 
-const migration = readFileSync(resolve(__dirname, "../supabase/migrations/20261211120000_duel_rooms_without_host.sql"), "utf8");
+const migration = readFileSync(resolve(__dirname, "../supabase/migrations/20261215120000_duel_rooms_without_host.sql"), "utf8");
 
 const squash = (text: string) => text.replace(/\s+/g, " ").trim();
 

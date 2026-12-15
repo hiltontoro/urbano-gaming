@@ -93,7 +93,7 @@ const RPCS: Record<string, Record<string, unknown>> = {
 };
 
 const migration = readFileSync(
-  resolve(__dirname, "../supabase/migrations/20261211120000_duel_rooms_without_host.sql"),
+  resolve(__dirname, "../supabase/migrations/20261215120000_duel_rooms_without_host.sql"),
   "utf8"
 );
 const declared = (pattern: RegExp) => [...migration.matchAll(pattern)].map((m) => m[1]).sort();
