@@ -303,6 +303,13 @@
   /* Poker Host mode, inlined into the unified shell (Host Unified Entry Slice
      003) — reuses poker-host.html's own proven markup/behavior verbatim. */
   #poker-host-panels { max-width: 640px; margin: 0 auto; }
+  #btn-poker-open { width: 100%; margin: 0 0 10px; }
+  .poker-playing { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; cursor: pointer; }
+  .poker-playing input { width: 22px; height: 22px; margin: 0; flex: none; }
+  .poker-playing-hint { font-size: 12.5px; color: var(--muted); margin: 0 0 14px; }
+  .poker-my-tables-title { font-size: 12.5px; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  .poker-my-table { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding: 4px 0; }
+  #poker-my-tables { margin-bottom: 16px; }
   .field { margin-bottom: 14px; }
   .field label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; font-weight: 600; }
   .field input { width: 100%; font-size: 16px; padding: 12px 14px; min-height: 44px; }
@@ -364,12 +371,20 @@
   <button type="button" class="btn-ghost btn-change-game" onclick="changeGame()">← Change Game</button>
   <h2 id="preCreateTitle">Start a session</h2>
 
+  <!-- Poker, signed in: this account's open tables, to take one over from another phone. See refreshMyTables(). -->
+  <div id="poker-my-tables" hidden>
+    <p class="poker-my-tables-title">Your open tables</p>
+    <div id="poker-my-tables-list"></div>
+  </div>
+
   <div id="pokerConfigFields" style="display:none;">
     <div class="poker-config-row">
       <div class="field"><label>Starting stack</label><input id="cfg-poker-stack" type="number" value="1000" /></div>
       <div class="field"><label>Small blind</label><input id="cfg-poker-sb" type="number" value="5" /></div>
       <div class="field"><label>Big blind</label><input id="cfg-poker-bb" type="number" value="10" /></div>
     </div>
+    <label class="poker-playing"><input type="checkbox" id="cfg-poker-playing" checked /> I'm playing too</label>
+    <p class="poker-playing-hint">Unchecked, this screen shows the table without cards, so it can go on a TV.</p>
   </div>
 
   <p id="host-signin-note" hidden>Sign in to open a room. Whoever joins does not need an account.</p>
@@ -397,6 +412,8 @@
   <div class="card">
     <button type="button" class="btn-ghost btn-change-game" id="btn-change-game-poker" onclick="changeGame()" style="display:none;">← Change Game</button>
     <div id="pokerTableEndedBanner" class="poker-table-ended-banner" style="display:none;">Table Ended</div>
+    <!-- One table screen for everyone (participant.html): the creator's copy carries their own buttons under it. -->
+    <button type="button" class="btn-primary" id="btn-poker-open" onclick="openPokerTable()">Open the table</button>
     <button class="btn-primary" id="btn-poker-new-table" onclick="newPokerTable()" style="display:none;">Create New Table</button>
     <button class="btn-primary" id="btn-poker-start-hand" onclick="startPokerHandUnified()">Start Hand</button>
     <!-- Poker End Table Lifecycle (Slice 12): legal only between
@@ -1298,6 +1315,7 @@ const KNOWN_ERRORS = [
   { test: (m) => m === "Must be one of CANCELLED, VOID, FORFEIT_A, FORFEIT_B.", text: "That resolution isn't recognized — try refreshing." },
   { test: (m) => m === "A forfeit requires a reason.", text: "Enter a reason before resolving a forfeit." },
   { test: (m) => m === "Exactly 5 standard-phase challenges are required.", text: "Something went wrong selecting Math Duel challenges — try again." },
+  { test: (m) => m === "You have no open table with that id.", text: "You have no open table with that id." },
 ];
 
 function translateKnownError(raw) {
@@ -1589,7 +1607,14 @@ window.addEventListener("message", (event) => {
   );
 });
 
+// A Poker host can also sit down and play. The host of every other game runs it and does not take part.
+function describeHostRole(isPoker) {
+  document.querySelector(".identity-role-badge").setAttribute("aria-label", isPoker ? "Host — runs the table and can play at it" : "Host — drives the session forward, does not participate");
+  document.querySelector(".subtitle").textContent = isPoker ? "Runs the table and can play at it." : "Drives the session forward; does not participate.";
+}
+
 function showSessionPanels() {
+  describeHostRole(false);
   document.getElementById("pre-create").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "none";
   document.getElementById("session-panels").style.display = "block";
@@ -1601,6 +1626,7 @@ function showSessionPanels() {
 // Host Unified Entry Slice 003. Mirrors showSessionPanels() above
 // exactly, for the other runtime.
 function showPokerHostPanels() {
+  describeHostRole(true);
   document.getElementById("pre-create").style.display = "none";
   document.getElementById("session-panels").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "block";
@@ -1627,6 +1653,8 @@ function forgetRoom() {
   saveActiveHostRuntimeType();
   selectedGame = null;
   pendingCapabilitySession = null;
+  describeHostRole(false);
+  clearMyTables();
 
   document.getElementById("session-panels").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "none";
@@ -1679,11 +1707,67 @@ function selectGame(game) {
   if (!GAME_CONFIG[game]) return;
   selectedGame = game;
   pendingCapabilitySession = null;
+  describeHostRole(GAME_CONFIG[game].runtime === "POKER_TABLE");
   document.getElementById("pre-create").style.display = "block";
   document.getElementById("capabilityDeclareError").style.display = "none";
   document.getElementById("preCreateTitle").textContent = "Host " + GAME_CONFIG[game].label;
   document.getElementById("btn-create-runtime").textContent = "Create " + GAME_CONFIG[game].label + (GAME_CONFIG[game].runtime === "POKER_TABLE" ? " Table" : " Session");
   document.getElementById("pokerConfigFields").style.display = GAME_CONFIG[game].runtime === "POKER_TABLE" ? "block" : "none";
+  refreshMyTables();
+}
+
+// Taking a table over from another phone. The signed-in account's open Poker tables, listed on the Poker setup screen; the server
+// lists and hands back only the tables that account opened. Nothing shows signed out, or when there are none.
+let myTablesVisit = 0; // changes whenever the list is emptied, so a late answer (another game, another person) is ignored
+
+function clearMyTables() {
+  myTablesVisit++;
+  document.getElementById("poker-my-tables").hidden = true;
+  replaceChildrenWith(document.getElementById("poker-my-tables-list"), []);
+}
+
+async function refreshMyTables() {
+  clearMyTables();
+  if (selectedGame !== "poker") return;
+  const visit = myTablesVisit;
+  const token = await hostAccessToken();
+  if (!token || visit !== myTablesVisit) return;
+  const r = await getJson("/api/gaming/my-rooms", token);
+  if (visit !== myTablesVisit) return;
+  const rooms = r.status === 200 && r.json && Array.isArray(r.json.rooms) ? r.json.rooms : [];
+  const tables = rooms.filter((room) => room.kind === "POKER_TABLE");
+  if (!tables.length) return;
+  replaceChildrenWith(document.getElementById("poker-my-tables-list"), tables.map((room) => {
+    const row = domEl("div", "poker-my-table");
+    const open = domEl("button", "btn-secondary", "Open my table");
+    open.type = "button";
+    open.onclick = () => takeOverTable(room.id, open);
+    row.append(domEl("span", "", "Room " + room.roomCode), open);
+    return row;
+  }));
+  document.getElementById("poker-my-tables").hidden = false;
+}
+
+// The account gets the table's host key back, and its own chair if it had sat down; this tab then goes to the table screen. Without a
+// chair that is the screen with nobody's cards, which offers one ("Sit at the table").
+async function takeOverTable(pokerTableId, button) {
+  button.disabled = true;
+  const visit = myTablesVisit;
+  const r = await postJson(`/api/gaming/poker/tables/${encodeURIComponent(pokerTableId)}/resume`, {}, await hostAccessToken());
+  if (visit !== myTablesVisit) return;
+  show("RESUME_TABLE (" + r.status + ")", { roomCode: r.json && r.json.roomCode }); // the answer's tokens are not written anywhere
+  if (r.status !== 200 || !r.json) {
+    button.disabled = false;
+    renderNotice(classifyError(r));
+    if (r.status === 404) await refreshMyTables(); // that table is gone: list what is left
+    return;
+  }
+  renderNotice(null);
+  const { roomCode, hostToken, seat } = r.json;
+  // Kept exactly as PokerParticipant.savePokerSeat() keeps a chair, which is where the table screen looks for it.
+  if (seat) sessionStorage.setItem("urbano_poker_seat", JSON.stringify(seat));
+  switchToNewPokerTable({ pokerTableId: r.json.pokerTableId, roomCode, hostToken, playing: !!seat });
+  openPokerTable();
 }
 
 // Authoring Workspace slice.
@@ -3296,11 +3380,13 @@ async function createPokerTable() {
   const startingStack = parseInt(document.getElementById("cfg-poker-stack").value, 10);
   const smallBlind = parseInt(document.getElementById("cfg-poker-sb").value, 10);
   const bigBlind = parseInt(document.getElementById("cfg-poker-bb").value, 10);
+  const playing = document.getElementById("cfg-poker-playing").checked; // read before the wait: it is what they asked for
   const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, smallBlind, bigBlind }, await hostAccessToken());
   show("CREATE_POKER_TABLE (" + status + ")", json);
   if (status === 201) {
     renderNotice(null);
-    switchToNewPokerTable(json);
+    switchToNewPokerTable({ pokerTableId: json.pokerTableId, roomCode: json.roomCode, hostToken: json.hostToken, playing });
+    openPokerTable();
   } else {
     renderNotice(classifyError({ status, json }));
     createBtn.disabled = false;
@@ -3314,7 +3400,7 @@ function switchToNewPokerTable(json) {
   sessionStorage.removeItem(HOST_STORAGE_KEY);
   declaredCapabilities = [];
 
-  pokerHostState = { pokerTableId: json.pokerTableId, roomCode: json.roomCode, hostToken: json.hostToken };
+  pokerHostState = { pokerTableId: json.pokerTableId, roomCode: json.roomCode, hostToken: json.hostToken, playing: json.playing !== false };
   savePokerHostState();
   activeHostRuntimeType = "POKER_TABLE";
   saveActiveHostRuntimeType();
@@ -3359,6 +3445,7 @@ async function pokerHostRefresh() {
   const isClosed = state.closedAt !== null;
 
   banner.style.display = isClosed ? "block" : "none";
+  document.getElementById("btn-poker-open").style.display = isClosed ? "none" : "block";
   startBtn.style.display = isClosed ? "none" : "block";
   endBtn.style.display = isClosed ? "none" : "block";
   // Host Unified Entry Slice 003 §15: only reachable once the table is
@@ -3380,7 +3467,8 @@ async function pokerHostRefresh() {
     ].join("");
     const tr = document.createElement("tr");
     // The seat name is chosen by whoever joined the table: text nodes only, never markup. Only the fixed badge strings above are parsed as HTML.
-    for (const value of [seat.seatNumber, seat.displayName, seat.stack, state.currentHandId && seat.inCurrentHand ? "Yes" : "—"]) {
+    // Seats are 0 to 5 in the data; people see 1 to 6.
+    for (const value of [seat.seatNumber + 1, seat.displayName, seat.stack, state.currentHandId && seat.inCurrentHand ? "Yes" : "—"]) {
       const td = document.createElement("td");
       td.textContent = String(value);
       tr.appendChild(td);
@@ -3392,7 +3480,32 @@ async function pokerHostRefresh() {
     tbody.appendChild(tr);
   }
 
-  if (isClosed) pokerSync.stop();
+  if (isClosed) {
+    pokerSync.stop();
+    // The table is over: this tab drops the key it kept for the table screen.
+    const key = sessionStorage.getItem("urbano_poker_host");
+    if (key && key.includes(requestedTableId)) sessionStorage.removeItem("urbano_poker_host");
+  }
+}
+
+// The table screen (participant.html) is the same for everyone. This tab keeps the table's key for it, and it offers the creator's
+// buttons to whoever holds it: a creator who plays picks a chair there; one who only hosts gets the view with nobody's cards.
+function openPokerTable() {
+  const { pokerTableId, roomCode, hostToken } = pokerHostState;
+  if (!pokerTableId) return;
+  // Once they play, they play: neither a "playing" already recorded for this table nor a chair this tab holds for it is undone.
+  const stored = (name) => {
+    try {
+      return JSON.parse(sessionStorage.getItem(name) || "null");
+    } catch (e) {
+      return null;
+    }
+  };
+  const key = stored("urbano_poker_host");
+  const seated = [stored("urbano_poker_seat"), stored("urbano_poker_host_seat")].some((seat) => seat && seat.participantToken && seat.pokerTableId === pokerTableId);
+  const playing = pokerHostState.playing !== false || seated || !!(key && key.pokerTableId === pokerTableId && key.playing === true);
+  sessionStorage.setItem("urbano_poker_host", JSON.stringify({ pokerTableId, roomCode, hostToken, playing }));
+  window.location.assign("/participant.html?code=" + encodeURIComponent(roomCode) + (playing ? "" : "&view=host"));
 }
 
 async function startPokerHandUnified() {
@@ -4400,8 +4513,13 @@ if (!activeHostRuntimeType) {
       { accountLink: document.getElementById("host-account") }
     );
     var followHost = function (state) {
-      if (state && state.status) showHostSignIn(state.status === "unauthenticated");
+      if (state && state.status) {
+        showHostSignIn(state.status === "unauthenticated");
+        refreshMyTables();
+      }
     };
+    // Another person, or signed out: the tables listed for the one before go at once.
+    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(clearMyTables).catch(function () {});
     UrbanoAuth.onIdentityChange(followHost).catch(function () {});
     UrbanoAuth.getState().then(followHost).catch(function () {});
   }

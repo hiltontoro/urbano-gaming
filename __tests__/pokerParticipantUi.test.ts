@@ -1875,24 +1875,24 @@ describe("negative controls — removing a protection is caught by the checks ab
       expect(await problemsOf(twice)).toContain("the private cards are duplicated");
     });
 
-    const CHROME = "return [buildTurnHtml(turn), buildPotHtml(state), buildBoardHtml(state), buildHandHtml(state, mySeatNumber)].join(\"\");";
+    const CHROME = "return [buildTurnHtml(turn), buildDealerHtml(), buildPotHtml(state), buildBoardHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber)].join(\"\");";
 
     it("the player list inside the green table is caught", async () => {
-      const unsafe = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildPotHtml(state), buildBoardHtml(state), buildHandHtml(state, mySeatNumber), buildSeatsHtml(state, mySeatNumber)].join(\"\");");
+      const unsafe = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildDealerHtml(), buildPotHtml(state), buildBoardHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber), buildSeatsHtml(state, mySeatNumber)].join(\"\");");
       expect(await problemsOf(unsafe)).toContain(".seat-list is inside the table");
     });
 
     it("a nested card or panel inside the green table is caught", async () => {
-      const unsafe = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildPotHtml(state), buildBoardHtml(state), buildHandHtml(state, mySeatNumber)].join(\"\") + '<div class=\"pk-panel\"></div>';");
+      const unsafe = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildDealerHtml(), buildPotHtml(state), buildBoardHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber)].join(\"\") + '<div class=\"pk-panel\"></div>';");
       expect(await problemsOf(unsafe)).toContain("a nested card or panel is inside the table");
     });
 
     it("a table without its community cards (or its pot, or its turn indication) is caught", async () => {
-      const noBoard = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildPotHtml(state), buildHandHtml(state, mySeatNumber)].join(\"\");");
+      const noBoard = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildDealerHtml(), buildPotHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber)].join(\"\");");
       expect(await problemsOf(noBoard)).toContain("community cards is not inside the table");
-      const noPot = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildBoardHtml(state), buildHandHtml(state, mySeatNumber)].join(\"\");");
+      const noPot = unsafeCopy(POKER_JS, CHROME, "return [buildTurnHtml(turn), buildDealerHtml(), buildBoardHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber)].join(\"\");");
       expect(await problemsOf(noPot)).toContain("pot is not inside the table");
-      const noTurn = unsafeCopy(POKER_JS, CHROME, "return [buildPotHtml(state), buildBoardHtml(state), buildHandHtml(state, mySeatNumber)].join(\"\");");
+      const noTurn = unsafeCopy(POKER_JS, CHROME, "return [buildDealerHtml(), buildPotHtml(state), buildBoardHtml(state), buildRingHtml(state, mySeatNumber), buildHandHtml(state, mySeatNumber)].join(\"\");");
       expect(await problemsOf(noTurn)).toContain("turn indication is not inside the table");
     });
 
@@ -1951,13 +1951,16 @@ function pokerBlock(html: string): string {
   return html.slice(begin, end + "/* POKER-PLAYER-TABLE-UI:END */".length);
 }
 
+/** "0%", "50%", "from", "to": the steps of an @keyframes block. */
+const KEYFRAME_STEP = /^(\d+%|from|to)$/;
+
 /** The rules of the Poker CSS block (comments stripped, @media flattened): each rule's selector list and its declarations. */
 function pokerRules(html: string): Array<{ selectors: string[]; decl: string }> {
   const css = pokerBlock(html).replace(/\/\*[\s\S]*?\*\//g, "");
   const out: Array<{ selectors: string[]; decl: string }> = [];
   for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const head = m[1].trim();
-    if (head.startsWith("@")) continue;
+    if (head.startsWith("@") || KEYFRAME_STEP.test(head)) continue;
     out.push({ selectors: head.split(",").map((x) => x.trim()), decl: m[2].replace(/\s+/g, " ").trim() });
   }
   return out;
@@ -1981,9 +1984,11 @@ describe("Poker styling", () => {
     // flatten @media: take every `selector {` that is not an at-rule, and every `{` that opens a declaration block
     for (const match of css.matchAll(/([^{}]+)\{/g)) {
       const head = match[1].trim();
-      if (head.startsWith("@")) continue;
+      if (head.startsWith("@") || KEYFRAME_STEP.test(head)) continue; // a step inside @keyframes matches no element
       selectors.push(...head.split(",").map((x) => x.trim()));
     }
+    // keyframe names are global to the page, so each one is Poker's own by name
+    for (const name of Array.from(css.matchAll(/@keyframes\s+([\w-]+)/g), (m) => m[1])) expect(name).toMatch(/^pk-/);
     expect(selectors.length).toBeGreaterThan(40);
     expect(selectors.filter((x) => !x.startsWith(".pk-root"))).toEqual([]);
     // the one selector that leaves the .pk-root subtree (a sibling combinator) is the room's own exit button, on purpose
@@ -2067,9 +2072,28 @@ describe("Poker styling", () => {
     }
   });
 
-  it("brings in nothing from outside and animates nothing", () => {
-    const css = pokerBlock(PARTICIPANT_HTML);
-    expect(css).not.toMatch(/@import|url\(|https?:|@keyframes|animation\s*:/);
+  it("brings in nothing from outside (its one picture is the local dealer art), and animates only the dealing, which reduced motion turns off", () => {
+    const css = pokerBlock(PARTICIPANT_HTML).replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(css).not.toMatch(/@import|https?:/);
+    expect(Array.from(css.matchAll(/url\(([^)]*)\)/g), (m) => m[1])).toEqual(['"/poker-dealer.svg"']);
+    expect(Array.from(css.matchAll(/@keyframes\s+([\w-]+)/g), (m) => m[1])).toEqual(["pk-fly", "pk-flip", "pk-throw", "pk-reveal", "pk-plain-face", "pk-plain-name"]);
+    const animated = pokerRules(PARTICIPANT_HTML).filter((r) => /(?:^|[; ])animation\s*:/.test(r.decl));
+    expect(animated.map((r) => [r.selectors.join(", "), /animation:\s*(none|pk-[\w-]+)/.exec(r.decl)?.[1]])).toEqual([
+      [".pk-root .pk-deal", "pk-fly"],
+      [".pk-root .pk-flip", "pk-flip"],
+      [".pk-root .pk-reveal", "pk-reveal"],
+      [".pk-root .pk-throwing", "pk-throw"],
+      [".pk-root .pk-deal, .pk-root .pk-flip, .pk-root .pk-throwing, .pk-root .pk-reveal", "none"],
+    ]);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.pk-root \.pk-deal, \.pk-root \.pk-flip, \.pk-root \.pk-throwing, \.pk-root \.pk-reveal \{ animation: none; \}/);
+    // nothing loops, and nothing is left hidden once its turn has passed
+    expect(css).not.toMatch(/infinite|animation-fill-mode\s*:\s*(forwards|both)|\b(forwards|both)\s*;/);
+  });
+
+  it("the dealer art is a self-contained drawing: no script, no handler, nothing fetched", () => {
+    const svg = read("public/poker-dealer.svg");
+    expect(svg).toContain("<svg");
+    expect(svg).not.toMatch(/<script|<image|<foreignObject|\son\w+=|href=|url\(|@import/i);
   });
 
   /** The rules of a stylesheet text as [selector list, declarations] pairs (flattening @media). */
@@ -2246,5 +2270,886 @@ describe("participant.html (whole page)", () => {
     expect(calls.some((c) => /\/api\/gaming\/poker\//.test(c.url))).toBe(false);
     expect(doc.querySelector(".pk-root")).toBeNull();
     expect(doc.getElementById("poker-container")!.innerHTML).toBe("");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 10. The casino table: five places, cards dealt one by one (each exactly once), the seat choice, and the playing host
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+const spot = (container: Element, n: number) => container.querySelector<HTMLElement>(`#poker-chrome .pk-spot.pk-p${n}`)!;
+const spotCards = (container: Element, n: number) => Array.from(spot(container, n).querySelectorAll<HTMLElement>(".playing-card"));
+const boardCards = (container: Element) => Array.from(container.querySelectorAll<HTMLElement>(".board-cards > .playing-card"));
+const holeCards = (container: Element) => Array.from(container.querySelectorAll<HTMLElement>(".hole-cards > .playing-card"));
+/** The card's turn in the dealing queue, or null when it is not animated. */
+const turnOf = (card: Element) => {
+  const found = /(?:^| )pk-d(\d+)(?: |$)/.exec(card.className);
+  return found ? Number(found[1]) : null;
+};
+const moving = (container: Element) => Array.from(container.querySelectorAll(".pk-deal, .pk-flip, .pk-throwing"));
+const throwsOf = (container: Element) => /pk-throws-(\d+)/.exec(container.querySelector(".pk-dealer-art")!.className)?.[1] ?? null;
+
+/** A new hand at a table of three: seats 0, 1 and 3 (seat 2 is empty), the dealer button at `dealer`. */
+function freshHand(dealer: number, o: Record<string, unknown> = {}) {
+  const seats = [0, 1, 3].map((n) => seat(n, ["Maya", "Sam", "", "Alex"][n], { isDealer: n === dealer }));
+  return state({ currentHandId: "hand-2", currentHandOrdinal: 5, street: "PRE_FLOP", board: [], pot: 15, seats, myHoleCards: ["9S", "9H"], ...o });
+}
+const idleTable = () => state({ currentHandId: null, currentHandOrdinal: null, street: null, board: [], pot: 0, myHoleCards: null, seats: [seat(0, "Maya"), seat(1, "Sam"), seat(3, "Alex")] });
+
+describe("six places around the table", () => {
+  it("has six places in fixed positions, seat 1 first, empty ones looking empty and the viewer's own marked", async () => {
+    const { container } = await mount(newTable(freshHand(0)));
+    const places = Array.from(container.querySelectorAll<HTMLElement>("#poker-chrome .pk-spot"));
+    expect(places.map((p) => /pk-p(\d)/.exec(p.className)![1])).toEqual(["0", "1", "2", "3", "4", "5"]);
+    expect(places.map((p) => p.getAttribute("aria-label"))).toEqual(["Seat 1: Maya (you)", "Seat 2: Sam", "Seat 3: empty", "Seat 4: Alex", "Seat 5: empty", "Seat 6: empty"]);
+    expect(places.map((p) => p.classList.contains("is-empty"))).toEqual([false, false, true, false, true, true]);
+    expect(places.map((p) => p.classList.contains("is-me"))).toEqual([true, false, false, false, false, false]);
+    expect(spot(container, 2).querySelectorAll(".playing-card, .pk-spot-name, .pk-spot-chips")).toHaveLength(0);
+    expect(text(spot(container, 1), ".pk-spot-initial")).toBe("S");
+    expect(text(spot(container, 1), ".pk-spot-name")).toBe("Sam");
+    expect(spot(container, 1).querySelectorAll(".playing-card.face-down")).toHaveLength(2);
+  });
+
+  it("seat 1 is at the right end and seat 6 at the left, the ends higher than the middle, in both pages", () => {
+    for (const html of [PARTICIPANT_HTML, POKER_TABLE_HTML]) {
+      const rules = pokerRules(html);
+      const all = (n: number) => rules.filter((r) => r.selectors.includes(`.pk-root .pk-p${n}`)).map((r) => r.decl).join(" ");
+      const column = (n: number) => Number(/grid-column:\s*(\d)/.exec(all(n))![1]);
+      const drop = (n: number) => Number(/margin-top:\s*(\d+)px/.exec(all(n))?.[1] ?? 0);
+      expect([0, 1, 2, 3, 4, 5].map(column)).toEqual([6, 5, 4, 3, 2, 1]);
+      expect(drop(0)).toBe(drop(5));
+      expect(drop(1)).toBe(drop(4));
+      expect(drop(2)).toBe(drop(3));
+      expect(drop(1)).toBeGreaterThan(drop(0));
+      expect(drop(2)).toBeGreaterThan(drop(1));
+      expect(rules.find((r) => r.selectors.includes(".pk-root .pk-ring"))!.decl).toContain("repeat(6, minmax(0, 1fr))");
+      // A place is narrow with six of them: the little labels (a bet, all-in, "Ganador") stay on one line instead of breaking a word.
+      const mark = rules.find((r) => r.selectors.includes(".pk-root .pk-spot-mark"))!.decl;
+      expect(mark).toContain("white-space: nowrap");
+      expect(mark).not.toContain("overflow-wrap");
+    }
+  });
+
+  it("shows chips, the dealer button, the turn, a fold, an all-in and the chips bet this round at the places", async () => {
+    const seats = [
+      seat(0, "Maya", { isCurrentActor: true, committedThisHand: 5, committedThisStreet: 5 }),
+      seat(1, "Sam", { allIn: true, committedThisHand: 1000, committedThisStreet: 1000 }),
+      seat(2, "Alex", { isDealer: true, folded: true }),
+      seat(3, "Jordan", { inCurrentHand: false }),
+    ];
+    const { container } = await mount(newTable(state({ street: "PRE_FLOP", board: [], pot: 1005, seats, myLegalActions: FACING })));
+    expect(spot(container, 0).classList.contains("is-turn")).toBe(true);
+    expect(text(spot(container, 0), ".pk-spot-chips")).toBe("995 chips");
+    expect(text(spot(container, 0), ".pk-spot-mark.is-bet")).toBe("Bet 5");
+    expect(text(spot(container, 1), ".pk-spot-mark.is-allin")).toBe("All-in");
+    expect(spot(container, 2).classList.contains("is-folded")).toBe(true);
+    expect(spot(container, 2).querySelectorAll(".playing-card")).toHaveLength(0);
+    expect(text(spot(container, 2), ".pk-spot-button span[aria-hidden]")).toBe("D");
+    expect(container.querySelectorAll(".pk-spot-button")).toHaveLength(1);
+    expect(spot(container, 3).classList.contains("is-waiting")).toBe(true);
+    expect(spot(container, 3).querySelectorAll(".playing-card")).toHaveLength(0);
+  });
+
+  it("at showdown the places show the revealed cards, and gold follows the same evidence as the result card", async () => {
+    const show = await mount(newTable(showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS)));
+    expect([0, 1, 2, 3].map((n) => spot(show.container, n).classList.contains("is-winner"))).toEqual([false, true, false, false]);
+    expect(spotCards(show.container, 1).map((c) => c.getAttribute("aria-label"))).toEqual(["Ace of hearts", "King of hearts"]);
+    expect(spotCards(show.container, 3)).toHaveLength(0);
+    const folds = await mount(newTable(foldWinState(["Maya", "Sam", "Alex", "Jordan"], 1)));
+    expect(Array.from(folds.container.querySelectorAll(".pk-spot.is-winner")).map((e) => e.getAttribute("aria-label"))).toEqual(["Seat 2: Sam"]);
+    const unclear = await mount(newTable(resultState([{ amount: 300, payouts: [{ seatNumber: 1, amount: 300 }] }])));
+    expect(unclear.container.querySelectorAll(".pk-spot.is-winner")).toHaveLength(0);
+  });
+
+  it("names at the places are text: an unescaped copy is caught", async () => {
+    const hostile = HOSTILE[0].value;
+    const safe = await mount(newTable(waitingState(["Maya", hostile, "Alex"])));
+    expect(violations(safe.container)).toEqual([]);
+    expect(spot(safe.container, 1).querySelector(".pk-spot-name")!.textContent).toBe(hostile);
+    expect(spot(safe.container, 1).getAttribute("aria-label")).toBe(`Seat 2: ${hostile}`);
+    const unsafe = unsafeCopy(POKER_JS, '<span class="pk-spot-name" aria-hidden="true">${escapeHtml(player.displayName)}</span>` +\n        (me', '<span class="pk-spot-name" aria-hidden="true">${player.displayName}</span>` +\n        (me');
+    const { container } = await mountWith(unsafe, newTable(waitingState(["Maya", hostile, "Alex"])));
+    expect(violations(container)).toEqual(expect.arrayContaining(["unexpected <img>", "<img> carries onerror"]));
+  });
+});
+
+describe("dealing", () => {
+  it("a first render (a reload, a late join, a container used again) replays nothing", async () => {
+    for (const s of [freshHand(0), turnState(), showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS)]) {
+      const { container, render } = await mount(newTable(s));
+      expect(moving(container)).toHaveLength(0);
+      container.innerHTML = ""; // "Join a different room", then back
+      await render();
+      expect(boardCards(container).length + holeCards(container).length).toBeGreaterThan(0);
+      expect(moving(container)).toHaveLength(0);
+    }
+  });
+
+  it("a new hand goes round the places twice starting after the dealer button, then the player's two cards turn face up", async () => {
+    const t = newTable(idleTable());
+    const { container, render } = await mount(t);
+    t.state = freshHand(1); // the button at seat 1, so the deal starts at seat 3, then 0, then 1
+    await render();
+    expect(spotCards(container, 3).map(turnOf)).toEqual([0, 3]);
+    expect(spotCards(container, 0).map(turnOf)).toEqual([1, 4]);
+    expect(spotCards(container, 1).map(turnOf)).toEqual([2, 5]);
+    expect(spotCards(container, 3).every((c) => c.classList.contains("pk-deal") && c.classList.contains("face-down"))).toBe(true);
+    expect(holeCards(container).map(turnOf)).toEqual([6, 7]);
+    expect(holeCards(container).every((c) => c.classList.contains("pk-flip"))).toBe(true);
+    expect(holeCards(container).map((c) => c.getAttribute("aria-label"))).toEqual(["Nine of spades", "Nine of hearts"]);
+    expect(throwsOf(container)).toBe("6");
+  });
+
+  it("the flop is three cards one after another, then the turn and the river each alone", async () => {
+    const t = newTable(freshHand(0));
+    const { container, render } = await mount(t);
+    t.state = freshHand(0, { street: "FLOP", board: ["AS", "KD", "7C"] });
+    await render();
+    expect(boardCards(container).map(turnOf)).toEqual([0, 1, 2, null, null]);
+    expect(throwsOf(container)).toBe("3");
+    const flop = boardCards(container).slice(0, 3);
+    t.state = freshHand(0, { street: "TURN", board: ["AS", "KD", "7C", "2H"] });
+    await render();
+    expect(flop.every((c, i) => boardCards(container)[i] === c)).toBe(true); // the same elements: neither restarted nor cut
+    expect(boardCards(container).map(turnOf)).toEqual([0, 1, 2, 0, null]);
+    expect(throwsOf(container)).toBe("1");
+    const fourth = boardCards(container)[3];
+    t.state = freshHand(0, { street: "RIVER", board: FULL_BOARD });
+    await render();
+    expect(boardCards(container)[3]).toBe(fourth);
+    expect(boardCards(container).map(turnOf)).toEqual([0, 1, 2, 0, 0]);
+  });
+
+  it("a board that jumps several cards at once (all-in) deals them one by one", async () => {
+    const t = newTable(freshHand(0));
+    const { container, render } = await mount(t);
+    t.state = freshHand(0, { street: "COMPLETE", board: FULL_BOARD });
+    await render();
+    expect(boardCards(container).map(turnOf)).toEqual([0, 1, 2, 3, 4]);
+    expect(throwsOf(container)).toBe("5");
+  });
+
+  it("each card animates exactly once: more polls, a fold, a bet or a failed poll leave the very same elements alone", async () => {
+    const t = newTable(idleTable());
+    const { container, render } = await mount(t);
+    t.state = freshHand(0);
+    await render();
+    const cards = () => [...spotCards(container, 0), ...spotCards(container, 1), ...holeCards(container)];
+    const before = cards();
+    const classes = before.map((c) => c.className);
+    const art = container.querySelector(".pk-dealer-art")!;
+    let added = 0;
+    const observer = new (container.ownerDocument.defaultView as any).MutationObserver((records: any[]) => {
+      for (const r of records) added += r.addedNodes.length;
+    });
+    await render();
+    observer.observe(container.querySelector("#poker-chrome")!, { childList: true, subtree: true });
+    await render();
+    await tick();
+    expect(added).toBe(0); // an unchanged response touches no element of the table
+    // somebody else folds, bets, and it is another seat's turn: their places change, nobody else's cards do
+    const changed = freshHand(0) as any;
+    changed.seats[2].folded = true;
+    changed.seats[1].isCurrentActor = true;
+    changed.seats[1].committedThisStreet = 20;
+    changed.pot = 35;
+    t.state = changed;
+    await render();
+    t.online = false;
+    await render();
+    t.online = true;
+    await render();
+    expect(cards().every((c, i) => c === before[i])).toBe(true);
+    expect(cards().map((c) => c.className)).toEqual(classes);
+    expect(container.querySelector(".pk-dealer-art")).toBe(art);
+    expect(spotCards(container, 3)).toHaveLength(0);
+    observer.disconnect();
+  });
+
+  it("text the translator has rewritten does not make anything look changed", async () => {
+    const t = newTable(idleTable());
+    const { container, render } = await mount(t);
+    t.state = freshHand(0, { street: "FLOP", board: ["AS", "KD", "7C"] });
+    await render();
+    const cards = [...boardCards(container), ...holeCards(container), ...spotCards(container, 1)];
+    const rewrite = (el: Element) => {
+      for (const node of Array.from(el.childNodes)) if (node.nodeType === 3) node.nodeValue = `es:${node.nodeValue}`;
+      const label = el.getAttribute("aria-label");
+      if (label) el.setAttribute("aria-label", `es:${label}`);
+    };
+    container.querySelectorAll("#poker-chrome *").forEach(rewrite);
+    await render();
+    expect([...boardCards(container), ...holeCards(container), ...spotCards(container, 1)].every((c, i) => c === cards[i])).toBe(true);
+    expect(spot(container, 1).getAttribute("aria-label")).toBe("es:Seat 2: Sam");
+  });
+
+  it("the next hand deals again, on new elements, even though its face-down cards look the same", async () => {
+    const t = newTable(freshHand(0));
+    const { container, render } = await mount(t);
+    const old = spotCards(container, 1);
+    t.state = freshHand(1, { currentHandId: "hand-3", myHoleCards: ["9S", "9H"] });
+    await render();
+    expect(spotCards(container, 1).some((c) => old.includes(c))).toBe(false);
+    expect(spotCards(container, 1).map(turnOf)).toEqual([2, 5]);
+  });
+
+  it("without keeping unchanged elements, a second poll would restart the deal (the check above is what catches that)", async () => {
+    const source = unsafeCopy(POKER_JS, "if (was.outerHTML === next.outerHTML) return;", "if (was.outerHTML === next.outerHTML) { onScreen.replaceWith(adopt(next)); return; }");
+    const t = newTable(idleTable());
+    const { win, container } = await mountWith(source, t);
+    t.state = freshHand(0);
+    await win.PokerParticipant.renderPokerTable(container, SEAT);
+    const first = holeCards(container)[0];
+    await win.PokerParticipant.renderPokerTable(container, SEAT);
+    expect(holeCards(container)[0]).not.toBe(first);
+  });
+
+  it("a full table of six deals twelve cards in order, and every turn in the queue has a delay in the stylesheet", async () => {
+    const six = [0, 1, 2, 3, 4, 5];
+    const t = newTable(state({ currentHandId: null, currentHandOrdinal: null, street: null, board: [], pot: 0, myHoleCards: null, seats: six.map((n) => seat(n, `P${n}`)) }));
+    const { container, render } = await mount(t);
+    t.state = state({ currentHandId: "hand-2", street: "COMPLETE", board: FULL_BOARD, seats: six.map((n) => seat(n, `P${n}`, { isDealer: n === 5 })) });
+    await render();
+    expect(six.map((n) => spotCards(container, n).map(turnOf))).toEqual([[0, 6], [1, 7], [2, 8], [3, 9], [4, 10], [5, 11]]);
+    expect(holeCards(container).map(turnOf)).toEqual([12, 13]);
+    expect(boardCards(container).map(turnOf)).toEqual([14, 15, 16, 17, 18]);
+    expect(throwsOf(container)).toBe("17");
+    for (const html of [PARTICIPANT_HTML, POKER_TABLE_HTML]) {
+      const rules = pokerRules(html);
+      for (let i = 0; i <= 18; i++) expect(rules.some((r) => r.selectors.includes(`.pk-root .pk-d${i}`) && /animation-delay/.test(r.decl)), `pk-d${i}`).toBe(true);
+      for (let i = 1; i <= 17; i++) expect(rules.some((r) => r.selectors.includes(`.pk-root .pk-throws-${i}`)), `pk-throws-${i}`).toBe(true);
+    }
+  });
+});
+
+describe("choosing a seat", () => {
+  const seatsReply = (taken: Array<[number, string]>, maxSeats = 6) => ({ maxSeats, seats: taken.map(([seatNumber, displayName]) => ({ seatNumber, displayName })) });
+  async function picker(reply: unknown, onPick: (n: number) => unknown = () => {}) {
+    const t = newTable(reply);
+    const dom = new JSDOM('<!doctype html><html><body><div id="c"></div></body></html>', { url: "http://localhost/participant.html", runScripts: "outside-only", virtualConsole: quiet() });
+    windows.push(dom.window);
+    const win = dom.window as any;
+    const calls = installFetch(win, t);
+    win.eval(POKER_JS);
+    const container = win.document.getElementById("c") as HTMLElement;
+    const draw = (roomCode = "ABC234") => win.PokerParticipant.renderSeatPicker(container, { roomCode, onPick }) as Promise<unknown>;
+    await draw();
+    return { win, container, calls, draw, table: t };
+  }
+  const free = (c: Element) => Array.from(c.querySelectorAll<HTMLButtonElement>("button[data-seat]"));
+
+  it("asks for the seats without any token, offers the free ones as labelled buttons and shows who holds the others", async () => {
+    const { container, calls } = await picker(seatsReply([[1, "Sam"], [3, "Alex"]]));
+    expect(calls.map((c) => [c.method, c.url, c.headers.authorization])).toEqual([["GET", "/api/gaming/poker/tables/ABC234/seats", undefined]]);
+    expect(free(container).map((b) => b.getAttribute("aria-label"))).toEqual(["Sit in seat 1", "Sit in seat 3", "Sit in seat 5", "Sit in seat 6"]);
+    expect(Array.from(container.querySelectorAll(".pk-spot.is-taken")).map((e) => e.getAttribute("aria-label"))).toEqual(["Seat 2: Sam", "Seat 4: Alex"]);
+    expect(Array.from(container.querySelectorAll(".pk-spot-name")).map((e) => e.textContent)).toEqual(["Sam", "Alex"]);
+    expect(violations(container)).toEqual([]);
+  });
+
+  it("a tap reports the seat number (0 to 5), and a second tap while the join is pending chooses nothing", async () => {
+    const picked: number[] = [];
+    let release!: () => void;
+    const { container } = await picker(seatsReply([]), (n) => {
+      picked.push(n);
+      return new Promise<void>((resolve) => { release = resolve; });
+    });
+    free(container)[4].click();
+    free(container)[0].click();
+    expect(picked).toEqual([4]);
+    release();
+    await tick();
+    free(container)[0].click();
+    expect(picked).toEqual([4, 0]);
+  });
+
+  it("drawing again refreshes the places, keeps the untouched buttons, and says when the chosen seat was taken", async () => {
+    const { container, draw, table } = await picker(seatsReply([]));
+    const last = free(container)[5];
+    free(container)[2].click();
+    table.state = seatsReply([[2, "Robin"]]);
+    await draw();
+    expect(container.querySelectorAll("button[data-seat]")).toHaveLength(5);
+    expect(free(container)[4]).toBe(last);
+    expect(text(container, ".msg")).toBe("That seat was just taken. Pick another one.");
+    await draw();
+    expect(text(container, ".msg")).toBe("");
+    expect(container.querySelectorAll(".pk-picker")).toHaveLength(1);
+  });
+
+  it("a full table says so; a table that cannot be read shows the server's words as text, with a way to try again", async () => {
+    const full = await picker(seatsReply([0, 1, 2, 3, 4, 5].map((n) => [n, `P${n}`])));
+    expect(free(full.container)).toHaveLength(0);
+    expect(text(full.container, ".msg")).toBe("This Poker table is full.");
+    const t = await picker(seatsReply([]));
+    t.table.getReply = { status: 404, json: { error: HOSTILE[0].value } };
+    await t.draw("ZZZ999");
+    expect(violations(t.container)).toEqual([]);
+    expect(t.container.querySelector(".msg")!.textContent).toBe(HOSTILE[0].value);
+    expect(free(t.container)).toHaveLength(0);
+    t.table.getReply = undefined;
+    t.container.querySelector<HTMLButtonElement>("[data-retry]")!.click();
+    await until(() => free(t.container).length === 6, "the seats after trying again");
+  });
+
+  it("an answer that arrives after the page put the choice away draws nothing", async () => {
+    const { container, draw, table } = await picker(seatsReply([]));
+    let answer!: (r: Reply) => void;
+    table.get = () => new Promise<Reply>((resolve) => { answer = resolve; });
+    const late = draw();
+    container.innerHTML = "";
+    answer({ status: 200, json: seatsReply([]) });
+    await late;
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("join sends the chosen seat, and no seat at all when none was chosen", async () => {
+    const { win, calls } = await picker(seatsReply([]));
+    await win.PokerParticipant.joinPokerTable("ABC234", "Maya", 0);
+    await win.PokerParticipant.joinPokerTable("ABC234", "Maya");
+    expect(posts(calls).map((c) => c.body)).toEqual([{ displayName: "Maya", seatNumber: 0 }, { displayName: "Maya" }]);
+  });
+});
+
+describe("the playing host", () => {
+  const KEY = "urbano_poker_host";
+  const hostKey = (pokerTableId = TABLE_ID) => JSON.stringify({ pokerTableId, roomCode: "ABC234", hostToken: "synthetic-host-token" });
+  async function atTable(s: unknown, stored: string | null) {
+    const t = newTable(s);
+    const dom = new JSDOM('<!doctype html><html><body><div id="c"></div></body></html>', { url: "http://localhost/participant.html", runScripts: "outside-only", virtualConsole: quiet() });
+    windows.push(dom.window);
+    const win = dom.window as any;
+    if (stored !== null) win.sessionStorage.setItem(KEY, stored);
+    const calls = installFetch(win, t);
+    win.eval(POKER_JS);
+    const container = win.document.getElementById("c") as HTMLElement;
+    const render = () => win.PokerParticipant.renderPokerTable(container, SEAT) as Promise<void>;
+    await render();
+    return { win, container, calls, render, table: t };
+  }
+  const host = (c: Element, command: "hand" | "close") => c.querySelector<HTMLButtonElement>(`#poker-host-controls [data-host="${command}"]`)!;
+  const between = () => idleTable();
+
+  it.each<[string, string | null]>([["no key", null], ["the key of another table", hostKey("another-table")], ["a damaged key", "{"]])("adds nothing with %s", async (_label, stored) => {
+    const { container } = await atTable(between(), stored);
+    expect(container.querySelector("#poker-host-controls")).toBeNull();
+    expect(Array.from(container.children).map((c) => c.id)).toEqual(["poker-live", "poker-table", "poker-info"]);
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("with this table's key, offers Start game (then Continue) and End Table under the table, only between hands", async () => {
+    const { container, table, render } = await atTable(between(), hostKey());
+    expect(Array.from(container.children).map((c) => c.id)).toEqual(["poker-live", "poker-room-code", "poker-table", "poker-host-controls", "poker-info"]);
+    expect(host(container, "hand").textContent).toBe("Start game");
+    expect([host(container, "hand").disabled, host(container, "close").disabled]).toEqual([false, false]);
+    table.state = turnState();
+    await render();
+    expect([host(container, "hand").disabled, host(container, "close").disabled]).toEqual([true, true]);
+    table.state = showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS);
+    await render();
+    expect(host(container, "hand").textContent).toBe("Continue");
+    expect(host(container, "hand").disabled).toBe(false);
+    table.online = false;
+    await render();
+    expect([host(container, "hand").disabled, host(container, "close").disabled]).toEqual([true, true]);
+    table.online = true;
+    table.state = { ...(between() as any), closedAt: "x" };
+    await render();
+    expect(container.querySelector("#poker-host-controls")).toBeNull();
+  });
+
+  it("Start game posts with the host token, refreshes the table, and shows a refusal as a line of text", async () => {
+    const { container, calls, table } = await atTable(between(), hostKey());
+    table.post = async () => ({ status: 409, json: { error: "At least two seated players are required to deal a hand." } });
+    host(container, "hand").click();
+    await until(() => text(container, "#poker-host-controls .msg").startsWith("At least two"), "the refusal");
+    expect(posts(calls)[0].url).toBe(`/api/gaming/poker/tables/${TABLE_ID}/hand`);
+    expect(posts(calls)[0].headers.authorization).toBe("Bearer synthetic-host-token");
+    expect(host(container, "hand").disabled).toBe(false);
+    table.post = async () => {
+      table.state = freshHand(0);
+      return { status: 200, json: { pokerHandId: "hand-2", alreadyStarted: false } };
+    };
+    host(container, "hand").click();
+    await until(() => container.querySelector(".hole-cards") !== null, "the dealt hand");
+    await tick();
+    expect(text(container, "#poker-host-controls .msg")).toBe("");
+    expect(holeCards(container).every((c) => c.classList.contains("pk-flip"))).toBe(true);
+    expect(host(container, "hand").disabled).toBe(true);
+  });
+
+  it("End Table asks first: cancelled, nothing is sent; confirmed, it posts with the host token", async () => {
+    const { win, container, calls } = await atTable(between(), hostKey());
+    const asked: string[] = [];
+    win.confirm = (q: string) => { asked.push(q); return false; };
+    host(container, "close").click();
+    await tick();
+    expect(asked).toEqual(["End this table? Players will no longer be able to join or start a new hand. This cannot be undone."]);
+    expect(posts(calls)).toHaveLength(0);
+    win.confirm = () => true;
+    host(container, "close").click();
+    await until(() => posts(calls).length === 1, "End Table request");
+    expect(posts(calls)[0].url).toBe(`/api/gaming/poker/tables/${TABLE_ID}/close`);
+    expect(posts(calls)[0].headers.authorization).toBe("Bearer synthetic-host-token");
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 11. One table screen for everyone: who deals first, a late host, and the screen that is nobody's seat
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+const HOST_TOKEN = "synthetic-host-token";
+const HOST_VIEWER = { pokerTableId: TABLE_ID, hostToken: HOST_TOKEN, spectator: true };
+
+/** A page with one container; `stored` is what the tab already holds under the host key. */
+async function viewing(s: unknown, viewer: object = SEAT, stored: string | null = null, source = POKER_JS) {
+  const t = newTable(s);
+  const dom = new JSDOM('<!doctype html><html><body><div id="c"></div></body></html>', { url: "http://localhost/participant.html", runScripts: "outside-only", virtualConsole: quiet() });
+  windows.push(dom.window);
+  const win = dom.window as any;
+  if (stored !== null) win.sessionStorage.setItem("urbano_poker_host", stored);
+  const calls = installFetch(win, t);
+  win.eval(source);
+  const container = win.document.getElementById("c") as HTMLElement;
+  const render = (who: object = viewer) => win.PokerParticipant.renderPokerTable(container, who) as Promise<void>;
+  await render();
+  return { win, container, calls, render, table: t };
+}
+const STORED_KEY = JSON.stringify({ pokerTableId: TABLE_ID, roomCode: "ABC234", hostToken: HOST_TOKEN, playing: true });
+const startButton = (c: Element) => c.querySelector<HTMLButtonElement>('#poker-host-controls [data-host="hand"]')!;
+const choices = (c: Element) => Array.from(c.querySelectorAll<HTMLButtonElement>("#poker-host-controls .pk-choice"));
+const chosen = (c: Element) => choices(c).filter((b) => b.getAttribute("aria-pressed") === "true").map((b) => b.textContent);
+const childIds = (c: Element) => Array.from(c.children).map((e) => e.id);
+
+describe("who deals first", () => {
+  it("before the first hand offers Automatic and each seated player as toggle buttons, without any select", async () => {
+    const { container } = await viewing(idleTable(), SEAT, STORED_KEY);
+    expect(container.querySelector<HTMLElement>(".pk-first-dealer")!.hidden).toBe(false);
+    expect(text(container, ".pk-first-dealer .pk-title")).toBe("Who deals first?");
+    expect(choices(container).map((b) => [b.textContent, b.getAttribute("aria-pressed"), b.type])).toEqual([
+      ["Automatic", "true", "button"], ["Maya", "false", "button"], ["Sam", "false", "button"], ["Alex", "false", "button"],
+    ]);
+    expect(container.querySelector("select")).toBeNull();
+    expect(violations(container)).toEqual([]);
+  });
+
+  it("Automatic sends no body; a chosen player is sent as dealerSeatNumber", async () => {
+    const auto = await viewing(idleTable(), SEAT, STORED_KEY);
+    startButton(auto.container).click();
+    await until(() => posts(auto.calls).length === 1, "the first hand");
+    expect(posts(auto.calls)[0].body).toBeUndefined();
+
+    const picked = await viewing(idleTable(), SEAT, STORED_KEY);
+    choices(picked.container)[3].click();
+    expect(chosen(picked.container)).toEqual(["Alex"]);
+    expect(posts(picked.calls)).toHaveLength(0); // choosing deals nothing
+    startButton(picked.container).click();
+    await until(() => posts(picked.calls).length === 1, "the first hand");
+    expect(posts(picked.calls)[0].url).toBe(`/api/gaming/poker/tables/${TABLE_ID}/hand`);
+    expect(posts(picked.calls)[0].body).toEqual({ dealerSeatNumber: 3 });
+    expect(posts(picked.calls)[0].headers).toEqual({ authorization: `Bearer ${HOST_TOKEN}`, "content-type": "application/json" });
+  });
+
+  it("polls keep the choice and the same buttons; a newcomer is added; the choice is gone once a hand exists and Continue sends no body", async () => {
+    const { container, render, table, calls } = await viewing(idleTable(), SEAT, STORED_KEY);
+    choices(container)[2].click();
+    const sam = choices(container)[2];
+    await render();
+    table.state = { ...(idleTable() as any), seats: [seat(0, "Maya"), seat(1, "Sam"), seat(2, "Robin"), seat(3, "Alex"), seat(4, "Broke", { stack: 0 })] };
+    await render();
+    expect(choices(container).map((b) => b.textContent)).toEqual(["Automatic", "Maya", "Sam", "Robin", "Alex"]); // no chips, no choice
+    expect(choices(container)[2]).toBe(sam);
+    expect(chosen(container)).toEqual(["Sam"]);
+    table.state = showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS);
+    await render();
+    expect(container.querySelector<HTMLElement>(".pk-first-dealer")!.hidden).toBe(true);
+    expect(choices(container)).toHaveLength(0);
+    startButton(container).click();
+    await until(() => posts(calls).length === 1, "the next hand");
+    expect(posts(calls)[0].body).toBeUndefined();
+  });
+
+  it("a typed name on a choice button is text", async () => {
+    const hostile = HOSTILE[0].value;
+    const { container } = await viewing({ ...(idleTable() as any), seats: [seat(0, hostile), seat(1, "Sam")] }, SEAT, STORED_KEY);
+    expect(violations(container)).toEqual([]);
+    expect(container.querySelector(".pk-choice-name")!.textContent).toBe(hostile);
+  });
+});
+
+describe("a host who has not continued", () => {
+  const over = (continueAvailableInMs?: number | null) => ({ ...(showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS) as any), continueAvailableInMs });
+  const late = (c: Element) => c.querySelector<HTMLButtonElement>("#poker-continue button");
+
+  it.each<[string, number | null | undefined]>([["no field", undefined], ["not applicable", null], ["still waiting", 12000], ["one millisecond left", 1]])("shows nothing to another seat: %s", async (_label, value) => {
+    const { container } = await viewing(over(value));
+    expect(container.querySelector("#poker-continue")).toBeNull();
+    expect(container.querySelectorAll("button")).toHaveLength(0);
+  });
+
+  it("at 0 another seated player gets Continue with the reason, and deals with their own token and no body", async () => {
+    const { container, calls, table } = await viewing(over(0));
+    expect(childIds(container)).toEqual(["poker-live", "poker-table", "poker-continue", "poker-info"]);
+    expect(text(container, "#poker-continue p.pk-continue-line")).toBe("The host hasn't continued. Anyone at the table can deal.");
+    expect(late(container)!.textContent).toBe("Continue");
+    table.post = async () => {
+      table.state = { ...(freshHand(0) as any), continueAvailableInMs: null };
+      return { status: 200, json: { pokerHandId: "hand-2" } };
+    };
+    late(container)!.click();
+    late(container)!.click();
+    await until(() => container.querySelector("#poker-continue") === null, "the dealt hand");
+    expect(posts(calls)).toHaveLength(1);
+    expect(posts(calls)[0].url).toBe(`/api/gaming/poker/tables/${TABLE_ID}/hand`);
+    expect(posts(calls)[0].headers).toEqual({ authorization: `Bearer ${SEAT_TOKEN}` });
+    expect(posts(calls)[0].body).toBeUndefined();
+    expect(holeCards(container).every((c) => c.classList.contains("pk-flip"))).toBe(true);
+  });
+
+  it("shows a refusal as text, and cannot be pressed while the table is out of date", async () => {
+    const { container, table, render } = await viewing(over(0));
+    table.post = async () => ({ status: 403, json: { error: "The host can still deal the next hand." } });
+    late(container)!.click();
+    await until(() => text(container, "#poker-continue .msg") === "The host can still deal the next hand.", "the refusal");
+    expect(late(container)!.disabled).toBe(false);
+    table.online = false;
+    await render();
+    expect(late(container)!.disabled).toBe(true);
+    table.online = true;
+    await render();
+    expect(late(container)!.disabled).toBe(false);
+  });
+
+  it("the creator's own tab keeps its own Continue and gets no second one; a closed table offers nothing", async () => {
+    const creator = await viewing(over(0), SEAT, STORED_KEY);
+    expect(creator.container.querySelector("#poker-continue")).toBeNull();
+    expect(startButton(creator.container).textContent).toBe("Continue");
+    const closed = await viewing({ ...over(0), closedAt: "x" });
+    expect(closed.container.querySelectorAll("button")).toHaveLength(0);
+  });
+});
+
+describe("joining as the creator, and a payee who is no longer listed", () => {
+  it("join carries the host token only when there is one", async () => {
+    const { win, calls } = await viewing(idleTable());
+    await win.PokerParticipant.joinPokerTable("ABC234", "Maya", 2, HOST_TOKEN);
+    await win.PokerParticipant.joinPokerTable("ABC234", "Maya", undefined, HOST_TOKEN);
+    await win.PokerParticipant.joinPokerTable("ABC234", "Maya", 2, null);
+    expect(posts(calls).map((c) => c.body)).toEqual([
+      { displayName: "Maya", seatNumber: 2, hostToken: HOST_TOKEN }, { displayName: "Maya", hostToken: HOST_TOKEN }, { displayName: "Maya", seatNumber: 2 },
+    ]);
+  });
+
+  it("is named by the seat number people see (1 to 5)", async () => {
+    const { container } = await viewing(resultState([{ amount: 300, eligibleSeatNumbers: [0, 4], payouts: [{ seatNumber: 4, amount: 300 }] }], {}));
+    expect(text(container, ".pk-payee")).toBe("Seat 5 received 300 chips");
+  });
+});
+
+describe("the screen that is nobody's seat (a creator who only hosts)", () => {
+  it("draws the same table with the host token: the room code large, the creator's buttons, no own hand and no action, whatever is sent", async () => {
+    // even a response that carried a hand and legal actions would draw neither
+    const { container, calls } = await viewing(turnState(), HOST_VIEWER);
+    expect(calls.map((c) => [c.method, c.headers.authorization])).toEqual([["GET", `Bearer ${HOST_TOKEN}`]]);
+    expect(container.classList.contains("pk-spectator")).toBe(true);
+    expect(childIds(container)).toEqual(["poker-live", "poker-room-code", "poker-table", "poker-host-controls", "poker-info"]);
+    expect(text(container, "#poker-room-code .pk-code-value")).toBe("ABC234");
+    expect(container.querySelector(".hole-cards, .action-btn, input, .pk-spot.is-me, .pk-spot-you")).toBeNull();
+    expect(container.querySelectorAll("#poker-chrome .pk-spot")).toHaveLength(6);
+    expect(text(container, ".pk-turn")).toBe("Waiting for Maya to act");
+    expect(allText(container)).not.toContain("(you)");
+    expect(startButton(container).textContent).toBe("Continue");
+    expect(startButton(container).disabled).toBe(true);
+    expect(violations(container)).toEqual([]);
+  });
+
+  it("starts the game with the chosen dealer, and deals the places one by one", async () => {
+    const { container, calls, table } = await viewing(idleTable(), HOST_VIEWER);
+    expect(text(container, ".pk-turn")).toBe("Tap Start game below.");
+    choices(container)[2].click();
+    table.post = async () => {
+      table.state = freshHand(1, { myHoleCards: null });
+      return { status: 200, json: { pokerHandId: "hand-2" } };
+    };
+    startButton(container).click();
+    await until(() => spotCards(container, 1).length === 2, "the dealt hand");
+    expect(posts(calls)[0].headers.authorization).toBe(`Bearer ${HOST_TOKEN}`);
+    expect(posts(calls)[0].body).toEqual({ dealerSeatNumber: 1 });
+    expect([3, 0, 1].map((n) => spotCards(container, n).map(turnOf))).toEqual([[0, 3], [1, 4], [2, 5]]);
+  });
+
+  it("a closed table loses the code and the buttons; the same container used for a seat afterwards is an ordinary table", async () => {
+    const { container, table, render } = await viewing(idleTable(), HOST_VIEWER);
+    table.state = { ...(idleTable() as any), closedAt: "x" };
+    await render();
+    expect(childIds(container)).toEqual(["poker-live", "poker-table", "poker-info"]);
+    container.innerHTML = "";
+    table.state = turnState();
+    await render(SEAT);
+    expect(container.classList.contains("pk-spectator")).toBe(false);
+    expect(childIds(container)).toEqual(["poker-live", "poker-table", "poker-info"]);
+    expect(container.querySelector(".hole-cards")).toBeTruthy();
+  });
+
+  it("is bigger only on a wide screen, in both pages, and only for that screen", () => {
+    for (const html of [PARTICIPANT_HTML, POKER_TABLE_HTML]) {
+      const block = pokerBlock(html);
+      const wide = block.slice(block.indexOf("@media (min-width: 800px) {"));
+      const selectors = Array.from(wide.slice(wide.indexOf("{") + 1).matchAll(/([^{}]+)\{[^{}]*\}/g), (m) => m[1].trim()).flatMap((head) => head.split(",").map((x) => x.trim()));
+      expect(selectors.length).toBeGreaterThan(10);
+      expect(selectors.filter((x) => !x.startsWith(".pk-root.pk-spectator"))).toEqual([]);
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// 12. The creator's own screen, the end of a game, and a winner told only after the cards
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+describe("the creator's room code", () => {
+  it("is above the table for the creator who plays, in every hand state, and nobody else's", async () => {
+    const { container, table, render } = await viewing(idleTable(), SEAT, STORED_KEY);
+    for (const s of [idleTable(), turnState(), showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS)]) {
+      table.state = s;
+      await render();
+      expect(childIds(container).indexOf("poker-room-code")).toBe(childIds(container).indexOf("poker-table") - 1);
+      expect(text(container, "#poker-room-code .pk-code-value")).toBe("ABC234");
+    }
+    table.state = { ...(idleTable() as any), closedAt: "x" };
+    await render();
+    expect(container.querySelector("#poker-room-code")).toBeNull();
+    for (const stored of [null, JSON.stringify({ pokerTableId: "another-table", roomCode: "ABC234", hostToken: HOST_TOKEN })]) {
+      const guest = await viewing(idleTable(), SEAT, stored);
+      expect(guest.container.querySelector("#poker-room-code, .pk-code-value")).toBeNull();
+    }
+  });
+
+  it.each<[string, string | null, string | null]>([
+    ["the creator", STORED_KEY, "ABC234"],
+    ["a guest", null, null],
+    ["the creator of another room", JSON.stringify({ pokerTableId: TABLE_ID, roomCode: "XYZ789", hostToken: HOST_TOKEN }), null],
+    ["a damaged key", "{", null],
+  ])("the seat choice shows it to %s accordingly", async (_label, stored, shown) => {
+    const t = newTable({ maxSeats: 5, seats: [] });
+    const dom = new JSDOM('<!doctype html><html><body><div id="c"></div></body></html>', { url: "http://localhost/participant.html", runScripts: "outside-only", virtualConsole: quiet() });
+    windows.push(dom.window);
+    const win = dom.window as any;
+    if (stored !== null) win.sessionStorage.setItem("urbano_poker_host", stored);
+    installFetch(win, t);
+    win.eval(POKER_JS);
+    const container = win.document.getElementById("c") as HTMLElement;
+    await win.PokerParticipant.renderSeatPicker(container, { roomCode: "ABC234", onPick: () => {} });
+    expect(container.querySelector(".pk-picker .pk-code-value")?.textContent ?? null).toBe(shown);
+    expect(violations(container)).toEqual([]);
+  });
+});
+
+describe("the creator is never told to wait for the host", () => {
+  const settled = () => showdownState(["Maya", "Sam", "Alex", "Jordan"], SAM_WINS);
+  it.each<[string, object, string | null]>([["playing", SEAT, STORED_KEY], ["only hosting", HOST_VIEWER, null]])("%s: the button below instead", async (_label, viewer, stored) => {
+    const { container, table, render } = await viewing(idleTable(), viewer, stored);
+    expect(text(container, ".pk-turn")).toBe("Tap Start game below.");
+    table.state = settled();
+    await render();
+    expect(text(container, ".pk-turn")).toBe("Hand complete. Tap Continue below.");
+    expect(startButton(container).textContent).toBe("Continue");
+    expect(startButton(container).disabled).toBe(false);
+    expect(allText(container)).not.toContain("Waiting for the host");
+  });
+
+  it("also when they sat down in the middle of the hand that just ended", async () => {
+    const late = { ...(settled() as any), seats: [seat(0, "Maya", { inCurrentHand: false }), seat(1, "Sam"), seat(2, "Alex")] };
+    const { container } = await viewing(late, SEAT, STORED_KEY);
+    expect(text(container, ".pk-turn")).toBe("Hand complete. Tap Continue below.");
+  });
+});
+
+describe("one seat has every chip", () => {
+  const over = (more: unknown[] = [], o: Record<string, unknown> = {}) =>
+    state({ street: "COMPLETE", board: FULL_BOARD, pot: 2000, myHoleCards: null, seats: [seat(0, "Maya", { stack: 0 }), seat(1, "Sam", { stack: 2000 }), ...more], ...o });
+  const SAM = { ...SEAT, seatNumber: 1 };
+  const endButton = (c: Element) => c.querySelector<HTMLButtonElement>('#poker-host-controls [data-host="close"]')!;
+
+  it.each<[string, object, string]>([
+    ["the player with no chips", SEAT, "Out of chips. Game over. Sam has all the chips."],
+    ["the player with them all", SAM, "Game over. You have all the chips."],
+    ["the screen with nobody's cards", HOST_VIEWER, "Game over. Sam has all the chips."],
+  ])("says the game is over to %s", async (_label, viewer, said) => {
+    const { container } = await viewing(over(), viewer);
+    expect(text(container, ".pk-turn")).toBe(said);
+    expect(text(container, "#poker-live")).toBe(said);
+  });
+
+  it("disables the creator's Continue, not End Table, until somebody brings chips", async () => {
+    const { container, table, render, calls } = await viewing(over(), HOST_VIEWER);
+    expect([startButton(container).disabled, endButton(container).disabled]).toEqual([true, false]);
+    startButton(container).click();
+    await tick();
+    expect(posts(calls)).toHaveLength(0);
+    table.state = over([seat(2, "Robin", { inCurrentHand: false })]);
+    await render();
+    expect(startButton(container).disabled).toBe(false);
+    expect(text(container, ".pk-turn")).toBe("Hand complete. Tap Continue below.");
+  });
+
+  it("a player with no chips reads 'Out of chips', never that they join the next hand", async () => {
+    const robin = seat(2, "Robin", { inCurrentHand: false });
+    const { container, table, render } = await viewing(over([robin]));
+    expect(text(container, ".pk-turn")).toBe("Out of chips");
+    table.state = over([seat(2, "Robin")], { currentHandId: "hand-2", street: "FLOP", board: ["AS", "KD", "7C"], seats: [seat(0, "Maya", { stack: 0, inCurrentHand: false }), seat(1, "Sam"), seat(2, "Robin")] });
+    await render();
+    expect(text(container, ".pk-turn")).toBe("Out of chips");
+    expect(text(container, ".seat-row.is-me .seat-badge.wait")).toBe("Out of chips");
+    expect(text(container, ".pk-spot.pk-p0 .pk-spot-info > .pk-sr-only")).toBe("Out of chips");
+    expect(allText(container)).not.toMatch(/next hand/i);
+    const host = await viewing(over([robin]), SEAT, STORED_KEY);
+    expect(text(host.container, ".pk-turn")).toBe("Out of chips. Tap Continue below.");
+  });
+
+  it("a name in the sentence is text, and another player called 'You' is told apart", async () => {
+    const hostile = await viewing(state({ street: "COMPLETE", seats: [seat(0, "Maya", { stack: 0 }), seat(1, HOSTILE[0].value)] }));
+    expect(violations(hostile.container)).toEqual([]);
+    expect(hostile.container.querySelector(".pk-turn")!.textContent).toContain(HOSTILE[0].value);
+    const you = await viewing(state({ street: "COMPLETE", seats: [seat(0, "Maya", { stack: 0 }), seat(1, "You")] }));
+    expect(text(you.container, ".pk-turn")).toBe("Out of chips. Game over. You (another player) has all the chips.");
+  });
+});
+
+describe("the winner is told after the community cards have landed", () => {
+  const names = ["Maya", "Sam", "Alex", "Jordan"];
+  const before = (board: string[] = [], street = "PRE_FLOP") => {
+    const s = showdownState(names, SAM_WINS) as any;
+    return { ...s, street, board, handResult: null, seats: s.seats.map((x: any) => ({ ...x, revealedHoleCards: null })) };
+  };
+  const done = () => showdownState(names, SAM_WINS);
+  const held = (c: Element) => Array.from(c.querySelectorAll(".pk-reveal"));
+  const parts = (c: Element) => [".pk-turn", ".pk-spot.pk-p1 .pk-spot-initial", ".pk-spot.pk-p1 .pk-spot-name", ".pk-spot-mark.is-win", ".poker-result-card"].map((q) => c.querySelector(q)!);
+
+  it("holds the turn line, the gold at the seat and the result card for as long as the queued cards, and only those", async () => {
+    const t = newTable(before());
+    const { container, render } = await mount(t);
+    expect(held(container)).toHaveLength(0);
+    t.state = done();
+    await render();
+    expect(boardCards(container).map(turnOf)).toEqual([0, 1, 2, 3, 4]);
+    expect(held(container)).toHaveLength(5);
+    for (const part of parts(container)) expect([part.classList.contains("pk-reveal"), turnOf(part)]).toEqual([true, 7]);
+    // another poll keeps the very same elements: nothing is hidden again and nothing new is held
+    const shown = parts(container);
+    await render();
+    expect(parts(container).every((part, i) => part === shown[i])).toBe(true);
+    expect(held(container)).toHaveLength(5);
+  });
+
+  it("a result that arrives while the cards are still flying waits for what is left", async () => {
+    const t = newTable(before());
+    const { container, render } = await mount(t);
+    t.state = before(FULL_BOARD, "SHOWDOWN");
+    await render();
+    expect(held(container)).toHaveLength(0);
+    t.state = done();
+    await render();
+    for (const part of parts(container)) {
+      expect(part.classList.contains("pk-reveal")).toBe(true);
+      expect(turnOf(part)).toBeGreaterThan(0);
+      expect(turnOf(part)).toBeLessThanOrEqual(7);
+    }
+  });
+
+  it("delays nothing on a first render, a reload, or a hand decided with the cards already on the table", async () => {
+    const first = await mount(newTable(done()));
+    expect(held(first.container)).toHaveLength(0);
+    first.container.innerHTML = "";
+    await first.render();
+    expect(held(first.container)).toHaveLength(0);
+    const t = newTable(before(FULL_BOARD, "RIVER"));
+    const { container, render } = await mount(t);
+    t.state = done();
+    await render();
+    expect(container.querySelector(".poker-result-card")).not.toBeNull();
+    expect(held(container)).toHaveLength(0);
+  });
+
+  it("both pages have a wait for every turn it can ask for", () => {
+    for (const html of [PARTICIPANT_HTML, POKER_TABLE_HTML]) {
+      const rules = pokerRules(html);
+      for (let i = 0; i <= 19; i++) expect(rules.some((r) => r.selectors.includes(`.pk-root .pk-d${i}`) && /animation-delay/.test(r.decl)), `pk-d${i}`).toBe(true);
+    }
+  });
+});
+
+describe("the creator's room code opens before the game and shuts by itself", () => {
+  const panel = (c: Element) => c.querySelector<HTMLElement>("#poker-room-code")!;
+  const toggle = (c: Element) => c.querySelector<HTMLButtonElement>("#poker-room-code .pk-code-toggle")!;
+  const value = (c: Element) => c.querySelector<HTMLElement>("#poker-room-code .pk-code-value")!;
+  const isOpen = (c: Element) => !value(c).hidden && toggle(c).getAttribute("aria-expanded") === "true" && panel(c).getAttribute("data-open") === "true";
+  const isShut = (c: Element) => value(c).hidden && toggle(c).getAttribute("aria-expanded") === "false" && panel(c).getAttribute("data-open") === "false";
+  const hint = (c: Element) => text(c, "#poker-room-code .pk-code-hint");
+
+  it.each<[string, object, string | null]>([["the creator who plays", SEAT, STORED_KEY], ["the creator who only hosts", HOST_VIEWER, null]])(
+    "for %s: open until the first hand, shut when a hand begins, a tap opens it, it stays as left through the hand and shuts again for the next",
+    async (_who, viewer, stored) => {
+      const { container, table, render } = await viewing(idleTable(), viewer, stored);
+      expect(isOpen(container)).toBe(true);
+      expect(text(container, "#poker-room-code .pk-code-value")).toBe("ABC234");
+
+      table.state = turnState();
+      await render();
+      expect(isShut(container)).toBe(true);
+      expect(text(container, "#poker-room-code .pk-code-value")).toBe("ABC234"); // still there for the tap, but not shown
+      expect(toggle(container).getAttribute("aria-controls")).toBe(value(container).id);
+
+      toggle(container).click(); // between hands, for somebody who is arriving
+      expect(isOpen(container)).toBe(true);
+      table.state = { ...(turnState() as any), street: "TURN" }; // a later look at the same hand
+      await render();
+      expect(isOpen(container)).toBe(true);
+
+      table.state = freshHand(1); // the next hand begins
+      await render();
+      expect(isShut(container)).toBe(true);
+      toggle(container).click();
+      toggle(container).click();
+      expect(isShut(container)).toBe(true); // a tap shuts it too
+    },
+  );
+
+  it("a phone that arrives in the middle of a game starts with it shut, and opens it on a tap", async () => {
+    const { container } = await viewing(turnState(), SEAT, STORED_KEY);
+    expect(isShut(container)).toBe(true);
+    toggle(container).click();
+    expect(isOpen(container)).toBe(true);
+  });
+
+  it("says how many chairs are free, or that the table is full, and keeps saying it while shut", async () => {
+    const some = (n: number) => state({ currentHandId: null, currentHandOrdinal: null, street: null, board: [], pot: 0, myHoleCards: null, seats: Array.from({ length: n }, (_v, i) => seat(i, `P${i}`)) });
+    const { container, table, render } = await viewing(some(3), SEAT, STORED_KEY);
+    expect(hint(container)).toBe("3 free seats");
+    for (const [n, said] of [[5, "1 free seat"], [6, "Table full"], [1, "5 free seats"]] as const) {
+      table.state = some(n);
+      await render();
+      expect(hint(container)).toBe(said);
+    }
+    table.state = turnState();
+    await render();
+    expect(isShut(container)).toBe(true);
+    expect(hint(container)).toBe("2 free seats"); // the four seats of the hand in progress
+  });
+
+  it("is the creator's alone, and a closed table takes it away", async () => {
+    const guest = await viewing(idleTable(), SEAT, null);
+    expect(guest.container.querySelector("#poker-room-code")).toBeNull();
+    const { container, table, render } = await viewing(idleTable(), SEAT, STORED_KEY);
+    table.state = { ...(idleTable() as any), closedAt: "x" };
+    await render();
+    expect(container.querySelector("#poker-room-code")).toBeNull();
+  });
+
+  it("is styled the same in both pages and keeps the shut row at least 44 px tall", () => {
+    for (const html of [PARTICIPANT_HTML, POKER_TABLE_HTML]) {
+      const block = pokerBlock(html);
+      expect(block).toMatch(/\.pk-root \.pk-code-toggle \{[^}]*min-height: 44px/);
+      expect(block).toContain('.pk-root .pk-code[data-open="true"] .pk-code-chev::before');
+    }
   });
 });
