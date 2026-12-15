@@ -180,10 +180,10 @@ describe("URBANO Score is named, described and bounded where a person meets it",
       const page = await open("soccer-predictions.html", lang);
       expect(page.doc.title).toBe("URBANO Score — URBANO Gaming");
       expect(Array.from(page.doc.querySelectorAll("h1")).map((h) => h.textContent)).toEqual(["URBANO Score"]);
-      expect(page.doc.querySelector(".score-heading")!.getAttribute("aria-labelledby")).toBe("score-title");
       expect(page.doc.getElementById("score-title")!.textContent).toBe("URBANO Score");
-      expect(page.text(".score-descriptor")).toBe(COPY[lang].descriptor);
-      expect(page.text(".score-scope")).toBe(COPY[lang].scope);
+      // Founder, 2026-12-14: the list is on screen from the start; the title is for readers of the page, and the sports say what is played
+      expect(page.doc.getElementById("score-title")!.className).toBe("sr-only");
+      expect(page.doc.querySelector(".score-descriptor, .score-scope, .score-heading")).toBeNull();
       expect(dictionary[lang]["pred.loading"]).toBe(COPY[lang].loading);
     });
 
@@ -201,7 +201,8 @@ describe("URBANO Score is named, described and bounded where a person meets it",
     expect(HTML["score.html"]).toMatch(/<a class="lp-btn" href="\/soccer-predictions\.html" data-i18n="lp\.score\.cta\.lineup">Ver cartelera de Score<\/a>/);
     expect(HTML["score.html"]).toMatch(/<a class="lp-btn is-quiet" href="\/soccer-predictions\.html#historial" data-i18n="lp\.score\.cta\.history">Mis participaciones y premios<\/a>/);
     expect(HTML["soccer-predictions.html"]).toMatch(/<a class="score-access-link" id="score-access-history" href="#historial" data-i18n="pred\.access\.history">Mis participaciones y premios<\/a>/);
-    expect(HTML["soccer-predictions.html"]).toMatch(/<h1 id="score-title">URBANO Score<\/h1>\s*<p class="score-descriptor" data-i18n="pred\.descriptor">Tus predicciones deportivas<\/p>\s*<p class="score-scope" data-i18n="pred\.scope">Por ahora solo hay fútbol disponible\.<\/p>/);
+    expect(HTML["soccer-predictions.html"]).toMatch(/<h1 class="sr-only" id="score-title">URBANO Score<\/h1>/);
+    expect(HTML["soccer-predictions.html"]).toMatch(/<div class="score-sports" role="group" aria-label="Deporte"/);
   });
 
   it("neither the Home nor the Score page offers a call to action to play — nothing says 'Jugar ahora' or 'Play now' — and the Home reaches the application only through the Score page", async () => {
@@ -224,30 +225,38 @@ describe("the name does not enable other sports or a multi-sport architecture", 
     for (const page of Object.keys(HTML) as PageName[]) {
       for (const lang of ["es", "en"] as const) {
         const loaded = await open(page, lang);
+        loaded.doc.querySelector(".score-sports")?.remove(); // the one place that names the sports still to come (below)
         expect(publicStrings(loaded.doc).filter((t) => OTHER_SPORTS.test(t)), `${page}/${lang}`).toEqual([]);
       }
     }
     for (const lang of ["es", "en"] as const) {
-      const offenders = Object.entries(dictionary[lang]).filter(([key, value]) => /^(home|pred|profile)\./.test(key) && OTHER_SPORTS.test(value)).map(([key]) => key);
+      const offenders = Object.entries(dictionary[lang]).filter(([key, value]) => /^(home|pred|profile)\./.test(key) && !key.startsWith("pred.sport.") && OTHER_SPORTS.test(value)).map(([key]) => key);
       expect(offenders, lang).toEqual([]);
     }
   });
 
-  it("there is no sport selector, tab or filter anywhere on Home or the public page: soccer is the only thing, and it is said", async () => {
-    for (const page of ["index.html", "score.html", "soccer-predictions.html"] as const) {
+  // Founder, 2026-12-14: the Score line-up shows a square per sport. Soccer is still the only one that can be chosen.
+  it("the Score line-up names four sports and only soccer can be chosen; the Home and the Score page have no sport selector", async () => {
+    for (const page of ["index.html", "score.html"] as const) {
       const loaded = await open(page, "es");
       expect(loaded.doc.querySelector("[data-sport], [name='sport'], #sport, .sport-tabs, .sport-filter, [aria-label*='deporte' i]")).toBeNull();
-      const sportSelect = Array.from(loaded.doc.querySelectorAll("select")).filter((s) => /sport|deporte/i.test(`${s.id} ${s.getAttribute("name") ?? ""} ${s.getAttribute("aria-label") ?? ""}`));
-      expect(sportSelect).toHaveLength(0);
+      expect(HTML[page]).not.toMatch(/data-sport|sport-tabs|sport-filter/);
     }
-    expect(HTML["index.html"]).not.toMatch(/data-sport|sport-tabs|sport-filter/);
-    expect(HTML["score.html"]).not.toMatch(/data-sport|sport-tabs|sport-filter/);
-    expect(HTML["soccer-predictions.html"]).not.toMatch(/data-sport|sport-tabs|sport-filter|sportKey|sport_key/);
+    for (const [lang, names, soon] of [["es", ["Fútbol", "Básquetbol", "Fútbol americano", "Béisbol"], "Próximamente"], ["en", ["Soccer", "Basketball", "American football", "Baseball"], "Coming soon"]] as const) {
+      const loaded = await open("soccer-predictions.html", lang);
+      const tiles = Array.from(loaded.doc.querySelectorAll(".score-sports button")) as HTMLButtonElement[];
+      expect(tiles.map((b) => b.querySelector(".sport-name")!.textContent)).toEqual(names);
+      expect(tiles.map((b) => b.disabled)).toEqual([false, true, true, true]);
+      expect(tiles.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", null, null, null]);
+      expect(tiles.map((b) => b.querySelector(".sport-soon")?.textContent ?? "")).toEqual(["", soon, soon, soon]);
+      expect(loaded.doc.querySelectorAll("select")).toHaveLength(0);
+    }
+    expect(HTML["soccer-predictions.html"]).not.toMatch(/sportKey|sport_key/);
   });
 
   it("the scope sentence is the product's only statement about sports, and it is about soccer: the words of the Home and of the Score page that mention sport say soccer (or repeat the approved descriptor)", () => {
     for (const lang of ["es", "en"] as const) {
-      const mentions = Object.entries(dictionary[lang]).filter(([key, value]) => /^(home|pred|profile|lp)\./.test(key) && /f[uú]tbol|soccer|deport|sport/i.test(value) && !/^pred\.(f\.|dim\.|geo\.)/.test(key));
+      const mentions = Object.entries(dictionary[lang]).filter(([key, value]) => /^(home|pred|profile|lp)\./.test(key) && !key.startsWith("pred.sport.") && /f[uú]tbol|soccer|deport|sport/i.test(value) && !/^pred\.(f\.|dim\.|geo\.)/.test(key));
       const keys = mentions.map(([key]) => key).sort();
       expect(keys, lang).toEqual(["home.hero.sub", "home.xp.score.desc", "home.xp.score.kicker", "lp.score.lead", "pred.descriptor", "pred.scope"].filter((k) => keys.includes(k)).sort());
       expect(keys, lang).toEqual(expect.arrayContaining(["pred.descriptor", "pred.scope", "home.xp.score.desc", "lp.score.lead"]));

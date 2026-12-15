@@ -41,7 +41,7 @@
 
   .shell-header {
     display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 16px;
-    max-width: 720px; margin: 0 auto; padding: 20px 20px 0;
+    max-width: 1240px; margin: 0 auto; padding: 20px 20px 0;
   }
   .brand { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
   /* The URBANO mark and wordmark are one link to the parent site; the Gaming badge is a separate link back to this application's home. */
@@ -84,39 +84,32 @@
   a.signin-btn { display: inline-block; text-align: center; }
   .account-group .signin-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .signin-status {
-    display: none; max-width: 720px; margin: 10px auto 0; padding: 10px 20px 0;
+    display: none; max-width: 1240px; margin: 10px auto 0; padding: 10px 20px 0;
     font-size: 12.5px; color: var(--muted); line-height: 1.5;
   }
 
-  .primary-nav {
-    display: flex; gap: 8px; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    max-width: 720px; margin: 16px auto 0; padding: 0 20px 2px;
-  }
-  .primary-nav::-webkit-scrollbar { display: none; }
-  .nav-link {
-    flex: 0 0 auto; font-size: 13px; font-weight: 600; color: var(--muted);
-    padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line);
-    white-space: nowrap;
-  }
-  .nav-link.is-active { color: var(--ink); border-color: var(--ink); }
-
-  .back-link {
-    max-width: 720px; margin: 18px auto 0; padding: 0 20px;
-    font-size: 13px; color: var(--muted); display: block;
-  }
+  /* The way back and the way into the history share one row, at the two ends. */
+  .score-top { max-width: 1240px; margin: 8px auto 0; padding: 0 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+  .back-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; color: var(--muted); white-space: nowrap; }
   .back-link:hover { color: var(--ink); }
+  .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
-  .content { max-width: 720px; margin: 20px auto 0; padding: 0 20px; }
-
-  /* The public name, its descriptor and the honest scope (soccer only for now) are static: they are on screen before, and whatever
-     happens to, the match list. */
-  .score-heading { max-width: 720px; margin: 18px auto 0; padding: 0 20px; }
-  .score-heading h1 { font-size: clamp(26px, 5vw, 34px); font-weight: 800; letter-spacing: -0.01em; margin: 0; }
-  .score-descriptor { margin: 6px 0 0; font-size: 16px; font-weight: 600; color: var(--ink); }
-  .score-scope {
-    margin: 10px 0 0; display: inline-block; font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; line-height: 1.4;
-    color: #b57cff; background: var(--exp-purple-bg); border: 1px solid rgba(124, 58, 237, 0.5); padding: 4px 10px; border-radius: 6px;
+  /* The sports, as wide as the cards under them: squares on a phone, low tiles on a wider screen. */
+  .score-sports { max-width: 1240px; margin: 4px auto 0; padding: 0 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .sport-tile {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 104px; padding: 8px 4px;
+    border: 1px solid var(--line); border-radius: 16px; background: var(--bg-card); color: var(--ink);
+    font-family: inherit; font-size: 12px; font-weight: 700; line-height: 1.25; text-align: center;
   }
+  .sport-tile svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .sport-tile[aria-pressed="true"] { border-color: var(--exp-purple); background: rgba(124, 58, 237, 0.18); box-shadow: 0 0 22px rgba(124, 58, 237, 0.45); }
+  .sport-tile[aria-pressed="true"] svg { color: #c4b5fd; }
+  .sport-tile:disabled { color: #7d786e; }
+  .sport-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  .sport-name { overflow-wrap: anywhere; }
+  .sport-soon { font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+
+  .content { max-width: 1240px; margin: 14px auto 0; padding: 0 20px; }
 
   /* The glow of glow.css, shared with the other experiences: purple on every match card, gold only on the card that announces a winner. */
   .card {
@@ -276,15 +269,11 @@
 
   /* The two parts of the page: the LINEUP (what is open or coming) and the HISTORY (finished matches, with the person's own participation and
      prizes). The way into the history is a separate link under the heading, so nobody has to look for it below the upcoming matches. */
-  .score-access { max-width: 720px; margin: 16px auto 0; padding: 0 20px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
-  .score-access-link {
-    display: inline-flex; align-items: center; min-height: 46px; padding: 10px 18px; border-radius: 999px; border: 1.5px solid var(--exp-purple);
-    background: var(--exp-purple-bg); color: var(--ink); font-size: 14.5px; font-weight: 700;
-  }
-  .score-access-link::after { content: "→"; content: "→" / ""; margin-left: 10px; color: #b57cff; } /* decoration: not part of the link's name */
+  .score-access { display: flex; justify-content: flex-end; margin-left: auto; }
+  .score-access-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 700; color: #b57cff; white-space: nowrap; }
+  .score-access-link::after { content: "→"; content: "→" / ""; margin-left: 6px; } /* decoration: not part of the link's name */
   .score-crests-note { margin: 28px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 60ch; }
   .score-access-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
-  .score-access-note { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); max-width: 52ch; }
   .score-section { margin: 16px 0 0; scroll-margin-top: var(--jump-margin, 84px); } /* below the sticky header, so a jump does not hide the title; the page measures the header, these numbers are for when it cannot */
   @media (max-width: 640px) { .score-section { scroll-margin-top: var(--jump-margin, 124px); } }
   @media (max-width: 359px) { .score-section { scroll-margin-top: var(--jump-margin, 156px); } }
@@ -359,8 +348,17 @@
     background: rgba(255, 255, 255, 0.05); color: var(--muted); border: 1px solid #4a4a4a; white-space: nowrap;
   }
 
+  /* A wide screen: the matches side by side, and the agenda's days in three columns. */
+  @media (min-width: 900px) {
+    .panel-body.panel-cards:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+    .panel-cards > .score-section-intro { grid-column: 1 / -1; }
+    .panel-cards > .card { margin: 0; }
+    .upcoming-agenda { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 28px; align-items: start; }
+    .upcoming-agenda .upcoming-month { grid-column: 1 / -1; }
+  }
+
   footer {
-    max-width: 720px; margin: 48px auto 0; padding: 20px; text-align: center;
+    max-width: 1240px; margin: 48px auto 0; padding: 20px; text-align: center;
     color: var(--muted); font-size: 12px; border-top: 1px solid var(--line);
   }
   footer p { margin: 0 0 6px; }
@@ -375,8 +373,12 @@
     .account-group { flex: 1 1 100%; }
     .brand-word { font-size: 15px; }
     .signin-btn { font-size: 12px; padding: 9px 12px; white-space: nowrap; }
-    .primary-nav { padding: 0 16px 2px; }
-    .back-link, .content, .score-heading, .score-access { padding-left: 16px; padding-right: 16px; }
+    .score-top, .score-sports, .content { padding-left: 16px; padding-right: 16px; }
+    .back-link, .score-access-link { font-size: clamp(10px, 2.75vw, 11.5px); } /* both on one row down to 360 px; narrower, the access wraps below */
+    .score-sports { gap: 8px; }
+    .sport-tile { aspect-ratio: 1; min-height: 0; border-radius: 14px; font-size: 10px; }
+    .sport-tile svg { width: 27px; height: 27px; }
+    .sport-soon { font-size: 7.5px; letter-spacing: 0.02em; }
     .upcoming-item { grid-template-columns: minmax(0, 1fr); }
     .upcoming-chip { grid-row: 1; justify-self: start; }
     .upcoming-teams { grid-row: 2; grid-column: 1; margin-top: 4px; }
@@ -409,28 +411,26 @@
 </header>
 <p class="signin-status" id="signin-status"></p>
 
-<nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
-  <a class="nav-link" href="/" data-i18n="shell.nav.home">Inicio</a>
-  <a class="nav-link is-active" href="/#experiences" aria-current="page" data-i18n="shell.nav.experiences">Experiencias</a>
-  <a class="nav-link" href="/leaderboards.html" data-i18n="shell.nav.leaderboards">Clasificaciones</a>
-  <a class="nav-link" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
-</nav>
+<h1 class="sr-only" id="score-title">URBANO Score</h1>
 
+<div class="score-top">
 <a class="back-link" href="/" data-i18n="pred.back">← Volver a URBANO Gaming</a>
-
-<section class="score-heading" aria-labelledby="score-title">
-  <h1 id="score-title">URBANO Score</h1>
-  <p class="score-descriptor" data-i18n="pred.descriptor">Tus predicciones deportivas</p>
-  <p class="score-scope" data-i18n="pred.scope">Por ahora solo hay fútbol disponible.</p>
-</section>
 
 <!-- The separate, always visible way into the history: what the person sent and the prizes of FINISHED matches. It points to the history
      section below, which exists once the list has been drawn (with or without matches). Chosen while the list is still loading, it takes the
      person there as soon as it is; if the list cannot be loaded there is no history to go to, and the page says so instead. -->
 <nav class="score-access" aria-label="Accesos de URBANO Score" data-i18n-attr="aria-label:pred.access.label">
   <a class="score-access-link" id="score-access-history" href="#historial" data-i18n="pred.access.history">Mis participaciones y premios</a>
-  <p class="score-access-note" data-i18n="pred.access.note">Tus participaciones en partidos finalizados y el estado de tus premios.</p>
 </nav>
+</div>
+
+<!-- The sports. Only soccer is played for now: the others are announced and cannot be chosen, so the list below is always soccer's. -->
+<div class="score-sports" role="group" aria-label="Deporte" data-i18n-attr="aria-label:pred.sport.label">
+  <button type="button" class="sport-tile" data-sport="soccer" aria-pressed="true"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M24 15l8 6-3 9H19l-3-9zM24 15V5M32 21l10-3M29 30l6 9M19 30l-6 9M16 21L6 18"/></svg><span class="sport-name" data-i18n="pred.sport.soccer">Fútbol</span></button>
+  <button type="button" class="sport-tile" data-sport="basketball" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M5 24h38M24 5v38M11 11c7 6 7 20 0 26M37 11c-7 6-7 20 0 26"/></svg><span class="sport-name" data-i18n="pred.sport.basketball">Básquetbol</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+  <button type="button" class="sport-tile" data-sport="football" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M9 39C3 27 17 5 39 9c6 12-8 34-30 30zM18 30l12-12M20 24l4 4M24 20l4 4"/></svg><span class="sport-name" data-i18n="pred.sport.football">Fútbol americano</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+  <button type="button" class="sport-tile" data-sport="baseball" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M13 9c7 8 7 22 0 30M35 9c-7 8-7 22 0 30M15 17l5-1M16 24h5M15 31l5 1M33 17l-5-1M32 24h-5M33 31l-5 1"/></svg><span class="sport-name" data-i18n="pred.sport.baseball">Béisbol</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+</div>
 
 <div class="content" id="content">
   <div class="empty-state" data-i18n="pred.loading">Cargando URBANO Score…</div>
@@ -581,13 +581,18 @@
     "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación.",
     "pred.title": "URBANO Score — URBANO Gaming",
     "pred.back": "← Volver a URBANO Gaming",
-    "pred.loading": "Cargando URBANO Score…",
     "pred.descriptor": "Tus predicciones deportivas",
     "pred.scope": "Por ahora solo hay fútbol disponible.",
+    "pred.sport.label": "Deporte",
+    "pred.sport.soccer": "Fútbol",
+    "pred.sport.basketball": "Básquetbol",
+    "pred.sport.football": "Fútbol americano",
+    "pred.sport.baseball": "Béisbol",
+    "pred.sport.soon": "Próximamente",
+    "pred.loading": "Cargando URBANO Score…",
     "pred.empty": "Todavía no hay partidos abiertos para predicciones — volvé pronto.",
     "pred.access.label": "Accesos de URBANO Score",
     "pred.access.history": "Mis participaciones y premios",
-    "pred.access.note": "Tus participaciones en partidos finalizados y el estado de tus premios.",
     "pred.lineup.title": "Cartelera",
     "pred.lineup.upcomingTitle": "Próximos partidos",
     "pred.lineup.upcomingNote": "Por ahora no están abiertos para participar. Fechas y horarios informativos: pueden cambiar. Hora de Honduras.",
@@ -3147,7 +3152,7 @@ function buildLineup(cards) {
   // The preselection (matches that are only announced). It stays hidden until the list has something to say, and it only ever lists matches the
   // server does not have open: the others are cards above.
   const upcoming = buildPanel("upcoming", {
-    level: 3, titleKey: "pred.lineup.upcomingTitle", openByDefault: false,
+    level: 3, titleKey: "pred.lineup.upcomingTitle", openByDefault: !cards.length, // nothing open to predict: the coming matches are what there is to see
     badge: `<span class="upcoming-chip upcoming-soon" ${ix("upcoming.state.next")}>${tx("upcoming.state.next")}</span>`,
   });
   upcoming.id = "lineup-upcoming";
