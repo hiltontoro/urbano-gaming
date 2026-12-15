@@ -3,6 +3,10 @@ import { STANDARD_BOARD } from "../board";
 import { STANDARD_CONTENT, wheelFor } from "../content";
 import {
   answerDuel,
+  pickDuel,
+  startDuelClock,
+  stopDuelClock,
+  voteDuel,
   answerQuiz,
   chooseDuelOpponent,
   chooseOption,
@@ -401,7 +405,7 @@ function perform(store: RoomStore, code: unknown, token: unknown, action: Record
     // a new game starts with no selfie in use; what the album holds stays until the room closes
     for (const id of Object.keys(room.current)) dropCurrent(room, id);
     room.game = createGame(
-      { playerIds: room.members.map((m) => m.id), ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
+      { playerIds: room.members.map((m) => m.id), duelMenu: true, ...room.settings, noAlcohol: room.members.filter((m) => m.noAlcohol).map((m) => m.id) },
       now
     );
     return;
@@ -434,6 +438,18 @@ function perform(store: RoomStore, code: unknown, token: unknown, action: Record
       return;
     case "duelReady":
       room.game = readyDuel(game, me, n("turnSeq"), now);
+      return;
+    case "duelPick":
+      room.game = pickDuel(game, me, n("turnSeq"), action.choice as string, now);
+      return;
+    case "duelClockStart":
+      room.game = startDuelClock(game, me, n("turnSeq"), now);
+      return;
+    case "duelClockStop":
+      room.game = stopDuelClock(game, me, n("turnSeq"), n("elapsedMs"), now);
+      return;
+    case "duelVote":
+      room.game = voteDuel(game, me, n("turnSeq"), action.winnerId as string, now);
       return;
     case "duelAnswer":
       room.game = answerDuel(game, me, n("turnSeq"), n("question"), n("value"), now);

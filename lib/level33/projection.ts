@@ -1,4 +1,5 @@
-import type { EntryInput } from "./types";
+import type {
+  DuelChoice, EntryInput } from "./types";
 import type { Challenge, ChallengeFormat, Color, Wheel, Game, PlayerState, PlayerStats, Turn, TurnEvent } from "./types";
 
 /**
@@ -48,9 +49,14 @@ export type EventView =
       openedAt: number;
       answered: Record<string, number>;
       last: { index: number; winnerId: string | null } | null;
+      topic: DuelChoice | null;
+      clock: { started: string[]; tapped: string[] } | null;
+      /** Who judges the drink and who has; only your own vote comes back. */
+      chug: { judges: string[]; voted: string[]; yourVote: string | null } | null;
       /** Only for the two duelists, and only up to the question now open (VI-3); never how it was shuffled. */
       questions: { id: string }[] | null;
     }
+  | { kind: "DUEL_PICK"; opponentId: string; choices: DuelChoice[] }
   | { kind: "SHOT"; candidates: string[] }
   | { kind: "ROULETTE"; wheel: Wheel; openedAt: number; startAngle: number; speed: number }
   | { kind: "CHOICE"; cardId: string };
@@ -188,9 +194,16 @@ function eventView(turn: Turn, event: TurnEvent, viewerId: string | null, now: n
         openedAt: event.openedAt,
         answered: { ...event.answered },
         last: event.last ? { ...event.last } : null,
+        topic: event.topic ?? null,
+        clock: event.clock ? { started: [...event.clock.started], tapped: [...event.clock.tapped] } : null,
+        chug: event.chug
+          ? { judges: [...event.chug.judges], voted: [...event.chug.voted], yourVote: (viewerId !== null ? event.secret.votes?.[viewerId] : undefined) ?? null }
+          : null,
         questions: duelist ? event.questions.slice(0, visible).map((q) => ({ id: q.id })) : null,
       };
     }
+    case "DUEL_PICK":
+      return { kind: "DUEL_PICK", opponentId: event.opponentId, choices: [...event.choices] };
     case "SHOT":
       return { kind: "SHOT", candidates: [...event.candidates] };
     case "DUEL_CHOICE":

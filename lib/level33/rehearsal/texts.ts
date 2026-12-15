@@ -221,10 +221,73 @@ const QUESTIONS: readonly (readonly [string, string, string, string, string])[] 
   ["¿Cuánto es 30 dividido entre un medio, más 10?", "70", "25", "40", "20"],
   ["3 entradas de 12 y pagas con 50. ¿Cuánto te devuelven?", "14", "12", "16", "24"],
   ["¿Cuántos minutos son dos horas y media?", "150", "120", "180", "130"],
+  // Honduras (Q-45 to Q-60)
+  ["¿Cuál es la capital de Honduras?", "Tegucigalpa", "San Pedro Sula", "Comayagua", "La Ceiba"],
+  ["¿Cómo se llama la moneda de Honduras?", "Lempira", "Quetzal", "Colón", "Córdoba"],
+  ["¿Cuál es el ave nacional de Honduras?", "La guara roja", "El tucán", "El quetzal", "El zopilote"],
+  ["¿Cuál es el árbol nacional de Honduras?", "El pino", "La ceiba", "El roble", "La caoba"],
+  ["¿Cuál es la flor nacional de Honduras?", "La orquídea", "La rosa", "La flor de izote", "El girasol"],
+  ["¿En qué departamento están las ruinas de Copán?", "Copán", "Lempira", "Comayagua", "Olancho"],
+  ["¿Cuántos departamentos tiene Honduras?", "18", "14", "22", "16"],
+  ["¿En qué año se independizó Honduras de España?", "1821", "1810", "1838", "1900"],
+  ["¿Cuál es el lago natural más grande de Honduras?", "El lago de Yojoa", "La laguna de Caratasca", "El lago de Ilopango", "El lago Atitlán"],
+  ["¿Cuál es el departamento más grande de Honduras?", "Olancho", "Gracias a Dios", "Cortés", "Yoro"],
+  ["¿Cuál es la isla más grande de las Islas de la Bahía?", "Roatán", "Utila", "Guanaja", "Cayo Cochino"],
+  ["¿Cuántas estrellas tiene la bandera de Honduras?", "5", "3", "6", "1"],
+  ["¿En qué ciudad nació Francisco Morazán?", "Tegucigalpa", "Comayagua", "Gracias", "Choluteca"],
+  ["¿Qué plato lleva tortilla de harina, frijoles y mantequilla?", "La baleada", "La pupusa", "El gallo pinto", "El tamal"],
+  ["¿En qué departamento está Puerto Cortés?", "Cortés", "Atlántida", "Colón", "Valle"],
+  ["¿Qué océano o mar baña la costa norte de Honduras?", "El mar Caribe", "El océano Pacífico", "El mar Mediterráneo", "El océano Índico"],
+  // Fútbol (Q-61 to Q-76)
+  ["¿Qué selección ganó el Mundial de 2022?", "Argentina", "Francia", "Brasil", "Croacia"],
+  ["¿Qué selección ganó el Mundial de 2018?", "Francia", "Croacia", "Alemania", "Bélgica"],
+  ["¿Qué selección ganó el Mundial de 2014?", "Alemania", "Argentina", "Brasil", "Países Bajos"],
+  ["¿Qué selección ganó el Mundial de 2010?", "España", "Países Bajos", "Uruguay", "Italia"],
+  ["¿Qué selección ha ganado más Mundiales masculinos?", "Brasil", "Alemania", "Italia", "Argentina"],
+  ["¿Dónde se jugó el primer Mundial, en 1930?", "Uruguay", "Italia", "Brasil", "Francia"],
+  ["¿A cuántos metros de la portería se cobra un penal?", "11", "9", "12", "16"],
+  ["¿Cuántos minutos dura un partido sin contar el añadido?", "90", "80", "100", "70"],
+  ["¿En qué Mundial jugó Honduras por primera vez?", "España 1982", "México 1986", "Italia 1990", "Sudáfrica 2010"],
+  ["¿Cómo se llama el estadio del Real Madrid?", "Santiago Bernabéu", "Camp Nou", "Metropolitano", "Mestalla"],
+  ["¿En qué país nació Lionel Messi?", "Argentina", "España", "Uruguay", "Italia"],
+  ["¿En qué país nació Cristiano Ronaldo?", "Portugal", "Brasil", "España", "Francia"],
+  ["¿Con qué tarjeta se expulsa a un jugador?", "Roja", "Amarilla", "Azul", "Negra"],
+  ["¿A qué selección le hizo Maradona «la mano de Dios»?", "Inglaterra", "Alemania", "Bélgica", "Italia"],
+  ["¿Cuántos cuartos de círculo de esquina tiene una cancha?", "4", "2", "6", "8"],
+  ["¿Qué jugador puede usar las manos dentro de su área?", "El portero", "El capitán", "El defensa central", "Ninguno"],
+  // Cine y música (Q-77 to Q-92)
+  ["¿Quién dirigió la película «Titanic»?", "James Cameron", "Steven Spielberg", "George Lucas", "Tim Burton"],
+  ["¿Quién escribió los libros de Harry Potter?", "J. K. Rowling", "Stephenie Meyer", "J. R. R. Tolkien", "Suzanne Collins"],
+  ["¿A quién le dicen el Rey del Pop?", "Michael Jackson", "Elvis Presley", "Prince", "Freddie Mercury"],
+  ["¿Cómo se llama el vaquero de «Toy Story»?", "Woody", "Buzz", "Andy", "Rex"],
+  ["¿Cómo se llama el león protagonista de «El rey león»?", "Simba", "Mufasa", "Scar", "Nala"],
+  ["¿De qué país es Shakira?", "Colombia", "México", "España", "Venezuela"],
+  ["¿De dónde es Bad Bunny?", "Puerto Rico", "Cuba", "República Dominicana", "Panamá"],
+  ["¿Cuántas cuerdas tiene una guitarra clásica?", "6", "4", "5", "8"],
+  ["¿Cuál es el nombre real de Spider-Man en la historia original?", "Peter Parker", "Bruce Wayne", "Clark Kent", "Tony Stark"],
+  ["¿Qué animal acompaña a Shrek y no para de hablar?", "Un burro", "Un gato", "Un caballo", "Un perro"],
+  ["¿En qué película aparece la frase «Hakuna matata»?", "El rey león", "Tarzán", "Madagascar", "El libro de la selva"],
+  ["¿Qué banda tenía como cantante a Freddie Mercury?", "Queen", "The Beatles", "Kiss", "The Rolling Stones"],
+  ["¿De qué ciudad era la banda The Beatles?", "Liverpool", "Londres", "Mánchester", "Dublín"],
+  ["¿Cómo se llama el muñeco de nieve de «Frozen»?", "Olaf", "Sven", "Kristoff", "Hans"],
+  ["¿Qué superhéroe vive en Ciudad Gótica?", "Batman", "Superman", "Flash", "Thor"],
+  ["¿Cuántas películas principales tiene la saga «El señor de los anillos»?", "3", "2", "4", "7"],
 ];
+
+/** "M-x-7-8" is seven times eight; the wrong answers sit close enough to make it worth working out. */
+function mathText(id: string, order: readonly number[]): { text: string; options: string[] } {
+  const [, op, first, second] = id.split("-");
+  const a = Number(first);
+  const b = Number(second);
+  const right = op === "a" ? a + b : op === "s" ? a - b : a * b;
+  const near = [[10, -1, 2], [-10, 1, -2], [1, -1, 10]][(a + b) % 3];
+  const options = [right, ...near.map((n) => right + n)].map(String);
+  return { text: `¿Cuánto es ${a} ${op === "a" ? "+" : op === "s" ? "−" : "×"} ${b}?`, options: order.map((i) => options[i]) };
+}
 
 /** A question as it is shown: the options in the shuffled order of this asking. */
 export function questionText(id: string, order: readonly number[]): { text: string; options: string[] } {
+  if (id.startsWith("M-")) return mathText(id, order);
   const [text, ...options] = QUESTIONS[(Math.max(1, number(id)) - 1) % QUESTIONS.length];
   return { text, options: order.map((i) => options[i]) };
 }

@@ -311,10 +311,10 @@ describe("a round challenge through each viewer's eyes (VI-3)", () => {
 
   it("shows who has tapped the clock but not when", () => {
     const { g: g0, at, content } = opened("P-11");
-    const g = tapClock(startClock(g0, "a", 1, at + 3000, { content }), "a", 1, 5123, at + 3000 + 5150, { content });
+    const g = tapClock(startClock(g0, "a", 1, at + 3000, { content }), "a", 1, 10123, at + 3000 + 10150, { content });
     for (const viewer of ["a", "b", null]) {
-      expect(see(g, viewer, at + 9000)).toMatchObject({ mechanic: "TIMED_TAP", tapped: ["a"], targetMs: 5000 });
-      expect(raw(g, viewer, at + 9000)).not.toContain("5123");
+      expect(see(g, viewer, at + 14000)).toMatchObject({ mechanic: "TIMED_TAP", tapped: ["a"], targetMs: 10000 });
+      expect(raw(g, viewer, at + 9000)).not.toContain("10123");
       expect(raw(g, viewer, at + 9000)).not.toContain('"taps"');
     }
   });

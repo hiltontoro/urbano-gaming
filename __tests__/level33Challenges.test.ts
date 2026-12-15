@@ -501,10 +501,10 @@ describe("Stop the Clock (catalog M3)", () => {
   /** Starts at GO and stops `ms` later by the phone's count; the request arrives 40 ms after that. */
   const tap = (g: Game, id: string, ms: number) => tapClock(start(g, id), id, 1, ms, GO + ms + 40, { content });
 
-  it("waits for each player to start their own clock, and asks them to stop it at five", () => {
+  it("waits for each player to start their own clock, and asks them to stop it at ten", () => {
     const g = open();
-    expect(clock(g)).toMatchObject({ mechanic: "TIMED_TAP", targetMs: 5000, started: [], tapped: [], deadline: OPEN + 60_000 });
-    expectCode(() => tapClock(g, "a", 1, 5000, GO, { content }), "WRONG_PHASE");
+    expect(clock(g)).toMatchObject({ mechanic: "TIMED_TAP", targetMs: 10000, started: [], tapped: [], deadline: OPEN + 60_000 });
+    expectCode(() => tapClock(g, "a", 1, 10000, GO, { content }), "WRONG_PHASE");
     const going = start(g, "a");
     expect(clock(going).started).toEqual(["a"]);
     expect(clock(going).tapped).toEqual([]);
@@ -513,30 +513,30 @@ describe("Stop the Clock (catalog M3)", () => {
 
   it("ranks the stops by how close they were", () => {
     let g = open();
-    g = tap(g, "a", 5100); // off by 100
-    g = tap(g, "b", 4990); // off by 10
-    g = tap(g, "c", 6000); // off by 1000
+    g = tap(g, "a", 10100); // off by 100
+    g = tap(g, "b", 9990); // off by 10
+    g = tap(g, "c", 11000); // off by 1000
     expect(clock(g).tapped).toEqual(["a", "b", "c"]);
-    expect(JSON.stringify({ ...clock(g), secret: null })).not.toContain("5100");
-    g = tap(g, "d", 4700); // off by 300
+    expect(JSON.stringify({ ...clock(g), secret: null })).not.toContain("10100");
+    g = tap(g, "d", 9700); // off by 300
     expect(g.lastChallenge).toMatchObject({ mechanic: "TIMED_TAP", points: { b: 10, a: 6, d: 3 }, offBy: { a: 100, b: 10, c: 1000, d: 300 } });
   });
 
   it("counts one stop each, and believes the phone only within the latency window of what the server saw", () => {
-    const g = tap(open(), "a", 5000);
-    expect(tapClock(g, "a", 1, 4000, GO + 9000, { content })).toEqual(g);
+    const g = tap(open(), "a", 10000);
+    expect(tapClock(g, "a", 1, 9000, GO + 9000, { content })).toEqual(g);
     const claimed = (ms: number, seen: number) => clock(tapClock(start(open(), "b"), "b", 1, ms, GO + seen, { content })).secret.taps.b;
-    expect(claimed(5000, 7000)).toBe(6750); // claims far less than passed
-    expect(claimed(9000, 5200)).toBe(5450); // claims far more
-    expect(claimed(5000, 5200)).toBe(5000); // inside the window
-    expect(claimed(Number.NaN, 5200)).toBe(5200);
+    expect(claimed(10000, 12000)).toBe(11750); // claims far less than passed
+    expect(claimed(14000, 10200)).toBe(10450); // claims far more
+    expect(claimed(10000, 10200)).toBe(10000); // inside the window
+    expect(claimed(Number.NaN, 10200)).toBe(10200);
   });
 
   it("closes at the deadline with whoever stopped, and skips it when too few did", () => {
     let g = open();
-    for (const [id, ms] of [["a", 5000], ["b", 5400], ["c", 3000]] as const) g = tap(g, id, ms);
+    for (const [id, ms] of [["a", 10000], ["b", 10400], ["c", 8000]] as const) g = tap(g, id, ms);
     expect(tick(g, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 10, b: 6 } }); // three ranked: two places
-    const few = tap(tap(open(), "a", 5000), "b", 5100);
+    const few = tap(tap(open(), "a", 10000), "b", 10100);
     expect(tick(few, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: true });
   });
 });

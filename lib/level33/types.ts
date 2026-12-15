@@ -154,6 +154,8 @@ export type AwardId = "MOST_STEPS" | "MOST_CHALLENGES" | "MOST_TRUTH_OR_DARE" | 
 export interface Content {
   /** Identifiers of the multiple-choice questions; their words are in the story pack. */
   questions: readonly string[];
+  /** The questions of each topic a duel can be about. */
+  duelTopics: Partial<Record<DuelChoice, readonly string[]>>;
   decrees: readonly DecreeDef[];
   truthOrDare: readonly TruthOrDareCard[];
   choices: readonly ChoiceCard[];
@@ -264,8 +266,25 @@ export interface DuelChoiceEvent {
   candidates: string[];
 }
 
+/** Questions on a topic, the sum-and-times kind, the stopwatch, or who drinks fastest (rooms with alcohol). */
+export type DuelChoice = "GENERAL" | "HONDURAS" | "FUTBOL" | "CINE" | "MATH" | "CLOCK" | "CHUG";
+
+/** The opponent is known; the player in turn says what they duel at. */
+export interface DuelPickEvent {
+  kind: "DUEL_PICK";
+  opponentId: string;
+  steal: boolean;
+  choices: DuelChoice[];
+}
+
 export interface DuelEvent {
   kind: "DUEL";
+  /** Absent in a duel without the menu: plain questions. */
+  topic?: DuelChoice;
+  /** CLOCK: who has started and stopped their own stopwatch. */
+  clock?: { started: string[]; tapped: string[] };
+  /** CHUG: who says who won, and who has said it. */
+  chug?: { judges: string[]; voted: string[] };
   /** CF-5: the winner takes the points from the loser instead of the usual +3 and -1. */
   steal: boolean;
   opponentId: string;
@@ -281,7 +300,13 @@ export interface DuelEvent {
   answered: Record<string, number>;
   /** Who took the question just closed; nobody when both missed it. */
   last: { index: number; winnerId: string | null } | null;
-  secret: { keys: number[]; answers: Record<string, DuelAnswer[]> };
+  secret: {
+    keys: number[];
+    answers: Record<string, DuelAnswer[]>;
+    starts?: Record<string, number>;
+    taps?: Record<string, number>;
+    votes?: Record<string, string>;
+  };
 }
 
 export interface RouletteEvent {
@@ -306,7 +331,7 @@ export interface ShotEvent {
   candidates: string[];
 }
 
-export type TurnEvent = ShotEvent | TruthOrDareEvent | DuelChoiceEvent | DuelEvent | RouletteEvent | ChoiceEvent;
+export type TurnEvent = ShotEvent | TruthOrDareEvent | DuelPickEvent | DuelChoiceEvent | DuelEvent | RouletteEvent | ChoiceEvent;
 
 /** What everybody may know about the last event that closed (VI-2). */
 export type EventResult =
@@ -324,6 +349,9 @@ export type EventResult =
     }
   | {
       kind: "DUEL";
+      topic?: DuelChoice;
+      /** CLOCK: how far each one stopped from the target; null when they never stopped. */
+      offBy?: { player: number | null; opponent: number | null };
       turnSeq: number;
       playerId: string;
       opponentId: string | null;
@@ -562,6 +590,8 @@ export interface Game {
   usedQuestions: string[];
   /** The challenge asked to open the first round, when it can be played. */
   openingChallenges: readonly string[];
+  /** The player in turn picks what the duel is about. */
+  duelMenu?: boolean;
   lastMove: LastMove | null;
   /** True: the game moves on by itself when a player takes too long. False (the default): it waits. */
   turnTimer: boolean;
@@ -620,6 +650,7 @@ export interface GameInput {
   /** Off by default: nobody is hurried to roll or choose, and a round's game waits to be started. */
   turnTimer?: boolean;
   openingChallenges?: readonly string[];
+  duelMenu?: boolean;
   /** Tests and the simulation only: false plays without round challenges. */
   roundChallenges?: boolean;
 }
