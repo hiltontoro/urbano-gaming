@@ -262,7 +262,7 @@
     "P-07": "Elige a una persona. Puntúa quien coincida con la mayoría.",
     "P-09": "Elige un número. Gana el más bajo que nadie más haya elegido.",
     "P-10": "Seguro o arriesgado: arriesgar paga solo si pocos arriesgan.",
-    "P-11": "Toca EMPEZAR y para el reloj cuando creas que van 5 segundos. Se esconde al primer segundo.",
+    "P-11": "Toca EMPEZAR y para el reloj cuando creas que van 10 segundos. Se esconde en el segundo 7.",
     "P-14": "Cinco preguntas. Gana quien acierte más, y más rápido.",
     "P-15": "Di si cada frase es verdadera o falsa."
   };
@@ -1125,7 +1125,7 @@
       } else if (e.kind === "DUEL") {
         if (e.outcome !== "NO_OPPONENT" && e.points.player !== e.points.opponent) sheet.classList.add("ug-win");
         if (e.outcome === "NO_OPPONENT") add(sheet, el("p", "No había rival para el duelo."));
-        else add(sheet, el("div", e.correct.player + " – " + e.correct.opponent, { class: "big" }), el("p", faceOf(e.playerId) + " " + signed(e.points.player) + " · " + faceOf(e.opponentId) + " " + signed(e.points.opponent)));
+        else add(sheet, duelScore(e), el("p", faceOf(e.playerId) + " " + signed(e.points.player) + " · " + faceOf(e.opponentId) + " " + signed(e.points.opponent)));
       } else if (e.kind === "ROULETTE") add(sheet, el("p", e.wheel === "BAD" ? "La ruleta negra paró en" : "La ruleta de la suerte paró en"), el("div", item.sector || signed(e.points), { class: "big" }), drinkNote(item.sector));
       else if (e.kind === "SHOT") add(sheet, el("div", e.targetId ? "🥃 " + faceOf(e.targetId) : e.automatic ? "Nadie toma" : "🥃 " + signed(e.points), { class: "big" }), el("p", e.targetId ? who + " le mandó el trago." : ""));
       else add(sheet, el("div", signed(e.points), { class: "big" }), el("p", e.option === 0 ? "Fue a lo seguro." : "Arriesgó."));
@@ -1184,8 +1184,22 @@
       head(sheet, who, "⚔️ Duelo", turn.deadline);
       add(sheet, el("p", mine ? "Elige a quién retar. Quien gane le quita puntos al otro." : "Está eligiendo rival."));
       if (mine) { var r = row(); e.candidates.forEach(function (id) { add(r, button(faceOf(id), function () { act({ type: "opponent", turnSeq: seq, opponentId: id }); })); }); add(sheet, r); }
+    } else if (e.kind === "DUEL_PICK") {
+      head(sheet, who + " contra " + faceOf(e.opponentId), "⚔️ Elige el duelo", turn.deadline);
+      if (!mine) add(sheet, el("p", "Está eligiendo en qué se van a batir.", { class: "mute" }));
+      else {
+        var menu = el("div", null, { class: "choices" });
+        e.choices.forEach(function (choice) { menu.appendChild(button(DUELS[choice] || choice, function () { act({ type: "duelPick", turnSeq: seq, choice: choice }); }, "ghost")); });
+        add(sheet, menu);
+      }
+    } else if (e.kind === "DUEL" && e.clock) {
+      contestHead(sheet, e, turn);
+      clockDuel(sheet, e, turn, seq);
+    } else if (e.kind === "DUEL" && e.chug) {
+      contestHead(sheet, e, turn);
+      chugDuel(sheet, e, turn, seq);
     } else if (e.kind === "DUEL") {
-      head(sheet, "Pregunta " + Math.min(e.index + 1, e.questionCount) + " de " + e.questionCount, "⚔️ " + who + " contra " + faceOf(e.opponentId), turn.deadline);
+      head(sheet, (e.topic ? DUELS[e.topic] + " · " : "") + "Pregunta " + Math.min(e.index + 1, e.questionCount) + " de " + e.questionCount, "⚔️ " + who + " contra " + faceOf(e.opponentId), turn.deadline);
       if (e.last) add(sheet, el("p", e.last.winnerId ? "⚡ " + faceOf(e.last.winnerId) + " se llevó la anterior." : "Nadie acertó la anterior.", { class: "mute" }));
       if (turn.deadline === null) {
         var duelists = [turn.playerId, e.opponentId];
@@ -1227,6 +1241,59 @@
       if (mine) add(sheet, row(button(labels[0], function () { act({ type: "option", turnSeq: seq, option: 0 }); }, "ghost"), button(labels[1], function () { act({ type: "option", turnSeq: seq, option: 1 }); })));
       else add(sheet, el("p", "Está eligiendo entre: " + labels[0] + " / " + labels[1], { class: "mute" }));
     }
+  }
+
+  var DUELS = { GENERAL: "🧠 Cultura general", HONDURAS: "🇭🇳 Honduras", FUTBOL: "⚽ Fútbol", CINE: "🎬 Cine y música", MATH: "🧮 Matemáticas", CLOCK: "⏱️ Para el reloj", CHUG: "🥃 Trago más rápido" };
+
+  function contestHead(sheet, e, turn) {
+    head(sheet, DUELS[e.topic], "⚔️ " + faceOf(turn.playerId) + " contra " + faceOf(e.opponentId), turn.deadline);
+  }
+  // whoever runs the room can close a duel that somebody walked away from
+  function closeDuelButton(sheet, seq) {
+    if (view.you.isHost) add(sheet, row(button("Cerrar duelo", function () { act({ type: "skip", turnSeq: seq }); }, "ghost small")));
+  }
+  function clockDuel(sheet, e, turn, seq) {
+    var me = view.you.id, duelists = [turn.playerId, e.opponentId], key = "duel" + seq;
+    var local = tapLocal && tapLocal.round === key ? tapLocal : null;
+    add(sheet, el("p", "Paren el reloj cuando crean que van 10 segundos. Se esconde en el 7. Gana quien quede más cerca.", { class: "mute" }));
+    duelists.forEach(function (id) { add(sheet, el("p", (e.clock.tapped.indexOf(id) >= 0 ? "✅ " : "⏳ ") + faceOf(id))); });
+    if (duelists.indexOf(me) >= 0 && e.clock.tapped.indexOf(me) < 0) {
+      if (e.clock.started.indexOf(me) < 0 && !local) {
+        add(sheet, el("div", "0.00", { class: "big" }), row(button("EMPEZAR", function () {
+          if (busy) return;
+          tapLocal = { round: key, at: performance.now() };
+          act({ type: "duelClockStart", turnSeq: seq });
+          sigs.modal = "";
+          render();
+        })));
+      } else add(sheet, el("div", "?.??", { class: "big", id: "clock" }), row(button("PARAR", function () {
+        act({ type: "duelClockStop", turnSeq: seq, elapsedMs: local ? performance.now() - local.at : null });
+      })));
+    }
+    closeDuelButton(sheet, seq);
+  }
+  function chugDuel(sheet, e, turn, seq) {
+    var me = view.you.id, duelists = [turn.playerId, e.opponentId];
+    add(sheet, el("p", "A la cuenta de tres, ¡fondo! Gana quien termine primero. Quien no toma alcohol, compite con otra bebida."));
+    if (e.chug.judges.indexOf(me) < 0) add(sheet, el("p", duelists.indexOf(me) >= 0 ? "La mesa decide quién ganó." : "Miren quién termina primero.", { class: "mute" }));
+    else if (e.chug.yourVote) add(sheet, el("p", "Votaste por " + faceOf(e.chug.yourVote) + ". Han votado " + e.chug.voted.length + " de " + e.chug.judges.length + ".", { class: "mute" }));
+    else {
+      add(sheet, el("h2", "¿Quién ganó?"));
+      var r = row();
+      duelists.forEach(function (id) { add(r, button(faceOf(id), function () { act({ type: "duelVote", turnSeq: seq, winnerId: id }); })); });
+      add(sheet, r);
+    }
+    closeDuelButton(sheet, seq);
+  }
+
+  // how a duel ended, in the words of its kind
+  function duelScore(e) {
+    if (e.topic === "CLOCK") {
+      var far = function (ms) { return ms === null ? "no paró" : "a " + (ms / 1000).toFixed(2) + " s"; };
+      return el("p", faceOf(e.playerId) + " " + far(e.offBy.player) + " · " + faceOf(e.opponentId) + " " + far(e.offBy.opponent));
+    }
+    if (e.topic === "CHUG") return el("div", e.outcome === "DRAW" ? "Empate" : "🥃 " + faceOf(e.outcome === "WON" ? e.playerId : e.opponentId), { class: "big" });
+    return el("div", e.correct.player + " – " + e.correct.opponent, { class: "big" });
   }
 
   function fourChoices(sheet, question, send) {
@@ -1333,7 +1400,7 @@
     var clock = document.getElementById("clock");
     if (clock && tapLocal) {
       var elapsed = performance.now() - tapLocal.at;
-      clock.textContent = elapsed < 1000 ? (elapsed / 1000).toFixed(2) : "?.??";
+      clock.textContent = elapsed < 7000 ? (elapsed / 1000).toFixed(2) : "?.??";
     }
     requestAnimationFrame(animate);
   }

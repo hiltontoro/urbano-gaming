@@ -7,6 +7,10 @@ import {
   applyChoice,
   applyDuelAnswer,
   applyDuelReady,
+  applyDuelPick,
+  applyDuelClockStart,
+  applyDuelClockStop,
+  applyDuelVote,
   beginDuelClock,
   applyDuelOpponent,
   applyRouletteStop,
@@ -129,6 +133,7 @@ export function createGame(input: GameInput, now: number, deps?: Partial<Deps>):
     lastEvent: null,
     usedQuestions: [],
     openingChallenges: input.openingChallenges ?? [],
+    ...(input.duelMenu ? { duelMenu: true } : {}),
     lastMove: null,
     turnTimer: input.turnTimer === true,
     colors: {},
@@ -386,7 +391,8 @@ export function chooseRoute(
 export function skipWait(game: Game, turnSeq: number, now: number, deps?: Partial<Deps>): Game {
   return act(game, turnSeq, null, now, deps, (_m, turn) => {
     if (turn.phase === "EVENT" && turn.event?.kind === "DUEL" && turn.deadline === null) {
-      beginDuelClock(turn, turn.event, now); // the table is ready even if a phone has not said so
+      if (turn.event.clock || turn.event.chug) turn.deadline = now; // close it with what there is
+      else beginDuelClock(turn, turn.event, now); // the table is ready even if a phone has not said so
       return;
     }
     if (turn.phase === "EVENT" && !eventWaitsForTurnPlayer(turn)) throw new Level33Error("WRONG_PHASE", "this wait is not for one player");
@@ -456,6 +462,22 @@ export function voteTruthOrDare(
 /** CF-5: in a stealing duel the player in turn chooses the opponent. */
 export function chooseDuelOpponent(game: Game, actorId: string, turnSeq: number, opponentId: string, now: number, deps?: Partial<Deps>): Game {
   return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyDuelOpponent(m, turn, player, opponentId, now, d));
+}
+
+export function pickDuel(game: Game, actorId: string, turnSeq: number, choice: string, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, actorId, now, deps, (m, turn, player, d) => applyDuelPick(m, turn, player, choice, now, d));
+}
+
+export function startDuelClock(game: Game, actorId: string, turnSeq: number, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, null, now, deps, (m, turn) => applyDuelClockStart(m, turn, actorId, now));
+}
+
+export function stopDuelClock(game: Game, actorId: string, turnSeq: number, elapsedMs: unknown, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, null, now, deps, (m, turn, player, d) => applyDuelClockStop(m, turn, player, actorId, elapsedMs, now, d));
+}
+
+export function voteDuel(game: Game, voterId: string, turnSeq: number, winnerId: string, now: number, deps?: Partial<Deps>): Game {
+  return act(game, turnSeq, null, now, deps, (m, turn, player, d) => applyDuelVote(m, turn, player, voterId, winnerId, now, d));
 }
 
 /** DU-2: a duelist answers the question now open. */

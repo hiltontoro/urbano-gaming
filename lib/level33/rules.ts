@@ -53,6 +53,10 @@ export const DUEL_QUESTION_SECONDS = 15;
 export const DUEL_BETWEEN_SECONDS = 2;
 export const DUEL_WIN_POINTS = 3;
 export const DUEL_LOSS_POINTS = -1;
+/** Founder, 2026-12-14: the player in turn picks the kind of duel; these are the waits of the ones without questions. */
+export const DUEL_PICK_SECONDS = 20;
+export const DUEL_CLOCK_SECONDS = 60;
+export const DUEL_CHUG_SECONDS = 120;
 
 /** CF-5: a stealing duel. */
 export const DUEL_CHOOSE_SECONDS = 15;
@@ -93,7 +97,7 @@ export const DUEL_COUNTDOWN_SECONDS = 3;
 export const CHALLENGE_VOTE_SECONDS = 30;
 export const CHALLENGE_PICK_SECONDS = 20;
 export const CHALLENGE_TAP_SECONDS = 60;
-export const CHALLENGE_TAP_TARGET_MS = 5000;
+export const CHALLENGE_TAP_TARGET_MS = 10000;
 export const CHALLENGE_QUIZ_QUESTION_SECONDS = 15;
 export const CHALLENGE_MATH_QUESTIONS = 5;
 export const CHALLENGE_TRUE_FALSE_QUESTIONS = 6;
