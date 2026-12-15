@@ -1556,6 +1556,38 @@ describe("Identity notifications, intended action and sign-out", () => {
     h.close();
   });
 
+  it("marks on the header control what it is showing, for the stylesheet that draws it as an icon on a phone", async () => {
+    const h = createHarness(anaWithPassword);
+    await h.ready;
+    expect(h.header().getAttribute("data-urbano-state")).toBe("unauthenticated");
+    await openLogin(h);
+    await logInWith(h, "ana@example.com", PASSWORD);
+    expect(h.header().getAttribute("data-urbano-state")).toBe("authenticated");
+    (h.doc.querySelector("[data-urbano-signout]") as HTMLElement).click();
+    await h.flush();
+    expect(h.header().getAttribute("data-urbano-state")).toBe("unauthenticated");
+    h.close();
+  });
+
+  it("marks an account left without a name at the sign-in window's last step", async () => {
+    const h = createHarness({ passwords: { "half@example.com": PASSWORD } });
+    await openLogin(h);
+    await logInWith(h, "half@example.com", PASSWORD);
+    expect(h.header().getAttribute("data-urbano-state")).toBe("profile_incomplete");
+    await h.type("[data-display-name]", "Mitad");
+    await h.click("[data-continue]");
+    expect(h.header().getAttribute("data-urbano-state")).toBe("authenticated");
+    h.close();
+  });
+
+  it("marks a session that could not be verified, so the header keeps its worded buttons", async () => {
+    const h = createHarness({ ...ana, session: { identifier: "ana@example.com" }, startWithMemberFor: ["ana@example.com"] });
+    h.state.memberStatus = 500;
+    await h.ready;
+    expect(h.header().getAttribute("data-urbano-state")).toBe("unavailable");
+    h.close();
+  });
+
   it("the original onAuthStateChange keeps firing on every event, including token refreshes", async () => {
     const h = createHarness(ana);
     await h.ready;
