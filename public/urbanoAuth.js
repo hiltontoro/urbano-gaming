@@ -1959,6 +1959,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
         formOwner = result.authUserId;
         shownAuthUserId = result.authUserId;
         shownStatus = "profile_incomplete";
+        buttonEl.setAttribute("data-urbano-state", shownStatus);
         identityChangedUnderHeader = false;
         goTo("displayName", msg("auth.msg.incompleteLogin", "We found your sign-in but no finished account. Choose a display name to finish."));
       }
@@ -2290,6 +2291,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       formOwner = result.authUserId;
       shownAuthUserId = result.authUserId;
       shownStatus = "profile_incomplete";
+      buttonEl.setAttribute("data-urbano-state", shownStatus);
       // The panel has just taken this identity in. A later auth event of the SAME person (updateUser reports USER_UPDATED) must not be
       // read as "somebody else signed in", which would rebuild the name step under their hands and drop the save that is in flight.
       identityChangedUnderHeader = false;
@@ -2396,6 +2398,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       buttonEl.textContent = hi;
     }
     buttonEl.style.visibility = "";
+    // What the header shows, for the stylesheet that draws this control as an icon on a phone (public/urbanoMenu.js).
+    buttonEl.setAttribute("data-urbano-state", "authenticated");
   }
 
   function leaveUnverified() {
@@ -2450,6 +2454,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     formOwner = profileIncomplete ? authUserId || null : null;
     profileWriteUncertain = false;
     shownStatus = profileIncomplete ? "profile_incomplete" : "unauthenticated";
+    buttonEl.setAttribute("data-urbano-state", shownStatus);
     abandonFlow();
     if (accountLink) {
       accountLink.hidden = true;
@@ -2644,6 +2649,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     formOwner = null;
     shownAuthUserId = null;
     shownStatus = "unavailable";
+    buttonEl.setAttribute("data-urbano-state", "unavailable");
     buttonEl.style.visibility = "";
     buttonEl.style.display = "";
     if (accountLink) accountLink.hidden = true;
