@@ -35,6 +35,7 @@ const lifetime = vi.hoisted(() => ({
   create: vi.fn(),
   disband: vi.fn(),
   list: vi.fn(),
+  taken: vi.fn(),
 }));
 
 vi.mock("@/lib/gaming/competitions/db/supabaseLifetimeTeamsRepository", async () => {
@@ -47,6 +48,7 @@ vi.mock("@/lib/gaming/competitions/db/supabaseLifetimeTeamsRepository", async ()
     createLifetimeTeam(...args: unknown[]) { lifetime.order.push("store"); return lifetime.create(...args); }
     disbandLifetimeTeam(...args: unknown[]) { lifetime.order.push("store"); return lifetime.disband(...args); }
     listActiveTeamsOfMember(...args: unknown[]) { lifetime.order.push("store"); return lifetime.list(...args); }
+    isTeamNameTaken(...args: unknown[]) { lifetime.order.push("store"); return lifetime.taken(...args); }
   }
   return { ...actual, SupabaseLifetimeTeamsRepository: RecordingRepository };
 });
@@ -665,7 +667,7 @@ describe("F15 — the existing routes and the V1 behaviour are unchanged, and th
   });
 
   it("no pre-existing route file mentions the lifetime adapter or the foundation", () => {
-    const own = new Set(["app/api/gaming/competitions/lifetime-teams/route.ts", "app/api/gaming/competitions/lifetime-teams/[lifetimeTeamId]/disband/route.ts"]);
+    const own = new Set(["app/api/gaming/competitions/lifetime-teams/route.ts", "app/api/gaming/competitions/lifetime-teams/[lifetimeTeamId]/disband/route.ts", "app/api/gaming/competitions/lifetime-teams/name-availability/route.ts"]);
     const others = findRouteFiles(path.join(ROOT, "app", "api")).map(unix).filter((f) => !own.has(f));
     expect(others.length).toBeGreaterThan(100);
     expect(others.filter((f) => /lifetimeHttp|lifetimeTeams|LifetimeTeam|SupabaseLifetime/.test(readFileSync(path.join(ROOT, f), "utf8")))).toEqual([]);
@@ -677,5 +679,30 @@ describe("F15 — the existing routes and the V1 behaviour are unchanged, and th
     expect(Object.keys(list).sort()).toEqual(["GET", "POST", "dynamic"]);
     expect(list.dynamic).toBe("force-dynamic");
     expect(Object.keys(disband).sort()).toEqual(["POST"]);
+  });
+});
+
+describe("GET team name availability", () => {
+  const route = "../app/api/gaming/competitions/lifetime-teams/name-availability/route";
+  const ask = async (name: string) => {
+    vi.mocked(httpAuth.getSupabaseCredentials).mockReturnValue(CREDENTIALS);
+    vi.mocked(httpAuth.requireGamingMember).mockResolvedValue({ gamingMemberId: SESSION } as never);
+    process.env.COMPETITIONS_SCHEMA_READY = "true";
+    return send("name", (await load(route)).GET!, new Request(`${LIST_URL}/name-availability?name=${encodeURIComponent(name)}`));
+  };
+
+  it("answers one boolean, for the name as it would be stored", async () => {
+    lifetime.taken.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const taken = await ask("  Los   Halcones ");
+    expect([taken.status, await taken.json()]).toEqual([200, { available: false }]);
+    expect(lifetime.taken).toHaveBeenLastCalledWith("Los Halcones");
+    const free = await ask("Las Aguilas");
+    expect([free.status, await free.json()]).toEqual([200, { available: true }]);
+  });
+
+  it("refuses a name creation would refuse, without building a repository", async () => {
+    const before = lifetime.constructed.length;
+    expect((await ask("x")).status).toBe(400);
+    expect(lifetime.constructed.length).toBe(before);
   });
 });

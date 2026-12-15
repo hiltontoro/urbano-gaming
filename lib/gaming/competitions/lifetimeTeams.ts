@@ -396,6 +396,8 @@ export function deriveRegistrationState(facts: RegistrationFacts): CompetitionRe
 
 export interface LifetimeTeamsStore {
   createLifetimeTeam(creatorGamingMemberId: string, name: string): Promise<LifetimeTeamCreated>;
+  /** Whether an active team already carries this name, ignoring case and spaces (the database's own uniqueness rule). A hint for the form: creation decides. */
+  isTeamNameTaken(name: string): Promise<boolean>;
   disbandLifetimeTeam(lifetimeTeamId: string, actorGamingMemberId: string): Promise<LifetimeTeamDisbanded>;
   proposeMembership(lifetimeTeamId: string, actorGamingMemberId: string, subjectGamingMemberId: string): Promise<MembershipOffer>;
   decideMembership(membershipId: string, actorGamingMemberId: string, decision: OfferDecision): Promise<MembershipDecision>;
@@ -442,6 +444,15 @@ export interface LifetimeTeamsStore {
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 // Operations: validate, then call the store
 // ---------------------------------------------------------------------------------------------------------------------------------------------
+
+/** The key the unique index compares: case and every space ignored. */
+export function teamNameKey(name: string): string {
+  return name.replace(/\s+/g, "").toLowerCase();
+}
+
+export async function checkLifetimeTeamName(store: LifetimeTeamsStore, name: unknown): Promise<{ available: boolean }> {
+  return { available: (await store.isTeamNameTaken(normalizeLifetimeTeamName(name))) !== true };
+}
 
 export async function createLifetimeTeam(store: LifetimeTeamsStore, creatorGamingMemberId: string, name: unknown): Promise<LifetimeTeamCreated> {
   return store.createLifetimeTeam(requireUuid(creatorGamingMemberId), normalizeLifetimeTeamName(name));
