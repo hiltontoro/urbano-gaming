@@ -55,7 +55,24 @@ function wheel(prefix: string, sign: 1 | -1): RouletteSector[] {
 export const QUESTION_COUNT = 44;
 export const STANDARD_QUESTIONS: readonly string[] = Array.from({ length: QUESTION_COUNT }, (_, i) => `Q-${String(i + 1).padStart(2, "0")}`);
 
-export const STANDARD_ROULETTE: Content["roulette"] = { GOOD: wheel("G", 1), BAD: wheel("B", -1) };
+/**
+ * Founder, 2026-12-14: the bad wheel always has a way out (a sector that gives
+ * and one that takes nothing), and in rooms with alcohol both wheels carry a
+ * shot sector. Sector numbers count from one.
+ */
+function withSectors(sectors: RouletteSector[], changes: Record<number, Partial<RouletteSector>>): RouletteSector[] {
+  return sectors.map((sector, i) => ({ ...sector, ...changes[i + 1] }));
+}
+
+export const STANDARD_ROULETTE: Content["roulette"] = {
+  GOOD: withSectors(wheel("G", 1), { 9: { points: 0, drink: "GIVE", dry: 1 } }),
+  BAD: withSectors(wheel("B", -1), { 4: { points: 2 }, 6: { points: 0 }, 12: { points: 0, drink: "TAKE", dry: -2 } }),
+};
+
+/** The wheel a room actually spins: without alcohol no sector mentions a drink. */
+export function wheelFor(sectors: readonly RouletteSector[], adultMode: boolean): readonly RouletteSector[] {
+  return adultMode ? sectors : sectors.map(({ drink, dry, ...sector }) => (drink ? { ...sector, points: dry ?? 0 } : sector));
+}
 
 function prompts(prefix: string, count: number, extra: (i: number) => Partial<ChallengePrompt> = () => ({})): ChallengePrompt[] {
   return Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${String(i + 1).padStart(2, "0")}`, ...extra(i) }));
@@ -166,7 +183,8 @@ export function validateContent(content: Content): string[] {
     if (Math.abs(turn - 360) > 1e-9) problems.push(`the sectors add up to ${turn} degrees, not 360`);
   }
   if (content.roulette.GOOD.some((x) => x.points < 0)) problems.push("the lucky wheel never takes points");
-  if (content.roulette.BAD.some((x) => x.points > 0)) problems.push("the bad wheel never gives points");
+  const dryBad = wheelFor(content.roulette.BAD, false);
+  if (!dryBad.some((x) => x.points > 0) || !dryBad.some((x) => x.points === 0)) problems.push("the bad wheel needs a sector that gives and one that takes nothing");
   unique("decrees", content.decrees.map((d) => d.id));
   if (!content.decrees.some((d) => !d.adult)) problems.push("there must be at least one neutral decree");
   for (const decree of content.decrees) {

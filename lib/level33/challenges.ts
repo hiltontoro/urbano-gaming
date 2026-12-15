@@ -19,6 +19,7 @@ import {
   CHALLENGE_DRAW_SECONDS,
   CHALLENGE_PAINT_SECONDS,
   CHALLENGE_SELFIE_SECONDS,
+  SELFIE_GAME_SPACING,
   SELFIE_MINIMUM,
   CHALLENGE_WRITE_SECONDS,
   IMPOSTOR_MIN_PLAYERS,
@@ -173,6 +174,12 @@ function chooseChallenge(game: Game, active: number, deps: Deps): ChallengeDef |
     const easy = pool.filter((def) => def.easy);
     if (easy.length > 0) pool = easy;
   }
+  // founder, 2026-12-14: selfies came out too often; at most one selfie game in any SELFIE_GAME_SPACING challenges
+  const justPlayed = game.usedChallenges.slice(-(SELFIE_GAME_SPACING - 1));
+  if (deps.content.challenges.some((def) => justPlayed.includes(def.id) && asksSelfies(def.input ?? "TEXT"))) {
+    const without = pool.filter((def) => !asksSelfies(def.input ?? "TEXT"));
+    if (without.length > 0) pool = without;
+  }
   let fresh = pool.filter((def) => !game.usedChallenges.includes(def.id));
   if (fresh.length === 0) {
     const recent = game.usedChallenges.slice(-3);
@@ -261,7 +268,11 @@ function drawChallenge(game: Game, now: number, deps: Deps): void {
     return;
   }
   game.usedChallenges.push(def.id);
-  const base = { round: game.round, id: def.id, category: def.category, participants, ...sidesOf(game, participants) };
+  let split = sidesOf(game, participants);
+  // founder, 2026-12-14: where everyone makes something and everyone votes (selfie, drawing, words),
+  // sides of different sizes make no sense; each player then scores alone
+  if (def.mechanic === "WRITE_VOTE" && split.sides && split.sides.BLUE.length !== split.sides.RED.length) split = { format: "ALL", sides: null };
+  const base = { round: game.round, id: def.id, category: def.category, participants, ...split };
   switch (def.mechanic) {
     case "WRITE_VOTE":
       game.challenge = {
