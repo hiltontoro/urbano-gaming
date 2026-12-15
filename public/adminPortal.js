@@ -1303,6 +1303,11 @@
       fact("Equipos esperados", isWhole(a.expectedTeamCount) ? String(a.expectedTeamCount) : "");
       fact("Fecha prevista", clean(a.expectedWindow));
       fact("Sobre el lugar y su experiencia", clean(a.venueDescription));
+      // Applications sent before contact details were required have none: say so, so nobody approves one thinking it can be reached.
+      fact("Persona responsable", clean(a.contactName) || "Sin dato");
+      fact("Teléfono", clean(a.contactPhone) || "Sin dato");
+      fact("Correo", clean(a.contactEmail) || "Sin dato");
+      fact("Dirección", clean(a.venueAddress) || "Sin dato");
       fact("Enviada", whenText(a.submittedAt));
       if (a.state === "APPROVED" || a.state === "REJECTED") {
         fact("Decidida", [whenText(a.decidedAt), clean(a.decidedByDisplayName)].filter(Boolean).join(" · "));

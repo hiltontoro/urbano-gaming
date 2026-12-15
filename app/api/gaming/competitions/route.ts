@@ -1,3 +1,4 @@
+import { isTournamentStructure } from "@/lib/gaming/competitions/tournamentStructure";
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { createCompetition } from "@/lib/gaming/competitions/createCompetition";
@@ -63,14 +64,20 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const { name, activityKey } = body;
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ error: "Expected a competition object." }, { status: 400 });
+  }
+  const { name, activityKey, structure } = body;
+  if (structure !== undefined && !isTournamentStructure(structure)) {
+    return NextResponse.json({ error: "Select 4, 8 or 16 teams for knockout, or 5–10 for a league." }, { status: 400 });
+  }
   if (typeof name !== "string" || typeof activityKey !== "string") {
     return NextResponse.json({ error: "Invalid competition payload." }, { status: 400 });
   }
 
   const repo = buildCompetitionsRepo(credentials);
   try {
-    const competition = await createCompetition(repo, auth.gamingMemberId, name, activityKey);
+    const competition = await createCompetition(repo, auth.gamingMemberId, name, activityKey, structure);
     return NextResponse.json({ competition }, { status: 201 });
   } catch (err) {
     const status = statusForCompetitionsError(err);

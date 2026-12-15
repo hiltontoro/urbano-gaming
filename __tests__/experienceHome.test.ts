@@ -123,9 +123,11 @@ describe("the Home: a featured card, then four experiences with one way into eac
     expect(existsSync(path.join(PUBLIC, "halloween-2026.html"))).toBe(true);
   });
 
-  it("has no link into a flow: the page body links to the four experiences, to URBANO Level 33, to the room of URBANO Papelitos, to URBANO Towers and to the past event; its buttons only show and hide what is already written; there is no form", () => {
+  it("has no link into a flow: the page body links to the four experiences, to URBANO Level 33, to the room of URBANO Papelitos, to URBANO Towers, to the past event and to Explore Competitions; its buttons only show and hide what is already written; there is no form", () => {
     const main = doc.querySelector("main")!;
-    expect(links(main)).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html"]);
+    // Apply to Host Competitions and Organizer Access are written WITHOUT an address: they get one only when the server says so (homeCompetitionsEntries.test.ts)
+    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html"]);
+    expect(Array.from(main.querySelectorAll("a:not([href])")).map((a) => a.getAttribute("data-href"))).toEqual(["/become-a-host.html", "/competitions-admin.html"]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
     expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle"]);
@@ -153,10 +155,11 @@ describe("the Home: a featured card, then four experiences with one way into eac
   it("is static where it matters: its own code makes no request (the featured card's one read is made by /featuredContest.js, the account control's by the shared client), and it carries none of the old Home's data scripts", () => {
     const html = HTML["index.html"];
     const scripts = Array.from(doc.querySelectorAll("script")).map((s) => s.getAttribute("src") ?? (s.id ? `inline#${s.id}` : "inline"));
-    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "inline", "/urbanoMenu.js"]);
+    expect(scripts).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "inline#i18n-fallback", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js", "inline", "/urbanoMenu.js"]);
     const inline = Array.from(doc.querySelectorAll("script:not([src])")).filter((s) => s.id !== "i18n-fallback").map((s) => s.textContent).join("\n");
     expect(inline).not.toMatch(/fetch\(|XMLHttpRequest|\/api\//);
-    for (const gone of ["hostAvailability.js", "homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/halloween.html", "halloween-memories.js"]) expect(html, gone).not.toContain(gone);
+    // The two Competitions doors ask one yes-or-no question each, through their own small scripts; the page itself names no endpoint.
+    for (const gone of ["homeUpcoming.js", "homeUpcomingData.js", "/api/gaming/predictions", "/api/gaming/host", "/api/gaming/competitions", "/halloween.html", "halloween-memories.js"]) expect(html, gone).not.toContain(gone);
     expect(doc.querySelector('link[href="/experience.css"]'), "the Home carries its own styles").toBeNull();
   });
 
@@ -247,7 +250,7 @@ describe("the header's sign-in control works on all five pages, with the real sh
 
   /** The page as a browser runs it: its own <script> tags are fetched (here from disk, through jsdom's own loader) and executed in order, as classic scripts. */
   async function boot(file: string) {
-    const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE, "/urbanoMenu.js": read("urbanoMenu.js") };
+    const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoMenu.js": read("urbanoMenu.js"), "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE, "/hostAvailability.js": read("hostAvailability.js"), "/organizerAccess.js": read("organizerAccess.js") };
     const dom = new JSDOM(htmlOf(file), {
       url: `https://gaming.example/${file === "index.html" ? "" : file}`, runScripts: "dangerously", pretendToBeVisual: true,
       resources: {
@@ -409,7 +412,7 @@ describe("no link on any of the five pages leads nowhere", () => {
     }
   });
 
-  it("the only links from the experience pages into the application are Score's two and the host/join pair on Trivia and Poker (and the featured card's two, which exist only once the server says so)", () => {
+  it("the only links from the experience pages into the application are Score's two, the host/join pair on Trivia and Poker, and Explore Competitions on the Home (and the featured card's two, which exist only once the server says so)", () => {
     const APP = /host\.html|participant\.html|poker-(host|table)|trivia-playtest|quiz-playtest|become-a-host|competitions|soccer-predictions|community-voting|\/api\//;
     for (const file of ALL_PAGES) {
       const hits = references(file).filter((r) => r.tag === "a" && APP.test(r.value)).map((r) => r.value);
@@ -417,6 +420,7 @@ describe("no link on any of the five pages leads nowhere", () => {
         "score.html": ["/soccer-predictions.html", "/soccer-predictions.html#historial"],
         "trivia.html": ["/host.html?experience=trivia", "/participant.html"],
         "poker.html": ["/host.html?experience=poker", "/participant.html"],
+        "index.html": ["/competitions.html"],
       };
       expect(hits, file).toEqual(allowed[file] ?? []);
     }

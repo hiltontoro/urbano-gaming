@@ -114,6 +114,29 @@ discovers the live Supabase contract suite when the environment is
 available. The re-bootstrap corrected the known omission; `npm test`
 now runs all 192 in-memory behavioral tests.
 
+Identity checks — the session (Supabase Auth), the Gaming Member profile and
+platform authority are read live on every request:
+```
+npm run test:identity
+```
+It runs `identityReadsNotCached.test.ts` (also part of `npm test`) and
+`identityReadsNextRuntime.test.ts`, which builds the app into `.next/` and
+exercises signed-in routes against an in-process double of Supabase Auth and
+PostgREST on loopback: no Supabase project, Docker or `.env.local`. Port 47631
+must be free (or set `IDENTITY_RUNTIME_DOUBLE_PORT`). A new signed-in read
+route belongs in its route matrix. The Competitions team registration routes
+are exercised once their code is in the tree:
+
+- `competitions/[competitionId]/lifetime-entry-flow`
+- `competitions/[competitionId]/lifetime-entries/[competitionTeamId]/roster-candidates`
+- `competitions/[competitionId]/scorekeeper-administration`
+- `competitions/administration`
+- `competitions/organizer-access`
+- `competitions/lifetime-entries`
+- `competitions/lifetime-offers`
+- `competitions/lifetime-roster-claims`
+- `competitions/lifetime-teams/by-code/[teamCode]`
+
 ## Running the app locally
 
 ```

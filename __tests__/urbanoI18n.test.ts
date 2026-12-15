@@ -326,9 +326,9 @@ describe("every public page is wired to the table", () => {
     });
   }
 
+  // The four Competitions pages left this list on 2026-12-11 (Founder: everything in Competitions can be read in Spanish); __tests__/competitionsI18n.test.ts covers them.
   it("the administrative portal and the other consumers of the shared sign-in component do NOT load the language module (they stay in English)", () => {
-    for (const file of ["public/predictions-admin.html", "public/competitions-admin.html", "public/host-applications-admin.html", "public/competitions.html",
-      "public/become-a-host.html", "public/trivia-playtest.html", "public/quiz-playtest.html"]) {
+    for (const file of ["public/predictions-admin.html", "public/trivia-playtest.html", "public/quiz-playtest.html"]) {
       expect(read(file), file).not.toContain("urbanoI18n.js");
     }
   });

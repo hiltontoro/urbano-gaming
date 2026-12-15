@@ -15,7 +15,17 @@ export const HOST_APPLICATION_LIMITS = {
   venueDescription: { min: 20, max: 800 },
   expectedWindow: { min: 3, max: 100 },
   expectedTeamCount: { min: 4, max: 16 },
+  contactName: { min: 2, max: 80 },
+  contactPhone: { min: 8, max: 30 },
+  contactEmail: { min: 6, max: 254 },
+  venueAddress: { min: 5, max: 160 },
 } as const;
+
+// The same shapes the database checks. A phone is digits with the usual separators and an optional leading +, with 8 to 15 digits (E.164 allows 15);
+// an email is only checked for the parts it must have — whether it can be reached is what the review is for.
+const PHONE_SHAPE = /^\+?[0-9 ().-]+$/;
+const PHONE_DIGITS = { min: 8, max: 15 } as const;
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // A NUL byte cannot be stored in a Postgres text column (it would surface as a
 // 500 instead of a precise field error), and a control character has no place in
@@ -36,6 +46,19 @@ function text(value: unknown, field: keyof typeof HOST_APPLICATION_LIMITS, multi
   return trimmed;
 }
 
+function phone(value: unknown): string {
+  const trimmed = text(value, "contactPhone");
+  const digits = trimmed.replace(/[^0-9]/g, "").length;
+  if (!PHONE_SHAPE.test(trimmed) || digits < PHONE_DIGITS.min || digits > PHONE_DIGITS.max) throw new InvalidHostApplicationError("contactPhone");
+  return trimmed;
+}
+
+function email(value: unknown): string {
+  const trimmed = text(value, "contactEmail");
+  if (!EMAIL_SHAPE.test(trimmed)) throw new InvalidHostApplicationError("contactEmail");
+  return trimmed;
+}
+
 function wholeNumber(value: unknown, field: keyof typeof HOST_APPLICATION_LIMITS): number {
   if (typeof value !== "number" || !Number.isInteger(value)) throw new InvalidHostApplicationError(field);
   const { min, max } = HOST_APPLICATION_LIMITS[field];
@@ -46,7 +69,7 @@ function wholeNumber(value: unknown, field: keyof typeof HOST_APPLICATION_LIMITS
 /**
  * Validates an untrusted submission and returns the normalized input. Anything
  * not on this list is ignored: the only fields collected are the ones needed to
- * evaluate a pilot (no identity documents, finances, rosters, or contact data).
+ * evaluate a pilot and to reach the applicant (no identity documents, finances or rosters).
  * All three confirmations must be exactly true.
  */
 export function validateHostApplication(raw: unknown): HostApplicationInput {
@@ -64,6 +87,10 @@ export function validateHostApplication(raw: unknown): HostApplicationInput {
     confirmAllAdults: r.confirmAllAdults === true,
     confirmIndependentScorekeepers: r.confirmIndependentScorekeepers === true,
     confirmPilotExclusions: r.confirmPilotExclusions === true,
+    contactName: text(r.contactName, "contactName"),
+    contactPhone: phone(r.contactPhone),
+    contactEmail: email(r.contactEmail),
+    venueAddress: text(r.venueAddress, "venueAddress"),
   };
   if (!input.confirmAllAdults || !input.confirmIndependentScorekeepers || !input.confirmPilotExclusions) {
     throw new InvalidHostApplicationError("confirmations");
