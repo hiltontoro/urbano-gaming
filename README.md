@@ -124,8 +124,9 @@ This serves the API routes under `/api/sessions/...` and two static
 pages once `.env.local` is populated and all migrations have been
 applied:
 
-- `http://localhost:3000/host.html` — the host interface: create a
-  session, author Multiple Choice content (or type an ad-hoc Open
+- `http://localhost:3000/host.html?experience=trivia` (or `quiz`, `duel`,
+  `poker`; without a game it goes to the home page) — the host interface:
+  create a session, author Multiple Choice content (or type an ad-hoc Open
   Response prompt), lock the lobby, run any number of interactions,
   award points, complete the session, and optionally create a rematch.
 - `http://localhost:3000/participant.html` — the participant
