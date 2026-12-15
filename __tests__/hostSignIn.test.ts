@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+import { JSDOM, VirtualConsole } from "jsdom";
 import { signedInHost } from "@/lib/gaming/hostSignIn";
 
 const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf8");
@@ -33,5 +34,29 @@ describe("host sign-in", () => {
     expect(html).toMatch(/postJson\("\/api\/gaming\/poker\/tables", \{[^}]+\}, await hostAccessToken\(\)\)/);
     expect(html).toContain('id="btn-host-signin"');
     expect(html).toContain('<script src="/urbanoAuth.js"></script>');
+  });
+
+  it("a signed-out visitor is told to sign in instead of being offered 'Create'; signing in brings the button back", async () => {
+    expect(read("public/urbanoAuth.js")).toContain('return { status: "unauthenticated" };'); // the shared client's own word
+    for (const [status, signedOut] of [["unauthenticated", true], ["authenticated", false], ["profile_incomplete", false], ["error", false]] as const) {
+      let changed: (state: { status: string }) => void = () => {};
+      const dom = new JSDOM(read("public/host.html"), {
+        url: "http://localhost/host.html?experience=poker", runScripts: "dangerously", virtualConsole: new VirtualConsole(),
+        beforeParse(window: any) {
+          window.fetch = async () => ({ status: 404, json: async () => ({}) });
+          window.eval(read("public/sessionSync.js"));
+          window.UrbanoAuth = { attachSignInButton() {}, onIdentityChange: async (f: typeof changed) => { changed = f; }, getState: async () => ({ status }), getAccessToken: async () => null };
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const note = dom.window.document.getElementById("host-signin-note")!;
+      const create = dom.window.document.getElementById("btn-create-runtime")!;
+      expect(note.hidden, status).toBe(!signedOut);
+      expect(create.style.display === "none", status).toBe(signedOut);
+      changed({ status: "authenticated" });
+      expect(note.hidden, status).toBe(true);
+      expect(create.style.display, status).toBe("");
+      dom.window.close();
+    }
   });
 });
