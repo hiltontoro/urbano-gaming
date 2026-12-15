@@ -465,12 +465,11 @@ describe("URBANO Score without the module: loaded, in Spanish, with every condit
     });
   }
 
-  it("the name, descriptor and scope are on screen before and whatever happens to the list", async () => {
+  it("the name and the sports are on screen before and whatever happens to the list", async () => {
     for (const mode of FAILURES) {
       const page = await open("soccer-predictions.html", mode, { matches: [] });
       expect(page.text("h1")).toBe("URBANO Score");
-      expect(page.text(".score-descriptor")).toBe("Tus predicciones deportivas");
-      expect(page.text(".score-scope")).toBe("Por ahora solo hay fútbol disponible.");
+      expect(Array.from(page.doc.querySelectorAll(".score-sports .sport-name")).map((n) => n.textContent)).toEqual(["Fútbol", "Básquetbol", "Fútbol americano", "Béisbol"]);
       expect(page.doc.title).toBe("URBANO Score — URBANO Gaming");
     }
   });
@@ -596,7 +595,7 @@ describe("URBANO Score without the module: the same sections, the same access to
   const LOAD_ERROR_ES = "No pudimos cargar los partidos. Intentá de nuevo.";
   const HISTORY_ERROR_ES = "No pudimos cargar tu historial de participaciones y premios. Intentá de nuevo.";
   const rowsOf = (snapshot: ReturnType<typeof scoreSnapshot>) => (snapshot.upcoming?.rows ?? []).map((r) => [r.id, r.state, r.time, r.day, r.when]);
-  const ACCESS_ES = { label: "Accesos de URBANO Score", text: "Mis participaciones y premios", href: "#historial", note: "Tus participaciones en partidos finalizados y el estado de tus premios." };
+  const ACCESS_ES = { label: "Accesos de URBANO Score", text: "Mis participaciones y premios", href: "#historial", note: "" };
   const CLASICO_ES = { id: "clasico", result: "Resultado: 2–1", prize: "Premio obtenido: Pitcher gratis — todavía sin canjear — consultá con un anfitrión de URBANO." };
 
   /** The page with the module, and with each failure of it: the same snapshot, no raw key, nothing left on 'Cargando', and the access always has somewhere to go. */
