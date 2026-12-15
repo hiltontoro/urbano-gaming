@@ -127,13 +127,13 @@ async function loadHome(opts: StorageOpts & { matches?: unknown[]; matchesAnswer
 type HomePage = Awaited<ReturnType<typeof loadHome>>;
 
 /** The Home pushes nobody into a flow: no element anywhere on the page says "Jugar ahora" / "Play now"; the links in its body are the four experiences'
- *  "Descubrí más" / "Discover more", the games open to play (Papelitos, Towers), the past event and "Explorar competencias" / "Explore Competitions"; the other two
- *  Competitions doors (apply, organizer access) are written without an address, and its only buttons there show and hide what is already written. */
+ *  "Descubrí más" / "Discover more", the minigames open to play, a duel room, the past event and applying to organize; Organizer Access is a button with no
+ *  address, and the other buttons show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html"]);
-  expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual(["/become-a-host.html", "/competitions-admin.html"]);
-  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual([]);
+  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past", "comp-organizer", "btn btn-secondary", "btn btn-secondary"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
 }
 
@@ -147,11 +147,11 @@ describe("Home — Spanish first, never from the browser", () => {
     expect(page.text("#featured-title")).toBe("Destacados");
     expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Descubrí más: URBANO Score", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting",
+      "Descubrí más: URBANO Score", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting", "Descubrí más: URBANO Competitions",
     ]);
-    expect(page.text("#play-title")).toBe("¿Cómo querés jugar?");
+    expect(page.text("#play-title")).toBe("URBANO Minigames");
     expect(page.text(".past-toggle")).toBe("Ver eventos anteriores");
-    expect(page.text(".comp p")).toBe("Un espacio para organizar torneos.");
+    expect(page.text(".comp p")).toBe("Torneos de tu comunidad: equipos, partidos y resultados.");
     expect(page.text("#halloween-history .xf-label")).toBe("Evento finalizado");
     expect(page.text("#halloween-history .xf-title")).toBe("Halloween 2026");
     expect(page.text("#halloween-history a")).toBe("Ver el evento");
@@ -202,11 +202,11 @@ describe("Home — the visible, accessible, remembered ES / EN selector", () => 
     expect(page.text("#featured-title")).toBe("Featured");
     expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Discover more: URBANO Score", "Discover more: URBANO Poker", "Discover more: URBANO Trivia", "Discover more: URBANO Voting",
+      "Discover more: URBANO Score", "Discover more: URBANO Poker", "Discover more: URBANO Trivia", "Discover more: URBANO Voting", "Discover more: URBANO Competitions",
     ]);
-    expect(page.text("#play-title")).toBe("How do you want to play?");
+    expect(page.text("#play-title")).toBe("URBANO Minigames");
     expect(page.text(".past-toggle")).toBe("View past events");
-    expect(page.text(".comp p")).toBe("A space to organize tournaments.");
+    expect(page.text(".comp p")).toBe("Your community's tournaments: teams, matches and results.");
     expect(page.text("#halloween-history .xf-label")).toBe("Event ended");
     expect(page.text("#halloween-history .xf-title")).toBe("Halloween 2026");
     expect(page.text("#halloween-history a")).toBe("View the event");
@@ -323,14 +323,14 @@ describe("Home — honest panels", () => {
       expect(panel.querySelector(".status-pill"), panel.className).toBeNull();
       expect(panel.textContent, panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
     }
-    // Quiz is not shown on the Home; the one duel named is Math Duel, which is played inside a host's room and so has no link of its own.
+    // Quiz is not shown on the Home; the one duel named is Math Duel, whose button opens a duel room.
     expect(visibleStrings(page.doc).join(" ").replace(/Math Duel/g, "")).not.toMatch(/\bQuiz\b|\bDuel\b/);
     expect(page.doc.querySelector('a[href*="quiz"], a[href*="community-voting"]')).toBeNull();
-    // Competitions: Explore is the only door with an address on first paint; apply and organizer access have none until the server says so
-    expect(Array.from(page.doc.querySelectorAll('a[href*="competitions"], a[href*="become-a-host"]')).map((a) => a.getAttribute("href"))).toEqual(["/competitions.html"]);
+    // Competitions: how it works and applying have an address (applying sits inside the organizer's answer, hidden); Organizer Access has none
+    expect(Array.from(page.doc.querySelectorAll('a[href*="competitions"], a[href*="become-a-host"]')).map((a) => a.getAttribute("href"))).toEqual(["/competitions.html#como-funciona", "/become-a-host.html"]);
   });
 
-  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are URBANO Papelitos, through its room (Founder, 2026-12-08), and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
+  it("nothing points at Rutas, Race or Pulse (a page that merely answers is not evidence that a product is available); the games linked directly are the minigames of the room (Papelitos, Founder 2026-12-08; Impostor and Pizarrazo, 2026-12-13) and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
     const page = await loadHome();
     expect(page.doc.querySelector('a[href*="rutas"], a[href*="race"], a[href*="pulse"]')).toBeNull();
     expect(INDEX_HTML).not.toMatch(/rutas\.html|race\.html|pulse/i);
@@ -340,7 +340,7 @@ describe("Home — honest panels", () => {
     expect(page.doc.getElementById(towers[0].getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(towers[0].closest("article.xp")).toBeNull(); // not one of the four experiences
     const room = page.doc.querySelectorAll('a[href*="sala"]');
-    expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html"]);
+    expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo"]);
     expect(room[0].closest("#panel-mini .game")).not.toBeNull();
   });
 

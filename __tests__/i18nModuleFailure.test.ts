@@ -286,7 +286,11 @@ function homeSnapshot(page: Page) {
       toggle: text(".past-toggle"), label: text("#halloween-history .xf-label"), title: text("#halloween-history .xf-title"), meta: text("#halloween-history .past-meta"),
       buttons: all("#halloween-history a").map((e) => [e.tagName, norm(e.textContent), e.getAttribute("href")]),
     },
-    competitions: [text("#comp-title"), text(".comp p"), text(".comp .chip")],
+    competitions: [
+      text("#comp-title"), text(".comp .xp-desc"), text(".comp .xp-cta"), text("#comp-organizer"), text("#comp-denied h3"),
+      text('#comp-denied [data-denied-when="signed-out"]'), text('#comp-denied [data-denied-when="incomplete"]'), text('#comp-denied [data-denied-when="signed-in"]'),
+      text("#comp-denied a.btn"), text("#comp-apply-closed"), text("#comp-apply-open p"),
+    ],
     teams: all("article.xp-score li.crest-chip").map((li) => [li.getAttribute("data-club"), norm(li.querySelector(".crest-name")?.textContent), li.querySelector("img.club-crest")?.getAttribute("data-crest") ?? null]),
     teamsLabel: text("#featured-teams-label"), teamsLegal: text("article.xp-score .featured-legal"),
     nav: all(".primary-nav a").map((a) => [a.textContent, a.getAttribute("href")]),
@@ -300,7 +304,7 @@ function expectHomeSnapshotReadsThePage(snapshot: ReturnType<typeof homeSnapshot
   expect(snapshot.panels).toHaveLength(4);
   expect(snapshot.play.tabs).toHaveLength(3);
   expect(snapshot.play.lines).toHaveLength(3);
-  expect(snapshot.play.games).toHaveLength(4);
+  expect(snapshot.play.games).toHaveLength(6); // Papelitos, Impostor, Pizarrazo, Math Duel, Rutas, Towers
   expect(snapshot.teams).toHaveLength(10);
   expect(snapshot.past.buttons).toHaveLength(1);
   expect(snapshot.menu.length).toBeGreaterThanOrEqual(5);

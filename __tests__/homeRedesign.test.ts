@@ -9,7 +9,7 @@ const { JSDOM, VirtualConsole, requestInterceptor } = jsdom as any;
 /**
  * The Home as redesigned on 2026-12-07 (Founder-approved mockup): a header with a menu and an account button on phones and a navigation,
  * language list and "Entrar" on computers; three featured experiences; the "how do you want to play" card with three tabs; URBANO Voting with
- * the past event inside it; and URBANO Gaming Competitions with its three separate doors (the doors themselves: __tests__/homeCompetitionsEntries.test.ts).
+ * the past event inside it; and URBANO Competitions with its two ways in (the doors themselves: __tests__/homeCompetitionsEntries.test.ts).
  *
  * The page is run as a browser runs it, with its REAL scripts (/urbanoI18n.js, /urbanoClubCrests.js, /urbanoAuth.js and its own inline code);
  * only the network and the Supabase client are fakes. What jsdom cannot do (lay out, paint, honour "inert", visibility or media queries) is
@@ -1109,7 +1109,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     expect(await home.pressLink(".xp-score .xp-cta")).toBe(false);
     expect(home.panelShown()).toBe(false);
     expect(await home.pressLink(".xp-score .xp-cta")).toBe(true); // nothing open: the link is followed
-    for (const card of [".xp-poker .xp-cta", ".xp-trivia .xp-cta", ".xp-voting .voting-actions a", '.game a[href="/sala.html"]', '.game a[href="/towers.html"]']) {
+    for (const card of [".xp-poker .xp-cta", ".xp-trivia .xp-cta", ".xp-voting .voting-actions a", '.game a[href="/sala.html?juego=papelitos"]', '.game a[href="/towers.html"]']) {
       await openPanel();
       expect(await home.pressLink(card), card).toBe(false);
     }
@@ -1997,27 +1997,30 @@ describe("how do you want to play", () => {
     expect(home.focused().id).toBe("tab-solo");
   });
 
-  it("offers only what can be played: Papelitos opens its room, Towers says it is in English, Math Duel needs a host, and what is not ready has no link", async () => {
+  it("offers only what can be played: the minigames open their room, Math Duel a duel room, Towers says it is in English, and what is not ready has no link", async () => {
     const home = await boot();
     const games = home.$$(".game").map((game) => [
       home.words(game.querySelector(".game-name")), home.words(game.querySelector(".chip")), game.querySelector("a")?.getAttribute("href") ?? null, game.querySelectorAll("button").length,
     ]);
     expect(games).toEqual([
-      ["URBANO Papelitos", "", "/sala.html", 0],
-      ["Math Duel", "Con anfitrión", null, 0],
+      ["URBANO Papelitos", "", "/sala.html?juego=papelitos", 0],
+      ["URBANO Impostor", "", "/sala.html?juego=impostor", 0],
+      ["URBANO Pizarrazo", "", "/sala.html?juego=pizarrazo", 0],
+      ["Math Duel", "", "/host.html?experience=duel", 0],
       ["URBANO Rutas", "Pronto", null, 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);
-    expect(home.words(home.$('.game a[href="/sala.html"]'))).toBe("Jugar: URBANO Papelitos");
+    expect(home.words(home.$('.game a[href="/sala.html?juego=papelitos"]'))).toBe("Jugar: URBANO Papelitos");
+    expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math Duel");
+    expect(home.doc.body.textContent).not.toMatch(/Con anfitrión|With a host/);
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
-    for (const page of ["sala.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
+    for (const page of ["sala.html", "host.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
     const towers = home.$('.game a[href="/towers.html"]');
     expect(home.doc.getElementById(towers.getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
     expect(home.words(towers)).toBe("Jugar: URBANO Towers");
-    // Competitions: no button, one link written (Explore), and the other two doors written shut: no address and, for Apply, the word "Pronto" (the doors: homeCompetitionsEntries.test.ts)
-    expect(home.$(".comp").querySelector("button")).toBeNull();
-    expect(home.$$(".comp a[href]").map((a) => a.getAttribute("href"))).toEqual(["/competitions.html"]);
-    expect(home.words(home.$("#comp-apply .chip"))).toBe("Pronto");
+    // Competitions: two buttons, how it works and Organizer Access, whose answer is closed until it is pressed (homeCompetitionsEntries.test.ts)
+    expect(home.words(home.$(".comp-actions"))).toBe("Descubrí más: URBANO Competitions Acceso de organizador");
+    expect(home.$("#comp-denied").hidden).toBe(true);
   });
 });
 
@@ -2137,13 +2140,16 @@ describe("the style rules the layout and the keyboard depend on", () => {
     expect(STYLE.match(/html\.no-scroll/g)).toHaveLength(1); // no layout lets the page move under a layer
   });
 
-  it("the game marks are drawn at the size approved (44 px), and the Competitions mark in the approved column", () => {
+  it("the cards under Minigames keep a space between them at every width, not only on a computer", () => {
+    const base = rules(".lower").filter((body) => body.includes("display: grid"));
+    expect(base).toHaveLength(1);
+    expect(px(base[0], "gap")).toBeGreaterThanOrEqual(12);
+    expect(px(base[0], "margin-top")).toBeGreaterThanOrEqual(12);
+  });
+
+  it("the game marks are drawn at the size approved (44 px), and the Competitions mark beside its name (36 px, as Voting's)", () => {
     expect(rules(".game-icon img")).toEqual([" width: 44px; height: 44px; "]);
-    const head = rules(".comp-head");
-    expect(head.length).toBeGreaterThan(0);
-    for (const body of head.filter((rule) => rule.includes("grid-template-columns"))) expect(body).toMatch(/grid-template-columns: 40px minmax\(0, 1fr\)/);
-    expect(rules(".comp-icon").join(" ")).toMatch(/width: 40px; height: 40px;/);
-    expect(rules(".comp-icon img").join(" ")).toMatch(/width: 46px; height: 46px; max-width: none;/);
+    expect(rules(".comp .xp-logo")).toEqual([" flex: none; width: 36px; height: 36px; margin: 0; filter: none; "]);
   });
 
   it("the menu and the account window are announced as dialogs, with a name", () => {
