@@ -53,8 +53,8 @@ const SERVED: Record<string, string> = {
   "/urbanoMenu.js": read("urbanoMenu.js"),
 };
 
-// jsdom ignores @media rules and refuses focus inside a "display: none" box. The computer layout shows the navigation, the language list and
-// "Entrar", which the base (phone) rule hides: for a computer the page is loaded without that one rule.
+// jsdom ignores @media rules and refuses focus inside a "display: none" box. A computer has the phone's header (Founder, 2026-12-14), so it
+// is loaded as it is: "computer" only answers the width question. The old links row and header tools stay in the page, hidden.
 const PHONE_ONLY_RULE = ".header-row > .primary-nav, .header-row > .header-tools { display: none; }";
 const tick = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 const closers: Array<() => void> = [];
@@ -67,7 +67,7 @@ interface BootOptions {
   who?: Who;
   config?: "ok" | "down" | "pending";
   address?: string; // what follows "https://gaming.example/"
-  computer?: boolean; // the computer layout: matchMedia("(min-width: 900px)") answers true and the phone-only rule is not applied
+  computer?: boolean; // the computer layout: matchMedia("(min-width: 900px)") answers true
   signOutFailsOnce?: boolean; // the service refuses the first sign-out
   signOutThrowsOnce?: boolean; // the client blows up on the first sign-out
   offlineAtLoad?: boolean; // the connection is down while the page loads
@@ -150,8 +150,7 @@ async function boot(options: BootOptions = {}) {
   };
   const media: Array<() => void> = [];
   const computer = { matches: options.computer === true };
-  if (options.computer) expect(HOME).toContain(PHONE_ONLY_RULE);
-  const dom = new JSDOM(options.computer ? HOME.replace(PHONE_ONLY_RULE, "") : HOME, {
+  const dom = new JSDOM(HOME, {
     url: `https://gaming.example/${options.address ?? ""}`, runScripts: "dangerously", pretendToBeVisual: true, virtualConsole,
     resources: {
       interceptors: [requestInterceptor((request: Request) => {
@@ -352,7 +351,7 @@ describe("the account in the header, with the real shared client", () => {
     const computer = await boot({ who: "member", computer: true });
     for (const [home, opener, close] of [
       [phone, ".account-btn", () => phone.key(phone.doc, "Escape")],
-      [computer, ".enter-btn", () => computer.click("#sheet-scrim")],
+      [computer, ".account-btn", () => computer.click("#sheet-scrim")],
       [phone, ".account-btn", () => phone.click("[data-account-close]")],
     ] as Array<[Home, string, () => unknown]>) {
       await home.click(opener);
@@ -376,7 +375,7 @@ describe("the account in the header, with the real shared client", () => {
   });
 
   it("nobody signed in: each account button opens the sign-in window directly, on 'Iniciar sesión' with 'Crear cuenta' under it: no sheet, no chooser, no 'Volver'; Escape puts it away and gives the keyboard back to the button", async () => {
-    for (const [options, opener] of [[{}, ".account-btn"], [{ computer: true }, ".enter-btn"]] as const) {
+    for (const [options, opener] of [[{}, ".account-btn"], [{ computer: true }, ".account-btn"]] as const) {
       const home = await boot(options);
       await home.click(opener);
       expect(home.panelShown(), opener).toBe(true);
@@ -399,7 +398,7 @@ describe("the account in the header, with the real shared client", () => {
   });
 
   it("nobody signed in: the window's close button and a press on the dimming layer put it away and give the keyboard back to the button that opened it", async () => {
-    for (const [options, opener] of [[{}, ".account-btn"], [{ computer: true }, ".enter-btn"]] as const) {
+    for (const [options, opener] of [[{}, ".account-btn"], [{ computer: true }, ".account-btn"]] as const) {
       for (const how of ["close button", "dimming layer"] as const) {
         const where = `${opener} ${how}`;
         const home = await boot(options);
@@ -420,9 +419,9 @@ describe("the account in the header, with the real shared client", () => {
     // jsdom lays nothing out and scrolls nothing: the effect of this call is measured in a real browser. It is the header (which does
     // not move) that is asked for, not the window hanging from it, which slides in and would be measured out of place.
     for (const [options, opener, expected] of [
-      [{ computer: true, who: "member" }, ".enter-btn", [{ behavior: "auto", block: "nearest" }]],
+      [{ computer: true, who: "member" }, ".account-btn", [{ behavior: "auto", block: "nearest" }]],
       [{ who: "member" }, ".account-btn", []], // a phone's window is fixed to the screen
-      [{ computer: true }, ".enter-btn", []], // nobody signed in: the sign-in window is fixed to the middle of the screen
+      [{ computer: true }, ".account-btn", []], // nobody signed in: the sign-in window is fixed to the middle of the screen
     ] as const) {
       const home = await boot(options);
       const header = home.$("#account-sheet").parentElement!;
@@ -985,7 +984,7 @@ describe("signing in from the header: what was started is neither lost nor misre
 
   it("on a computer, changing the language leaves the panel up with what was typed (a code, or an address and a password)", async () => {
     const home = await boot({ computer: true });
-    await home.asksForCode(".enter-btn");
+    await home.asksForCode();
     home.type("[data-urbano-signin-panel] [data-code]", "1234");
     await home.click(".lang-trigger");
     expect(home.panelShown()).toBe(true);
@@ -999,7 +998,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     expectNoScriptError(home);
 
     const logIn = await boot({ computer: true });
-    await logIn.openFromHeader("login", ".enter-btn");
+    await logIn.openFromHeader("login");
     logIn.type("[data-urbano-signin-panel] [data-contact]", ACCOUNT.email);
     logIn.type("[data-urbano-signin-panel] [data-password]", "una-clave-a-medias");
     await logIn.click(".lang-trigger");
@@ -1057,7 +1056,7 @@ describe("signing in from the header: what was started is neither lost nor misre
     expectNoScriptError(home);
   });
 
-  it("Escape puts the panel away and returns the keyboard to the account button (the header's 'Entrar' on a computer)", async () => {
+  it("Escape puts the panel away and returns the keyboard to the account button, on a computer too", async () => {
     const phone = await boot();
     await phone.openFromHeader("login");
     phone.key(phone.doc, "Escape");
@@ -1066,25 +1065,11 @@ describe("signing in from the header: what was started is neither lost nor misre
     expect(phone.focused()).toBe(phone.$(".account-btn"));
 
     const computer = await boot({ computer: true });
-    await computer.openFromHeader("login", ".enter-btn");
+    await computer.openFromHeader("login");
     computer.key(computer.doc, "Escape");
     expect(computer.panelShown()).toBe(false);
-    expect(computer.focused()).toBe(computer.$(".enter-btn"));
+    expect(computer.focused()).toBe(computer.$(".account-btn"));
     expectNoScriptError(phone);
-    expectNoScriptError(computer);
-  });
-
-  it("Escape with the language list on top of the panel closes the list and leaves the panel (the list goes first)", async () => {
-    const computer = await boot({ computer: true });
-    await computer.openFromHeader("login", ".enter-btn");
-    await computer.click(".lang-trigger");
-    expect(computer.$("#lang-pop").hidden).toBe(false);
-    computer.key(computer.doc, "Escape");
-    expect(computer.$("#lang-pop").hidden).toBe(true);
-    expect(computer.panelShown()).toBe(true);
-    computer.key(computer.doc, "Escape");
-    expect(computer.panelShown()).toBe(false);
-    expect(computer.focused()).toBe(computer.$(".enter-btn"));
     expectNoScriptError(computer);
   });
 
@@ -1264,7 +1249,7 @@ describe("signing in from the header: what was started is neither lost nor misre
 
   it("a press on the rim of the language list, or on a part of the menu that does nothing, leaves the panel as it was", async () => {
     const computer = await boot({ computer: true });
-    await computer.asksForCode(".enter-btn");
+    await computer.asksForCode();
     await computer.click(".lang-trigger");
     await computer.click("#lang-pop");
     expect(computer.panelShown()).toBe(true);
@@ -1979,48 +1964,6 @@ describe("the menu (phones and tablets)", () => {
   });
 });
 
-describe("the language list of the computer header", () => {
-  it("opens on the current language, changes it and closes; Escape or a press elsewhere close it without changing anything", async () => {
-    const home = await boot({ computer: true });
-    const trigger = home.$(".lang-trigger");
-    const list = home.$("#lang-pop");
-    expect(home.words(trigger)).toBe("Idioma: ES");
-    await home.click(trigger);
-    expect(list.hidden).toBe(false);
-    expect(trigger.getAttribute("aria-expanded")).toBe("true");
-    expect(home.focused().getAttribute("data-lang")).toBe("es");
-    await home.click('#lang-pop [data-lang="en"]');
-    expect(list.hidden).toBe(true);
-    expect(home.focused()).toBe(trigger);
-    expect(home.words(trigger)).toBe("Language: EN");
-    expect(home.doc.documentElement.lang).toBe("en");
-
-    await home.click(trigger);
-    home.key(home.doc, "Escape");
-    expect(list.hidden).toBe(true);
-    expect(home.focused()).toBe(trigger);
-
-    await home.click(trigger);
-    home.$("main").dispatchEvent(new home.win.Event("pointerdown", { bubbles: true }));
-    expect(list.hidden).toBe(true);
-    expect(home.doc.documentElement.lang).toBe("en");
-    expectNoScriptError(home);
-  });
-
-  it("closes when its own button is pressed again, and when the keyboard moves on", async () => {
-    const home = await boot({ computer: true });
-    const list = home.$("#lang-pop");
-    await home.click(".lang-trigger");
-    await home.click(".lang-trigger");
-    expect(list.hidden).toBe(true);
-    expect(home.$(".lang-trigger").getAttribute("aria-expanded")).toBe("false");
-    await home.click(".lang-trigger");
-    home.$(".enter-btn").focus();
-    expect(list.hidden).toBe(true);
-    expectNoScriptError(home);
-  });
-});
-
 describe("how do you want to play", () => {
   const shownPanels = (home: Home) => home.$$('[role="tabpanel"]').filter((panel) => !panel.hidden).map((panel) => panel.id);
   const selected = (home: Home) => home.$$('[role="tab"]').map((tab) => [tab.id, tab.getAttribute("aria-selected"), tab.tabIndex]);
@@ -2161,13 +2104,13 @@ describe("the style rules the layout and the keyboard depend on", () => {
     expect(rules(".voting-actions").join(" ")).toMatch(/position: relative; z-index: 1;/);
   });
 
-  it("on a computer the header has its navigation, language list and 'Entrar', and neither phone button", () => {
+  it("on a computer the header is the phone's: menu button, brand and account button; no links row, no language list, no 'Entrar'", () => {
     const computer = mediaBlock("(min-width: 900px)");
-    expect(computer).toMatch(/\.header-row > \.primary-nav \{[^}]*display: flex;/);
-    expect(computer).toMatch(/\.header-row > \.primary-nav \{[^}]*flex-wrap: wrap;/); // links that do not fit take a second line, not the logo
-    expect(computer).toMatch(/\.header-row > \.primary-nav \{[^}]*margin: 0 -10px;/); // ...but first use the space on each side (measured in Chrome)
-    expect(computer).toMatch(/\.header-row > \.header-tools \{[^}]*display: flex;/);
-    expect(computer).toMatch(/\.header-row > \.menu-btn, \.header-row > \.account-btn \{ display: none; \}/);
+    for (const gone of [".header-row > .primary-nav", ".header-row > .header-tools", ".header-row > .menu-btn", ".header-row > .account-btn", ".menu { display: none; }"]) {
+      expect(computer, gone).not.toContain(gone);
+    }
+    expect(STYLE).toContain(PHONE_ONLY_RULE); // the base rule that hides them now holds at every width
+    expect(computer).toMatch(/\.menu-top \{ padding: 10px max\(/); // the menu's close button lands where the menu button was
   });
 
   it("on a computer the three lists of games share one place and only the chosen one is seen", () => {
