@@ -10,6 +10,7 @@
  * apply are in each entry below. Club crests are trademarks of their clubs. They are shown here only to identify the teams. Nothing in URBANO implies
  * a licence from, or any sponsorship, partnership or affiliation with, any club, league or competition.
  *
+ * Marathón was added at Founder request on 2026-12-16 from the Liga Nacional club page.
  * Only crests: no photograph of a player, no kit, no other club asset is used anywhere.
  *
  * STATUS OF EACH CREST (USE, NOT LICENCE — no status below means that a licence exists: no licence is on record for any of the ten).
@@ -31,6 +32,21 @@
   /* names: the exact (normalised) team names this crest belongs to. A name that merely contains a club's word (for example a test fixture
      called "Barcelona 4f2a9c") is NOT that club. */
   var CRESTS = [
+    {
+      key: "marathon",
+      status: "founder-directed",
+      names: ["marathon", "cd marathon", "c d marathon", "club deportivo marathon"],
+      src: "/assets/clubs/marathon.png",
+      provenance: {
+        club: "Marathón",
+        from: "https://cdn.pixeles.club/geniuswebs/media/__sized__/honduras/league/honduras/clubs/crest-800-4832-thumbnail-200x200.png",
+        page: "https://www.lnphn.com/club/4832/club-deportivo-marathon",
+        what: "Unmodified PNG crest served by the official Liga Nacional club page; licence NOT established; drawn by decision of the Founder (2026-12-16). Club mark, no affiliation implied.",
+        sourceSha256: "84d293cf4056b064163f0dafc7858dcca06d2cd53d64dc4f7cb47559b4b140ae",
+        fileSha256: "84d293cf4056b064163f0dafc7858dcca06d2cd53d64dc4f7cb47559b4b140ae",
+        retrievedAtUtc: "2026-12-16T20:42:16.576262+00:00"
+      }
+    },
     {
       key: "fc-barcelona",
       names: ["fc barcelona", "barcelona"],

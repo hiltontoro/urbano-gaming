@@ -38,6 +38,7 @@ const TEN_TEAMS = [
   { team: "Paris Saint-Germain", key: "paris-saint-germain", file: "paris-saint-germain.png" },
 ] as const;
 /** In production before the Founder's decision: no status. */
+const ALL_TEAMS = [...TEN_TEAMS, { team: "Marathón", key: "marathon", file: "marathon.png" }];
 const IN_PRODUCTION = ["fc-barcelona", "real-madrid-cf"];
 /** Drawn by decision of the Founder (2026-10-29): status "founder-directed". */
 const FOUNDER_DIRECTED = TEN_TEAMS.map((t) => t.key).filter((key) => !IN_PRODUCTION.includes(key)).sort();
@@ -120,6 +121,9 @@ describe("which team gets which crest", () => {
   const { crests } = loadModule();
 
   it.each([
+    ["Marathón", "marathon"],
+    ["Marathon", "marathon"],
+    ["CD Marathón", "marathon"],
     ["FC Barcelona", "fc-barcelona"],
     ["fc barcelona", "fc-barcelona"],
     ["  FC   Barcelona ", "fc-barcelona"],
@@ -155,7 +159,7 @@ describe("which team gets which crest", () => {
     const keys = TEN_TEAMS.map((t) => crests.forTeam(t.team)?.key ?? null);
     expect(keys).toEqual(TEN_TEAMS.map((t) => t.key));
     expect(new Set(keys).size).toBe(10);
-    expect((crests.all() as CrestEntry[]).map((e) => e.key).sort()).toEqual(TEN_TEAMS.map((t) => t.key).sort());
+    expect((crests.all() as CrestEntry[]).map((e) => e.key).sort()).toEqual(ALL_TEAMS.map((t) => t.key).sort());
   });
 
   it("matches the whole name only: a team that merely contains a club's word (a test fixture, another club) has no crest", () => {
@@ -173,8 +177,8 @@ describe("which team gets which crest", () => {
     const matches = (dom.window as unknown as { UrbanoUpcomingData: { matches: Array<{ home: string; away: string }> } }).UrbanoUpcomingData.matches;
     const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]))];
     const without = teams.filter((name) => crests.forTeam(name) === null).sort();
-    expect(without).toEqual(["AC Milan", "AFC Bournemouth", "Ararat-Armenia", "Arosa SC", "Aston Villa", "Atalanta", "Atlético de Madrid", "Bodø/Glimt", "Bologna", "Bradford City", "Brentford", "Brighton & Hove Albion", "CA Osasuna", "Cagliari", "Celta de Vigo", "Chelsea", "Como", "Coventry City", "Crystal Palace", "Deportivo Alavés", "Elche CF", "Everton", "Exeter City", "Fenerbahçe", "Ferencváros", "Fiorentina", "Frosinone", "Fulham", "Genoa", "Getafe CF", "Hull City", "Ipswich Town", "Juventus", "LASK", "Lazio", "Lecce", "Leeds United", "Lens", "Levante UD", "Levski Sofia", "Liverpool", "Marathón", "Monza", "Málaga CF", "Napoli", "Newcastle United", "Nottingham Forest", "Parma", "RC Deportivo", "RCD Espanyol", "Racing de Santander", "Rayo Vallecano", "Real Betis", "Real Sociedad", "Real Zaragoza", "Real Ávila CF", "Roma", "Sabah", "Sassuolo", "Shakhtar Donetsk", "Slovan Bratislava", "Sporting CP", "Sunderland", "Torino", "Tottenham Hotspur", "Udinese", "Valencia", "Valencia CF", "Venezia", "Viking", "Villarreal"]);
-    for (const name of teams.filter((n) => !without.includes(n))) expect(TEN_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
+    expect(without).toEqual(["AC Milan", "AFC Bournemouth", "Ararat-Armenia", "Arosa SC", "Aston Villa", "Atalanta", "Atlético de Madrid", "Bodø/Glimt", "Bologna", "Bradford City", "Brentford", "Brighton & Hove Albion", "CA Osasuna", "Cagliari", "Celta de Vigo", "Chelsea", "Como", "Coventry City", "Crystal Palace", "Deportivo Alavés", "Elche CF", "Everton", "Exeter City", "Fenerbahçe", "Ferencváros", "Fiorentina", "Frosinone", "Fulham", "Genoa", "Getafe CF", "Hull City", "Ipswich Town", "Juventus", "LASK", "Lazio", "Lecce", "Leeds United", "Lens", "Levante UD", "Levski Sofia", "Liverpool", "Monza", "Málaga CF", "Napoli", "Newcastle United", "Nottingham Forest", "Parma", "RC Deportivo", "RCD Espanyol", "Racing de Santander", "Rayo Vallecano", "Real Betis", "Real Sociedad", "Real Zaragoza", "Real Ávila CF", "Roma", "Sabah", "Sassuolo", "Shakhtar Donetsk", "Slovan Bratislava", "Sporting CP", "Sunderland", "Torino", "Tottenham Hotspur", "Udinese", "Valencia", "Valencia CF", "Venezia", "Viking", "Villarreal"]);
+    for (const name of teams.filter((n) => !without.includes(n))) expect(ALL_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
   });
 });
 
@@ -244,7 +248,7 @@ describe("withdrawing the crests", () => {
       for (const { key } of TEN_TEAMS.filter((t) => t.key.includes("-"))) expect(html, `${file} must not name the registry key ${key}`).not.toContain(key);
       for (const { file: crestFile } of TEN_TEAMS) expect(html, `${file} must not name ${crestFile}`).not.toContain(crestFile);
     }
-    expect(MODULE_SOURCE.match(/\/assets\/clubs\//g)).toHaveLength(10); // one file per team of the ten, all named only here
+    expect(MODULE_SOURCE.match(/\/assets\/clubs\//g)).toHaveLength(11); // one file per team of the ten, all named only here
     for (const { file: crestFile } of TEN_TEAMS) expect(MODULE_SOURCE, crestFile).toContain(`/assets/clubs/${crestFile}"`);
   });
 
@@ -261,18 +265,18 @@ describe("the files and where they came from", () => {
   const entries = crests.all() as CrestEntry[];
   const founderDirectedFiles = TEN_TEAMS.filter((t) => FOUNDER_DIRECTED.includes(t.key)).map((t) => t.file);
 
-  it("are exactly ten files under public/assets/clubs — the two already in production (FC Barcelona's vector, Real Madrid's full-colour PNG) and eight founder-directed crests — crests only, no photograph of a player, no kit, no other club asset", () => {
+  it("are exactly eleven files under public/assets/clubs (including the later Marathón addition) — the two already in production (FC Barcelona's vector, Real Madrid's full-colour PNG) and eight founder-directed crests — crests only, no photograph of a player, no kit, no other club asset", () => {
     const inUse = ["fc-barcelona.svg", "real-madrid-cf.png"];
     expect(founderDirectedFiles.sort()).toEqual(["arsenal.png", "bayern-munchen.png", "inter.png", "manchester-city.png", "manchester-united.png", "motagua.png", "olimpia.png", "paris-saint-germain.png"]);
-    expect(readdirSync(CLUBS_DIR).sort()).toEqual([...inUse, ...founderDirectedFiles].sort());
-    expect(entries.map((e) => path.basename(e.src)).sort()).toEqual([...inUse, ...founderDirectedFiles].sort());
+    expect(readdirSync(CLUBS_DIR).sort()).toEqual([...inUse, ...founderDirectedFiles, "marathon.png"].sort());
+    expect(entries.map((e) => path.basename(e.src)).sort()).toEqual([...inUse, ...founderDirectedFiles, "marathon.png"].sort());
     expect(statSync(path.join(CLUBS_DIR, "fc-barcelona.svg")).size).toBeLessThan(12_000);
     expect(statSync(path.join(CLUBS_DIR, "real-madrid-cf.png")).size).toBeLessThan(100_000); // a crest, not a poster: it is drawn at 20–34 px
     for (const file of founderDirectedFiles) expect(statSync(path.join(CLUBS_DIR, file)).size, file).toBeLessThan(60_000);
   });
 
-  it("are the files whose provenance is written down: for ALL TEN the hash recorded is the real SHA-256 of the file under public/assets/clubs, and the source, its hash and its date are stated; Real Madrid's records the terms its source states", () => {
-    expect(entries).toHaveLength(10);
+  it("are the files whose provenance is written down: for every registered crest the hash recorded is the real SHA-256 of the file under public/assets/clubs, and the source, its hash and its date are stated; Real Madrid's records the terms its source states", () => {
+    expect(entries).toHaveLength(11);
     for (const entry of entries) {
       const file = readFileSync(path.join(ROOT, "public", entry.src));
       expect(entry.src, entry.key).toMatch(/^\/assets\/clubs\/[a-z-]+\.(png|svg)$/);
@@ -281,12 +285,12 @@ describe("the files and where they came from", () => {
       expect(createHash("sha256").update(file).digest("hex"), entry.key).toBe(entry.provenance.fileSha256);
       expect(entry.provenance.fileSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
       expect(entry.provenance.sourceSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
-      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(/^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
+      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(entry.key === "marathon" ? /^2026-12-16T/ : /^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
       expect(entry.provenance.what.length, entry.key).toBeGreaterThan(20);
     }
     // no two crests share a file or a recorded hash
-    expect(new Set(entries.map((e) => e.provenance.fileSha256)).size).toBe(10);
-    expect(new Set(entries.map((e) => e.src)).size).toBe(10);
+    expect(new Set(entries.map((e) => e.provenance.fileSha256)).size).toBe(11);
+    expect(new Set(entries.map((e) => e.src)).size).toBe(11);
     // the eight come from UEFA's and Concacaf's image servers and each converts the source it records (so the two hashes differ)
     const sources: Record<string, string> = { "manchester-city": "img.uefa.com", "manchester-united": "img.uefa.com", arsenal: "img.uefa.com", "bayern-munchen": "img.uefa.com", "paris-saint-germain": "img.uefa.com", inter: "img.uefa.com", olimpia: "media-sdp.concacaf.com", motagua: "media-sdp.concacaf.com" };
     for (const key of FOUNDER_DIRECTED) {
@@ -632,21 +636,21 @@ describe("the Home's Score panel: the strip of the ten crests (the Founder's dec
 describe("the status of each crest: in production (none), founder-directed, or held back (preview-only)", () => {
   const all = () => loadModule().crests.all() as CrestEntry[];
 
-  it("the two crests already in production have no status, the other eight are founder-directed, and NO entry is preview-only today", () => {
+  it("the two crests already in production have no status, the original eight plus Marathón are founder-directed, and NO entry is preview-only today", () => {
     expect(all().filter((entry) => entry.status === undefined).map((entry) => entry.key).sort()).toEqual(IN_PRODUCTION);
-    expect(all().filter((entry) => entry.status === "founder-directed").map((entry) => entry.key).sort()).toEqual(FOUNDER_DIRECTED);
+    expect(all().filter((entry) => entry.status === "founder-directed").map((entry) => entry.key).sort()).toEqual([...FOUNDER_DIRECTED, "marathon"].sort());
     expect(all().filter((entry) => entry.status === "preview-only")).toEqual([]);
     expect(all().every((entry) => entry.status === undefined || entry.status === "founder-directed")).toBe(true);
-    expect(MODULE_SOURCE.match(/^\s*status: "founder-directed",$/gm)).toHaveLength(8);
+    expect(MODULE_SOURCE.match(/^\s*status: "founder-directed",$/gm)).toHaveLength(9);
     expect(MODULE_SOURCE).not.toMatch(/status:\s*"preview-only"/); // the status exists in the mechanism and the header, on no entry
   });
 
-  it("every founder-directed entry says in its provenance that the licence is NOT established and that it is drawn by the Founder's decision of 2026-10-29; none claims a licence", () => {
+  it("every founder-directed entry says in its provenance that the licence is NOT established and that it is drawn by the dated Founder's decision; none claims a licence", () => {
     const directed = all().filter((entry) => entry.status === "founder-directed");
-    expect(directed).toHaveLength(8);
+    expect(directed).toHaveLength(9);
     for (const entry of directed) {
       expect(entry.provenance.what, entry.key).toMatch(/licence NOT established/);
-      expect(entry.provenance.what, entry.key).toMatch(/drawn by decision of the Founder \(2026-10-29\)/);
+      expect(entry.provenance.what, entry.key).toMatch(entry.key === "marathon" ? /drawn by decision of the Founder \(2026-12-16\)/ : /drawn by decision of the Founder \(2026-10-29\)/);
     }
     for (const entry of all()) expect(entry.provenance.what, entry.key).not.toMatch(/licen[cs]ed|licence (is )?granted|authori[sz]ed|official partner/i);
   });
