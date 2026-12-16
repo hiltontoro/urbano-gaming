@@ -8,7 +8,7 @@ import {
 import { submitPrediction, submitProgressivePrediction } from "@/lib/gaming/predictions/submitPrediction";
 import { assertParticipationOpen } from "@/lib/gaming/predictions/participationWindow";
 import { ContractMismatchError, InvalidAttemptShapeError } from "@/lib/gaming/predictions/types";
-import { PROGRESSIVE_PREDICTION_CONTRACT, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
+import { PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
 import { makeAdmissionGate, type AdmissionGate } from "@/lib/gaming/legal/requirements";
 import { buildLegalRepo, currentLegalRegistry, legalErrorResponse } from "@/lib/gaming/legal/httpLegal";
 
@@ -102,7 +102,7 @@ export async function POST(
       gamingMemberId: authResult.gamingMemberId,
     });
 
-    if (match.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT) {
+    if (isProgressiveContract(match.predictionContract)) {
       return await submitProgressive(repo, params.matchId, authResult.gamingMemberId, body, gate);
     }
 

@@ -30,6 +30,7 @@ import {
   NotACorrectionError,
   SupersededResultNotFinalizedError,
   PrizeQualificationNotFoundError,
+  RaffleEntryNotRedeemableError,
   QualificationSupersededError,
   InvalidPrizeTierDimensionCountError,
   DraftResultAlreadyExistsError,
@@ -98,6 +99,7 @@ export function statusForPredictionsError(err: unknown): number | null {
     err instanceof MatchResultFinalizedImmutableError ||
     err instanceof PrizeQualificationHeldError ||
     err instanceof PrizeAlreadyFulfilledError ||
+    err instanceof RaffleEntryNotRedeemableError ||
     err instanceof PrizeQualificationNotHeldError ||
     err instanceof ContractMismatchError ||
     err instanceof ContractFrozenError ||
