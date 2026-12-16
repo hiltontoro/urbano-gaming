@@ -33,6 +33,147 @@
      called "Barcelona 4f2a9c") is NOT that club. */
   var CRESTS = [
     {
+      key: "ac-milan",
+      status: "founder-directed",
+      names: [
+        "ac milan",
+        "a c milan",
+        "milan"
+      ],
+      src: "/assets/clubs/ac-milan.png",
+      provenance: {
+        club: "AC Milan",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 50058; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "915c5e239ea77a2011519358583e5215e0c9ec2dc0853e11701414d7aa4f772e",
+        fileSha256: "915c5e239ea77a2011519358583e5215e0c9ec2dc0853e11701414d7aa4f772e",
+        retrievedAtUtc: "2026-12-16T21:29:20Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/50058.png"
+      }
+    },
+    {
+      key: "liverpool",
+      status: "founder-directed",
+      names: [
+        "liverpool",
+        "liverpool fc"
+      ],
+      src: "/assets/clubs/liverpool.png",
+      provenance: {
+        club: "Liverpool",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 7889; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "03749f8b86abb6b9e3115142e817181f51dff408a24e3bdde944b3f775dc1dfc",
+        fileSha256: "03749f8b86abb6b9e3115142e817181f51dff408a24e3bdde944b3f775dc1dfc",
+        retrievedAtUtc: "2026-12-16T21:29:20Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/7889.png"
+      }
+    },
+    {
+      key: "tottenham",
+      status: "founder-directed",
+      names: [
+        "tottenham",
+        "tottenham hotspur",
+        "tottenham hotspur fc"
+      ],
+      src: "/assets/clubs/tottenham.png",
+      provenance: {
+        club: "Tottenham Hotspur",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 1652; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "150e75e9319196b7c55b1765731aead39df42d77714621f653749df4a7a7a69c",
+        fileSha256: "150e75e9319196b7c55b1765731aead39df42d77714621f653749df4a7a7a69c",
+        retrievedAtUtc: "2026-12-16T21:29:20Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/1652.png"
+      }
+    },
+    {
+      key: "roma",
+      status: "founder-directed",
+      names: [
+        "roma",
+        "as roma",
+        "a s roma"
+      ],
+      src: "/assets/clubs/roma.png",
+      provenance: {
+        club: "Roma",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 50137; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "375d402623db380cb3809c6582b5919dc9f35047737777abc6d29b393fa8ff0b",
+        fileSha256: "375d402623db380cb3809c6582b5919dc9f35047737777abc6d29b393fa8ff0b",
+        retrievedAtUtc: "2026-12-16T21:29:20Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/50137.png"
+      }
+    },
+    {
+      key: "juventus",
+      status: "founder-directed",
+      names: [
+        "juventus",
+        "juventus fc"
+      ],
+      src: "/assets/clubs/juventus.png",
+      provenance: {
+        club: "Juventus",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 50139; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "04f32cc06a3943dc961c23d75571236a75b48cf3c55b991b4a91fee797a6f011",
+        fileSha256: "04f32cc06a3943dc961c23d75571236a75b48cf3c55b991b4a91fee797a6f011",
+        retrievedAtUtc: "2026-12-16T21:29:21Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/50139.png"
+      }
+    },
+    {
+      key: "atletico-madrid",
+      status: "founder-directed",
+      names: [
+        "atletico de madrid",
+        "atletico madrid",
+        "club atletico de madrid"
+      ],
+      src: "/assets/clubs/atletico-madrid.png",
+      provenance: {
+        club: "Atlético de Madrid",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 50124; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "9b2f5cd30a78bd1504dcb09fc79c0e900ebd808a4b8867ea07ca6482f93e06ee",
+        fileSha256: "9b2f5cd30a78bd1504dcb09fc79c0e900ebd808a4b8867ea07ca6482f93e06ee",
+        retrievedAtUtc: "2026-12-16T21:29:21Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/50124.png"
+      }
+    },
+    {
+      key: "napoli",
+      status: "founder-directed",
+      names: [
+        "napoli",
+        "ssc napoli",
+        "s s c napoli"
+      ],
+      src: "/assets/clubs/napoli.png",
+      provenance: {
+        club: "Napoli",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 50136; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "ddc9e14a81fdd6fe06b2e321799583c0642d9ec1fb70e3bb179bd4a2723da0df",
+        fileSha256: "ddc9e14a81fdd6fe06b2e321799583c0642d9ec1fb70e3bb179bd4a2723da0df",
+        retrievedAtUtc: "2026-12-16T21:29:21Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/50136.png"
+      }
+    },
+    {
+      key: "chelsea",
+      status: "founder-directed",
+      names: [
+        "chelsea",
+        "chelsea fc"
+      ],
+      src: "/assets/clubs/chelsea.png",
+      provenance: {
+        club: "Chelsea",
+        what: "Unmodified club crest as served by UEFA (img.uefa.com), team 52914; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        sourceSha256: "2103aaed89ea5529b001279e72b30b40509f035873420698fc4f217ce70b77b0",
+        fileSha256: "2103aaed89ea5529b001279e72b30b40509f035873420698fc4f217ce70b77b0",
+        retrievedAtUtc: "2026-12-16T21:29:21Z",
+        from: "https://img.uefa.com/imgml/TP/teams/logos/140x140/52914.png"
+      }
+    },
+    {
       key: "marathon",
       status: "founder-directed",
       names: ["marathon", "cd marathon", "c d marathon", "club deportivo marathon"],
