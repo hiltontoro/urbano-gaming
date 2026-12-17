@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+export const dynamic = "force-dynamic";
 
 /**
  * GET /api/gaming/config — browser-safe Supabase configuration.
@@ -33,5 +34,5 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json({ supabaseUrl, supabaseAnonKey });
+  return NextResponse.json({ supabaseUrl, supabaseAnonKey, ...(process.env.URBANO_QUICK_ENTRY === "enabled" ? { quickRegistration: true } : {}) }, { headers: { "Cache-Control": "no-store" } });
 }

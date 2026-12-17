@@ -240,21 +240,17 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .note { color: var(--muted); font-size: 14px; line-height: 1.45; }
 
 .xp-voting { min-width: 0; border-color: color-mix(in srgb, var(--accent) 24%, var(--line)); }
-.voting-head { position: relative; isolation: isolate; padding: 14px 14px 10px; }
-.voting-head .xp-media { position: absolute; top: 0; right: 0; bottom: 0; width: 46%; }
-.voting-head .xp-art { object-position: 60% 50%; }
-.voting-head .xp-scrim {
-  background:
-    linear-gradient(90deg, var(--card) 0%, rgba(22, 22, 22, 0.5) 30%, rgba(22, 22, 22, 0) 70%),
-    linear-gradient(0deg, var(--card) 0%, rgba(22, 22, 22, 0) 34%);
-}
-.voting-head .xp-top { position: static; max-width: none; }
-.voting-head .xp-body { margin-top: 10px; }
-.xp-voting .xp-title { display: flex; align-items: center; gap: 8px; font-size: 18px; line-height: 1.2; }
-.xp-voting .xp-logo { flex: none; width: 36px; height: 36px; margin: 0; filter: none; }
-.xp-voting .xp-desc { max-width: 72%; margin-top: 4px; color: rgba(245, 241, 232, 0.9); text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9); text-wrap: balance; }
+
+
+
+
+
+
+
+
+
 /* above the photograph, so the whole focus ring of its buttons shows */
-.voting-actions { position: relative; z-index: 1; display: grid; gap: 8px; padding: 2px 14px 14px; }
+
 .past-toggle svg { transition: transform 0.2s ease; }
 .past-toggle[aria-expanded="true"] { background: var(--surface); border-color: var(--ink); }
 .past-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
@@ -438,9 +434,9 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .xp-tile .xp-desc { max-width: 34ch; }
   .xp-tile .xp-cta { align-self: flex-start; width: auto; min-width: 164px; }
 
-  .voting-head .xp-media { width: 52%; }
-  .xp-voting .xp-desc { max-width: 44ch; }
-  .voting-actions { display: flex; flex-wrap: wrap; }
+
+
+
   .voting-actions > * { min-width: 164px; white-space: nowrap; }
   .past-row { grid-template-columns: 104px minmax(0, 1fr) auto; gap: 16px; }
   .past-thumb { width: 104px; height: 78px; }
@@ -542,18 +538,14 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   .comp-actions > * { flex: 1 1 auto; min-width: 0; }
   .comp-denied { padding: 14px 16px 16px; }
   .xp-voting { display: flex; flex-direction: column; }
-  .voting-head { display: flex; flex: 1; flex-direction: column; align-items: flex-start; justify-content: flex-end; min-height: 188px; padding: 16px 16px 12px; }
-  .voting-head .xp-top { margin-bottom: auto; }
-  .voting-head .xp-media { left: 0; width: auto; }
-  .voting-head .xp-art { object-position: 60% 42%; }
-  .voting-head .xp-scrim {
-    background:
-      linear-gradient(0deg, var(--card) 0%, rgba(22, 22, 22, 0.86) 26%, rgba(22, 22, 22, 0.1) 64%),
-      linear-gradient(90deg, rgba(22, 22, 22, 0.7), rgba(22, 22, 22, 0) 60%);
-  }
-  .xp-voting .xp-desc { max-width: 34ch; }
-  .xp-voting .xp-title { font-size: 20px; }
-  .voting-actions { padding: 4px 16px 16px; }
+
+
+
+
+
+
+
+
   .voting-actions > * { flex: 1 1 auto; min-width: 0; }
   .past { padding: 14px 16px 16px; }
   .past-row { grid-template-columns: 76px minmax(0, 1fr); gap: 14px; }
@@ -600,6 +592,20 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 
   /* The shared glow (public/glow.css, Founder 2026-12-13). */
   .xp-feat, .play-card { border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+.duo .xp-body { justify-content: flex-start; }
+.duo .xp-body > .xp-cta { margin-top: auto; min-height: 52px; }
+.xp-voting .voting-actions > * { min-height: 52px; align-self: stretch; }
+/* Voting shares Trivia's photo, title and mark geometry. Its two actions remain separate tap targets. */
+.voting-head { display: contents; }
+.xp-voting .xp-cta::after { content: none; }
+.xp-voting .voting-actions > * { min-width: 0; white-space: normal; }
+.xp-voting .voting-actions .xp-cta { width: 100%; min-width: 0; padding: 10px 8px; }
+.xp-voting .xp-art { object-position: 66% 40%; }
+.voting-actions { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; margin-top: auto; }
+.voting-actions > * { min-width: 0; width: 100%; min-height: 46px; padding: 10px 8px; font-size: 12px; }
+.voting-actions .xp-cta { margin-top: 0; }
+#play > .xp-poker { margin-top: 14px; }
+@media(max-width:600px){ .xp-voting .voting-actions .xp-cta, .xp-voting .voting-actions .past-toggle { padding-inline:4px; } .voting-actions .past-toggle svg { display:none; } }
 </style>
 <noscript><style>
 /* without scripts: no menu or tabs to open, so the navigation and every list are simply on the page */
@@ -668,15 +674,10 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     <p data-i18n="home.hero.sub">Predicciones, trivia, poker, votaciones y más juegos para vivir juntos.</p>
   </section>
 
-  <!-- The page's sections: three featured experiences (Score, Poker, Trivia), then URBANO Level 33, URBANO Minigames, and URBANO Voting beside
-       Competitions (one under the other below 900px). Every word is written here (and translated by the language table), every picture is decoration (empty alt text), and nothing in
-       them is read from a server, so they are the same for the first visitor and for the thousandth. Score, Poker, Trivia and Voting each have ONE
-       link to their own page. What is not ready yet says "Pronto" and has no link. The two anchors (#experiences, #play) are what the navigation of
-       every page points at; #history is where the Halloween page links back to. -->
+  <!-- Experience order approved by the Founder: featured community experiences, competitions, then games with friends. -->
   <section class="xp-section" id="experiences" aria-labelledby="featured-title">
     <h2 class="sec-head" id="featured-title" tabindex="-1" data-i18n="home.featured.title">Destacados</h2>
-    <div id="play">
-      <article class="xp xp-feat xp-score" aria-labelledby="xp-score-title">
+<article class="xp xp-feat xp-score" aria-labelledby="xp-score-title">
         <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-score.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
         <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.score.kicker">Predicciones deportivas</span></div>
         <div class="xp-body">
@@ -708,19 +709,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           <a class="xp-cta" href="/score.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.score.title">URBANO Score</span></span></a>
         </div>
       </article>
-
-      <div class="duo">
-        <article class="xp xp-feat xp-tile xp-poker" aria-labelledby="xp-poker-title">
-          <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-poker.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
-          <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.poker.kicker">Mesas privadas</span></div>
-          <div class="xp-body">
-            <img class="xp-logo" src="/assets/games/poker.svg" alt="" width="52" height="52">
-            <h3 class="xp-title" id="xp-poker-title"><span class="by">URBANO</span> <span>Poker</span></h3>
-            <p class="xp-desc" data-i18n="home.xp.poker.desc">No-Limit Hold'em con tu grupo, en una mesa privada.</p>
-            <a class="xp-cta" href="/poker.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.poker.title">URBANO Poker</span></span></a>
-          </div>
-        </article>
-        <article class="xp xp-feat xp-tile xp-trivia" aria-labelledby="xp-trivia-title">
+<div class="duo"><article class="xp xp-feat xp-tile xp-trivia" aria-labelledby="xp-trivia-title">
           <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-trivia.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
           <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.trivia.kicker">En vivo</span></div>
           <div class="xp-body">
@@ -730,11 +719,79 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
             <a class="xp-cta" href="/trivia.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.trivia.title">URBANO Trivia</span></span></a>
           </div>
         </article>
-      </div>
-
-      <!-- URBANO Level 33 (Founder, 2026-12-13): open to play, with one link to its own screen. Its picture is drawn from the game's
-           own 33-space board. It is not one of the four experiences above, so it has its own classes. -->
-      <article class="l33" aria-labelledby="l33-title">
+<article class="xp xp-feat xp-voting xp-tile" aria-labelledby="xp-voting-title">
+          <div class="voting-head">
+            <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-voting.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
+            <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.voting.kicker">Votaciones</span></div>
+            <div class="xp-body">
+              <img class="xp-logo" src="/assets/games/voting.svg" alt="" width="52" height="52">
+              <h3 class="xp-title" id="xp-voting-title"><span class="by">URBANO</span> <span>Voting</span></h3>
+              <p class="xp-desc" data-i18n="home.xp.voting.desc">Elegí a tus favoritos en las votaciones de tu comunidad.</p>
+              <div class="voting-actions">
+                <a class="xp-cta" href="/voting.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.voting.title">URBANO Voting</span></span></a>
+                <button type="button" class="btn btn-secondary past-toggle" aria-expanded="false" aria-controls="past-list" hidden><span data-i18n="home.history.toggle">Ver eventos anteriores</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9.5l6 6 6-6"/></svg></button>
+              </div>
+            </div>
+          </div>
+          <div class="voting-history" id="history">
+            <div class="past" id="past-list">
+              <ul role="list">
+                <li class="past-row" id="halloween-history">
+                  <img class="past-thumb" src="/assets/home/halloween-community.webp" alt="" width="1280" height="720" decoding="async">
+                  <div>
+                    <h3 class="xf-title" data-i18n="home.history.title">Halloween 2026</h3>
+                    <p class="past-meta">The Pub by Beer Box · <span class="nowrap">31.10.2026</span></p>
+                    <span class="xf-label" data-i18n="home.history.status">Evento finalizado</span>
+                  </div>
+                  <a class="btn btn-secondary past-link" href="/halloween-2026.html" data-i18n="home.history.link">Ver el evento</a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </article></div>
+  </section>
+  <section class="xp-section" aria-labelledby="competitions-bucket-title">
+    <h2 class="sec-head" id="competitions-bucket-title">URBANO Competitions</h2>
+<article class="comp" aria-labelledby="comp-title">
+          <div class="comp-head">
+            <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-competitions.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
+            <div class="xp-top"><span class="xp-kicker" data-i18n="home.competitions.kicker">Torneos</span></div>
+            <div class="xp-body">
+              <h2 class="xp-title" id="comp-title"><img class="xp-logo" src="/assets/games/competitions.svg" alt="" width="36" height="36"><span data-i18n="home.competitions.title">URBANO Competitions</span></h2>
+              <p class="xp-desc" data-i18n="home.competitions.teaser">Torneos de tu comunidad: equipos, partidos y resultados.</p>
+            </div>
+          </div>
+          <div class="comp-actions">
+            <a class="xp-cta" href="/competitions.html#como-funciona"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.competitions.title">URBANO Competitions</span></span></a>
+            <button type="button" class="btn btn-secondary" id="comp-organizer" aria-expanded="false" aria-controls="comp-denied" hidden><span data-i18n="home.competitions.organizer.title">Acceso de organizador</span></button>
+          </div>
+          <div class="comp-denied" id="comp-denied" tabindex="-1" role="group" aria-labelledby="comp-denied-title" hidden>
+            <h3 id="comp-denied-title" data-i18n="home.competitions.denied.title">Acceso no autorizado</h3>
+            <p data-denied-when="signed-out" data-i18n="home.competitions.denied.signedOut">Iniciá sesión con una cuenta de organizador.</p>
+            <p data-denied-when="incomplete" data-i18n="home.competitions.denied.incomplete" hidden>Terminá de crear tu cuenta y volvé a probar.</p>
+            <p data-denied-when="signed-in" data-i18n="home.competitions.denied.signedIn" hidden>No pudimos confirmar que tu cuenta sea de organizador.</p>
+            <div class="comp-denied-actions">
+              <button type="button" class="btn btn-secondary" data-denied-when="signed-out" data-account-action="login" data-i18n="home.competitions.denied.signIn">Iniciar sesión</button>
+              <button type="button" class="btn btn-secondary" data-denied-when="incomplete" data-account-action="finish" data-i18n="home.header.finish" hidden>Terminar cuenta</button>
+              <a class="btn btn-secondary" href="/become-a-host.html" data-i18n="home.competitions.apply.action">Postularme para ser organizador</a>
+            </div>
+            <div id="comp-apply-open" hidden><p class="note" data-denied-when="signed-in" data-i18n="home.competitions.apply.applied" hidden>¿Ya te postulaste? Con ese mismo botón ves tu solicitud y, si te aprobaron, creás tu competencia.</p></div>
+            <p class="note" id="comp-apply-closed" data-i18n="home.competitions.apply.closed">Las postulaciones para organizar competencias todavía no están abiertas.</p>
+          </div>
+        </article></section>
+  <section class="xp-section" id="play" aria-labelledby="friends-title">
+    <h2 class="sec-head" id="friends-title" data-i18n="home.friends.title">Para jugar entre amigos</h2>
+<article class="xp xp-feat xp-tile xp-poker" aria-labelledby="xp-poker-title">
+          <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-poker.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
+          <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.poker.kicker">Mesas privadas</span></div>
+          <div class="xp-body">
+            <img class="xp-logo" src="/assets/games/poker.svg" alt="" width="52" height="52">
+            <h3 class="xp-title" id="xp-poker-title"><span class="by">URBANO</span> <span>Poker</span></h3>
+            <p class="xp-desc" data-i18n="home.xp.poker.desc">No-Limit Hold'em con tu grupo, en una mesa privada.</p>
+            <a class="xp-cta" href="/poker.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.poker.title">URBANO Poker</span></span></a>
+          </div>
+        </article>
+<article class="l33" aria-labelledby="l33-title">
         <div class="l33-media"><img class="l33-art" src="/assets/home/urbano-level33.webp" alt="" width="1280" height="720" decoding="async"><span class="l33-scrim" aria-hidden="true"></span></div>
         <div class="l33-top"><span class="l33-kicker" data-i18n="home.l33.kicker">Juego de mesa en el celular</span></div>
         <div class="l33-body">
@@ -744,8 +801,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           <a class="btn btn-secondary" href="/level33.html"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Level 33</span></a>
         </div>
       </article>
-
-      <section class="play-card" aria-labelledby="play-title">
+<section class="play-card" aria-labelledby="play-title">
           <div class="play-head">
             <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-minigames.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
             <div class="xp-top"><span class="xp-kicker" data-i18n="home.minigames.label">Minijuegos</span></div>
@@ -840,71 +896,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           </div>
       </section>
 
-      <div class="lower">
-        <article class="xp xp-voting" aria-labelledby="xp-voting-title">
-          <div class="voting-head">
-            <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-voting.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
-            <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.voting.kicker">Votaciones</span></div>
-            <div class="xp-body">
-              <h2 class="xp-title" id="xp-voting-title"><img class="xp-logo" src="/assets/games/voting.svg" alt="" width="36" height="36"><span data-i18n="home.xp.voting.title">URBANO Voting</span></h2>
-              <p class="xp-desc" data-i18n="home.xp.voting.desc">Elegí a tus favoritos en las votaciones de tu comunidad.</p>
-            </div>
-          </div>
-          <div class="voting-actions">
-            <a class="xp-cta" href="/voting.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.voting.title">URBANO Voting</span></span></a>
-            <button type="button" class="btn btn-secondary past-toggle" aria-expanded="false" aria-controls="past-list" hidden><span data-i18n="home.history.toggle">Ver eventos anteriores</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 9.5l6 6 6-6"/></svg></button>
-          </div>
-          <div class="voting-history" id="history">
-            <div class="past" id="past-list">
-              <ul role="list">
-                <li class="past-row" id="halloween-history">
-                  <img class="past-thumb" src="/assets/home/halloween-community.webp" alt="" width="1280" height="720" decoding="async">
-                  <div>
-                    <h3 class="xf-title" data-i18n="home.history.title">Halloween 2026</h3>
-                    <p class="past-meta">The Pub by Beer Box · <span class="nowrap">31.10.2026</span></p>
-                    <span class="xf-label" data-i18n="home.history.status">Evento finalizado</span>
-                  </div>
-                  <a class="btn btn-secondary past-link" href="/halloween-2026.html" data-i18n="home.history.link">Ver el evento</a>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </article>
-
-        <!-- Competitions: how it works (for everyone; the page it opens handles signing in) and Organizer Access. The organizer button is
-             written HIDDEN and leads nowhere by itself: the page script shows it, and only an exact { "organizerAccess": true } read by
-             /organizerAccess.js at the moment it is pressed opens the organizer page. Anyone else is told so here and offered to apply.
-             The answer is not kept. It never names a tournament here: private ones are by invitation. -->
-        <article class="comp" aria-labelledby="comp-title">
-          <div class="comp-head">
-            <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-competitions.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
-            <div class="xp-top"><span class="xp-kicker" data-i18n="home.competitions.kicker">Torneos</span></div>
-            <div class="xp-body">
-              <h2 class="xp-title" id="comp-title"><img class="xp-logo" src="/assets/games/competitions.svg" alt="" width="36" height="36"><span data-i18n="home.competitions.title">URBANO Competitions</span></h2>
-              <p class="xp-desc" data-i18n="home.competitions.teaser">Torneos de tu comunidad: equipos, partidos y resultados.</p>
-            </div>
-          </div>
-          <div class="comp-actions">
-            <a class="xp-cta" href="/competitions.html#como-funciona"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.competitions.title">URBANO Competitions</span></span></a>
-            <button type="button" class="btn btn-secondary" id="comp-organizer" aria-expanded="false" aria-controls="comp-denied" hidden><span data-i18n="home.competitions.organizer.title">Acceso de organizador</span></button>
-          </div>
-          <div class="comp-denied" id="comp-denied" tabindex="-1" role="group" aria-labelledby="comp-denied-title" hidden>
-            <h3 id="comp-denied-title" data-i18n="home.competitions.denied.title">Acceso no autorizado</h3>
-            <p data-denied-when="signed-out" data-i18n="home.competitions.denied.signedOut">Iniciá sesión con una cuenta de organizador.</p>
-            <p data-denied-when="incomplete" data-i18n="home.competitions.denied.incomplete" hidden>Terminá de crear tu cuenta y volvé a probar.</p>
-            <p data-denied-when="signed-in" data-i18n="home.competitions.denied.signedIn" hidden>No pudimos confirmar que tu cuenta sea de organizador.</p>
-            <div class="comp-denied-actions">
-              <button type="button" class="btn btn-secondary" data-denied-when="signed-out" data-account-action="login" data-i18n="home.competitions.denied.signIn">Iniciar sesión</button>
-              <button type="button" class="btn btn-secondary" data-denied-when="incomplete" data-account-action="finish" data-i18n="home.header.finish" hidden>Terminar cuenta</button>
-              <a class="btn btn-secondary" href="/become-a-host.html" data-i18n="home.competitions.apply.action">Postularme para ser organizador</a>
-            </div>
-            <div id="comp-apply-open" hidden><p class="note" data-denied-when="signed-in" data-i18n="home.competitions.apply.applied" hidden>¿Ya te postulaste? Con ese mismo botón ves tu solicitud y, si te aprobaron, creás tu competencia.</p></div>
-            <p class="note" id="comp-apply-closed" data-i18n="home.competitions.apply.closed">Las postulaciones para organizar competencias todavía no están abiertas.</p>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
+</section>
 </div>
 </main>
 
@@ -1073,6 +1065,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "home.menu.label": "Menú",
     "home.menu.close": "Cerrar menú",
     "home.featured.title": "Destacados",
+    "home.friends.title": "Para jugar entre amigos",
     "home.minigames.title": "URBANO Minigames",
     "home.minigames.desc": "Para jugar en grupo, uno contra uno o por tu cuenta.",
     "home.play.group.title": "En grupo",

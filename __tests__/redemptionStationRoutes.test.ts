@@ -309,13 +309,13 @@ describe("the routes are never served from a cache", () => {
     // the file Next 14 actually loads is next.config.mjs (next.config.cjs is not read by Next), so that is the one that is checked
     const config = (await import("../next.config.mjs")) as { default: { headers: () => Promise<Array<{ source: string; headers: Array<{ key: string; value: string }> }>> } };
     const headers = await config.default.headers();
-    expect(headers.map((h) => h.source)).toEqual(["/canje-the-pub.html", "/canje-admin.html"]);
-    const admin = Object.fromEntries(headers[1]!.headers.map((h) => [h.key, h.value]));
+    expect(headers.map((h) => h.source)).toEqual(["/halloween-2026-fotos/:path*", "/canje-the-pub.html", "/canje-admin.html"]);
+    const admin = Object.fromEntries(headers.find(h=>h.source === "/canje-admin.html")!.headers.map((h) => [h.key, h.value]));
     expect(admin["X-Frame-Options"]).toBe("DENY");
     expect(admin["Cache-Control"]).toContain("no-store");
     expect(admin["X-Robots-Tag"]).toContain("noindex");
     expect(admin["Referrer-Policy"]).toBe("no-referrer");
-    const byKey = Object.fromEntries(headers[0]!.headers.map((h) => [h.key, h.value]));
+    const byKey = Object.fromEntries(headers.find(h=>h.source === "/canje-the-pub.html")!.headers.map((h) => [h.key, h.value]));
     expect(byKey["X-Frame-Options"]).toBe("DENY");
     expect(byKey["Cache-Control"]).toContain("no-store");
     expect(byKey["X-Robots-Tag"]).toContain("noindex");

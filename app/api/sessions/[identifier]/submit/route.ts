@@ -1,3 +1,4 @@
+import { guardTriviaPlayer } from "@/lib/gaming/triviaAccess";
 import { NextResponse } from "next/server";
 import { submitResponse } from "@/lib/session/submitResponse";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
@@ -48,6 +49,8 @@ export async function POST(
   }
 
   const participantToken = bearerMatch[1];
+  const denied = await guardTriviaPlayer(request, sessionId, participantToken);
+  if (denied) return denied;
 
   let text: unknown;
   try {

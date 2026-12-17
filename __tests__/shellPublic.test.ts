@@ -131,9 +131,9 @@ type HomePage = Awaited<ReturnType<typeof loadHome>>;
  *  address, and the other buttons show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html", "/poker.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html"]);
   expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["tab-mini", "tab-duel", "tab-solo", "past", "comp-organizer", "btn btn-secondary", "btn btn-secondary"]);
+  expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["past", "comp-organizer", "btn btn-secondary", "btn btn-secondary", "tab-mini", "tab-duel", "tab-solo"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
 }
 
@@ -145,9 +145,9 @@ describe("Home — Spanish first, never from the browser", () => {
     expect(page.text(".hero p")).toBe("Predicciones, trivia, poker, votaciones y más juegos para vivir juntos.");
     expect(Array.from(page.doc.querySelectorAll(".primary-nav a")).map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Clasificaciones", "Premios"]);
     expect(page.text("#featured-title")).toBe("Destacados");
-    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
+    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Voting", "URBANO Poker"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Descubrí más: URBANO Score", "Descubrí más: URBANO Poker", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting", "Descubrí más: URBANO Competitions",
+      "Descubrí más: URBANO Score", "Descubrí más: URBANO Trivia", "Descubrí más: URBANO Voting", "Descubrí más: URBANO Competitions", "Descubrí más: URBANO Poker",
     ]);
     expect(page.text("#play-title")).toBe("URBANO Minigames");
     expect(page.text(".past-toggle")).toBe("Ver eventos anteriores");
@@ -200,9 +200,9 @@ describe("Home — the visible, accessible, remembered ES / EN selector", () => 
     for (const button of page.doc.querySelectorAll("[data-lang]")) expect(button.getAttribute("aria-pressed")).toBe(String(button.getAttribute("data-lang") === "en"));
     expect(page.text(".lang-trigger")).toBe("Language: EN");
     expect(page.text("#featured-title")).toBe("Featured");
-    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
+    expect(Array.from(page.doc.querySelectorAll("article.xp .xp-title")).map((e) => e.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Voting", "URBANO Poker"]);
     expect(Array.from(page.doc.querySelectorAll("a.xp-cta")).map((a) => (a.textContent ?? "").replace(/\s+/g, " "))).toEqual([
-      "Discover more: URBANO Score", "Discover more: URBANO Poker", "Discover more: URBANO Trivia", "Discover more: URBANO Voting", "Discover more: URBANO Competitions",
+      "Discover more: URBANO Score", "Discover more: URBANO Trivia", "Discover more: URBANO Voting", "Discover more: URBANO Competitions", "Discover more: URBANO Poker",
     ]);
     expect(page.text("#play-title")).toBe("URBANO Minigames");
     expect(page.text(".past-toggle")).toBe("View past events");
@@ -314,7 +314,7 @@ describe("Home — honest panels", () => {
   it("the Founder's order; every experience card is informational: its one control is the link to its own page (Voting also opens its past event), and nothing on a card is a status that promises availability", async () => {
     const page = await loadHome();
     const panels = Array.from(page.doc.querySelectorAll("article.xp"));
-    expect(panels.map((c) => c.querySelector(".xp-title")!.textContent)).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
+    expect(panels.map((c) => c.querySelector(".xp-title")!.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Voting", "URBANO Poker"]);
     for (const panel of panels) {
       const voting = panel.classList.contains("xp-voting");
       expect(Array.from(panel.querySelectorAll("a")).filter((a) => !a.closest("#history")), panel.className).toHaveLength(1);

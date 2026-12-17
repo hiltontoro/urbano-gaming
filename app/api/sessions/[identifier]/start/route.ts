@@ -1,3 +1,4 @@
+import { guardTriviaHostCommand } from "@/lib/gaming/triviaAccess";
 import { NextResponse } from "next/server";
 import { startSession } from "@/lib/session/startSession";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
@@ -83,6 +84,9 @@ export async function POST(
       { status: 500 }
     );
   }
+
+  const triviaRefusal = await guardTriviaHostCommand(request, sessionId);
+  if (triviaRefusal) return triviaRefusal;
 
   let hostToken: unknown;
   let turnConfig: unknown;

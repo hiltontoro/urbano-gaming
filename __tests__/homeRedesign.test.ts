@@ -2190,7 +2190,8 @@ describe("the style rules the layout and the keyboard depend on", () => {
     expect(rules(".xp-feat .xp-cta::after").join("")).toMatch(/position: absolute; inset: 0;/);
     expect(STYLE).not.toMatch(/\.xp-voting[^{}]*::after\s*\{[^}]*inset:\s*0/);
     expect(rules(".xp-media").join("")).toMatch(/z-index: -1/);
-    expect(new JSDOM(HOME).window.document.querySelector(".xp-voting")!.classList.contains("xp-feat")).toBe(false);
+    expect(new JSDOM(HOME).window.document.querySelector(".xp-voting")!.classList.contains("xp-feat")).toBe(true);
+    expect(STYLE).toContain(".xp-voting .xp-cta::after { content: none; }");
   });
 
   it("on a computer the account window is not cut to the height of the header (its containing box there), and its close button never shrinks beside a long name", () => {

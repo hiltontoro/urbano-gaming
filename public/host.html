@@ -1254,6 +1254,8 @@ function show(label, data) {
 async function postJson(path, body, bearerToken) {
   const headers = { "content-type": "application/json" };
   if (bearerToken) headers["authorization"] = "Bearer " + bearerToken;
+  const accountToken = await hostAccessToken();
+  if (accountToken) headers["x-urbano-authorization"] = "Bearer " + accountToken;
   let res;
   try {
     res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}) });
@@ -1351,9 +1353,25 @@ async function hostAccessToken() {
 }
 
 // Signed out, the page says so and offers to sign in where the create button was. The sign-in control hides itself once signed in.
-function showHostSignIn(signedOut) {
+let triviaAccessVisit = 0;
+async function showHostSignIn(signedOut) {
+  const visit = ++triviaAccessVisit;
   document.getElementById("host-signin-note").hidden = !signedOut;
-  document.getElementById("btn-create-runtime").style.display = signedOut ? "none" : "";
+  const create = document.getElementById("btn-create-runtime");
+  create.style.display = signedOut ? "none" : "";
+  let request = document.getElementById("trivia-request-access");
+  if (!request) {
+    request = document.createElement("a"); request.id = "trivia-request-access"; request.href = "/trivia-organizar.html";
+    request.textContent = "Quiero organizar una Trivia Night"; request.className = "btn btn-secondary"; create.after(request);
+  }
+  request.hidden = selectedGame !== "trivia";
+  if (selectedGame !== "trivia") return;
+  create.style.display = "none";
+  if (signedOut) return;
+  const token = await hostAccessToken();
+  const response = await getJson("/api/gaming/trivia/organizer", token);
+  if (visit !== triviaAccessVisit || selectedGame !== "trivia") return;
+  if (response.status === 200 && response.json?.authorized === true) { create.style.display = ""; request.hidden = true; }
 }
 
 function classifyError(r) {
@@ -3322,7 +3340,7 @@ async function createSessionForGame(config) {
   createBtn.disabled = true;
   document.getElementById("capabilityDeclareError").style.display = "none";
 
-  const { status, json } = await postJson("/api/sessions", {}, await hostAccessToken());
+  const { status, json } = await postJson("/api/sessions", { experience: config.capabilities.includes("TRIVIA") ? "TRIVIA" : "OTHER" }, await hostAccessToken());
   show("CREATE_SESSION (" + status + ")", json);
   if (status !== 201) {
     renderNotice(classifyError({ status, json }));
@@ -4519,7 +4537,7 @@ if (!activeHostRuntimeType) {
       }
     };
     // Another person, or signed out: the tables listed for the one before go at once.
-    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(clearMyTables).catch(function () {});
+    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(function () { clearMyTables(); showHostSignIn(true); }).catch(function () {});
     UrbanoAuth.onIdentityChange(followHost).catch(function () {});
     UrbanoAuth.getState().then(followHost).catch(function () {});
   }

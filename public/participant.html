@@ -852,6 +852,7 @@
   <pre id="output">(nothing yet)</pre>
 </details>
 
+<aside id="trivia-account-entry" hidden style="padding:16px;border:1px solid #8b5cf6;border-radius:12px;margin:16px"><p>Para jugar Trivia necesitás tu cuenta URBANO. Podés crearla con email y contraseña.</p><button type="button" id="trivia-signin">Iniciar sesión / Crear cuenta</button><span id="trivia-signin-status" role="status"></span><p>Después de iniciar sesión, tocá de nuevo el botón para entrar a la sala.</p></aside>
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/pokerParticipant.js"></script>
@@ -1412,6 +1413,10 @@ function show(label, data) {
 async function postJson(path, body, bearerToken, signal) {
   const headers = { "content-type": "application/json" };
   if (bearerToken) headers["authorization"] = "Bearer " + bearerToken;
+  try {
+    const accountToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
+    if (accountToken) headers["x-urbano-authorization"] = "Bearer " + accountToken;
+  } catch (_) { /* the server refuses an unvalidated Trivia account */ }
   let res;
   try {
     res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}), signal });
@@ -4204,7 +4209,14 @@ async function joinSession() {
 
   // SESSION — the only other runtimeType Room Registry Slice 001
   // currently issues. Unchanged from the pre-Slice-002 join call.
+  gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${roomCode}/join`, { displayName }, gamingAccessToken);
+  if (r.json?.code === "TRIVIA_ACCOUNT_REQUIRED") {
+    document.getElementById("trivia-account-entry").hidden = false;
+    renderNotice({ category: "validation", message: "Iniciá sesión con tu cuenta URBANO y volvé a tocar Entrar." });
+    document.getElementById("trivia-signin").focus();
+    return;
+  }
   show("JOIN_SESSION (" + r.status + ")", r.json);
   if (r.status === 201) {
     renderNotice(null);
@@ -4225,6 +4237,7 @@ async function joinSession() {
 async function joinNextSession() {
   if (!successorRoomCode) return;
   const displayName = document.getElementById("jn-displayName").value.trim();
+  gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${successorRoomCode}/join`, { displayName }, gamingAccessToken);
   show("JOIN_SESSION (next session) (" + r.status + ")", r.json);
   if (r.status === 201) {
@@ -4327,6 +4340,11 @@ let linkedHostView = false;
   linkedRoomCode = code;
 })();
 initGamingAuthPrefill();
+if (typeof UrbanoAuth !== "undefined") {
+  UrbanoAuth.attachSignInButton(document.getElementById("trivia-signin"), document.getElementById("trivia-signin-status"));
+  UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; });
+  UrbanoAuth.onIdentityChange(initGamingAuthPrefill);
+}
 renderSyncDebug();
 // Participant Unified Entry Slice 002: mirrors the pre-Slice-002
 // gate exactly (start sync + do one immediate refresh rather than

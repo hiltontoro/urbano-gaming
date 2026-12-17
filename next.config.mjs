@@ -35,6 +35,7 @@ const nextConfig = {
   // The redemption station page of the venue: never cached, never indexed, never framed, and it may only load its own script and talk to its own server.
   async headers() {
     return [
+      {source: "/halloween-2026-fotos/:path*", headers: [{key:"X-Robots-Tag",value:"noindex, noimageindex"},{key:"Cache-Control",value:"public, max-age=0, must-revalidate"}]},
       {
         source: "/canje-the-pub.html",
         headers: [

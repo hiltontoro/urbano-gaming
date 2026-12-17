@@ -645,6 +645,7 @@ function renderProfile(profile, mine) {
   const status = make("span", "status-pill" + (profile.emailVerified === true ? " good" : ""), verificationKey(profile.emailVerified));
   status.setAttribute("data-profile-email-status", "");
   emailDd.appendChild(status);
+  if (profile.emailVerified !== true) { const verify = document.createElement("a"); verify.href = "/verificar-correo.html"; verify.textContent = "Verificar mi correo"; emailDd.appendChild(verify); }
 
   const sinceDd = row("profile.since");
   if (profile.memberSince) {

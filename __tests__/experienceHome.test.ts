@@ -44,7 +44,7 @@ const EXPERIENCES = ["voting", "score", "trivia", "poker"] as const;
 /** Words the Home does not use: to bet, to join or play right now, and promises of what is coming. */
 const PUSHY = /jugar ahora|play now|unirme|join now|votar ahora|vote now|inscrib|register|apost|\bbet\b|playtest|próximamente|coming soon/i;
 // The order of the four experience cards on the Home (Founder, 2026-12-07): Score on its own row, Poker and Trivia side by side, Voting in the lower block.
-const PANEL_ORDER = ["score", "poker", "trivia", "voting"] as const;
+const PANEL_ORDER = ["score", "trivia", "voting"] as const;
 type Experience = (typeof EXPERIENCES)[number];
 const PAGE_FILE: Record<Experience, string> = { voting: "voting.html", score: "score.html", trivia: "trivia.html", poker: "poker.html" };
 const ALL_PAGES = ["index.html", ...EXPERIENCES.map((k) => PAGE_FILE[k])];
@@ -77,7 +77,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
 
   it("shows exactly four experience cards, in the Founder's order: URBANO Score, URBANO Poker, URBANO Trivia, URBANO Voting (every name uniform)", () => {
     expect(panels.map((p) => EXPERIENCES.find((k) => p.classList.contains(`xp-${k}`)))).toEqual([...PANEL_ORDER]);
-    expect(panels.map((p) => visibleText(p.querySelector(".xp-title")!))).toEqual(["URBANO Score", "URBANO Poker", "URBANO Trivia", "URBANO Voting"]);
+    expect(panels.map((p) => visibleText(p.querySelector(".xp-title")!))).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Voting"]);
     for (const lang of [ES, EN]) for (const k of EXPERIENCES) expect(lang[`home.xp.${k}.title`], k).toMatch(/^URBANO [A-Z][a-z]+$/);
   });
 
@@ -126,15 +126,15 @@ describe("the Home: a featured card, then four experiences with one way into eac
   it("has no link into a flow: the page body links to the four experiences, to URBANO Level 33, to the minigames (their room, a duel room, URBANO Towers), to the past event, to Competitions and to applying; its buttons only show and hide what is already written or ask about Organizer Access; there is no form", () => {
     const main = doc.querySelector("main")!;
     // Organizer Access is a button with no address: where it leads is decided when it is pressed (homeCompetitionsEntries.test.ts)
-    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/poker.html", "/trivia.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html"]);
+    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/competitions.html#como-funciona", "/become-a-host.html", "/poker.html", "/level33.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/host.html?experience=duel", "/towers.html"]);
     expect(Array.from(main.querySelectorAll("a:not([href])")).map((a) => a.getAttribute("data-href"))).toEqual([]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
-    expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["tab-mini", "tab-duel", "tab-solo", "past-toggle", "comp-organizer", "login", "finish"]);
+    expect(Array.from(main.querySelectorAll("button")).map(name)).toEqual(["past-toggle", "comp-organizer", "login", "finish", "tab-mini", "tab-duel", "tab-solo"]);
     expect(Array.from(doc.querySelectorAll("button")).map(name)).toEqual([
       "menu-btn", "lang-trigger", "es", "en", "account-open", "account-open", "btn-signin", "account-close", "login", "register", "finish", "signout", // the header and its account sheet
       "finish", // the line that offers to finish a half-made account
-      "tab-mini", "tab-duel", "tab-solo", "past-toggle", "comp-organizer", "login", "finish", // the page body
+      "past-toggle", "comp-organizer", "login", "finish", "tab-mini", "tab-duel", "tab-solo", // the page body
       "menu-close", "login", "register", "finish", "signout", "es", "en", // the full-screen menu
     ]);
     expect(doc.querySelectorAll("form, input, select, textarea, [role='button'], [onclick]").length).toBe(0);
@@ -187,8 +187,11 @@ describe("the Home: a featured card, then four experiences with one way into eac
     const play = doc.getElementById("play")!;
     expect(section).not.toBeNull();
     expect(play).not.toBeNull();
-    expect(section.contains(play)).toBe(true);
-    expect(play.querySelectorAll("article.xp")).toHaveLength(4);
+    expect(section.contains(play)).toBe(false);
+    expect(section.querySelectorAll("article.xp")).toHaveLength(3);
+    expect(play.querySelector("article.xp-poker")).not.toBeNull();
+    expect(doc.querySelector("[aria-labelledby=competitions-bucket-title]")).not.toBeNull();
+    expect(play.querySelectorAll("article.xp")).toHaveLength(1);
     expect(section.contains(doc.getElementById("featured-contest"))).toBe(false);
   });
 
@@ -234,8 +237,8 @@ describe("the Home: a featured card, then four experiences with one way into eac
     expect(new Set(photos.map((i) => i.getAttribute("src"))).size).toBe(photos.length);
     // the other pictures are the games' own marks, one per game, in page order
     const marks = imgs.filter((i) => !photos.includes(i)).map((i) => i.getAttribute("src"));
-    expect(marks).toEqual(["score", "poker", "trivia"].map((k) => `/assets/games/${k}.svg`)
-      .concat(["/duel-mark.svg", "/assets/games/papelitos.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg"], ["math-duel", "rutas", "towers", "voting", "competitions"].map((k) => `/assets/games/${k}.svg`)));
+    expect(marks).toEqual(["score", "trivia", "voting", "competitions", "poker"].map((k) => `/assets/games/${k}.svg`)
+      .concat(["/duel-mark.svg", "/assets/games/papelitos.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg"], ["math-duel", "rutas", "towers"].map((k) => `/assets/games/${k}.svg`)));
   });
 });
 
@@ -249,7 +252,7 @@ describe("the header's sign-in control works on all five pages, with the real sh
   afterEach(() => { while (closers.length) closers.pop()!(); });
 
   /** The page as a browser runs it: its own <script> tags are fetched (here from disk, through jsdom's own loader) and executed in order, as classic scripts. */
-  async function boot(file: string) {
+  async function boot(file: string, quick = false) {
     const served: Record<string, string> = { "/urbanoI18n.js": I18N_SOURCE, "/urbanoMenu.js": read("urbanoMenu.js"), "/urbanoAuth.js": AUTH_SOURCE, "/urbanoClubCrests.js": read("urbanoClubCrests.js"), "/featuredContest.js": FEATURED_SOURCE, "/hostAvailability.js": read("hostAvailability.js"), "/organizerAccess.js": read("organizerAccess.js") };
     const dom = new JSDOM(htmlOf(file), {
       url: `https://gaming.example/${file === "index.html" ? "" : file}`, runScripts: "dangerously", pretendToBeVisual: true,
@@ -265,7 +268,7 @@ describe("the header's sign-in control works on all five pages, with the real sh
       beforeParse(window: any) {
         window.supabase = { createClient: () => ({ auth: { onAuthStateChange() { return { data: { subscription: { unsubscribe() {} } } }; }, async getSession() { return { data: { session: null } }; }, async signOut() { return { error: null }; } } }) };
         window.fetch = async (url: string) => {
-          if (url === "/api/gaming/config") return reply(200, { supabaseUrl: "http://stack.local", supabaseAnonKey: "anon-key" });
+          if (url === "/api/gaming/config") return reply(200, { supabaseUrl: "http://stack.local", supabaseAnonKey: "anon-key", ...(quick ? {quickRegistration: true} : {}) });
           if (url === "/api/gaming/auth-methods") return reply(200, { email: true, phone: false });
           return reply(404, {});
         };
@@ -277,6 +280,18 @@ describe("the header's sign-in control works on all five pages, with the real sh
     await new Promise((r) => setTimeout(r, 120));
     return w;
   }
+
+  it("quick registration asks only email and password, with no OTP or telephone step", async () => {
+    const w = await boot("index.html", true), doc = w.document;
+    doc.querySelector(".account-btn").click(); await tick();
+    doc.querySelector("[data-urbano-signin-panel] [data-switch-mode]").click(); await tick();
+    const panel = doc.querySelector("[data-urbano-signin-panel]");
+    expect(panel.querySelector("input[type=email]")).not.toBeNull();
+    expect(panel.querySelector("input[type=password]")).not.toBeNull();
+    expect(panel.querySelectorAll("input")).toHaveLength(2);
+    expect(panel.querySelector("[data-send], [data-code], input[type=tel]")).toBeNull();
+    expect(panel.textContent).toContain("Verificaremos tu correo cuando una acción lo requiera.");
+  });
 
   it("UrbanoAuth is a top-level const of its script (a global binding, NOT a property of window): the pages must look for it with typeof, never with window.UrbanoAuth", async () => {
     const w = await boot("index.html");
@@ -382,6 +397,7 @@ describe("no link on any of the five pages leads nowhere", () => {
       const idsOf = (page: string) => new Set(Array.from(dom(page).querySelectorAll("[id]")).map((e) => e.id));
       for (const { attr, value, tag } of references(file)) {
         expect(value, `${file} <${tag} ${attr}>`).not.toMatch(/^(#|javascript:|)$/i);
+        if (tag === "a" && value === "mailto:info@urbanohn.com") continue;
         if (file === "index.html" && tag === "a" && ["https://www.urbanohn.com/", "https://www.instagram.com/realurbanohn/", "mailto:info@urbanohn.com"].includes(value)) continue;
         if (/^https?:\/\//i.test(value)) {
           expect(value, `${file}: external ${value}`).toMatch(/^https:\/\/(urbanohn\.com\/|www\.tecnomovi\.com\/|fonts\.googleapis\.com|fonts\.gstatic\.com)/);
@@ -418,14 +434,14 @@ describe("no link on any of the five pages leads nowhere", () => {
   });
 
   it("the only links from the experience pages into the application are Score's two, the host/join pair on Trivia and Poker, and the duel room, Competitions and applying on the Home (and the featured card's two, which exist only once the server says so)", () => {
-    const APP = /host\.html|participant\.html|poker-(host|table)|trivia-playtest|quiz-playtest|become-a-host|competitions|soccer-predictions|community-voting|\/api\//;
+    const APP = /trivia-organizar\.html|host\.html|participant\.html|poker-(host|table)|trivia-playtest|quiz-playtest|become-a-host|competitions|soccer-predictions|community-voting|\/api\//;
     for (const file of ALL_PAGES) {
       const hits = references(file).filter((r) => r.tag === "a" && APP.test(r.value)).map((r) => r.value);
       const allowed: Record<string, string[]> = {
         "score.html": ["/soccer-predictions.html", "/soccer-predictions.html#historial"],
-        "trivia.html": ["/host.html?experience=trivia", "/participant.html"],
+        "trivia.html": ["/trivia-organizar.html", "/participant.html"],
         "poker.html": ["/host.html?experience=poker", "/participant.html"],
-        "index.html": ["/host.html?experience=duel", "/competitions.html#como-funciona", "/become-a-host.html"],
+        "index.html": ["/competitions.html#como-funciona", "/become-a-host.html", "/host.html?experience=duel"],
       };
       expect(hits, file).toEqual(allowed[file] ?? []);
     }
@@ -505,7 +521,7 @@ describe("the four experience pages", () => {
     expect(ES["lp.score.cta.history"]).toBe(ES["home.upcoming.past"]);
     expect(dom("voting.html").querySelectorAll(".xp--hero a")).toHaveLength(0);
     for (const k of ["trivia", "poker"] as const) {
-      expect(Array.from(dom(PAGE_FILE[k]).querySelectorAll(".xp--hero a")).map((a) => a.getAttribute("href")), k).toEqual([`/host.html?experience=${k}`, "/participant.html"]);
+      expect(Array.from(dom(PAGE_FILE[k]).querySelectorAll(".xp--hero a")).map((a) => a.getAttribute("href")), k).toEqual([k === "trivia" ? "/trivia-organizar.html" : `/host.html?experience=${k}`, "/participant.html"]);
     }
   });
 
