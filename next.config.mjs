@@ -1,5 +1,9 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Approved public history media live outside the Git repository.
+  async rewrites() {
+    return [{ source: "/halloween-2026-fotos/:path*", destination: "https://uyxckhbmcbctsbewnqkb.supabase.co/storage/v1/object/public/halloween-2026-history/:path*" }];
+  },
   // Retire only Halloween's public entry points. Other contest IDs and the
   // reusable operator/API remain available for future Community Voting events.
   async redirects() {
