@@ -38,7 +38,358 @@ const TEN_TEAMS = [
   { team: "Paris Saint-Germain", key: "paris-saint-germain", file: "paris-saint-germain.png" },
 ] as const;
 /** In production before the Founder's decision: no status. */
-const ADDED_TEAMS = [{"team": "Marathón", "key": "marathon", "file": "marathon.png"}, {"team": "AC Milan", "key": "ac-milan", "file": "ac-milan.png"}, {"team": "Liverpool", "key": "liverpool", "file": "liverpool.png"}, {"team": "Tottenham Hotspur", "key": "tottenham", "file": "tottenham.png"}, {"team": "Roma", "key": "roma", "file": "roma.png"}, {"team": "Juventus", "key": "juventus", "file": "juventus.png"}, {"team": "Atlético de Madrid", "key": "atletico-madrid", "file": "atletico-madrid.png"}, {"team": "Napoli", "key": "napoli", "file": "napoli.png"}, {"team": "Chelsea", "key": "chelsea", "file": "chelsea.png"}];
+const ADDED_TEAMS = [
+  {
+    "team": "Marathón",
+    "key": "marathon",
+    "file": "marathon.png"
+  },
+  {
+    "team": "AC Milan",
+    "key": "ac-milan",
+    "file": "ac-milan.png"
+  },
+  {
+    "team": "Liverpool",
+    "key": "liverpool",
+    "file": "liverpool.png"
+  },
+  {
+    "team": "Tottenham Hotspur",
+    "key": "tottenham",
+    "file": "tottenham.png"
+  },
+  {
+    "team": "Roma",
+    "key": "roma",
+    "file": "roma.png"
+  },
+  {
+    "team": "Juventus",
+    "key": "juventus",
+    "file": "juventus.png"
+  },
+  {
+    "team": "Atlético de Madrid",
+    "key": "atletico-madrid",
+    "file": "atletico-madrid.png"
+  },
+  {
+    "team": "Napoli",
+    "key": "napoli",
+    "file": "napoli.png"
+  },
+  {
+    "team": "Chelsea",
+    "key": "chelsea",
+    "file": "chelsea.png"
+  },
+  {
+    "team": "AFC Bournemouth",
+    "key": "afc-bournemouth",
+    "file": "afc-bournemouth.png"
+  },
+  {
+    "team": "Ararat-Armenia",
+    "key": "ararat-armenia",
+    "file": "ararat-armenia.png"
+  },
+  {
+    "team": "Arosa SC",
+    "key": "arosa-sc",
+    "file": "arosa-sc.png"
+  },
+  {
+    "team": "Aston Villa",
+    "key": "aston-villa",
+    "file": "aston-villa.png"
+  },
+  {
+    "team": "Atalanta",
+    "key": "atalanta",
+    "file": "atalanta.png"
+  },
+  {
+    "team": "Bodø/Glimt",
+    "key": "bodo-glimt",
+    "file": "bodo-glimt.png"
+  },
+  {
+    "team": "Bologna",
+    "key": "bologna",
+    "file": "bologna.png"
+  },
+  {
+    "team": "Bradford City",
+    "key": "bradford-city",
+    "file": "bradford-city.png"
+  },
+  {
+    "team": "Brentford",
+    "key": "brentford",
+    "file": "brentford.png"
+  },
+  {
+    "team": "Brighton & Hove Albion",
+    "key": "brighton-hove-albion",
+    "file": "brighton-hove-albion.png"
+  },
+  {
+    "team": "CA Osasuna",
+    "key": "ca-osasuna",
+    "file": "ca-osasuna.png"
+  },
+  {
+    "team": "Cagliari",
+    "key": "cagliari",
+    "file": "cagliari.png"
+  },
+  {
+    "team": "Celta de Vigo",
+    "key": "celta-de-vigo",
+    "file": "celta-de-vigo.png"
+  },
+  {
+    "team": "Como",
+    "key": "como",
+    "file": "como.png"
+  },
+  {
+    "team": "Coventry City",
+    "key": "coventry-city",
+    "file": "coventry-city.png"
+  },
+  {
+    "team": "Crystal Palace",
+    "key": "crystal-palace",
+    "file": "crystal-palace.png"
+  },
+  {
+    "team": "Deportivo Alavés",
+    "key": "deportivo-alaves",
+    "file": "deportivo-alaves.png"
+  },
+  {
+    "team": "Elche CF",
+    "key": "elche-cf",
+    "file": "elche-cf.png"
+  },
+  {
+    "team": "Everton",
+    "key": "everton",
+    "file": "everton.png"
+  },
+  {
+    "team": "Exeter City",
+    "key": "exeter-city",
+    "file": "exeter-city.png"
+  },
+  {
+    "team": "Fenerbahçe",
+    "key": "fenerbahce",
+    "file": "fenerbahce.png"
+  },
+  {
+    "team": "Ferencváros",
+    "key": "ferencvaros",
+    "file": "ferencvaros.png"
+  },
+  {
+    "team": "Fiorentina",
+    "key": "fiorentina",
+    "file": "fiorentina.png"
+  },
+  {
+    "team": "Frosinone",
+    "key": "frosinone",
+    "file": "frosinone.png"
+  },
+  {
+    "team": "Fulham",
+    "key": "fulham",
+    "file": "fulham.png"
+  },
+  {
+    "team": "Genoa",
+    "key": "genoa",
+    "file": "genoa.png"
+  },
+  {
+    "team": "Getafe CF",
+    "key": "getafe-cf",
+    "file": "getafe-cf.png"
+  },
+  {
+    "team": "Hull City",
+    "key": "hull-city",
+    "file": "hull-city.png"
+  },
+  {
+    "team": "Ipswich Town",
+    "key": "ipswich-town",
+    "file": "ipswich-town.png"
+  },
+  {
+    "team": "LASK",
+    "key": "lask",
+    "file": "lask.png"
+  },
+  {
+    "team": "Lazio",
+    "key": "lazio",
+    "file": "lazio.png"
+  },
+  {
+    "team": "Lecce",
+    "key": "lecce",
+    "file": "lecce.png"
+  },
+  {
+    "team": "Leeds United",
+    "key": "leeds-united",
+    "file": "leeds-united.png"
+  },
+  {
+    "team": "Lens",
+    "key": "lens",
+    "file": "lens.png"
+  },
+  {
+    "team": "Levante UD",
+    "key": "levante-ud",
+    "file": "levante-ud.png"
+  },
+  {
+    "team": "Levski Sofia",
+    "key": "levski-sofia",
+    "file": "levski-sofia.png"
+  },
+  {
+    "team": "Monza",
+    "key": "monza",
+    "file": "monza.png"
+  },
+  {
+    "team": "Málaga CF",
+    "key": "malaga-cf",
+    "file": "malaga-cf.png"
+  },
+  {
+    "team": "Newcastle United",
+    "key": "newcastle-united",
+    "file": "newcastle-united.png"
+  },
+  {
+    "team": "Nottingham Forest",
+    "key": "nottingham-forest",
+    "file": "nottingham-forest.png"
+  },
+  {
+    "team": "Parma",
+    "key": "parma",
+    "file": "parma.png"
+  },
+  {
+    "team": "RC Deportivo",
+    "key": "rc-deportivo",
+    "file": "rc-deportivo.png"
+  },
+  {
+    "team": "RCD Espanyol",
+    "key": "rcd-espanyol",
+    "file": "rcd-espanyol.png"
+  },
+  {
+    "team": "Racing de Santander",
+    "key": "racing-de-santander",
+    "file": "racing-de-santander.png"
+  },
+  {
+    "team": "Rayo Vallecano",
+    "key": "rayo-vallecano",
+    "file": "rayo-vallecano.png"
+  },
+  {
+    "team": "Real Betis",
+    "key": "real-betis",
+    "file": "real-betis.png"
+  },
+  {
+    "team": "Real Sociedad",
+    "key": "real-sociedad",
+    "file": "real-sociedad.png"
+  },
+  {
+    "team": "Real Zaragoza",
+    "key": "real-zaragoza",
+    "file": "real-zaragoza.png"
+  },
+  {
+    "team": "Real Ávila CF",
+    "key": "real-avila-cf",
+    "file": "real-avila-cf.png"
+  },
+  {
+    "team": "Sabah",
+    "key": "sabah",
+    "file": "sabah.png"
+  },
+  {
+    "team": "Sassuolo",
+    "key": "sassuolo",
+    "file": "sassuolo.png"
+  },
+  {
+    "team": "Shakhtar Donetsk",
+    "key": "shakhtar-donetsk",
+    "file": "shakhtar-donetsk.png"
+  },
+  {
+    "team": "Slovan Bratislava",
+    "key": "slovan-bratislava",
+    "file": "slovan-bratislava.png"
+  },
+  {
+    "team": "Sporting CP",
+    "key": "sporting-cp",
+    "file": "sporting-cp.png"
+  },
+  {
+    "team": "Sunderland",
+    "key": "sunderland",
+    "file": "sunderland.png"
+  },
+  {
+    "team": "Torino",
+    "key": "torino",
+    "file": "torino.png"
+  },
+  {
+    "team": "Udinese",
+    "key": "udinese",
+    "file": "udinese.png"
+  },
+  {
+    "team": "Valencia",
+    "key": "valencia",
+    "file": "valencia.png"
+  },
+  {
+    "team": "Venezia",
+    "key": "venezia",
+    "file": "venezia.png"
+  },
+  {
+    "team": "Viking",
+    "key": "viking",
+    "file": "viking.png"
+  },
+  {
+    "team": "Villarreal",
+    "key": "villarreal",
+    "file": "villarreal.png"
+  }
+];
 const ALL_TEAMS = [...TEN_TEAMS, ...ADDED_TEAMS];
 const IN_PRODUCTION = ["fc-barcelona", "real-madrid-cf"];
 /** Drawn by decision of the Founder (2026-10-29): status "founder-directed". */
@@ -188,13 +539,22 @@ describe("which team gets which crest", () => {
     }
   });
 
-  it("the teams of the preselection that are not among the ten are shown by their name alone: no crest is guessed for them", () => {
+  it("keeps similarly named clubs distinct and resolves the Valencia aliases", () => {
+    expect(crests.forTeam("Deportivo Alavés")?.key).toBe("deportivo-alaves");
+    expect(crests.forTeam("RC Deportivo")?.key).toBe("rc-deportivo");
+    expect(crests.forTeam("Valencia CF")?.key).toBe(crests.forTeam("Valencia")?.key);
+    expect(crests.forTeam("Bodø/Glimt")?.key).toBe("bodo-glimt");
+    expect(crests.forTeam("Sabah FK")?.key).toBe("sabah");
+    expect(crests.forTeam("Sabah FC Malaysia")).toBeNull();
+  });
+
+  it("every team currently in the cartelera has its registered crest", () => {
     const dom = new JSDOM("", { runScripts: "outside-only" });
     dom.window.eval(UPCOMING_DATA_SOURCE);
     const matches = (dom.window as unknown as { UrbanoUpcomingData: { matches: Array<{ home: string; away: string }> } }).UrbanoUpcomingData.matches;
     const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]))];
     const without = teams.filter((name) => crests.forTeam(name) === null).sort();
-    expect(without).toEqual(["AFC Bournemouth", "Ararat-Armenia", "Arosa SC", "Aston Villa", "Atalanta", "Bodø/Glimt", "Bologna", "Bradford City", "Brentford", "Brighton & Hove Albion", "CA Osasuna", "Cagliari", "Celta de Vigo", "Como", "Coventry City", "Crystal Palace", "Deportivo Alavés", "Elche CF", "Everton", "Exeter City", "Fenerbahçe", "Ferencváros", "Fiorentina", "Frosinone", "Fulham", "Genoa", "Getafe CF", "Hull City", "Ipswich Town", "LASK", "Lazio", "Lecce", "Leeds United", "Lens", "Levante UD", "Levski Sofia", "Monza", "Málaga CF", "Newcastle United", "Nottingham Forest", "Parma", "RC Deportivo", "RCD Espanyol", "Racing de Santander", "Rayo Vallecano", "Real Betis", "Real Sociedad", "Real Zaragoza", "Real Ávila CF", "Sabah", "Sassuolo", "Shakhtar Donetsk", "Slovan Bratislava", "Sporting CP", "Sunderland", "Torino", "Udinese", "Valencia", "Valencia CF", "Venezia", "Viking", "Villarreal"]);
+    expect(without).toEqual([]);
     for (const name of teams.filter((n) => !without.includes(n))) expect(ALL_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
   });
 });
@@ -302,7 +662,7 @@ describe("the files and where they came from", () => {
       expect(createHash("sha256").update(file).digest("hex"), entry.key).toBe(entry.provenance.fileSha256);
       expect(entry.provenance.fileSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
       expect(entry.provenance.sourceSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
-      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /^2026-12-16T/ : /^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
+      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /^2026-12-(16|17)T/ : /^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
       expect(entry.provenance.what.length, entry.key).toBeGreaterThan(20);
     }
     // no two crests share a file or a recorded hash
@@ -600,8 +960,8 @@ describe("the Home's Score panel: the strip of the ten crests (the Founder's dec
         expect(team.textContent, name).toBe(name); // the name is text, crest or not
       }
     }
-    // Valencia has no crest; Atlético de Madrid and Liverpool now have theirs: shown by name alone; the other seven teams of the five matches do
-    expect(host.querySelectorAll("img.club-crest")).toHaveLength(9);
+    // Both teams in each of the five fixtures have a registered crest.
+    expect(host.querySelectorAll("img.club-crest")).toHaveLength(10);
     handle?.stop();
   });
 
