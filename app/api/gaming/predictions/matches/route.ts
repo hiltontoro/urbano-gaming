@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildPredictionsRepo } from "@/lib/gaming/predictions/httpAuth";
 import { selectPublicMatches } from "@/lib/gaming/predictions/publicMatchList";
 import { excludeFixtures } from "@/lib/gaming/predictions/fixtureExclusion";
-import { PROGRESSIVE_PREDICTION_CONTRACT, computeLadderOffer } from "@/lib/gaming/predictions/prizeLadder";
+import { PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, computeLadderOffer } from "@/lib/gaming/predictions/prizeLadder";
 import { hasProvisionalPrizes, provisionalPrizeMatchIds } from "@/lib/gaming/predictions/provisionalPrizes";
 import { participationOpensAt } from "@/lib/gaming/predictions/participationWindow";
 
@@ -85,8 +85,8 @@ export async function GET() {
               prizeLabel: tier.prizeLabel,
             })),
             offer:
-              match.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT
-                ? computeLadderOffer(prizeTiers)
+              isProgressiveContract(match.predictionContract)
+                ? computeLadderOffer(prizeTiers, match.predictionContract)
                 : null,
           };
         })

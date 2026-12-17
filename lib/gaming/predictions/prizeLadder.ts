@@ -34,6 +34,13 @@ import type { IncoherenceCode } from "./types";
 export const LEGACY_PREDICTION_CONTRACT: PredictionContract = "COMPLETE_COUNT_V1";
 export const PROGRESSIVE_PREDICTION_CONTRACT: PredictionContract = "PROGRESSIVE_LADDER_V1";
 
+export const THREE_LEVEL_PREDICTION_CONTRACT = "SCORE_SCORER_MINUTE_V1" as const;
+export function isProgressiveContract(contract: PredictionContract | null): boolean {
+  return contract === PROGRESSIVE_PREDICTION_CONTRACT || contract === THREE_LEVEL_PREDICTION_CONTRACT;
+}
+export function maxLadderLevel(contract: PredictionContract): number {
+  return contract === THREE_LEVEL_PREDICTION_CONTRACT ? 3 : 4;
+}
 export const MAX_LADDER_LEVEL = 4;
 
 export type LadderLevel = 1 | 2 | 3 | 4;
@@ -169,11 +176,12 @@ function parseGoalMinute(value: unknown): GoalMinuteAnswer {
  * that carries a value; a PICKED that carries none. A bare null is never
  * an answer.
  */
-export function parseProgressiveAnswers(input: unknown): ProgressiveAnswers {
+export function parseProgressiveAnswers(input: unknown, contract: PredictionContract = PROGRESSIVE_PREDICTION_CONTRACT): ProgressiveAnswers {
   if (!isPlainObject(input)) throw new InvalidAttemptShapeError("The prediction must be an object.");
-  rejectUnknownKeys("The prediction", input, ["attemptedLevel", "scoreline", "firstTeam", "goalscorer", "goalMinute"]);
+  const three = contract === THREE_LEVEL_PREDICTION_CONTRACT;
+  rejectUnknownKeys("The prediction", input, three ? ["attemptedLevel", "scoreline", "goalscorer", "goalMinute"] : ["attemptedLevel", "scoreline", "firstTeam", "goalscorer", "goalMinute"]);
 
-  const attemptedLevel = wholeNumber("attemptedLevel", input.attemptedLevel, 1, MAX_LADDER_LEVEL) as LadderLevel;
+  const attemptedLevel = wholeNumber("attemptedLevel", input.attemptedLevel, 1, maxLadderLevel(contract)) as LadderLevel;
 
   if (!isPlainObject(input.scoreline)) throw new InvalidAttemptShapeError("scoreline must be an object with home and away.");
   rejectUnknownKeys("scoreline", input.scoreline, ["home", "away"]);
@@ -182,7 +190,10 @@ export function parseProgressiveAnswers(input: unknown): ProgressiveAnswers {
     away: wholeNumber("scoreline.away", input.scoreline.away, 0, MAX_INTEGER),
   };
 
-  const categories: Array<{ key: "firstTeam" | "goalscorer" | "goalMinute"; level: LadderLevel }> = [
+  const categories: Array<{ key: "firstTeam" | "goalscorer" | "goalMinute"; level: LadderLevel }> = three ? [
+    { key: "goalscorer", level: 2 },
+    { key: "goalMinute", level: 3 },
+  ] : [
     { key: "firstTeam", level: 2 },
     { key: "goalscorer", level: 3 },
     { key: "goalMinute", level: 4 },
@@ -199,9 +210,12 @@ export function parseProgressiveAnswers(input: unknown): ProgressiveAnswers {
   }
 
   const answers: ProgressiveAnswers = { attemptedLevel, scoreline };
-  if (attemptedLevel >= 2) answers.firstTeam = parseFirstTeam(input.firstTeam);
-  if (attemptedLevel >= 3) answers.goalscorer = parseGoalscorer(input.goalscorer);
-  if (attemptedLevel >= 4) answers.goalMinute = parseGoalMinute(input.goalMinute);
+  if (!three && attemptedLevel >= 2) answers.firstTeam = parseFirstTeam(input.firstTeam);
+  if (attemptedLevel >= (three ? 2 : 3)) answers.goalscorer = parseGoalscorer(input.goalscorer);
+  if (attemptedLevel >= (three ? 3 : 4)) answers.goalMinute = parseGoalMinute(input.goalMinute);
+  if (three && (answers.goalscorer?.kind === "NONE" || answers.goalMinute?.kind === "NONE")) {
+    throw new InvalidAttemptShapeError("This offer requires a picked goalscorer and goal minute for the attempted levels.");
+  }
   return answers;
 }
 
@@ -274,7 +288,7 @@ export function isExactProgressiveReplay(
   answers: ProgressiveAnswers,
   offerDigest: string | null
 ): boolean {
-  if (!stored || stored.predictionContract !== PROGRESSIVE_PREDICTION_CONTRACT) return false;
+  if (!stored || !isProgressiveContract(stored.predictionContract)) return false;
   if (typeof offerDigest !== "string" || offerDigest.length === 0 || stored.acceptedOfferDigest !== offerDigest) return false;
   const columns = progressiveColumnsOf(answers);
   return (
@@ -334,7 +348,13 @@ export interface CategoryOutcomes {
  * ladder order, starting at the scoreline. Anything that is not true —
  * false or not attempted — stops the run.
  */
-export function wonLevelOf(outcomes: CategoryOutcomes): WonLevel {
+export function wonLevelOf(outcomes: CategoryOutcomes, contract: PredictionContract = PROGRESSIVE_PREDICTION_CONTRACT): WonLevel {
+  if (contract === THREE_LEVEL_PREDICTION_CONTRACT) {
+    if (outcomes.scoreline !== true) return 0;
+    if (outcomes.goalscorer !== true) return 1;
+    if (outcomes.goalMinute !== true) return 2;
+    return 3;
+  }
   if (outcomes.scoreline !== true) return 0;
   if (outcomes.firstTeam !== true) return 1;
   if (outcomes.goalscorer !== true) return 2;
@@ -395,7 +415,7 @@ export function offerDigestOf(levels: Array<{ level: number; label: string }>): 
  * a gap (for example Easy and Hard without Medium), makes it
  * unavailable. There is never a descent to a different prize.
  */
-export function computeLadderOffer(tiers: Array<{ ladderLevel: number | null; prizeLabel: string }>): LadderOffer {
+export function computeLadderOffer(tiers: Array<{ ladderLevel: number | null; prizeLabel: string }>, contract: PredictionContract = PROGRESSIVE_PREDICTION_CONTRACT): LadderOffer {
   const levels = tiers
     .filter((tier): tier is { ladderLevel: number; prizeLabel: string } => tier.ladderLevel !== null)
     .map((tier) => ({ level: tier.ladderLevel, label: tier.prizeLabel }))
@@ -404,7 +424,7 @@ export function computeLadderOffer(tiers: Array<{ ladderLevel: number | null; pr
   if (levels.length === 0) {
     return { maxLevel: 0, levels, digest: null, available: false, problem: "NO_LEVELS" };
   }
-  const prefix = levels.every((entry, index) => entry.level === index + 1);
+  const prefix = levels.length <= maxLadderLevel(contract) && levels.every((entry, index) => entry.level === index + 1);
   if (!prefix) {
     return { maxLevel: 0, levels, digest: null, available: false, problem: "GAP" };
   }
@@ -429,7 +449,7 @@ export interface ProgressivePredictionView {
   predictionId: string;
   matchId: string;
   venueActivationId: string;
-  predictionContract: "PROGRESSIVE_LADDER_V1";
+  predictionContract: PredictionContract;
   attemptedLevel: number;
   scoreline: { home: number; away: number };
   firstTeam?: FirstTeamAnswer;
@@ -445,7 +465,7 @@ export function progressivePredictionView(record: PredictionRecord): Progressive
     predictionId: record.predictionId,
     matchId: record.matchId,
     venueActivationId: record.venueActivationId,
-    predictionContract: "PROGRESSIVE_LADDER_V1",
+    predictionContract: record.predictionContract,
     attemptedLevel: record.attemptedLevel as number,
     scoreline: { home: record.predictedHomeScore, away: record.predictedAwayScore },
     acceptedOffer: {

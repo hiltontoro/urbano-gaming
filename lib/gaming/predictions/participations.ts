@@ -1,6 +1,6 @@
 import type { PredictionsRepository } from "./db/predictionsRepository";
 import type { PredictionContract, PredictionRecord } from "./types";
-import { LADDER_LEVELS, PROGRESSIVE_PREDICTION_CONTRACT, computeLadderOffer } from "./prizeLadder";
+import { LADDER_LEVELS, PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, computeLadderOffer } from "./prizeLadder";
 
 /**
  * MY PARTICIPATIONS — a member's own history in URBANO Score, built for one member and for nobody else.
@@ -87,7 +87,7 @@ export async function buildMemberParticipations(
   const shown = own.slice(0, cap);
   if (shown.length === 0) return { participations: [], limit: cap, truncated: false };
 
-  const isProgressive = (prediction: PredictionRecord) => prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT;
+  const isProgressive = (prediction: PredictionRecord) => isProgressiveContract(prediction.predictionContract);
   const scorerIds = shown
     .filter((prediction) => isProgressive(prediction) && prediction.goalscorerState === "PICKED" && prediction.predictedGoalscorerPlayerId !== null)
     .map((prediction) => prediction.predictedGoalscorerPlayerId as string);
@@ -125,7 +125,7 @@ export async function buildMemberParticipations(
     const cancelled = match.cancelledAt !== null;
     const started = now.getTime() >= new Date(match.kickoffAt).getTime();
     const state: ParticipationState = cancelled ? "CANCELLED" : started ? "CLOSED" : "OPEN";
-    const offerAvailable = !progressive || computeLadderOffer(tiers.filter((tier) => tier.venueActivationId === prediction.venueActivationId)).available;
+    const offerAvailable = !progressive || computeLadderOffer(tiers.filter((tier) => tier.venueActivationId === prediction.venueActivationId), prediction.predictionContract).available;
 
     // The order is the order the reasons are explained in: the match first, then what has been evaluated, then the venue's side.
     const editBlockedReason: EditBlockedReason | null = cancelled

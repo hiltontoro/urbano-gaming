@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildPredictionsRepo, requireGamingMember } from "@/lib/gaming/predictions/httpAuth";
 import { toMemberQualificationView } from "@/lib/gaming/predictions/qualificationDetails";
-import { PROGRESSIVE_PREDICTION_CONTRACT, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
+import { THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
 
 /**
  * GET /api/gaming/predictions/matches/[matchId]/mine — the caller's
@@ -42,10 +42,15 @@ export async function GET(
 
   return NextResponse.json({
     prediction:
-      prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT
+      isProgressiveContract(prediction.predictionContract)
         ? progressivePredictionView(prediction)
         : prediction,
     evaluation,
-    qualification: qualification ? toMemberQualificationView(qualification) : null,
+    qualification: qualification ? {
+      ...toMemberQualificationView(qualification),
+      ...(prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT
+        ? { qualificationKind: evaluation?.ladderLevel === 1 ? "RAFFLE_ENTRY" : "PRIZE" }
+        : {}),
+    } : null,
   });
 }

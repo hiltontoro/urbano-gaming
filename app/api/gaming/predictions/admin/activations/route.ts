@@ -7,7 +7,7 @@ import {
 } from "@/lib/gaming/predictions/httpAuth";
 import { createVenueActivation } from "@/lib/gaming/predictions/adminCatalog";
 import { visibleInAdminView } from "@/lib/gaming/predictions/fixtureExclusion";
-import { PROGRESSIVE_PREDICTION_CONTRACT, computeLadderOffer } from "@/lib/gaming/predictions/prizeLadder";
+import { PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, computeLadderOffer } from "@/lib/gaming/predictions/prizeLadder";
 
 /**
  * GET: every Venue Activation of every Match, cancelled Matches included,
@@ -54,8 +54,8 @@ export async function GET(request: Request) {
             // What this activation offers members under the progressive
             // contract, so the admin sees whether it takes participations.
             offer:
-              match.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT
-                ? computeLadderOffer(prizeTiers)
+              isProgressiveContract(match.predictionContract)
+                ? computeLadderOffer(prizeTiers, match.predictionContract)
                 : null,
           };
         })

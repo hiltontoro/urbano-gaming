@@ -38,6 +38,359 @@ const TEN_TEAMS = [
   { team: "Paris Saint-Germain", key: "paris-saint-germain", file: "paris-saint-germain.png" },
 ] as const;
 /** In production before the Founder's decision: no status. */
+const ADDED_TEAMS = [
+  {
+    "team": "Marathón",
+    "key": "marathon",
+    "file": "marathon.png"
+  },
+  {
+    "team": "AC Milan",
+    "key": "ac-milan",
+    "file": "ac-milan.png"
+  },
+  {
+    "team": "Liverpool",
+    "key": "liverpool",
+    "file": "liverpool.png"
+  },
+  {
+    "team": "Tottenham Hotspur",
+    "key": "tottenham",
+    "file": "tottenham.png"
+  },
+  {
+    "team": "Roma",
+    "key": "roma",
+    "file": "roma.png"
+  },
+  {
+    "team": "Juventus",
+    "key": "juventus",
+    "file": "juventus.png"
+  },
+  {
+    "team": "Atlético de Madrid",
+    "key": "atletico-madrid",
+    "file": "atletico-madrid.png"
+  },
+  {
+    "team": "Napoli",
+    "key": "napoli",
+    "file": "napoli.png"
+  },
+  {
+    "team": "Chelsea",
+    "key": "chelsea",
+    "file": "chelsea.png"
+  },
+  {
+    "team": "AFC Bournemouth",
+    "key": "afc-bournemouth",
+    "file": "afc-bournemouth.png"
+  },
+  {
+    "team": "Ararat-Armenia",
+    "key": "ararat-armenia",
+    "file": "ararat-armenia.png"
+  },
+  {
+    "team": "Arosa SC",
+    "key": "arosa-sc",
+    "file": "arosa-sc.png"
+  },
+  {
+    "team": "Aston Villa",
+    "key": "aston-villa",
+    "file": "aston-villa.png"
+  },
+  {
+    "team": "Atalanta",
+    "key": "atalanta",
+    "file": "atalanta.png"
+  },
+  {
+    "team": "Bodø/Glimt",
+    "key": "bodo-glimt",
+    "file": "bodo-glimt.png"
+  },
+  {
+    "team": "Bologna",
+    "key": "bologna",
+    "file": "bologna.png"
+  },
+  {
+    "team": "Bradford City",
+    "key": "bradford-city",
+    "file": "bradford-city.png"
+  },
+  {
+    "team": "Brentford",
+    "key": "brentford",
+    "file": "brentford.png"
+  },
+  {
+    "team": "Brighton & Hove Albion",
+    "key": "brighton-hove-albion",
+    "file": "brighton-hove-albion.png"
+  },
+  {
+    "team": "CA Osasuna",
+    "key": "ca-osasuna",
+    "file": "ca-osasuna.png"
+  },
+  {
+    "team": "Cagliari",
+    "key": "cagliari",
+    "file": "cagliari.png"
+  },
+  {
+    "team": "Celta de Vigo",
+    "key": "celta-de-vigo",
+    "file": "celta-de-vigo.png"
+  },
+  {
+    "team": "Como",
+    "key": "como",
+    "file": "como.png"
+  },
+  {
+    "team": "Coventry City",
+    "key": "coventry-city",
+    "file": "coventry-city.png"
+  },
+  {
+    "team": "Crystal Palace",
+    "key": "crystal-palace",
+    "file": "crystal-palace.png"
+  },
+  {
+    "team": "Deportivo Alavés",
+    "key": "deportivo-alaves",
+    "file": "deportivo-alaves.png"
+  },
+  {
+    "team": "Elche CF",
+    "key": "elche-cf",
+    "file": "elche-cf.png"
+  },
+  {
+    "team": "Everton",
+    "key": "everton",
+    "file": "everton.png"
+  },
+  {
+    "team": "Exeter City",
+    "key": "exeter-city",
+    "file": "exeter-city.png"
+  },
+  {
+    "team": "Fenerbahçe",
+    "key": "fenerbahce",
+    "file": "fenerbahce.png"
+  },
+  {
+    "team": "Ferencváros",
+    "key": "ferencvaros",
+    "file": "ferencvaros.png"
+  },
+  {
+    "team": "Fiorentina",
+    "key": "fiorentina",
+    "file": "fiorentina.png"
+  },
+  {
+    "team": "Frosinone",
+    "key": "frosinone",
+    "file": "frosinone.png"
+  },
+  {
+    "team": "Fulham",
+    "key": "fulham",
+    "file": "fulham.png"
+  },
+  {
+    "team": "Genoa",
+    "key": "genoa",
+    "file": "genoa.png"
+  },
+  {
+    "team": "Getafe CF",
+    "key": "getafe-cf",
+    "file": "getafe-cf.png"
+  },
+  {
+    "team": "Hull City",
+    "key": "hull-city",
+    "file": "hull-city.png"
+  },
+  {
+    "team": "Ipswich Town",
+    "key": "ipswich-town",
+    "file": "ipswich-town.png"
+  },
+  {
+    "team": "LASK",
+    "key": "lask",
+    "file": "lask.png"
+  },
+  {
+    "team": "Lazio",
+    "key": "lazio",
+    "file": "lazio.png"
+  },
+  {
+    "team": "Lecce",
+    "key": "lecce",
+    "file": "lecce.png"
+  },
+  {
+    "team": "Leeds United",
+    "key": "leeds-united",
+    "file": "leeds-united.png"
+  },
+  {
+    "team": "Lens",
+    "key": "lens",
+    "file": "lens.png"
+  },
+  {
+    "team": "Levante UD",
+    "key": "levante-ud",
+    "file": "levante-ud.png"
+  },
+  {
+    "team": "Levski Sofia",
+    "key": "levski-sofia",
+    "file": "levski-sofia.png"
+  },
+  {
+    "team": "Monza",
+    "key": "monza",
+    "file": "monza.png"
+  },
+  {
+    "team": "Málaga CF",
+    "key": "malaga-cf",
+    "file": "malaga-cf.png"
+  },
+  {
+    "team": "Newcastle United",
+    "key": "newcastle-united",
+    "file": "newcastle-united.png"
+  },
+  {
+    "team": "Nottingham Forest",
+    "key": "nottingham-forest",
+    "file": "nottingham-forest.png"
+  },
+  {
+    "team": "Parma",
+    "key": "parma",
+    "file": "parma.png"
+  },
+  {
+    "team": "RC Deportivo",
+    "key": "rc-deportivo",
+    "file": "rc-deportivo.png"
+  },
+  {
+    "team": "RCD Espanyol",
+    "key": "rcd-espanyol",
+    "file": "rcd-espanyol.png"
+  },
+  {
+    "team": "Racing de Santander",
+    "key": "racing-de-santander",
+    "file": "racing-de-santander.png"
+  },
+  {
+    "team": "Rayo Vallecano",
+    "key": "rayo-vallecano",
+    "file": "rayo-vallecano.png"
+  },
+  {
+    "team": "Real Betis",
+    "key": "real-betis",
+    "file": "real-betis.png"
+  },
+  {
+    "team": "Real Sociedad",
+    "key": "real-sociedad",
+    "file": "real-sociedad.png"
+  },
+  {
+    "team": "Real Zaragoza",
+    "key": "real-zaragoza",
+    "file": "real-zaragoza.png"
+  },
+  {
+    "team": "Real Ávila CF",
+    "key": "real-avila-cf",
+    "file": "real-avila-cf.png"
+  },
+  {
+    "team": "Sabah",
+    "key": "sabah",
+    "file": "sabah.png"
+  },
+  {
+    "team": "Sassuolo",
+    "key": "sassuolo",
+    "file": "sassuolo.png"
+  },
+  {
+    "team": "Shakhtar Donetsk",
+    "key": "shakhtar-donetsk",
+    "file": "shakhtar-donetsk.png"
+  },
+  {
+    "team": "Slovan Bratislava",
+    "key": "slovan-bratislava",
+    "file": "slovan-bratislava.png"
+  },
+  {
+    "team": "Sporting CP",
+    "key": "sporting-cp",
+    "file": "sporting-cp.png"
+  },
+  {
+    "team": "Sunderland",
+    "key": "sunderland",
+    "file": "sunderland.png"
+  },
+  {
+    "team": "Torino",
+    "key": "torino",
+    "file": "torino.png"
+  },
+  {
+    "team": "Udinese",
+    "key": "udinese",
+    "file": "udinese.png"
+  },
+  {
+    "team": "Valencia",
+    "key": "valencia",
+    "file": "valencia.png"
+  },
+  {
+    "team": "Venezia",
+    "key": "venezia",
+    "file": "venezia.png"
+  },
+  {
+    "team": "Viking",
+    "key": "viking",
+    "file": "viking.png"
+  },
+  {
+    "team": "Villarreal",
+    "key": "villarreal",
+    "file": "villarreal.png"
+  }
+];
+const ALL_TEAMS = [...TEN_TEAMS, ...ADDED_TEAMS];
 const IN_PRODUCTION = ["fc-barcelona", "real-madrid-cf"];
 /** Drawn by decision of the Founder (2026-10-29): status "founder-directed". */
 const FOUNDER_DIRECTED = TEN_TEAMS.map((t) => t.key).filter((key) => !IN_PRODUCTION.includes(key)).sort();
@@ -120,6 +473,25 @@ describe("which team gets which crest", () => {
   const { crests } = loadModule();
 
   it.each([
+    ["AC Milan", "ac-milan"],
+    ["milan", "ac-milan"],
+    ["Liverpool", "liverpool"],
+    ["liverpool fc", "liverpool"],
+    ["Tottenham Hotspur", "tottenham"],
+    ["tottenham hotspur fc", "tottenham"],
+    ["Roma", "roma"],
+    ["a s roma", "roma"],
+    ["Juventus", "juventus"],
+    ["juventus fc", "juventus"],
+    ["Atlético de Madrid", "atletico-madrid"],
+    ["club atletico de madrid", "atletico-madrid"],
+    ["Napoli", "napoli"],
+    ["s s c napoli", "napoli"],
+    ["Chelsea", "chelsea"],
+    ["chelsea fc", "chelsea"],
+    ["Marathón", "marathon"],
+    ["Marathon", "marathon"],
+    ["CD Marathón", "marathon"],
     ["FC Barcelona", "fc-barcelona"],
     ["fc barcelona", "fc-barcelona"],
     ["  FC   Barcelona ", "fc-barcelona"],
@@ -155,7 +527,7 @@ describe("which team gets which crest", () => {
     const keys = TEN_TEAMS.map((t) => crests.forTeam(t.team)?.key ?? null);
     expect(keys).toEqual(TEN_TEAMS.map((t) => t.key));
     expect(new Set(keys).size).toBe(10);
-    expect((crests.all() as CrestEntry[]).map((e) => e.key).sort()).toEqual(TEN_TEAMS.map((t) => t.key).sort());
+    expect((crests.all() as CrestEntry[]).map((e) => e.key).sort()).toEqual(ALL_TEAMS.map((t) => t.key).sort());
   });
 
   it("matches the whole name only: a team that merely contains a club's word (a test fixture, another club) has no crest", () => {
@@ -167,14 +539,23 @@ describe("which team gets which crest", () => {
     }
   });
 
-  it("the teams of the preselection that are not among the ten are shown by their name alone: no crest is guessed for them", () => {
+  it("keeps similarly named clubs distinct and resolves the Valencia aliases", () => {
+    expect(crests.forTeam("Deportivo Alavés")?.key).toBe("deportivo-alaves");
+    expect(crests.forTeam("RC Deportivo")?.key).toBe("rc-deportivo");
+    expect(crests.forTeam("Valencia CF")?.key).toBe(crests.forTeam("Valencia")?.key);
+    expect(crests.forTeam("Bodø/Glimt")?.key).toBe("bodo-glimt");
+    expect(crests.forTeam("Sabah FK")?.key).toBe("sabah");
+    expect(crests.forTeam("Sabah FC Malaysia")).toBeNull();
+  });
+
+  it("every team currently in the cartelera has its registered crest", () => {
     const dom = new JSDOM("", { runScripts: "outside-only" });
     dom.window.eval(UPCOMING_DATA_SOURCE);
     const matches = (dom.window as unknown as { UrbanoUpcomingData: { matches: Array<{ home: string; away: string }> } }).UrbanoUpcomingData.matches;
     const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]))];
     const without = teams.filter((name) => crests.forTeam(name) === null).sort();
-    expect(without).toEqual(["AC Milan", "AFC Bournemouth", "Ararat-Armenia", "Arosa SC", "Aston Villa", "Atalanta", "Atlético de Madrid", "Bodø/Glimt", "Bologna", "Bradford City", "Brentford", "Brighton & Hove Albion", "CA Osasuna", "Cagliari", "Celta de Vigo", "Chelsea", "Como", "Coventry City", "Crystal Palace", "Deportivo Alavés", "Elche CF", "Everton", "Exeter City", "Fenerbahçe", "Ferencváros", "Fiorentina", "Frosinone", "Fulham", "Genoa", "Getafe CF", "Hull City", "Ipswich Town", "Juventus", "LASK", "Lazio", "Lecce", "Leeds United", "Lens", "Levante UD", "Levski Sofia", "Liverpool", "Marathón", "Monza", "Málaga CF", "Napoli", "Newcastle United", "Nottingham Forest", "Parma", "RC Deportivo", "RCD Espanyol", "Racing de Santander", "Rayo Vallecano", "Real Betis", "Real Sociedad", "Real Zaragoza", "Real Ávila CF", "Roma", "Sabah", "Sassuolo", "Shakhtar Donetsk", "Slovan Bratislava", "Sporting CP", "Sunderland", "Torino", "Tottenham Hotspur", "Udinese", "Valencia", "Valencia CF", "Venezia", "Viking", "Villarreal"]);
-    for (const name of teams.filter((n) => !without.includes(n))) expect(TEN_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
+    expect(without).toEqual([]);
+    for (const name of teams.filter((n) => !without.includes(n))) expect(ALL_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
   });
 });
 
@@ -244,7 +625,7 @@ describe("withdrawing the crests", () => {
       for (const { key } of TEN_TEAMS.filter((t) => t.key.includes("-"))) expect(html, `${file} must not name the registry key ${key}`).not.toContain(key);
       for (const { file: crestFile } of TEN_TEAMS) expect(html, `${file} must not name ${crestFile}`).not.toContain(crestFile);
     }
-    expect(MODULE_SOURCE.match(/\/assets\/clubs\//g)).toHaveLength(10); // one file per team of the ten, all named only here
+    expect(MODULE_SOURCE.match(/\/assets\/clubs\//g)).toHaveLength(ALL_TEAMS.length); // one file per team of the ten, all named only here
     for (const { file: crestFile } of TEN_TEAMS) expect(MODULE_SOURCE, crestFile).toContain(`/assets/clubs/${crestFile}"`);
   });
 
@@ -261,18 +642,18 @@ describe("the files and where they came from", () => {
   const entries = crests.all() as CrestEntry[];
   const founderDirectedFiles = TEN_TEAMS.filter((t) => FOUNDER_DIRECTED.includes(t.key)).map((t) => t.file);
 
-  it("are exactly ten files under public/assets/clubs — the two already in production (FC Barcelona's vector, Real Madrid's full-colour PNG) and eight founder-directed crests — crests only, no photograph of a player, no kit, no other club asset", () => {
+  it("are exactly the registered crest files under public/assets/clubs — the two already in production (FC Barcelona's vector, Real Madrid's full-colour PNG) and eight founder-directed crests — crests only, no photograph of a player, no kit, no other club asset", () => {
     const inUse = ["fc-barcelona.svg", "real-madrid-cf.png"];
     expect(founderDirectedFiles.sort()).toEqual(["arsenal.png", "bayern-munchen.png", "inter.png", "manchester-city.png", "manchester-united.png", "motagua.png", "olimpia.png", "paris-saint-germain.png"]);
-    expect(readdirSync(CLUBS_DIR).sort()).toEqual([...inUse, ...founderDirectedFiles].sort());
-    expect(entries.map((e) => path.basename(e.src)).sort()).toEqual([...inUse, ...founderDirectedFiles].sort());
+    expect(readdirSync(CLUBS_DIR).sort()).toEqual(ALL_TEAMS.map(t => t.file).sort());
+    expect(entries.map((e) => path.basename(e.src)).sort()).toEqual(ALL_TEAMS.map(t => t.file).sort());
     expect(statSync(path.join(CLUBS_DIR, "fc-barcelona.svg")).size).toBeLessThan(12_000);
     expect(statSync(path.join(CLUBS_DIR, "real-madrid-cf.png")).size).toBeLessThan(100_000); // a crest, not a poster: it is drawn at 20–34 px
     for (const file of founderDirectedFiles) expect(statSync(path.join(CLUBS_DIR, file)).size, file).toBeLessThan(60_000);
   });
 
-  it("are the files whose provenance is written down: for ALL TEN the hash recorded is the real SHA-256 of the file under public/assets/clubs, and the source, its hash and its date are stated; Real Madrid's records the terms its source states", () => {
-    expect(entries).toHaveLength(10);
+  it("are the files whose provenance is written down: for every registered crest the hash recorded is the real SHA-256 of the file under public/assets/clubs, and the source, its hash and its date are stated; Real Madrid's records the terms its source states", () => {
+    expect(entries).toHaveLength(ALL_TEAMS.length);
     for (const entry of entries) {
       const file = readFileSync(path.join(ROOT, "public", entry.src));
       expect(entry.src, entry.key).toMatch(/^\/assets\/clubs\/[a-z-]+\.(png|svg)$/);
@@ -281,12 +662,12 @@ describe("the files and where they came from", () => {
       expect(createHash("sha256").update(file).digest("hex"), entry.key).toBe(entry.provenance.fileSha256);
       expect(entry.provenance.fileSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
       expect(entry.provenance.sourceSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
-      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(/^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
+      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /^2026-12-(16|17)T/ : /^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
       expect(entry.provenance.what.length, entry.key).toBeGreaterThan(20);
     }
     // no two crests share a file or a recorded hash
-    expect(new Set(entries.map((e) => e.provenance.fileSha256)).size).toBe(10);
-    expect(new Set(entries.map((e) => e.src)).size).toBe(10);
+    expect(new Set(entries.map((e) => e.provenance.fileSha256)).size).toBe(ALL_TEAMS.length);
+    expect(new Set(entries.map((e) => e.src)).size).toBe(ALL_TEAMS.length);
     // the eight come from UEFA's and Concacaf's image servers and each converts the source it records (so the two hashes differ)
     const sources: Record<string, string> = { "manchester-city": "img.uefa.com", "manchester-united": "img.uefa.com", arsenal: "img.uefa.com", "bayern-munchen": "img.uefa.com", "paris-saint-germain": "img.uefa.com", inter: "img.uefa.com", olimpia: "media-sdp.concacaf.com", motagua: "media-sdp.concacaf.com" };
     for (const key of FOUNDER_DIRECTED) {
@@ -579,8 +960,8 @@ describe("the Home's Score panel: the strip of the ten crests (the Founder's dec
         expect(team.textContent, name).toBe(name); // the name is text, crest or not
       }
     }
-    // Valencia, Atlético de Madrid and Liverpool have no crest: shown by name alone; the other seven teams of the five matches do
-    expect(host.querySelectorAll("img.club-crest")).toHaveLength(7);
+    // Both teams in each of the five fixtures have a registered crest.
+    expect(host.querySelectorAll("img.club-crest")).toHaveLength(10);
     handle?.stop();
   });
 
@@ -632,21 +1013,21 @@ describe("the Home's Score panel: the strip of the ten crests (the Founder's dec
 describe("the status of each crest: in production (none), founder-directed, or held back (preview-only)", () => {
   const all = () => loadModule().crests.all() as CrestEntry[];
 
-  it("the two crests already in production have no status, the other eight are founder-directed, and NO entry is preview-only today", () => {
+  it("the two crests already in production have no status, the original eight plus later additions are founder-directed, and NO entry is preview-only today", () => {
     expect(all().filter((entry) => entry.status === undefined).map((entry) => entry.key).sort()).toEqual(IN_PRODUCTION);
-    expect(all().filter((entry) => entry.status === "founder-directed").map((entry) => entry.key).sort()).toEqual(FOUNDER_DIRECTED);
+    expect(all().filter((entry) => entry.status === "founder-directed").map((entry) => entry.key).sort()).toEqual([...FOUNDER_DIRECTED, ...ADDED_TEAMS.map(t => t.key)].sort());
     expect(all().filter((entry) => entry.status === "preview-only")).toEqual([]);
     expect(all().every((entry) => entry.status === undefined || entry.status === "founder-directed")).toBe(true);
-    expect(MODULE_SOURCE.match(/^\s*status: "founder-directed",$/gm)).toHaveLength(8);
+    expect(MODULE_SOURCE.match(/^\s*status: "founder-directed",$/gm)).toHaveLength(FOUNDER_DIRECTED.length + ADDED_TEAMS.length);
     expect(MODULE_SOURCE).not.toMatch(/status:\s*"preview-only"/); // the status exists in the mechanism and the header, on no entry
   });
 
-  it("every founder-directed entry says in its provenance that the licence is NOT established and that it is drawn by the Founder's decision of 2026-10-29; none claims a licence", () => {
+  it("every founder-directed entry says in its provenance that the licence is NOT established and that it is drawn by the dated Founder's decision; none claims a licence", () => {
     const directed = all().filter((entry) => entry.status === "founder-directed");
-    expect(directed).toHaveLength(8);
+    expect(directed).toHaveLength(FOUNDER_DIRECTED.length + ADDED_TEAMS.length);
     for (const entry of directed) {
       expect(entry.provenance.what, entry.key).toMatch(/licence NOT established/);
-      expect(entry.provenance.what, entry.key).toMatch(/drawn by decision of the Founder \(2026-10-29\)/);
+      expect(entry.provenance.what, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /drawn by decision of the Founder \(2026-12-16\)/ : /drawn by decision of the Founder \(2026-10-29\)/);
     }
     for (const entry of all()) expect(entry.provenance.what, entry.key).not.toMatch(/licen[cs]ed|licence (is )?granted|authori[sz]ed|official partner/i);
   });

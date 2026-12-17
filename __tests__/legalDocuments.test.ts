@@ -43,7 +43,7 @@ describe("the registry holds exactly the approved texts", () => {
 
   it("has the three approved texts, each intact, with the hash that was approved, and the server's registry is that one", () => {
     expect(legalRegistry()).toBe(LEGAL_DOCUMENTS);
-    const current = LEGAL_DOCUMENTS.filter((entry) => entry.current);
+    const current = LEGAL_DOCUMENTS.filter((entry) => entry.current && (entry.scope.kind === "GLOBAL" || entry.scope.kickoffAt === CLASICO));
     expect(current.map((entry) => entry.key).sort()).toEqual(["ACCOUNT_TERMS", "EVENT_RULES", "PRIVACY_NOTICE"]);
     // The superseded notice stays, unchanged, for the people whose recorded confirmation names it.
     const superseded = LEGAL_DOCUMENTS.filter((entry) => !entry.current);
@@ -64,6 +64,19 @@ describe("the registry holds exactly the approved texts", () => {
     expect(required.map((r) => r.key).sort()).toEqual(["ACCOUNT_TERMS", "EVENT_RULES", "PRIVACY_NOTICE"]);
     const other = resolveRequirements(legalRegistry(), { matchId: "m2", kickoffAt: "2026-11-01T20:00:00.000Z" });
     expect(other.unpublished).toEqual(["EVENT_RULES"]);
+  });
+
+  it("publishes the distinct Beer Box rules without replacing the historical Clasico rules", () => {
+    const { required, unpublished } = resolveRequirements(legalRegistry(), { matchId: "beerbox", kickoffAt: "2026-12-17T02:00:00.000Z" });
+    expect(unpublished).toEqual([]);
+    const rules = required.find(r => r.key === "EVENT_RULES")!.entry;
+    expect(rules.version).toBe("2026-12-16.1");
+    expect(rules.sha256).toBe("6bc4f2d08990fcf04117ec141abd2b83758b641fed6d3243a4accb65ec819593");
+    expect(isIntact(rules)).toBe(true);
+    expect(LEGAL_DOCUMENTS.filter(e => e.current && e.key === "EVENT_RULES")).toHaveLength(2);
+    expect(JSON.stringify(rules.content)).toContain("15 de enero de 2027");
+    expect(JSON.stringify(rules.content)).toContain("L3,000 por cada ganador");
+    expect(JSON.stringify(rules.content)).toContain("30 metros");
   });
 
   it("no draft text ships: the marker of an unfinished draft appears nowhere in the code or the public pages", () => {

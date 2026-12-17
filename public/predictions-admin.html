@@ -1715,7 +1715,10 @@ document.getElementById("btn-save-draft").addEventListener("click", async () => 
 });
 
 const LADDER_NAMES = { 1: "Easy", 2: "Medium", 3: "Hard", 4: "Legendary" };
-function isProgressive(activation) { return !!activation && activation.predictionContract === "PROGRESSIVE_LADDER_V1"; }
+function isThreeQuestion(activation) { return !!activation && activation.predictionContract === "SCORE_SCORER_MINUTE_V1"; }
+function isProgressive(activation) { return !!activation && (activation.predictionContract === "PROGRESSIVE_LADDER_V1" || isThreeQuestion(activation)); }
+const THREE_LADDER_NAMES = { 1: "Scoreline · raffle entry", 2: "Goalscorer · direct prize", 3: "Legendary · any goal minute" };
+const FOUR_TIER_NOTE = document.getElementById("note-tier").textContent;
 // The tiers of an activation as text, and — for a progressive match — what the venue actually offers members.
 function describePrizeTiers(activation) {
   const tiers = activation.prizeTiers || [];
@@ -1723,7 +1726,7 @@ function describePrizeTiers(activation) {
     return tiers.map((t) => t.correctDimensionCount + "/4: " + t.prizeLabel).join(", ") || "none";
   }
   const ladder = tiers.filter((t) => t.ladderLevel !== null && t.ladderLevel !== undefined).sort((a, b) => a.ladderLevel - b.ladderLevel);
-  const levels = ladder.map((t) => `L${t.ladderLevel} ${LADDER_NAMES[t.ladderLevel]}: ${t.prizeLabel}`).join(", ") || "none";
+  const levels = ladder.map((t) => `L${t.ladderLevel} ${(isThreeQuestion(activation) ? THREE_LADDER_NAMES : LADDER_NAMES)[t.ladderLevel]}: ${t.prizeLabel}`).join(", ") || "none";
   const offer = activation.offer;
   let status;
   if (offer && offer.available) status = `takes participations up to level ${offer.maxLevel}`;
@@ -1736,7 +1739,16 @@ function describePrizeTiers(activation) {
 function syncTierKeyControls() {
   const selected = cachedActivations.find((a) => a.venueActivationId === document.getElementById("pt-activation").value);
   const progressive = isProgressive(selected);
-  document.getElementById("pt-level").hidden = !progressive;
+  const levels = document.getElementById("pt-level");
+  const previous = levels.value;
+  const three = isThreeQuestion(selected);
+  levels.replaceChildren();
+  const names = three ? THREE_LADDER_NAMES : LADDER_NAMES;
+  const categories = { 1: "scoreline", 2: "first team", 3: "goalscorer", 4: "goal minute" };
+  for (let n = 1; n <= (three ? 3 : 4); n++) { const option = document.createElement("option"); option.value = String(n); option.textContent = `Level ${n} · ${names[n]}` + (three ? "" : ` (${categories[n]})`); levels.appendChild(option); }
+  if ([...levels.options].some(o => o.value === previous)) levels.value = previous;
+  document.getElementById("note-tier").textContent = three ? "Three-question ladder: exact score, then a goalscorer, then the minute of any goal. Every level requires all earlier ones. Level 1 is eligibility for a separate raffle, NOT an automatically won bucket. Only the highest achieved level applies; direct-prize winners do not enter the raffle. Offer levels must be consecutive from 1, up to 3. The offer freezes after the first prediction." : FOUR_TIER_NOTE;
+  levels.hidden = !progressive;
   document.getElementById("pt-count").hidden = progressive;
   document.getElementById("note-tier").hidden = !progressive;
 }
@@ -2331,6 +2343,10 @@ function deliveredNote(q) {
   return deliveredPrizeText(qualList.find((x) => x.prizeQualificationId === (q.fulfilledByPrizeQualificationId || q.holdPriorPrizeQualificationId)));
 }
 
+function isRaffleEntry(q) {
+  const activation = cachedActivations.find(a => a.venueActivationId === q.venueActivationId);
+  return isThreeQuestion(activation) && (activation.prizeTiers || []).some(t => t.prizeTierId === q.prizeTierId && t.ladderLevel === 1);
+}
 function buildQualificationRow(q, nameShared) {
   const view = qualificationView(q);
   const status = view.status;
@@ -2341,7 +2357,8 @@ function buildQualificationRow(q, nameShared) {
   if (status === "superseded" && view.wasRedeemed) statusText += " (was redeemed)";
   const actionCell = h("td", { class: "cell-action" });
 
-  if (status === "pending") actionCell.appendChild(buildRedeemButton(q, prize, player));
+  if (status === "pending" && isRaffleEntry(q)) actionCell.appendChild(h("span", { text: "Raffle entry only. Record the separate draw before awarding a bucket." }));
+  else if (status === "pending") actionCell.appendChild(buildRedeemButton(q, prize, player));
   else if (status === "unknown") actionCell.appendChild(buildCheckStatusButton(q.prizeQualificationId));
   else if (status === "held") actionCell.appendChild(buildReleaseHoldButton(q, prize, player));
 
