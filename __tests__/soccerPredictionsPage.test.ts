@@ -1891,7 +1891,7 @@ describe("O. The coming matches are an agenda, inside their own card", () => {
     // each month heading sits before its own days: a row no longer says the month
     expect([...page.doc.querySelectorAll("#score-upcoming > li")].map((li) => li.classList.contains("upcoming-month") ? li.textContent
       : [...li.querySelectorAll(".upcoming-item")].map((r) => r.getAttribute("data-match")).join(" "))).toEqual(["Marzo 2099", "A1 A2 A3", "B1", "Abril 2099", "C1", "C2"]);
-    expect(page.doc.querySelector('#score-upcoming [data-match="A1"] img.club-crest')?.getAttribute("src")).toBe("/assets/clubs/real-madrid-cf.png"); // Valencia has no crest here
+    expect(page.doc.querySelector('#score-upcoming [data-match="A1"] img.club-crest')?.getAttribute("src")).toBe("/assets/clubs/valencia.png"); // Valencia now has its published crest; the first team is Valencia
     expect(page.doc.querySelectorAll("#score-upcoming .upcoming-chip")).toHaveLength(0);
     expect(page.doc.querySelectorAll("#lineup-upcoming .upcoming-soon")).toHaveLength(1);
     expect(page.doc.querySelector('#score-upcoming [data-match="A1"] time')!.getAttribute("datetime")).toBe("2099-03-10T20:00:00Z");

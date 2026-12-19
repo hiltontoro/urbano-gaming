@@ -100,6 +100,7 @@ const ASSETS: Record<string, { sourceSha256?: string; sha256: string; maxBytes: 
 };
 // The approved game marks (Founder, 2026-12-07), byte for byte.
 const GAME_MARKS: Record<string, string> = {
+  "tickets.svg": "fcb840a47e6bba4af728fccd2841b4b3c06d6ce60b271c8b77a3dace14ed8126",
   "competitions.svg": "c2f214ef0789bd82c35955f502efa25a8281a069e7a6d3f0e756e4359cd89f16",
   "math-duel.svg": "69fbb7ef72eb6b97eded7bf4890f3e7506bca0edd95329f1f1b2f1ea29964f6d",
   "papelitos.svg": "687792b3c34176701458964eb5bf28510a5d86c436a52d4fe8df682da0c79c24",
@@ -191,7 +192,7 @@ describe("Home art — the photographs", () => {
     // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel, Impostor and Pizarrazo marks are the ones already published
     expect(imageRefs.filter((r) => !r.startsWith("/assets/home/")).sort()).toEqual([
       "/assets/brand/tecnomovi.svg", "/assets/brand/urbano-horizontal.png", "/assets/brand/urbano-horizontal.png",
-      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/duel-mark.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg",
+      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/assets/games/towers.svg", "/assets/games/tickets.svg", "/duel-mark.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg",
     ].sort());
     expect(INDEX_HTML).not.toMatch(/(?:src|href)=["']https?:[^"']*\.(png|jpe?g|gif|svg|webp|avif)/i);
     expect(INDEX_HTML).not.toMatch(/url\(\s*["']?https?:/i);
@@ -199,8 +200,8 @@ describe("Home art — the photographs", () => {
   });
 
   it("brings nothing from the prototype and no external script besides language, crests, shared sign-in and the two one-question readers of the Competitions doors; the retired promotion no longer reads featured contests", () => {
-    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js", "/urbanoMenu.js"]);
+    expect(Array.from(INDEX_HTML.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)).map((m) => m[1].split("?")[0])).toEqual(["/urbanoI18n.js", "/urbanoClubCrests.js", "/urbanoAuth.js", "/hostAvailability.js", "/organizerAccess.js", "/siteShell.js", "/urbanoMenu.js"]);
     // The variables of the shared glow (/glow.css) are the one "ug-" name the page may use.
-    expect(CODE.replace(/var\(--ug-glow-[a-z]+\)/g, "")).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
+    expect(CODE.replace(/var\(--ug-glow-[a-z]+\)/g, "").replace(/\bug-(?:site|glow-[a-z]+)\b/g, "")).not.toMatch(/\bug-[a-z-]+|data-jump|data-view|data-panel|Founder Design Review|DESIGN PROTOTYPE|Illustrative data|ACRE8M|Community Cup|Community Soccer/);
   });
 });

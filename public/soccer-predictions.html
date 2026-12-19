@@ -408,8 +408,10 @@
     .match-teams { font-size: 17px; flex-direction: column; gap: 6px; } /* on a phone the two teams stack, home team on top: crest and name never wrap apart */
   }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site">
 
 <header class="shell-header">
   <div class="brand">
@@ -463,13 +465,13 @@
   <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
 </footer>
 
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoClubCrests.js"></script>
 <script src="/homeUpcomingData.js"></script>
 <script src="/homeUpcoming.js"></script>
 <script id="i18n-fallback">
-/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
-   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js?v=early-20261217 does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
    supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
    language selector is hidden instead of offering a control that does nothing. */
 (function (w) {
@@ -3552,6 +3554,7 @@ UrbanoI18n.onChange(() => {
 });
 </script>
 
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

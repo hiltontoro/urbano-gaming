@@ -1197,6 +1197,47 @@ const UrbanoAuth = (() => {
      * current session's own bearer token, never from a client-supplied
      * id.
      */
+    async profilePhoto(method, file, expectedMemberId) {
+      if (!["GET","PUT","DELETE"].includes(method)) throw new Error("Unsupported photo method");
+      const client=await getClient();
+      return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK,async()=>{
+        const session=(await readSession(client)).data?.session;const userId=userIdOf(session);
+        if (!userId||!expectedMemberId) return {ok:false,status:401};
+        const member=await memberFor(session);
+        if(!member||member.gamingMemberId!==expectedMemberId||!(await stillSignedInAs(client,userId)))return {ok:false,status:401};
+        const response=await fetch("/api/gaming/member/profile/photo",{method,cache:"no-store",headers:{Authorization:`Bearer ${session.access_token}`,...(method==="PUT"?{"Content-Type":file.type}:{})},...(method==="PUT"?{body:file}:{})});
+        if(!(await stillSignedInAs(client,userId)))return {ok:false,status:401};
+        if(!response.ok)return {ok:false,status:response.status};
+        return {ok:true,status:response.status,...(method==="GET"?{blob:await response.blob()}:{})};
+      });
+    },
+
+    // Own-profile editing: capture the bearer and member together under the existing session lock.
+    // Never switch a pending form to a newly signed-in account.
+    async profilePreferences(method, payload, expectedMemberId) {
+      if (method !== "GET" && method !== "PATCH") throw new Error("Unsupported profile method");
+      const client = await getClient();
+      return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
+        const session = (await readSession(client)).data?.session;
+        const userId = userIdOf(session);
+        if (!userId || !expectedMemberId) return { ok: false, status: 401 };
+        const member = await memberFor(session);
+        if (!member || member.gamingMemberId !== expectedMemberId || !(await stillSignedInAs(client,userId))) return { ok:false,status:401 };
+        const response = await fetch("/api/gaming/member/profile", {
+          method, cache:"no-store",
+          headers: { Authorization: `Bearer ${session.access_token}`, "X-Profile-Schema":"2", ...(method === "PATCH" ? {"Content-Type":"application/json"} : {}) },
+          ...(method === "PATCH" ? {body:JSON.stringify(payload)} : {})
+        });
+        if (!(await stillSignedInAs(client,userId))) return {ok:false,status:401};
+        if (!response.ok) return {ok:false,status:response.status};
+        const body = await response.json();
+        const p = body && body.profile;
+        if (!p || typeof p.displayName !== "string" || !Number.isInteger(p.revision)) throw new Error("Invalid profile response");
+        if (method === "PATCH") memberEntry = { userId, promise:Promise.resolve({...member,displayName:p.displayName}),abort:null,settled:true };
+        return {ok:true,status:response.status,profile:p};
+      });
+    },
+
     async completeProfile(displayName, expectedAuthUserId) {
       let client, session;
       try {
