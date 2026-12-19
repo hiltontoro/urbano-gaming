@@ -2524,3 +2524,9 @@ describe("returnTo: \"score-admin\" gives the sign-in email a fixed administrati
     }
   });
 });
+
+describe('Own-profile editing session fence',()=>{
+ const setup=()=>createHarness({existingUsers:['a@example.com','b@example.com'],members:{'a@example.com':{gamingMemberId:'member-a',displayName:'A'},'b@example.com':{gamingMemberId:'member-b',displayName:'B'}},session:{identifier:'a@example.com'}});
+ it('refuses an old form before sending when a different member is current',async()=>{const h=setup();await h.ready;const original=h.win.fetch;const writes:unknown[]=[];h.win.fetch=async(url:any,init:any)=>{if(String(url).includes('/member/profile'))writes.push(init);return original(url,init);};expect(await h.auth.profilePreferences('PATCH',{displayName:'New'},'member-b')).toMatchObject({ok:false,status:401});expect(await h.auth.profilePhoto('PUT',{type:'image/jpeg'},'member-b')).toMatchObject({ok:false,status:401});expect(writes).toHaveLength(0);h.close();});
+ it('binds the request to the captured account and drops a late reply after sign-out',async()=>{const h=setup();await h.ready;const original=h.win.fetch;let answer:any;let sent:any;h.win.fetch=async(url:any,init:any)=>{if(String(url)==='/api/gaming/member/profile'){sent=init;return new Promise(r=>answer=r);}return original(url,init);};const pending=h.auth.profilePreferences('PATCH',{displayName:'New',revision:0},'member-a');for(let i=0;i<5&&!sent;i++)await h.flush();expect(sent.headers.Authorization).toBe('Bearer token-a@example.com');h.state.session=null;answer({ok:true,status:200,json:async()=>({profile:{displayName:'New',revision:1}})});expect(await pending).toMatchObject({ok:false,status:401});h.close();});
+});

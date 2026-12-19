@@ -77,10 +77,13 @@
     "@media (forced-colors:active){.shell-header.ug-account-icons #btn-signin:not([data-urbano-state=unavailable])::before,.shell-header.ug-account-icons #account-link:not([hidden])::before,.shell-header.ug-account-icons #btn-signin[data-urbano-state=profile_incomplete]::after{background:ButtonText}}"
   ].join("\n");
 
-  var style = document.createElement("style");
-  style.setAttribute("data-urbano-menu-style", "");
-  style.textContent = CSS;
-  document.head.appendChild(style);
+  // The linked stylesheet also works on the presentation/station pages with strict CSP.
+  if (!document.querySelector("link[data-urbano-menu-css]")) {
+    var style = document.createElement("style");
+    style.setAttribute("data-urbano-menu-style", "");
+    style.textContent = CSS;
+    document.head.appendChild(style);
+  }
 
   var i18n = window.UrbanoI18n || null;
   function make(tag, attrs, text) {
@@ -104,7 +107,7 @@
 
   // ---- the menu, for the pages that do not bring their own ------------------------------------------------------------------------
 
-  var drawerAdmin = null;
+  var drawerAdmin = document.querySelector(".ug-drawer [data-ug-admin-link]");
   if (!document.querySelector(".menu-btn") && window.HTMLDialogElement && HTMLDialogElement.prototype.showModal) {
     var burger = make("button", { type: "button", "class": "ug-burger", "aria-haspopup": "dialog", "aria-label": "Menú" });
     burger.innerHTML = svg("M4 7h16M4 12h16M4 17h16");
@@ -118,7 +121,7 @@
     inner.appendChild(close);
 
     [["/", "shell.nav.home", "Inicio"], ["/#experiences", "shell.nav.experiences", "Experiencias"],
-      ["/leaderboards.html", "shell.nav.leaderboards", "Clasificaciones"], ["/rewards.html", "shell.nav.rewards", "Premios"],
+      ["/rewards.html", "shell.nav.rewards", "Premios"],
       ["/profile.html", "auth.profile.title", "Mi perfil"]].forEach(function (item) {
       var link = make("a", { "class": "ug-link", href: item[0] }, item[2]);
       if (i18n && i18n.has(item[1])) link.setAttribute("data-i18n", item[1]);

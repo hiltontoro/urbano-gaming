@@ -121,9 +121,9 @@ describe("Premios: Spanish and English on the shared header, with the same hones
     expect(page.doc.documentElement.lang).toBe("es");
     expect(page.text("h1")).toBe("Premios");
     expect(Array.from(page.doc.querySelectorAll(".reward-section h2")).map((h) => (h.textContent ?? "").replace(/\s+/g, " ").trim())).toEqual([
-      "Logros", "Desbloqueables", "Colecciones", "Recompensas cosméticas", "Beneficios del ecosistema URBANO Próximamente",
+      "Insignias", "Logros", "Avatar", "Beneficios del ecosistema URBANO Con Lifestyle",
     ]);
-    expect(page.text(".boundary-card")).toBe("Hoy, los premios de Gaming y los de URBANO Lifestyle están separados. A medida que URBANO Gaming crezca, la participación elegible podría desbloquear beneficios más amplios de URBANO, pero el progreso en Gaming no se convierte automáticamente en moneda ni en puntos, y hoy no existe ese intercambio.");
+    expect(page.text(".boundary-card")).toBe("Estamos preparando la llegada de URBANO Lifestyle Member Card. Con su lanzamiento anunciaremos los beneficios disponibles y cómo acceder. Por ahora, tus insignias y tu progreso pertenecen a URBANO Gaming; no activan una Member Card ni se convierten automáticamente en Points.");
     expect(page.requests).toEqual([]);
   });
 
@@ -132,9 +132,9 @@ describe("Premios: Spanish and English on the shared header, with the same hones
     expect(page.text("h1")).toBe("Rewards");
     expect(page.text(".page-sub")).toBe("Your URBANO Gaming progress, recognition, and future perks — all in one place.");
     expect(Array.from(page.doc.querySelectorAll(".reward-section h2")).map((h) => (h.textContent ?? "").replace(/\s+/g, " ").trim())).toEqual([
-      "Achievements", "Unlockables", "Collections", "Cosmetic Rewards", "URBANO Ecosystem Benefits Coming Soon",
+      "Badges", "Achievements", "Avatar", "URBANO Ecosystem Benefits With Lifestyle",
     ]);
-    expect(page.text(".boundary-card")).toBe("Gaming and URBANO Lifestyle rewards are separate today. As URBANO Gaming grows, eligible participation may unlock broader URBANO benefits — but Gaming progress does not automatically convert into currency or points, and no such exchange exists yet.");
+    expect(page.text(".boundary-card")).toBe("We are preparing the arrival of URBANO Lifestyle Member Card. At launch we will announce available benefits and how to access them. For now your badges and progress belong to URBANO Gaming; they do not activate a Member Card or automatically convert to Points.");
     page.es();
     await tick();
     expect(page.text("h1")).toBe("Premios");
@@ -145,7 +145,7 @@ describe("Premios: Spanish and English on the shared header, with the same hones
       const page = await open("rewards.html", { lang });
       const text = visibleText(page.doc);
       expect(page.doc.querySelectorAll("button:not([data-lang]):not(#btn-signin), input, select, form, table, ol li"), lang).toHaveLength(0);
-      expect(text, lang).not.toMatch(/\d/);
+      expect(text.replace(/Level 33/g, ""), lang).not.toMatch(/\d/);
       expect(text, lang).not.toMatch(/canje|redeem|saldo|balance|L\.\s?\d|\$|HNL|USD/i);
     }
   });
@@ -161,15 +161,15 @@ describe("both pages share the header, the navigation and the language with the 
       expect(page.doc.getElementById("account-link")).not.toBeNull();
       expect(page.attach).toHaveLength(1);
       const nav = Array.from(page.doc.querySelectorAll(".primary-nav a"));
-      expect(nav.map((a) => a.getAttribute("href"))).toEqual(["/", "/#experiences", "/leaderboards.html", "/rewards.html"]);
-      expect(nav.map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Clasificaciones", "Premios"]);
+      expect(nav.map((a) => a.getAttribute("href"))).toEqual(["/", "/#experiences", "/rewards.html"]);
+      expect(nav.map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Premios"]);
       const current = page.doc.querySelectorAll('.primary-nav a[aria-current="page"]');
-      expect(current).toHaveLength(1);
-      expect((current[0] as HTMLAnchorElement).getAttribute("href")).toBe(name === "leaderboards.html" ? "/leaderboards.html" : "/rewards.html");
+      expect(current).toHaveLength(name === "leaderboards.html" ? 0 : 1);
+      if (name === "rewards.html") expect(current[0].getAttribute("href")).toBe("/rewards.html");
       expect(page.text("footer")).toContain("URBANO Gaming — parte de URBANO");
       page.en();
       await tick();
-      expect(nav.map((a) => a.textContent)).toEqual(["Home", "Experiences", "Leaderboards", "Rewards"]);
+      expect(nav.map((a) => a.textContent)).toEqual(["Home", "Experiences", "Rewards"]);
       expect(page.doc.querySelector(".primary-nav")!.getAttribute("aria-label")).toBe("Main navigation");
       expect(page.text("footer")).toContain("URBANO Gaming — part of URBANO");
     });
@@ -178,7 +178,7 @@ describe("both pages share the header, the navigation and the language with the 
       const page = await open(name, { lang: "en" });
       expect(page.doc.documentElement.lang).toBe("en");
       expect(page.doc.querySelector('[data-lang="en"]')!.getAttribute("aria-pressed")).toBe("true");
-      expect(page.text(".primary-nav")).toBe("Home Experiences Leaderboards Rewards");
+      expect(page.text(".primary-nav")).toBe("Home Experiences Rewards");
     });
 
     it(`${name}: wide layout rules for a phone — the header wraps in two rows, nothing wider than the screen, 16 px gutters`, () => {

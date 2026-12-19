@@ -301,10 +301,10 @@ function homeSnapshot(page: Page) {
 }
 /** The snapshot must be reading the page that exists: a renamed element would otherwise compare empty with empty and prove nothing. */
 function expectHomeSnapshotReadsThePage(snapshot: ReturnType<typeof homeSnapshot>) {
-  expect(snapshot.panels).toHaveLength(4);
+  expect(snapshot.panels).toHaveLength(5); // Score, Trivia, Voting, Poker, informational Tickets
   expect(snapshot.play.tabs).toHaveLength(3);
   expect(snapshot.play.lines).toHaveLength(3);
-  expect(snapshot.play.games).toHaveLength(6); // Papelitos, Impostor, Pizarrazo, Math Duel, Rutas, Towers
+  expect(snapshot.play.games).toHaveLength(7); // Papelitos, Impostor, Pizarrazo, Math Duel, Rutas, Towers
   expect(snapshot.teams).toHaveLength(10);
   expect(snapshot.past.buttons).toHaveLength(1);
   expect(snapshot.menu.length).toBeGreaterThanOrEqual(5);

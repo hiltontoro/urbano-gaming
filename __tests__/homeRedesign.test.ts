@@ -51,6 +51,7 @@ const SERVED: Record<string, string> = {
   "/hostAvailability.js": read("hostAvailability.js"),
   "/organizerAccess.js": read("organizerAccess.js"),
   "/urbanoMenu.js": read("urbanoMenu.js"),
+  "/siteShell.js": read("siteShell.js"),
 };
 
 // jsdom ignores @media rules and refuses focus inside a "display: none" box. A computer has the phone's header (Founder, 2026-12-14), so it
@@ -1914,7 +1915,7 @@ describe("the menu (phones and tablets)", () => {
   it("lists the four places of the site with 'Inicio' as the current one, and 'Experiencias' closes the menu and puts the keyboard on the section's title", async () => {
     const home = await boot();
     expect(home.$$(".menu-nav a").map((a) => [home.words(a), a.getAttribute("href")])).toEqual([
-      ["Inicio", "/"], ["Experiencias", "/#experiences"], ["Clasificaciones", "/leaderboards.html"], ["Premios", "/rewards.html"],
+      ["Inicio", "/"], ["Experiencias", "/#experiences"], ["Premios", "/rewards.html"],
     ]);
     expect(home.$('.menu-nav a[aria-current="page"]').getAttribute("href")).toBe("/");
     await home.click(".menu-btn");
@@ -2007,7 +2008,8 @@ describe("how do you want to play", () => {
       ["URBANO Impostor", "", "/sala.html?juego=impostor", 0],
       ["URBANO Pizarrazo", "", "/sala.html?juego=pizarrazo", 0],
       ["Math Duel", "", "/host.html?experience=duel", 0],
-      ["URBANO Rutas", "Pronto", null, 0],
+      ["URBANO Race", "", "/race.html", 0],
+      ["URBANO Rutas", "", "/rutas.html", 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);
     expect(home.words(home.$('.game a[href="/sala.html?juego=papelitos"]'))).toBe("Jugar: URBANO Papelitos");
@@ -2073,7 +2075,7 @@ describe("without scripts the page still says everything", () => {
   it("every group of games, the past event and the navigation are written in the page and not hidden", () => {
     expect(Array.from(doc.querySelectorAll('[role="tabpanel"]')).filter((panel) => (panel as HTMLElement).hidden)).toEqual([]);
     expect((doc.querySelector("#past-list") as HTMLElement).hidden).toBe(false);
-    expect(doc.querySelectorAll(".primary-nav a")).toHaveLength(4);
+    expect(doc.querySelectorAll(".primary-nav a")).toHaveLength(3);
   });
 
   it("controls that need scripts are hidden and the navigation is shown", () => {

@@ -154,8 +154,10 @@
   /* The shared glow (public/glow.css, Founder 2026-12-13). */
   .card { background-image: var(--ug-glow-bg); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site ug-reading">
 
 <header class="shell-header">
   <div class="brand">
@@ -181,7 +183,6 @@
 <nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
   <a class="nav-link" href="/" data-i18n="shell.nav.home">Inicio</a>
   <a class="nav-link" href="/#experiences" data-i18n="shell.nav.experiences">Experiencias</a>
-  <a class="nav-link" href="/leaderboards.html" data-i18n="shell.nav.leaderboards">Clasificaciones</a>
   <a class="nav-link" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
 </nav>
 
@@ -201,10 +202,10 @@
   <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
 </footer>
 
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script id="i18n-fallback">
-/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
-   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js?v=early-20261217 does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
    supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
    language selector is hidden instead of offering a control that does nothing. */
 (function (w) {
@@ -612,6 +613,7 @@ async function load() {
 }
 load();
 </script>
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

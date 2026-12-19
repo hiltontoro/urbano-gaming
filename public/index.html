@@ -606,6 +606,31 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .voting-actions .xp-cta { margin-top: 0; }
 #play > .xp-poker { margin-top: 14px; }
 @media(max-width:600px){ .xp-voting .voting-actions .xp-cta, .xp-voting .voting-actions .past-toggle { padding-inline:4px; } .voting-actions .past-toggle svg { display:none; } }
+
+/* Tickets shares the same container, hierarchy and CTA as the other experiences. */
+.tickets-card { --accent:var(--purple-soft);position:relative;isolation:isolate;overflow:hidden;min-height:320px;margin-top:14px;padding:24px;border:1px solid var(--ug-glow-border,var(--line));border-radius:var(--radius);background:radial-gradient(ellipse at 85% 35%,rgba(124,58,237,.25),transparent 65%),var(--card);box-shadow:var(--ug-glow-shadow); }
+.tickets-copy { position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:12px;max-width:60%; }
+.tickets-copy .xp-logo { margin:4px 0 0; }
+.tickets-copy .xp-kicker { align-self:flex-start; }
+.tickets-copy .xp-title { font-size:30px;overflow-wrap:anywhere; }
+.tickets-copy .xp-cta { min-width:164px;margin-top:4px; }
+.tickets-art { position:absolute;right:5%;top:50%;width:240px;height:240px;transform:translateY(-50%) rotate(8deg);opacity:.55; }
+@media(max-width:599px){.tickets-card{padding:20px 16px;min-height:300px}.tickets-copy{max-width:100%}.tickets-copy .xp-title{font-size:27px}.tickets-art{right:-64px;width:210px;height:210px;opacity:.13}.tickets-copy .xp-desc{max-width:31ch}.tickets-copy .xp-cta{width:100%}}
+
+/* Full-width experience cards share one compact photographic proportion. */
+.xp-poker .xp-title span { display:inline; }
+.xp-poker .xp-title .by { color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit; }
+.xp-poker .xp-body { padding:0 16px 16px;margin-top:-34px; }
+.xp-poker .xp-title,.comp .xp-title,.l33-title { font-size:27px; }
+@media(max-width:899px){
+  .xp-poker .xp-media,.comp-head .xp-media,.l33-media { aspect-ratio:2 / 1; }
+}
+@media(min-width:900px){
+  .xp-poker,.comp,.l33 { min-height:320px; }
+  .xp-poker .xp-body { justify-content:flex-end;width:52%;margin-top:0;padding:54px 22px 22px; }
+  .xp-poker .xp-media { width:62%; }
+  .xp-poker .xp-title,.comp .xp-title,.l33-title { font-size:30px; }
+}
 </style>
 <noscript><style>
 /* without scripts: no menu or tabs to open, so the navigation and every list are simply on the page */
@@ -613,8 +638,10 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
 .header-row > .primary-nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; grid-column: 1 / -1; grid-row: 2; }
 .primary-nav a { display: inline-flex; align-items: center; min-height: 44px; }
 </style></noscript>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body class="home-brand-refresh">
+<body class="home-brand-refresh ug-site">
 
 <header class="shell-header">
   <div class="header-row">
@@ -628,7 +655,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     <nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
       <a class="nav-link is-active" href="/" aria-current="page" data-i18n="shell.nav.home">Inicio</a>
       <a class="nav-link" href="/#experiences" data-i18n="shell.nav.experiences">Experiencias</a>
-      <a class="nav-link" href="/leaderboards.html" data-i18n="shell.nav.leaderboards">Clasificaciones</a>
       <a class="nav-link" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
     </nav>
     <div class="header-tools">
@@ -750,6 +776,18 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           </div>
         </article></div>
   </section>
+  <section class="xp-section" aria-labelledby="xp-poker-title">
+<article class="xp xp-feat xp-tile xp-poker" aria-labelledby="xp-poker-title">
+          <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-poker.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
+          <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.poker.kicker">Mesas privadas</span></div>
+          <div class="xp-body">
+            <img class="xp-logo" src="/assets/games/poker.svg" alt="" width="52" height="52">
+            <h3 class="xp-title" id="xp-poker-title"><span class="by">URBANO</span> <span>Poker</span></h3>
+            <p class="xp-desc" data-i18n="home.xp.poker.desc">No-Limit Hold'em con tu grupo, en una mesa privada.</p>
+            <a class="xp-cta" href="/poker.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.poker.title">URBANO Poker</span></span></a>
+          </div>
+        </article>
+  </section>
   <section class="xp-section" aria-labelledby="competitions-bucket-title">
     <h2 class="sec-head" id="competitions-bucket-title">URBANO Competitions</h2>
 <article class="comp" aria-labelledby="comp-title">
@@ -781,16 +819,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         </article></section>
   <section class="xp-section" id="play" aria-labelledby="friends-title">
     <h2 class="sec-head" id="friends-title" data-i18n="home.friends.title">Para jugar entre amigos</h2>
-<article class="xp xp-feat xp-tile xp-poker" aria-labelledby="xp-poker-title">
-          <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-poker.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
-          <div class="xp-top"><span class="xp-kicker" data-i18n="home.xp.poker.kicker">Mesas privadas</span></div>
-          <div class="xp-body">
-            <img class="xp-logo" src="/assets/games/poker.svg" alt="" width="52" height="52">
-            <h3 class="xp-title" id="xp-poker-title"><span class="by">URBANO</span> <span>Poker</span></h3>
-            <p class="xp-desc" data-i18n="home.xp.poker.desc">No-Limit Hold'em con tu grupo, en una mesa privada.</p>
-            <a class="xp-cta" href="/poker.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: <span data-i18n="home.xp.poker.title">URBANO Poker</span></span></a>
-          </div>
-        </article>
+
 <article class="l33" aria-labelledby="l33-title">
         <div class="l33-media"><img class="l33-art" src="/assets/home/urbano-level33.webp" alt="" width="1280" height="720" decoding="async"><span class="l33-scrim" aria-hidden="true"></span></div>
         <div class="l33-top"><span class="l33-kicker" data-i18n="home.l33.kicker">Juego de mesa en el celular</span></div>
@@ -801,6 +830,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           <a class="btn btn-secondary" href="/level33.html"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Level 33</span></a>
         </div>
       </article>
+
 <section class="play-card" aria-labelledby="play-title">
           <div class="play-head">
             <div class="xp-media"><img class="xp-art" src="/assets/home/urbano-minigames.webp" alt="" width="1280" height="720" decoding="async"><span class="xp-scrim" aria-hidden="true"></span></div>
@@ -867,7 +897,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
                 </div>
                 <div class="game-foot"><a class="btn btn-secondary" href="/host.html?experience=duel"><span data-i18n="home.play.duel.cta">Crear sala</span><span class="sr-only">: Math Duel</span></a></div>
               </li>
-            </ul>
+            <li class="game"><span class="game-icon" aria-hidden="true"><img src="/assets/games/towers.svg" alt="" width="44" height="44"></span><div><h4 class="game-name">URBANO Race</h4><p class="game-desc" data-i18n="home.play.race.desc">Dos jugadores, un tablero y una carrera en tiempo real.</p></div><div class="game-foot"><a class="btn btn-secondary" href="/race.html"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Race</span></a></div></li></ul>
           </div>
           <div class="panel" role="tabpanel" id="panel-solo" aria-labelledby="tab-solo" tabindex="0">
             <h3 class="sr-only" data-i18n="home.play.solo.title">Solo</h3>
@@ -879,7 +909,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
                   <h4 class="game-name">URBANO Rutas</h4>
                   <p class="game-desc" data-i18n="home.play.rutas.desc">Deslizá las piezas hasta su salida.</p>
                 </div>
-                <div class="game-foot"><span class="chip" data-i18n="home.chip.soon">Pronto</span></div>
+                <div class="game-foot"><a class="btn btn-secondary" href="/rutas.html"><span data-i18n="home.play.cta">Jugar</span><span class="sr-only">: URBANO Rutas</span></a></div>
               </li>
               <li class="game">
                 <span class="game-icon" aria-hidden="true"><img src="/assets/games/towers.svg" alt="" width="44" height="44"></span>
@@ -897,7 +927,20 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       </section>
 
 </section>
+  <section class="xp-section" aria-labelledby="tickets-title">
+    <article class="xp tickets-card" aria-labelledby="tickets-title">
+      <img class="tickets-art" src="/assets/games/tickets.svg" alt="" width="256" height="256" aria-hidden="true">
+      <div class="tickets-copy">
+        <span class="xp-kicker" data-i18n="home.tickets.kicker">Fiestas y eventos</span>
+        <img class="xp-logo" src="/assets/games/tickets.svg" alt="" width="52" height="52">
+        <h3 class="xp-title" id="tickets-title">URBANO Tickets</h3>
+        <p class="xp-desc" data-i18n="home.tickets.desc">Entradas y reservas para eventos de URBANO y sus aliados.</p>
+        <a class="xp-cta" href="/tickets.html"><span data-i18n="home.xp.cta">Descubrí más</span><span class="sr-only">: URBANO Tickets</span></a>
+      </div>
+    </article>
+  </section>
 </div>
+
 </main>
 
 <footer class="site-footer">
@@ -925,7 +968,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   <nav class="menu-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
     <a href="/" aria-current="page"><span data-i18n="shell.nav.home">Inicio</span></a>
     <a href="/#experiences"><span data-i18n="shell.nav.experiences">Experiencias</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 6l6 6-6 6"/></svg></a>
-    <a href="/leaderboards.html"><span data-i18n="shell.nav.leaderboards">Clasificaciones</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 6l6 6-6 6"/></svg></a>
     <a href="/rewards.html"><span data-i18n="shell.nav.rewards">Premios</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9.5 6l6 6-6 6"/></svg></a>
   </nav>
   <div class="menu-foot">
@@ -948,11 +990,11 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   </div>
 </div>
 
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoClubCrests.js"></script>
 <script id="i18n-fallback">
-/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
-   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js?v=early-20261217 does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
    supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
    language selector is hidden instead of offering a control that does nothing. */
 (function (w) {
@@ -960,6 +1002,8 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   var m = w.UrbanoI18n;
   if (m && typeof m.t === "function" && typeof m.has === "function" && typeof m.locale === "function" && typeof m.getLang === "function" && typeof m.onChange === "function" && typeof m.serverMessageKey === "function") return;
   var ES = {
+      "home.tickets.kicker": "Fiestas y eventos",
+      "home.tickets.desc": "Entradas y reservas para eventos de URBANO y sus aliados.",
     "shell.lang.label": "Idioma",
     "shell.lang.es": "Cambiar a español",
     "shell.lang.en": "Cambiar a inglés",
@@ -1080,6 +1124,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "home.play.mathDuel.desc": "Dos jugadores se enfrentan en vivo y el resto mira.",
     "home.play.impostor.desc": "Todos ven la misma palabra menos el impostor.",
     "home.play.pizarrazo.desc": "Uno dibuja en su teléfono y su equipo adivina.",
+    "home.play.race.desc": "Dos jugadores, un tablero y una carrera en tiempo real.",
     "home.play.rutas.desc": "Deslizá las piezas hasta su salida.",
     "home.play.towers.desc": "Mové la pila a la torre indicada.",
     "home.play.cta": "Jugar",
@@ -1261,7 +1306,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       if (typeof element.scrollIntoView === "function") element.scrollIntoView({ behavior: smooth && !(calm && calm.matches) ? "smooth" : "auto", block: "nearest" });
     }
 
-    // ---------- the language list of the computer header (/urbanoI18n.js does the changing) ----------
+    // ---------- the language list of the computer header (/urbanoI18n.js?v=early-20261217 does the changing) ----------
     var langBox = $(".lang-menu");
     var langTrigger = $(".lang-trigger");
     var langList = $("#lang-pop");
@@ -1738,6 +1783,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
   })();
 </script>
 
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>
