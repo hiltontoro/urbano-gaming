@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { rightChoice } from "../lib/level33/questions";
 import { cleanEntry, podiumPoints } from "../lib/level33/challenges";
 import { STANDARD_CONTENT } from "../lib/level33/content";
+import { CHALLENGE_VOTE_SECONDS, CHALLENGE_WRITE_SECONDS } from "../lib/level33/rules";
 import {
+  closeChallengeStep,
   answerQuiz,
   createGame,
   hideEntry,
@@ -261,7 +263,7 @@ describe("write and vote (catalog M1, RC-5)", () => {
 
   it("opens with forty-five seconds to write and nothing shown", () => {
     const g = open();
-    expect(write(g)).toMatchObject({ step: "WRITE", submitted: [], entries: [], voted: [], deadline: OPEN + 45_000 });
+    expect(write(g)).toMatchObject({ step: "WRITE", submitted: [], entries: [], voted: [], deadline: OPEN + CHALLENGE_WRITE_SECONDS * 1000 });
     expect(write(g).promptId).toMatch(/^P-01-/);
   });
 
@@ -269,7 +271,7 @@ describe("write and vote (catalog M1, RC-5)", () => {
     let g = submitEntry(open(), "b", 1, "joke by b", OPEN + 1000, { content });
     expect(write(g)).toMatchObject({ step: "WRITE", submitted: ["b"], entries: [] });
     g = allWritten();
-    expect(write(g)).toMatchObject({ step: "VOTE", deadline: OPEN + 1003 + 30_000 });
+    expect(write(g)).toMatchObject({ step: "VOTE", deadline: OPEN + 1003 + CHALLENGE_VOTE_SECONDS * 1000 });
     expect(write(g).entries.map((e) => e.text).sort()).toEqual(["joke by a", "joke by b", "joke by c", "joke by d"]);
     expect(write(g).entries.every((e) => Object.keys(e).sort().join() === "entryId,hidden,text")).toBe(true);
   });
@@ -335,20 +337,43 @@ describe("write and vote (catalog M1, RC-5)", () => {
     expectCode(() => voteEntry(open(), "a", 1, 1, OPEN + 500, { content }), "WRONG_PHASE"); // still writing
   });
 
-  it("closes the writing at its deadline with whoever wrote, and skips it when too few did (RC-6)", () => {
+  it("closes the writing at its deadline with whoever wrote, and skips it when fewer than two did (RC-6; founder, 2026-12-19)", () => {
     let three = open();
     for (const id of ["a", "b", "c"]) three = submitEntry(three, id, 1, `joke by ${id}`, OPEN + 1000, { content });
-    three = tick(three, OPEN + 45_000, { content });
+    three = tick(three, OPEN + CHALLENGE_WRITE_SECONDS * 1000, { content });
     expect(write(three)).toMatchObject({ step: "VOTE" });
     expect(write(three).entries).toHaveLength(3);
     expect(write(three).participants).toEqual(FOUR); // d wrote nothing and can still vote
+    // two of the four wrote: the game is played, and the two who wrote nothing can still vote
+    let pair = open();
+    for (const id of ["a", "b"]) pair = submitEntry(pair, id, 1, `joke by ${id}`, OPEN + 1000, { content });
+    pair = tick(pair, OPEN + CHALLENGE_WRITE_SECONDS * 1000, { content });
+    expect(write(pair)).toMatchObject({ step: "VOTE" });
+    expect(write(pair).entries).toHaveLength(2);
+    expect(write(pair).participants).toEqual(FOUR);
     let two = open();
-    for (const id of ["a", "b"]) two = submitEntry(two, id, 1, `joke by ${id}`, OPEN + 1000, { content });
-    two = tick(two, OPEN + 45_000, { content });
+    two = submitEntry(two, "a", 1, "joke by a", OPEN + 1000, { content });
+    two = tick(two, OPEN + CHALLENGE_WRITE_SECONDS * 1000, { content });
     expect(two.lastChallenge).toMatchObject({ id: "P-01", skipped: true, points: {} });
     expect(two.lastChallenge!.entries).toBeUndefined(); // nothing is revealed
     expect(scores(two)).toEqual({ a: 2, b: 2, c: 2, d: 2 });
     expect(two.turn).toMatchObject({ round: 2 });
+  });
+
+  it("shows no countdown that hurries anyone, and the host goes on with whoever took part (founder, 2026-12-19)", () => {
+    expect(CHALLENGE_WRITE_SECONDS).toBeGreaterThanOrEqual(600);
+    expect(CHALLENGE_VOTE_SECONDS).toBeGreaterThanOrEqual(600);
+    let g = open();
+    for (const id of ["a", "b"]) g = submitEntry(g, id, 1, `joke by ${id}`, OPEN + 1000, { content });
+    g = tick(g, OPEN + 120_000, { content }); // two minutes later nothing has moved on its own
+    expect(write(g)).toMatchObject({ step: "WRITE", submitted: ["a", "b"] });
+    g = closeChallengeStep(g, 1, OPEN + 121_000, { content });
+    expect(write(g)).toMatchObject({ step: "VOTE" });
+    expect(write(g).entries).toHaveLength(2);
+    g = voteEntry(g, "c", 1, entryOf(g, "a"), OPEN + 122_000, { content });
+    g = closeChallengeStep(g, 1, OPEN + 123_000, { content }); // b and d did not vote
+    expect(g.lastChallenge).toMatchObject({ skipped: false, points: { a: 10 } });
+    expect(closeChallengeStep(g, 1, OPEN + 124_000, { content })).toEqual(g); // a late press changes nothing
   });
 
   it("closes the vote at its deadline with the votes cast; an entry nobody voted for does not place", () => {
@@ -430,13 +455,15 @@ describe("Majority and Most Likely (catalog M2, match)", () => {
     expectCode(() => pickOption(g, "zed", 1, 0, OPEN + 1000, { content }), "NOT_ALLOWED");
   });
 
-  it("closes at the deadline with the picks made, and skips it when too few picked", () => {
+  it("closes at the deadline with the picks made, and skips it when fewer than two picked", () => {
     let g = afterRound(FOUR, content, [0]);
     for (const id of ["a", "b", "c"]) g = pickOption(g, id, 1, 0, OPEN + 1000, { content });
     expect(tick(g, OPEN + 20_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 5, b: 5, c: 5 } });
     let few = afterRound(FOUR, content, [0]);
     for (const id of ["a", "b"]) few = pickOption(few, id, 1, 0, OPEN + 1000, { content });
-    expect(tick(few, OPEN + 20_000, { content }).lastChallenge).toMatchObject({ skipped: true, points: {} });
+    expect(tick(few, OPEN + 20_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 5, b: 5 } }); // founder, 2026-12-19
+    const one = pickOption(afterRound(FOUR, content, [0]), "a", 1, 0, OPEN + 1000, { content });
+    expect(tick(one, OPEN + 20_000, { content }).lastChallenge).toMatchObject({ skipped: true, points: {} });
   });
 
   it("offers the players themselves in Most Likely", () => {
@@ -532,12 +559,14 @@ describe("Stop the Clock (catalog M3)", () => {
     expect(claimed(Number.NaN, 10200)).toBe(10200);
   });
 
-  it("closes at the deadline with whoever stopped, and skips it when too few did", () => {
+  it("closes at the deadline with whoever stopped, and skips it when fewer than two did", () => {
     let g = open();
     for (const [id, ms] of [["a", 10000], ["b", 10400], ["c", 8000]] as const) g = tap(g, id, ms);
     expect(tick(g, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 10, b: 6 } }); // three ranked: two places
-    const few = tap(tap(open(), "a", 10000), "b", 10100);
-    expect(tick(few, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: true });
+    const two = tap(tap(open(), "a", 10000), "b", 10100);
+    expect(tick(two, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: false, points: { a: 10, b: 6 } }); // founder, 2026-12-19
+    const one = tap(open(), "a", 10000);
+    expect(tick(one, OPEN + 60_000, { content }).lastChallenge).toMatchObject({ skipped: true });
   });
 });
 

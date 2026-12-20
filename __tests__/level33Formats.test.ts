@@ -141,6 +141,41 @@ describe("a challenge played by sides", () => {
     expect(g.lastChallenge).toMatchObject({ winner: null, points: {} });
   });
 
+  // founder, 2026-12-19: a side missing people loses by default, so those who took part on the other side are not there for nothing
+  const expired = (g: Game) => tick(g, T0 + 60_000, { content: majority });
+
+  it("makes the side that is missing someone lose, even when its players present did better", () => {
+    // d and b agree on 1 and win their points; a does not. Red's average is the better one, but c never answered
+    const g = expired(pickAll(roundOf(["BLUE", "RED", "RED", "BLUE"]), { a: 0, d: 1, b: 1 }));
+    expect(g.lastChallenge).toMatchObject({ winner: "BLUE", forfeit: true, points: { a: 10, d: 10 } });
+    expect(Object.keys(g.lastChallenge!.points).sort()).toEqual(["a", "d"]);
+  });
+
+  const sixPlayers = () => {
+    let g = start(["a", "b", "c", "d", "e", "f"]);
+    for (const color of ["BLUE", "BLUE", "BLUE", "RED", "RED", "RED"] as Color[]) g = landOn(g, color === "BLUE" ? 3 : 10, [], majority);
+    expect(g.challenge).toMatchObject({ format: "TEAMS", sides: { BLUE: ["a", "b", "c"], RED: ["d", "e", "f"] } });
+    return g;
+  };
+
+  it("lets the averages decide when each side is missing the same number", () => {
+    // c and f are missing; red's players present did better
+    const g = expired(pickAll(sixPlayers(), { a: 0, b: 1, d: 1, e: 1 }));
+    expect(g.lastChallenge!.forfeit).toBeUndefined();
+    expect(g.lastChallenge).toMatchObject({ winner: "RED", points: { d: 10, e: 10 } });
+  });
+
+  it("makes the side missing more people lose when both are missing some", () => {
+    const done = expired(pickAll(sixPlayers(), { a: 0, b: 0, d: 1 })); // c is missing on blue; e and f on red
+    expect(done.lastChallenge).toMatchObject({ winner: "BLUE", forfeit: true });
+    expect(Object.keys(done.lastChallenge!.points).sort()).toEqual(["a", "b"]);
+  });
+
+  it("changes nothing when everybody took part", () => {
+    const g = pickAll(roundOf(["BLUE", "RED", "BLUE", "BLUE"]), { a: 1, b: 0, c: 1, d: 1 });
+    expect(g.lastChallenge!.forfeit).toBeUndefined();
+  });
+
   it("is everybody against everybody, paid one by one, when all share a colour", () => {
     const g = pickAll(roundOf(["RED", "RED", "RED", "RED"]), { a: 1, b: 1, c: 1, d: 0 });
     expect(g.lastChallenge).toMatchObject({ format: "ALL", points: { a: 5, b: 5, c: 5 } });

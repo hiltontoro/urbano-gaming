@@ -83,18 +83,28 @@ export const IMPOSTOR_MIN_PLAYERS = 8;
 
 /** RC-1, catalog: the waits of a round challenge. */
 export const CHALLENGE_READY_SECONDS = 3;
-export const CHALLENGE_WRITE_SECONDS = 45;
-export const CHALLENGE_DRAW_SECONDS = 120;
-export const CHALLENGE_SELFIE_SECONDS = 90;
-export const CHALLENGE_PAINT_SECONDS = 90;
-export const CHALLENGE_CAPTION_SECONDS = 60;
+/**
+ * Founder, 2026-12-19: the games where everybody makes something (selfie, drawing, words, vote) show no countdown: nobody is
+ * hurried. The host closes a step with whoever took part; this long wait only keeps a room from staying stuck for ever.
+ */
+export const CHALLENGE_CREATE_SECONDS = 600;
+export const CHALLENGE_WRITE_SECONDS = CHALLENGE_CREATE_SECONDS;
+export const CHALLENGE_DRAW_SECONDS = CHALLENGE_CREATE_SECONDS;
+export const CHALLENGE_SELFIE_SECONDS = CHALLENGE_CREATE_SECONDS;
+export const CHALLENGE_PAINT_SECONDS = CHALLENGE_CREATE_SECONDS;
+export const CHALLENGE_CAPTION_SECONDS = CHALLENGE_CREATE_SECONDS;
 /** A selfie game needs at least this many selfies to be worth playing. */
 export const SELFIE_MINIMUM = 2;
+/**
+ * Founder, 2026-12-19: a game of the round is played and scored when at least two people took part, whatever its minimum to
+ * start (RC-2). Whoever did not take part scores nothing, so one person who does not post can no longer cancel it for the rest.
+ */
+export const CHALLENGE_MIN_TOOK_PART = 2;
 /** Founder, 2026-12-14: at most one selfie game in this many round games. */
 export const SELFIE_GAME_SPACING = 5;
 /** The countdown once both duelists are ready. */
 export const DUEL_COUNTDOWN_SECONDS = 3;
-export const CHALLENGE_VOTE_SECONDS = 30;
+export const CHALLENGE_VOTE_SECONDS = CHALLENGE_CREATE_SECONDS;
 export const CHALLENGE_PICK_SECONDS = 20;
 export const CHALLENGE_TAP_SECONDS = 60;
 export const CHALLENGE_TAP_TARGET_MS = 10000;
