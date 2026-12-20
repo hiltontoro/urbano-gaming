@@ -38,6 +38,38 @@ export function continueWaitMs(
   return Math.max(0, POKER_CONTINUE_AFTER_MS - (now - Date.parse(lastHand.completedAt)));
 }
 
+/** How long the player whose turn it is has to act. When it runs out the server acts for them: it checks if that costs nothing, else folds. */
+export const POKER_TURN_MS = 45_000;
+
+/** Added to the first decision of a hand: the cards are still being dealt on the phones. */
+export const POKER_FIRST_TURN_EXTRA_MS = 10_000;
+
+/**
+ * Milliseconds the player on turn has left (0: their time is up). null when nobody is to act: no hand, a hand at Showdown or
+ * complete, or every remaining player all-in.
+ *
+ * A turn begins when the hand was dealt or when the latest action was recorded, whichever is later: every action hands the turn
+ * on (or ends the street), so the previous action is when this player's turn began. Both times are the database's own, as with
+ * continueWaitMs. Blinds are not decisions: until someone has made one, the first player gets POKER_FIRST_TURN_EXTRA_MS more.
+ */
+export function turnRemainingMs(
+  hand: { street: Street; currentActorSeatNumber: number | null; dealtAt: string } | null,
+  actions: ReadonlyArray<{ actionType: string; createdAt: string }>,
+  now: number
+): number | null {
+  if (!hand || hand.currentActorSeatNumber === null) return null;
+  if (hand.street === "SHOWDOWN" || hand.street === "COMPLETE") return null;
+  let turnBegan = Date.parse(hand.dealtAt);
+  let decided = false;
+  for (const action of actions) {
+    const at = Date.parse(action.createdAt);
+    if (at > turnBegan) turnBegan = at;
+    if (!action.actionType.startsWith("POST_")) decided = true;
+  }
+  if (Number.isNaN(turnBegan)) return null;
+  return Math.max(0, POKER_TURN_MS + (decided ? 0 : POKER_FIRST_TURN_EXTRA_MS) - (now - turnBegan));
+}
+
 /** Dealer rotates to the next currently-seated player after the previous dealer, wrapping. First Hand: lowest seated seat. */
 export function computeDealerSeatNumber(
   seatedNumbers: number[],

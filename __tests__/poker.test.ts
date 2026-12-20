@@ -17,7 +17,6 @@ import {
   PokerTableClosedError,
   PokerDisplayNameTakenError,
   PokerTableAccessDeniedError,
-  PokerTableHasActiveHandError,
   NotEnoughSeatedPlayersError,
 } from "../lib/gaming/poker/types";
 
@@ -307,13 +306,18 @@ describe("End Table lifecycle", () => {
     expect(result.alreadyClosed).toBe(false);
   });
 
-  it("closing while a hand is active (not yet COMPLETE) is rejected", async () => {
+  it("closing while a hand is active (not yet COMPLETE) works: the hand is left as it was, no chips move", async () => {
+    // URBANO Poker v1.1: a table where somebody stopped playing could otherwise never be ended (more in pokerTurnClock.test.ts).
     const repo = new InMemoryPokerRepository();
     const { table } = await setupTableWithThreeSeats(repo);
-    await startHand(repo, table.pokerTableId);
-    await expect(closeTable(repo, table.pokerTableId)).rejects.toBeInstanceOf(
-      PokerTableHasActiveHandError
-    );
+    const hand = await startHand(repo, table.pokerTableId);
+    const stacks = (await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.stack);
+
+    const result = await closeTable(repo, table.pokerTableId);
+
+    expect(result.alreadyClosed).toBe(false);
+    expect((await repo.getHandById(hand.pokerHandId))!.street).toBe("PRE_FLOP");
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.stack)).toEqual(stacks);
   });
 
   it("a repeat close is idempotent — reports alreadyClosed, does not error", async () => {
