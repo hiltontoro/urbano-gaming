@@ -1,7 +1,7 @@
 import type { PokerRepository } from "./db/pokerRepository";
 import type { GetTableStateResult } from "./types";
 import { PokerTableNotFoundError, PokerTableAccessDeniedError } from "./types";
-import { computeBoardCards, computeLegalActions, continueWaitMs, seatCapacity } from "./pokerRules";
+import { computeBoardCards, computeLegalActions, continueWaitMs, seatCapacity, turnRemainingMs } from "./pokerRules";
 
 /**
  * GET_TABLE_STATE command handler — the load-bearing privacy boundary
@@ -105,6 +105,7 @@ export async function getTableState(
   let myLegalActions: GetTableStateResult["myLegalActions"] = null;
   if (
     callingSeat &&
+    table.closedAt === null && // a table that has ended, even in the middle of a hand, offers nobody a move
     currentHand &&
     currentHand.currentActorSeatNumber === callingSeat.seatNumber &&
     currentHand.street !== "SHOWDOWN" &&
@@ -124,6 +125,12 @@ export async function getTableState(
     }
   }
 
+  // The turn clock: only a hand with somebody to act has one, and only an open table. The actions are read just for that.
+  const turnLeftMs =
+    table.closedAt === null && currentHand && currentHand.currentActorSeatNumber !== null
+      ? turnRemainingMs(currentHand, await repo.listActionsForHand(currentHand.pokerHandId), now)
+      : null;
+
   return {
     pokerTableId: table.pokerTableId,
     roomCode: table.roomCode,
@@ -138,6 +145,7 @@ export async function getTableState(
     street: currentHand?.street ?? null,
     continueAvailableInMs:
       table.closedAt !== null || seats.filter((s) => s.stack > 0).length < 2 ? null : continueWaitMs(currentHand, now),
+    turnRemainingMs: turnLeftMs,
     board,
     pot,
     myHoleCards,

@@ -494,6 +494,9 @@ describe("the action route", () => {
   };
 
   it("never lets the same chair of another table act on this table's hand", async () => {
+    // The state now carries the seconds left on the turn, so "nothing changed" is only meaningful at one fixed moment.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-19T15:00:00.000Z"));
     const here = await seated(repo, [["Ana", 2], ["Beto", 4]]);
     const hand = await startHand(repo, here.table.pokerTableId);
     const actor = here.players.find((p) => p.seatNumber === hand.currentActorSeatNumber)!;
@@ -507,6 +510,10 @@ describe("the action route", () => {
     expect(await getTableState(repo, here.table.pokerTableId, actor.participantToken)).toEqual(before);
 
     expect((await act(here.table.pokerTableId, actor.participantToken, hand.pokerHandId)).status).toBe(200);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 });
 

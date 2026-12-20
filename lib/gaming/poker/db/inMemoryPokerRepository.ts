@@ -30,7 +30,6 @@ import {
   InvalidActionAmountError,
   HandNotAtShowdownError,
   ChipConservationViolationError,
-  PokerTableHasActiveHandError,
 } from "../types";
 import { isValidStandardDeck } from "../deck";
 import { computeBoardCards, isPokerSeatNumber, seatCapacity, POKER_MAX_SEATS } from "../pokerRules";
@@ -756,11 +755,8 @@ export class InMemoryPokerRepository implements PokerRepository {
       return { closedAt: table.closedAt, alreadyClosed: true };
     }
 
-    const mostRecent = await this.getMostRecentHandForTable(pokerTableId);
-    if (mostRecent && mostRecent.street !== "COMPLETE") {
-      throw new PokerTableHasActiveHandError();
-    }
-
+    // Also while a hand is being played: that hand is left exactly as it is (no result), and since chips only move into a stack when
+    // a hand is settled, the abandoned hand moves none.
     const closedAt = new Date().toISOString();
     this.tables.set(pokerTableId, { ...table, closedAt });
     return { closedAt, alreadyClosed: false };
