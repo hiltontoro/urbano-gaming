@@ -564,8 +564,11 @@
   // Whose turn it is, in words (the colour is only emphasis). It stays inside the table so nobody has to scroll to learn whether to act.
   // (data-slot names a section for redraw(); data-parts marks an element whose children are redrawn one by one; data-deal holds the
   // hand those children belong to, so a new hand always gets new elements.)
+  // While somebody has a turn clock running, the turn line carries an empty clock: its seconds are written into it every second by
+  // paintClock(), never by a redraw, so it neither flickers nor restarts anything.
   function buildTurnHtml(turn) {
-    return `<div data-slot="turn" class="pk-turn is-${turn.kind}" role="group" aria-label="Whose turn">${turnHtml(turn)}</div>`;
+    const clock = turn.clock ? `<span class="pk-clock" aria-hidden="true"></span>` : "";
+    return `<div data-slot="turn" class="pk-turn is-${turn.kind}" role="group" aria-label="Whose turn">${turnHtml(turn)}${clock}</div>`;
   }
   const handKey = (state) => escapeHtml(String(state.currentHandId || ""));
 
@@ -993,6 +996,10 @@
   // ------------------------------------------------------------------------------------------------------------------------------
 
   const END_TABLE_QUESTION = "End this table? Players will no longer be able to join or start a new hand. This cannot be undone.";
+  const END_TABLE_MID_HAND_QUESTION =
+    "A hand is being played. If you end the table now, that hand is cancelled and its chips are not counted. End the table?";
+  const CLOCK_WARNING = "10 seconds left to act.";
+  const HAND_RUNNING_HINT = "A hand is in progress. Continue works when it ends; you can end the table at any time.";
   const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
 
   function say(panel, text, isError) {
@@ -1031,6 +1038,7 @@
         `<button type="button" class="pk-host-btn is-start" data-host="hand"></button>` +
         `<button type="button" class="pk-host-btn is-end" data-host="close">End Table</button>` +
         `</div>` +
+        `<p class="pk-host-hint"></p>` +
         `<p class="msg" role="status"></p>`;
       panel.addEventListener("click", (event) => {
         const button = event.target.closest("button");
@@ -1049,6 +1057,10 @@
     }
     ctx.handOver = !state.currentHandId || state.street === "COMPLETE";
     ctx.gameOver = !!chipHolder(state);
+    // Why Continue waits: the creator sees the reason, and that the other button does not wait.
+    const hint = panel.querySelector(".pk-host-hint");
+    const hintText = ctx.handOver ? "" : HAND_RUNNING_HINT;
+    if (hint.textContent !== hintText) hint.textContent = hintText;
     const startLabel = state.currentHandId ? "Continue" : "Start game";
     if (ctx.startLabel !== startLabel) {
       ctx.startLabel = startLabel;
@@ -1128,11 +1140,15 @@
     if (hintEl.textContent !== hint) hintEl.textContent = hint;
   }
 
-  // The creator's buttons work only between hands, and Continue not at all once one seat has every chip; no button under the table
-  // works while the table on screen is out of date.
+  // The creator's Continue works only between hands, and not at all once one seat has every chip; it, and the choice of first dealer,
+  // also wait while the table on screen is out of date. End Table never waits for any of that, only for its own request: a table
+  // where somebody has stopped playing is a table that cannot be left otherwise.
   function syncHostControls(container, ctx) {
     container.querySelectorAll("#poker-host-controls button").forEach((b) => {
-      b.disabled = ctx.hostBusy || ctx.stale || !ctx.handOver || (ctx.gameOver && b.dataset.host === "hand");
+      b.disabled =
+        b.dataset.host === "close"
+          ? ctx.hostBusy
+          : ctx.hostBusy || ctx.stale || !ctx.handOver || (ctx.gameOver && b.dataset.host === "hand");
     });
     container.querySelectorAll("#poker-continue button").forEach((b) => {
       b.disabled = ctx.continueBusy || ctx.stale;
@@ -1164,8 +1180,9 @@
     const panel = container.querySelector("#poker-host-controls");
     const viewer = ctx.viewer;
     const token = viewer && hostTokenFor(viewer);
-    if (!panel || !token || ctx.hostBusy || ctx.stale) return;
-    if (command === "close" && !global.confirm(END_TABLE_QUESTION)) return;
+    if (!panel || !token || ctx.hostBusy) return;
+    if (command !== "close" && ctx.stale) return; // ending the table never depends on what is on the screen
+    if (command === "close" && !global.confirm(ctx.handOver ? END_TABLE_QUESTION : END_TABLE_MID_HAND_QUESTION)) return;
     // Sent only before the first hand (the choice is dropped once a hand exists); "Automatic" sends no body at all.
     const body = command === "hand" && ctx.firstDealer !== null ? { dealerSeatNumber: ctx.firstDealer } : null;
     ctx.hostBusy = true;
@@ -1294,11 +1311,72 @@
   // that changed are redrawn on each successful poll and the action area
   // is rebuilt only when its own decision context changes — see renderPokerActionArea().
   // `seat` is one of the two viewers described at the top of this file.
+  // ------------------------------------------------------------------------------------------------------------------------------
+  // The turn clock. The server says how long the player on turn has left (turnRemainingMs, measured by its own clock, so a phone with
+  // a wrong clock still agrees with the others) and acts for them when it runs out. This side only shows the seconds, and asks.
+  // ------------------------------------------------------------------------------------------------------------------------------
+
+  const CLOCK_LOW_MS = 10000;
+  const ASK_AGAIN_AFTER_MS = 4000;
+
+  function clockText(ms) {
+    const seconds = Math.max(0, Math.ceil(ms / 1000));
+    return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+  }
+
+  // Writes the seconds left into the clock in the turn line (if there is one). Called every second and after every redraw.
+  function paintClock(container, ctx) {
+    const el = container.querySelector("#poker-chrome .pk-clock");
+    if (!el) return;
+    const left = ctx.turnEndsAt === null ? null : ctx.turnEndsAt - Date.now();
+    const text = left === null ? "" : clockText(left);
+    if (el.textContent !== text) el.textContent = text;
+    el.classList.toggle("is-low", left !== null && left <= CLOCK_LOW_MS);
+  }
+
+  // One interval per table on screen, only while a clock is running; it ends itself when the table leaves the page.
+  function syncClockTicker(container, ctx) {
+    if (ctx.turnEndsAt === null) {
+      if (ctx.ticker) clearInterval(ctx.ticker);
+      ctx.ticker = null;
+      return;
+    }
+    if (ctx.ticker) return;
+    ctx.ticker = setInterval(() => {
+      if (!container.querySelector("#poker-chrome")) {
+        clearInterval(ctx.ticker);
+        ctx.ticker = null;
+        return;
+      }
+      paintClock(container, ctx);
+    }, 1000);
+  }
+
+  // The time of the player on turn is up (the server says so, in the same answer that drew the table): ask it to act for them. Any seat
+  // and the host ask, since the one on turn may be the one who has gone; the server decides, so an early or repeated ask is harmless.
+  // When it did act, the table is drawn again at once instead of waiting for the next poll.
+  function askTurnTimeout(container, seat, state, ctx) {
+    if (state.turnRemainingMs !== 0 || isClosed(state) || !state.currentHandId) return;
+    const token = seat.spectator ? seat.hostToken : seat.participantToken;
+    if (!token || Date.now() - (ctx.timeoutAskedAt || 0) < ASK_AGAIN_AFTER_MS) return;
+    ctx.timeoutAskedAt = Date.now();
+    pokerApiFetch(`/api/gaming/poker/tables/${seat.pokerTableId}/turn-timeout`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: JSON.stringify({ pokerHandId: state.currentHandId }),
+    })
+      .then((res) => {
+        if (res.status === 200 && res.json && res.json.applied && container.querySelector("#poker-chrome")) return renderPokerTable(container, seat);
+      })
+      .catch(() => {});
+  }
+
   async function renderPokerTable(container, seat) {
     const ctx = getContext(container);
     const shell = ensureShell(container, ctx);
     container.classList.toggle("pk-spectator", !!seat.spectator);
     const requestId = ++ctx.requestSeq;
+    const askedAt = Date.now();
 
     const res = await pokerApiFetch(`/api/gaming/poker/tables/${seat.pokerTableId}`, {
       headers: { authorization: "Bearer " + (seat.spectator ? seat.hostToken : seat.participantToken) },
@@ -1336,6 +1414,10 @@
     setNotice(shell.notice, null, []);
 
     const turn = describeTurn(state, mySeatNumber, !!hostTokenFor(seat));
+    // The clock belongs to a turn somebody is waiting on; it counts from when this request left (the answer took a moment to arrive).
+    const clockRunning = typeof state.turnRemainingMs === "number" && (turn.kind === "mine" || turn.kind === "waiting");
+    turn.clock = clockRunning;
+    ctx.turnEndsAt = clockRunning ? askedAt + state.turnRemainingMs : null;
     const shown = new Set(container.querySelectorAll(WINNER_PARTS));
     redraw(shell.chrome, buildChromeHtml(state, mySeatNumber, turn));
     redraw(shell.info, buildInfoHtml(state, mySeatNumber));
@@ -1354,8 +1436,21 @@
       shell.live.textContent = spoken;
     }
 
+    // The player whose time is nearly up hears it once, on the live line (the seconds on screen are for the eyes).
+    if (turn.kind === "mine" && clockRunning && state.turnRemainingMs > 0 && state.turnRemainingMs <= CLOCK_LOW_MS) {
+      const turnKey = [state.currentHandId, state.street, state.pot].join(":");
+      if (ctx.warnedKey !== turnKey) {
+        ctx.warnedKey = turnKey;
+        shell.live.textContent = CLOCK_WARNING;
+        ctx.announced = "";
+      }
+    }
+    paintClock(container, ctx);
+    syncClockTicker(container, ctx);
+
     renderPokerActionArea(shell.area, seat, state, container, ctx);
     syncActionState(container, ctx);
+    askTurnTimeout(container, seat, state, ctx);
   }
 
   // ------------------------------------------------------------------------------------------------------------------------------
