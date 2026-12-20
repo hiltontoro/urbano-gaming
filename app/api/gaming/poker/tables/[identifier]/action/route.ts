@@ -83,6 +83,10 @@ export async function POST(
     if (!callingSeat) {
       throw new PokerTableAccessDeniedError();
     }
+    // A table can be ended mid-hand: nothing is played at it after that.
+    if (table.closedAt !== null) {
+      return NextResponse.json({ error: "This table has ended." }, { status: 409 });
+    }
     // The token proves a chair at THIS table only, and the engine is keyed on the hand alone: a hand of another table must never
     // be reachable through it. Another table's hand answers exactly like one that does not exist.
     const hand = await repo.getHandById(pokerHandId);

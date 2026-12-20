@@ -128,9 +128,10 @@ export interface PokerRepository {
   getHandResult(pokerHandId: string): Promise<PokerHandResultRecord | null>;
 
   /**
-   * Poker End Table Lifecycle Slice. Legal only "between hands" — no
-   * Hand ever dealt, or the most recent Hand's street = 'COMPLETE'.
-   * Idempotent per table (mirrors startHand's own alreadyStarted and
+   * Poker End Table Lifecycle Slice. Legal at any moment, a hand in
+   * progress included (a table nobody can act at could otherwise never
+   * be ended): that hand is left as it is, with no result, and moves no
+   * chips. Idempotent per table (mirrors startHand's own alreadyStarted and
    * settleShowdown's own alreadySettled convention): a repeat call on
    * an already-closed table returns alreadyClosed: true rather than
    * throwing. Never mutates poker_hands/poker_hand_players/
