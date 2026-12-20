@@ -1,0 +1,74 @@
+/*
+ * URBANO Confesiones — styles of the game's screens inside the Sala. Cards, buttons and the member rows come from sala.css, the form
+ * fields from papelitos.css. Phone first: every control at least 44 px high.
+ */
+/* names are typed by people: none of them may widen the page */
+#confesiones { overflow-wrap: anywhere; }
+/* the game that is on (or the one the link asked for) goes first */
+#games[data-current="CONFESIONES"] > #confesiones { order: -1; }
+/* one game being prepared: the other games' cards step aside, and this one's when another is prepared */
+#games:has(#cf-config:not([hidden])) #pp-idle,
+#games:has(#cf-config:not([hidden])) #im-idle,
+#games:has(#cf-config:not([hidden])) #pz-idle,
+#games:has(#pp-config:not([hidden])) #cf-idle,
+#games:has(#im-config:not([hidden])) #cf-idle,
+#games:has(#pz-config:not([hidden])) #cf-idle { display: none; }
+
+.sala .cf-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 15px; color: var(--ink); }
+.sala .cf-check input { display: inline-block; flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--violet); }
+.sala #cf-config .pp-role + .pp-role { margin-top: 16px; }
+
+/* the spice level: one big, readable choice per level */
+.sala .cf-level { display: flex; align-items: flex-start; gap: 10px; min-height: 52px; margin: 0; padding: 10px 0; color: var(--ink); }
+.sala .cf-level input { display: inline-block; flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 2px 0 0; accent-color: var(--violet); }
+.cf-level-words { display: flex; flex-direction: column; gap: 2px; font-size: 15px; }
+.cf-level-words .sala-hint { margin: 0; }
+
+/* the phrase on the table */
+.sala .cf-level-badge { margin: 0 0 6px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.sala .cf-phrase {
+  margin: 8px 0 12px; padding: 16px 14px; border-radius: 14px;
+  border: 1px solid var(--exp-purple-soft); background: var(--bg-page);
+  box-shadow: inset 0 0 34px rgba(124, 58, 237, 0.15);
+  font-size: 22px; font-weight: 800; line-height: 1.3; color: var(--ink);
+}
+.sala .cf-timer { margin: 0 0 8px; font-size: 40px; font-weight: 800; line-height: 1; color: var(--gold); text-align: center; }
+.cf-choices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+.cf-choices:empty { display: none; }
+.sala .cf-choice {
+  min-height: 64px; padding: 12px; border-radius: 14px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); font-family: inherit; font-size: 18px; font-weight: 800; cursor: pointer;
+}
+.sala .cf-choice--yes { border-color: var(--exp-purple-soft); }
+.sala .cf-choice:disabled { opacity: 0.45; cursor: default; }
+.sala .cf-choice--mine:disabled { opacity: 1; border-color: var(--gold); }
+.sala .cf-turn .sala-quiet, .sala .cf-turn .sala-primary { margin-top: 12px; }
+
+/* the next phrase's level, picked by whoever runs the room */
+.cf-next-levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; }
+.sala .cf-pick {
+  min-height: 52px; padding: 8px 6px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.sala .cf-pick--on { border-color: var(--gold); }
+
+/* what the last phrase did */
+#cf-news-lines { margin: 0; padding-left: 18px; font-size: 14.5px; line-height: 1.7; }
+
+/* the end of a match gets the gold */
+.sala #cf-final {
+  background: var(--ug-win-bg), var(--bg-card);
+  border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow);
+}
+.sala .cf-winner { margin: 0; font-size: 24px; font-weight: 800; }
+
+/* the letters of PECADO under each name */
+.cf-letters { display: flex; gap: 4px; margin: 2px 0 8px; }
+.cf-letter {
+  display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 28px; border-radius: 6px;
+  border: 1px solid var(--line); font-size: 14px; font-weight: 800; color: var(--muted); opacity: 0.55;
+}
+.cf-letter--on { opacity: 1; color: var(--ink); border-color: var(--gold); background: rgba(212, 175, 55, 0.14); }
+.cf-gone { text-decoration: line-through; color: var(--muted); }
+.cf-answered { flex: none; font-size: 11.5px; font-weight: 700; color: var(--pitch); }
+.sala #cf-cancel-match { display: block; margin: 0 0 14px; }

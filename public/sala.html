@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="/papelitos.css">
 <link rel="stylesheet" href="/impostor.css">
 <link rel="stylesheet" href="/pizarrazo.css">
+<link rel="stylesheet" href="/confesiones.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
@@ -418,6 +419,72 @@
         <button class="sala-danger" id="pz-cancel-match" type="button" data-pz="match.cancel" hidden>Cancelar partida</button>
       </div>
     </div>
+
+    <!-- URBANO Confesiones, run by confesiones.js. -->
+    <div id="confesiones" hidden>
+      <div class="sala-card" id="cf-idle" hidden>
+        <h2><img class="pp-mark" src="/confesiones-mark.svg" alt=""> <span data-cf="name">URBANO Confesiones</span></h2>
+        <p class="sala-hint" data-cf="idle.lead">Yo nunca he… Cada «sí» te da una letra de PECADO y con las seis quedás fuera. Se juega en persona, de 3 a 20 personas.</p>
+        <button class="sala-primary" id="cf-prepare" type="button" data-cf="idle.prepare" hidden>Preparar partida</button>
+      </div>
+
+      <form class="sala-card" id="cf-config" novalidate hidden>
+        <h2 data-cf="config.title">Preparar Confesiones</h2>
+        <fieldset class="pp-role">
+          <legend data-cf="config.players">¿Quiénes juegan?</legend>
+          <div id="cf-players"></div>
+        </fieldset>
+        <fieldset class="pp-role">
+          <legend data-cf="config.level">Nivel de picante</legend>
+          <div id="cf-levels"></div>
+        </fieldset>
+        <p class="sala-hint" id="cf-config-hint" role="status"></p>
+        <p class="sala-notice pp-error" id="cf-error-config" role="alert" hidden></p>
+        <button class="sala-primary" id="cf-start" type="submit" data-cf="config.start">Empezar partida</button>
+        <button class="sala-quiet" id="cf-config-close" type="button" data-cf="cancel">Cancelar</button>
+      </form>
+
+      <div id="cf-match" hidden>
+        <div class="sala-card" id="cf-final" hidden>
+          <h2><img class="pp-mark" src="/confesiones-mark.svg" alt=""> <span data-cf="name">URBANO Confesiones</span></h2>
+          <p class="cf-winner" id="cf-winner" role="status"></p>
+          <p id="cf-reason"></p>
+          <p id="cf-final-out" hidden></p>
+          <p class="pp-topic" id="cf-final-top" hidden></p>
+          <button class="sala-primary" id="cf-again" type="button" data-cf="final.again" hidden>Otra partida</button>
+          <p class="sala-hint" id="cf-final-wait" data-cf="final.wait" hidden>Esperando que preparen otra partida.</p>
+        </div>
+
+        <!-- Who got a letter in the phrase just revealed; the same for everybody. -->
+        <div class="sala-card" id="cf-news" hidden>
+          <ul id="cf-news-lines" role="status"></ul>
+        </div>
+
+        <div class="sala-card cf-turn" id="cf-phrase-card">
+          <p class="pp-round"><img class="pp-mark pp-mark--small" src="/confesiones-mark.svg" alt=""> <span id="cf-progress"></span></p>
+          <p class="cf-level-badge" id="cf-level"></p>
+          <p class="cf-phrase" id="cf-phrase" aria-live="polite"></p>
+          <p class="cf-timer" id="cf-timer" role="timer" hidden></p>
+          <p class="sala-hint" id="cf-say"></p>
+          <div class="cf-choices" id="cf-choices"></div>
+          <p class="sala-hint" id="cf-count" role="status" hidden></p>
+          <button class="sala-quiet" id="cf-reveal" type="button" data-cf="reveal.now" hidden>Mostrar ya</button>
+          <div id="cf-next-box" hidden>
+            <p class="sala-hint" data-cf="next.level">Nivel de la siguiente frase</p>
+            <div class="cf-next-levels" id="cf-next-levels"></div>
+          </div>
+          <button class="sala-primary pp-big" id="cf-next" type="button" data-cf="next.go" hidden>Siguiente frase</button>
+          <p class="sala-notice pp-error" id="cf-error-play" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card">
+          <h2 id="cf-table-title"></h2>
+          <ul class="sala-members" id="cf-seats"></ul>
+        </div>
+
+        <button class="sala-danger" id="cf-cancel-match" type="button" data-cf="match.cancel" hidden>Cancelar partida</button>
+      </div>
+    </div>
     </div>
 
     <div class="sala-room-actions" id="room-actions">
@@ -491,6 +558,7 @@
 <script src="/impostor.js"></script>
 <script src="/pizarrazoLive.js"></script>
 <script src="/pizarrazo.js"></script>
+<script src="/confesiones.js"></script>
 <script src="/sala.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>

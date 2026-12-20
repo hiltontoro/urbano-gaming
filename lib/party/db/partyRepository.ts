@@ -1,3 +1,4 @@
+import type { ConfesionesMatch } from "../../confesiones/types";
 import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
@@ -39,6 +40,12 @@ export interface StoredImpostorMatch {
 /** The same for a Pizarrazo match. */
 export interface StoredPizarrazoMatch {
   match: PizarrazoMatch;
+  version: number;
+}
+
+/** The same for a Confesiones match. */
+export interface StoredConfesionesMatch {
+  match: ConfesionesMatch;
   version: number;
 }
 
@@ -138,6 +145,11 @@ export interface PartyRepository {
   createPizarrazoMatch(match: PizarrazoMatch, actorMemberId: string): Promise<StoredPizarrazoMatch>;
   getLatestPizarrazoMatch(roomId: string): Promise<StoredPizarrazoMatch | null>;
   savePizarrazoMatch(matchId: string, expectedVersion: number, next: PizarrazoMatch): Promise<StoredPizarrazoMatch>;
+
+  /** The same three steps for Confesiones, with the same rules as Impostor's. */
+  createConfesionesMatch(match: ConfesionesMatch, actorMemberId: string): Promise<StoredConfesionesMatch>;
+  getLatestConfesionesMatch(roomId: string): Promise<StoredConfesionesMatch | null>;
+  saveConfesionesMatch(matchId: string, expectedVersion: number, next: ConfesionesMatch): Promise<StoredConfesionesMatch>;
 }
 
 /** Another command saved this match first; reload and run the command again. */
