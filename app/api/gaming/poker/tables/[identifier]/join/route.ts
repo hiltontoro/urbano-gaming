@@ -5,6 +5,8 @@ import {
   PokerTableNotFoundError,
   PokerTableClosedError,
   PokerTableFullError,
+  PokerSeatTakenError,
+  PokerInvalidSeatError,
   PokerDisplayNameTakenError,
   PokerEmptyDisplayNameError,
   PokerDisplayNameTooLongError,
@@ -19,6 +21,11 @@ import {
  * mirrors the exact same identifier-name-vs-value split already
  * established by /api/sessions/[identifier]/join vs
  * /api/sessions/[identifier]).
+ *
+ * Body: { displayName, seatNumber?, hostToken? }. seatNumber is the chair
+ * picked, 0 to 5; without one the player gets the lowest free chair.
+ * hostToken, when it is this table's, marks the chair as the creator's; a
+ * wrong one is ignored and the player is seated as anyone else.
  */
 export async function POST(
   request: Request,
@@ -37,9 +44,13 @@ export async function POST(
   }
 
   let displayName: unknown;
+  let seatNumber: unknown;
+  let hostToken: unknown;
   try {
     const body = (await request.json()) as Record<string, unknown>;
     displayName = body?.displayName;
+    seatNumber = body?.seatNumber ?? undefined;
+    hostToken = body?.hostToken;
   } catch {
     return NextResponse.json(
       { error: "Request body must be valid JSON." },
@@ -54,10 +65,20 @@ export async function POST(
     );
   }
 
+  if (seatNumber !== undefined && typeof seatNumber !== "number") {
+    return NextResponse.json({ error: new PokerInvalidSeatError().message }, { status: 400 });
+  }
+
   const repo = new SupabasePokerRepository(supabaseUrl, supabaseServiceKey);
 
   try {
-    const result = await joinTable(repo, roomCode, displayName);
+    const result = await joinTable(
+      repo,
+      roomCode,
+      displayName,
+      seatNumber,
+      typeof hostToken === "string" ? hostToken : undefined
+    );
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof PokerTableNotFoundError) {
@@ -65,6 +86,12 @@ export async function POST(
     }
     if (err instanceof PokerTableClosedError || err instanceof PokerTableFullError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    if (err instanceof PokerSeatTakenError) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    if (err instanceof PokerInvalidSeatError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
     }
     if (err instanceof PokerDisplayNameTakenError) {
       return NextResponse.json({ error: err.message }, { status: 409 });

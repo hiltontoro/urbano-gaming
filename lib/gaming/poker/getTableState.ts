@@ -1,7 +1,7 @@
 import type { PokerRepository } from "./db/pokerRepository";
 import type { GetTableStateResult } from "./types";
 import { PokerTableNotFoundError, PokerTableAccessDeniedError } from "./types";
-import { computeBoardCards, computeLegalActions } from "./pokerRules";
+import { computeBoardCards, computeLegalActions, continueWaitMs, seatCapacity } from "./pokerRules";
 
 /**
  * GET_TABLE_STATE command handler — the load-bearing privacy boundary
@@ -29,7 +29,8 @@ import { computeBoardCards, computeLegalActions } from "./pokerRules";
 export async function getTableState(
   repo: PokerRepository,
   pokerTableId: string,
-  bearerToken: string
+  bearerToken: string,
+  now: number = Date.now()
 ): Promise<GetTableStateResult> {
   const table = await repo.getTableById(pokerTableId);
   if (!table) {
@@ -126,7 +127,7 @@ export async function getTableState(
   return {
     pokerTableId: table.pokerTableId,
     roomCode: table.roomCode,
-    maxSeats: table.maxSeats,
+    maxSeats: seatCapacity(table.maxSeats),
     closedAt: table.closedAt,
     startingStack: table.startingStack,
     smallBlind: table.smallBlind,
@@ -135,6 +136,8 @@ export async function getTableState(
     currentHandId: currentHand?.pokerHandId ?? null,
     currentHandOrdinal: currentHand?.handOrdinal ?? null,
     street: currentHand?.street ?? null,
+    continueAvailableInMs:
+      table.closedAt !== null || seats.filter((s) => s.stack > 0).length < 2 ? null : continueWaitMs(currentHand, now),
     board,
     pot,
     myHoleCards,

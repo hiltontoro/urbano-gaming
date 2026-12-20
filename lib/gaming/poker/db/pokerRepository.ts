@@ -22,18 +22,25 @@ export interface PokerRepository {
 
   /**
    * Atomic seat assignment: validates the table is open and not full,
-   * enforces per-table normalized-display-name uniqueness, and
-   * allocates the next seat_number, all under a lock on the table row.
+   * gives the requested chair (or, when none is requested, the lowest
+   * free one of 0 to 5) and enforces per-table normalized-display-name
+   * uniqueness, all under a lock on the table row.
    * No idempotent-return path — mirrors joinSession's own documented
    * behavior exactly: a genuine retry with the same display name is
    * rejected as PokerDisplayNameTakenError, not silently deduplicated.
+   *
+   * isHost asks for the chair to be marked as the creator's; a table that
+   * already has such a chair seats the player unmarked. The returned
+   * record does not say which it was: listSeatsForTable does.
    */
   joinTable(input: {
     pokerTableId: string;
     displayName: string;
     normalizedDisplayName: string;
     participantToken: string;
-  }): Promise<PokerSeatRecord>;
+    seatNumber?: number;
+    isHost?: boolean;
+  }): Promise<Omit<PokerSeatRecord, "isHost">>;
 
   listSeatsForTable(pokerTableId: string): Promise<PokerSeatRecord[]>;
 
@@ -61,9 +68,12 @@ export interface PokerRepository {
    * gameplay (0071/dealHand.ts are left untouched, still exercised by
    * the Poker Foundation's own tests). Idempotent per table: if the
    * table's most recent Hand is not yet street='COMPLETE', that Hand
-   * is returned unchanged with alreadyStarted: true.
+   * is returned unchanged with alreadyStarted: true. The same goes for a
+   * pokerHandId that already exists, whatever that hand's street: no
+   * second hand is created. Without one, the id is random.
    */
   startHand(input: {
+    pokerHandId?: string;
     pokerTableId: string;
     dealerSeatNumber: number;
     dealtSeatNumbers: number[];

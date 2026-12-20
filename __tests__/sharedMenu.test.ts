@@ -94,7 +94,7 @@ describe("shared menu", () => {
     const press = (page: Awaited<ReturnType<typeof load>>, element: any) =>
       element.dispatchEvent(new page.window.MouseEvent("click", { bubbles: true, cancelable: true }));
 
-    it("is drawn where this header has an account control, and not on the Home, the portal or a header without one", async () => {
+    it("is drawn where this header has an account control, and not on the Home or a header without one", async () => {
       const page = await load({ account: "header" });
       expect(page.q(".shell-header").classList.contains("ug-account-icons")).toBe(true);
       expect(page.q(".ug-account-menu")).not.toBeNull();
@@ -103,7 +103,7 @@ describe("shared menu", () => {
       expect(css.match(/!important/g)).toHaveLength(1);
       expect(css).toContain("[data-urbano-signout]{display:none !important}");
 
-      for (const other of [{ account: "home" as const, ownMenu: true }, { account: "header" as const, pathname: "/admin.html" }, {}]) {
+      for (const other of [{ account: "home" as const, ownMenu: true }, {}]) {
         const without = await load(other);
         expect(without.q(".shell-header").classList.contains("ug-account-icons")).toBe(false);
         expect(without.q(".ug-account-menu")).toBeNull();
@@ -142,6 +142,19 @@ describe("shared menu", () => {
       expect(page.q(".ug-burger")).toBeNull();
     });
 
+    it("on the portal too: its own Sign out is what the choices press, and no Admin button is asked for", async () => {
+      const page = await load({ account: "header", pathname: "/admin.html", token: "t" });
+      let pressed = 0;
+      const own = page.window.document.createElement("button");
+      own.id = "btn-signout";
+      own.addEventListener("click", () => { pressed += 1; });
+      page.q(".account-group").appendChild(own);
+      [...page.window.document.querySelectorAll(".ug-account-menu button")].forEach((b: any) => b.click());
+      expect(pressed).toBe(1);
+      expect(page.q(".ug-admin-pill")).toBeNull();
+      expect(page.calls).toEqual([]);
+    });
+
     it("closes the choices the moment the person changes, so nobody is greeted by another's name or signs them out", async () => {
       const page = await load({ account: "header" });
       const { link } = signedIn(page);
@@ -165,8 +178,8 @@ describe("shared menu", () => {
   });
 
   it("is loaded by every page with the shared header, except the frozen Halloween one", () => {
-    for (const page of ["index", "leaderboards", "legal", "poker", "profile", "rewards", "sala", "score", "soccer-predictions", "trivia", "voting", "admin"]) {
-      expect(read(page + ".html")).toContain('<script src="/urbanoMenu.js"></script>');
+    for (const page of ["index", "leaderboards", "legal", "poker", "profile", "rewards", "sala", "score", "soccer-predictions", "trivia", "voting", "admin", "become-a-host", "host-applications-admin"]) {
+      expect(read(page + ".html")).toMatch(/<script src="\/urbanoMenu\.js(?:\?[^"]*)?"><\/script>/);
     }
   });
 });

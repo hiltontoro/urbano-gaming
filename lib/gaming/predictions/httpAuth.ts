@@ -30,6 +30,7 @@ import {
   NotACorrectionError,
   SupersededResultNotFinalizedError,
   PrizeQualificationNotFoundError,
+  RaffleEntryNotRedeemableError,
   QualificationSupersededError,
   InvalidPrizeTierDimensionCountError,
   DraftResultAlreadyExistsError,
@@ -68,6 +69,7 @@ import { LegalConditionsError } from "../legal/types";
 
 /** Maps a known Predictions domain error to its HTTP status; null if unrecognized. */
 export function statusForPredictionsError(err: unknown): number | null {
+  if (err && typeof err === "object" && "message" in err && String(err.message).includes("VERIFIED_EMAIL_REQUIRED")) return 403;
   if (err instanceof InsufficientPlatformAuthorityError) return 403;
   if (
     err instanceof MatchNotFoundError ||
@@ -98,6 +100,7 @@ export function statusForPredictionsError(err: unknown): number | null {
     err instanceof MatchResultFinalizedImmutableError ||
     err instanceof PrizeQualificationHeldError ||
     err instanceof PrizeAlreadyFulfilledError ||
+    err instanceof RaffleEntryNotRedeemableError ||
     err instanceof PrizeQualificationNotHeldError ||
     err instanceof ContractMismatchError ||
     err instanceof ContractFrozenError ||

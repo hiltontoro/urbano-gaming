@@ -77,10 +77,13 @@
     "@media (forced-colors:active){.shell-header.ug-account-icons #btn-signin:not([data-urbano-state=unavailable])::before,.shell-header.ug-account-icons #account-link:not([hidden])::before,.shell-header.ug-account-icons #btn-signin[data-urbano-state=profile_incomplete]::after{background:ButtonText}}"
   ].join("\n");
 
-  var style = document.createElement("style");
-  style.setAttribute("data-urbano-menu-style", "");
-  style.textContent = CSS;
-  document.head.appendChild(style);
+  // The linked stylesheet also works on the presentation/station pages with strict CSP.
+  if (!document.querySelector("link[data-urbano-menu-css]")) {
+    var style = document.createElement("style");
+    style.setAttribute("data-urbano-menu-style", "");
+    style.textContent = CSS;
+    document.head.appendChild(style);
+  }
 
   var i18n = window.UrbanoI18n || null;
   function make(tag, attrs, text) {
@@ -104,7 +107,7 @@
 
   // ---- the menu, for the pages that do not bring their own ------------------------------------------------------------------------
 
-  var drawerAdmin = null;
+  var drawerAdmin = document.querySelector(".ug-drawer [data-ug-admin-link]");
   if (!document.querySelector(".menu-btn") && window.HTMLDialogElement && HTMLDialogElement.prototype.showModal) {
     var burger = make("button", { type: "button", "class": "ug-burger", "aria-haspopup": "dialog", "aria-label": "Menú" });
     burger.innerHTML = svg("M4 7h16M4 12h16M4 17h16");
@@ -118,7 +121,7 @@
     inner.appendChild(close);
 
     [["/", "shell.nav.home", "Inicio"], ["/#experiences", "shell.nav.experiences", "Experiencias"],
-      ["/leaderboards.html", "shell.nav.leaderboards", "Clasificaciones"], ["/rewards.html", "shell.nav.rewards", "Premios"],
+      ["/rewards.html", "shell.nav.rewards", "Premios"],
       ["/profile.html", "auth.profile.title", "Mi perfil"]].forEach(function (item) {
       var link = make("a", { "class": "ug-link", href: item[0] }, item[2]);
       if (i18n && i18n.has(item[1])) link.setAttribute("data-i18n", item[1]);
@@ -150,12 +153,12 @@
   // ---- the account icon -----------------------------------------------------------------------------------------------------------
 
   // The page's own control keeps doing the work and is only drawn as an icon, so the sign-in window opens, closes and gives the
-  // focus back as before. The Home draws its own icon (its control sits in .auth-anchor); the portal keeps its worded button.
+  // focus back as before. The Home draws its own icon (its control sits in .auth-anchor).
   var accountAdmin = null, choices = null;
   var control = header.querySelector("#btn-signin");
   // A browser without dialogs gets no menu button either, so its header stays exactly as it was.
   var dialogs = !!(window.HTMLDialogElement && HTMLDialogElement.prototype.showModal);
-  if (dialogs && control && !control.closest(".auth-anchor") && location.pathname !== "/admin.html") {
+  if (dialogs && control && !control.closest(".auth-anchor")) {
     header.classList.add("ug-account-icons");
     var profileLink = header.querySelector("#account-link");
     choices = make("dialog", { "class": "ug-account-menu", "aria-labelledby": "ug-account-hello" });
@@ -195,7 +198,8 @@
     profile.addEventListener("click", function () { choices.close(); });
     out.addEventListener("click", function () {
       choices.close();
-      var exit = header.querySelector("[data-urbano-signout]"); // the header's own way out, with its error handling
+      // the header's own way out, with its error handling; the portal's button also clears what it had on screen
+      var exit = header.querySelector("#btn-signout") || header.querySelector("[data-urbano-signout]");
       if (exit) exit.click();
     });
     // A press on the dimmed page reports the dialog itself; anything inside reports the list or one of its parts.
@@ -204,10 +208,11 @@
 
   // ---- the owner's Admin button -------------------------------------------------------------------------------------------------
 
-  if (location.pathname === "/admin.html" || typeof UrbanoAuth === "undefined") return;
+  if (typeof UrbanoAuth === "undefined") return;
 
+  var portal = location.pathname === "/admin.html"; // already there: nothing to ask and no button to it
   var pill = make("a", { "class": "ug-admin-pill", href: "/admin.html", hidden: "" }, "Admin");
-  (header.querySelector(".header-tools") || header).appendChild(pill);
+  if (!portal) (header.querySelector(".header-tools") || header).appendChild(pill);
 
   var asked = 0;
   function show(visible) {
@@ -232,6 +237,7 @@
     show(false);
     if (choices && choices.open) choices.close(); // they greeted the previous person, and "Sign out" would now end another one's session
   })).catch(function () {});
+  if (portal) return;
   Promise.resolve(UrbanoAuth.onAuthStateChange(function () { setTimeout(check, 0); })).catch(function () {});
   check();
 })();

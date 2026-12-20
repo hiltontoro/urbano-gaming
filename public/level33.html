@@ -110,8 +110,10 @@
   #account-link[hidden] { display:none; }
   .signin-status { display:none; max-width:560px; margin:8px auto 0; padding:0 12px; font-size:13px; color:var(--mute); }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site ug-compact">
 <header class="shell-header">
   <div class="brand">
     <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano"><img class="brand-mark" src="/urbano-mark.svg" alt="URBANO" /></a>
@@ -135,13 +137,14 @@
 <div id="modal" class="overlay" role="dialog" aria-modal="true"></div>
 <div id="stage" class="overlay" aria-live="polite"></div>
 <div id="closer" class="overlay" role="dialog" aria-modal="true"></div>
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>
 <script>
   // The account is only the header's; the game never asks for one. (UrbanoAuth is a global binding, not a property of window.)
   if (typeof UrbanoAuth !== "undefined") UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"), { accountLink: document.getElementById("account-link") });
 </script>
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 <script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script>
 (function () {

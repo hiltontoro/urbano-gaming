@@ -21,7 +21,7 @@ import type {
 } from "../types";
 import {
   LEGACY_PREDICTION_CONTRACT,
-  PROGRESSIVE_PREDICTION_CONTRACT,
+  PROGRESSIVE_PREDICTION_CONTRACT, THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, maxLadderLevel,
   attemptedLevelOf,
   categoryOutcome,
   computeLadderOffer,
@@ -63,6 +63,7 @@ import {
   NotACorrectionError,
   SupersededResultNotFinalizedError,
   PrizeQualificationNotFoundError,
+  RaffleEntryNotRedeemableError,
   QualificationSupersededError,
   ResultAlreadyBeingCorrectedError,
   MatchResultBaseRequiredError,
@@ -502,7 +503,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     prizeLabel: string;
   }): Promise<PrizeTierRecord> {
     // A count-keyed tier belongs to a COMPLETE_COUNT_V1 Match only.
-    if (this.contractOfActivation(input.venueActivationId) === PROGRESSIVE_PREDICTION_CONTRACT) {
+    if (isProgressiveContract(this.contractOfActivation(input.venueActivationId))) {
       throw new TierKeyContractMismatchError();
     }
     const record: PrizeTierRecord = {
@@ -522,10 +523,10 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     ladderLevel: number;
     prizeLabel: string;
   }): Promise<PrizeTierRecord> {
-    if (!Number.isInteger(input.ladderLevel) || input.ladderLevel < 1 || input.ladderLevel > 4) {
+    if (!Number.isInteger(input.ladderLevel) || input.ladderLevel < 1 || input.ladderLevel > maxLadderLevel(this.contractOfActivation(input.venueActivationId) ?? PROGRESSIVE_PREDICTION_CONTRACT)) {
       throw new InvalidPrizeTierLadderLevelError();
     }
-    if (this.contractOfActivation(input.venueActivationId) !== PROGRESSIVE_PREDICTION_CONTRACT) {
+    if (!isProgressiveContract(this.contractOfActivation(input.venueActivationId))) {
       throw new TierKeyContractMismatchError();
     }
     this.assertOfferNotFrozen(input.venueActivationId);
@@ -553,7 +554,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
 
   /** prize_tiers_offer_guard: a progressive offer cannot change once any prediction exists for the activation. */
   private assertOfferNotFrozen(venueActivationId: string): void {
-    if (this.contractOfActivation(venueActivationId) !== PROGRESSIVE_PREDICTION_CONTRACT) return;
+    if (!isProgressiveContract(this.contractOfActivation(venueActivationId))) return;
     const accepted = [...this.predictions.values()].some((p) => p.venueActivationId === venueActivationId);
     if (accepted) throw new OfferFrozenError();
   }
@@ -692,12 +693,12 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
    */
   private findExactReplay(input: { matchId: string; gamingMemberId: string; venueActivationId: string; answers: ProgressiveAnswers; offerDigest: string | null }): PredictionRecord | null {
     const existing = [...this.predictions.values()].find((p) => p.matchId === input.matchId && p.gamingMemberId === input.gamingMemberId);
-    if (!existing || existing.predictionContract !== PROGRESSIVE_PREDICTION_CONTRACT) return null;
+    if (!existing || !isProgressiveContract(existing.predictionContract)) return null;
     if (existing.venueActivationId !== input.venueActivationId) return null;
     if (typeof input.offerDigest !== "string" || input.offerDigest.length === 0 || existing.acceptedOfferDigest !== input.offerDigest) return null;
     let answers: ProgressiveAnswers;
     try {
-      answers = parseProgressiveAnswers(input.answers);
+      answers = parseProgressiveAnswers(input.answers, existing.predictionContract);
     } catch {
       return null;
     }
@@ -738,7 +739,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
   }): Promise<PredictionRecord> {
     const match = this.matches.get(input.matchId);
     if (!match) throw new MatchNotFoundError();
-    if (match.predictionContract !== PROGRESSIVE_PREDICTION_CONTRACT) throw new ContractMismatchError();
+    if (!isProgressiveContract(match.predictionContract)) throw new ContractMismatchError();
     // An exact replay of the accepted request changes nothing, so it is returned as stored (no new updatedAt, no new geolocation
     // evidence) before the checks that close a match: nothing that happened since can refuse it. Anything different is an edit.
     const replay = this.findExactReplay(input);
@@ -757,10 +758,10 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
 
     // Re-validated here, not trusted from the caller: this is the layer
     // the SQL function mirrors.
-    const answers = parseProgressiveAnswers(input.answers);
+    const answers = parseProgressiveAnswers(input.answers, match.predictionContract);
 
     const offer = computeLadderOffer(
-      [...this.prizeTiers.values()].filter((t) => t.venueActivationId === input.venueActivationId)
+      [...this.prizeTiers.values()].filter((t) => t.venueActivationId === input.venueActivationId), match.predictionContract
     );
     if (!offer.available) throw new OfferNotAvailableError();
     if (answers.attemptedLevel > offer.maxLevel) throw new LevelNotOfferedError();
@@ -806,7 +807,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
       predictedGoalMinuteRegulation: columns.goalMinuteRegulation,
       predictedGoalMinuteStoppage: columns.goalMinuteStoppage,
       predictedFirstTeamToScore: columns.firstTeam,
-      predictionContract: PROGRESSIVE_PREDICTION_CONTRACT,
+      predictionContract: match.predictionContract,
       firstTeamState: columns.firstTeamState,
       goalscorerState: columns.goalscorerState,
       goalMinuteState: columns.goalMinuteState,
@@ -1105,7 +1106,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
       prediction.predictedHomeScore === result.homeScore &&
       prediction.predictedAwayScore === result.awayScore;
 
-    if (prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT) {
+    if (isProgressiveContract(prediction.predictionContract)) {
       // A category that was NOT attempted has no outcome (null) and stops
       // the ladder; NONE is an answer, correct exactly when there were no
       // regulation goals; PICKED is compared. State is read, never a null.
@@ -1142,7 +1143,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
         firstTeamToScoreCorrect,
       };
       return {
-        predictionContract: PROGRESSIVE_PREDICTION_CONTRACT,
+        predictionContract: prediction.predictionContract,
         scorelineCorrect,
         goalscorerCorrect,
         goalMinuteCorrect,
@@ -1152,7 +1153,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
           ([, key]) => key
         ),
         attemptedLevel: prediction.attemptedLevel,
-        ladderLevel: wonLevelOf(outcomes),
+        ladderLevel: wonLevelOf(outcomes, prediction.predictionContract),
       };
     }
 
@@ -1218,7 +1219,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     prediction: PredictionRecord,
     evaluated: { correctDimensionCount: number; ladderLevel: number | null }
   ): PrizeTierRecord | undefined {
-    if (prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT) {
+    if (isProgressiveContract(prediction.predictionContract)) {
       if (evaluated.ladderLevel === null || evaluated.ladderLevel < 1) return undefined;
       return [...this.prizeTiers.values()].find(
         (t) => t.venueActivationId === prediction.venueActivationId && t.ladderLevel === evaluated.ladderLevel
@@ -1355,9 +1356,9 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
           occurredAt: prediction.createdAt,
           finalizedAt,
           meaningfulParticipation: true,
-          performanceBandKey: `CORRECT_${evaluated.correctDimensionCount}_OF_4`,
+          performanceBandKey: `CORRECT_${evaluated.correctDimensionCount}_OF_${prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT ? 3 : 4}`,
           sourceReference: evaluation.evaluationId,
-          rulesetVersion: "predictions-v2",
+          rulesetVersion: prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT ? "predictions-three-v1" : "predictions-v2",
           supersedesExperienceSummaryId: null,
           idempotencyKey: evaluation.evaluationId,
           evidence: {
@@ -1590,9 +1591,9 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
           occurredAt: prediction.createdAt,
           finalizedAt,
           meaningfulParticipation: true,
-          performanceBandKey: `CORRECT_${evaluated.correctDimensionCount}_OF_4`,
+          performanceBandKey: `CORRECT_${evaluated.correctDimensionCount}_OF_${prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT ? 3 : 4}`,
           sourceReference: newEvaluation.evaluationId,
-          rulesetVersion: "predictions-v2",
+          rulesetVersion: prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT ? "predictions-three-v1" : "predictions-v2",
           supersedesExperienceSummaryId: oldExperienceSummary?.experienceSummaryId ?? null,
           idempotencyKey: newEvaluation.evaluationId,
           evidence: {
@@ -1640,7 +1641,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
             redeemedPrizeLabel: q.redeemedPrizeLabel,
             legacyObservedPrizeLabel: q.legacyObservedPrizeLabel,
             tierDimensionCount:
-              prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT
+              isProgressiveContract(prediction.predictionContract)
                 ? (this.prizeTiers.get(q.prizeTierId)?.ladderLevel ?? null)
                 : (this.prizeTiers.get(q.prizeTierId)?.correctDimensionCount ?? null),
           }));
@@ -1653,10 +1654,10 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
           newTierId: newTier.prizeTierId,
           newTierLabel: newTier.prizeLabel,
           newDimensionCount:
-            prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT
+            isProgressiveContract(prediction.predictionContract)
               ? (evaluated.ladderLevel as number)
               : evaluated.correctDimensionCount,
-          scale: prediction.predictionContract === PROGRESSIVE_PREDICTION_CONTRACT ? "LADDER" : "COUNT",
+          scale: isProgressiveContract(prediction.predictionContract) ? "LADDER" : "COUNT",
         });
 
         const base = {
@@ -1798,6 +1799,10 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
       // Every decision is made against the row as it stands when this
       // call has its turn.
       const existing = this.qualifications.get(prizeQualificationId)!;
+      const evaluation = this.evaluations.get(existing.evaluationId);
+      if (evaluation?.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT && evaluation.ladderLevel === 1) {
+        throw new RaffleEntryNotRedeemableError();
+      }
       if (existing.redeemedAt) {
         return { prizeQualificationId, redeemedAt: existing.redeemedAt, alreadyRedeemed: true };
       }

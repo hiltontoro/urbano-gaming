@@ -188,6 +188,7 @@
     "Unknown card": "Carta desconocida", "Turn": "Turn", "Hand complete": "Mano terminada", "No community cards yet": "Todavía no hay cartas comunitarias",
     "3 community cards": "3 cartas comunitarias", "4 community cards": "4 cartas comunitarias", "5 community cards": "5 cartas comunitarias",
     "This table has ended. Thanks for playing.": "Esta mesa terminó. Gracias por jugar.", "Waiting for the host to deal.": "Esperando que el host reparta.",
+    "Table full": "Mesa llena", "1 free seat": "1 asiento libre",
     "You'll join the next hand.": "Entrás en la siguiente mano.", "Hand complete. Waiting for the host to deal the next hand.": "Mano terminada. Esperando que el host reparta otra.",
     "Showdown. Waiting for the result.": "Showdown. Esperando el resultado.", "Your turn": "Tu turno", "Waiting for the table to continue.": "Esperando que la mesa siga.",
     "You folded. Waiting for the table to continue.": "Hiciste fold. Esperando que la mesa siga.", "You're all-in. Waiting for the table to continue.": "Estás all-in. Esperando que la mesa siga.",
@@ -238,8 +239,36 @@
     "raise-to amount is required": "Escribí a cuánto querés hacer Raise.", "raise-to amount must exceed the current bet": "El Raise tiene que superar la apuesta actual.",
     "raise is below the minimum legal raise": "El Raise es menor que el mínimo permitido.",
 
+    // the seats around the table, choosing one, and the host who sits down to play
+    "Seats at the table": "Asientos de la mesa", "Empty": "Libre", "Winner": "Ganador", "Dealer button": "Botón de dealer",
+    "Choose your seat": "Elegí tu asiento", "Sit": "Sentate", "Sit at the table": "Sentate en la mesa", "Loading seats…": "Cargando asientos…",
+    "Couldn't load the seats.": "No se pudieron cargar los asientos.", "Try again": "Probar de nuevo",
+    "That seat was just taken. Pick another one.": "Ese asiento se acaba de ocupar. Elegí otro.",
+    "That seat is already taken.": "Ese asiento ya está ocupado.", "That seat does not exist at this table.": "Ese asiento no existe en esta mesa.",
+    "You are the host": "Sos el host",
+    "Host — runs the table and can play at it": "Anfitrión: maneja la mesa y también puede jugar",
+    "Runs the table and can play at it.": "Maneja la mesa y también puede jugar.",
+
+    // the creator's buttons under the table, and dealing for a host who is late
+    "Start game": "Empezar juego", "Continue": "Continuar", "Who deals first?": "¿Quién reparte primero?", "Automatic": "Automático",
+    "The host hasn't continued. Anyone at the table can deal.": "El host no siguió. Cualquiera de la mesa puede repartir.",
+    "The host can still deal the next hand.": "El host todavía puede repartir la siguiente mano.",
+    "Pick a seated player to deal first.": "Elegí a alguien sentado para que reparta primero.",
+    "Tap Start game below.": "Tocá «Empezar juego» abajo.",
+    "Hand complete. Tap Continue below.": "Mano terminada. Tocá «Continuar» abajo.",
+    "Out of chips": "Sin fichas", "Out of chips. Tap Continue below.": "Sin fichas. Tocá «Continuar» abajo.",
+    "Game over. You have all the chips.": "Fin del juego. Tenés todas las fichas.",
+    "Back to the table": "Volver a la mesa",
+    "Is this your table? Open it from Host": "¿Es tu mesa? Abrila desde la pantalla del host",
+
+    // the host screen: playing or only hosting, and taking a table over from another phone
+    "I'm playing too": "Yo también juego",
+    "Unchecked, this screen shows the table without cards, so it can go on a TV.": "Sin marcar, esta pantalla muestra la mesa sin cartas y se puede poner en un televisor.",
+    "Open the table": "Abrir la mesa", "Your open tables": "Tus mesas abiertas", "Open my table": "Abrir mi mesa",
+    "You have no open table with that id.": "No tenés ninguna mesa abierta con ese identificador.",
+
     // setup and request faults, rare but shown as the server sends them
-    "Poker table max seats must be an integer between 2 and 6.": "La mesa tiene que ser de 2 a 6 asientos.",
+    "Poker table max seats must be an integer between 2 and 5.": "La mesa tiene que ser de 2 a 5 asientos.",
     "Server misconfiguration: Supabase credentials not set.": "El servicio no está disponible en este momento.",
     "Request body must be valid JSON.": "La solicitud no es válida.", "displayName is required and must be a string.": "Falta tu nombre.",
     "A Bearer token is required in the Authorization header.": "Falta tu acceso a la mesa.",
@@ -312,6 +341,7 @@
     [/^\(correct: “(.*)”, (\d+) pts\)$/, "(correcta: «$1», $2 pts)"],
     [/^Question (\d+) of (\d+)$/, "Pregunta $1 de $2"],
     [/^Turn (\d+)$/, "Turno $1"],
+    [/^(\d+) free seats$/, "$1 asientos libres"],
     [/^Start Turn (\d+)$/, "Empezar turno $1"],
     [/^A rematch was already created from this session — room code (\w+)\.$/, "Ya hay una revancha de esta sesión: código $1."],
     [/^Next question: “(.*)”$/, "Siguiente pregunta: «$1»"],
@@ -359,6 +389,13 @@
     [/^You folded\. Waiting for (.*) to act$/, "Hiciste fold. Esperando a $1"],
     [/^You're all-in\. Waiting for (.*) to act$/, "Estás all-in. Esperando a $1"],
     [/^Waiting for (.*) to act$/, "Esperando a $1"],
+    [/^(Out of chips\. )?Game over\. (.*) has all the chips\.$/, function (m) {
+      return (m[1] ? "Sin fichas. " : "") + "Fin del juego. " + m[2].replace(/ \(another player\)$/, " (otro jugador)") + " tiene todas las fichas.";
+    }],
+    [/^Seat (\d+): empty$/, "Asiento $1: libre"],
+    [/^Seat (\d+): (.*) \(you\)$/, function (m) { return "Asiento " + m[1] + ": " + m[2] + " (vos)"; }],
+    [/^Seat (\d+): (.*)$/, function (m) { return "Asiento " + m[1] + ": " + m[2]; }],
+    [/^Sit in seat (\d+)$/, "Sentate en el asiento $1"],
     [/^(.*) \(another player\)$/, "$1 (otro jugador)"],
     [/^(.*) \(you\)$/, "$1 (vos)"],
     [/^Seat (\d+)$/, "Asiento $1"],
@@ -422,8 +459,8 @@
   try { if (window.localStorage.getItem(KEY) === "en") lang = "en"; } catch (error) { /* storage blocked: Spanish */ }
 
   // Where people's own words are shown. There, only whole sentences and the page's own buttons are translated.
-  var THEIRS = ".prompt-text, .option-list, .option-btn-list, .participant-list, .draft-question-text, .seat-name, .duel-side, #standingsList, #quizCompleteStandingsList, #resultsList, #votingResultsList, #itemQueueList, #preparedQueueList";
-  var NEVER = "script, style, textarea, #output, #syncDebugPanel, .option-btn, .session-menu";
+  var THEIRS = ".prompt-text, .option-list, .option-btn-list, .participant-list, .draft-question-text, .seat-name, .pk-spot-name, .pk-spot-initial, .duel-side, #standingsList, #quizCompleteStandingsList, #resultsList, #votingResultsList, #itemQueueList, #preparedQueueList";
+  var NEVER = "script, style, textarea, #output, #syncDebugPanel, .option-btn, .session-menu, .pk-choice-name";
   var ATTRS = ["placeholder", "aria-label", "title"];
   var texts = new WeakMap();
   var attrs = new WeakMap();

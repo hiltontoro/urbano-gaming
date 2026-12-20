@@ -1,10 +1,12 @@
 import { randomUUID } from "crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InMemoryPokerRepository } from "../lib/gaming/poker/db/inMemoryPokerRepository";
 import { createTable } from "../lib/gaming/poker/createTable";
 import { joinTable } from "../lib/gaming/poker/joinTable";
 import { startHand } from "../lib/gaming/poker/startHand";
+import { requestHand } from "../lib/gaming/poker/requestHand";
+import { closeTable } from "../lib/gaming/poker/closeTable";
 import { applyPlayerAction } from "../lib/gaming/poker/applyPlayerAction";
 import { getTableState } from "../lib/gaming/poker/getTableState";
 import { computeBoardCards, computeSidePots } from "../lib/gaming/poker/pokerRules";
@@ -15,6 +17,10 @@ import {
   IllegalActionError,
   InvalidActionAmountError,
   NotEnoughSeatedPlayersError,
+  PokerDealerSeatError,
+  PokerHostDealsNextHandError,
+  PokerTableAccessDeniedError,
+  PokerTableClosedError,
 } from "../lib/gaming/poker/types";
 import type { PokerActionType } from "../lib/gaming/poker/types";
 
@@ -525,5 +531,180 @@ describe("Privacy regression during active gameplay", () => {
     const hostState = await getTableState(repo, table.pokerTableId, table.hostToken);
     expect(hostState.myHoleCards).toBeNull();
     expect(hostState.seats.every((s) => s.revealedHoleCards === null)).toBe(true); // still mid-hand, no reveal yet
+  });
+});
+
+/** Folds whoever is to act until one player is left, which ends the hand. */
+async function foldOut(repo: InMemoryPokerRepository, hand: { pokerHandId: string; currentActorSeatNumber: number | null }) {
+  let actor = hand.currentActorSeatNumber;
+  while (actor !== null) {
+    actor = (await act(repo, hand.pokerHandId, actor, "FOLD")).currentActorSeatNumber;
+  }
+}
+
+describe("Who may deal the next hand", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-14T20:00:00.000Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+  const later = (ms: number) => vi.setSystemTime(Date.now() + ms);
+  const waitOf = async (repo: InMemoryPokerRepository, pokerTableId: string, token: string) =>
+    (await getTableState(repo, pokerTableId, token)).continueAvailableInMs;
+
+  it("never lets a seated player deal the first hand, however long the table waits", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table, seats } = await setupTable(repo, ["Alex", "Jordan"]);
+    later(3_600_000);
+    expect(await waitOf(repo, table.pokerTableId, seats[0].participantToken)).toBeNull();
+    await expect(requestHand(repo, table.pokerTableId, seats[0].participantToken)).rejects.toBeInstanceOf(PokerHostDealsNextHandError);
+    expect(await repo.getMostRecentHandForTable(table.pokerTableId)).toBeNull();
+    expect((await requestHand(repo, table.pokerTableId, table.hostToken)).handOrdinal).toBe(1);
+  });
+
+  it("refuses a seated player while a hand is being played", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table, seats } = await setupTable(repo, ["Alex", "Jordan"]);
+    const hand = await requestHand(repo, table.pokerTableId, table.hostToken);
+    later(3_600_000);
+    expect(await waitOf(repo, table.pokerTableId, seats[1].participantToken)).toBeNull();
+    await expect(requestHand(repo, table.pokerTableId, seats[1].participantToken)).rejects.toBeInstanceOf(PokerHostDealsNextHandError);
+    expect((await repo.getMostRecentHandForTable(table.pokerTableId))!.pokerHandId).toBe(hand.pokerHandId);
+  });
+
+  it("opens to any seated player 30 seconds after a hand ends, and not a millisecond before", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table, seats } = await setupTable(repo, ["Alex", "Jordan", "Sam"]);
+    await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+    const sam = seats[2].participantToken;
+
+    expect(await waitOf(repo, table.pokerTableId, sam)).toBe(30_000);
+    await expect(requestHand(repo, table.pokerTableId, sam)).rejects.toThrow("The host can still deal the next hand.");
+    later(29_999);
+    expect(await waitOf(repo, table.pokerTableId, table.hostToken)).toBe(1);
+    await expect(requestHand(repo, table.pokerTableId, sam)).rejects.toBeInstanceOf(PokerHostDealsNextHandError);
+    later(1);
+    expect(await waitOf(repo, table.pokerTableId, sam)).toBe(0);
+
+    const second = await requestHand(repo, table.pokerTableId, sam);
+    expect([second.handOrdinal, second.alreadyStarted]).toEqual([2, false]);
+    expect(await waitOf(repo, table.pokerTableId, sam)).toBeNull();
+  });
+
+  it("lets the host deal without waiting", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table } = await setupTable(repo, ["Alex", "Jordan"]);
+    await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+    expect((await requestHand(repo, table.pokerTableId, table.hostToken)).handOrdinal).toBe(2);
+  });
+
+  it("refuses a stranger, and a player of another table, even after the wait", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table } = await setupTable(repo, ["Alex", "Jordan"]);
+    const other = await setupTable(repo, ["Sam"]);
+    await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+    later(60_000);
+    for (const token of ["not-a-token", other.seats[0].participantToken, other.table.hostToken]) {
+      await expect(requestHand(repo, table.pokerTableId, token)).rejects.toBeInstanceOf(PokerTableAccessDeniedError);
+    }
+  });
+
+  it("gives one hand between players who press at the same time", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table, seats } = await setupTable(repo, ["Alex", "Jordan", "Sam"]);
+    await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+    later(30_000);
+
+    const results = await Promise.all(seats.map((s) => requestHand(repo, table.pokerTableId, s.participantToken)));
+    expect(new Set(results.map((r) => r.pokerHandId)).size).toBe(1);
+    expect(results.filter((r) => !r.alreadyStarted)).toHaveLength(1);
+    expect((await repo.getMostRecentHandForTable(table.pokerTableId))!.handOrdinal).toBe(2);
+  });
+
+  it("a request that arrives after the next hand was dealt and already ended deals nothing", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table } = await setupTable(repo, ["Alex", "Jordan"]);
+    await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+    // What a slow request had read before the others moved on.
+    const previousHand = await repo.getMostRecentHandForTable(table.pokerTableId);
+    const second = await requestHand(repo, table.pokerTableId, table.hostToken);
+    await foldOut(repo, second);
+
+    const late = await startHand(repo, table.pokerTableId, { previousHand });
+    expect([late.pokerHandId, late.alreadyStarted]).toEqual([second.pokerHandId, true]);
+    expect((await repo.getMostRecentHandForTable(table.pokerTableId))!.handOrdinal).toBe(2);
+  });
+
+  it("offers nothing when the table is closed or only one player has chips", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table, seats } = await setupTable(repo, ["Alex", "Jordan"]);
+    const alex = seats[0].participantToken;
+    await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+    later(60_000);
+
+    const broke = (await repo.listSeatsForTable(table.pokerTableId))[1];
+    const stack = broke.stack;
+    broke.stack = 0;
+    expect(await waitOf(repo, table.pokerTableId, alex)).toBeNull();
+    await expect(requestHand(repo, table.pokerTableId, alex)).rejects.toBeInstanceOf(NotEnoughSeatedPlayersError);
+    broke.stack = stack;
+
+    await closeTable(repo, table.pokerTableId);
+    expect(await waitOf(repo, table.pokerTableId, alex)).toBeNull();
+    await expect(requestHand(repo, table.pokerTableId, alex)).rejects.toBeInstanceOf(PokerTableClosedError);
+  });
+});
+
+describe("Choosing who deals first", () => {
+  it.each([
+    [1, [2, 0, 1], 2],
+    [2, [0, 1, 2], 0],
+  ])("seat %i deals the first hand when the host says so, and the button moves on from there", async (chosen, dealt, nextDealer) => {
+    const repo = new InMemoryPokerRepository();
+    const { table } = await setupTable(repo, ["Alex", "Jordan", "Sam"]);
+    const first = await requestHand(repo, table.pokerTableId, table.hostToken, { dealerSeatNumber: chosen });
+    expect(first.dealerSeatNumber).toBe(chosen);
+    expect(first.dealtSeatNumbers).toEqual(dealt);
+    await foldOut(repo, first);
+    expect((await requestHand(repo, table.pokerTableId, table.hostToken)).dealerSeatNumber).toBe(nextDealer);
+  });
+
+  it("without a choice, the lowest seat deals first as before", async () => {
+    for (const dealerSeatNumber of [undefined, null]) {
+      const repo = new InMemoryPokerRepository();
+      const { table } = await setupTable(repo, ["Alex", "Jordan", "Sam"]);
+      expect((await requestHand(repo, table.pokerTableId, table.hostToken, { dealerSeatNumber })).dealerSeatNumber).toBe(0);
+    }
+  });
+
+  it("refuses an empty chair, a player without chips and anything that is no seat number, dealing nothing", async () => {
+    const repo = new InMemoryPokerRepository();
+    const { table } = await setupTable(repo, ["Alex", "Jordan", "Sam"]);
+    (await repo.listSeatsForTable(table.pokerTableId))[2].stack = 0;
+    for (const dealerSeatNumber of [2, 3, -1, 1.5, "1", {}, Number.NaN]) {
+      await expect(requestHand(repo, table.pokerTableId, table.hostToken, { dealerSeatNumber })).rejects.toBeInstanceOf(PokerDealerSeatError);
+    }
+    expect(await repo.getMostRecentHandForTable(table.pokerTableId)).toBeNull();
+  });
+
+  it("ignores the choice after the first hand, and from a player", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const repo = new InMemoryPokerRepository();
+      const { table, seats } = await setupTable(repo, ["Alex", "Jordan", "Sam"]);
+      await foldOut(repo, await requestHand(repo, table.pokerTableId, table.hostToken));
+
+      const second = await requestHand(repo, table.pokerTableId, table.hostToken, { dealerSeatNumber: 9 });
+      expect(second.dealerSeatNumber).toBe(1);
+      await foldOut(repo, second);
+
+      vi.setSystemTime(Date.now() + 30_000);
+      const third = await requestHand(repo, table.pokerTableId, seats[0].participantToken, { dealerSeatNumber: 0 });
+      expect(third.dealerSeatNumber).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

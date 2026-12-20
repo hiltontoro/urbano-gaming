@@ -11,6 +11,33 @@
 
 export type Street = "PRE_FLOP" | "FLOP" | "TURN" | "RIVER" | "SHOWDOWN" | "COMPLETE";
 
+/** A table has six chairs, numbered 0 to 5 (people see 1 to 6). No table seats more players than that. */
+export const POKER_MAX_SEATS = 6;
+
+export function isPokerSeatNumber(value: number): boolean {
+  return Number.isInteger(value) && value >= 0 && value < POKER_MAX_SEATS;
+}
+
+/** A table never seats more than its own max_seats, and never more than the six chairs there are. */
+export function seatCapacity(tableMaxSeats: number): number {
+  return Math.min(tableMaxSeats, POKER_MAX_SEATS);
+}
+
+/** How long after a hand ends the host alone may deal the next one. After that, anyone seated may. */
+export const POKER_CONTINUE_AFTER_MS = 30_000;
+
+/**
+ * Milliseconds until a seated player may deal the hand after this one (0: now). null when there is no finished hand to
+ * continue from: none dealt yet, or one still being played.
+ */
+export function continueWaitMs(
+  lastHand: { street: Street; completedAt: string | null } | null,
+  now: number
+): number | null {
+  if (!lastHand || lastHand.street !== "COMPLETE" || !lastHand.completedAt) return null;
+  return Math.max(0, POKER_CONTINUE_AFTER_MS - (now - Date.parse(lastHand.completedAt)));
+}
+
 /** Dealer rotates to the next currently-seated player after the previous dealer, wrapping. First Hand: lowest seated seat. */
 export function computeDealerSeatNumber(
   seatedNumbers: number[],

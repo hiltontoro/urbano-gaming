@@ -83,6 +83,12 @@ export async function POST(
     if (!callingSeat) {
       throw new PokerTableAccessDeniedError();
     }
+    // The token proves a chair at THIS table only, and the engine is keyed on the hand alone: a hand of another table must never
+    // be reachable through it. Another table's hand answers exactly like one that does not exist.
+    const hand = await repo.getHandById(pokerHandId);
+    if (!hand || hand.pokerTableId !== pokerTableId) {
+      throw new PokerHandNotFoundError();
+    }
 
     const result = await applyPlayerAction(repo, {
       pokerHandId,

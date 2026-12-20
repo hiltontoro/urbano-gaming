@@ -10,3 +10,6 @@ node_modules/
 tsconfig.tsbuildinfo
 supabase/.branches/
 supabase/.temp/
+
+# Participant photos are supplied separately to the release; never committed.
+/public/halloween-2026-fotos

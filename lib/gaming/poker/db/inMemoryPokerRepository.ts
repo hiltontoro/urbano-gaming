@@ -16,6 +16,8 @@ import {
   PokerTableNotFoundError,
   PokerTableClosedError,
   PokerTableFullError,
+  PokerSeatTakenError,
+  PokerInvalidSeatError,
   PokerDisplayNameTakenError,
   NotEnoughSeatedPlayersError,
   InvalidDeckError,
@@ -31,7 +33,7 @@ import {
   PokerTableHasActiveHandError,
 } from "../types";
 import { isValidStandardDeck } from "../deck";
-import { computeBoardCards } from "../pokerRules";
+import { computeBoardCards, isPokerSeatNumber, seatCapacity, POKER_MAX_SEATS } from "../pokerRules";
 
 interface ActionOutcome {
   pokerHandId: string;
@@ -109,6 +111,8 @@ export class InMemoryPokerRepository implements PokerRepository {
     displayName: string;
     normalizedDisplayName: string;
     participantToken: string;
+    seatNumber?: number;
+    isHost?: boolean;
   }): Promise<PokerSeatRecord> {
     const table = this.tables.get(input.pokerTableId);
     if (!table) throw new PokerTableNotFoundError();
@@ -118,8 +122,20 @@ export class InMemoryPokerRepository implements PokerRepository {
       (s) => s.pokerTableId === input.pokerTableId
     );
 
-    if (existingSeats.length >= table.maxSeats) {
+    if (existingSeats.length >= seatCapacity(table.maxSeats)) {
       throw new PokerTableFullError();
+    }
+
+    // Same order as join_poker_table_atomically: the chair is decided
+    // before the display name is checked (in SQL, by the constraint).
+    const occupied = new Set(existingSeats.map((s) => s.seatNumber));
+    let seatNumber = input.seatNumber;
+    if (seatNumber === undefined) {
+      seatNumber = Array.from({ length: POKER_MAX_SEATS }, (_, n) => n).find((n) => !occupied.has(n))!;
+    } else if (!isPokerSeatNumber(seatNumber)) {
+      throw new PokerInvalidSeatError();
+    } else if (occupied.has(seatNumber)) {
+      throw new PokerSeatTakenError();
     }
 
     if (
@@ -130,20 +146,17 @@ export class InMemoryPokerRepository implements PokerRepository {
       throw new PokerDisplayNameTakenError();
     }
 
-    const nextSeatNumber =
-      existingSeats.length === 0
-        ? 0
-        : Math.max(...existingSeats.map((s) => s.seatNumber)) + 1;
-
     const record: PokerSeatRecord = {
       pokerSeatId: randomUUID(),
       pokerTableId: input.pokerTableId,
-      seatNumber: nextSeatNumber,
+      seatNumber,
       displayName: input.displayName,
       normalizedDisplayName: input.normalizedDisplayName,
       participantToken: input.participantToken,
       joinedAt: new Date().toISOString(),
       stack: table.startingStack,
+      // One host chair per table, as poker_seats_one_host_per_table holds it.
+      isHost: input.isHost === true && !existingSeats.some((s) => s.isHost),
     };
     this.seats.set(record.pokerSeatId, record);
     return record;
@@ -240,6 +253,7 @@ export class InMemoryPokerRepository implements PokerRepository {
   }
 
   async startHand(input: {
+    pokerHandId?: string;
     pokerTableId: string;
     dealerSeatNumber: number;
     dealtSeatNumbers: number[];
@@ -272,8 +286,12 @@ export class InMemoryPokerRepository implements PokerRepository {
       throw new InvalidDeckError();
     }
 
+    const pokerHandId = input.pokerHandId ?? randomUUID();
+    // The primary key: a hand with this id is returned, never written over.
+    const sameId = this.hands.get(pokerHandId);
+    if (sameId) return { hand: sameId, alreadyStarted: true };
+
     const handOrdinal = (mostRecent?.handOrdinal ?? 0) + 1;
-    const pokerHandId = randomUUID();
 
     for (const seatNumber of input.dealtSeatNumbers) {
       this.handPlayers.set(this.hpKey(pokerHandId, seatNumber), {

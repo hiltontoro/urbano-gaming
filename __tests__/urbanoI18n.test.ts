@@ -174,6 +174,7 @@ describe("the two languages carry the same table", () => {
       "home.halloween.event", // "Halloween · Beer Box" is the event's name and its venue's, the same in both languages
       "home.xp.voting.title", "home.xp.score.title", "home.xp.trivia.title", "home.xp.poker.title", // "URBANO Voting", "URBANO Score", "URBANO Trivia" and "URBANO Poker" are product names
       "lp.voting.pageTitle", "lp.score.pageTitle", "lp.trivia.pageTitle", "lp.poker.pageTitle", // (and the page titles made of them)
+      "home.minigames.title", "home.competitions.title", "home.play.duel.title", // product names and "VS", the same in both languages
       "home.feat.product", "home.feat.title", "home.feat.venue", // the featured card: "URBANO Voting", "Halloween" and "The Pub by Beer Box" are names, the same in both languages
       "home.history.title", "home.history.heading", // event name and Founder's "Past events" label, unchanged across languages
       "home.play.solo.title", // "Solo" is the same word in both languages (the games played by one person)
@@ -326,9 +327,9 @@ describe("every public page is wired to the table", () => {
     });
   }
 
+  // The four Competitions pages left this list on 2026-12-11 (Founder: everything in Competitions can be read in Spanish); __tests__/competitionsI18n.test.ts covers them.
   it("the administrative portal and the other consumers of the shared sign-in component do NOT load the language module (they stay in English)", () => {
-    for (const file of ["public/predictions-admin.html", "public/competitions-admin.html", "public/host-applications-admin.html", "public/competitions.html",
-      "public/become-a-host.html", "public/trivia-playtest.html", "public/quiz-playtest.html"]) {
+    for (const file of ["public/predictions-admin.html", "public/trivia-playtest.html", "public/quiz-playtest.html"]) {
       expect(read(file), file).not.toContain("urbanoI18n.js");
     }
   });

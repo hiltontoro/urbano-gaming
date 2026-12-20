@@ -1,3 +1,5 @@
+import { triviaHostAccess } from "@/lib/gaming/triviaAccess";
+import { guardTriviaHostCommand } from "@/lib/gaming/triviaAccess";
 import { NextResponse } from "next/server";
 import { setSessionCapabilities } from "@/lib/session/setSessionCapabilities";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
@@ -37,6 +39,9 @@ export async function POST(
     );
   }
 
+  const triviaRefusal = await guardTriviaHostCommand(request, sessionId);
+  if (triviaRefusal) return triviaRefusal;
+
   let hostToken: unknown;
   let capabilities: unknown;
   try {
@@ -65,6 +70,11 @@ export async function POST(
       { error: "capabilities is required and must be an array of strings." },
       { status: 400 }
     );
+  }
+
+  if (capabilities.includes("TRIVIA")) {
+    const denied = await triviaHostAccess(request, sessionId);
+    if (denied) return denied;
   }
 
   const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);

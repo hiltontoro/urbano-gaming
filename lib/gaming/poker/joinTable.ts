@@ -5,7 +5,9 @@ import {
   PokerTableNotFoundError,
   PokerEmptyDisplayNameError,
   PokerDisplayNameTooLongError,
+  PokerInvalidSeatError,
 } from "./types";
+import { isPokerSeatNumber } from "./pokerRules";
 
 /**
  * JOIN_POKER_TABLE command handler. Mirrors joinSession.ts's own
@@ -13,6 +15,13 @@ import {
  * "no idempotent-return path" behavior — a genuine retry with the same
  * display name is rejected as PokerDisplayNameTakenError by the
  * repository's uniqueness enforcement, not silently deduplicated.
+ *
+ * seatNumber (0 to 5) is the chair the player picked; omitted, the
+ * repository gives the lowest free one.
+ *
+ * hostToken is what the creator of the table sends to have the chair marked
+ * as theirs, so RESUME can give it back on another phone. Anything but this
+ * table's own host token is ignored.
  */
 
 const MAX_DISPLAY_NAME_LENGTH = 40;
@@ -35,9 +44,14 @@ function normalizeRoomCode(roomCode: string): string {
 export async function joinTable(
   repo: PokerRepository,
   roomCode: string,
-  displayName: string
+  displayName: string,
+  seatNumber?: number,
+  hostToken?: string
 ): Promise<JoinPokerTableResult> {
   const trimmedDisplayName = validateAndTrimDisplayName(displayName);
+  if (seatNumber !== undefined && !isPokerSeatNumber(seatNumber)) {
+    throw new PokerInvalidSeatError();
+  }
   const normalizedRoomCode = normalizeRoomCode(roomCode);
 
   const table = await repo.getActiveTableByRoomCode(normalizedRoomCode);
@@ -50,6 +64,8 @@ export async function joinTable(
     displayName: trimmedDisplayName,
     normalizedDisplayName: normalizeDisplayName(trimmedDisplayName),
     participantToken: generateParticipantToken(),
+    seatNumber,
+    isHost: hostToken === table.hostToken,
   });
 
   return {

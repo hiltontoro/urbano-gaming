@@ -886,7 +886,7 @@ const UrbanoAuth = (() => {
     /** Which entry methods the backend reports as available: { email, phone }. */
     async getAuthMethods() {
       await getClient();
-      return { email: authMethods.email, phone: authMethods.phone };
+      return { email: authMethods.email, phone: authMethods.phone, ...(browserConfig?.quickRegistration === true ? { quickRegistration: true } : {}) };
     },
 
     /**
@@ -905,7 +905,15 @@ const UrbanoAuth = (() => {
       if (!session) return { status: "unauthenticated" };
       const user = session.user || {};
       const confirmedAt = user.email_confirmed_at;
-      const emailVerified = typeof confirmedAt === "string" && confirmedAt !== "" ? true : confirmedAt === null ? false : null;
+      let emailVerified = typeof confirmedAt === "string" && confirmedAt !== "" ? true : confirmedAt === null ? false : null;
+      if (user.app_metadata && user.app_metadata.urbano_quick_entry === true) {
+        emailVerified = null;
+        try {
+          const proof = await fetch("/api/gaming/email-ownership", { headers: { Authorization: `Bearer ${session.access_token}` }, cache: "no-store" });
+          if (proof.ok) emailVerified = (await proof.json()).emailVerified === true;
+        } catch (_) { /* no ownership claim on a failed read */ }
+        if (!(await stillSignedInAs(await getClient(), user.id))) return { status: "unauthenticated" };
+      }
       if (!member) {
         return { status: "profile_incomplete", email: user.email || null, emailVerified };
       }
@@ -922,6 +930,16 @@ const UrbanoAuth = (() => {
 
     normalizePhone,
     classifyAuthError,
+
+    /** Quick registration creates one canonical account and a non-identifying display name. Email proof is deferred. */
+    async registerWithPassword(email, password) {
+      if (!isPlausibleEmail(String(email || "").trim()) || !meetsPasswordRule(password)) return passwordFailure("policy");
+      try {
+        const response = await fetch("/api/gaming/quick-registration", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim(), password }) });
+        if (!response.ok) return { status: "error", message: urbanoAuthText("quickEntry.failed", "We could not create the account. If you already have one, log in or recover your password.") };
+        return this.signInWithPassword(email, password);
+      } catch (_) { return passwordFailure("network"); }
+    },
 
     /** Existing identities only. No signUp, profile creation or protected writes. */
     async signInWithPassword(email, password) {
@@ -1121,11 +1139,15 @@ const UrbanoAuth = (() => {
       }
       let outcome;
       try {
-        outcome = await commitInteractiveSession(() => client.auth.verifyOtp(
-          channel === "phone"
-            ? { phone: identifier, token: code, type: "sms" }
-            : { email: identifier, token: code, type: "email" }
-        ));
+        outcome = await commitInteractiveSession(async () => {
+          if (channel === "phone") return client.auth.verifyOtp({ phone: identifier, token: code, type: "sms" });
+          const current = (await readSession(client)).data?.session;
+          if (!current?.user?.app_metadata?.urbano_quick_entry) return client.auth.verifyOtp({ email: identifier, token: code, type: "email" });
+          const response = await fetch("/api/gaming/email-ownership", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: identifier, code }) });
+          const body = await response.json();
+          if (!response.ok || !body.session) return { data: null, error: { code: "otp_invalid" } };
+          return client.auth.setSession({ access_token: body.session.access_token, refresh_token: body.session.refresh_token });
+        });
       } catch (err) {
         const failure = classifyAuthError(err, "verify", "login", channel);
         return Object.assign({ status: "error", detail: err && err.message }, failure);
@@ -1175,6 +1197,47 @@ const UrbanoAuth = (() => {
      * current session's own bearer token, never from a client-supplied
      * id.
      */
+    async profilePhoto(method, file, expectedMemberId) {
+      if (!["GET","PUT","DELETE"].includes(method)) throw new Error("Unsupported photo method");
+      const client=await getClient();
+      return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK,async()=>{
+        const session=(await readSession(client)).data?.session;const userId=userIdOf(session);
+        if (!userId||!expectedMemberId) return {ok:false,status:401};
+        const member=await memberFor(session);
+        if(!member||member.gamingMemberId!==expectedMemberId||!(await stillSignedInAs(client,userId)))return {ok:false,status:401};
+        const response=await fetch("/api/gaming/member/profile/photo",{method,cache:"no-store",headers:{Authorization:`Bearer ${session.access_token}`,...(method==="PUT"?{"Content-Type":file.type}:{})},...(method==="PUT"?{body:file}:{})});
+        if(!(await stillSignedInAs(client,userId)))return {ok:false,status:401};
+        if(!response.ok)return {ok:false,status:response.status};
+        return {ok:true,status:response.status,...(method==="GET"?{blob:await response.blob()}:{})};
+      });
+    },
+
+    // Own-profile editing: capture the bearer and member together under the existing session lock.
+    // Never switch a pending form to a newly signed-in account.
+    async profilePreferences(method, payload, expectedMemberId) {
+      if (method !== "GET" && method !== "PATCH") throw new Error("Unsupported profile method");
+      const client = await getClient();
+      return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
+        const session = (await readSession(client)).data?.session;
+        const userId = userIdOf(session);
+        if (!userId || !expectedMemberId) return { ok: false, status: 401 };
+        const member = await memberFor(session);
+        if (!member || member.gamingMemberId !== expectedMemberId || !(await stillSignedInAs(client,userId))) return { ok:false,status:401 };
+        const response = await fetch("/api/gaming/member/profile", {
+          method, cache:"no-store",
+          headers: { Authorization: `Bearer ${session.access_token}`, "X-Profile-Schema":"2", ...(method === "PATCH" ? {"Content-Type":"application/json"} : {}) },
+          ...(method === "PATCH" ? {body:JSON.stringify(payload)} : {})
+        });
+        if (!(await stillSignedInAs(client,userId))) return {ok:false,status:401};
+        if (!response.ok) return {ok:false,status:response.status};
+        const body = await response.json();
+        const p = body && body.profile;
+        if (!p || typeof p.displayName !== "string" || !Number.isInteger(p.revision)) throw new Error("Invalid profile response");
+        if (method === "PATCH") memberEntry = { userId, promise:Promise.resolve({...member,displayName:p.displayName}),abort:null,settled:true };
+        return {ok:true,status:response.status,profile:p};
+      });
+    },
+
     async completeProfile(displayName, expectedAuthUserId) {
       let client, session;
       try {
@@ -1569,6 +1632,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   let step = loginOnly ? "password" : "entry"; // entry | method | password | code | codeProfile | displayName | welcomeBack
   let panelOpen = false;
   let phoneAvailable = false;
+  let quickRegistration = false;
   let incompleteProfile = false;
   // Bumped whenever the journey is restarted, abandoned or signed out. A
   // reply that arrives for an older flow is ignored, never applied.
@@ -1780,6 +1844,9 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     auth
       .getAuthMethods()
       .then((methods) => {
+        const registrationChanged = quickRegistration !== (methods.quickRegistration === true);
+        quickRegistration = methods.quickRegistration === true;
+        if (registrationChanged && panelOpen && mode === "register" && step === "method") renderStep();
         if (phoneAvailable !== methods.phone) {
           phoneAvailable = methods.phone;
           if (panelOpen && step === "method") renderStep();
@@ -1805,6 +1872,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
 
   // Log in is by email and password; a code is only for verifying an address (creating an account, or setting a password).
   function firstStepFor(journey) {
+    if (journey !== "login" && quickRegistration) return "registerPassword";
     return journey === "login" ? "password" : "method";
   }
 
@@ -1921,6 +1989,33 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       });
     }
     input.focus();
+  }
+
+  function renderRegisterPassword() {
+    const email = node("input", { attrs: { type: "email", "data-contact": "", autocomplete: "username", "aria-label": tr("auth.input.emailAria", "Email address") } });
+    email.value = typedIdentifier;
+    const password = node("input", { attrs: { autocomplete: "new-password", type: "password", "data-password": "", "aria-label": tr("passwordEntry.label", "Password"), minlength: "10", maxlength: "128" } });
+    show(title(tr("auth.register", "Create account")), note(tr("quickEntry.note", "Create your account with email and password. We will verify your email when an action requires it.")),
+      field(tr("auth.input.emailAria", "Email address"), "email", email), secretField(tr("passwordEntry.label", "Password"), "password", password),
+      note(tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements.")), button(tr("auth.register", "Create account"), "data-register-password"), messageLine(), linkButton(tr("auth.login", "Log in"), "data-switch-mode"));
+    const submit = async () => {
+      if (busy) return;
+      if (!meetsPasswordRule(password.value)) { setPanelMessage(tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."), true); return; }
+      const myFlow = flowId;
+      typedIdentifier = email.value;
+      setBusy(true);
+      let result;
+      try { result = await auth.registerWithPassword(email.value, password.value); }
+      finally { password.value = ""; if (myFlow === flowId) setBusy(false); }
+      if (myFlow !== flowId) return;
+      if (result.status === "authenticated") { passwordKnownFor = result.authUserId; closePanel(); renderSignedIn(result); }
+      else if (result.status === "profile_incomplete") { passwordKnownFor = result.authUserId; formOwner = result.authUserId; incompleteProfile = true; goTo("displayName"); }
+      else setPanelMessage(resultMessage(result), true);
+    };
+    panel.querySelector("[data-register-password]").addEventListener("click", submit);
+    password.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+    panel.querySelector("[data-switch-mode]").addEventListener("click", () => { password.value = ""; abandonFlow(); mode = "login"; goTo("password"); });
+    email.focus();
   }
 
   function renderPassword() {
@@ -2154,10 +2249,12 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       if (step === "displayName" || step === "method") step = "password";
     }
     // Logging in with an email is by password; the code screens belong to creating an account and to a phone number.
+    if (step === "method" && mode === "register" && channel === "email" && quickRegistration) step = "registerPassword";
     if (step === "method" && mode === "login" && channel === "email") step = "password";
     if (step === "unverified") renderUnverified();
     else if (step === "method") renderMethod();
     else if (step === "password") renderPassword();
+    else if (step === "registerPassword") renderRegisterPassword();
     else if (step === "code") renderCode();
     else if (step === "codeProfile") renderCodeProfileRetry();
     else if (step === "displayName") renderDisplayName();

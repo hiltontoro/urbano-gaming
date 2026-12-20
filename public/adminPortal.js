@@ -37,7 +37,7 @@
   // its own rules: the portal grants nothing and reads nothing from it.
   const TABS = [
     { id: "hosts", title: "Anfitriones" },
-    { id: "score", title: "URBANO Score" },
+    { id: "score", title: "Score" },
     {
       id: "poker",
       title: "Poker",
@@ -75,7 +75,7 @@
       title: "Minijuegos",
       link: "Abrir la sala de Minijuegos",
       href: "/sala.html",
-      detail: "Juegos de grupo en persona: Papelitos e Impostor.",
+      detail: "Juegos de grupo en persona: Papelitos, Impostor y Pizarrazo.",
       steps: ["Abrir una sala", "Compartir el código", "Cada quien juega desde su teléfono"],
     },
     {
@@ -1303,6 +1303,11 @@
       fact("Equipos esperados", isWhole(a.expectedTeamCount) ? String(a.expectedTeamCount) : "");
       fact("Fecha prevista", clean(a.expectedWindow));
       fact("Sobre el lugar y su experiencia", clean(a.venueDescription));
+      // Applications sent before contact details were required have none: say so, so nobody approves one thinking it can be reached.
+      fact("Persona responsable", clean(a.contactName) || "Sin dato");
+      fact("Teléfono", clean(a.contactPhone) || "Sin dato");
+      fact("Correo", clean(a.contactEmail) || "Sin dato");
+      fact("Dirección", clean(a.venueAddress) || "Sin dato");
       fact("Enviada", whenText(a.submittedAt));
       if (a.state === "APPROVED" || a.state === "REJECTED") {
         fact("Decidida", [whenText(a.decidedAt), clean(a.decidedByDisplayName)].filter(Boolean).join(" · "));
@@ -1458,6 +1463,7 @@
     const pending = !!(leaving && leaving.pending);
     if (!offered && document.activeElement === button) byId("btn-signin").focus();
     button.hidden = !offered;
+    button.classList.toggle("leaving", !!leaving);
     // aria-disabled, not disabled: the button keeps keyboard focus while Auth answers.
     if (pending) button.setAttribute("aria-disabled", "true");
     else button.removeAttribute("aria-disabled");

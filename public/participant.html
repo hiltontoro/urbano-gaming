@@ -166,6 +166,9 @@
   .msg.error { color: var(--bad); }
   .msg.success { color: var(--good); }
 
+  .own-table-line { margin: 12px 0 0; text-align: center; }
+  .own-table-line a { display: inline-block; padding: 12px 8px; text-decoration: underline; }
+
   /* POKER-PLAYER-TABLE-UI:BEGIN
      Player Table UI Slice 001 (unified green table revision). Everything below hangs off .pk-root — the element pokerParticipant.js
      renders into — so it cannot reach Session UI or any shared rule (one deliberate exception: .pk-root ~ .btn-ghost, the room's own
@@ -173,7 +176,9 @@
      poker-table.html (shared stylesheet extraction is deferred); __tests__/pokerParticipantUi.test.ts fails if the two copies drift
      apart. The green felt is ONE panel (.pk-table) holding everything needed to act; the page itself, and the information panel
      below the table, stay on the ordinary URBANO background. Purple means "happening now" (turn), gold means "decided" (a win).
-     The soft purple glow around the table and the panels, and the gold of the result card that names a winner, come from /glow.css. */
+     The soft purple glow around the table and the panels, and the gold of the result card that names a winner, come from /glow.css.
+     The casino table (dealer, deck, six places on a curved rail) and the dealing animation are CSS only; the one local picture is
+     /poker-dealer.svg. */
   .pk-root {
     --pk-charcoal: #0a0a0a;
     --pk-surface: #161616;
@@ -197,6 +202,8 @@
     --pk-danger-line: #d46f6f;
     --pk-warn: #ffd866;
     --pk-focus: #ffffff;
+    /* roughly the distance between two places on the rail: how far a dealt card travels sideways */
+    --pk-col: calc((min(100vw, 560px) - 50px) / 6);
     color: var(--pk-ivory);
     font-size: 16px;
     line-height: 24px;
@@ -233,31 +240,33 @@
   /* THE GREEN PLAYING TABLE: one continuous felt surface. The sections inside it (turn, pot, community cards, your cards, actions) are
      told apart by labels, spacing and hairline dividers, not by separate cards. The felt is this panel only, never the page. */
   .pk-root .pk-table {
-    position: relative; min-width: 0; margin: 0 0 18px; padding: 22px 14px 14px;
+    position: relative; min-width: 0; margin: 0 0 18px; padding: 22px 10px 14px;
     background: radial-gradient(120% 140% at 50% 0%, var(--pk-felt) 0%, var(--pk-felt-deep) 100%);
     border: 1px solid var(--pk-felt-line); border-radius: 18px;
     box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.35), var(--ug-glow-shadow);
   }
-  .pk-root .pk-table .pk-sec { margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--pk-felt-divider); }
+  .pk-root .pk-table .pk-sec { margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--pk-felt-divider); }
+  /* the dealer's side of the table reads as one piece: no dividers between the croupier, the pot, the cards and the places */
+  .pk-root .pk-table .pk-dealer, .pk-root .pk-table .pk-pot, .pk-root .pk-table .pk-board, .pk-root .pk-table .pk-ring { margin-top: 6px; padding-top: 0; border-top: 0; }
   .pk-root .pk-table .pk-turn + .pk-sec { padding-top: 0; border-top: 0; }
-  .pk-root .pk-table #poker-action-area:not(:empty) { margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--pk-felt-divider); }
+  .pk-root .pk-table #poker-action-area:not(:empty) { margin: 8px 0 0; padding: 8px 0 0; border-top: 1px solid var(--pk-felt-divider); }
   .pk-root .pk-table .pk-title { margin: 0 0 8px; color: var(--pk-felt-ink); }
   .pk-root .pk-table .pk-private, .pk-root .pk-table .pk-count { color: var(--pk-felt-ink); }
 
   /* whose turn it is: always words (the colour and the bar are only emphasis); it is the first line of the table */
   .pk-root .pk-turn {
-    margin: 0; padding: 8px 12px; overflow-wrap: anywhere;
+    margin: 0; padding: 6px 12px; overflow-wrap: anywhere;
     font-size: 16px; line-height: 22px; font-weight: 700; color: var(--pk-ivory);
     background: var(--pk-felt-shade); border-left: 4px solid var(--pk-felt-ink); border-radius: 10px;
   }
   .pk-root .pk-turn.is-mine { background: rgba(124, 58, 237, 0.55); border-left-color: var(--pk-lilac); }
 
   /* pot and community cards */
-  .pk-root .pk-potrow { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+  .pk-root .pk-potrow { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; margin: 0; }
   .pk-root .pk-pot-label { font-size: 14px; line-height: 20px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--pk-felt-ink); }
-  .pk-root .pk-pot-value { font-size: 28px; line-height: 34px; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .pk-root .pk-pot-value { font-size: 22px; line-height: 28px; font-weight: 800; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
   .pk-root .pk-pot-unit { font-size: 14px; line-height: 20px; color: var(--pk-felt-ink); }
-  .pk-root .pk-pot-note { margin: 4px 0 0; font-size: 13px; line-height: 18px; color: var(--pk-felt-ink); }
+  .pk-root .pk-pot-note { margin: 2px 0 0; font-size: 13px; line-height: 18px; text-align: center; color: var(--pk-felt-ink); }
   /* "Out of date": sits in the table's own top band (the extra top padding above), out of the flow, so it can never take a line of its
      own or move anything, whatever the width or the size of the pot. It covers nothing and takes no taps. */
   .pk-root .pk-stale-tag {
@@ -270,7 +279,182 @@
     font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--pk-felt-ink);
   }
   .pk-root .pk-board-label .pk-count { letter-spacing: 0; text-transform: none; font-weight: 600; }
-  .pk-root .board-cards { --pk-cw: clamp(40px, 14vw, 72px); display: flex; justify-content: center; gap: 6px; }
+  .pk-root .board-cards { --pk-cw: clamp(36px, 12vw, 58px); display: flex; justify-content: center; gap: 5px; }
+
+  /* THE CASINO TABLE: the croupier's hands and deck at the top, then six places along a curved rail. Seat 1 is at the right end and
+     seat 6 at the left, the two ends higher than the middle. Everything is in ordinary grid flow: the rail shares the first row
+     with the places and is simply painted first. */
+  .pk-root .pk-dealer-art { width: 132px; height: 60px; margin: 0 auto; background: url("/poker-dealer.svg") center / contain no-repeat; }
+  .pk-root .pk-ring { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 4px; align-items: start; }
+  .pk-root .pk-rail {
+    grid-column: 1 / -1; grid-row: 1; height: 68px; margin: 0 4px; pointer-events: none;
+    border: 3px solid rgba(181, 124, 255, 0.45); border-top: 0; border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  }
+  .pk-root .pk-spot { grid-row: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; margin: 0; text-align: center; }
+  .pk-root .pk-p0 { grid-column: 6; }
+  .pk-root .pk-p1 { grid-column: 5; margin-top: 18px; }
+  .pk-root .pk-p2 { grid-column: 4; margin-top: 30px; }
+  .pk-root .pk-p3 { grid-column: 3; margin-top: 30px; }
+  .pk-root .pk-p4 { grid-column: 2; margin-top: 18px; }
+  .pk-root .pk-p5 { grid-column: 1; }
+  .pk-root .pk-spot-cards { display: flex; justify-content: center; align-items: flex-end; gap: 2px; min-height: 24px; }
+  .pk-root .playing-card.pk-tiny { --pk-cw: 17px; border-width: 1px; border-radius: 3px; }
+  .pk-root .playing-card.pk-peek { --pk-cw: 22px; border-radius: 4px; }
+  .pk-root .pk-spot-info { display: flex; flex-direction: column; align-items: center; align-self: stretch; min-width: 0; }
+  .pk-root .pk-spot-face { display: flex; justify-content: center; align-items: flex-end; margin: -3px 0 1px; }
+  .pk-root .pk-spot-initial {
+    display: flex; justify-content: center; align-items: center; width: 30px; height: 30px; flex: none;
+    font-size: 14px; line-height: 18px; font-weight: 800; color: var(--pk-ivory);
+    background: var(--pk-surface-2); border: 2px solid var(--pk-line); border-radius: 50%;
+  }
+  .pk-root .pk-spot-button {
+    display: flex; justify-content: center; align-items: center; width: 16px; height: 16px; margin-left: -6px; flex: none;
+    font-size: 10px; line-height: 14px; font-weight: 800; color: var(--pk-card-ink); background: var(--pk-ivory); border-radius: 50%;
+  }
+  .pk-root .pk-spot-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; line-height: 15px; font-weight: 700; }
+  .pk-root .pk-spot-you, .pk-root .pk-spot-chips, .pk-root .pk-spot-label {
+    max-width: 100%; overflow-wrap: anywhere; font-size: 11px; line-height: 14px; font-variant-numeric: tabular-nums; color: var(--pk-felt-ink);
+  }
+  .pk-root .pk-spot-mark {
+    max-width: none; margin-top: 1px; padding: 0 3px; white-space: nowrap; font-size: 10px; line-height: 13px; font-weight: 800;
+    color: var(--pk-ivory); background: var(--pk-felt-shade); border: 1px solid rgba(255, 255, 255, 0.3); border-radius: 999px;
+  }
+  .pk-root .pk-spot-mark.is-bet { color: var(--pk-warn); }
+  .pk-root .pk-spot-mark.is-allin { color: var(--pk-lilac); border-color: var(--pk-lilac); }
+  .pk-root .pk-spot-mark.is-win { color: var(--pk-card-ink); background: var(--pk-gold); border-color: var(--pk-gold); }
+  /* six places on a very narrow phone: the label stays on one line, a little smaller */
+  @media (max-width: 359px) { .pk-root .pk-spot-mark { font-size: 9px; } }
+  /* states: the viewer's own place, whose turn (purple), folded or waiting (dimmed), a winner (gold), an empty place */
+  .pk-root .pk-spot.is-me .pk-spot-initial { border: 3px solid var(--pk-ivory); }
+  .pk-root .pk-spot.is-me .pk-spot-you { color: var(--pk-ivory); font-weight: 800; }
+  .pk-root .pk-spot.is-turn .pk-spot-initial { background: var(--pk-purple); border-color: var(--pk-lilac); box-shadow: 0 0 14px var(--pk-lilac); }
+  .pk-root .pk-spot.is-turn .pk-spot-name { color: #d9baff; }
+  .pk-root .pk-spot.is-folded .pk-spot-info, .pk-root .pk-spot.is-waiting .pk-spot-info { opacity: 0.5; }
+  .pk-root .pk-spot.is-winner .pk-spot-initial { color: var(--pk-card-ink); background: var(--pk-gold); border-color: #f3d77a; box-shadow: 0 0 16px var(--pk-gold); }
+  .pk-root .pk-spot.is-winner .pk-spot-name { color: var(--pk-gold); }
+  .pk-root .pk-spot.is-waiting .pk-spot-initial, .pk-root .pk-spot.is-empty .pk-spot-initial { background: transparent; border-style: dashed; }
+  .pk-root .pk-spot.is-empty .pk-spot-initial { color: var(--pk-felt-ink); border-color: rgba(255, 255, 255, 0.3); }
+
+  /* choosing a seat: the same table; a free place is a button */
+  .pk-root .pk-picker .pk-ring { margin: 6px 0 10px; }
+  .pk-root .pk-picker .msg { text-align: center; }
+  .pk-root .pk-seat-pick {
+    width: 100%; min-height: 64px; padding: 6px 0; font-family: inherit; color: var(--pk-ivory);
+    background: none; border: 0; border-radius: 10px; cursor: pointer;
+  }
+  .pk-root .pk-seat-pick .pk-spot-initial { width: 40px; height: 40px; background: var(--pk-purple); border: 2px dashed var(--pk-lilac); box-shadow: 0 0 14px rgba(124, 58, 237, 0.7); }
+
+  /* the creator's two buttons, under the table */
+  .pk-root .pk-host-buttons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 6px; }
+  .pk-root .pk-host-btn {
+    min-height: 48px; margin: 0; padding: 10px 8px; overflow-wrap: anywhere; font-family: inherit;
+    font-size: 16px; line-height: 22px; font-weight: 800; text-align: center; cursor: pointer;
+    color: var(--pk-ivory); background: var(--pk-surface-2); border: 2px solid var(--pk-line); border-radius: 10px;
+  }
+  .pk-root .pk-host-btn.is-start { color: #ffffff; background: var(--pk-purple); border-color: #a78bfa; }
+  .pk-root .pk-host-btn.is-end { color: var(--pk-danger); border-color: var(--pk-danger-line); }
+  .pk-root .pk-host-btn:disabled { opacity: 1; cursor: not-allowed; color: var(--pk-muted); background: var(--pk-surface-2); border-color: var(--pk-line); }
+  .pk-root .pk-retry { display: block; margin: 8px auto 0; min-width: 160px; }
+
+  /* who deals first (before the first hand): one toggle button per seated player, and "Automatic" */
+  .pk-root .pk-first-dealer { margin: 0 0 12px; }
+  .pk-root .pk-choices { display: flex; flex-wrap: wrap; gap: 8px; }
+  .pk-root .pk-choice {
+    min-width: 44px; min-height: 44px; max-width: 100%; margin: 0; padding: 8px 14px; overflow-wrap: anywhere; font-family: inherit;
+    font-size: 15px; line-height: 22px; font-weight: 700; cursor: pointer;
+    color: var(--pk-ivory); background: var(--pk-surface-2); border: 2px solid var(--pk-line); border-radius: 999px;
+  }
+  .pk-root .pk-choice[aria-pressed="true"] { color: #ffffff; background: var(--pk-purple); border-color: #a78bfa; }
+  .pk-root .pk-choice:disabled { opacity: 1; cursor: not-allowed; color: var(--pk-muted); background: var(--pk-surface-2); border-color: var(--pk-line); }
+  /* the host is late: any other seated player's own Continue */
+  .pk-root .pk-continue-line { margin: 0 0 10px; font-size: 15px; line-height: 22px; font-weight: 700; }
+  .pk-root .pk-continue .pk-host-btn { display: block; width: 100%; margin: 0 0 6px; }
+
+  /* DEALING: cards leave the deck one by one (.pk-d0, .pk-d1, … is the order), the player's own two turn face up, and the hands
+     make one small throw per card. A card waits out of sight until its turn. */
+  .pk-root .pk-deal { animation: pk-fly 0.42s ease-out backwards; }
+  .pk-root .pk-flip { animation: pk-flip 0.5s ease-in-out backwards; }
+  /* the winner is told after the cards (.pk-dN is the wait): the words and the card stay out of sight, a place keeps its plain look */
+  .pk-root .pk-reveal { animation: pk-reveal 0.2s linear backwards; }
+  .pk-root .pk-spot-initial.pk-reveal { animation-name: pk-plain-face; }
+  .pk-root .pk-spot-name.pk-reveal { animation-name: pk-plain-name; }
+  .pk-root .pk-spot.is-me { --pk-plain-line: var(--pk-ivory); }
+  .pk-root .pk-d0 { animation-delay: 0s; }
+  .pk-root .pk-d1 { animation-delay: 0.18s; }
+  .pk-root .pk-d2 { animation-delay: 0.36s; }
+  .pk-root .pk-d3 { animation-delay: 0.54s; }
+  .pk-root .pk-d4 { animation-delay: 0.72s; }
+  .pk-root .pk-d5 { animation-delay: 0.9s; }
+  .pk-root .pk-d6 { animation-delay: 1.08s; }
+  .pk-root .pk-d7 { animation-delay: 1.26s; }
+  .pk-root .pk-d8 { animation-delay: 1.44s; }
+  .pk-root .pk-d9 { animation-delay: 1.62s; }
+  .pk-root .pk-d10 { animation-delay: 1.8s; }
+  .pk-root .pk-d11 { animation-delay: 1.98s; }
+  .pk-root .pk-d12 { animation-delay: 2.16s; }
+  .pk-root .pk-d13 { animation-delay: 2.34s; }
+  .pk-root .pk-d14 { animation-delay: 2.52s; }
+  .pk-root .pk-d15 { animation-delay: 2.7s; }
+  .pk-root .pk-d16 { animation-delay: 2.88s; }
+  .pk-root .pk-d17 { animation-delay: 3.06s; }
+  .pk-root .pk-d18 { animation-delay: 3.24s; }
+  .pk-root .pk-d19 { animation-delay: 3.42s; }
+  /* where the deck is, seen from each card */
+  .pk-root .board-cards .playing-card:nth-child(1) { --pk-dx: calc(2 * (var(--pk-cw) + 5px)); --pk-dy: -90px; }
+  .pk-root .board-cards .playing-card:nth-child(2) { --pk-dx: calc(var(--pk-cw) + 5px); --pk-dy: -90px; }
+  .pk-root .board-cards .playing-card:nth-child(3) { --pk-dx: 0px; --pk-dy: -90px; }
+  .pk-root .board-cards .playing-card:nth-child(4) { --pk-dx: calc(-1 * (var(--pk-cw) + 5px)); --pk-dy: -90px; }
+  .pk-root .board-cards .playing-card:nth-child(5) { --pk-dx: calc(-2 * (var(--pk-cw) + 5px)); --pk-dy: -90px; }
+  .pk-root .pk-p0 .pk-deal { --pk-dx: calc(-2.5 * var(--pk-col)); --pk-dy: -150px; }
+  .pk-root .pk-p1 .pk-deal { --pk-dx: calc(-1.5 * var(--pk-col)); --pk-dy: -168px; }
+  .pk-root .pk-p2 .pk-deal { --pk-dx: calc(-0.5 * var(--pk-col)); --pk-dy: -180px; }
+  .pk-root .pk-p3 .pk-deal { --pk-dx: calc(0.5 * var(--pk-col)); --pk-dy: -180px; }
+  .pk-root .pk-p4 .pk-deal { --pk-dx: calc(1.5 * var(--pk-col)); --pk-dy: -168px; }
+  .pk-root .pk-p5 .pk-deal { --pk-dx: calc(2.5 * var(--pk-col)); --pk-dy: -150px; }
+  .pk-root .pk-throwing { animation: pk-throw 0.18s ease-in-out; }
+  .pk-root .pk-throws-1 { animation-iteration-count: 1; }
+  .pk-root .pk-throws-2 { animation-iteration-count: 2; }
+  .pk-root .pk-throws-3 { animation-iteration-count: 3; }
+  .pk-root .pk-throws-4 { animation-iteration-count: 4; }
+  .pk-root .pk-throws-5 { animation-iteration-count: 5; }
+  .pk-root .pk-throws-6 { animation-iteration-count: 6; }
+  .pk-root .pk-throws-7 { animation-iteration-count: 7; }
+  .pk-root .pk-throws-8 { animation-iteration-count: 8; }
+  .pk-root .pk-throws-9 { animation-iteration-count: 9; }
+  .pk-root .pk-throws-10 { animation-iteration-count: 10; }
+  .pk-root .pk-throws-11 { animation-iteration-count: 11; }
+  .pk-root .pk-throws-12 { animation-iteration-count: 12; }
+  .pk-root .pk-throws-13 { animation-iteration-count: 13; }
+  .pk-root .pk-throws-14 { animation-iteration-count: 14; }
+  .pk-root .pk-throws-15 { animation-iteration-count: 15; }
+  .pk-root .pk-throws-16 { animation-iteration-count: 16; }
+  .pk-root .pk-throws-17 { animation-iteration-count: 17; }
+  @keyframes pk-fly {
+    0% { opacity: 0; transform: translate(var(--pk-dx, 0px), var(--pk-dy, -120px)) rotate(-200deg) scale(0.7); }
+    12% { opacity: 1; }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes pk-flip {
+    0% { transform: scaleX(1); color: transparent; background: repeating-linear-gradient(45deg, #2b1a5c 0 6px, #36206f 6px 12px); }
+    50% { transform: scaleX(0.05); color: transparent; background: repeating-linear-gradient(45deg, #2b1a5c 0 6px, #36206f 6px 12px); }
+    51% { transform: scaleX(0.05); color: transparent; background: var(--pk-ivory); }
+    100% { transform: scaleX(1); }
+  }
+  @keyframes pk-throw {
+    50% { transform: translateY(5px) rotate(-4deg); }
+  }
+  @keyframes pk-reveal {
+    0% { opacity: 0; visibility: hidden; }
+  }
+  @keyframes pk-plain-face {
+    0% { color: var(--pk-ivory); background: var(--pk-surface-2); border-color: var(--pk-plain-line, var(--pk-line)); box-shadow: none; }
+  }
+  @keyframes pk-plain-name {
+    0% { color: var(--pk-ivory); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pk-root .pk-deal, .pk-root .pk-flip, .pk-root .pk-throwing, .pk-root .pk-reveal { animation: none; }
+  }
 
   /* connection notice (a failed poll): the LAST thing inside the table, below the controls, so it never moves them */
   .pk-root .pk-table .pk-notice { margin: 12px 0 0; padding: 10px 12px; background: var(--pk-felt-shade); border-left: 4px solid var(--pk-warn); border-radius: 10px; }
@@ -310,7 +494,7 @@
   .pk-root .playing-card.pk-mini { --pk-cw: 34px; border-radius: 5px; }
 
   /* the viewer's own cards (a section of the table) */
-  .pk-root .pk-hand .hole-cards { --pk-cw: clamp(52px, 17vw, 72px); display: flex; justify-content: center; gap: 10px; }
+  .pk-root .pk-hand .hole-cards { --pk-cw: clamp(48px, 15vw, 64px); display: flex; justify-content: center; gap: 10px; }
   .pk-root .pk-hand.is-folded .hole-cards { filter: grayscale(1); }
 
   /* players */
@@ -393,11 +577,56 @@
   }
   .pk-root #amount-input[aria-invalid="true"] { border-color: var(--pk-danger); }
   .pk-root .amount-help { margin: 0; font-size: 13px; line-height: 18px; color: var(--pk-felt-ink); }
+
+  /* THE SCREEN THAT IS NOBODY'S SEAT (a creator who only hosts): the same table, with the room code large above it. On a laptop or TV it
+     leaves the page's phone-width column, stays centred on it, and everything on the table is bigger. */
+  .pk-root .pk-code { text-align: center; }
+  .pk-root .pk-code .pk-title { justify-content: center; margin: 0; }
+  /* the creator's code: one slim row that opens and shuts it (it shuts by itself when a hand starts) */
+  .pk-root .pk-code-toggle {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 10px; width: 100%; min-height: 44px; margin: 0; padding: 0;
+    font: inherit; font-size: 13px; line-height: 18px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--pk-muted); background: none; border: 0; border-radius: 10px; cursor: pointer;
+  }
+  .pk-root .pk-code-hint { font-weight: 600; letter-spacing: 0; text-transform: none; }
+  .pk-root .pk-code-chev::before { content: "\25BE"; }
+  .pk-root .pk-code[data-open="true"] .pk-code-chev::before { content: "\25B4"; }
+  .pk-root .pk-code[data-open="false"] { padding-top: 4px; padding-bottom: 4px; }
+  .pk-root .pk-code-value { padding-left: 0.14em; overflow-wrap: anywhere; font-size: clamp(44px, 14vw, 72px); line-height: 1.15; font-weight: 800; letter-spacing: 0.14em; }
+  @media (min-width: 800px) {
+    .pk-root.pk-spectator { width: min(100vw - 48px, 1100px); margin-left: calc(50% - min(100vw - 48px, 1100px) / 2); --pk-col: calc((min(100vw - 48px, 1100px) - 50px) / 6); }
+    .pk-root.pk-spectator .pk-code-value { font-size: 104px; }
+    .pk-root.pk-spectator #poker-info, .pk-root.pk-spectator .pk-host { max-width: 640px; margin-left: auto; margin-right: auto; }
+    .pk-root.pk-spectator .pk-turn { font-size: 22px; line-height: 30px; }
+    .pk-root.pk-spectator .pk-dealer-art { width: 198px; height: 90px; }
+    .pk-root.pk-spectator .pk-pot-label, .pk-root.pk-spectator .pk-pot-unit { font-size: 20px; line-height: 28px; }
+    .pk-root.pk-spectator .pk-pot-value { font-size: 40px; line-height: 48px; }
+    .pk-root.pk-spectator .board-cards { --pk-cw: 92px; gap: 10px; }
+    .pk-root.pk-spectator .board-cards .playing-card { --pk-dy: -140px; }
+    .pk-root.pk-spectator .pk-ring { gap: 0 12px; }
+    .pk-root.pk-spectator .pk-rail { height: 136px; }
+    .pk-root.pk-spectator .pk-p1, .pk-root.pk-spectator .pk-p4 { margin-top: 36px; }
+    .pk-root.pk-spectator .pk-p2, .pk-root.pk-spectator .pk-p3 { margin-top: 60px; }
+    .pk-root.pk-spectator .pk-spot-cards { gap: 4px; min-height: 48px; }
+    .pk-root.pk-spectator .playing-card.pk-tiny { --pk-cw: 34px; border-radius: 5px; }
+    .pk-root.pk-spectator .playing-card.pk-peek { --pk-cw: 58px; border-radius: 8px; }
+    .pk-root.pk-spectator .pk-spot-initial { width: 64px; height: 64px; font-size: 28px; line-height: 34px; }
+    .pk-root.pk-spectator .pk-spot-button { width: 28px; height: 28px; margin-left: -10px; font-size: 17px; line-height: 22px; }
+    .pk-root.pk-spectator .pk-spot-name { font-size: 24px; line-height: 30px; }
+    .pk-root.pk-spectator .pk-spot-chips, .pk-root.pk-spectator .pk-spot-label { font-size: 20px; line-height: 26px; }
+    .pk-root.pk-spectator .pk-spot-mark { padding: 0 10px; font-size: 17px; line-height: 24px; }
+    .pk-root.pk-spectator .pk-p0 .pk-deal { --pk-dy: -260px; }
+    .pk-root.pk-spectator .pk-p1 .pk-deal, .pk-root.pk-spectator .pk-p4 .pk-deal { --pk-dy: -300px; }
+    .pk-root.pk-spectator .pk-p2 .pk-deal, .pk-root.pk-spectator .pk-p3 .pk-deal { --pk-dy: -320px; }
+    .pk-root.pk-spectator .pk-p5 .pk-deal { --pk-dy: -260px; }
+  }
   /* POKER-PLAYER-TABLE-UI:END */
   #joinAnotherSection summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site ug-compact">
 
 <div class="brand">
   <div class="brand-identity">
@@ -430,6 +659,10 @@
     <input id="p-displayName" placeholder="e.g. Alex" autocomplete="nickname" />
     <button class="btn-primary" onclick="joinSession()">Join</button>
   </div>
+  <!-- Only after a Poker table refused a name: it may be the person's own table, opened from another phone. -->
+  <p class="own-table-line" id="poker-own-table" style="display:none;"><a href="/host.html?experience=poker">Is this your table? Open it from Host</a></p>
+  <!-- The creator of a table who is choosing their chair: back to the screen with nobody's cards. -->
+  <button type="button" class="btn-secondary" id="btn-back-to-table-form" onclick="backToOwnTable()" style="display:none; width:100%; margin-top:14px;">Back to the table</button>
 </div>
 
 <div id="game-panels" style="display:none;">
@@ -602,7 +835,18 @@
        default blue/underline — participant.html's own .btn-ghost rule
        already existed but had no application yet. Real <button>, not a
        link masquerading as one: nothing here navigates. -->
+  <!-- Only on the creator's screen with nobody's cards: they may still take a chair, also after changing phones. -->
+  <button type="button" class="btn-secondary" id="btn-sit-at-table" onclick="sitAtOwnTable()" style="display:none; width:100%; margin-top:14px;">Sit at the table</button>
   <button type="button" class="btn-ghost" onclick="clearRuntimeState()" style="width:100%; margin-top:14px;">← Join a different room</button>
+</div>
+
+<!-- Poker: after the code and the name the player picks a chair, on the table PokerParticipant.renderSeatPicker() draws here.
+     Nothing is joined until a free chair is tapped. -->
+<div id="poker-seat-panel" style="display:none;">
+  <div id="poker-seat-picker"></div>
+  <!-- Only for the table's creator. -->
+  <button type="button" class="btn-secondary" id="btn-back-to-table-seats" onclick="backToOwnTable()" style="display:none; width:100%; margin-top:14px;">Back to the table</button>
+  <button type="button" class="btn-ghost" id="btn-leave-seats" onclick="leaveSeatPicker()" style="width:100%; margin-top:14px;">← Join a different room</button>
 </div>
 
 <details id="debugOutputDetails" style="display:none;">
@@ -610,6 +854,7 @@
   <pre id="output">(nothing yet)</pre>
 </details>
 
+<aside id="trivia-account-entry" hidden style="padding:16px;border:1px solid #8b5cf6;border-radius:12px;margin:16px"><p>Para jugar Trivia necesitás tu cuenta URBANO. Podés crearla con email y contraseña.</p><button type="button" id="trivia-signin">Iniciar sesión / Crear cuenta</button><span id="trivia-signin-status" role="status"></span><p>Después de iniciar sesión, tocá de nuevo el botón para entrar a la sala.</p></aside>
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/pokerParticipant.js"></script>
@@ -743,9 +988,7 @@ const sessionSync = createSessionSync(function () {
 // two is ever started at a time (see showGamePanels/showPokerPanels/
 // clearRuntimeState), so only one poll loop is ever live.
 const pokerSync = createSessionSync(function () {
-  const seat = PokerParticipant.loadPokerSeat();
-  if (!seat) return Promise.resolve();
-  return PokerParticipant.renderPokerTable(document.getElementById("poker-container"), seat);
+  return drawPokerTable();
 }, 2000);
 
 let participantState = { sessionId: null, participantId: null, participantToken: null, displayName: null };
@@ -757,8 +1000,139 @@ let participantState = { sessionId: null, participantId: null, participantToken:
 // PokerParticipant.savePokerSeat/loadPokerSeat). null until a
 // POKER_TABLE join succeeds.
 let pokerSeatState = null;
-// "SESSION" | "POKER_TABLE" | null — see ACTIVE_RUNTIME_TYPE_KEY above.
+// Changes every time the Poker seat choice is opened or put away, so a late join answer is ignored.
+let seatVisit = 0;
+// "SESSION" | "POKER_TABLE" | null — see ACTIVE_RUNTIME_TYPE_KEY above. Two more for the creator of a Poker table:
+// "POKER_HOST" (their screen with nobody's cards) and "POKER_SEAT_CHOICE" (they are choosing their own chair).
 let activeRuntimeType = null;
+
+// The creator of a Poker table. host.html keeps the table's key in this tab: { pokerTableId, roomCode, hostToken, playing }.
+// Leaving the room does not remove it, and their chair is kept beside it, so their way back stays; both go when the table is over.
+const POKER_HOST_KEY = "urbano_poker_host";
+const POKER_HOST_SEAT_KEY = "urbano_poker_host_seat";
+
+function readStored(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "null");
+  } catch (e) {
+    return null;
+  }
+}
+function creatorKey() {
+  const key = readStored(POKER_HOST_KEY);
+  return key && key.pokerTableId && key.roomCode && key.hostToken ? key : null;
+}
+function creatorFor(roomCode) {
+  const key = creatorKey();
+  return key && key.roomCode === roomCode ? key : null;
+}
+function creatorSeat(creator) {
+  const kept = [PokerParticipant.loadPokerSeat(), readStored(POKER_HOST_SEAT_KEY)];
+  return kept.find((seat) => seat && seat.participantToken && seat.pokerTableId === creator.pokerTableId) || null;
+}
+function rememberCreatorSeat(seat) {
+  const key = creatorKey();
+  if (!key || !seat || key.pokerTableId !== seat.pokerTableId) return;
+  sessionStorage.setItem(POKER_HOST_SEAT_KEY, JSON.stringify(seat));
+  // With a chair they play: from here on their way back is to it, not to the screen with nobody's cards.
+  if (key.playing === false) sessionStorage.setItem(POKER_HOST_KEY, JSON.stringify({ ...key, playing: true }));
+}
+function forgetCreator(pokerTableId) {
+  const key = creatorKey();
+  if (!key || key.pokerTableId !== pokerTableId) return;
+  sessionStorage.removeItem(POKER_HOST_KEY);
+  sessionStorage.removeItem(POKER_HOST_SEAT_KEY);
+}
+
+// What the table is drawn for: this tab's chair, or — on the creator's own screen — nobody's (PokerParticipant's spectator view).
+function pokerViewer() {
+  if (activeRuntimeType !== "POKER_HOST") return PokerParticipant.loadPokerSeat();
+  const creator = creatorKey();
+  return creator ? { pokerTableId: creator.pokerTableId, hostToken: creator.hostToken, spectator: true } : null;
+}
+
+function drawPokerTable() {
+  const viewer = pokerViewer();
+  if (!viewer) return Promise.resolve();
+  const container = document.getElementById("poker-container");
+  return PokerParticipant.renderPokerTable(container, viewer).then(() => {
+    // The table is over (ended here or anywhere else): this tab drops the creator's key.
+    if (container.querySelector(".pk-turn.is-closed")) {
+      forgetCreator(viewer.pokerTableId);
+      document.getElementById("btn-sit-at-table").style.display = "none";
+    }
+  });
+}
+
+// The creator opens their own table (the address host.html sends them to, or their room code typed again).
+function openCreatorTable(creator, hostView) {
+  if (hostView || creator.playing === false) return showHostScreen();
+  const seat = creatorSeat(creator);
+  if (!seat) return openCreatorSeatChoice(creator);
+  switchToJoinedPokerSeat(seat);
+  return drawPokerTable();
+}
+
+// A creator who only hosts, or who asked for this view: the same table with nobody's cards, the room code large, their buttons.
+function showHostScreen() {
+  sessionSync.stop();
+  participantState = { sessionId: null, participantId: null, participantToken: null, displayName: null };
+  sessionStorage.removeItem(PARTICIPANT_STORAGE_KEY);
+  pokerSeatState = null;
+  activeRuntimeType = "POKER_HOST";
+  saveActiveRuntimeType();
+
+  showPokerPanels();
+  pokerSync.start();
+  return drawPokerTable();
+}
+
+// "Sit at the table", from the screen with nobody's cards: to the chair they already have, or to the chairs. A creator who chose
+// to play and had not sat down before changing phones comes back to that screen, and this is their way to a chair. Nothing is
+// recorded until they have one, so leaving the chairs keeps them hosting only.
+function sitAtOwnTable() {
+  const creator = creatorKey();
+  if (!creator) return;
+  const seat = creatorSeat(creator);
+  if (!seat) return openCreatorSeatChoice(creator);
+  switchToJoinedPokerSeat(seat);
+  return drawPokerTable();
+}
+
+// The name of the signed-in account, or "".
+async function accountName() {
+  if (typeof UrbanoAuth === "undefined") return "";
+  try {
+    const state = await UrbanoAuth.getState();
+    return state.status === "authenticated" && state.displayName ? String(state.displayName).trim() : "";
+  } catch (e) {
+    return "";
+  }
+}
+
+// A playing creator with no chair yet goes straight to the chairs, under their account's name. Without a name to use, the join
+// form waits with the room code filled in; either way the join carries the table's key.
+async function openCreatorSeatChoice(creator) {
+  sessionSync.stop();
+  pokerSync.stop();
+  participantState = { sessionId: null, participantId: null, participantToken: null, displayName: null };
+  pokerSeatState = null;
+  activeRuntimeType = "POKER_SEAT_CHOICE";
+  saveActiveRuntimeType();
+
+  showJoinForm();
+  const codeInput = document.getElementById("p-roomCode");
+  const nameInput = document.getElementById("p-displayName");
+  codeInput.value = creator.roomCode;
+  const visit = seatVisit;
+  const name = nameInput.value.trim() || (await accountName());
+  // Meanwhile they may have typed something else, joined or left.
+  const moved = visit !== seatVisit || activeRuntimeType !== "POKER_SEAT_CHOICE" || codeInput.value !== creator.roomCode;
+  if (!name || moved || (nameInput.value && nameInput.value.trim() !== name)) return;
+  nameInput.value = name;
+  const res = await openSeatPicker(creator.roomCode, name);
+  if (res && res.status === 404) forgetCreator(creator.pokerTableId); // that table is over
+}
 let hasSubmittedThisPageLoad = false;
 // Duel / SESSION_SUBGAME v1 (Product/Duel_Architecture.md). Mirrors
 // currentQuiz's own pattern: activeDuel is this session's single
@@ -926,6 +1300,8 @@ function clearRuntimeState() {
   resetAnswerState();
   selectedOptionIndex = null;
 
+  closeSeatPicker();
+  document.getElementById("btn-back-to-table-form").style.display = "none";
   document.getElementById("poker-container").innerHTML = "";
   document.getElementById("poker-panels").style.display = "none";
   document.getElementById("game-panels").style.display = "none";
@@ -958,6 +1334,16 @@ function restoreState() {
       pokerSeatState = seat;
       activeRuntimeType = "POKER_TABLE";
       showPokerPanels();
+    } else {
+      clearRuntimeState();
+    }
+    return;
+  }
+
+  if (storedRuntimeType === "POKER_HOST" || storedRuntimeType === "POKER_SEAT_CHOICE") {
+    if (creatorKey()) {
+      activeRuntimeType = storedRuntimeType; // startRuntime() draws it
+      if (storedRuntimeType === "POKER_HOST") showPokerPanels();
     } else {
       clearRuntimeState();
     }
@@ -1029,6 +1415,10 @@ function show(label, data) {
 async function postJson(path, body, bearerToken, signal) {
   const headers = { "content-type": "application/json" };
   if (bearerToken) headers["authorization"] = "Bearer " + bearerToken;
+  try {
+    const accountToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
+    if (accountToken) headers["x-urbano-authorization"] = "Bearer " + accountToken;
+  } catch (_) { /* the server refuses an unvalidated Trivia account */ }
   let res;
   try {
     res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}), signal });
@@ -1124,6 +1514,8 @@ const KNOWN_POKER_ERRORS = [
   { test: (m) => m === "This poker table is closed.", text: "This Poker table is closed." },
   { test: (m) => m === "This poker table already has the maximum number of seats filled.", text: "This Poker table is full." },
   { test: (m) => m === "This display name is already seated at this table.", text: "That name is already seated at this table — try a different one." },
+  { test: (m) => m === "That seat is already taken.", text: "That seat is already taken." },
+  { test: (m) => m === "That seat does not exist at this table.", text: "That seat does not exist at this table." },
   { test: (m) => m === "Display name cannot be empty.", text: "Please enter a display name." },
   { test: (m) => m === "Display name cannot exceed 40 characters.", text: "That name is too long — please use 40 characters or fewer." },
 ];
@@ -1139,7 +1531,9 @@ function classifyPokerError(r) {
   }
   const raw = r.json && typeof r.json.error === "string" ? r.json.error : null;
   const friendly = raw ? translateKnownPokerError(raw) : null;
-  if (friendly) return { category: "validation", message: friendly };
+  // A name already seated may be their own chair at their own table: the join form then says where to open it.
+  const ownTable = raw === "This display name is already seated at this table.";
+  if (friendly) return { category: "validation", message: friendly, ownTable };
   return { category: "unexpected", message: "Something went wrong. Please try again." };
 }
 
@@ -1150,6 +1544,7 @@ function classifyPokerError(r) {
 // responses to the developer debug panel regardless of outcome.
 function renderNotice(notice) {
   const el = document.getElementById("status-banner");
+  document.getElementById("poker-own-table").style.display = notice && notice.ownTable ? "" : "none";
   if (!notice) {
     el.style.display = "none";
     el.textContent = "";
@@ -1171,6 +1566,7 @@ function renderNotice(notice) {
 // decorative/explanatory copy with no landmark role, so it can hide
 // outright.
 function showGamePanels() {
+  closeSeatPicker();
   document.getElementById("join-panel").style.display = "none";
   document.getElementById("poker-panels").style.display = "none";
   document.getElementById("game-panels").style.display = "block";
@@ -1189,12 +1585,112 @@ function showGamePanels() {
 // exactly, for the POKER_TABLE branch the Room resolver can now
 // identify from the same one join form.
 function showPokerPanels() {
+  closeSeatPicker();
   document.getElementById("join-panel").style.display = "none";
   document.getElementById("game-panels").style.display = "none";
   document.getElementById("poker-panels").style.display = "block";
+  document.getElementById("btn-sit-at-table").style.display = activeRuntimeType === "POKER_HOST" ? "" : "none";
   document.getElementById("pageTitle").classList.add("sr-only");
   document.getElementById("pageSubtitle").style.display = "none";
   window.scrollTo(0, 0);
+}
+
+// The join form again, with whatever its two fields hold.
+function showJoinForm() {
+  closeSeatPicker();
+  document.getElementById("poker-panels").style.display = "none";
+  document.getElementById("game-panels").style.display = "none";
+  document.getElementById("join-panel").style.display = "block";
+  document.getElementById("pageTitle").classList.remove("sr-only");
+  document.getElementById("pageSubtitle").style.display = "block";
+  const choosingOwnChair = activeRuntimeType === "POKER_SEAT_CHOICE" && creatorKey();
+  document.getElementById("btn-back-to-table-form").style.display = choosingOwnChair ? "" : "none";
+}
+
+function closeSeatPicker() {
+  seatVisit++;
+  document.getElementById("poker-seat-panel").style.display = "none";
+  document.getElementById("poker-seat-picker").innerHTML = "";
+  document.getElementById("btn-leave-seats").disabled = false;
+  document.getElementById("btn-back-to-table-seats").disabled = false;
+}
+
+// From the creator's chair choice (or the form that stands in for it) to the screen with nobody's cards. The key stays, and
+// from there a reload stays too.
+function backToOwnTable() {
+  if (!creatorKey()) return;
+  renderNotice(null);
+  return showHostScreen();
+}
+
+// Refusals the seat choice cannot fix: the name, or the table itself. They go back to the join form.
+const POKER_FORM_ERRORS = [
+  "This display name is already seated at this table.",
+  "Display name cannot be empty.",
+  "Display name cannot exceed 40 characters.",
+  "This poker table is closed.",
+  "No poker table exists for this id.",
+];
+
+function openSeatPicker(roomCode, displayName) {
+  closeSeatPicker();
+  const visit = seatVisit;
+  const picker = document.getElementById("poker-seat-picker");
+  const back = document.getElementById("btn-leave-seats");
+  const toTable = document.getElementById("btn-back-to-table-seats");
+  // Their own table: the way back to it, and a reload that brings them here again.
+  const own = creatorFor(roomCode);
+  toTable.style.display = own ? "" : "none";
+  if (own) {
+    activeRuntimeType = "POKER_SEAT_CHOICE";
+    saveActiveRuntimeType();
+  }
+  const options = {
+    roomCode,
+    // The module ignores further taps until this promise settles.
+    onPick: async (seatNumber) => {
+      renderNotice(null);
+      back.disabled = toTable.disabled = true; // the join is on its way: leaving now could leave a chair taken by nobody
+      const r = await PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken);
+      if (visit !== seatVisit) return;
+      back.disabled = toTable.disabled = false;
+      show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
+      if (r.status === 201) {
+        switchToJoinedPokerSeat(r.json);
+        await PokerParticipant.renderPokerTable(document.getElementById("poker-container"), r.json);
+        return;
+      }
+      const raw = r.json && typeof r.json.error === "string" ? r.json.error : "";
+      // A chair somebody else took first is said by the redrawn table itself; everything else goes in the banner.
+      if (raw !== "That seat is already taken.") renderNotice(classifyPokerError(r));
+      if (POKER_FORM_ERRORS.includes(raw)) {
+        showJoinForm();
+        return;
+      }
+      await PokerParticipant.renderSeatPicker(picker, options);
+    },
+  };
+  renderNotice(null);
+  document.getElementById("join-panel").style.display = "none";
+  document.getElementById("game-panels").style.display = "none";
+  document.getElementById("poker-panels").style.display = "none";
+  document.getElementById("poker-seat-panel").style.display = "block";
+  document.getElementById("pageTitle").classList.add("sr-only");
+  document.getElementById("pageSubtitle").style.display = "none";
+  window.scrollTo(0, 0);
+  return PokerParticipant.renderSeatPicker(picker, options);
+}
+
+// "Join a different room" from the seat choice. Nothing was joined, so no stored identity is touched; a creator who was
+// choosing their chair is only no longer sent back to it on reload.
+function leaveSeatPicker() {
+  if (activeRuntimeType === "POKER_SEAT_CHOICE") {
+    activeRuntimeType = null;
+    saveActiveRuntimeType();
+  }
+  document.getElementById("p-roomCode").value = "";
+  showJoinForm();
+  renderNotice(null);
 }
 
 function renderStepper(currentState) {
@@ -3625,6 +4121,7 @@ function switchToJoinedPokerSeat(json) {
 
   pokerSeatState = json;
   PokerParticipant.savePokerSeat(json);
+  rememberCreatorSeat(json);
   activeRuntimeType = "POKER_TABLE";
   saveActiveRuntimeType();
 
@@ -3653,6 +4150,15 @@ function openPartyRoom(roomCode, displayName) {
 async function joinSession() {
   const roomCode = document.getElementById("p-roomCode").value.trim().toUpperCase();
   const displayName = document.getElementById("p-displayName").value.trim();
+
+  // The creator's way back to their own table: no name is needed when there is no chair to choose.
+  const ownTable = creatorFor(roomCode);
+  // (One who is choosing a chair from the hosting screen is joining, even though the key does not say they play yet.)
+  if (ownTable && (creatorSeat(ownTable) || (ownTable.playing === false && activeRuntimeType !== "POKER_SEAT_CHOICE"))) {
+    renderNotice(null);
+    await openCreatorTable(ownTable, false);
+    return;
+  }
 
   if (!roomCode || !displayName) {
     renderNotice({ category: "validation", message: "Room code and display name are required." });
@@ -3686,7 +4192,13 @@ async function joinSession() {
   }
 
   if (resolved.json.runtimeType === "POKER_TABLE") {
-    const r = await PokerParticipant.joinPokerTable(roomCode, displayName);
+    // The player picks a chair first; the join happens on the tap (openSeatPicker).
+    if (PokerParticipant.renderSeatPicker) {
+      await openSeatPicker(roomCode, displayName);
+      return;
+    }
+    // A table module without the seat choice (an old cached copy) joins as before, into the lowest free chair.
+    const r = await PokerParticipant.joinPokerTable(roomCode, displayName, undefined, ownTable?.hostToken);
     show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
     if (r.status === 201) {
       renderNotice(null);
@@ -3699,7 +4211,14 @@ async function joinSession() {
 
   // SESSION — the only other runtimeType Room Registry Slice 001
   // currently issues. Unchanged from the pre-Slice-002 join call.
+  gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${roomCode}/join`, { displayName }, gamingAccessToken);
+  if (r.json?.code === "TRIVIA_ACCOUNT_REQUIRED") {
+    document.getElementById("trivia-account-entry").hidden = false;
+    renderNotice({ category: "validation", message: "Iniciá sesión con tu cuenta URBANO y volvé a tocar Entrar." });
+    document.getElementById("trivia-signin").focus();
+    return;
+  }
   show("JOIN_SESSION (" + r.status + ")", r.json);
   if (r.status === 201) {
     renderNotice(null);
@@ -3720,6 +4239,7 @@ async function joinSession() {
 async function joinNextSession() {
   if (!successorRoomCode) return;
   const displayName = document.getElementById("jn-displayName").value.trim();
+  gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${successorRoomCode}/join`, { displayName }, gamingAccessToken);
   show("JOIN_SESSION (next session) (" + r.status + ")", r.json);
   if (r.status === 201) {
@@ -3801,36 +4321,81 @@ if (new URLSearchParams(location.search).has("debug")) {
 }
 
 restoreState();
-// The address in the big screen's QR (/pantalla.html) carries the room code. It only fills the two room-code fields and then
-// leaves the address: nobody is entered by opening it, and a seat already in this tab stays as it is. Only a value with the
-// shape of a room code is taken; any other «code» parameter is left alone.
+// The address in the big screen's QR (/pantalla.html) carries the room code. It fills the two room-code fields and then leaves
+// the address: nobody is entered by opening it, and a seat already in this tab stays stored as it is (what is shown is decided
+// by followRoomLink below). Only a value with the shape of a room code is taken; any other «code» parameter is left alone.
+// `view=host` beside it asks for the Poker creator's screen, and counts only in the tab that keeps that room's key.
+let linkedRoomCode = "";
+let linkedHostView = false;
 (function prefillRoomCode() {
   const params = new URLSearchParams(location.search);
   const code = String(params.get("code") || "").trim().toUpperCase();
   if (!/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/.test(code)) return;
   params.delete("code");
+  linkedHostView = params.get("view") === "host";
+  if (linkedHostView) params.delete("view");
   const rest = params.toString();
   history.replaceState(history.state, "", location.pathname + (rest ? "?" + rest : "") + location.hash);
   document.getElementById("p-roomCode").value = code;
   document.getElementById("ja-roomCode").value = code;
   document.getElementById("joinAnotherSection").open = true; // someone who scanned another room's code means to join it
+  linkedRoomCode = code;
 })();
 initGamingAuthPrefill();
+if (typeof UrbanoAuth !== "undefined") {
+  UrbanoAuth.attachSignInButton(document.getElementById("trivia-signin"), document.getElementById("trivia-signin-status"));
+  UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; });
+  UrbanoAuth.onIdentityChange(initGamingAuthPrefill);
+}
 renderSyncDebug();
 // Participant Unified Entry Slice 002: mirrors the pre-Slice-002
 // gate exactly (start sync + do one immediate refresh rather than
 // waiting out the first poll interval), just keyed on which one
 // runtime restoreState() actually restored, per the discriminator.
-if (activeRuntimeType === "SESSION") {
-  sessionSync.start();
-  renderSyncDebug();
-  participantRefresh();
-} else if (activeRuntimeType === "POKER_TABLE") {
-  pokerSync.start();
-  renderSyncDebug();
-  PokerParticipant.renderPokerTable(document.getElementById("poker-container"), pokerSeatState);
+function startRuntime() {
+  if (activeRuntimeType === "SESSION") {
+    sessionSync.start();
+    renderSyncDebug();
+    participantRefresh();
+  } else if (activeRuntimeType === "POKER_TABLE" || activeRuntimeType === "POKER_HOST") {
+    rememberCreatorSeat(pokerSeatState); // a chair brought from another phone is stored by host.html, not joined here
+    pokerSync.start();
+    renderSyncDebug();
+    drawPokerTable();
+  } else if (activeRuntimeType === "POKER_SEAT_CHOICE") {
+    openCreatorSeatChoice(creatorKey());
+  }
 }
+
+// A room link opened in a tab that already holds a seat or a session. The same room keeps it. A Poker table somewhere else (or
+// any other room, when what is held is a Poker seat) shows the join form with that code instead. What was held stays stored until
+// the person actually joins, so a link opened by mistake loses nothing: reloading brings it back.
+async function followRoomLink(code) {
+  const seat = pokerSeatState;
+  const session = participantState;
+  const runtime = activeRuntimeType;
+  const atTable = runtime !== "SESSION"; // any of the three Poker screens
+  const heldId = runtime === "SESSION" ? session.sessionId : runtime === "POKER_TABLE" ? seat.pokerTableId : creatorKey().pokerTableId;
+  const r = await getJson(`/api/rooms/${code}`);
+  if (seat !== pokerSeatState || session !== participantState || runtime !== activeRuntimeType) return; // the person moved on meanwhile
+  const room = r.status === 200 && r.json ? r.json : null;
+  if (room && room.runtimeId !== heldId && (atTable || room.runtimeType === "POKER_TABLE")) {
+    participantState = { sessionId: null, participantId: null, participantToken: null, displayName: null };
+    pokerSeatState = null;
+    activeRuntimeType = null;
+    showJoinForm();
+    return;
+  }
+  startRuntime();
+}
+
+const ownTable = linkedRoomCode ? creatorFor(linkedRoomCode) : null;
+if (ownTable) openCreatorTable(ownTable, linkedHostView);
+else if (linkedRoomCode && activeRuntimeType) followRoomLink(linkedRoomCode);
+else startRuntime();
 </script>
 <script src="/sessionSpanish.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

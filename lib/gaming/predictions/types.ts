@@ -25,7 +25,7 @@
  *     tier of the WON level (the consecutive correct prefix), and only
  *     levels the activation offers can be attempted.
  */
-export type PredictionContract = "COMPLETE_COUNT_V1" | "PROGRESSIVE_LADDER_V1";
+export type PredictionContract = "COMPLETE_COUNT_V1" | "PROGRESSIVE_LADDER_V1" | "SCORE_SCORER_MINUTE_V1";
 
 /**
  * State of one optional category in a progressive prediction. Distinct
@@ -781,5 +781,13 @@ export class InvalidPrizeTierLadderLevelError extends Error {
   constructor() {
     super("Prize tier ladder level must be a whole number from 1 to 4.");
     this.name = "InvalidPrizeTierLadderLevelError";
+  }
+}
+
+/** A raffle entry is eligibility for a draw, not a deliverable prize. */
+export class RaffleEntryNotRedeemableError extends Error {
+  constructor() {
+    super("RAFFLE_ENTRY_NOT_REDEEMABLE: The organizer must verify the draw; an entry is not a prize.");
+    this.name = "RaffleEntryNotRedeemableError";
   }
 }

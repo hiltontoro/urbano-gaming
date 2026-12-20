@@ -689,7 +689,7 @@ describe("access by authority class — real routes, in-memory repositories", ()
   it.each(CLASSES)("a member holding only %s sees URBANO Score and reads the matches", async (authorityClass) => {
     const page = openPortal({ session: person("uno", { classes: [authorityClass] }) });
     await loaded(page);
-    expect(page.doc.querySelector("#tab-score")!.textContent).toBe("URBANO Score");
+    expect(page.doc.querySelector("#tab-score")!.textContent).toBe("Score");
     expect(page.names()).toEqual(LISTED);
     expect(page.status()).toBe("1 partido.");
     const matchesCall = page.calls.find((c) => c.url === MATCHES)!;
@@ -1641,6 +1641,7 @@ describe("host applications", () => {
     return world.hostRepo.submitApplication(memberId, {
       venueName, cityArea: "Tegucigalpa", playingFields: 3, venueDescription: "Tres canchas sintéticas y dos torneos previos.",
       expectedWindow: "Enero 2027", expectedTeamCount: 8,
+      contactName: "Persona de contacto", contactPhone: "+504 9999 9999", contactEmail: "contacto@example.com", venueAddress: "Colonia Palmira, Tegucigalpa",
       confirmAllAdults: true, confirmIndependentScorekeepers: true, confirmPilotExclusions: true,
     });
   }
@@ -1657,6 +1658,7 @@ describe("host applications", () => {
     const page = await openedHosts();
     expect(page.text("#tab-hosts")).toBe("Anfitriones (1)");
     expect(cards(page)[0].textContent).toMatch(/Luis Pineda.*Canchas La 10 · Tegucigalpa.*Enero 2027/s);
+    expect(cards(page)[0].textContent).toMatch(/\+504 9999 9999.*contacto@example\.com.*Colonia Palmira/s); // URBANO can reach the applicant before deciding
 
     page.setConfirm(false);
     press(page, "Aprobar");

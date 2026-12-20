@@ -88,6 +88,7 @@ export function clearCookie(): string {
 }
 
 export function errorResponse(error: unknown) {
+  if (error && typeof error === "object" && "message" in error && String(error.message).includes("VERIFIED_EMAIL_REQUIRED")) return json({ error: "El titular del premio debe verificar su correo antes del canje.", code: "VERIFIED_EMAIL_REQUIRED" }, 403);
   if (error instanceof StationNotFoundError) return json({ error: "Not found.", code: "STATION_NOT_FOUND" }, 404);
   if (error instanceof StationClosedError) return json({ error: "Este puesto de canje está cerrado.", code: "STATION_CLOSED" }, 410, { "set-cookie": clearCookie() });
   if (error instanceof StationLockedError) return json({ error: "Demasiados intentos. Espera unos minutos.", code: "TOO_MANY_ATTEMPTS", retryAfterSeconds: error.retryAfterSeconds }, 429, { "retry-after": String(error.retryAfterSeconds) });

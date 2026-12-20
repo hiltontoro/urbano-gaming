@@ -18,6 +18,8 @@ import {
   PokerTableNotFoundError,
   PokerTableClosedError,
   PokerTableFullError,
+  PokerSeatTakenError,
+  PokerInvalidSeatError,
   PokerDisplayNameTakenError,
   NotEnoughSeatedPlayersError,
   InvalidDeckError,
@@ -57,6 +59,7 @@ function mapSeat(row: any): PokerSeatRecord {
     participantToken: row.participant_token,
     joinedAt: row.joined_at,
     stack: row.stack,
+    isHost: row.is_host === true,
   };
 }
 
@@ -128,6 +131,8 @@ function translateNamedError(error: { code?: string; message?: string }): Error 
     ["POKER_TABLE_NOT_FOUND", () => new PokerTableNotFoundError()],
     ["POKER_TABLE_CLOSED", () => new PokerTableClosedError()],
     ["POKER_TABLE_FULL", () => new PokerTableFullError()],
+    ["POKER_SEAT_TAKEN", () => new PokerSeatTakenError()],
+    ["POKER_SEAT_INVALID", () => new PokerInvalidSeatError()],
     ["NOT_ENOUGH_SEATED_PLAYERS", () => new NotEnoughSeatedPlayersError()],
     ["INVALID_DECK", () => new InvalidDeckError()],
     ["POKER_HAND_NOT_FOUND", () => new PokerHandNotFoundError()],
@@ -216,7 +221,9 @@ export class SupabasePokerRepository implements PokerRepository {
     displayName: string;
     normalizedDisplayName: string;
     participantToken: string;
-  }): Promise<PokerSeatRecord> {
+    seatNumber?: number;
+    isHost?: boolean;
+  }): Promise<Omit<PokerSeatRecord, "isHost">> {
     const { data, error } = await this.client.rpc("join_poker_table_atomically", {
       p_poker_seat_id: randomUUID(),
       p_poker_table_id: input.pokerTableId,
@@ -224,6 +231,9 @@ export class SupabasePokerRepository implements PokerRepository {
       p_normalized_display_name: input.normalizedDisplayName,
       p_participant_token: input.participantToken,
       p_joined_at: new Date().toISOString(),
+      // Both sent only when asked for, so a plain join also works against the six-argument function.
+      ...(input.seatNumber === undefined ? {} : { p_seat_number: input.seatNumber }),
+      ...(input.isHost ? { p_is_host: true } : {}),
     });
 
     if (error) {
@@ -234,6 +244,9 @@ export class SupabasePokerRepository implements PokerRepository {
         error.message.includes("poker_seats_table_display_name_unique")
       ) {
         throw new PokerDisplayNameTakenError();
+      }
+      if (error.code === "23505" && error.message.includes("poker_seats_table_seat_unique")) {
+        throw new PokerSeatTakenError();
       }
       throw error;
     }
@@ -315,6 +328,7 @@ export class SupabasePokerRepository implements PokerRepository {
   }
 
   async startHand(input: {
+    pokerHandId?: string;
     pokerTableId: string;
     dealerSeatNumber: number;
     dealtSeatNumbers: number[];
@@ -323,8 +337,9 @@ export class SupabasePokerRepository implements PokerRepository {
     preFlopFirstActorSeatNumber: number;
     deckOrder: string[];
   }): Promise<{ hand: PokerHandRecord; alreadyStarted: boolean }> {
+    const pokerHandId = input.pokerHandId ?? randomUUID();
     const { data, error } = await this.client.rpc("start_poker_hand_atomically", {
-      p_poker_hand_id: randomUUID(),
+      p_poker_hand_id: pokerHandId,
       p_poker_table_id: input.pokerTableId,
       p_dealer_seat_number: input.dealerSeatNumber,
       p_dealt_seat_numbers: input.dealtSeatNumbers,
@@ -337,6 +352,12 @@ export class SupabasePokerRepository implements PokerRepository {
     if (error) {
       const translated = translateNamedError(error);
       if (translated) throw translated;
+      // A late request for a hand that another one dealt and that has since ended: the insert hits the primary key
+      // and the whole call rolls back.
+      if (error.code === "23505" && error.message.includes("poker_hands_pkey")) {
+        const existing = await this.getHandById(pokerHandId);
+        if (existing) return { hand: existing, alreadyStarted: true };
+      }
       throw error;
     }
 

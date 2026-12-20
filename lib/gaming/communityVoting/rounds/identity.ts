@@ -1,3 +1,4 @@
+import { hasVerifiedEmail } from "../../emailOwnership";
 import { createClient } from "@supabase/supabase-js";
 
 import type { GamingRepository } from "../../db/gamingRepository";
@@ -19,7 +20,7 @@ export function mapAuthUserToEmailIdentity(user: unknown): EmailVerifiedIdentity
   const candidate = user as Record<string, unknown>;
   if (typeof candidate.id !== "string" || candidate.id.length === 0) return null;
   const hasEmail = typeof candidate.email === "string" && candidate.email.length > 0;
-  const confirmed = typeof candidate.email_confirmed_at === "string" && candidate.email_confirmed_at.length > 0;
+  const confirmed = hasVerifiedEmail({ email: hasEmail ? candidate.email as string : undefined, email_confirmed_at: typeof candidate.email_confirmed_at === "string" ? candidate.email_confirmed_at : undefined, app_metadata: (candidate.app_metadata ?? {}) as Record<string, unknown> });
   return { authUserId: candidate.id, emailVerified: hasEmail && confirmed };
 }
 

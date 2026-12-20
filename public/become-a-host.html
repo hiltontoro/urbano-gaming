@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Become a Host — URBANO Gaming</title>
+<title>Apply to Host Competitions — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -105,52 +105,94 @@
     .actions > * { flex: 1 1 100%; text-align: center; }
   }
   @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+  .lang-switch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; flex-shrink: 0; margin-left: auto; margin-right: 12px; }
+  .lang-switch button { font-family: inherit; font-size: 12px; font-weight: 700; letter-spacing: 0.06em; color: var(--muted); background: transparent; border: none; padding: 9px 12px; min-height: 44px; min-width: 44px; cursor: pointer; }
+  .lang-switch button[aria-pressed="true"] { color: var(--primary-ink, #0a0a0a); background: var(--primary-fill, #f5f1e8); }
+  .lang-switch button:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
 </style>
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/competitions-look.css">
+<link rel="stylesheet" href="/competitions-signin.css">
+<link rel="stylesheet" href="/competitions-portal.css">
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site">
 
-<div class="shell-header">
+<header class="shell-header">
   <div class="brand">
-    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
-    <span class="brand-word">URBANO</span>
+    <a class="brand-link" href="/" aria-label="URBANO Gaming"><img class="brand-logo" src="/assets/brand/urbano-horizontal.png" alt="URBANO" width="134" height="32" /></a>
     <span class="brand-badge">Gaming</span>
   </div>
-  <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
-</div>
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+    <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+    <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+  </div>
+    <div class="account account-group">
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in with URBANO</button>
+    </div>
+  </div>
+</header>
 <p class="signin-status" id="signin-status" role="status" aria-live="polite"></p>
 
 <a class="back-link" href="/">← Back to URBANO Gaming</a>
 
 <main class="content" id="main">
-  <h1 id="page-title">Become a Host</h1>
+  <p class="portal-eyebrow">Competitions</p>
+  <h1 id="page-title">Apply to Host Competitions</h1>
   <p>Run a private, invite-only tournament at your venue for adults you know, with URBANO Gaming keeping the bracket, the rosters and the results.</p>
 
   <details class="program" id="program-info" open>
-    <summary>About the pilot program</summary>
+    <summary>About hosting</summary>
     <div class="program-body">
-      <p><strong>Hosting is by application, not automatic.</strong> URBANO reviews every application. Approval is at URBANO's discretion and may be revoked.</p>
-      <p>The first program supports <strong>one private, invite-only pilot competition</strong> per approved host.</p>
+      <p><strong>Becoming a Competition Organizer is by application, not automatic.</strong> URBANO reviews every application. Approval is at URBANO's discretion and may be revoked.</p>
+      <p>The first program supports <strong>one private, invite-only competition</strong> per approved Competition Organizer.</p>
       <ul class="program-list">
         <li>Known adults only: everyone who plays, scores, or helps is an adult you know.</li>
-        <li>Four teams with at least four players each.</li>
-        <li>Two semifinals and one final.</li>
-        <li>Independent scorekeepers: each match is scored by someone who is not playing in it.</li>
+        <li>Soccer 5v5, 6v6, 7v7 or 8v8.</li>
+        <li>Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams.</li>
+        <li>Both teams report each score. The organizer resolves disagreements.</li>
         <li>You share the invitation links yourself, by hand. Nothing is sent automatically.</li>
       </ul>
-      <p>The pilot does <strong>not</strong> include entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration.</p>
-      <p>Approval lets you create and run this one pilot. It does not make you an URBANO employee, partner, or certified organizer, and it is not a permanent affiliation.</p>
+      <p>The competition does <strong>not</strong> include entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration.</p>
+      <p>Approval lets you create and run this one tournament as a Competition Organizer. It does not make you an URBANO employee or partner, it gives you no other role in URBANO Gaming (for example hosting a game session or a poker table), and it is not a permanent affiliation.</p>
       <p id="apply-requirements" hidden>Anyone can read this page. To apply you need to sign in with URBANO and have a display name.</p>
     </div>
   </details>
 
   <div id="app" aria-busy="true">
-    <div class="empty-state" id="checking-state">Checking whether host applications are open…</div>
+    <div class="empty-state" id="checking-state">Checking whether applications to host competitions are open…</div>
   </div>
 </main>
 
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/competitionsI18n.es.js"></script>
+<script src="/competitionsI18n.js"></script>
+<script src="/competitionsBack.js"></script>
 <script src="/urbanoAuth.js"></script>
 <script src="/hostAvailability.js"></script>
 <script>
+// Server sentences are shown in the reader's language; codes, field names and sentences it does not know stay exactly as they are.
+function readable(json) {
+  const i18n = window.CompetitionsI18n;
+  if (i18n && json && typeof json === "object") {
+    if (typeof json.error === "string") json.error = i18n.serverMessage(json.error);
+    if (Array.isArray(json.problems)) json.problems.forEach((p) => { if (p && typeof p.message === "string") p.message = i18n.serverMessage(p.message); });
+  }
+  return json;
+}
+// The words here are English; /competitionsI18n.es.js holds the Spanish. Without it, say() just fills in the values.
+function say(source) {
+  const values = Array.prototype.slice.call(arguments, 1);
+  const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+  return i18n ? i18n.t(source, values) : source.replace(/\{(\d+)\}/g, (whole, n) => (n < values.length ? String(values[n]) : whole));
+}
+// Dates follow the chosen language; in English they keep the browser's own format, as before.
+function uiLocale() {
+  const i18n = typeof window !== "undefined" ? window.CompetitionsI18n : undefined;
+  return i18n ? i18n.locale() : undefined;
+}
 // UG-CR-GATE-091: this page is CLOSED until the server says, in this page load, that host applications are open. Nothing that
 // invites an application — the header sign-in control and its one-time-code panel, the "Sign in to apply" button, the display-name
 // step, the application form — exists, is wired up, or is fetched until then. A pending answer, a failed or timed-out request, a
@@ -164,10 +206,11 @@ const programInfo = document.getElementById("program-info");
 // Every server- or user-supplied string below reaches the DOM through
 // textContent, .value or setAttribute — never through innerHTML. el() is
 // used only for STATIC shells that contain no interpolated value.
+// Only for markup this page wrote itself: the shells hold no data, so every word in them is the page's own.
 function el(html) {
   const div = document.createElement("div");
   div.innerHTML = html.trim();
-  return div.firstElementChild;
+  return window.CompetitionsI18n ? window.CompetitionsI18n.translate(div.firstElementChild) : div.firstElementChild;
 }
 
 function node(tag, className, text) {
@@ -188,7 +231,7 @@ async function authedFetch(path, options) {
     if (token) headers.authorization = "Bearer " + token;
     const res = await fetch(path, Object.assign({ cache: "no-store", signal: controller.signal }, options, { headers }));
     const json = await res.json().catch(() => null);
-    return { status: res.status, json };
+    return { status: res.status, json: readable(json) };
   } catch (err) {
     return { status: 0, json: null };
   } finally {
@@ -198,9 +241,9 @@ async function authedFetch(path, options) {
 
 /** Plain-language message for a failed response. Server text is used only for the typed host errors, which are already written for people. */
 function messageFor(res, fallback) {
-  if (res.status === 0) return "We could not reach URBANO. Check your connection and try again.";
-  if (res.status === 401) return "Please sign in again to continue.";
-  if (res.status === 503) return "Become a Host is not open yet.";
+  if (res.status === 0) return say("We could not reach URBANO. Check your connection and try again.");
+  if (res.status === 401) return say("Please sign in again to continue.");
+  if (res.status === 503) return say("Applications to host competitions are not open yet.");
   if (res.json && typeof res.json.error === "string" && res.status >= 400 && res.status < 500) return res.json.error;
   return fallback;
 }
@@ -209,24 +252,33 @@ function formatDate(iso) {
   if (!iso) return "";
   const d = new Date(iso);
   if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+  return d.toLocaleDateString(uiLocale(), { year: "numeric", month: "long", day: "numeric" });
 }
 
 // ---- Application form ---------------------------------------------------
 
 const FIELDS = [
-  { key: "venueName", label: "Venue or organization name", type: "text", minlength: 2, maxlength: 80, autocomplete: "organization", hint: "2–80 characters." },
-  { key: "cityArea", label: "City or area", type: "text", minlength: 2, maxlength: 80, autocomplete: "address-level2", hint: "2–80 characters." },
-  { key: "playingFields", label: "Number of playing fields", type: "number", min: 1, max: 50, inputmode: "numeric", hint: "A whole number from 1 to 50." },
-  { key: "venueDescription", label: "Your venue and tournament experience", type: "textarea", minlength: 20, maxlength: 800, hint: "A few sentences about your venue and any tournaments you have run (20–800 characters)." },
-  { key: "expectedWindow", label: "When do you expect to run the pilot?", type: "text", minlength: 3, maxlength: 100, hint: "A date or a window, for example \"weekend of 14 November\" or \"late November\"." },
-  { key: "expectedTeamCount", label: "How many teams do you expect to invite?", type: "number", min: 4, max: 16, inputmode: "numeric", hint: "The pilot runs with four teams. Tell us how many you expect to invite (4–16)." },
+  // Founder decision 2026-12-11: URBANO needs to reach the person responsible before it approves anything.
+  { key: "contactName", label: say("Full name of the person responsible"), type: "text", minlength: 2, maxlength: 80, autocomplete: "name", hint: say("2–80 characters.") },
+  { key: "contactPhone", label: say("Phone number"), type: "tel", minlength: 8, maxlength: 30, autocomplete: "tel", hint: say("With country and area code, for example +1 555 010 2030.") },
+  { key: "contactEmail", label: say("Contact email"), type: "email", maxlength: 254, autocomplete: "email", hint: say("Where URBANO can write to you. Your contact details are visible to you and to URBANO reviewers.") },
+  { key: "venueAddress", label: say("Venue address"), type: "text", minlength: 5, maxlength: 160, autocomplete: "street-address", hint: say("Street and number, so URBANO can find the venue (5–160 characters).") },
+  { key: "venueName", label: say("Venue or organization name"), type: "text", minlength: 2, maxlength: 80, autocomplete: "organization", hint: say("2–80 characters.") },
+  { key: "cityArea", label: say("City or area"), type: "text", minlength: 2, maxlength: 80, autocomplete: "address-level2", hint: say("2–80 characters.") },
+  { key: "playingFields", label: say("Number of playing fields"), type: "number", min: 1, max: 50, inputmode: "numeric", hint: say("A whole number from 1 to 50.") },
+  { key: "venueDescription", label: say("Your venue and tournament experience"), type: "textarea", minlength: 20, maxlength: 800, hint: say("A few sentences about your venue and any tournaments you have run (20–800 characters).") },
+  { key: "expectedWindow", label: say("When do you expect to run the tournament?"), type: "text", minlength: 3, maxlength: 100, hint: say("A date or a window, for example \"weekend of 14 November\" or \"late November\".") },
+  { key: "expectedTeamCount", label: say("How many teams do you expect to invite?"), type: "number", min: 4, max: 16, inputmode: "numeric", hint: say("Knockout: 4, 8 or 16. League: 5 to 10.") },
 ];
 
+// Which of the three steps each answer is asked in: who to contact, the venue, the tournament.
+const STEPS = [["contactName", "contactPhone", "contactEmail", "venueAddress"], ["venueName", "cityArea", "playingFields", "venueDescription"], ["expectedWindow", "expectedTeamCount", "confirmations"]];
+const stepOf = (key) => STEPS.findIndex((keys) => keys.includes(key));
+
 const CONFIRMS = [
-  { key: "confirmAllAdults", text: "Everyone who plays, scores, or helps in this tournament is an adult I know." },
-  { key: "confirmIndependentScorekeepers", text: "Every match will be scored by someone who is not playing in it." },
-  { key: "confirmPilotExclusions", text: "I understand the pilot has no entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration." },
+  { key: "confirmAllAdults", text: say("Everyone who plays, scores, or helps in this tournament is an adult I know.") },
+  { key: "confirmIndependentScorekeepers", text: say("Every match will be scored by someone who is not playing in it.") },
+  { key: "confirmPilotExclusions", text: say("I understand the tournament has no entry fees, prizes, sponsorships, minors, public statistics, automated invitations, or open registration.") },
 ];
 
 function fieldBlock(spec) {
@@ -276,20 +328,27 @@ function validateForm(form) {
   const text = (key) => (form.querySelector("#f-" + key).value || "").trim();
   const whole = (key) => { const v = form.querySelector("#f-" + key).value; return /^\d+$/.test(String(v).trim()) ? Number(v) : NaN; };
   const lengthOk = (value, min, max) => value.length >= min && value.length <= max;
+  const digits = (value) => value.replace(/[^0-9]/g, "").length;
+  const phoneOk = (value) => value.length <= 30 && /^\+?[0-9 ().-]+$/.test(value) && digits(value) >= 8 && digits(value) <= 15;
+  const emailOk = (value) => value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   const rules = [
-    ["venueName", lengthOk(text("venueName"), 2, 80), "Enter the venue or organization name (2–80 characters)."],
-    ["cityArea", lengthOk(text("cityArea"), 2, 80), "Enter the city or area (2–80 characters)."],
-    ["playingFields", whole("playingFields") >= 1 && whole("playingFields") <= 50, "Enter a whole number of playing fields from 1 to 50."],
-    ["venueDescription", lengthOk(text("venueDescription"), 20, 800), "Describe your venue and experience in 20–800 characters."],
-    ["expectedWindow", lengthOk(text("expectedWindow"), 3, 100), "Enter a date or window (3–100 characters)."],
-    ["expectedTeamCount", whole("expectedTeamCount") >= 4 && whole("expectedTeamCount") <= 16, "Enter how many teams you expect, from 4 to 16."],
+    ["contactName", lengthOk(text("contactName"), 2, 80), say("Enter the name of the person responsible (2–80 characters).")],
+    ["contactPhone", phoneOk(text("contactPhone")), say("Enter a phone number with 8 to 15 digits, for example +1 555 010 2030.")],
+    ["contactEmail", emailOk(text("contactEmail")), say("Enter a valid email address.")],
+    ["venueAddress", lengthOk(text("venueAddress"), 5, 160), say("Enter the venue address (5–160 characters).")],
+    ["venueName", lengthOk(text("venueName"), 2, 80), say("Enter the venue or organization name (2–80 characters).")],
+    ["cityArea", lengthOk(text("cityArea"), 2, 80), say("Enter the city or area (2–80 characters).")],
+    ["playingFields", whole("playingFields") >= 1 && whole("playingFields") <= 50, say("Enter a whole number of playing fields from 1 to 50.")],
+    ["venueDescription", lengthOk(text("venueDescription"), 20, 800), say("Describe your venue and experience in 20–800 characters.")],
+    ["expectedWindow", lengthOk(text("expectedWindow"), 3, 100), say("Enter a date or window (3–100 characters).")],
+    ["expectedTeamCount", whole("expectedTeamCount") >= 4 && whole("expectedTeamCount") <= 16, say("Enter how many teams you expect, from 4 to 16.")],
   ];
   for (const [key, ok, message] of rules) {
     const input = setFieldError(form, key, ok ? "" : message);
     if (!ok) problems.push({ key, input });
   }
   const allChecked = CONFIRMS.every((c) => form.querySelector("#c-" + c.key).checked);
-  const confirmInput = setFieldError(form, "confirmations", allChecked ? "" : "Please confirm all three statements to apply.");
+  const confirmInput = setFieldError(form, "confirmations", allChecked ? "" : say("Please confirm all three statements to apply."));
   if (!allChecked) problems.push({ key: "confirmations", input: form.querySelector("#c-" + CONFIRMS[0].key) });
   return problems;
 }
@@ -306,30 +365,49 @@ function buildApplicationPayload(form) {
     confirmAllAdults: form.querySelector("#c-confirmAllAdults").checked,
     confirmIndependentScorekeepers: form.querySelector("#c-confirmIndependentScorekeepers").checked,
     confirmPilotExclusions: form.querySelector("#c-confirmPilotExclusions").checked,
+    contactName: text("contactName"),
+    contactPhone: text("contactPhone"),
+    contactEmail: text("contactEmail"),
+    venueAddress: text("venueAddress"),
   };
 }
 
 function renderApplicationForm(authState, intro) {
   const card = el(`<section class="card accent" aria-labelledby="apply-title">
-    <h2 id="apply-title">Apply to host</h2>
+    <h2 id="apply-title">Apply to Host Competitions</h2>
     <p class="applying-as"></p>
     <p class="hint-required">All fields are required.</p>
     <form id="host-form" novalidate>
       <div id="form-error" class="error-summary" role="alert" tabindex="-1" hidden></div>
-      <div id="fields"></div>
-      <fieldset class="group" id="confirm-group" aria-describedby="err-confirmations">
-        <legend class="group-legend">Please confirm</legend>
-        <div id="confirms"></div>
-        <p class="field-error" id="err-confirmations" hidden></p>
-      </fieldset>
-      <button type="submit" class="btn-primary" id="submit-btn">Submit application</button>
+      <div class="steps" aria-hidden="true"><i class="on"></i><i></i><i></i></div>
+      <p class="step-count" id="step-count" role="status"></p>
+      <div class="step-page" data-step="1"></div>
+      <div class="step-page" data-step="2" hidden></div>
+      <div class="step-page" data-step="3" hidden>
+        <fieldset class="group" id="confirm-group" aria-describedby="err-confirmations">
+          <legend class="group-legend">Please confirm</legend>
+          <div id="confirms"></div>
+          <p class="field-error" id="err-confirmations" hidden></p>
+        </fieldset>
+      </div>
+      <div class="step-actions">
+        <button type="button" class="btn-primary" id="next-btn">Continue →</button>
+        <button type="submit" class="btn-primary" id="submit-btn" hidden>Submit application</button>
+        <button type="button" class="btn-secondary" id="back-btn" hidden>Back</button>
+      </div>
       <p class="msg" id="form-status" role="status"></p>
     </form>
   </section>`);
-  card.querySelector(".applying-as").textContent = intro || ("Applying as " + (authState.displayName || "") + ". Your display name is shown to URBANO reviewers.");
+  card.querySelector(".applying-as").textContent = intro || (say("Applying as {0}. Your display name is shown to URBANO reviewers.", (authState.displayName || "")));
   const form = card.querySelector("#host-form");
-  const fields = card.querySelector("#fields");
-  for (const spec of FIELDS) fields.appendChild(fieldBlock(spec));
+  const pages = Array.from(card.querySelectorAll(".step-page"));
+  const confirmGroup = card.querySelector("#confirm-group");
+  for (const spec of FIELDS) {
+    const page = pages[stepOf(spec.key)];
+    page.insertBefore(fieldBlock(spec), page.querySelector("#confirm-group"));
+  }
+  // The account's own address is the natural contact; the applicant can change it.
+  if (authState.email) form.querySelector("#f-contactEmail").value = authState.email;
   const confirms = card.querySelector("#confirms");
   for (const c of CONFIRMS) {
     const row = node("div", "checkbox-row");
@@ -349,6 +427,51 @@ function renderApplicationForm(authState, intro) {
   const statusEl = card.querySelector("#form-status");
   let submitting = false;
 
+  // Three short steps instead of one long list. All fields stay in the form; only the current step is shown.
+  const nextBtn = card.querySelector("#next-btn");
+  const backBtn = card.querySelector("#back-btn");
+  const stepCount = card.querySelector("#step-count");
+  let step = 0;
+  function showStep(index) {
+    step = index;
+    pages.forEach((page, i) => { page.hidden = i !== index; });
+    card.querySelectorAll(".steps i").forEach((mark, i) => { mark.className = i <= index ? "on" : ""; });
+    const names = [say("Contact"), say("Your venue"), say("The tournament")];
+    stepCount.textContent = say("Step {0} of 3 · {1}", index + 1, names[index]);
+    backBtn.hidden = index === 0;
+    nextBtn.hidden = index === 2;
+    submitBtn.hidden = index !== 2;
+  }
+  function refuse(problems, summary) {
+    if (summary) showSummary(summary);
+    else showSummary(problems.length === 1 ? say("Please fix the problem below and submit again.") : say("Please fix the {0} problems below and submit again.", problems.length));
+    const first = problems[0].input;
+    if (first) first.focus();
+  }
+  // Leaving a step checks that step only.
+  function advance() {
+    errorBox.hidden = true;
+    const all = validateForm(form);
+    const here = all.filter((problem) => stepOf(problem.key) === step);
+    // What belongs to a later step is not complained about yet.
+    for (const problem of all) if (stepOf(problem.key) > step) setFieldError(form, problem.key, "");
+    if (here.length) return refuse(here, say("Check the marked fields to continue."));
+    showStep(step + 1);
+    const first = pages[step].querySelector("input, textarea");
+    if (first) first.focus();
+  }
+  nextBtn.addEventListener("click", advance);
+  backBtn.addEventListener("click", () => { errorBox.hidden = true; showStep(step - 1); });
+  form.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.tagName === "INPUT" && step < 2) {
+      event.preventDefault();
+      advance();
+    }
+  });
+  showStep(0);
+  // With the form on screen the program's description is one tap away, not in front of it.
+  programInfo.open = false;
+
   function showSummary(message) {
     errorBox.textContent = message;
     errorBox.hidden = false;
@@ -361,14 +484,13 @@ function renderApplicationForm(authState, intro) {
     errorBox.hidden = true;
     const problems = validateForm(form);
     if (problems.length > 0) {
-      showSummary("Please fix the " + (problems.length === 1 ? "problem" : problems.length + " problems") + " below and submit again.");
-      const first = problems[0].input;
-      if (first) first.focus();
+      showStep(stepOf(problems[0].key));
+      refuse(problems);
       return;
     }
     submitting = true;
     submitBtn.disabled = true;
-    statusEl.textContent = "Submitting your application…";
+    statusEl.textContent = say("Submitting your application…");
     const res = await authedFetch("/api/gaming/host/applications", { method: "POST", body: JSON.stringify(buildApplicationPayload(form)) });
     if (res.status === 201) {
       statusEl.textContent = "";
@@ -386,13 +508,14 @@ function renderApplicationForm(authState, intro) {
     if (res.status === 400 && res.json && typeof res.json.field === "string") {
       const key = FIELDS.some((f) => f.key === res.json.field) ? res.json.field : (res.json.field === "confirmations" ? "confirmations" : null);
       if (key) {
-        const input = setFieldError(form, key, key === "confirmations" ? "Please confirm all three statements to apply." : "Please check this field and try again.");
-        showSummary("Please fix the problem below and submit again.");
+        const input = setFieldError(form, key, key === "confirmations" ? say("Please confirm all three statements to apply.") : say("Please check this field and try again."));
+        showStep(stepOf(key));
+        showSummary(say("Please fix the problem below and submit again."));
         if (input) input.focus();
         return;
       }
     }
-    showSummary(messageFor(res, "We could not submit your application. Please try again."));
+    showSummary(messageFor(res, say("We could not submit your application. Please try again.")));
   });
   return card;
 }
@@ -407,13 +530,18 @@ function summaryRow(dl, term, value) {
 /** The applicant's own submission, shown back to them. Every value is set as text. */
 function renderApplicationSummary(application) {
   const dl = node("dl", "summary");
-  summaryRow(dl, "Venue or organization", application.venueName);
-  summaryRow(dl, "City or area", application.cityArea);
-  summaryRow(dl, "Playing fields", String(application.playingFields));
-  summaryRow(dl, "Venue and tournament experience", application.venueDescription);
-  summaryRow(dl, "Expected date or window", application.expectedWindow);
-  summaryRow(dl, "Teams expected", String(application.expectedTeamCount));
-  if (application.submittedAt) summaryRow(dl, "Submitted", formatDate(application.submittedAt));
+  summaryRow(dl, say("Venue or organization"), application.venueName);
+  summaryRow(dl, say("City or area"), application.cityArea);
+  summaryRow(dl, say("Playing fields"), String(application.playingFields));
+  summaryRow(dl, say("Venue and tournament experience"), application.venueDescription);
+  summaryRow(dl, say("Expected date or window"), application.expectedWindow);
+  summaryRow(dl, say("Teams expected"), String(application.expectedTeamCount));
+  // Absent only on an application submitted before these were required.
+  if (application.venueAddress) summaryRow(dl, say("Venue address"), application.venueAddress);
+  if (application.contactName) summaryRow(dl, say("Person responsible"), application.contactName);
+  if (application.contactPhone) summaryRow(dl, say("Phone number"), application.contactPhone);
+  if (application.contactEmail) summaryRow(dl, say("Contact email"), application.contactEmail);
+  if (application.submittedAt) summaryRow(dl, say("Submitted"), formatDate(application.submittedAt));
   return dl;
 }
 
@@ -435,14 +563,14 @@ function addParagraph(parent, text) {
 }
 
 function renderUnderReview(status) {
-  const card = statusCard("Application under review", "Under review", "gold");
+  const card = statusCard(say("Application under review"), say("Under review"), "gold");
   const body = card.querySelector(".status-body");
-  addParagraph(body, "Thank you. URBANO is reviewing your application. Approval is at URBANO's discretion, and the result will appear on this page.");
-  addParagraph(body, "You can withdraw your application while it is under review.");
+  addParagraph(body, say("Thank you. URBANO is reviewing your application. Approval is at URBANO's discretion, and the result will appear on this page."));
+  addParagraph(body, say("You can withdraw your application while it is under review."));
   body.appendChild(renderApplicationSummary(status.application));
 
   const actions = node("div", "actions");
-  const withdrawBtn = node("button", "btn-secondary", "Withdraw application");
+  const withdrawBtn = node("button", "btn-secondary", say("Withdraw application"));
   withdrawBtn.type = "button";
   actions.appendChild(withdrawBtn);
   body.appendChild(actions);
@@ -454,12 +582,12 @@ function renderUnderReview(status) {
     if (body.querySelector(".confirm-panel")) return;
     const panel = node("div", "confirm-panel");
     panel.setAttribute("role", "group");
-    panel.setAttribute("aria-label", "Confirm withdrawal");
-    addParagraph(panel, "Withdraw your application? You can apply again later.");
+    panel.setAttribute("aria-label", say("Confirm withdrawal"));
+    addParagraph(panel, say("Withdraw your application? You can apply again later."));
     const row = node("div", "actions");
-    const confirmBtn = node("button", "btn-primary", "Yes, withdraw");
+    const confirmBtn = node("button", "btn-primary", say("Yes, withdraw"));
     confirmBtn.type = "button";
-    const keepBtn = node("button", "btn-secondary", "Keep my application");
+    const keepBtn = node("button", "btn-secondary", say("Keep my application"));
     keepBtn.type = "button";
     row.appendChild(confirmBtn);
     row.appendChild(keepBtn);
@@ -480,7 +608,7 @@ function renderUnderReview(status) {
       busy = true;
       confirmBtn.disabled = true;
       feedback.className = "msg";
-      feedback.textContent = "Withdrawing…";
+      feedback.textContent = say("Withdrawing…");
       const res = await authedFetch("/api/gaming/host/applications/" + encodeURIComponent(status.application.publicCode) + "/withdraw", { method: "POST", body: "{}" });
       if (res.status === 200 || res.status === 409) {
         await renderApp(true);
@@ -489,30 +617,53 @@ function renderUnderReview(status) {
       busy = false;
       confirmBtn.disabled = false;
       feedback.className = "msg error";
-      feedback.textContent = messageFor(res, "We could not withdraw your application. Please try again.");
+      feedback.textContent = messageFor(res, say("We could not withdraw your application. Please try again."));
     });
   });
   return card;
 }
 
 function renderApproved(status) {
-  const card = statusCard("Your host application was approved", "Approved", "good");
+  const card = statusCard(say("Your Competition Organizer application was approved"), say("Approved"), "good");
   const body = card.querySelector(".status-body");
-  addParagraph(body, "You can now create your one private pilot competition. Your access covers this single pilot. It does not make you an URBANO employee, partner, or certified organizer, and URBANO may revoke it.");
-  addParagraph(body, "Once you create the pilot, it cannot be replaced. Choose a name your teams will recognize.");
+  addParagraph(body, say("You can now create one private soccer competition as a Competition Organizer. Your access covers this tournament. It does not make you an URBANO employee or partner, it gives you no other role in URBANO Gaming, and URBANO may revoke it."));
+  addParagraph(body, say("Once you create the tournament, it cannot be replaced. Choose a name your teams will recognize."));
 
   const form = el(`<form id="pilot-form" novalidate>
     <div class="field">
-      <label for="pilot-name">Name of your pilot competition</label>
+      <label for="pilot-name">Competition name</label>
       <p class="hint" id="hint-pilot-name">3–80 characters.</p>
       <input id="pilot-name" name="name" type="text" required minlength="3" maxlength="80" autocomplete="off" aria-describedby="hint-pilot-name err-pilot-name" />
       <p class="field-error" id="err-pilot-name" hidden></p>
     </div>
-    <button type="submit" class="btn-primary" id="pilot-submit">Create my pilot competition</button>
+    <div class="field"><label for="host-activity">Format</label><select id="host-activity"><option value="SOCCER_5V5">Soccer 5v5</option><option value="SOCCER_6V6">Soccer 6v6</option><option value="SOCCER_7V7">Soccer 7v7</option><option value="SOCCER_8V8">Soccer 8v8</option></select><label for="host-kind">Structure</label>
+      <select id="host-kind"><option value="KNOCKOUT">Knockout</option><option value="LEAGUE">League · single round-robin</option></select>
+    </div>
+    <div class="field"><label for="host-count">Teams</label><select id="host-count"></select></div>
+    <p class="hint" aria-live="polite" id="host-summary"></p>
+    <button type="submit" class="btn-primary" id="pilot-submit">Create my competition</button>
     <p class="msg" id="pilot-status" role="status"></p>
   </form>`);
   body.appendChild(form);
 
+  const kind = form.querySelector("#host-kind");
+  const count = form.querySelector("#host-count");
+  function summary() {
+    const n = Number(count.value);
+    form.querySelector("#host-summary").textContent = say("{0} matches. Approve exactly {1} teams before the registration deadline.", (kind.value === "LEAGUE" ? n*(n-1)/2 : n-1), n);
+  }
+  function populate() {
+    count.replaceChildren();
+    for (const n of kind.value === "LEAGUE" ? [5,6,7,8,9,10] : [4,8,16]) {
+      const option = document.createElement("option");
+      option.value = option.textContent = String(n);
+      count.appendChild(option);
+    }
+    summary();
+  }
+  populate();
+  kind.addEventListener("change", populate);
+  count.addEventListener("change", summary);
   const input = form.querySelector("#pilot-name");
   const err = form.querySelector("#err-pilot-name");
   const submit = form.querySelector("#pilot-submit");
@@ -523,7 +674,7 @@ function renderApproved(status) {
     if (busy) return;
     const name = (input.value || "").trim();
     if (name.length < 3 || name.length > 80) {
-      err.textContent = "Enter a name of 3–80 characters.";
+      err.textContent = say("Enter a name of 3–80 characters.");
       err.hidden = false;
       input.setAttribute("aria-invalid", "true");
       input.focus();
@@ -534,8 +685,8 @@ function renderApproved(status) {
     busy = true;
     submit.disabled = true;
     feedback.className = "msg";
-    feedback.textContent = "Creating your pilot…";
-    const res = await authedFetch("/api/gaming/host/competition", { method: "POST", body: JSON.stringify({ name }) });
+    feedback.textContent = say("Creating your competition…");
+    const res = await authedFetch("/api/gaming/host/competition", { method: "POST", body: JSON.stringify({ name, activityKey: form.querySelector("#host-activity").value, structure: { kind: kind.value, teamCount: Number(count.value) } }) });
     if (res.status === 201 || res.status === 403 || res.status === 409) {
       // 201: created. 403/409: already created or access changed — show the truthful current state.
       await renderApp(true);
@@ -544,24 +695,30 @@ function renderApproved(status) {
     busy = false;
     submit.disabled = false;
     feedback.className = "msg error";
-    feedback.textContent = messageFor(res, "We could not create your pilot. Please try again.");
+    feedback.textContent = messageFor(res, say("We could not create your competition. Please try again."));
   });
   return card;
 }
 
 function renderPilotCreated(status) {
-  const card = statusCard("Your approved pilot has already been created", "Pilot created", "good");
+  const card = statusCard(say("Your approved competition has already been created"), say("Competition created"), "good");
   const body = card.querySelector(".status-body");
   const name = status.application.competitionName;
   if (name) {
     const p = node("p");
-    p.appendChild(document.createTextNode("Your pilot: "));
+    p.appendChild(document.createTextNode(say("Your competition: ")));
     p.appendChild(node("strong", null, name));
     body.appendChild(p);
   }
-  addParagraph(body, "Use the organizer tools to add teams and create the invitation links you share by hand. Your access covers this one pilot only.");
+  const state = status.application.competitionState;
+  if (state === "COMPLETE" || state === "CANCELLED_WITHOUT_CHAMPION") {
+    // A finished pilot is not administered any more, so no Organizer Access is offered for it.
+    addParagraph(body, say("This competition has ended, so there is nothing left to administer. Your access covered this one tournament only."));
+    return card;
+  }
+  addParagraph(body, say("Use Organizer Access to save your plan, open registration and review team entries. Your access covers this one tournament only."));
   const actions = node("div", "actions");
-  const link = node("a", "btn-link", "Open organizer tools");
+  const link = node("a", "btn-link", say("Organizer Access"));
   link.setAttribute("href", "/competitions-admin.html");
   actions.appendChild(link);
   body.appendChild(actions);
@@ -569,11 +726,11 @@ function renderPilotCreated(status) {
 }
 
 function renderNotApproved() {
-  const card = statusCard("Your application was not approved", "Not approved", "bad");
+  const card = statusCard(say("Your application was not approved"), say("Not approved"), "bad");
   const body = card.querySelector(".status-body");
-  addParagraph(body, "URBANO reviews applications at its discretion. You are welcome to submit a new application if your plans change.");
+  addParagraph(body, say("URBANO reviews applications at its discretion. You are welcome to submit a new application if your plans change."));
   const actions = node("div", "actions");
-  const again = node("button", "btn-secondary", "Submit a new application");
+  const again = node("button", "btn-secondary", say("Submit a new application"));
   again.type = "button";
   again.addEventListener("click", () => showFreshForm());
   actions.appendChild(again);
@@ -582,11 +739,11 @@ function renderNotApproved() {
 }
 
 function renderWithdrawn() {
-  const card = statusCard("You withdrew your application", "Withdrawn");
+  const card = statusCard(say("You withdrew your application"), say("Withdrawn"));
   const body = card.querySelector(".status-body");
-  addParagraph(body, "Nothing further will happen with that application. You can apply again whenever you like.");
+  addParagraph(body, say("Nothing further will happen with that application. You can apply again whenever you like."));
   const actions = node("div", "actions");
-  const again = node("button", "btn-secondary", "Submit a new application");
+  const again = node("button", "btn-secondary", say("Submit a new application"));
   again.type = "button";
   again.addEventListener("click", () => showFreshForm());
   actions.appendChild(again);
@@ -595,12 +752,12 @@ function renderWithdrawn() {
 }
 
 function renderRevoked(status) {
-  const card = statusCard("Your hosting access has been revoked", "Access revoked", "bad");
+  const card = statusCard(say("Your Competition Organizer access has been revoked"), say("Access revoked"), "bad");
   const body = card.querySelector(".status-body");
-  addParagraph(body, "You can no longer administer the pilot or create a new one. The competition and its records are kept.");
+  addParagraph(body, say("You can no longer administer the competition or create a new one. The competition and its records are kept."));
   if (status.application.competitionName) {
     const p = node("p");
-    p.appendChild(document.createTextNode("Your pilot: "));
+    p.appendChild(document.createTextNode(say("Your competition: ")));
     p.appendChild(node("strong", null, status.application.competitionName));
     body.appendChild(p);
   }
@@ -632,7 +789,7 @@ function openSignInPanel(event) {
 function renderSignedOut() {
   const card = el(`<section class="card accent" aria-labelledby="signin-title">
     <h2 id="signin-title">Sign in to apply</h2>
-    <p>You can read everything about the pilot above. To apply, sign in with URBANO: log in with your email and password, or create an account (a code verifies your email and you choose a display name).</p>
+    <p>You can read everything about hosting above. To apply, sign in with URBANO: log in with your email and password, or create an account (a code verifies your email and you choose a display name).</p>
     <div class="actions"><button type="button" class="btn-primary" id="signin-to-apply">Sign in with URBANO to apply</button></div>
   </section>`);
   card.querySelector("#signin-to-apply").addEventListener("click", openSignInPanel);
@@ -663,7 +820,7 @@ function renderProfileForm() {
     if (busy) return;
     const name = (input.value || "").trim();
     if (name.length < 1 || name.length > 40) {
-      err.textContent = "Enter a display name of 1–40 characters.";
+      err.textContent = say("Enter a display name of 1–40 characters.");
       err.hidden = false;
       input.setAttribute("aria-invalid", "true");
       input.focus();
@@ -674,7 +831,7 @@ function renderProfileForm() {
     busy = true;
     submit.disabled = true;
     let result;
-    try { result = await UrbanoAuth.completeProfile(name); } catch (e) { result = { status: "error", message: "We could not save your display name. Please try again." }; }
+    try { result = await UrbanoAuth.completeProfile(name); } catch (e) { result = { status: "error", message: say("We could not save your display name. Please try again.") }; }
     if (result && result.status === "authenticated") {
       // completeProfile fires no auth event, so this page re-renders itself.
       await renderApp(true);
@@ -682,7 +839,7 @@ function renderProfileForm() {
     }
     busy = false;
     submit.disabled = false;
-    err.textContent = (result && typeof result.message === "string" && result.message) || "We could not save your display name. Please try again.";
+    err.textContent = (result && typeof result.message === "string" && result.message) || say("We could not save your display name. Please try again.");
     err.hidden = false;
     input.focus();
   });
@@ -736,7 +893,7 @@ function mountError(message) {
   renderedKey = null;
   const box = node("div", "empty-state");
   box.appendChild(node("p", null, message));
-  const retry = node("button", "btn-secondary", "Try again");
+  const retry = node("button", "btn-secondary", say("Try again"));
   retry.type = "button";
   retry.addEventListener("click", () => renderApp(true));
   box.appendChild(retry);
@@ -750,7 +907,7 @@ async function renderApp(force) {
     authState = await UrbanoAuth.getState();
   } catch (e) {
     if (myGeneration !== renderGeneration) return;
-    mountError("We could not check your sign-in.");
+    mountError(say("We could not check your sign-in."));
     return;
   }
   if (myGeneration !== renderGeneration) return;
@@ -773,7 +930,7 @@ async function renderApp(force) {
   // Check the status before reading any collection: an unavailable or failed
   // response must never be mistaken for "you have not applied".
   if (res.status !== 200 || !res.json) {
-    mountError(messageFor(res, "We could not load your host application."));
+    mountError(messageFor(res, say("We could not load your application.")));
     return;
   }
   const status = res.json;
@@ -796,7 +953,7 @@ async function renderApp(force) {
   else if (phase === "NOT_APPROVED") mount(renderNotApproved(), true);
   else if (phase === "WITHDRAWN") mount(renderWithdrawn(), true);
   else if (phase === "ACCESS_REVOKED") mount(renderRevoked(status), true);
-  else mountError("We could not load your host application.");
+  else mountError(say("We could not load your application."));
 }
 
 /** The closed state: the program is still explained above, but nothing here leads into an application. */
@@ -805,9 +962,9 @@ function showClosed() {
   document.getElementById("apply-requirements").hidden = true;
   programInfo.open = true;
   const card = el(`<section class="card accent" aria-labelledby="closed-title">
-    <h2 id="closed-title">Host applications are not open yet</h2>
+    <h2 id="closed-title">Applications to host competitions are not open yet</h2>
     <p><span class="status-pill gold">Not open yet</span></p>
-    <p>URBANO is not accepting host applications right now. You can read how the pilot program will work above. This page will open for applications when the program does.</p>
+    <p>URBANO is not accepting applications to host competitions right now. You can read how hosting works above. This page will open for applications when the program does.</p>
   </section>`);
   appEl.textContent = "";
   appEl.appendChild(card);
@@ -835,5 +992,8 @@ function startJourney() {
 })();
 </script>
 
+<footer class="portal-foot">URBANO Gaming</footer>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

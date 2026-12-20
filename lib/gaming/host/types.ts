@@ -24,6 +24,11 @@ export interface HostApplicationInput {
   confirmAllAdults: boolean;
   confirmIndependentScorekeepers: boolean;
   confirmPilotExclusions: boolean;
+  /** Founder decision 2026-12-11: who URBANO contacts, and where the venue is. Personal data: shown only to the applicant and to reviewers. */
+  contactName: string;
+  contactPhone: string;
+  contactEmail: string;
+  venueAddress: string;
 }
 
 /** Plain-language phase the applicant is in — never authority-system terminology. */
@@ -53,6 +58,11 @@ export interface HostStatusRecord {
   competitionName: string | null;
   competitionPublicCode: string | null;
   competitionState: string | null;
+  /** null only for an application submitted before these were required. */
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  venueAddress: string | null;
 }
 
 export interface HostStatusView {
@@ -83,6 +93,10 @@ export interface HostReviewRecord {
   capabilityRevokeReason: string | null;
   competitionName: string | null;
   competitionState: string | null;
+  contactName: string | null;
+  contactPhone: string | null;
+  contactEmail: string | null;
+  venueAddress: string | null;
 }
 
 export interface SubmitHostApplicationResult {
