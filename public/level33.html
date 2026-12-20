@@ -1176,7 +1176,7 @@
       head(sheet, "Juego de la ronda " + lc.round, item.name || "Resultado");
       if (lc.skipped) add(sheet, el("p", "No se jugó: faltaba gente."));
       else {
-        if (lc.sides) add(sheet, sidesBox(lc.sides), el("div", lc.winner ? "Ganan los " + SIDE[lc.winner] : "Empate", { class: "big", style: "font-size:28px" }));
+        if (lc.sides) add(sheet, sidesBox(lc.sides), el("div", lc.winner ? "Ganan los " + SIDE[lc.winner] : "Empate", { class: "big", style: "font-size:28px" }), lc.forfeit ? el("p", "Al otro bando le faltó gente: pierde por defecto.", { class: "mute" }) : null);
         var ids = Object.keys(lc.points);
         if (lc.winner || ids.some(function (id) { return lc.points[id] > 0; })) sheet.classList.add("ug-win");
         if (!ids.length) add(sheet, el("p", "Nadie puntuó.", { class: "mute" }));
@@ -1347,7 +1347,8 @@
     var ch = g.challenge, t = view.texts, round = ch.round, me = view.you.id;
     var inIt = ch.participants.indexOf(me) >= 0;
     var surprise = ch.step === "SELFIE" && ch.input !== "POSE";
-    head(sheet, FORMAT[ch.format] || "", surprise ? "Selfie sorpresa" : t.challengeName || ch.id, ch.deadline);
+    // the games where everybody makes something show no countdown: nobody is hurried (founder, 2026-12-19)
+    head(sheet, FORMAT[ch.format] || "", surprise ? "Selfie sorpresa" : t.challengeName || ch.id, ch.mechanic === "WRITE_VOTE" ? null : ch.deadline);
     if (ch.sides) add(sheet, sidesBox(ch.sides));
     add(sheet, el("p", surprise ? "Súbete una selfie. Ya verás para qué." : HOW[ch.id] || "", { class: "mute" }));
     if (ch.deadline === null) {
@@ -1357,6 +1358,12 @@
     }
     if (t.prompt && ch.mechanic !== "TIMED_TAP") add(sheet, el("p", t.prompt));
     if (!inIt) { add(sheet, el("p", "Esta la miras desde fuera.", { class: "mute" })); return; }
+    if (ch.mechanic === "WRITE_VOTE" && view.you.isHost) {
+      // whoever has not handed in or voted yet; the host goes on without them when it is time
+      var done = ch.step === "SELFIE" ? ch.selfies : ch.step === "WRITE" ? ch.submitted : ch.voted;
+      var late = ch.participants.filter(function (id) { return done.indexOf(id) < 0; });
+      if (late.length) sheet.appendChild(row(button("Seguir sin " + late.map(faceOf).join(" "), function () { act({ type: "closeStep", round: round }); }, "ghost small")));
+    }
     if (ch.mechanic === "WRITE_VOTE") {
       var onPhoto = ch.input === "PAINT", strokes = ch.input === "DRAWING" || onPhoto, subject = ch.yourSubjectId;
       var show = function (text, subjectId, cls) {

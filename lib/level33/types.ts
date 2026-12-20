@@ -477,6 +477,8 @@ export interface ChallengeResult {
   sides?: Record<Color, string[]>;
   /** With sides: the colour that won; null on a draw. */
   winner?: Color | null;
+  /** With sides: the winner won because the other side was missing people (founder, 2026-12-19). */
+  forfeit?: boolean;
   /** WRITE_VOTE: every entry with its author and its votes. */
   entries?: { playerId: string; text: string; votes: number; hidden: boolean; subjectId?: string }[];
   /** Pick challenges: what each player picked. */
