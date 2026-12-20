@@ -26,6 +26,11 @@ import path from "node:path";
  * marks, nine small SVG files in public/assets/games/ copied byte for byte from the approved set (Design/Logos de juegos/Aprobados) and pinned by hash
  * below, plus the Duel mark that was already published at /duel-mark.svg. The marks are logos, not pictures of anything: they sit beside names.
  *
+ * Update of 2026-12-19 (Founder: link previews and a favicon before the freeze): the head of the Home now names the picture a shared link shows (og:image,
+ * on gaming.urbanohn.com) and two icon links. They are metadata for apps and browser tabs, not pictures OF the page, so the scan of "which image files does
+ * the page reference" below leaves exactly those three tags out (PAGE_PICTURES) and nothing else; their files, sizes and wording are pinned in
+ * __tests__/sharePreview.test.ts. Any other picture added to the page still fails here.
+ *
  * Limits, stated plainly: jsdom does not lay a page out or paint it. Legibility over the pictures is measured in a real browser, not here.
  */
 
@@ -34,6 +39,8 @@ const INDEX_HTML = readFileSync(path.join(ROOT, "public/index.html"), "utf8");
 const I18N_SOURCE = readFileSync(path.join(ROOT, "public/urbanoI18n.js"), "utf8");
 // The page without its explanatory comments: they may legitimately name the mockup or the retired Level 33 card.
 const CODE = INDEX_HTML.replace(/\/\*[\s\S]*?\*\//g, "").replace(/<!--[\s\S]*?-->/g, "").replace(/^\s*\/\/.*$/gm, "");
+// The head's link-preview picture and its two icon links (see the update of 2026-12-19 above) are not part of the page's pictures.
+const PAGE_PICTURES = CODE.replace(/<meta property="og:image"[^>]*>/g, "").replace(/<link rel="(?:icon|apple-touch-icon)"[^>]*>/g, "");
 const ASSET_DIR = path.join(ROOT, "public/assets/home");
 
 // Provenance.
@@ -119,7 +126,7 @@ const TOTAL_PHOTO_BUDGET_BYTES = 400_000;
 describe("Home art — the photographs", () => {
   it("public/assets/home holds exactly the reviewed assets: seven photographs, the Level 33 board scene and nothing else; no stadium photograph, no PNG original", () => {
     expect(readdirSync(ASSET_DIR).sort()).toEqual(Object.keys(ASSETS).sort());
-    expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "games", "home"]); // official logos and game marks are separate from photographs and club crests
+    expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "games", "home", "og"]); // official logos and game marks are separate from photographs and club crests; og = the link-preview pictures (pinned by sharePreview.test.ts)
     expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/soccer-predictions|sports|stadium/i);
     expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-competitions.webp", "urbano-level33.webp", "urbano-minigames.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
   });
@@ -188,7 +195,7 @@ describe("Home art — the photographs", () => {
     for (const name of Object.keys(ASSETS)) expect(CODE.split(`/assets/home/${name}`).length - 1, name).toBe(1);
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?:webp|svg)/g)!.sort()).toEqual(Object.keys(ASSETS).map((n) => `/assets/home/${n}`).sort());
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?!webp|svg)\w+/g) ?? []).toEqual([]);
-    const imageRefs = CODE.match(/[\w/.-]+\.(png|jpe?g|gif|svg|webp|avif)\b/gi) ?? [];
+    const imageRefs = PAGE_PICTURES.match(/[\w/.-]+\.(png|jpe?g|gif|svg|webp|avif)\b/gi) ?? [];
     // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel, Impostor and Pizarrazo marks are the ones already published
     expect(imageRefs.filter((r) => !r.startsWith("/assets/home/")).sort()).toEqual([
       "/assets/brand/tecnomovi.svg", "/assets/brand/urbano-horizontal.png", "/assets/brand/urbano-horizontal.png",
