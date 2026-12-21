@@ -92,7 +92,7 @@
 (function () {
   var header = document.querySelector('.ug-site-header');
   if (!header) return;
-  var hint = document.createElement('span'); hint.className = 'ug-admin-indicator'; hint.textContent = 'Admin Portal'; hint.hidden = true; header.appendChild(hint);
+  var hint = document.createElement('span'); hint.className = 'ug-admin-indicator'; hint.setAttribute('role', 'img'); hint.setAttribute('aria-label', 'Admin Portal'); hint.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>'; hint.hidden = true; header.appendChild(hint);
   function paint() {
     var confirmed = !!header.querySelector('.ug-admin-pill:not([hidden])');
     if (location.pathname === '/admin.html') { var gate = document.getElementById('gate'); confirmed = !!(gate && gate.hidden && document.getElementById('portal').children.length); }
