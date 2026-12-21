@@ -1,4 +1,4 @@
--- Migration: 20261220120000_party_game_matches_confesiones
+-- Migration: 20261221183000_party_game_matches_confesiones
 -- URBANO Confesiones, the fourth Party Room minigame (Product/Confesiones_Minigame.md).
 --
 -- It keeps its matches in `party_game_matches`, whose functions already work
