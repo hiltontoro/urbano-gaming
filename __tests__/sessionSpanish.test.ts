@@ -329,6 +329,31 @@ describe("Spanish at the Poker table", () => {
     expect(untranslated).toEqual([]);
   });
 
+  it("says in Spanish what a player who is away reads, and the creator's reason for waiting", () => {
+    const sentences = [
+      "You're sitting out.",
+      "Sitting out",
+      "I'm back",
+      "You're sitting out because your time ran out. Tap I'm back to be dealt into the next hand.",
+      "Not enough players are ready. The others are away until they tap I'm back.",
+    ];
+    const page = load(`<p id="m"></p>`);
+    const translated = sentences.map((sentence) => {
+      const p = page.window.document.createElement("p");
+      p.textContent = sentence;
+      page.window.document.body.appendChild(p);
+      page.window.document.querySelector('[data-session-lang="es"]').click();
+      return p.textContent;
+    });
+    expect(translated).toEqual([
+      "Estás ausente.",
+      "Ausente",
+      "Volví",
+      "Estás ausente porque se te acabó el tiempo. Tocá «Volví» para que te repartan en la próxima mano.",
+      "Faltan jugadores listos. Los demás están ausentes hasta que toquen «Volví».",
+    ]);
+  });
+
   it("has a Spanish sentence for every refusal the Poker server can give a player or a host", () => {
     const sources = (dir: string): string[] => readdirSync(path.join(process.cwd(), dir), { recursive: true }).map(String).filter((f) => /\.(ts|sql)$/.test(f)).map((f) => readFileSync(path.join(process.cwd(), dir, f), "utf8"));
     const code = [...sources("lib/gaming/poker"), ...sources("app/api/gaming/poker")].join("\n");

@@ -30,6 +30,11 @@ export interface PokerSeatRecord {
   stack: number;
   /** The chair of the person who opened the table. At most one per table; never part of a table or seats view. */
   isHost: boolean;
+  /**
+   * How many turns in a row the server has had to play for this seat because its time ran out. Any move of the player's own sets it
+   * back to 0, and so does sitting back in. At POKER_AWAY_AFTER_TIMEOUTS the seat is away (see pokerRules.isAwaySeat).
+   */
+  missedTurns: number;
 }
 
 /**
@@ -204,6 +209,8 @@ export interface SeatSummary {
   folded: boolean;
   allIn: boolean;
   isCurrentActor: boolean;
+  /** True while this player is sitting out: their time ran out several turns in a row. They are not dealt in until they sit back in. */
+  away: boolean;
   /**
    * Populated ONLY once poker_hand_results.showdown_hands legitimately
    * reveals this seat (the Hand reached a real Showdown and this seat
@@ -251,6 +258,12 @@ export interface GetTableStateResult {
   myHoleCards: [string, string] | null;
   myLegalActions: import("./pokerRules").LegalActions | null;
   handResult: PokerHandResultRecord | null;
+}
+
+/** What sitting back in did. wasAway: the seat really was sitting out (false: nothing had to change). */
+export interface SitBackInResult {
+  seatNumber: number;
+  wasAway: boolean;
 }
 
 /** What asking for a turn timeout did. applied: the server folded or checked for the player whose time was up. */
@@ -356,6 +369,14 @@ export class NotEnoughSeatedPlayersError extends Error {
   constructor() {
     super("At least two seated players are required to deal a hand.");
     this.name = "NotEnoughSeatedPlayersError";
+  }
+}
+
+/** Enough players hold chips, but too many are away: the next hand waits until they sit back in. */
+export class PokerPlayersAwayError extends Error {
+  constructor() {
+    super("Players who are away must tap I'm back before the next hand can be dealt.");
+    this.name = "PokerPlayersAwayError";
   }
 }
 
