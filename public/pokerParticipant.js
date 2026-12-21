@@ -362,6 +362,8 @@
     const complete = state.street === "COMPLETE";
     if (broke) return say("out", complete && isHost ? "Out of chips. Tap Continue below." : "Out of chips");
     if (complete && isHost) return say("complete", "Hand complete. Tap Continue below.");
+    // Away comes first: "you'll join the next hand" would be untrue until they tap I'm back (the panel under the table says how).
+    if (me && me.away && !me.inCurrentHand) return say("away", "You're sitting out.");
     if (mySeatNumber !== null && (!me || !me.inCurrentHand)) return say("next", "You'll join the next hand.");
     if (complete) return say("complete", "Hand complete. Waiting for the host to deal the next hand.");
     if (state.street === "SHOWDOWN") return say("showdown", "Showdown. Waiting for the result.");
@@ -538,7 +540,8 @@
         betting && s.isCurrentActor ? '<span class="seat-badge turn">Acting</span>' : "",
         hasHand && s.allIn ? '<span class="seat-badge allin">All-in</span>' : "",
         hasHand && s.folded ? '<span class="seat-badge out">Folded</span>' : "",
-        hasHand && !s.inCurrentHand ? `<span class="seat-badge wait">${s.stack > 0 ? "Joins next hand" : "Out of chips"}</span>` : "",
+        s.away && s.stack > 0 ? '<span class="seat-badge wait">Sitting out</span>' : "",
+        hasHand && !s.inCurrentHand && !(s.away && s.stack > 0) ? `<span class="seat-badge wait">${s.stack > 0 ? "Joins next hand" : "Out of chips"}</span>` : "",
       ].join("");
       const left = chipsLeft(s, inProgress);
       const inPot = inProgress && s.committedThisHand > 0 ? `<span class="pk-seat-pot">${fmt(s.committedThisHand)} in the pot</span>` : "";
@@ -644,6 +647,7 @@
     const acting = bettingOpen(state) && player.isCurrentActor;
     const folded = hasHand && player.folded;
     const waiting = hasHand && !player.inCurrentHand;
+    const away = !!player.away && player.stack > 0;
     const winner = winners.has(number);
     const shown = hasHand && Array.isArray(player.revealedHoleCards) ? player.revealedHoleCards : null;
     let cards = "";
@@ -657,10 +661,11 @@
       hasHand && player.allIn ? mark("is-allin", "All-in") : "",
       folded ? mark("is-out", "Folded") : "",
       winner ? mark("is-win", "Winner") : "",
-      waiting ? `<span class="pk-sr-only">${player.stack > 0 ? "Joins next hand" : "Out of chips"}</span>` : "",
+      away ? mark("is-out", "Sitting out") : "",
+      waiting && !away ? `<span class="pk-sr-only">${player.stack > 0 ? "Joins next hand" : "Out of chips"}</span>` : "",
     ].join("");
     const button = hasHand && player.isDealer ? `<span class="pk-spot-button"><span aria-hidden="true">D</span><span class="pk-sr-only">Dealer button</span></span>` : "";
-    const classes = [me ? "is-me" : "", acting ? "is-turn" : "", folded ? "is-folded" : "", waiting ? "is-waiting" : "", winner ? "is-winner" : ""]
+    const classes = [me ? "is-me" : "", acting ? "is-turn" : "", folded ? "is-folded" : "", waiting ? "is-waiting" : "", away ? "is-away" : "", winner ? "is-winner" : ""]
       .filter(Boolean)
       .map((c) => " " + c)
       .join("");
@@ -1000,6 +1005,8 @@
     "A hand is being played. If you end the table now, that hand is cancelled and its chips are not counted. End the table?";
   const CLOCK_WARNING = "10 seconds left to act.";
   const HAND_RUNNING_HINT = "A hand is in progress. Continue works when it ends; you can end the table at any time.";
+  const WAITING_FOR_AWAY_HINT = "Not enough players are ready. The others are away until they tap I'm back.";
+  const AWAY_LINE = "You're sitting out because your time ran out. Tap I'm back to be dealt into the next hand.";
   const UNREACHABLE = "Could not reach the server. Check your connection and try again.";
 
   function say(panel, text, isError) {
@@ -1059,7 +1066,11 @@
     ctx.gameOver = !!chipHolder(state);
     // Why Continue waits: the creator sees the reason, and that the other button does not wait.
     const hint = panel.querySelector(".pk-host-hint");
-    const hintText = ctx.handOver ? "" : HAND_RUNNING_HINT;
+    // Between hands, with chips on two or more seats but fewer than two players ready: the table is waiting for people who have gone.
+    const seatList = Array.isArray(state.seats) ? state.seats : [];
+    const waitingForAway =
+      !!state.currentHandId && !ctx.gameOver && seatList.filter((s) => s.stack > 0).length >= 2 && seatList.filter((s) => s.stack > 0 && !s.away).length < 2;
+    const hintText = !ctx.handOver ? HAND_RUNNING_HINT : waitingForAway ? WAITING_FOR_AWAY_HINT : "";
     if (hint.textContent !== hintText) hint.textContent = hintText;
     const startLabel = state.currentHandId ? "Continue" : "Start game";
     if (ctx.startLabel !== startLabel) {
@@ -1093,6 +1104,54 @@
     panel.querySelector("button").addEventListener("click", () => continueGame(container, ctx));
     ctx.continueBusy = false;
     container.insertBefore(panel, info);
+  }
+
+  // A player whose time ran out turn after turn is sitting out (the server says so: their seat is `away`). Their own screen says why and
+  // gives them the one button that brings them back, the way "Continue" appears for a late host. Nobody else sees it.
+  function renderAway(container, viewer, state, ctx, info) {
+    let panel = container.querySelector("#poker-away");
+    const me = viewer.spectator ? null : findSeat(state, viewer.seatNumber);
+    if (!(me && me.away) || isClosed(state)) {
+      if (panel) panel.remove();
+      return;
+    }
+    if (panel) return;
+    panel = container.ownerDocument.createElement("div");
+    panel.id = "poker-away";
+    panel.className = "pk-panel pk-continue";
+    panel.setAttribute("role", "group");
+    panel.setAttribute("aria-label", "Sitting out");
+    panel.innerHTML =
+      `<p class="pk-continue-line">${AWAY_LINE}</p>` +
+      `<button type="button" class="pk-host-btn is-start">I'm back</button>` +
+      `<p class="msg" role="status"></p>`;
+    panel.querySelector("button").addEventListener("click", () => sitBackIn(container, ctx));
+    ctx.awayBusy = false;
+    container.insertBefore(panel, info);
+  }
+
+  // "I'm back": the player's own seat key, nothing else. When it works the table is drawn again at once, without the panel.
+  async function sitBackIn(container, ctx) {
+    const panel = container.querySelector("#poker-away");
+    const viewer = ctx.viewer;
+    if (!panel || !viewer || viewer.spectator || ctx.awayBusy || ctx.stale) return;
+    ctx.awayBusy = true;
+    syncHostControls(container, ctx);
+    say(panel, "", false);
+    const res = await pokerApiFetch(`/api/gaming/poker/tables/${viewer.pokerTableId}/sit-in`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + viewer.participantToken },
+    });
+    if (!container.contains(panel)) return;
+    if (res.status === 200) {
+      await renderPokerTable(container, viewer);
+    } else if (res.status === 0) {
+      say(panel, UNREACHABLE, true);
+    } else {
+      say(panel, (res.json && res.json.error) || "Failed to sit back in.", true);
+    }
+    ctx.awayBusy = false;
+    syncHostControls(container, ctx);
   }
 
   // Open or shut the creator's room code. Shut, the code is not on the screen at all (hidden, so a screen reader skips it too).
@@ -1152,6 +1211,9 @@
     });
     container.querySelectorAll("#poker-continue button").forEach((b) => {
       b.disabled = ctx.continueBusy || ctx.stale;
+    });
+    container.querySelectorAll("#poker-away button").forEach((b) => {
+      b.disabled = ctx.awayBusy || ctx.stale;
     });
   }
 
@@ -1428,6 +1490,7 @@
     renderRoomCode(container, seat, state);
     renderHostControls(container, seat, state, ctx, shell.info);
     renderContinue(container, seat, state, ctx, shell.info);
+    renderAway(container, seat, state, ctx, shell.info);
 
     // A screen reader hears the turn only when it actually changes.
     const spoken = turnPlainText(turn);

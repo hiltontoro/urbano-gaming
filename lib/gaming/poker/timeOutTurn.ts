@@ -8,7 +8,8 @@ import {
   SeatNotInHandError,
 } from "./types";
 import { applyPlayerAction } from "./applyPlayerAction";
-import { computeLegalActions, turnRemainingMs } from "./pokerRules";
+import { computeLegalActions, isAwaySeat, turnRemainingMs } from "./pokerRules";
+import { noteSeatTimedOut } from "./seatPresence";
 
 /**
  * TIME_OUT_TURN command handler. A player who has stopped playing (closed the page, lost the signal, walked away) would hold the
@@ -20,6 +21,9 @@ import { computeLegalActions, turnRemainingMs } from "./pokerRules";
  * a request that arrives early changes nothing and says how long is left. Many phones asking at once is the normal case, and safe:
  * the action's idempotency key names the hand and how many actions it already has, so the same turn is acted for once, and a request
  * that loses to the player's own move (or to another phone's request) finds it is no longer that seat's turn and does nothing.
+ *
+ * Each turn played this way is counted against the seat (seatPresence.noteSeatTimedOut). After POKER_AWAY_AFTER_TIMEOUTS in a row the
+ * seat is away: its time is up the moment its turn comes (turnRemainingMs, actorAway), so the table is not made to wait for it again.
  */
 export async function timeOutTurn(
   repo: PokerRepository,
@@ -39,13 +43,13 @@ export async function timeOutTurn(
     return { applied: false, reason: "NO_TURN", remainingMs: null };
   }
 
+  const seat = (await repo.listSeatsForTable(pokerTableId)).find((s) => s.seatNumber === actor);
   const actions = await repo.listActionsForHand(hand.pokerHandId);
-  const remainingMs = turnRemainingMs(hand, actions, now);
+  const remainingMs = turnRemainingMs(hand, actions, now, seat !== undefined && isAwaySeat(seat));
   if (remainingMs === null) return { applied: false, reason: "NO_TURN", remainingMs: null };
   if (remainingMs > 0) return { applied: false, reason: "NOT_EXPIRED", remainingMs };
 
   const handPlayer = await repo.getHandPlayer(hand.pokerHandId, actor);
-  const seat = (await repo.listSeatsForTable(pokerTableId)).find((s) => s.seatNumber === actor);
   if (!handPlayer || !seat) return { applied: false, reason: "NO_TURN", remainingMs: null };
 
   const legal = computeLegalActions({
@@ -68,6 +72,7 @@ export async function timeOutTurn(
       idempotencyKey: `timeout:${hand.pokerHandId}:${actions.length}`,
     });
     if (result.alreadyApplied) return { applied: false, reason: "ALREADY_MOVED", remainingMs: null };
+    await noteSeatTimedOut(repo, seat);
     return { applied: true, seatNumber: actor, actionType };
   } catch (err) {
     // The player (or another phone) got there first: the turn has moved on, so there is nothing to act for.

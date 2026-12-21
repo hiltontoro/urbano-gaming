@@ -45,6 +45,15 @@ export interface PokerRepository {
   listSeatsForTable(pokerTableId: string): Promise<PokerSeatRecord[]>;
 
   /**
+   * Counts one more turn the server had to play for this seat — but only while the count is still `previous`, so two requests that
+   * both saw the same count cannot count the same turn twice. Returns whether this call counted it.
+   */
+  recordMissedTurn(input: { pokerTableId: string; seatNumber: number; previous: number }): Promise<boolean>;
+
+  /** Sets the seat's count of missed turns back to 0 (it moved, or sat back in). Returns whether anything changed: false when it was 0 already. */
+  clearMissedTurns(input: { pokerTableId: string; seatNumber: number }): Promise<boolean>;
+
+  /**
    * Atomic hand creation: idempotent per table for this phase — a
    * table may have at most one Hand until the gameplay phase adds
    * hand-completion/next-hand semantics (see 0071's migration comment).
