@@ -49,8 +49,10 @@
       "reveal.now": "Mostrar ya",
       "next.level": "Nivel de la siguiente frase",
       "next.go": "Siguiente frase",
+      "news.letter": "Suma una letra: {names}.",
       "news.letters": "Suman una letra: {names}.",
       "news.late": "Sin responder a tiempo (cuenta como «sí»): {names}.",
+      "news.outOne": "¡Queda fuera! {names}",
       "news.out": "¡Quedan fuera! {names}",
       "news.none": "Nadie suma letra. ¡Qué santos!",
       "final.tie": "¡Empate!",
@@ -120,8 +122,10 @@
       "reveal.now": "Show it now",
       "next.level": "Level of the next phrase",
       "next.go": "Next phrase",
+      "news.letter": "Gets a letter: {names}.",
       "news.letters": "They get a letter: {names}.",
       "news.late": "Did not answer in time (counts as “yes”): {names}.",
+      "news.outOne": "Out! {names}",
       "news.out": "They are out! {names}",
       "news.none": "Nobody gets a letter. What saints!",
       "final.tie": "It's a tie!",
@@ -179,6 +183,7 @@
         level: 1,
         nextLevel: null, // the level the person running the room has picked for the next phrase
         pickedFor: null, // the phrase that pick belongs to
+        broughtUp: "", // the phrase this phone was last scrolled back to
         errors: {},
         drawn: "", // what the buttons currently show, so a poll does not take one from under a finger
         expect: null // { key, end, fired }: when the open phrase's time is up, by the server's clock
@@ -513,9 +518,9 @@
       if (!visible) return;
       var lines = [];
       var gained = last.yesIds.concat(last.lateIds);
-      lines.push(gained.length ? t("news.letters", { names: names(last.yesIds.concat(last.lateIds)) }) : t("news.none"));
+      lines.push(gained.length ? t(gained.length === 1 ? "news.letter" : "news.letters", { names: names(gained) }) : t("news.none"));
       if (last.lateIds.length) lines.push(t("news.late", { names: names(last.lateIds) }));
-      if (last.outIds.length) lines.push(t("news.out", { names: names(last.outIds) }));
+      if (last.outIds.length) lines.push(t(last.outIds.length === 1 ? "news.outOne" : "news.out", { names: names(last.outIds) }));
       var list = $("cf-news-lines");
       var signature = JSON.stringify([api.lang(), lines]);
       if (list.getAttribute("data-drawn") === signature) return;
@@ -576,8 +581,9 @@
       if (!match.you.playing) say = t("say.watching");
       else if (match.you.out) say = t("say.out");
       else if (answering) say = match.you.answered ? t("say.answered", { answer: t("answer." + match.you.answered) }) : t("say.answer");
-      else say = t("say.wait");
+      else say = hosting() ? "" : t("say.wait");
       text("cf-say", say);
+      show("cf-say", say !== "");
       show("cf-count", answering);
       text("cf-count", answering ? t("count", { n: match.answeredIds.length, total: match.answererCount }) : "");
       show("cf-reveal", answering && hosting());
@@ -587,6 +593,17 @@
       drawClock();
       drawChoices(match);
       drawNextLevels(match);
+      bringPhrase(match);
+    }
+
+    // A phrase has a clock running: a phone that was reading the letters further down is taken back to it, once.
+    function bringPhrase(match) {
+      if (match.phase !== "ANSWER" || !match.you.playing || match.you.out || match.you.answered !== null) return;
+      var key = match.id + ":" + match.phraseNumber;
+      if (st.broughtUp === key) return;
+      st.broughtUp = key;
+      var card = $("cf-phrase-card");
+      if (card.scrollIntoView) card.scrollIntoView({ block: "nearest" });
     }
 
     function drawFinal(match) {

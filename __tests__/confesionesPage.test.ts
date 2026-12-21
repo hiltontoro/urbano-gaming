@@ -184,7 +184,7 @@ describe("answering in secret (CF-5, CF-14)", () => {
     await everyoneAnswers(pages, NAMES, ["Ana"]);
     for (const page of pages) {
       expect(visible(page, "cf-news")).toBe(true);
-      expect(text(page, "cf-news-lines")).toBe("Suman una letra: Ana.");
+      expect(text(page, "cf-news-lines")).toBe("Suma una letra: Ana.");
       expect(page.doc.querySelectorAll("#cf-choices button")).toHaveLength(0);
       expect(visible(page, "cf-timer")).toBe(false);
     }
@@ -194,6 +194,26 @@ describe("answering in secret (CF-5, CF-14)", () => {
     expect([visible(host, "cf-next"), visible(host, "cf-next-box"), visible(host, "cf-reveal")]).toEqual([true, true, false]);
     expect([visible(guests[0], "cf-next"), visible(guests[0], "cf-next-box")]).toEqual([false, false]);
     expect(text(guests[0], "cf-say")).toBe("Esperando la siguiente frase.");
+    // whoever deals the next phrase has the button, not a line telling them to wait
+    expect(visible(host, "cf-say")).toBe(false);
+  });
+
+  it("brings a phone back to a new phrase once, however far down it was reading", async () => {
+    const { pages, host, guests } = await playing();
+    await everyoneAnswers(pages, NAMES, []);
+    let brought = 0;
+    guests[0].$("cf-phrase-card").scrollIntoView = () => {
+      brought += 1;
+    };
+    await refresh(guests[0]);
+    expect(brought).toBe(0); // nothing to answer while the result is on screen
+    host.click("cf-next");
+    await until(() => text(host, "cf-progress") === "Frase 2 de 10", "next phrase");
+    await refresh(...pages);
+    await refresh(guests[0]);
+    expect(brought).toBe(1);
+    await answer(guests[0], "NO");
+    expect(brought).toBe(1);
   });
 
   it("the host picks the next phrase's level, and everybody sees it", async () => {
@@ -222,7 +242,7 @@ describe("answering in secret (CF-5, CF-14)", () => {
     await until(() => visible(host, "cf-news"), "revealed");
     await refresh(...pages);
     expect(text(host, "cf-news-lines")).toContain("Sin responder a tiempo");
-    expect(text(host, "cf-news-lines")).toContain("Beto, Carla, Dani");
+    expect(text(host, "cf-news-lines")).toContain("Suman una letra: Beto, Carla, Dani.");
     expect((await stored(serverOf(host))).phase).toBe("REVEAL");
   });
 });
@@ -283,6 +303,10 @@ describe("the letters and the end (CF-6 to CF-10)", () => {
       for (let i = 0; i < 4; i++) {
         if (i === 0 && n > 6) continue; // Ana is out
         await service.answer(tokens[i], matchId, n, i === 0 ? "YES" : "NO");
+      }
+      if (n === 6) {
+        await refresh(guests[0]);
+        expect(text(guests[0], "cf-news-lines")).toContain("¡Queda fuera! Ana");
       }
       if (n < 10) await service.next(tokens[0], matchId, n, undefined);
     }
