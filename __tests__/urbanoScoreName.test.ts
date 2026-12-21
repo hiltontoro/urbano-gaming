@@ -33,6 +33,12 @@ const AUTH_SOURCE = read("public/urbanoAuth.js");
 /** The Home's clock in these tests: the day of the Founder's decisions. The card's list is real data that leaves it as its matches pass, so the
  *  tests of the Home may not depend on today's date. */
 const HOME_NOW = "2026-10-29T15:00:00Z";
+/** An open participation as the member's own history route returns it (the shape profilePage.test.ts feeds the page). The profile draws its edit link, its way into the application, only for one that can still be changed. */
+const OPEN_PARTICIPATION = {
+  matchId: "m1", match: { competition: "Liga Nacional", homeTeam: "Alpha FC", awayTeam: "Beta FC", kickoffAt: "2031-10-25T20:00:00.000Z", cancelled: false },
+  venueName: "Beer Box", contract: "PROGRESSIVE_LADDER_V1", attemptedLevel: 2, answers: { scoreline: { home: 1, away: 0 } },
+  sentAt: "2026-10-24T20:00:00.000Z", lastChangedAt: null, state: "OPEN", editable: true, editBlockedReason: null, evaluation: { evaluated: false },
+};
 
 /** The page's own clock, fixed at `iso` and ticking from there. */
 function fixClock(window: any, iso: string) {
@@ -54,7 +60,7 @@ afterEach(() => { while (closers.length) closers.pop()!(); });
 const OLD_NAME = /soccer[\s-]*predictions?/i;
 const OTHER_SPORTS = /\b(NFL|NBA|MLB|NHL|MLS|baloncesto|basketball|b[eé]isbol|baseball|tenis|tennis|rugby|golf|boxeo|boxing|hockey|f[uú]tbol americano|american football|multi-?deporte|multi-?sport|todos los deportes|all sports|cualquier deporte|any sport|more sports|m[aá]s deportes)\b/i;
 
-async function open(page: PageName, lang: "es" | "en") {
+async function open(page: PageName, lang: "es" | "en", participations: unknown[] = []) {
   const dom = new JSDOM(HTML[page], {
     url: `http://localhost/${page}`, runScripts: "dangerously", pretendToBeVisual: true,
     beforeParse(window) {
@@ -77,7 +83,7 @@ async function open(page: PageName, lang: "es" | "en") {
         if (String(url) === "/api/gaming/config") return { ok: true, status: 200, json: async () => ({ supabaseUrl: "http://x", supabaseAnonKey: "k" }) };
         if (String(url) === "/api/gaming/auth-methods") return { ok: true, status: 200, json: async () => ({ email: true, phone: false }) };
         if (String(url) === "/api/gaming/predictions/matches") return { status: 200, json: async () => ({ matches: [] }) };
-        if (String(url) === "/api/gaming/predictions/participations") return { ok: true, status: 200, json: async () => ({ participations: [] }) }; // the profile's history
+        if (String(url) === "/api/gaming/predictions/participations") return { ok: true, status: 200, json: async () => ({ participations }) }; // the profile's history (empty unless a test hands it some)
         return { ok: false, status: 404, json: async () => ({}) };
       };
     },
@@ -150,8 +156,8 @@ describe("the old public name is gone from every public text of the current jour
 
 describe("URBANO Score is named, described and bounded where a person meets it", () => {
   const COPY = {
-    es: { descriptor: "Tus predicciones deportivas", scope: "Por ahora solo hay fútbol disponible.", loading: "Cargando URBANO Score…", profileLink: "Mis predicciones en URBANO Score →", homeLine: "Preselección de los próximos partidos de URBANO Score.", homePill: "Próximos partidos", homePast: "Mis participaciones y premios", homeLineup: "Ver cartelera de Score", homeChip: "Preselección" },
-    en: { descriptor: "Your sports predictions", scope: "For now, only soccer is available.", loading: "Loading URBANO Score…", profileLink: "My predictions in URBANO Score →", homeLine: "Shortlist of the upcoming URBANO Score matches.", homePill: "Upcoming matches", homePast: "My participations and prizes", homeLineup: "See the Score fixtures", homeChip: "Shortlisted" },
+    es: { descriptor: "Tus predicciones deportivas", scope: "Por ahora solo hay fútbol disponible.", loading: "Cargando URBANO Score…", profileEdit: "Editar en URBANO Score →", homeLine: "Preselección de los próximos partidos de URBANO Score.", homePill: "Próximos partidos", homePast: "Mis participaciones y premios", homeLineup: "Ver cartelera de Score", homeChip: "Preselección" },
+    en: { descriptor: "Your sports predictions", scope: "For now, only soccer is available.", loading: "Loading URBANO Score…", profileEdit: "Edit in URBANO Score →", homeLine: "Shortlist of the upcoming URBANO Score matches.", homePill: "Upcoming matches", homePast: "My participations and prizes", homeLineup: "See the Score fixtures", homeChip: "Shortlisted" },
   } as const;
 
   for (const lang of ["es", "en"] as const) {
@@ -187,10 +193,13 @@ describe("URBANO Score is named, described and bounded where a person meets it",
       expect(dictionary[lang]["pred.loading"]).toBe(COPY[lang].loading);
     });
 
-    it(`the profile (${lang}) links to the journey by its public name`, async () => {
-      const page = await open("profile.html", lang);
-      expect(page.text("a.link-out")).toBe(COPY[lang].profileLink);
-      expect((page.doc.querySelector("a.link-out") as HTMLAnchorElement).getAttribute("href")).toBe("/soccer-predictions.html");
+    // The profile's general link to the journey was removed on purpose (Profile proposal B, approved and published 2026-12-17; profilePage.test.ts pins that it is gone).
+    // What leads from the profile into the application now is the edit link of an open participation, and it still carries the public name and the historical route.
+    it(`the profile (${lang}) has no general link to the journey, and the edit link of an open participation names it by its public name`, async () => {
+      const page = await open("profile.html", lang, [OPEN_PARTICIPATION]);
+      expect(page.doc.querySelector("a.link-out")).toBeNull();
+      expect(page.text("a.part-edit")).toBe(COPY[lang].profileEdit);
+      expect((page.doc.querySelector("a.part-edit") as HTMLAnchorElement).getAttribute("href")).toBe("/soccer-predictions.html");
     });
   }
 
@@ -274,7 +283,7 @@ describe("what is identity, not text, kept its historical name", () => {
     expect(HTML["score.html"].match(/href="\/soccer-predictions\.html"/g)!).toHaveLength(1); // the lineup
     expect(HTML["score.html"].match(/href="\/soccer-predictions\.html#historial"/g)!).toHaveLength(1); // the past participations and prizes: the Score page's history
     expect(HTML["index.html"]).not.toContain("soccer-predictions"); // the Home leads to the Score page, which leads to the application
-    expect(HTML["profile.html"]).toContain('link.href = "/soccer-predictions.html"');
+    expect(HTML["profile.html"]).toContain('edit.href = "/soccer-predictions.html"'); // the profile's link into the application is the edit link of a participation that can be changed (its general link was removed on purpose)
   });
 
   it("the API paths, the code and the persistence keep their historical names (nothing was renamed)", () => {

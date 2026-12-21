@@ -22,9 +22,11 @@ body.ug-site .ug-site-header .header-row .menu-btn { grid-column:1; grid-row:1; 
 body.ug-site .ug-site-header .header-row .auth-slot { grid-column:3; grid-row:1; justify-self:end; }
 body.ug-site > .primary-nav, body.ug-site > .back-link, body.ug-site > .page-heading, body.ug-site > .score-top, body.ug-site > .score-sports { max-width:var(--ug-page-width); }
 body.ug-site > footer { max-width:var(--ug-page-width); }
-/* Button semantics are preserved: primary, secondary, destructive, tabs and game controls remain distinct. */
+/* Button semantics are preserved: primary, secondary, destructive, tabs and game controls remain distinct.
+   The header's account button is an icon (urbanoMenu.css), not a text button, so the sizing rule below leaves it out; it is listed inside :where() so
+   that the rule weighs exactly what it did before. While the account cannot be reached the button says so in words and keeps the rule. */
 body.ug-site :is(button,.btn,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger,.btn-danger-ghost,.xp-cta,.lp-cta,.home-btn,.signin-btn,.ug-profile-shortcut) { font-family:inherit; }
-body.ug-site :is(button,.btn,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger,.btn-danger-ghost,.lp-cta,.home-btn,.signin-btn):not(.achievement-tile):not(.profile-save):not(.profile-edit-trigger):not(.profile-quiet-button):not(.profile-portrait):not(.ug-link):not(.ug-burger):not(.icon-btn):not(.ug-close):not([role=tab]):not(.lang-trigger):not([data-lang]):not(.scenario-btn):not(.tile):not(.cell):not(.pk-choice):not(.action-btn):not(.step-dot):not(.key):not(.pz-tool):not(.us-eye):not(.us-close):not(.us-toggle):not(.piece):not(.im-secret):not(.pz-pill):not(.pp-big):not(.pp-undo):not(.pp-foul):not(.swatches button):not(.avatars button):not(.board button):not(#board button):not(.pk-root button):not(.pz-board button):not(#stage button) { min-height:44px; border-radius:var(--ug-button-radius); font-size:14px; font-weight:700; padding:10px 18px; line-height:1.35; }
+body.ug-site :is(button,.btn,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger,.btn-danger-ghost,.lp-cta,.home-btn,.signin-btn):not(.achievement-tile):not(.profile-save):not(.profile-edit-trigger):not(.profile-quiet-button):not(.profile-portrait):not(.ug-link):not(.ug-burger):not(.icon-btn):not(.ug-close):not([role=tab]):not(.lang-trigger):not([data-lang]):not(.scenario-btn):not(.tile):not(.cell):not(.pk-choice):not(.action-btn):not(.step-dot):not(.key):not(.pz-tool):not(.us-eye):not(.us-close):not(.us-toggle):not(.piece):not(.im-secret):not(.pz-pill):not(.pp-big):not(.pp-undo):not(.pp-foul):not(.swatches button):not(.avatars button):not(.board button):not(#board button):not(.pk-root button):not(.pz-board button):not(#stage button):not(:where(.shell-header.ug-account-icons #btn-signin:not([data-urbano-state=unavailable]),.shell-header.ug-account-icons #account-link)) { min-height:44px; border-radius:var(--ug-button-radius); font-size:14px; font-weight:700; padding:10px 18px; line-height:1.35; }
 body.ug-site :is(.xp-cta,.lp-cta,.home-btn,.btn-primary) { min-height:44px; border-radius:var(--ug-button-radius); }
 body.ug-site :is(button,a,input,select,textarea):focus-visible { outline:2px solid #b57cff; outline-offset:3px; }
 body.ug-site button:disabled, body.ug-site [aria-disabled=true] { cursor:not-allowed; }
@@ -75,7 +77,7 @@ body.ug-site .voting-actions > :is(a,button) { flex:0 1 auto; height:44px; min-h
 body.ug-site .xp-cta { min-height:44px !important; height:44px; }
 
 /* A portal hint is painted only after the existing server-confirmed access check. */
-.ug-admin-indicator { position:absolute; right:var(--ug-page-gutter); bottom:2px; padding:2px 6px; border:1px solid #b57cff; border-radius:999px; background:#17101f; color:#d1b2ff; font:700 9px/1.2 Montserrat,system-ui,sans-serif; pointer-events:none; white-space:nowrap; }
+.ug-admin-indicator { position:absolute; right:calc(var(--ug-page-gutter) - 4px); top:40px; display:grid; place-items:center; width:18px; height:18px; border:1px solid #b57cff; border-radius:50%; background:#17101f; color:#d1b2ff; pointer-events:none; }
 .ug-admin-indicator[hidden] { display:none !important; }
 .early-member { display:flex; align-items:flex-start; gap:24px; }
 .early-member>img { flex:none; width:180px; height:auto; object-fit:contain; }

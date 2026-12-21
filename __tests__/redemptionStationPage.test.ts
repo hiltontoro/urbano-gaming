@@ -335,8 +335,13 @@ describe("what the page is", () => {
     expect(HTML).toContain('name="viewport" content="width=device-width, initial-scale=1"');
     expect(HTML).toContain('name="robots" content="noindex, nofollow"');
     expect(HTML).toContain('name="referrer" content="no-referrer"');
-    const sources = [...HTML.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]);
-    expect(sources.sort()).toEqual(["/canjeStation.js", "/email/urbano-lockup-email.png"]);
+    // Only files of this site: the page's own script and logo, and the shared frame that every Gaming page carries (siteShell and urbanoMenu, added on
+    // 2026-12-17 with this page's policy unchanged). The frame's files end in a cache-busting "?v=<token>", which names no other file: only that
+    // suffix is dropped, so each path is still compared exactly and another site, a "//host" or any other query still fails.
+    const sources = [...HTML.matchAll(/(?:src|href)="([^"#]+)"/g)].map((m) => m[1]!.replace(/\?v=[A-Za-z0-9-]+$/, ""));
+    // the frame's ORDER matters here: urbanoMenu.js returns when there is no .shell-header, and on this page siteShell.js is what builds it
+    expect(sources.filter((s) => s.endsWith(".js"))).toEqual(["/canjeStation.js", "/siteShell.js", "/urbanoMenu.js"]);
+    expect(sources.sort()).toEqual(["/canjeStation.js", "/email/urbano-lockup-email.png", "/siteShell.css", "/siteShell.js", "/urbanoMenu.css", "/urbanoMenu.js"]);
     expect(HTML).not.toMatch(/<script(?![^>]*src=)[^>]*>/); // no inline script (the policy forbids it)
     expect(HTML).not.toMatch(/\son\w+=/i);
   });
