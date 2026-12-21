@@ -1,13 +1,14 @@
 import { createHmac } from "crypto";
 import type { PokerRepository } from "./db/pokerRepository";
 import type { PokerHandRecord, StartPokerHandResult } from "./types";
-import { PokerTableNotFoundError, NotEnoughSeatedPlayersError, PokerDealerSeatError } from "./types";
+import { PokerTableNotFoundError, NotEnoughSeatedPlayersError, PokerDealerSeatError, PokerPlayersAwayError } from "./types";
 import { buildStandardDeck, shuffleDeck } from "./deck";
 import {
   computeDealerSeatNumber,
   computeDealingOrder,
   computeBlindSeats,
   computePreFlopFirstActor,
+  isAwaySeat,
 } from "./pokerRules";
 
 /**
@@ -16,7 +17,9 @@ import {
  * the Poker Foundation's own tests). Computes dealer rotation, dealing
  * order, and blind seats in the domain layer from currently-seated
  * players (stack > 0 only — a broke seat cannot play the next Hand,
- * per the chosen v1 rule) and the table's own most recent Hand,
+ * per the chosen v1 rule — and not away: a player whose time ran out
+ * several turns in a row sits out, posts no blinds and is dealt no cards
+ * until they tap "I'm back") and the table's own most recent Hand,
  * mirroring exactly how Phase 1's dealHand.ts computed its own dealing
  * order before handing it to an atomic function. The shuffle happens
  * here (crypto.randomInt — see deck.ts), never client-supplied.
@@ -37,9 +40,11 @@ export async function startHand(
   }
 
   const seats = await repo.listSeatsForTable(pokerTableId);
-  const eligibleSeatNumbers = seats.filter((s) => s.stack > 0).map((s) => s.seatNumber);
+  const withChips = seats.filter((s) => s.stack > 0);
+  const eligibleSeatNumbers = withChips.filter((s) => !isAwaySeat(s)).map((s) => s.seatNumber);
   if (eligibleSeatNumbers.length < 2) {
-    throw new NotEnoughSeatedPlayersError();
+    // Told apart so the table can say who it is waiting for: players who have gone, not a table that is short of people.
+    throw withChips.length >= 2 ? new PokerPlayersAwayError() : new NotEnoughSeatedPlayersError();
   }
 
   const mostRecentHand =

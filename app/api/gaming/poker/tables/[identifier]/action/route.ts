@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { applyPlayerAction } from "@/lib/gaming/poker/applyPlayerAction";
 import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepository";
+import { noteSeatPlayed } from "@/lib/gaming/poker/seatPresence";
 import {
   PokerTableNotFoundError,
   PokerTableAccessDeniedError,
@@ -101,6 +102,8 @@ export async function POST(
       amount: typeof amount === "number" ? amount : null,
       idempotencyKey,
     });
+    // A move of their own: the player is here, so the turns the server had to play for them stop counting against them.
+    await noteSeatPlayed(repo, callingSeat);
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     if (err instanceof PokerTableNotFoundError || err instanceof PokerHandNotFoundError) {
