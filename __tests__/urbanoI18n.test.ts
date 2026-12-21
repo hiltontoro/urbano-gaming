@@ -179,6 +179,7 @@ describe("the two languages carry the same table", () => {
       "home.history.title", "home.history.heading", // event name and Founder's "Past events" label, unchanged across languages
       "home.play.solo.title", // "Solo" is the same word in both languages (the games played by one person)
       "home.title", "pred.title", "pred.vs", "upcoming.vs", "home.status.playtest", "profile.soon.avatar", "profile.part.match", // "vs" is the same word in both languages (the separator between two teams)
+      "rw.avatar.title", "rw.skins.title", // Premios: "Avatar" and "Skins" are feature names written the same in Spanish (the Spanish copy itself says "skins", see rw.cos.sub)
     ]);
     for (const key of Object.keys(en)) {
       if (SAME_ON_PURPOSE.has(key)) continue;
@@ -321,8 +322,11 @@ describe("every public page is wired to the table", () => {
       expect(buttons).toEqual(Array.from({ length: places }, () => ["es:true:BUTTON", "en:false:BUTTON"]).flat());
       // The module is loaded before the page's own script, and the shared sign-in component after it.
       const html = read(file);
-      expect(html.indexOf('<script src="/urbanoI18n.js"></script>')).toBeGreaterThan(-1);
-      expect(html.indexOf('<script src="/urbanoI18n.js"></script>')).toBeLessThan(html.indexOf('<script src="/urbanoAuth.js"></script>'));
+      // The module's tag may carry a cache-busting version (for example /urbanoI18n.js?v=early-20261217): the token only forces a fresh copy, so the contract is this file, root-relative,
+      // as a bare tag with no other attribute, plain or with one ?v=<token> and nothing else. An outside address, another file name, another query or an added attribute still fail.
+      const i18nAt = html.search(/<script src="\/urbanoI18n\.js(?:\?v=[A-Za-z0-9-]+)?"><\/script>/);
+      expect(i18nAt).toBeGreaterThan(-1);
+      expect(i18nAt).toBeLessThan(html.indexOf('<script src="/urbanoAuth.js"></script>'));
       expect(html.indexOf('<script src="/urbanoAuth.js"></script>')).toBeLessThan(html.indexOf("<script>"));
     });
   }
