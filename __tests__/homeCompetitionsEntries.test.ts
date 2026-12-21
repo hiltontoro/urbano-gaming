@@ -158,6 +158,9 @@ const SERVED: Record<string, string> = {
   "/urbanoClubCrests.js": read("urbanoClubCrests.js"),
   "/urbanoAuth.js": read("urbanoAuth.js"),
   "/urbanoMenu.js": read("urbanoMenu.js"),
+  // The shared frame (2026-12-17) is presentation only. The Home names it just before the menu, with a "?v=" cache-buster that this loader ignores (it
+  // looks at the path). It runs here as shipped, so a crash of its own is a script error of the page and a fetch of its own would show in the privacy check, by path only: that check records window.fetch and drops the origin, and it does not see a request made any other way (pantallaGrande.test.ts bans the other request APIs in the frame's source).
+  "/siteShell.js": read("siteShell.js"),
   "/hostAvailability.js": read("hostAvailability.js"),
   "/organizerAccess.js": read("organizerAccess.js"),
 };

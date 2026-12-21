@@ -126,7 +126,7 @@ const TOTAL_PHOTO_BUDGET_BYTES = 400_000;
 describe("Home art — the photographs", () => {
   it("public/assets/home holds exactly the reviewed assets: seven photographs, the Level 33 board scene and nothing else; no stadium photograph, no PNG original", () => {
     expect(readdirSync(ASSET_DIR).sort()).toEqual(Object.keys(ASSETS).sort());
-    expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["brand", "clubs", "games", "home", "og"]); // official logos and game marks are separate from photographs and club crests; og = the link-preview pictures (pinned by sharePreview.test.ts)
+    expect(readdirSync(path.join(ROOT, "public/assets")).sort()).toEqual(["badges", "brand", "clubs", "games", "home", "og"]); // official logos and game marks are separate from photographs and club crests; badges = member-badge artwork of the Rewards page (Early Member, Golazo Finca Ocho), none of it on the Home; og = the link-preview pictures (pinned by sharePreview.test.ts)
     expect(readdirSync(ASSET_DIR).join(" ")).not.toMatch(/soccer-predictions|sports|stadium/i);
     expect(PHOTOS).toEqual(["halloween-community.webp", "urbano-competitions.webp", "urbano-level33.webp", "urbano-minigames.webp", "urbano-poker.webp", "urbano-score.webp", "urbano-trivia.webp", "urbano-voting.webp"]);
   });

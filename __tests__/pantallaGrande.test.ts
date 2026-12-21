@@ -31,6 +31,13 @@ const read = (file: string) => readFileSync(path.join(process.cwd(), file), "utf
 const HTML = read("public/pantalla.html");
 const NAMES = ["triviaScreenQr.js", "triviaScreenModel.js", "triviaScreenRender.js", "pantallaSala.js", "pantalla.js"];
 const SCRIPTS = NAMES.map((name) => read("public/" + name));
+// The shared frame (header and menu, presentation only) that every Gaming page loads after its own scripts; it reached this page on 2026-12-17 with
+// the page's policy unchanged. It is not one of the screen's scripts: the page loader below drops every script tag and injects the five by hand,
+// so these tests never run it. The order matters: urbanoMenu.js needs the header that siteShell.js builds on this page. The files end in a
+// cache-busting "?v=<token>", which names no other file: only that suffix is dropped before a path is compared, so another path, another site,
+// a "//host" or any other query still fails.
+const SHARED_FRAME = ["siteShell.js", "urbanoMenu.js"];
+const withoutVersion = (src: string) => src.replace(/\?v=[A-Za-z0-9-]+$/, "");
 const ORIGIN = "https://gaming.urbanohn.com";
 
 const QUESTIONS = [
@@ -425,12 +432,38 @@ describe("the big screen follows a real Trivia room", () => {
 
 describe("the files of the big screen", () => {
   it("load only their own scripts and styles, under a policy that allows nothing else, and never parse markup", () => {
-    expect(Array.from(HTML.matchAll(/<script src="([^"]+)"/g)).map((m) => m[1])).toEqual(NAMES.map((n) => "/" + n));
+    // the screen's five scripts, then the shared frame's two, in this order and nothing else
+    expect(Array.from(HTML.matchAll(/<script src="([^"]+)"/g)).map((m) => withoutVersion(m[1]!))).toEqual([...NAMES, ...SHARED_FRAME].map((n) => "/" + n));
     expect(HTML).toContain("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'");
     expect(HTML).not.toMatch(/\son[a-z]+=|<script(?![^>]*\bsrc=)|https?:\/\//i);
-    for (const asset of [...HTML.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => m[1]!)) expect(existsSync(path.join(process.cwd(), "public", asset))).toBe(true);
+    for (const asset of [...HTML.matchAll(/(?:href|src)="(\/[^"]+)"/g)].map((m) => withoutVersion(m[1]!))) expect(existsSync(path.join(process.cwd(), "public", asset)), asset).toBe(true);
     for (const code of SCRIPTS) expect(code).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|localStorage/);
     for (const match of read("public/trivia-screen.css").matchAll(/url\("([^"]+)"\)/g)) expect(existsSync(path.join(process.cwd(), "public", match[1]!))).toBe(true);
+  });
+
+  it("the shared frame it also loads builds markup only from fixed text, reads no field, query or storage, and reaches no other site", () => {
+    // The screen's own five scripts never parse markup (scanned in the test above). The frame's two are the only other code on this page, and they
+    // do parse some: this scan keeps that harmless. Every piece of markup is fixed text of the frame's own; it reads no field, no query or hash and
+    // no storage (only the page's path); it makes no request to another site (its one other address is the logo's link, followed only if pressed); and its one request made by script (the Admin button's same-site check) sits behind the sign-in
+    // script, which this page does not load. The station page (canje-the-pub.html) loads the same two files.
+    for (const name of SHARED_FRAME) {
+      const code = read("public/" + name);
+      expect(code, name).not.toMatch(/outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|srcdoc|DOMParser|createContextualFragment|setHTMLUnsafe|parseHTMLUnsafe|\b(?:createElement|make)\(\s*["'`](?:script|iframe|object|embed|link|base|form|meta)["'`]/);
+      expect(code, name).not.toMatch(/XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|document\.cookie|location\.(?:search|hash|href)|window\.name|\.value\b/);
+      // each markup sink is fed fixed text: a quoted literal, the frame's constant (assigned once, from a literal) or an icon drawn from a literal path
+      const sinks = [...code.matchAll(/\.innerHTML\s*\+?=\s*([^;]+);/g)].map((m) => m[1]!.trim());
+      expect(sinks.length, name).toBeGreaterThan(0);
+      expect((code.match(/innerHTML/g) ?? []).length, name).toBe(sinks.length); // every mention is one of these sinks: no bracket, Object.assign or ||= form can hide another
+      for (const fed of sinks) expect(fed, name).toMatch(/^(?:brandMarkup|'[^'\\]*'|svg\("[^"\\]*"\))$/);
+      expect((code.match(/\bbrandMarkup\s*\+?=(?!=)/g) ?? []).length, name).toBe((code.match(/\bbrandMarkup\s*=\s*'[^'\\]*';/g) ?? []).length);
+      // the only addresses: the logo's link to urbanohn.com (followed only if pressed) and the SVG namespace of an inline icon (never loaded)
+      expect([...code.matchAll(/https?:\/\/[^\s"'<>)]+/g)].map((m) => m[0]), name).toEqual(name === "siteShell.js" ? ["https://urbanohn.com/"] : ["http://www.w3.org/2000/svg"]);
+      // the only request: urbanoMenu.js asks one same-site question, and only once it has found the sign-in script
+      const asks = [...code.matchAll(/\bfetch\(\s*([^,)]+)/g)].map((m) => m[1]!.trim());
+      expect(asks, name).toEqual(name === "urbanoMenu.js" ? ['"/api/gaming/admin-portal/access"'] : []);
+      const gate = code.indexOf('if (typeof UrbanoAuth === "undefined") return;');
+      if (asks.length) expect(gate > -1 && gate < code.indexOf("fetch("), name).toBe(true);
+    }
   });
 
   it("makes the same QR codes that Apple's reader read back exactly (2026-12-08)", () => {
