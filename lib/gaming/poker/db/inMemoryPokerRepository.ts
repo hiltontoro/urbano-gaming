@@ -30,7 +30,6 @@ import {
   InvalidActionAmountError,
   HandNotAtShowdownError,
   ChipConservationViolationError,
-  PokerTableHasActiveHandError,
 } from "../types";
 import { isValidStandardDeck } from "../deck";
 import { computeBoardCards, isPokerSeatNumber, seatCapacity, POKER_MAX_SEATS } from "../pokerRules";
@@ -157,9 +156,24 @@ export class InMemoryPokerRepository implements PokerRepository {
       stack: table.startingStack,
       // One host chair per table, as poker_seats_one_host_per_table holds it.
       isHost: input.isHost === true && !existingSeats.some((s) => s.isHost),
+      missedTurns: 0,
     };
     this.seats.set(record.pokerSeatId, record);
     return record;
+  }
+
+  async recordMissedTurn(input: { pokerTableId: string; seatNumber: number; previous: number }): Promise<boolean> {
+    const seat = [...this.seats.values()].find((s) => s.pokerTableId === input.pokerTableId && s.seatNumber === input.seatNumber);
+    if (!seat || seat.missedTurns !== input.previous) return false;
+    this.seats.set(seat.pokerSeatId, { ...seat, missedTurns: input.previous + 1 });
+    return true;
+  }
+
+  async clearMissedTurns(input: { pokerTableId: string; seatNumber: number }): Promise<boolean> {
+    const seat = [...this.seats.values()].find((s) => s.pokerTableId === input.pokerTableId && s.seatNumber === input.seatNumber);
+    if (!seat || seat.missedTurns === 0) return false;
+    this.seats.set(seat.pokerSeatId, { ...seat, missedTurns: 0 });
+    return true;
   }
 
   async listSeatsForTable(pokerTableId: string): Promise<PokerSeatRecord[]> {
@@ -756,11 +770,8 @@ export class InMemoryPokerRepository implements PokerRepository {
       return { closedAt: table.closedAt, alreadyClosed: true };
     }
 
-    const mostRecent = await this.getMostRecentHandForTable(pokerTableId);
-    if (mostRecent && mostRecent.street !== "COMPLETE") {
-      throw new PokerTableHasActiveHandError();
-    }
-
+    // Also while a hand is being played: that hand is left exactly as it is (no result), and since chips only move into a stack when
+    // a hand is settled, the abandoned hand moves none.
     const closedAt = new Date().toISOString();
     this.tables.set(pokerTableId, { ...table, closedAt });
     return { closedAt, alreadyClosed: false };

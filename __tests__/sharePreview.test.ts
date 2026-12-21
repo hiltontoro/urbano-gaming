@@ -34,7 +34,7 @@ const HOST = "https://gaming.urbanohn.com";
 const JSDOM: typeof jsdomModule.JSDOM = (jsdomModule as any).JSDOM ?? (jsdomModule as any).default.JSDOM;
 
 const WITH_PREVIEW = [
-  "index", "score", "soccer-predictions", "trivia", "voting", "poker", "competitions", "level33",
+  "index", "score", "soccer-predictions", "trivia", "voting", "poker", "competitions", "level33", "level33-info",
   "sala", "towers", "rutas", "race", "participant",
 ] as const;
 

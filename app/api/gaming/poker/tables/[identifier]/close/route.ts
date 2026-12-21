@@ -11,7 +11,8 @@ import {
  * POST /api/gaming/poker/tables/[identifier]/close — CLOSE_TABLE
  *
  * Host-only, same authority pattern as .../hand. Makes the table's
- * lifecycle terminal (closed_at) — legal only between Hands. Idempotent:
+ * lifecycle terminal (closed_at) — legal at any moment, a hand in
+ * progress included (it is abandoned, no chips move). Idempotent:
  * a double-tapped "End Table" reports alreadyClosed rather than erroring.
  * Never mutates Hand history; Room Registry is untouched by design (the
  * table's room code keeps resolving to this same runtimeId — see
@@ -68,6 +69,7 @@ export async function POST(
     if (err instanceof PokerTableAccessDeniedError) {
       return NextResponse.json({ error: err.message }, { status: 403 });
     }
+    // Only a database that does not have 20261219140000 yet still refuses a close mid-hand.
     if (err instanceof PokerTableHasActiveHandError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }

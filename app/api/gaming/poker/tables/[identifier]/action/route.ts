@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { applyPlayerAction } from "@/lib/gaming/poker/applyPlayerAction";
 import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepository";
+import { noteSeatPlayed } from "@/lib/gaming/poker/seatPresence";
 import {
   PokerTableNotFoundError,
   PokerTableAccessDeniedError,
@@ -83,6 +84,10 @@ export async function POST(
     if (!callingSeat) {
       throw new PokerTableAccessDeniedError();
     }
+    // A table can be ended mid-hand: nothing is played at it after that.
+    if (table.closedAt !== null) {
+      return NextResponse.json({ error: "This table has ended." }, { status: 409 });
+    }
     // The token proves a chair at THIS table only, and the engine is keyed on the hand alone: a hand of another table must never
     // be reachable through it. Another table's hand answers exactly like one that does not exist.
     const hand = await repo.getHandById(pokerHandId);
@@ -97,6 +102,8 @@ export async function POST(
       amount: typeof amount === "number" ? amount : null,
       idempotencyKey,
     });
+    // A move of their own: the player is here, so the turns the server had to play for them stop counting against them.
+    await noteSeatPlayed(repo, callingSeat);
     return NextResponse.json(result, { status: 200 });
   } catch (err) {
     if (err instanceof PokerTableNotFoundError || err instanceof PokerHandNotFoundError) {

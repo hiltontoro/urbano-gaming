@@ -9,6 +9,15 @@ import { GET as scoreQualificationsRoute } from "../app/api/gaming/predictions/a
 import { GET as hostReviewGET } from "../app/api/gaming/host/review/route";
 import { POST as hostDecidePOST } from "../app/api/gaming/host/review/[applicationCode]/decide/route";
 import { POST as hostRevokePOST } from "../app/api/gaming/host/review/[applicationCode]/revoke/route";
+import {
+  AccessRequestError,
+  InMemoryAccessRequestRepository,
+  decideAccessRequest,
+  parseReviewView,
+  statusForAccessRequestError,
+  submitAccessRequest,
+  withdrawAccessRequest,
+} from "../lib/gaming/adminAccess/adminAccess";
 import { InMemoryHostRepository } from "../lib/gaming/host/db/inMemoryHostRepository";
 import { InMemoryPredictionsRepository } from "../lib/gaming/predictions/db/inMemoryPredictionsRepository";
 import {
@@ -159,6 +168,7 @@ interface Options {
   scripts?: Scripts;
   rotateTokens?: boolean; // every read of the session returns a freshly issued token, as a refresh between two reads would
   rooms?: (call: Call) => Reply;
+  requests?: (call: Call) => Reply | Promise<Reply>; // requests for access to the portal
   config?: Promise<Reply>;
   portalSource?: string;
   pageHtml?: string;
@@ -312,6 +322,7 @@ function openPortal(options: Options = {}) {
             const reply = await script(token, () => handled(run), call.url);
             return reply instanceof Response ? reply : respond(reply);
           };
+          if (call.url.startsWith("/api/gaming/admin-access")) return respond(await (options.requests ?? (() => ({ status: 200, body: { request: null } })))(call));
           if (call.url.startsWith("/api/gaming/my-rooms")) return respond((options.rooms ?? (() => ({ status: 200, body: { available: true, rooms: [] } })))(call));
           if (call.url === "/api/gaming/member") return memberDown ? respond("reject") : memberRoute(request());
           if (call.url.startsWith(HOSTS)) {
@@ -554,7 +565,7 @@ describe("single-account Admin Portal boundary", () => {
     const other = person("other", { authUserId: otherAuthId, classes: CLASSES });
 
     const otherPage = openPortal({ session: other, useOwnerBoundary: true });
-    await gateIs(otherPage, /no tiene acceso administrativo/);
+    await gateIs(otherPage, /No autorizado/);
     expect(otherPage.section()).toBeNull();
     expect(otherPage.count(MATCHES)).toBe(0);
 
@@ -705,7 +716,7 @@ describe("access by authority class — real routes, in-memory repositories", ()
 
   it("a member without any class gets no section and no matches request", async () => {
     const page = openPortal({ session: person("nadie", { classes: [] }) });
-    await gateIs(page, /no tiene acceso administrativo/);
+    await gateIs(page, /No autorizado/);
     await pause(20);
     expect(page.count(MATCHES)).toBe(0);
     expect(page.section()).toBeNull();
@@ -765,7 +776,7 @@ describe("revocation shows on the next response — real routes", () => {
     page.click("#btn-matches-refresh");
     await gateIs(page, /ya no está disponible/);
     page.click("#btn-gate-retry");
-    await gateIs(page, /no tiene acceso administrativo/);
+    await gateIs(page, /No autorizado/);
     expect(page.section()).toBeNull();
   });
 });
@@ -895,9 +906,9 @@ describe("sign-out and account change (Auth client is a double)", () => {
     await loaded(page);
     page.emit(dos);
     expect(page.portalText()).toBe("");
-    await gateIs(page, /no tiene acceso administrativo/);
+    await gateIs(page, /No autorizado/);
     await pause(30);
-    expect(page.portalText()).toBe("");
+    expect(page.doc.querySelector("#portal > :not(#access-request)")).toBeNull(); // only the request card, nothing of the portal
     expect(page.count(MATCHES)).toBe(1);
   });
 
@@ -923,7 +934,7 @@ describe("sign-out and account change (Auth client is a double)", () => {
     page.setMatches(undefined);
     page.emit(dos);
     late.resolve(OK_MATCHES("Secreto de uno"));
-    await gateIs(page, /no tiene acceso administrativo/);
+    await gateIs(page, /No autorizado/);
     await pause(30);
     expect(page.screenText()).not.toMatch(/Secreto de uno/);
   });
@@ -949,7 +960,7 @@ describe("sign-out and account change (Auth client is a double)", () => {
     await pause(20); // the client's initial event has been delivered: the next change is not announced to anyone
     page.setSilently(dos); // the stored session changed, no event yet
     late.resolve(OK_MATCHES("Secreto de uno"));
-    await gateIs(page, /no tiene acceso administrativo/);
+    await gateIs(page, /No autorizado/);
     expect(page.screenText()).not.toMatch(/Secreto de uno/);
     expect(page.calls.filter((c) => c.url === ACCESS).map((c) => c.authorization)).toEqual(["Bearer token-uno", "Bearer token-dos"]);
   });
@@ -999,7 +1010,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
 
   it.each([
     ["no profile", { session: () => person("sin-perfil", { member: false }) }, /no tiene un perfil/],
-    ["no access (403)", { session: () => person("nadie", { classes: [] }) }, /no tiene acceso administrativo/],
+    ["no access (403)", { session: () => person("nadie", { classes: [] }) }, /No autorizado/],
     ["session not accepted (401)", { access: { status: 401, body: {} } as Reply }, /no aceptó tu sesión/],
     ["access could not be checked", { access: { status: 500, body: {} } as Reply }, /No se pudo comprobar el acceso/],
     ["matches refused", { matches: { status: 403, body: {} } as Reply }, /ya no está disponible/],
@@ -1249,8 +1260,8 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
     pressSignOut(page);
     await unconfirmed(page);
     page.emit(dos);
-    await gateIs(page, /no tiene acceso administrativo/);
-    expect(page.portalText()).toBe("");
+    await gateIs(page, /No autorizado/);
+    expect(page.doc.querySelector("#portal > :not(#access-request)")).toBeNull(); // only the request card, nothing of the portal
     expect(page.signOutButton().textContent).toBe("Cerrar sesión");
     expect(page.calls.filter((c) => c.url === ACCESS).map((c) => c.authorization)).toEqual(["Bearer token-uno", "Bearer token-dos"]);
   });
@@ -1601,8 +1612,9 @@ describe("one tab per experience", () => {
 
   it("no tab and no link without confirmed access", async () => {
     const page = openPortal({ session: person("nadie", { classes: [] }) });
-    await gateIs(page, /no tiene acceso administrativo/);
-    expect(page.doc.querySelectorAll("#portal *")).toHaveLength(0);
+    await gateIs(page, /No autorizado/);
+    expect(page.doc.querySelector("#portal > :not(#access-request)")).toBeNull(); // only the request card
+    expect(page.doc.querySelector("#portal nav, #portal a")).toBeNull();
   });
 
   it("the host page honours the portal's links", () => {
@@ -1862,5 +1874,152 @@ describe("my open rooms", () => {
     page.click("#tab-rooms");
     await page.until(() => /todavía no guarda/.test(page.text("#rooms-status")), "the notice");
     expect(rooms(page)).toHaveLength(0);
+  });
+});
+
+
+describe("requests for access", () => {
+  const repoWith = () => {
+    const repo = new InMemoryAccessRequestRepository();
+    repo.authority.set("member-dueña", new Set(["PRODUCT_GOVERNANCE"]));
+    repo.names.set("ana", "Ana");
+    return repo;
+  };
+  // The routes' own behaviour is tested in adminAccessRequests.test.ts; here they are answered from the same service so that the page is
+  // driven through whole flows. The caller is whoever holds the token.
+  const server = (repo: InMemoryAccessRequestRepository) => async (call: Call): Promise<Reply> => {
+    const me = (call.authorization ?? "").replace(/^Bearer token-/, "");
+    const [pathname, query] = call.url.split("?");
+    const rest = pathname.split("/").slice(4);
+    const reply = (body: unknown, status = 200): Reply => ({ status, body });
+    try {
+      if (rest.length === 0) {
+        if (call.method === "GET") return reply({ request: await repo.latestFor(me) });
+        return reply({ request: await submitAccessRequest(repo, me, JSON.parse(String(call.body))) }, 201);
+      }
+      if (rest[1] === "withdraw") return await withdrawAccessRequest(repo, me, rest[0]).then(() => reply({ ok: true }));
+      if (rest[0] === "review" && rest.length === 1) {
+        return repo.authority.get("member-" + me)?.has("PRODUCT_GOVERNANCE") ? reply({ requests: await repo.list(parseReviewView(new URLSearchParams(query).get("view"))) }) : reply({}, 403);
+      }
+      if (rest[0] === "review" && rest[2] === "decide") {
+        const sent = JSON.parse(String(call.body));
+        return reply({ request: await decideAccessRequest(repo, "member-" + me, rest[1], sent.decision, sent.reason) });
+      }
+    } catch (error) {
+      const status = statusForAccessRequestError(error);
+      if (status && error instanceof AccessRequestError) return reply({ error: error.message, code: error.code }, status);
+      throw error;
+    }
+    return reply({}, 404);
+  };
+  // The page's member id is "member-<name>" in the double above, and the repository keys people by the same id.
+  const asMember = (repo: InMemoryAccessRequestRepository) => (call: Call) => server(repo)(call);
+
+  const field = (page: Portal, id: string, value: string) => {
+    const element = page.doc.getElementById(id) as HTMLInputElement | HTMLTextAreaElement;
+    element.value = value;
+  };
+  const submitForm = (page: Portal) => {
+    const view = page.doc.defaultView as unknown as { Event: typeof Event };
+    page.doc.getElementById("access-form")!.dispatchEvent(new view.Event("submit", { bubbles: true, cancelable: true }));
+  };
+  const sent = (page: Portal) => page.calls.filter((c) => c.method === "POST" && c.url.startsWith("/api/gaming/admin-access"));
+
+  it("an account without access sees «No autorizado» and the form, and nothing of the portal", async () => {
+    const page = openPortal({ session: person("ana", { classes: [] }), requests: asMember(repoWith()) });
+    await gateIs(page, /No autorizado/);
+    await page.until(() => !!page.doc.getElementById("access-form"), "the form");
+    expect(page.text("#gate-detail")).toMatch(/no tiene acceso administrativo/);
+    expect(page.doc.querySelector("#portal nav")).toBeNull();
+    expect(page.doc.querySelector("#tab-access")).toBeNull();
+    expect(page.doc.getElementById("btn-gate-retry")).not.toBeNull(); // «Volver a comprobar», for after an approval
+  });
+
+  it("sends what was written, trimmed, and shows the request as waiting — then it can be taken back", async () => {
+    const repo = repoWith();
+    const page = openPortal({ session: person("ana", { classes: [] }), requests: asMember(repo) });
+    await page.until(() => !!page.doc.getElementById("access-form"), "the form");
+
+    field(page, "access-purpose", "corto");
+    submitForm(page);
+    expect(sent(page)).toHaveLength(0);
+    expect(page.text("#access-request-status")).toMatch(/mínimo de caracteres/);
+
+    field(page, "access-contact", "  ana@example.com  ");
+    field(page, "access-purpose", "Registrar los resultados de los partidos del fin de semana.");
+    field(page, "access-duration", "Este mes");
+    submitForm(page);
+    await page.until(() => !!page.doc.getElementById("btn-access-withdraw"), "the waiting state");
+    expect(JSON.parse(String(sent(page)[0].body))).toEqual({
+      contact: "ana@example.com",
+      purpose: "Registrar los resultados de los partidos del fin de semana.",
+      duration: "Este mes",
+    });
+    expect(page.text("#access-request")).toMatch(/en revisión/);
+    expect(page.doc.getElementById("access-form")).toBeNull();
+
+    page.click("#btn-access-withdraw");
+    await page.until(() => !!page.doc.getElementById("access-form"), "the form again");
+    expect(repo.rows[0].state).toBe("WITHDRAWN");
+  });
+
+  it("says why an earlier request was not approved, and offers a new one", async () => {
+    const repo = repoWith();
+    const { requestId } = await submitAccessRequest(repo, "ana", { contact: "ana@example.com", purpose: "Registrar los resultados de los partidos.", duration: "Un mes" });
+    await decideAccessRequest(repo, "member-dueña", requestId, "REJECT", "Falta confirmar con el local.");
+    const page = openPortal({ session: person("ana", { classes: [] }), requests: asMember(repo) });
+    await page.until(() => !!page.doc.getElementById("access-form"), "the form");
+    expect(page.text("#access-request")).toMatch(/no fue aprobada: Falta confirmar con el local\./);
+  });
+
+  it("an approved account is told to check again, and may ask again if the access was removed since", async () => {
+    const repo = repoWith();
+    const { requestId } = await submitAccessRequest(repo, "ana", { contact: "ana@example.com", purpose: "Registrar los resultados de los partidos.", duration: "Un mes" });
+    await decideAccessRequest(repo, "member-dueña", requestId, "APPROVE", null);
+    const page = openPortal({ session: person("ana", { classes: [] }), requests: asMember(repo) });
+    await page.until(() => /fue aprobada/.test(page.text("#access-request")), "the approval notice");
+    expect(page.doc.getElementById("access-form")).not.toBeNull(); // access since removed: asking again is allowed
+  });
+
+  it("a request that cannot be read leaves no form to send blind", async () => {
+    const page = openPortal({ session: person("ana", { classes: [] }), requests: () => ({ status: 500, body: null }) });
+    await gateIs(page, /No autorizado/);
+    await page.until(() => /No se pudo comprobar tu solicitud/.test(page.text("#access-request-status")), "the notice");
+    expect(page.doc.getElementById("access-form")).toBeNull();
+  });
+
+  it("only someone who governs the product has the tab; an operator does not", async () => {
+    const operator = openPortal({ session: person("op", { classes: ["OPERATIONAL"] }), requests: asMember(repoWith()) });
+    await operator.until(() => !!operator.doc.querySelector("#tab-hosts"), "the portal");
+    expect(operator.doc.querySelector("#tab-access")).toBeNull();
+    expect(operator.calls.some((c) => c.url.startsWith("/api/gaming/admin-access"))).toBe(false);
+  });
+
+  it("approves after asking, and rejecting needs a reason", async () => {
+    const repo = repoWith();
+    await submitAccessRequest(repo, "ana", { contact: "ana@example.com", purpose: "Registrar los resultados de los partidos.", duration: "Un mes" });
+    const page = openPortal({ session: person("dueña", { classes: ["PRODUCT_GOVERNANCE"] }), requests: asMember(repo) });
+    await page.until(() => page.text("#tab-access") === "Solicitudes de acceso (1)", "the count on the tab");
+    page.click("#tab-access");
+    await page.until(() => page.doc.querySelectorAll("#access-list li").length === 1, "the request");
+    expect(page.text("#access-list")).toMatch(/Ana.*ana@example\.com.*Registrar los resultados.*Un mes/s);
+    const press = (label: string) => (Array.from(page.doc.querySelectorAll<HTMLButtonElement>("#access button")).find((b) => b.textContent === label) as HTMLButtonElement).click();
+
+    press("Rechazar");
+    press("Confirmar rechazo");
+    expect(page.text("#access-message")).toMatch(/motivo del rechazo/);
+    expect(sent(page)).toHaveLength(0);
+
+    page.setConfirm(false);
+    press("Aprobar");
+    expect(sent(page)).toHaveLength(0);
+
+    page.setConfirm(true);
+    press("Aprobar");
+    await page.until(() => /Solicitud aprobada: Ana\./.test(page.text("#access-message")), "the approval");
+    expect([...repo.authority.get("ana")!]).toEqual(["OPERATIONAL"]);
+    expect(JSON.parse(String(sent(page)[0].body))).toEqual({ decision: "APPROVE" });
+    expect(page.doc.querySelectorAll("#access-list li")).toHaveLength(0);
+    expect(page.text("#tab-access")).toBe("Solicitudes de acceso");
   });
 });

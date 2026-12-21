@@ -60,6 +60,8 @@ function mapSeat(row: any): PokerSeatRecord {
     joinedAt: row.joined_at,
     stack: row.stack,
     isHost: row.is_host === true,
+    // A database that does not have the column yet (20261220120000) answers without it: nobody is away, and play goes on as before.
+    missedTurns: typeof row.missed_turns === "number" ? row.missed_turns : 0,
   };
 }
 
@@ -263,6 +265,31 @@ export class SupabasePokerRepository implements PokerRepository {
       .order("seat_number");
     if (error) throw error;
     return (data ?? []).map(mapSeat);
+  }
+
+  async recordMissedTurn(input: { pokerTableId: string; seatNumber: number; previous: number }): Promise<boolean> {
+    // Compare and set in one statement: the row changes only if its count is still the one the caller saw.
+    const { data, error } = await this.client
+      .from("poker_seats")
+      .update({ missed_turns: input.previous + 1 })
+      .eq("poker_table_id", input.pokerTableId)
+      .eq("seat_number", input.seatNumber)
+      .eq("missed_turns", input.previous)
+      .select("seat_number");
+    if (error) throw error;
+    return (data ?? []).length > 0;
+  }
+
+  async clearMissedTurns(input: { pokerTableId: string; seatNumber: number }): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("poker_seats")
+      .update({ missed_turns: 0 })
+      .eq("poker_table_id", input.pokerTableId)
+      .eq("seat_number", input.seatNumber)
+      .gt("missed_turns", 0)
+      .select("seat_number");
+    if (error) throw error;
+    return (data ?? []).length > 0;
   }
 
   async dealHand(input: {
