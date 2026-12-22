@@ -1242,7 +1242,7 @@ describe("questions with a picture", () => {
 describe("the way in", () => {
   it("serves one page at /duelo and /duelo/CODE, with addresses that work from both", async () => {
     const config = (await import("../next.config.mjs")).default as { rewrites(): Promise<unknown> };
-    expect(await config.rewrites()).toEqual([
+    expect((await config.rewrites() as Array<{ source: string }>).filter((r) => r.source.startsWith("/duelo"))).toEqual([
       { source: "/duelo", destination: "/duelo.html" },
       { source: "/duelo/:code", destination: "/duelo.html" },
     ]);

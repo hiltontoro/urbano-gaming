@@ -2,7 +2,12 @@
 const nextConfig = {
   // Approved public history media live outside the Git repository.
   async rewrites() {
-    return [{ source: "/halloween-2026-fotos/:path*", destination: "https://uyxckhbmcbctsbewnqkb.supabase.co/storage/v1/object/public/halloween-2026-history/:path*" }];
+    return [
+      { source: "/halloween-2026-fotos/:path*", destination: "https://uyxckhbmcbctsbewnqkb.supabase.co/storage/v1/object/public/halloween-2026-history/:path*" },
+      // The host-less duel is one static page: /duelo creates, /duelo/CODE joins or continues (the page reads the code from the address).
+      { source: "/duelo", destination: "/duelo.html" },
+      { source: "/duelo/:code", destination: "/duelo.html" },
+    ];
   },
   // Retire only Halloween's public entry points. Other contest IDs and the
   // reusable operator/API remain available for future Community Voting events.
@@ -34,13 +39,6 @@ const nextConfig = {
         destination: "/halloween-2026.html",
         permanent: false,
       },
-    ];
-  },
-  // The host-less duel is one static page: /duelo creates, /duelo/CODE joins or continues (the page reads the code from the address).
-  async rewrites() {
-    return [
-      { source: "/duelo", destination: "/duelo.html" },
-      { source: "/duelo/:code", destination: "/duelo.html" },
     ];
   },
   // The redemption station page of the venue: never cached, never indexed, never framed, and it may only load its own script and talk to its own server.
