@@ -2036,6 +2036,7 @@ describe("how do you want to play", () => {
       ["URBANO Sumazo", "", "/sala.html?juego=sumazo", 0],
       ["Math", "", "/host.html?experience=duel", 0],
       ["Quiz", "", "/duelo.html", 0],
+      ["Radar", "", "/radar.html", 0],
       ["URBANO Rutas", "", "/rutas.html", 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);

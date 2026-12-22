@@ -7,6 +7,9 @@ const nextConfig = {
       // The host-less duel is one static page: /duelo creates, /duelo/CODE joins or continues (the page reads the code from the address).
       { source: "/duelo", destination: "/duelo.html" },
       { source: "/duelo/:code", destination: "/duelo.html" },
+      // URBANO Radar, the same way.
+      { source: "/radar", destination: "/radar.html" },
+      { source: "/radar/:code", destination: "/radar.html" },
     ];
   },
   // Retire only Halloween's public entry points. Other contest IDs and the
