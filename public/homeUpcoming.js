@@ -405,6 +405,8 @@
     if (!agenda) meta.appendChild(time);
     li.appendChild(teams);
     li.appendChild(meta);
+    // a match shown only to be looked at: the venue where people could take part is not decided yet
+    if (item.entry.venuePending === true) li.appendChild(make(doc, "span", "upcoming-venue", t("upcoming.venuePending")));
     if (!agenda || item.state !== "next") li.appendChild(make(doc, "span", "upcoming-chip state-" + item.state, t(STATE_KEY[item.state])));
     if (item.state === "scheduled" && item.opensAt != null) {
       li.appendChild(make(doc, "span", "upcoming-opens", opensAtText(item.opensAt, t)));
