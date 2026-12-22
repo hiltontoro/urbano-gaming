@@ -226,6 +226,8 @@ describe("answering in secret (CF-5, CF-14)", () => {
     expect(text(host, "cf-news-lines")).toBe("Nadie suma letra. ¡Qué santos!");
     const picks = [...host.doc.querySelectorAll<HTMLButtonElement>("#cf-next-levels .cf-pick")];
     expect(picks.map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    // The site shell shrinks every button that does not opt out: the three level keys must keep their own size.
+    for (const pick of picks) expect(pick.classList.contains("tile")).toBe(true);
     host.click(host.doc.querySelector('#cf-next-levels [data-level="3"]')!);
     expect(host.doc.querySelector('#cf-next-levels [data-level="3"]')!.getAttribute("aria-pressed")).toBe("true");
     host.click("cf-next");

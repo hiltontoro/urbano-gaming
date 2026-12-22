@@ -563,7 +563,8 @@
       box.setAttribute("data-drawn", signature);
       box.textContent = "";
       LEVELS.forEach(function (level) {
-        var pick = button("cf-pick" + (st.nextLevel === level ? " cf-pick--on" : ""), levelBadge(level), function () {
+        // `tile` keeps the site shell from shrinking it, as with the two answers.
+        var pick = button("tile cf-pick" + (st.nextLevel === level ? " cf-pick--on" : ""), levelBadge(level), function () {
           st.nextLevel = level;
           render();
         });
