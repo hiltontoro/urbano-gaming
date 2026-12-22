@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { JSDOM } from "jsdom";
 
@@ -155,9 +156,12 @@ describe("preparing a match (CF-3, CF-4)", () => {
       expect(visible(page, "cf-timer")).toBe(true);
       expect(Number(text(page, "cf-timer"))).toBeGreaterThan(15);
       expect(page.doc.querySelectorAll("#cf-choices button")).toHaveLength(2);
+      // The site shell shrinks every button that does not opt out: the two answers must keep their own size.
+      for (const answer of page.doc.querySelectorAll("#cf-choices button")) expect(answer.classList.contains("tile")).toBe(true);
       expect(text(page, "cf-table-title")).toBe("En la partida (4)");
       expect(page.doc.querySelectorAll("#cf-seats li")).toHaveLength(4);
     }
+    expect(readFileSync("public/siteShell.css", "utf8")).toContain(":not(.tile)");
   });
 });
 
