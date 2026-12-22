@@ -11,15 +11,17 @@
 <link rel="stylesheet" href="/session-shell.css">
 <link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/duelo.css">
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body class="duel-page">
+<body class="duel-page ug-site">
 
-<header class="brand">
-  <span class="brand-identity">
-    <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
-    <span class="brand-word">URBANO</span>
-    <span class="brand-badge">Gaming</span>
-  </span>
+<!-- The shared header: /siteShell.js and /urbanoMenu.js draw the menu, the logo and the account icon. -->
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano"><img class="brand-mark" src="/urbano-mark.svg" alt="URBANO" /></a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>
+  </div>
 </header>
 
 <h1 class="sr-only">Duelo de preguntas</h1>
@@ -33,6 +35,10 @@
 <p id="announce" class="sr-only" aria-live="polite"></p>
 <noscript><p class="waiting">Para jugar el duelo hace falta activar JavaScript.</p></noscript>
 
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/urbanoAuth.js"></script>
 <script src="/duelo.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

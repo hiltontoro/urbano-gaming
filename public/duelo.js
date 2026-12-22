@@ -471,7 +471,7 @@
           "button",
           {
             type: "button",
-            class: "option-btn" + (mark === "selected" ? " selected" : mark === "correct" ? " is-correct" : mark === "wrong" ? " is-wrong-selected" : ""),
+            class: "option-btn tile" + (mark === "selected" ? " selected" : mark === "correct" ? " is-correct" : mark === "wrong" ? " is-wrong-selected" : ""),
             disabled: !onPick,
             "aria-pressed": mark === "selected" ? "true" : false,
             "data-focus": "option-" + index,
@@ -496,7 +496,7 @@
       "button",
       {
         type: "button",
-        class: "report-btn",
+        class: "report-btn tile",
         disabled: !!state,
         "data-focus": "report-" + round.id,
         "data-report": round.id,
@@ -579,7 +579,7 @@
         {
           type: "button",
           role: "radio",
-          class: "btn-ghost",
+          class: "btn-ghost tile",
           "aria-checked": option.key === chosen ? "true" : "false",
           tabindex: index === current ? "0" : "-1",
           "data-key": option.key,

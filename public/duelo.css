@@ -4,6 +4,8 @@
  * Phone first: one column that fits 375 px without sideways scrolling.
  */
 .duel-page { max-width: 480px; }
+/* The shared header spans the page; the game column stays narrow. */
+body.duel-page.ug-site > .ug-frame { max-width: 480px !important; }
 [hidden] { display: none !important; }
 
 .card { padding: 16px; }

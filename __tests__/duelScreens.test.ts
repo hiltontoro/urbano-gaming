@@ -1247,8 +1247,13 @@ describe("the way in", () => {
       { source: "/duelo/:code", destination: "/duelo.html" },
     ]);
     const local = [...PAGE.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://"));
-    expect(local).toEqual(["/session-shell.css", "/glow.css", "/duelo.css", "/urbano-mark.svg", "/duelo.js"]);
-    for (const file of local) expect(() => read(`public${file}`), file).not.toThrow();
+    // The page's own files plus the header every page shares; "/" is the header's way home.
+    expect(local).toEqual([
+      "/session-shell.css", "/glow.css", "/duelo.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217",
+      "/urbano-mark.svg", "/",
+      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
+    ]);
+    for (const file of local.filter((u) => u !== "/")) expect(() => read(`public${file.split("?")[0]}`), file).not.toThrow();
   });
 
   it("sends a duel code typed in the general entry to the duel's own screen", async () => {
