@@ -77,7 +77,7 @@
       title: "Minijuegos",
       link: "Abrir la sala de Minijuegos",
       href: "/sala.html",
-      detail: "Juegos de grupo en persona: Papelitos, Impostor y Pizarrazo.",
+      detail: "Juegos de grupo en persona: Papelitos, Impostor, Pizarrazo y Confesiones.",
       steps: ["Abrir una sala", "Compartir el código", "Cada quien juega desde su teléfono"],
     },
     {
