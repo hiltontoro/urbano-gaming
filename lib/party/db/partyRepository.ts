@@ -2,6 +2,7 @@ import type { ConfesionesMatch } from "../../confesiones/types";
 import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
+import type { PuraPajaMatch } from "../../purapaja/types";
 import type { PartyRoom } from "../partyRoom";
 
 /**
@@ -46,6 +47,12 @@ export interface StoredPizarrazoMatch {
 /** The same for a Confesiones match. */
 export interface StoredConfesionesMatch {
   match: ConfesionesMatch;
+  version: number;
+}
+
+/** The same for a Pura Paja match. */
+export interface StoredPuraPajaMatch {
+  match: PuraPajaMatch;
   version: number;
 }
 
@@ -150,6 +157,11 @@ export interface PartyRepository {
   createConfesionesMatch(match: ConfesionesMatch, actorMemberId: string): Promise<StoredConfesionesMatch>;
   getLatestConfesionesMatch(roomId: string): Promise<StoredConfesionesMatch | null>;
   saveConfesionesMatch(matchId: string, expectedVersion: number, next: ConfesionesMatch): Promise<StoredConfesionesMatch>;
+
+  /** The same three steps for Pura Paja, with the same rules as Impostor's. */
+  createPuraPajaMatch(match: PuraPajaMatch, actorMemberId: string): Promise<StoredPuraPajaMatch>;
+  getLatestPuraPajaMatch(roomId: string): Promise<StoredPuraPajaMatch | null>;
+  savePuraPajaMatch(matchId: string, expectedVersion: number, next: PuraPajaMatch): Promise<StoredPuraPajaMatch>;
 }
 
 /** Another command saved this match first; reload and run the command again. */

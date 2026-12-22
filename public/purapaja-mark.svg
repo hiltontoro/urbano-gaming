@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Manojo de paja dorada atado con una cinta morada">
+  <!-- URBANO Pura Paja (proposed mark, awaiting approval): a bundle of golden straw tied with a purple band. -->
+  <defs>
+    <linearGradient id="m" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#A873FF"/><stop offset="1" stop-color="#5B21B6"/></linearGradient>
+    <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="40" y1="24" x2="216" y2="236"><stop offset="0" stop-color="#FFEBA8"/><stop offset="0.5" stop-color="#D4AF37"/><stop offset="1" stop-color="#A8861F"/></linearGradient>
+  </defs>
+  <g fill="none" stroke="url(#g)" stroke-width="17" stroke-linecap="round">
+    <path d="M92 228C112 188 116 172 118 148C104 108 84 80 42 58"/>
+    <path d="M110 232C122 196 123 176 123 148C118 100 108 64 88 32"/>
+    <path d="M128 234L128 24"/>
+    <path d="M146 232C134 196 133 176 133 148C138 100 148 64 168 32"/>
+    <path d="M164 228C144 188 140 172 138 148C152 108 172 80 214 58"/>
+  </g>
+  <rect x="78" y="134" width="100" height="40" rx="20" fill="url(#m)" stroke="url(#g)" stroke-width="9"/>
+</svg>
