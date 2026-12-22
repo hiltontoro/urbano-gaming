@@ -696,13 +696,44 @@ describe("sign-in through the shared component, login only (Auth client is a dou
   });
 });
 
+describe("finished matches are not offered", () => {
+  const row = (matchId: string, extra: Record<string, unknown>) => ({
+    matchId, homeTeamId: "h", awayTeamId: "a", competition: "Liga", kickoffAt: "2026-11-01T00:00:00.000Z", cancelledAt: null, ...extra,
+  });
+  const listing: Reply = {
+    status: 200,
+    body: {
+      teams: [{ teamId: "h", name: "Local" }, { teamId: "a", name: "Visitante" }],
+      matches: [row("waiting", {}), row("done", { finalized: true }), row("off", { cancelledAt: "2026-10-01T00:00:00.000Z" })],
+    },
+  };
+  const labels = (page: Portal) => Array.from(page.doc.querySelectorAll("#match-select option")).slice(1).map((o) => o.textContent ?? "");
+
+  it("offers a played match without a result, and the finished ones only when asked", async () => {
+    const page = openPortal({ session: person("uno", { classes: ["OPERATIONAL"] }), matches: () => listing });
+    await loaded(page);
+    expect(labels(page)).toHaveLength(1);
+    expect(labels(page)[0]).toContain("falta el resultado");
+    expect(page.status()).toBe("1 partido pendiente. Terminados sin mostrar: 2.");
+
+    page.click("#show-done");
+    expect(labels(page)).toHaveLength(3);
+    expect(labels(page).join("|")).toContain("terminado");
+    expect(labels(page).join("|")).toContain("cancelado");
+    expect(page.status()).toBe("1 partido pendiente.");
+
+    page.click("#show-done");
+    expect(labels(page)).toHaveLength(1);
+  });
+});
+
 describe("access by authority class — real routes, in-memory repositories", () => {
   it.each(CLASSES)("a member holding only %s sees URBANO Score and reads the matches", async (authorityClass) => {
     const page = openPortal({ session: person("uno", { classes: [authorityClass] }) });
     await loaded(page);
     expect(page.doc.querySelector("#tab-score")!.textContent).toBe("Score");
     expect(page.names()).toEqual(LISTED);
-    expect(page.status()).toBe("1 partido.");
+    expect(page.status()).toBe("1 partido pendiente.");
     const matchesCall = page.calls.find((c) => c.url === MATCHES)!;
     expect(matchesCall).toMatchObject({ method: "GET", cache: "no-store", authorization: "Bearer token-uno" });
     expect(page.calls.find((c) => c.url === ACCESS)).toMatchObject({ cache: "no-store", authorization: "Bearer token-uno" });
@@ -1607,6 +1638,8 @@ describe("one tab per experience", () => {
       expect(() => read("public" + href.split("?")[0])).not.toThrow();
     }
     expect(page.doc.querySelector("#score-panel a")!.getAttribute("href")).toBe("/predictions-admin.html");
+    // above the three cards, where it is seen without scrolling past them
+    expect(page.doc.querySelector("#score-panel")!.compareDocumentPosition(page.doc.querySelector("#match-select")!) & 4).toBe(4);
     expect(page.calls.filter((c) => !/^\/api\/gaming\/(config|auth-methods|member|admin-portal\/|host\/review)/.test(c.url))).toEqual([]);
   });
 

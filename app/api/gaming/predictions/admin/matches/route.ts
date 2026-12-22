@@ -24,8 +24,12 @@ export async function GET(request: Request) {
 
   const repo = buildPredictionsRepo(credentials);
   // Default view: the temporary fixture manifest is left out (?includeFixtures=1 brings the historical test data back).
-  const matches = visibleInAdminView(request, await repo.listMatches(), "matches", (match) => match.matchId);
+  const listed = visibleInAdminView(request, await repo.listMatches(), "matches", (match) => match.matchId);
   const teams = visibleInAdminView(request, await repo.listTeams(), "teams", (team) => team.teamId);
+  // `finalized` lets a screen leave finished matches out of its choices: a played match without a result is still pending work.
+  const matches = await Promise.all(
+    listed.map(async (match) => ({ ...match, finalized: (await repo.getCurrentFinalizedMatchResult(match.matchId)) !== null }))
+  );
   return NextResponse.json({ matches, teams });
 }
 
