@@ -1,5 +1,5 @@
 // URBANO Gaming — Sala (Party Room) screen. ADR-038; rules in Product/Papelitos_Minigame.md (PR-1…PR-8).
-// The room offers its games (Papelitos, Impostor, Pizarrazo); each one's screens live in its own file.
+// The room offers its games (Papelitos, Impostor, Pizarrazo, Confesiones); each one's screens live in its own file.
 //
 // What this phone keeps, and why:
 //   localStorage "urbano.party.v1": the seat credential per room code. It survives locking the phone, closing the tab and scanning the
@@ -30,7 +30,8 @@
   var GAMES = {
     PAPELITOS: { slug: "papelitos", mark: "/papelitos-mark.svg" },
     IMPOSTOR: { slug: "impostor", mark: "/impostor-mark.svg" },
-    PIZARRAZO: { slug: "pizarrazo", mark: "/pizarrazo-mark.svg" }
+    PIZARRAZO: { slug: "pizarrazo", mark: "/pizarrazo-mark.svg" },
+    CONFESIONES: { slug: "confesiones", mark: "/confesiones-mark.svg" }
   };
 
   var STRINGS = {
@@ -47,6 +48,9 @@
       "head.PIZARRAZO.page": "Pizarrazo — URBANO Gaming",
       "head.PIZARRAZO.title": "URBANO Pizarrazo",
       "head.PIZARRAZO.lead": "Uno dibuja en su teléfono y su equipo adivina. Se juega en persona y en equipos, de 4 a 20 personas.",
+      "head.CONFESIONES.page": "Confesiones — URBANO Gaming",
+      "head.CONFESIONES.title": "URBANO Confesiones",
+      "head.CONFESIONES.lead": "Yo nunca he… Cada «sí» te da una letra de PECADO. Se juega en persona, de 3 a 20 personas.",
       loading: "Cargando…",
       offline: "Sin conexión. Reintentando…",
       "join.title": "Unirme a una sala",
@@ -129,6 +133,9 @@
       "head.PIZARRAZO.page": "Pizarrazo — URBANO Gaming",
       "head.PIZARRAZO.title": "URBANO Pizarrazo",
       "head.PIZARRAZO.lead": "One draws on their phone and their team guesses. Played in person, in teams, by 4 to 20 people.",
+      "head.CONFESIONES.page": "Confesiones — URBANO Gaming",
+      "head.CONFESIONES.title": "URBANO Confesiones",
+      "head.CONFESIONES.lead": "Never have I ever… Every “yes” gives you a letter of PECADO. Played in person, by 3 to 20 people.",
       loading: "Loading…",
       offline: "No connection. Retrying…",
       "join.title": "Join a room",
@@ -1138,7 +1145,7 @@
       refresh: poll,
       seatLost: seatLost
     };
-    var games = [root.UrbanoPapelitos, root.UrbanoImpostor, root.UrbanoPizarrazo].filter(Boolean).map(function (module) {
+    var games = [root.UrbanoPapelitos, root.UrbanoImpostor, root.UrbanoPizarrazo, root.UrbanoConfesiones].filter(Boolean).map(function (module) {
       return module.create(api);
     });
     // To the room they are one thing: every game hears the same, and each decides what of it is its own.
