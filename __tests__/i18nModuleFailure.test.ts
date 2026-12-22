@@ -591,7 +591,7 @@ describe("URBANO Score without the module: the same sections, the same access to
   ];
   // the Score page shows every announced match as an agenda under a heading for each month: the five of November and then 14 December to 31 January
   const SIXTH_ES = ["DE26-015", "next", "set", "lun 14", "1:45 p. m."];
-  const LISTED = 120;
+  const LISTED = 121;
   /** The first rows, word for word, and how many there are in all: the approved list itself is pinned in homePredictionsEntry.test.ts. */
   const expectList = (snapshot: ReturnType<typeof scoreSnapshot>, first: unknown[], total: number) => {
     expect(rowsOf(snapshot).slice(0, first.length)).toEqual(first);
@@ -625,7 +625,7 @@ describe("URBANO Score without the module: the same sections, the same access to
       SIXTH_ES,
       ["DE26-201", "next", "set", "mar 15", "2:00 p. m."], ["DE26-202", "next", "set", "mar 15", "2:00 p. m."],
       ["DE26-203", "next", "set", "mié 16", "2:00 p. m."], ["DE26-204", "next", "set", "mié 16", "2:00 p. m."],
-    ], 115);
+    ], 116);
     expect(snapshot.upcoming!.rows.slice(0, 5).map((r) => r.teams.join(" vs "))).toEqual(["Juventus vs Monza", "Manchester City vs Bradford City", "Real Zaragoza vs FC Barcelona", "Liverpool vs AFC Bournemouth", "Napoli vs Fiorentina"]);
     expect(snapshot.months).toEqual(["Diciembre 2026", "Enero 2027"]);
     const when = (home: string, away: string) => { const row = snapshot.upcoming!.rows.find((r) => r.teams.join(" vs ") === `${home} vs ${away}`); return [row?.day, row?.when]; };

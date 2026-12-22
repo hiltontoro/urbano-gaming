@@ -674,19 +674,42 @@ describe("init: a handed server list makes NO request, and stop() unsubscribes a
 // The editorial list and what the card never says
 // ---------------------------------------------------------------------------------------------------------------------------------
 
+describe("«Sede pendiente»: a row of a match whose venue is not decided says so, and no other row does", () => {
+  it("draws the note only for an entry that carries venuePending: true, in both languages, and never for false or any other value", async () => {
+    for (const [lang, words] of [["es", "Sede pendiente"], ["en", "Venue to be announced"]] as const) {
+      const page = await loadHome();
+      page.win.UrbanoI18n.setLang(lang);
+      const real = page.win.UrbanoI18n;
+      const host = page.doc.createElement("ul");
+      const data = { matches: [
+        { ...SRC, id: "V-1", kickoffAt: "2026-11-01T15:15:00Z", home: "Racing de Santander", away: "Real Madrid", competition: "LaLiga", venuePending: true },
+        { ...SRC, id: "V-2", kickoffAt: "2026-11-01T23:15:00Z", home: "Motagua", away: "Marathón", competition: "Liga Nacional", venuePending: false },
+        { ...SRC, id: "V-3", kickoffAt: "2026-11-03T20:00:00Z", home: "FC Barcelona", away: "Aston Villa", competition: "Champions League", venuePending: "yes" },
+        { ...SRC, id: "V-4", kickoffAt: "2026-11-03T21:00:00Z", home: "Arsenal", away: "Chelsea", competition: "Premier League" },
+      ] };
+      const handle = page.win.UrbanoHomeUpcoming.init({ host, data, now: () => Date.parse(NOW_QUIET), i18n: { t: (k: string, v?: unknown) => real.t(k, v) }, serverMatches: [], refreshMs: 0 });
+      const rows = Array.from(host.querySelectorAll(".upcoming-item")) as HTMLElement[];
+      expect(rows.map((r) => [r.getAttribute("data-match"), r.querySelector(".upcoming-venue")?.textContent ?? null]), lang).toEqual([["V-1", words], ["V-2", null], ["V-3", null], ["V-4", null]]);
+      handle.stop();
+    }
+  });
+});
+
 describe("the editorial list and the words of the card", () => {
-  type Entry = { id: string; kickoffAt?: string; date?: string; tentative?: boolean; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
+  type Entry = { id: string; kickoffAt?: string; date?: string; tentative?: boolean; venuePending?: boolean; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
   const data = (() => { const w: any = {}; new Function("window", DATA_SOURCE.replace("typeof window !== \"undefined\" ? window : this", "window"))(w); return w.UrbanoUpcomingData as { matches: Entry[] }; })();
   const TEN = ["Real Madrid", "FC Barcelona", "Manchester City", "Manchester United", "Arsenal", "Olimpia", "Motagua", "Inter", "Bayern München", "Paris Saint-Germain"];
 
   it("is well formed: unique ids, exactly ONE timing per entry, two named teams, a competition; says when it was last compared with the sources", () => {
-    expect(data.matches).toHaveLength(120); // the five of November's preselection and the 115 of 14 December-31 January
+    expect(data.matches).toHaveLength(121); // the five of November's preselection and the 116 of 14 December-31 January
     expect(new Set(data.matches.map((m) => m.id)).size).toBe(data.matches.length);
     expect(new Set(data.matches.map((m) => `${m.kickoffAt ?? m.date}|${m.home}|${m.away}`)).size).toBe(data.matches.length);
     for (const m of data.matches) {
       expect(["kickoffAt" in m, "date" in m].filter(Boolean), `${m.id}: exactly one of kickoffAt and date`).toHaveLength(1);
-      const keys = [m.kickoffAt ? "kickoffAt" : "date", "away", "competition", "home", "id", "source", "sourceUrl", "verifiedAt", ...("tentative" in m ? ["tentative"] : [])];
+      const keys = [m.kickoffAt ? "kickoffAt" : "date", "away", "competition", "home", "id", "source", "sourceUrl", "verifiedAt", ...("tentative" in m ? ["tentative"] : []), ...("venuePending" in m ? ["venuePending"] : [])];
       expect(Object.keys(m).sort(), `${m.id}: no field that writes a participation window, a prize or a venue`).toEqual(keys.sort());
+      // Founder, 2026-12-22: the five matches announced in the Score reel are shown with «Sede pendiente»; the flag is only ever true and says nothing else about the venue
+      if ("venuePending" in m) expect(m.venuePending, `${m.id}: only true`).toBe(true);
       if ("tentative" in m) expect([m.tentative, m.kickoffAt], `${m.id}: only a date without an hour is marked, and only with true`).toEqual([true, undefined]);
       expect(m.home.length, m.id).toBeGreaterThan(1);
       expect(m.away.length, m.id).toBeGreaterThan(1);
@@ -704,7 +727,7 @@ describe("the editorial list and the words of the card", () => {
     for (const m of dateOnly.filter((e) => e.tentative)) expect([m.competition === "LaLiga" || m.competition === "Serie A", m.date!.slice(0, 7)], m.id).toEqual([true, "2027-01"]);
     const timed = data.matches.filter((m) => m.kickoffAt !== undefined);
     expect(timed.filter((m) => m.id.startsWith("N26-"))).toHaveLength(4);
-    expect(timed.filter((m) => m.id.startsWith("DE26-"))).toHaveLength(92);
+    expect(timed.filter((m) => m.id.startsWith("DE26-"))).toHaveLength(93);
     for (const m of timed) {
       expect(m.date, m.id).toBeUndefined();
       expect(m.id, m.id).toMatch(/^(N26|DE26)-\d+$/);
@@ -785,6 +808,7 @@ describe("the editorial list and the words of the card", () => {
       "DE26-213 | Chelsea v Manchester United | 2027-01-10T16:30:00Z | FA Cup",
       "DE26-061 | Inter v Juventus | 2027-01-10T19:45:00Z | Serie A",
       "DE26-065 | Udinese v Napoli | 2027-01-11T19:45:00Z | Serie A",
+      "DE26-236 | Bayern München v Bayer Leverkusen | 2027-01-13T19:30:00Z | Bundesliga",
       "DE26-214 | AC Milan v Monza | 2027-01-13T20:00:00Z | Copa Italia",
       "DE26-066 | Chelsea v Sunderland | 2027-01-16T15:00:00Z | Premier League",
       "DE26-067 | Hull City v Arsenal | 2027-01-16T15:00:00Z | Premier League",
@@ -851,7 +875,7 @@ describe("the editorial list and the words of the card", () => {
     const header = DATA_SOURCE.slice(0, DATA_SOURCE.indexOf("(function"));
     for (const phrase of ["PRESELECTION", "NOT as open matches", "Horario por confirmar", "No participation window is written here and none is invented", "never tied to a server match"]) expect(header, phrase).toContain(phrase);
     const body = DATA_SOURCE.slice(DATA_SOURCE.indexOf("(function")); // the data itself, not the comment above it
-    expect(body).not.toMatch(/participationOpensAt|opensAt|venue|prize|premio|enabled/i);
+    expect(body.replace(/"venuePending": true/g, "")).not.toMatch(/participationOpensAt|opensAt|venue|prize|premio|enabled/i); // «venuePending» is the one allowed word: the venue is NOT decided
   });
 
   it("says no prize, sponsorship or tie with any club: the only mentions of prizes say where they are shown or point to the history, and the tie is denied", async () => {
@@ -859,7 +883,7 @@ describe("the editorial list and the words of the card", () => {
     const own = (lang: "es" | "en") => Object.keys(dict[lang]).filter((k) => k.startsWith("home.upcoming.") || k.startsWith("upcoming."));
     expect(own("es").sort()).toEqual(own("en").sort()); // both languages carry the same keys
     for (const lang of ["es", "en"] as const) {
-      expect(own(lang)).toHaveLength(27); // 9 of the card (home.upcoming.*, with the phone's "see all N") and 18 of the list and its notices (upcoming.*)
+      expect(own(lang)).toHaveLength(28); // 9 of the card (home.upcoming.*, with the phone's "see all N") and 19 of the list and its notices (upcoming.*, with «Sede pendiente»)
       const mentionsPrizes = own(lang).filter((k) => /premio|prize/i.test(dict[lang][k]));
       expect(mentionsPrizes.sort()).toEqual(["home.upcoming.past", "home.upcoming.pastNote"]); // the card makes no statement about prizes: only the way to the earlier ones
       for (const key of own(lang)) {
@@ -1245,11 +1269,11 @@ describe("an hour is shown only with its source and the day it was verified; oth
 });
 
 describe("the shipped editorial list: every entry says where it was read and when it was verified, and each hour shown is traceable", () => {
-  type Entry = { id: string; kickoffAt?: string; date?: string; tentative?: boolean; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
+  type Entry = { id: string; kickoffAt?: string; date?: string; tentative?: boolean; venuePending?: boolean; home: string; away: string; competition: string; source: string; sourceUrl: string; verifiedAt: string };
   const data = (() => { const w: any = {}; new Function("window", DATA_SOURCE.replace("typeof window !== \"undefined\" ? window : this", "window"))(w); return w.UrbanoUpcomingData as { matches: Entry[] }; })();
 
   it("every entry has a source, an https address, and a verification date that is a real day: November's compared on 28 or 29 October, December's and January's on 2026-12-13; never after its match", () => {
-    expect(data.matches).toHaveLength(120);
+    expect(data.matches).toHaveLength(121);
     for (const m of data.matches) {
       expect(m.source.trim().length, `${m.id}: source`).toBeGreaterThan(10);
       expect(m.sourceUrl, `${m.id}: sourceUrl`).toMatch(/^https:\/\/[a-z0-9.-]+\.[a-z]{2,}\//);
@@ -1259,7 +1283,9 @@ describe("the shipped editorial list: every entry says where it was read and whe
         expect(m.verifiedAt <= "2026-10-29", `${m.id}: not later than the day it was compared`).toBe(true);
         expect(m.verifiedAt >= "2026-10-28", `${m.id}: compared in this round`).toBe(true);
       } else {
-        expect(m.verifiedAt, `${m.id}: compared in December's round`).toBe("2026-12-13");
+        // 13 December for the whole list; 22 December for the five January matches of the Score reel, compared again that day
+        const again = ["DE26-060", "DE26-078", "DE26-080", "DE26-091", "DE26-236"].includes(m.id);
+        expect(m.verifiedAt, `${m.id}: compared in December's round`).toBe(again ? "2026-12-22" : "2026-12-13");
       }
       const matchDay = m.kickoffAt ? new Date(Date.parse(m.kickoffAt) - 6 * 3600_000).toISOString().slice(0, 10) : m.date!;
       expect(m.verifiedAt <= matchDay, `${m.id}: not after its match`).toBe(true);
@@ -1277,20 +1303,20 @@ describe("the shipped editorial list: every entry says where it was read and whe
     const league: Record<string, string[]> = {
       "Premier League": ["www.premierleague.com"], "FA Cup": ["www.thefa.com"], "Carabao Cup": [], "LaLiga": ["www.laliga.com"], "Copa del Rey": ["rfef.es"],
       "Serie A": ["www.legaseriea.it"], "Copa Italia": [], "Supercopa de Italia": [], "Champions League": ["www.uefa.com"], "Europa League": ["www.uefa.com"],
-      "Liga Nacional · Final (ida)": ["www.lnphn.com"], "Liga Nacional · Final (vuelta)": ["www.lnphn.com"],
+      "Bundesliga": ["www.bundesliga.com"], "Liga Nacional · Final (ida)": ["www.lnphn.com"], "Liga Nacional · Final (vuelta)": ["www.lnphn.com"],
     };
     const club: Record<string, string> = {
       "AC Milan": "www.acmilan.com", "Arsenal": "www.arsenal.com", "Cagliari": "cagliaricalcio.com", "Genoa": "genoacfc.it", "Inter": "www.inter.it",
       "Juventus": "www.juventus.com", "Liverpool": "www.liverpoolfc.com", "Manchester City": "www.mancity.com", "Napoli": "www.sscnapoli.it",
     };
-    const offsets: Record<string, number> = { "del Reino Unido": 0, "de España": 1, "de Italia": 1, "central europea": 1, "de Honduras": -6 };
+    const offsets: Record<string, number> = { "del Reino Unido": 0, "de Alemania": 1, "de España": 1, "de Italia": 1, "central europea": 1, "de Honduras": -6 };
     for (const m of data.matches.filter((e) => e.id.startsWith("DE26-"))) {
       const host = new URL(m.sourceUrl).hostname;
       expect(league[m.competition], `${m.id}: a competition this list knows`).toBeDefined();
       expect([...league[m.competition]!, club[m.home], club[m.away]], `${m.id}: ${host}`).toContain(host);
       expect(m.source, `${m.id}: names the site that was read`).toContain(`(${host.replace(/^www\./, "")})`);
       if (m.kickoffAt) {
-        const at = /, (\d\d):(\d\d) hora (del Reino Unido|de España|de Italia|central europea|de Honduras)$/.exec(m.source);
+        const at = /, (\d\d):(\d\d) hora (del Reino Unido|de Alemania|de España|de Italia|central europea|de Honduras)$/.exec(m.source);
         expect(at, `${m.id}: the source says the hour it prints`).not.toBeNull();
         expect(m.kickoffAt.slice(11, 16), m.id).toBe(`${String((Number(at![1]) - offsets[at![3]!]! + 24) % 24).padStart(2, "0")}:${at![2]}`);
       } else if (m.tentative) {

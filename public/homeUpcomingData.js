@@ -154,8 +154,8 @@
         "source": "Premier League (premierleague.com), 20:00 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4713230/seven-boxing-day-matches-confirmed-as-festive-fixtures-are-released/", "verifiedAt": "2026-12-13"},
       {"id": "DE26-210", "kickoffAt": "2027-01-08T19:45:00Z", "home": "Bradford City", "away": "Arsenal", "competition": "FA Cup",
         "source": "The FA (thefa.com), 19:45 hora del Reino Unido", "sourceUrl": "https://www.thefa.com/news/2026/dec/11/emiates-fa-cup-third-round-broadcast-selections-20261112", "verifiedAt": "2026-12-13"},
-      {"id": "DE26-060", "kickoffAt": "2027-01-09T17:00:00Z", "home": "Roma", "away": "AC Milan", "competition": "Serie A",
-        "source": "AC Milan (acmilan.com), 18:00 hora de Italia", "sourceUrl": "https://www.acmilan.com/en/news/articles/serie-a/2026-09-25/serie-a-2026-27-dates-and-times-matchdays-12-to-19", "verifiedAt": "2026-12-13"},
+      {"id": "DE26-060", "kickoffAt": "2027-01-09T17:00:00Z", "home": "Roma", "away": "AC Milan", "venuePending": true, "competition": "Serie A",
+        "source": "AC Milan (acmilan.com), 18:00 hora de Italia", "sourceUrl": "https://www.acmilan.com/en/news/articles/serie-a/2026-09-25/serie-a-2026-27-dates-and-times-matchdays-12-to-19", "verifiedAt": "2026-12-22"},
       {"id": "DE26-211", "kickoffAt": "2027-01-09T17:15:00Z", "home": "Nottingham Forest", "away": "Liverpool", "competition": "FA Cup",
         "source": "The FA (thefa.com), 17:15 hora del Reino Unido", "sourceUrl": "https://www.thefa.com/news/2026/dec/11/emiates-fa-cup-third-round-broadcast-selections-20261112", "verifiedAt": "2026-12-13"},
       {"id": "DE26-212", "kickoffAt": "2027-01-09T20:00:00Z", "home": "Exeter City", "away": "Manchester City", "competition": "FA Cup",
@@ -172,6 +172,8 @@
         "source": "Inter (inter.it), 20:45 hora de Italia", "sourceUrl": "https://www.inter.it/en/news/serie-a-2026-27-calendar-first-half-of-season", "verifiedAt": "2026-12-13"},
       {"id": "DE26-065", "kickoffAt": "2027-01-11T19:45:00Z", "home": "Udinese", "away": "Napoli", "competition": "Serie A",
         "source": "SSC Napoli (sscnapoli.it), 20:45 hora de Italia", "sourceUrl": "https://www.sscnapoli.it/calendario/", "verifiedAt": "2026-12-13"},
+      {"id": "DE26-236", "kickoffAt": "2027-01-13T19:30:00Z", "venuePending": true, "home": "Bayern München", "away": "Bayer Leverkusen", "competition": "Bundesliga",
+        "source": "Bundesliga (bundesliga.com), 20:30 hora de Alemania", "sourceUrl": "https://www.bundesliga.com/en/bundesliga/matchday/2026-2027/16", "verifiedAt": "2026-12-22"},
       {"id": "DE26-214", "kickoffAt": "2027-01-13T20:00:00Z", "home": "AC Milan", "away": "Monza", "competition": "Copa Italia",
         "source": "AC Milan (acmilan.com), 21:00 hora de Italia", "sourceUrl": "https://www.acmilan.com/it/news/articoli/ticketing/2026-11-27/milan-monza-torna-la-coppa-italia-a-san-siro", "verifiedAt": "2026-12-13"},
       {"id": "DE26-066", "kickoffAt": "2027-01-16T15:00:00Z", "home": "Chelsea", "away": "Sunderland", "competition": "Premier League",
@@ -218,8 +220,8 @@
         "source": "Juventus (juventus.com), 18:45 hora de Italia", "sourceUrl": "https://www.juventus.com/en/news/articles/bianconeri-s-europa-league-calendar-confirmed-29-08-26", "verifiedAt": "2026-12-13"},
       {"id": "DE26-224", "kickoffAt": "2027-01-21T20:00:00Z", "home": "Levski Sofia", "away": "AC Milan", "competition": "Europa League",
         "source": "UEFA (uefa.com), 21:00 hora de Italia", "sourceUrl": "https://www.uefa.com/uefaeuropaleague/news/02a8-2177782493b9-69ba3288701d-1000--europa-league-league-phase-fixtures-and-results-by-team/", "verifiedAt": "2026-12-13"},
-      {"id": "DE26-078", "kickoffAt": "2027-01-23T17:30:00Z", "home": "Arsenal", "away": "Newcastle United", "competition": "Premier League",
-        "source": "Premier League (premierleague.com), 17:30 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-13"},
+      {"id": "DE26-078", "kickoffAt": "2027-01-23T17:30:00Z", "home": "Arsenal", "away": "Newcastle United", "venuePending": true, "competition": "Premier League",
+        "source": "Premier League (premierleague.com), 17:30 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-22"},
       {"id": "DE26-079", "kickoffAt": "2027-01-23T20:00:00Z", "home": "Brighton & Hove Albion", "away": "Manchester City", "competition": "Premier League",
         "source": "Premier League (premierleague.com), 20:00 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-13"},
       {"id": "DE26-081", "date": "2027-01-24", "tentative": true, "home": "Deportivo Alavés", "away": "FC Barcelona", "competition": "LaLiga",
@@ -236,8 +238,8 @@
         "source": "Inter (inter.it), fecha nominal de la jornada, sin día ni hora publicados", "sourceUrl": "https://www.inter.it/it/CALENDARIO/2027/01", "verifiedAt": "2026-12-13"},
       {"id": "DE26-087", "date": "2027-01-24", "tentative": true, "home": "Juventus", "away": "Cagliari", "competition": "Serie A",
         "source": "Cagliari Calcio (cagliaricalcio.com), fecha nominal de la jornada, sin día ni hora publicados", "sourceUrl": "https://cagliaricalcio.com/squadre/risultati-e-classifiche/", "verifiedAt": "2026-12-13"},
-      {"id": "DE26-080", "kickoffAt": "2027-01-24T16:30:00Z", "home": "Manchester United", "away": "Liverpool", "competition": "Premier League",
-        "source": "Premier League (premierleague.com), 16:30 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-13"},
+      {"id": "DE26-080", "kickoffAt": "2027-01-24T16:30:00Z", "home": "Manchester United", "away": "Liverpool", "venuePending": true, "competition": "Premier League",
+        "source": "Premier League (premierleague.com), 16:30 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-22"},
       {"id": "DE26-088", "kickoffAt": "2027-01-25T20:00:00Z", "home": "Leeds United", "away": "Chelsea", "competition": "Premier League",
         "source": "Premier League (premierleague.com), 20:00 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-13"},
       {"id": "DE26-225", "kickoffAt": "2027-01-27T20:00:00Z", "home": "Arsenal", "away": "Sabah", "competition": "Champions League",
@@ -276,8 +278,8 @@
         "source": "AC Milan (acmilan.com), fecha nominal de la jornada, sin día ni hora publicados", "sourceUrl": "https://www.acmilan.com/en/news/articles/serie-a/2026-06-05/serie-a-2026-27-starts-with-torino-v-ac-milan", "verifiedAt": "2026-12-13"},
       {"id": "DE26-096", "date": "2027-01-31", "tentative": true, "home": "Napoli", "away": "Inter", "competition": "Serie A",
         "source": "SSC Napoli (sscnapoli.it), fecha nominal de la jornada, sin día ni hora publicados", "sourceUrl": "https://www.sscnapoli.it/calendario/", "verifiedAt": "2026-12-13"},
-      {"id": "DE26-091", "kickoffAt": "2027-01-31T16:30:00Z", "home": "Manchester City", "away": "Arsenal", "competition": "Premier League",
-        "source": "Premier League (premierleague.com), 16:30 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-13"}
+      {"id": "DE26-091", "kickoffAt": "2027-01-31T16:30:00Z", "home": "Manchester City", "away": "Arsenal", "venuePending": true, "competition": "Premier League",
+        "source": "Premier League (premierleague.com), 16:30 hora del Reino Unido", "sourceUrl": "https://www.premierleague.com/en/news/4764482/fixture-amendments-for-premier-league-matches-in-january-and-early-february/", "verifiedAt": "2026-12-22"}
     ]
   };
 })(typeof window !== "undefined" ? window : this);
