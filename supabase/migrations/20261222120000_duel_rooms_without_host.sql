@@ -1,4 +1,4 @@
--- Migration: 20261215120000_duel_rooms_without_host
+-- Migration: 20261222120000_duel_rooms_without_host
 -- Host-less 1-vs-1 quiz duel: engine and persistence.
 --
 -- A duel room is one Room Registry code, two players at most (HOME created it,
