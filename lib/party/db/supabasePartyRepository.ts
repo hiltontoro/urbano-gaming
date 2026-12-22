@@ -6,6 +6,7 @@ import type { ConfesionesMatch } from "../../confesiones/types";
 import type { ImpostorMatch } from "../../impostor/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { PuraPajaMatch } from "../../purapaja/types";
+import type { SumazoMatch } from "../../sumazo/types";
 import type { Match } from "../../papelitos/types";
 import {
   PartyRoomError,
@@ -25,6 +26,7 @@ import {
   type StoredImpostorMatch,
   type StoredPizarrazoMatch,
   type StoredPuraPajaMatch,
+  type StoredSumazoMatch,
   type StoredMatch,
   type TokenOwner,
 } from "./partyRepository";
@@ -405,6 +407,18 @@ export class SupabasePartyRepository implements PartyRepository {
   }
 
   savePuraPajaMatch(matchId: string, expectedVersion: number, next: PuraPajaMatch): Promise<StoredPuraPajaMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  createSumazoMatch(match: SumazoMatch, actorMemberId: string): Promise<StoredSumazoMatch> {
+    return this.createGameMatch("SUMAZO", match, actorMemberId);
+  }
+
+  getLatestSumazoMatch(roomId: string): Promise<StoredSumazoMatch | null> {
+    return this.latestGameMatch<SumazoMatch>("SUMAZO", roomId);
+  }
+
+  saveSumazoMatch(matchId: string, expectedVersion: number, next: SumazoMatch): Promise<StoredSumazoMatch> {
     return this.saveGameMatch(matchId, expectedVersion, next);
   }
 

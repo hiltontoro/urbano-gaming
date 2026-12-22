@@ -16,6 +16,7 @@ import { PapelitosService } from "../lib/party/service/papelitosService";
 import { PartyService } from "../lib/party/service/partyService";
 import { PizarrazoService } from "../lib/party/service/pizarrazoService";
 import { PuraPajaService } from "../lib/party/service/puraPajaService";
+import { SumazoService } from "../lib/party/service/sumazoService";
 import { InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
 
 /** Pura Paja through the real HTTP handlers, the way the phones use it. */
@@ -34,6 +35,7 @@ async function room(count: number) {
     pizarrazo: new PizarrazoService({ party: service, repo, pause: async () => {} }),
     confesiones: new ConfesionesService({ party: service, repo, pause: async () => {} }),
     puraPaja: new PuraPajaService({ party: service, repo, pause: async () => {} }),
+    sumazo: new SumazoService({ party: service, repo, pause: async () => {} }),
     resolveAccount: async () => ({ status: "guest" }),
     logError: (message, error) => {
       logged.push(`${message}: ${String(error)}`);

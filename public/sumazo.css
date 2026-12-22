@@ -1,0 +1,87 @@
+/*
+ * URBANO Sumazo — styles of the game's screens inside the Sala. Cards, buttons and the member rows come from sala.css. Phone first:
+ * five squares across the narrowest phone are still far larger than a finger needs.
+ */
+/* names are typed by people: none of them may widen the page */
+#sumazo { overflow-wrap: anywhere; }
+/* the game that is on (or the one the link asked for) goes first */
+#games[data-current="SUMAZO"] > #sumazo { order: -1; }
+/* one game being prepared: the other games' cards step aside, and this one's when another is prepared */
+#games:has(#sz-config:not([hidden])) #pp-idle,
+#games:has(#sz-config:not([hidden])) #im-idle,
+#games:has(#sz-config:not([hidden])) #pz-idle,
+#games:has(#sz-config:not([hidden])) #cf-idle,
+#games:has(#sz-config:not([hidden])) #pj-idle,
+#games:has(#pp-config:not([hidden])) #sz-idle,
+#games:has(#im-config:not([hidden])) #sz-idle,
+#games:has(#pz-config:not([hidden])) #sz-idle,
+#games:has(#cf-config:not([hidden])) #sz-idle,
+#games:has(#pj-config:not([hidden])) #sz-idle { display: none; }
+
+.sala .sz-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 15px; color: var(--ink); }
+.sala .sz-check input { display: inline-block; flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--violet); color-scheme: dark; }
+
+/* the margin keeps the cards clear of the site header, both when this file brings one up and when the room brings up its games */
+#games[data-current="SUMAZO"], .sala #sz-play, .sala #sz-result { scroll-margin-top: 84px; }
+
+.sz-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 0; }
+.sz-stat { border: 1px solid var(--line); border-radius: 12px; padding: 6px 4px; text-align: center; background: var(--surface-2); }
+.sz-stat[hidden] { display: none; }
+.sz-stat-label { display: block; font-size: 10.5px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.sz-stat-value { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.sz-say { min-height: 2.6em; }
+
+.sz-boardwrap { position: relative; max-width: 420px; margin: 0 auto; }
+.sz-boardwrap[hidden] { display: none; }
+.sz-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
+.sala .sz-cell {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 0; aspect-ratio: 1 / 1;
+  margin: 0; padding: 0; border-radius: 13px; border: 1px solid rgba(255, 255, 255, 0.09); color: #f5f1e8;
+  font-family: inherit; font-size: clamp(20px, 7vw, 30px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+/* a square that cannot be tapped right now still reads as clearly as one that can */
+.sala .sz-cell:disabled { opacity: 1; cursor: default; }
+.sala .sz-cell--long { font-size: clamp(15px, 4.8vw, 22px); }
+/* the bigger the number, the brighter: violet up to 32, then pink, and gold at the top */
+.sala .sz-v0 { background: var(--surface-2); }
+.sala .sz-v1 { background: #241d38; color: #cdc3e8; }
+.sala .sz-v2 { background: #35285c; }
+.sala .sz-v4 { background: #4a3187; }
+.sala .sz-v8 { background: #6537b4; }
+.sala .sz-v16 { background: #8340cf; box-shadow: 0 0 14px rgba(131, 64, 207, 0.4); }
+.sala .sz-v32 { background: #a63fbd; box-shadow: 0 0 16px rgba(166, 63, 189, 0.45); }
+.sala .sz-v64 { background: #c23d8a; box-shadow: 0 0 18px rgba(194, 61, 138, 0.5); }
+.sala .sz-v128, .sala .sz-vbig { background: linear-gradient(150deg, #ffeba8, #d4af37 55%, #a8861f); color: #1a1404; box-shadow: 0 0 22px rgba(212, 175, 55, 0.55); }
+
+.sala .sz-cell--on { outline: 3px solid var(--gold); outline-offset: 1px; transform: scale(1.06); }
+/* the neighbours that can take the chosen number */
+.sala .sz-cell--near { border-color: var(--exp-purple-soft); box-shadow: 0 0 0 2px var(--exp-purple-soft), 0 0 16px var(--exp-purple-glow); }
+.sala .sz-cell--pop { animation: sz-pop 0.22s ease-out; }
+@keyframes sz-pop { 40% { transform: scale(1.14); filter: brightness(1.35); } }
+@media (prefers-reduced-motion: reduce) { .sala .sz-cell--pop { animation: none; } .sala .sz-cell--on { transform: none; } }
+
+.sz-count {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; pointer-events: none;
+  font-size: 84px; font-weight: 800; color: var(--gold); text-shadow: 0 0 34px rgba(212, 175, 55, 0.65);
+}
+.sz-count[hidden] { display: none; }
+
+/* the standings: place, name, what the round added, total */
+.sz-table { list-style: none; margin: 12px 0 0; padding: 0; }
+.sz-table li { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; min-height: 46px; border-top: 1px solid var(--line); }
+.sz-table li:first-child { border-top: 0; }
+.sz-rank { font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sz-add { font-size: 13px; font-weight: 700; color: var(--pitch); font-variant-numeric: tabular-nums; }
+.sz-total { min-width: 48px; text-align: right; font-size: 18px; font-weight: 800; color: var(--gold); font-variant-numeric: tabular-nums; }
+.sala .sz-result .sala-quiet, .sala .sz-result .sala-primary { margin-top: 12px; }
+
+/* the end of a match gets the gold */
+.sala #sz-final {
+  background: var(--ug-win-bg), var(--bg-card);
+  border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow);
+}
+.sala .sz-winner { margin: 0; font-size: 24px; font-weight: 800; }
+
+.sz-done { flex: none; font-size: 11.5px; font-weight: 700; color: var(--pitch); }
+.sala #sz-cancel-match { display: block; margin: 0 0 14px; }

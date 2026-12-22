@@ -11,6 +11,7 @@ import {
 } from "../lib/party/http/handlers";
 import { ConfesionesService } from "../lib/party/service/confesionesService";
 import { PuraPajaService } from "../lib/party/service/puraPajaService";
+import { SumazoService } from "../lib/party/service/sumazoService";
 import { ImpostorService } from "../lib/party/service/impostorService";
 import { PapelitosService } from "../lib/party/service/papelitosService";
 import { PartyService } from "../lib/party/service/partyService";
@@ -35,6 +36,7 @@ async function room(count: number) {
     pizarrazo: new PizarrazoService({ party: service, repo, now, pause: async () => {} }),
     confesiones: new ConfesionesService({ party: service, repo, now, pause: async () => {} }),
     puraPaja: new PuraPajaService({ party: service, repo, pause: async () => {} }),
+    sumazo: new SumazoService({ party: service, repo, pause: async () => {} }),
     resolveAccount: async () => ({ status: "guest" }),
     logError: (message, error) => {
       throw new Error(`${message}: ${String(error)}`);

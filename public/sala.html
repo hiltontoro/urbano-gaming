@@ -30,6 +30,7 @@
 <link rel="stylesheet" href="/pizarrazo.css">
 <link rel="stylesheet" href="/confesiones.css">
 <link rel="stylesheet" href="/purapaja.css">
+<link rel="stylesheet" href="/sumazo.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
@@ -573,6 +574,71 @@
         <button class="sala-danger" id="pj-cancel-match" type="button" data-pj="match.cancel" hidden>Cancelar partida</button>
       </div>
     </div>
+
+    <!-- URBANO Sumazo, run by sumazo.js. -->
+    <div id="sumazo" hidden>
+      <div class="sala-card" id="sz-idle" hidden>
+        <h2><img class="pp-mark" src="/sumazo-mark.svg" alt=""> <span data-sz="name">URBANO Sumazo</span></h2>
+        <p class="sala-hint" data-sz="idle.lead">Juntá números iguales y sumá más que los demás. Todos con el mismo tablero, de 2 a 20 personas.</p>
+        <button class="sala-primary" id="sz-prepare" type="button" data-sz="idle.prepare" hidden>Preparar partida</button>
+      </div>
+
+      <form class="sala-card" id="sz-config" novalidate hidden>
+        <h2 data-sz="config.title">Preparar Sumazo</h2>
+        <fieldset class="pp-role">
+          <legend data-sz="config.players">¿Quiénes juegan?</legend>
+          <div id="sz-players"></div>
+        </fieldset>
+        <p class="sala-hint" id="sz-config-hint" role="status"></p>
+        <p class="sala-notice pp-error" id="sz-error-config" role="alert" hidden></p>
+        <button class="sala-primary" id="sz-start" type="submit" data-sz="config.start">Empezar partida</button>
+        <button class="sala-quiet" id="sz-config-close" type="button" data-sz="cancel">Cancelar</button>
+      </form>
+
+      <div id="sz-match" hidden>
+        <div class="sala-card" id="sz-final" hidden>
+          <h2><img class="pp-mark" src="/sumazo-mark.svg" alt=""> <span data-sz="name">URBANO Sumazo</span></h2>
+          <p class="sz-winner" id="sz-winner" role="status"></p>
+          <p class="sala-hint" id="sz-reason"></p>
+          <ol class="sz-table" id="sz-final-list"></ol>
+          <button class="sala-primary" id="sz-again" type="button" data-sz="final.again" hidden>Otra partida</button>
+          <p class="sala-hint" id="sz-final-wait" data-sz="final.wait" hidden>Esperando que preparen otra partida.</p>
+        </div>
+
+        <!-- The round: the same board on every phone, played at the same time. -->
+        <div class="sala-card" id="sz-play" hidden>
+          <p class="pp-round"><img class="pp-mark pp-mark--small" src="/sumazo-mark.svg" alt=""> <span id="sz-progress"></span></p>
+          <div class="sz-bar">
+            <div class="sz-stat"><span class="sz-stat-label" data-sz="play.time">Tiempo</span><span class="sz-stat-value" id="sz-time" role="timer"></span></div>
+            <div class="sz-stat" id="sz-score-box"><span class="sz-stat-label" data-sz="play.points">Puntos</span><span class="sz-stat-value" id="sz-score"></span></div>
+            <div class="sz-stat" id="sz-moves-box"><span class="sz-stat-label" data-sz="play.moves">Jugadas</span><span class="sz-stat-value" id="sz-moves"></span></div>
+          </div>
+          <p class="sala-hint sz-say" id="sz-say" role="status"></p>
+          <div class="sz-boardwrap" id="sz-boardwrap">
+            <div class="sz-board" id="sz-board"></div>
+            <p class="sz-count" id="sz-count" aria-hidden="true" hidden></p>
+          </div>
+          <p class="sala-notice pp-error" id="sz-error-play" role="alert" hidden></p>
+        </div>
+
+        <!-- After each round: the standings. -->
+        <div class="sala-card sz-result" id="sz-result" hidden>
+          <h2 id="sz-result-title"></h2>
+          <ol class="sz-table" id="sz-result-list"></ol>
+          <button class="sala-primary pp-big" id="sz-next" type="button" hidden>Siguiente ronda</button>
+          <button class="sala-quiet" id="sz-end" type="button" data-sz="result.end" hidden>Terminar aquí</button>
+          <p class="sala-hint" id="sz-result-wait" hidden></p>
+          <p class="sala-notice pp-error" id="sz-error-result" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card" id="sz-seats-card" hidden>
+          <h2 id="sz-seats-title"></h2>
+          <ul class="sala-members" id="sz-seats"></ul>
+        </div>
+
+        <button class="sala-danger" id="sz-cancel-match" type="button" data-sz="match.cancel" hidden>Cancelar partida</button>
+      </div>
+    </div>
     </div>
 
     <div class="sala-room-actions" id="room-actions">
@@ -648,6 +714,7 @@
 <script src="/pizarrazo.js"></script>
 <script src="/confesiones.js"></script>
 <script src="/purapaja.js"></script>
+<script src="/sumazo.js"></script>
 <script src="/sala.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>

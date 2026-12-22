@@ -1,0 +1,10 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256' role='img' aria-label='Sumazo: un signo más sobre un estallido dorado'>
+  <!-- URBANO Sumazo: the «+» of adding, on the burst of a big hit. Shapes only, so no font is needed. -->
+  <defs>
+    <linearGradient id='sz-m' gradientUnits='userSpaceOnUse' x1='30' y1='20' x2='226' y2='236'><stop offset='0' stop-color='#A873FF'/><stop offset='1' stop-color='#5B21B6'/></linearGradient>
+    <linearGradient id='sz-g' gradientUnits='userSpaceOnUse' x1='50' y1='30' x2='206' y2='220'><stop offset='0' stop-color='#FFEBA8'/><stop offset='0.5' stop-color='#D4AF37'/><stop offset='1' stop-color='#A8861F'/></linearGradient>
+  </defs>
+  <rect x='12' y='12' width='232' height='232' rx='58' fill='url(#sz-m)' stroke='#0B0B0D' stroke-width='11'/>
+  <path d='M141.4 16.8L158.0 58.2L194.3 47.9L191.0 85.5L234.7 94.0L204.0 126.3L228.4 155.0L192.9 167.6L203.3 210.9L161.1 196.4L145.1 230.6L118.9 203.5L83.8 230.9L79.6 186.6L41.8 186.2L55.6 151.1L16.0 130.6L54.6 108.3L39.3 73.8L76.9 71.7L79.2 27.2L115.5 53.0Z' fill='url(#sz-g)' stroke='#0B0B0D' stroke-width='9' stroke-linejoin='round'/>
+  <path d='M128 82V174M82 128H174' fill='none' stroke='#0B0B0D' stroke-width='30' stroke-linecap='round'/>
+</svg>
