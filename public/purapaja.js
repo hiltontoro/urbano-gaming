@@ -534,7 +534,8 @@
       turn.statements.forEach(function (words, index) {
         var node;
         if (canVote) {
-          node = button("pj-statement pj-statement--vote" + (turn.yourVote === index ? " pj-statement--mine" : ""), function () {
+          // `tile` is the site shell's opt-out for game pieces: without it siteShell.css shrinks every button to its own 14 px pill.
+          node = button("tile pj-statement pj-statement--vote" + (turn.yourVote === index ? " pj-statement--mine" : ""), function () {
             command("vote", { seq: turn.seq, choice: index }, "play");
           });
           node.disabled = st.busy;

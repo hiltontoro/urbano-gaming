@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {
@@ -256,6 +257,9 @@ describe("a turn (PP-7 to PP-13)", () => {
     expect(statements(turn.author).map((s) => s.tagName)).toEqual(["DIV", "DIV", "DIV"]);
     expect(turn.author.doc.querySelector("#pj-turn")!.textContent).not.toContain("Pura paja");
     const [first, second, third] = turn.voters;
+    // The site shell shrinks every button that does not opt out: the three to vote on must keep their own size.
+    for (const choice of statements(first)) expect(choice.classList.contains("tile")).toBe(true);
+    expect(readFileSync("public/siteShell.css", "utf8")).toContain(":not(.tile)");
     expect(text(first, "pj-headline")).toBe(`Le toca a ${turn.name}`);
 
     await vote(first, (turn.open.lieIndex + 1) % 3);
