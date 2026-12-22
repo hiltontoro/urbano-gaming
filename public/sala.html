@@ -29,6 +29,7 @@
 <link rel="stylesheet" href="/impostor.css">
 <link rel="stylesheet" href="/pizarrazo.css">
 <link rel="stylesheet" href="/confesiones.css">
+<link rel="stylesheet" href="/purapaja.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
@@ -485,6 +486,93 @@
         <button class="sala-danger" id="cf-cancel-match" type="button" data-cf="match.cancel" hidden>Cancelar partida</button>
       </div>
     </div>
+
+    <!-- URBANO Pura Paja, run by purapaja.js. -->
+    <div id="purapaja" hidden>
+      <div class="sala-card" id="pj-idle" hidden>
+        <h2><img class="pp-mark" src="/purapaja-mark.svg" alt=""> <span data-pj="name">URBANO Pura Paja</span></h2>
+        <p class="sala-hint" data-pj="idle.lead">Dos verdades y una mentira: ¿cuál es la pura paja? Se juega en persona, de 3 a 20 personas.</p>
+        <button class="sala-primary" id="pj-prepare" type="button" data-pj="idle.prepare" hidden>Preparar partida</button>
+      </div>
+
+      <form class="sala-card" id="pj-config" novalidate hidden>
+        <h2 data-pj="config.title">Preparar Pura Paja</h2>
+        <fieldset class="pp-role">
+          <legend data-pj="config.players">¿Quiénes juegan?</legend>
+          <div id="pj-players"></div>
+        </fieldset>
+        <p class="sala-hint" id="pj-config-hint" role="status"></p>
+        <p class="sala-notice pp-error" id="pj-error-config" role="alert" hidden></p>
+        <button class="sala-primary" id="pj-start" type="submit" data-pj="config.start">Empezar partida</button>
+        <button class="sala-quiet" id="pj-config-close" type="button" data-pj="cancel">Cancelar</button>
+      </form>
+
+      <div id="pj-match" hidden>
+        <div class="sala-card" id="pj-final" hidden>
+          <h2><img class="pp-mark" src="/purapaja-mark.svg" alt=""> <span data-pj="name">URBANO Pura Paja</span></h2>
+          <p class="pj-winner" id="pj-winner" role="status"></p>
+          <p id="pj-reason"></p>
+          <p id="pj-fooled" hidden></p>
+          <p id="pj-spotted" hidden></p>
+          <button class="sala-primary" id="pj-again" type="button" data-pj="final.again" hidden>Otra partida</button>
+          <p class="sala-hint" id="pj-final-wait" data-pj="final.wait" hidden>Esperando que preparen otra partida.</p>
+        </div>
+
+        <!-- Everybody writes at the same time. The boxes are never redrawn while somebody types. -->
+        <div class="sala-card" id="pj-write" hidden>
+          <h2><img class="pp-mark" src="/purapaja-mark.svg" alt=""> <span data-pj="write.title">Escribí lo tuyo</span></h2>
+          <form id="pj-form" novalidate hidden>
+            <p class="sala-hint" data-pj="write.lead">Dos cosas ciertas y una mentira sobre vos. Nadie las ve hasta tu turno.</p>
+            <p class="sala-hint" data-pj="write.themes">Ideas, por si no se te ocurre nada:</p>
+            <ul class="pj-themes" id="pj-themes"></ul>
+            <label for="pj-truth1" data-pj="write.truth1">Verdad 1</label>
+            <textarea class="pj-box" id="pj-truth1" rows="2" maxlength="100" autocomplete="off"></textarea>
+            <label for="pj-truth2" data-pj="write.truth2">Verdad 2</label>
+            <textarea class="pj-box" id="pj-truth2" rows="2" maxlength="100" autocomplete="off"></textarea>
+            <label for="pj-lie" data-pj="write.lie">La pura paja (la mentira)</label>
+            <textarea class="pj-box pj-box--lie" id="pj-lie" rows="2" maxlength="100" autocomplete="off"></textarea>
+            <p class="sala-hint" id="pj-saved" role="status" hidden></p>
+            <button class="sala-primary" id="pj-send" type="submit">Listo</button>
+          </form>
+          <p class="sala-hint" id="pj-watching-write" data-pj="say.watching" hidden>No estás en esta partida.</p>
+          <p class="sala-hint" id="pj-wrote-count" role="status"></p>
+          <p class="sala-hint" id="pj-write-say" hidden></p>
+          <button class="sala-primary pp-big" id="pj-start-turns" type="button" data-pj="write.start" hidden>Empezar los turnos</button>
+          <p class="sala-notice pp-error" id="pj-error-write" role="alert" hidden></p>
+        </div>
+
+        <!-- One person at a time: the three, the secret vote, then the reveal. -->
+        <div class="sala-card pj-turn" id="pj-turn" hidden>
+          <p class="pp-round"><img class="pp-mark pp-mark--small" src="/purapaja-mark.svg" alt=""> <span id="pj-progress"></span></p>
+          <h2 id="pj-headline" aria-live="polite"></h2>
+
+          <div id="pj-vote-part" hidden>
+            <p class="sala-hint" id="pj-say"></p>
+            <div class="pj-list" id="pj-choices"></div>
+            <p class="sala-hint" id="pj-voted-count" role="status"></p>
+            <button class="sala-primary pp-big" id="pj-reveal" type="button" data-pj="vote.close" hidden>Cerrar votación</button>
+            <button class="sala-quiet" id="pj-skip" type="button" data-pj="vote.skip" hidden>Saltar este turno</button>
+          </div>
+
+          <div id="pj-reveal-part" hidden>
+            <div class="pj-list" id="pj-answers"></div>
+            <ul id="pj-news-lines" role="status"></ul>
+            <button class="sala-primary pp-big" id="pj-next" type="button" hidden>Siguiente persona</button>
+            <button class="sala-quiet" id="pj-end" type="button" data-pj="reveal.end" hidden>Terminar aquí</button>
+            <p class="sala-hint" id="pj-reveal-wait" data-pj="reveal.wait" hidden>Esperando el siguiente turno.</p>
+          </div>
+
+          <p class="sala-notice pp-error" id="pj-error-play" role="alert" hidden></p>
+        </div>
+
+        <div class="sala-card">
+          <h2 id="pj-table-title"></h2>
+          <ul class="sala-members" id="pj-seats"></ul>
+        </div>
+
+        <button class="sala-danger" id="pj-cancel-match" type="button" data-pj="match.cancel" hidden>Cancelar partida</button>
+      </div>
+    </div>
     </div>
 
     <div class="sala-room-actions" id="room-actions">
@@ -559,6 +647,7 @@
 <script src="/pizarrazoLive.js"></script>
 <script src="/pizarrazo.js"></script>
 <script src="/confesiones.js"></script>
+<script src="/purapaja.js"></script>
 <script src="/sala.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>

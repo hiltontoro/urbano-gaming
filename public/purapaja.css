@@ -1,0 +1,69 @@
+/*
+ * URBANO Pura Paja — styles of the game's screens inside the Sala. Cards, buttons and the member rows come from sala.css, the form
+ * fields from papelitos.css. Phone first: every control at least 44 px high.
+ */
+/* names and statements are typed by people: none of them may widen the page */
+#purapaja { overflow-wrap: anywhere; }
+/* the game that is on (or the one the link asked for) goes first */
+#games[data-current="PURA_PAJA"] > #purapaja { order: -1; }
+/* one game being prepared: the other games' cards step aside, and this one's when another is prepared */
+#games:has(#pj-config:not([hidden])) #pp-idle,
+#games:has(#pj-config:not([hidden])) #im-idle,
+#games:has(#pj-config:not([hidden])) #pz-idle,
+#games:has(#pj-config:not([hidden])) #cf-idle,
+#games:has(#pp-config:not([hidden])) #pj-idle,
+#games:has(#im-config:not([hidden])) #pj-idle,
+#games:has(#pz-config:not([hidden])) #pj-idle,
+#games:has(#cf-config:not([hidden])) #pj-idle { display: none; }
+
+.sala .pj-check { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; font-size: 15px; color: var(--ink); }
+.sala .pj-check input { display: inline-block; flex: none; width: 20px; min-height: 20px; height: 20px; padding: 0; margin: 0; accent-color: var(--violet); color-scheme: dark; }
+
+/* the margin keeps a card clear of the site header when the phone is brought back to it */
+.sala #pj-write, .sala #pj-turn { scroll-margin-top: 84px; }
+
+/* ideas for somebody who is stuck: hints to read, not things to press */
+.pj-themes { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 6px 0 4px; padding: 0; }
+.pj-theme { border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 12px; color: var(--muted); }
+
+.sala .pj-box {
+  display: block; width: 100%; box-sizing: border-box; min-height: 64px; padding: 10px 14px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--bg-page); color: var(--ink); resize: vertical;
+  font-family: inherit; font-size: 16px; line-height: 1.35; /* 16 px keeps iOS from zooming the page on focus */
+}
+.sala .pj-box--lie { border-color: var(--exp-purple-soft); box-shadow: inset 0 0 24px rgba(124, 58, 237, 0.15); }
+.sala .pj-box:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+/* the three on the table */
+.pj-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin: 12px 0 0; }
+.sala .pj-statement {
+  display: flex; align-items: flex-start; gap: 12px; width: 100%; box-sizing: border-box; min-height: 64px; margin: 0; padding: 14px 12px;
+  border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.35; text-align: left;
+}
+.sala .pj-statement--vote { cursor: pointer; }
+.sala .pj-statement--vote:disabled { opacity: 0.7; cursor: default; }
+.sala .pj-statement--mine, .sala .pj-statement--mine:disabled { border-color: var(--gold); background: rgba(212, 175, 55, 0.14); opacity: 1; }
+.pj-number {
+  display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1px solid var(--exp-purple-soft); font-size: 13px; font-weight: 800;
+}
+.pj-words { flex: 1 1 auto; min-width: 0; }
+.pj-tag { display: block; margin-top: 4px; font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.sala .pj-statement--lie { border-color: var(--gold); background: rgba(212, 175, 55, 0.14); box-shadow: 0 0 18px rgba(212, 175, 55, 0.18); }
+.pj-statement--lie .pj-tag { color: var(--gold); }
+.sala .pj-statement--truth { color: var(--muted); font-weight: 600; }
+
+.sala .pj-turn .sala-quiet, .sala .pj-turn .sala-primary { margin-top: 12px; }
+#pj-news-lines { margin: 14px 0 0; padding-left: 18px; font-size: 14.5px; line-height: 1.7; }
+
+/* the end of a match gets the gold */
+.sala #pj-final {
+  background: var(--ug-win-bg), var(--bg-card);
+  border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow);
+}
+.sala .pj-winner { margin: 0; font-size: 24px; font-weight: 800; }
+
+.pj-done { flex: none; font-size: 11.5px; font-weight: 700; color: var(--pitch); }
+.pj-points { flex: none; min-width: 44px; text-align: right; font-size: 13px; font-weight: 800; color: var(--gold); }
+.sala #pj-cancel-match { display: block; margin: 0 0 14px; }

@@ -361,6 +361,7 @@
   .upcoming-time { white-space: nowrap; }
   .upcoming-item[data-time="tbc"] .upcoming-time { font-style: italic; white-space: normal; }
   .upcoming-away { display: inline-flex; align-items: center; flex-wrap: nowrap; gap: 8px; } /* "vs." stays with the away team when the pair wraps */
+  .upcoming-venue { grid-column: 1 / -1; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); }
   .upcoming-opens { grid-column: 1 / -1; font-size: 12.5px; font-weight: 700; color: #b57cff; }
   .upcoming-none { font-size: 13px; color: var(--muted); }
   /* The agenda: a month, then one row per day with its date on the left and that day's matches beside it. */
@@ -376,6 +377,7 @@
   .upcoming-agenda .upcoming-meta { margin-top: 2px; }
   .upcoming-agenda .upcoming-time { display: inline-block; margin-right: 8px; color: var(--ink); font-weight: 700; }
   .upcoming-agenda .upcoming-chip, .upcoming-agenda .upcoming-opens { display: inline-block; margin-top: 6px; }
+  .upcoming-agenda .upcoming-venue { display: block; margin-top: 4px; }
   .upcoming-round { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .upcoming-round .upcoming-date { text-align: left; font-size: 12.5px; font-weight: 700; font-style: italic; line-height: 1.4; color: var(--muted); }
   .upcoming-round .upcoming-events { padding-left: 54px; }
@@ -420,6 +422,7 @@
     .upcoming-teams { grid-row: 2; grid-column: 1; margin-top: 4px; }
     .upcoming-meta { grid-row: 3; }
     .upcoming-opens { grid-row: 4; }
+    .upcoming-venue { grid-row: 5; }
     .match-teams { font-size: 17px; flex-direction: column; gap: 6px; } /* on a phone the two teams stack, home team on top: crest and name never wrap apart */
   }
 </style>
@@ -509,6 +512,7 @@
     "shell.footer.tecnomovi": "TecnoMovi — ir a tecnomovi.com",
     "shell.footer.legal": "Términos, privacidad y reglas",
     "upcoming.vs": "vs",
+    "upcoming.venuePending": "Sede pendiente",
     "upcoming.state.next": "Próximamente",
     "upcoming.state.scheduled": "Participación programada",
     "upcoming.state.open": "Abierto para participar",

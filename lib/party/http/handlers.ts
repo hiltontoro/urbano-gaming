@@ -3,6 +3,8 @@ import { ConfesionesError, type ConfesionesErrorCode } from "../../confesiones/t
 import type { ImpostorView } from "../../impostor/projection";
 import { ImpostorError, type ImpostorErrorCode } from "../../impostor/types";
 import type { PizarrazoView } from "../../pizarrazo/projection";
+import type { PuraPajaView } from "../../purapaja/projection";
+import { PuraPajaError, type PuraPajaErrorCode } from "../../purapaja/types";
 import { PizarrazoError, type PizarrazoErrorCode } from "../../pizarrazo/types";
 import type { MatchView } from "../../papelitos/projection";
 import { PapelitosError, type PapelitosErrorCode } from "../../papelitos/types";
@@ -11,6 +13,7 @@ import { PartyRoomError, type PartyRoomErrorCode } from "../partyRoom";
 import type { ImpostorService } from "../service/impostorService";
 import type { ConfesionesService } from "../service/confesionesService";
 import type { PizarrazoService } from "../service/pizarrazoService";
+import type { PuraPajaService } from "../service/puraPajaService";
 import type { PapelitosService } from "../service/papelitosService";
 import { PartyService, PartyServiceError } from "../service/partyService";
 
@@ -43,6 +46,7 @@ export interface PartyHttpEnv {
   impostor: ImpostorService;
   pizarrazo: PizarrazoService;
   confesiones: ConfesionesService;
+  puraPaja: PuraPajaService;
   resolveAccount(authorizationHeader: string | null): Promise<AccountState>;
   logError?: (message: string, error: unknown) => void;
 }
@@ -105,6 +109,16 @@ const CONFESIONES_ERROR_STATUS: Partial<Record<ConfesionesErrorCode, number>> = 
   PLAYER_OUT: 403,
 };
 
+const PURA_PAJA_ERROR_STATUS: Partial<Record<PuraPajaErrorCode, number>> = {
+  INVALID_PLAYERS: 400,
+  INVALID_STATEMENT: 400,
+  REPEATED_STATEMENT: 400,
+  INVALID_VOTE: 400,
+  NOT_HOST: 403,
+  NOT_A_PLAYER: 403,
+  OWN_TURN: 403,
+};
+
 export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -124,6 +138,7 @@ export function errorResponse(env: PartyHttpEnv, operation: string, err: unknown
   if (err instanceof ImpostorError) return fail(err.code, IMPOSTOR_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof PizarrazoError) return fail(err.code, PIZARRAZO_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof ConfesionesError) return fail(err.code, CONFESIONES_ERROR_STATUS[err.code] ?? 409);
+  if (err instanceof PuraPajaError) return fail(err.code, PURA_PAJA_ERROR_STATUS[err.code] ?? 409);
   (env.logError ?? ((message, error) => console.error(message, error)))(`${operation} failed`, err);
   return fail("UNEXPECTED", 500);
 }
@@ -471,5 +486,58 @@ export async function confesionesCommand(env: PartyHttpEnv, request: Request, co
   } catch (err) {
     // Never the request body here: it can carry a secret answer.
     return errorResponse(env, `CONFESIONES_${command.toUpperCase().replace("-", "_")}`, err);
+  }
+}
+
+// ----- URBANO Pura Paja ------------------------------------------------------
+
+/** GET /api/party/pura-paja: the latest match as the member holding the token may see it, or null. */
+export async function readPuraPaja(env: PartyHttpEnv, request: Request): Promise<Response> {
+  try {
+    return jsonResponse({ match: await env.puraPaja.read(request.headers.get(PARTY_TOKEN_HEADER)) }, 200);
+  } catch (err) {
+    return errorResponse(env, "READ_PURA_PAJA", err);
+  }
+}
+
+/** POST /api/party/pura-paja { playerIds? }: deals a match. */
+export async function createPuraPaja(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const match = await env.puraPaja.create(request.headers.get(PARTY_TOKEN_HEADER), { playerIds: body.playerIds });
+    return jsonResponse({ match }, 201);
+  } catch (err) {
+    return errorResponse(env, "CREATE_PURA_PAJA", err);
+  }
+}
+
+type PuraPajaCommand = (service: PuraPajaService, token: string | null, body: Record<string, unknown>) => Promise<PuraPajaView>;
+
+const PURA_PAJA_COMMANDS = new Map<string, PuraPajaCommand>([
+  ["write", (s, t, b) => s.write(t, b.matchId, { truth1: b.truth1, truth2: b.truth2, lie: b.lie })],
+  ["start", (s, t, b) => s.start(t, b.matchId)],
+  ["vote", (s, t, b) => s.vote(t, b.matchId, b.seq, b.choice)],
+  ["reveal", (s, t, b) => s.reveal(t, b.matchId, b.seq)],
+  ["next", (s, t, b) => s.next(t, b.matchId, b.seq)],
+  ["skip", (s, t, b) => s.skip(t, b.matchId, b.seq)],
+  ["end", (s, t, b) => s.end(t, b.matchId, b.seq)],
+  ["cancel", (s, t, b) => s.cancel(t, b.matchId)],
+]);
+
+export const PURA_PAJA_COMMAND_NAMES: readonly string[] = [...PURA_PAJA_COMMANDS.keys()];
+
+/** POST /api/party/pura-paja/[command] { matchId, ... }: answers with the caller's new view. */
+export async function puraPajaCommand(env: PartyHttpEnv, request: Request, command: string): Promise<Response> {
+  const run = PURA_PAJA_COMMANDS.get(command);
+  if (!run) return fail("UNKNOWN_COMMAND", 404);
+  const body = await readBody(request);
+  if (!body || typeof body.matchId !== "string") return fail("INVALID_BODY", 400);
+  try {
+    const match = await run(env.puraPaja, request.headers.get(PARTY_TOKEN_HEADER), body);
+    return jsonResponse({ match }, 200);
+  } catch (err) {
+    // Never the request body here: it can carry what somebody wrote, or a secret vote.
+    return errorResponse(env, `PURA_PAJA_${command.toUpperCase()}`, err);
   }
 }

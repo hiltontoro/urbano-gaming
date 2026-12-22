@@ -538,7 +538,8 @@
       box.textContent = "";
       if (!answering) return;
       ["YES", "NO"].forEach(function (answer) {
-        var choice = button("cf-choice cf-choice--" + answer.toLowerCase(), t("answer." + answer), function () {
+        // `tile` is the site shell's opt-out for game pieces: without it siteShell.css shrinks every button to its own 14 px pill.
+        var choice = button("tile cf-choice cf-choice--" + answer.toLowerCase(), t("answer." + answer), function () {
           command("answer", { seq: match.phraseNumber, answer: answer }, "play");
         });
         choice.setAttribute("data-answer", answer);

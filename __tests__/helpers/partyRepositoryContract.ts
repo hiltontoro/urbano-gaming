@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { cancelImpostorMatch, createImpostorMatch, openVote } from "../../lib/impostor/match";
 import { cancelConfesionesMatch, createConfesionesMatch, submitAnswer as confess } from "../../lib/confesiones/match";
+import { cancelPuraPajaMatch, createPuraPajaMatch, startTurns, writeStatements } from "../../lib/purapaja/match";
 import { createPizarrazoMatch, endTurn as endPizarrazoTurn } from "../../lib/pizarrazo/match";
 import type { ImpostorMatch } from "../../lib/impostor/types";
 import {
@@ -1200,6 +1201,53 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         const next = t.deal();
         await repo.createConfesionesMatch(next, t.host.memberId);
         expect((await repo.getLatestConfesionesMatch(t.roomId))!.match.id).toBe(next.id);
+      });
+    });
+
+    // ----- Pura Paja, the fifth game (party_game_matches) -------------------
+
+    describe("Pura Paja matches", () => {
+      async function table() {
+        const opened = await openRoom("Hosta");
+        const ids = [opened.host.memberId];
+        for (const name of ["Ana", "Beto"]) ids.push((await join(opened.code, name)).memberId);
+        const players = ids.map((memberId, i) => ({ memberId, displayName: `P${i}` }));
+        const deal = () => createPuraPajaMatch({ id: randomUUID(), roomId: opened.roomId, players, now: NOW() });
+        return { ...opened, ids, deal };
+      }
+
+      it("is created, read, saved by version and final once finished", async () => {
+        const t = await table();
+        const host = { memberId: t.host.memberId, isHost: true };
+        const match = t.deal();
+        await repo.createPuraPajaMatch(match, t.host.memberId);
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toEqual({ id: match.id, game: "PURA_PAJA", status: "PLAYING" });
+        expect((await repo.getLatestPuraPajaMatch(t.roomId))!.match).toEqual(match);
+        expect(await repo.getLatestConfesionesMatch(t.roomId)).toBeNull();
+        expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
+
+        // Accents, emoji and markup come back exactly as the engine made them.
+        const first = writeStatements(match, host, { truth1: "Canté en Perú 🎤", truth2: '<b>"ojo"</b>', lie: "Ñandú" });
+        expect((await repo.savePuraPajaMatch(match.id, 1, first)).version).toBe(2);
+        await expect(repo.savePuraPajaMatch(match.id, 1, first)).rejects.toBeInstanceOf(MatchVersionConflictError);
+        const second = writeStatements(first, { memberId: t.ids[1], isHost: false }, { truth1: "a", truth2: "b", lie: "c" });
+        await repo.savePuraPajaMatch(match.id, 2, second);
+        const turns = startTurns(second, host);
+        await repo.savePuraPajaMatch(match.id, 3, turns);
+        expect((await repo.getLatestPuraPajaMatch(t.roomId))!.match).toEqual(turns);
+
+        // A match that is still running blocks every other match, of any game.
+        await expectRoomError(repo.createPuraPajaMatch(t.deal(), t.host.memberId), "MATCH_ACTIVE");
+        await expectRoomError(repo.createMatch(setupMatch(t.roomId, t.host.memberId)), "MATCH_ACTIVE");
+
+        // Once it is closed the next match replaces the result, and the closed one accepts no more changes.
+        const cancelled = cancelPuraPajaMatch(turns, host, NOW());
+        await repo.savePuraPajaMatch(match.id, 4, cancelled);
+        expect((await repo.getLatestPuraPajaMatch(t.roomId))!.match.status).toBe("CANCELLED");
+        await expectRoomError(repo.savePuraPajaMatch(match.id, 5, cancelled), "MATCH_CLOSED");
+        const next = t.deal();
+        await repo.createPuraPajaMatch(next, t.host.memberId);
+        expect((await repo.getLatestPuraPajaMatch(t.roomId))!.match.id).toBe(next.id);
       });
     });
   });

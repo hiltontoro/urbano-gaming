@@ -19,6 +19,7 @@ import {
   type PartyHttpEnv,
 } from "../lib/party/http/handlers";
 import { ConfesionesService } from "../lib/party/service/confesionesService";
+import { PuraPajaService } from "../lib/party/service/puraPajaService";
 import { ImpostorService } from "../lib/party/service/impostorService";
 import { PizarrazoService } from "../lib/party/service/pizarrazoService";
 import { PapelitosService } from "../lib/party/service/papelitosService";
@@ -43,6 +44,7 @@ function setup() {
     impostor: new ImpostorService({ party: service, repo }),
     pizarrazo: new PizarrazoService({ party: service, repo }),
     confesiones: new ConfesionesService({ party: service, repo }),
+    puraPaja: new PuraPajaService({ party: service, repo }),
     resolveAccount: async (header) => (header ? ACCOUNTS[header] ?? { status: "invalid_token" } : { status: "guest" }),
     logError: (message) => void logged.push(message),
   };

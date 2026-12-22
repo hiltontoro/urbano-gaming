@@ -5,6 +5,7 @@ import { RoomCodeRegistryCollisionError } from "../../rooms/types";
 import type { ConfesionesMatch } from "../../confesiones/types";
 import type { ImpostorMatch } from "../../impostor/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
+import type { PuraPajaMatch } from "../../purapaja/types";
 import type { Match } from "../../papelitos/types";
 import {
   PartyRoomError,
@@ -23,6 +24,7 @@ import {
   type StoredConfesionesMatch,
   type StoredImpostorMatch,
   type StoredPizarrazoMatch,
+  type StoredPuraPajaMatch,
   type StoredMatch,
   type TokenOwner,
 } from "./partyRepository";
@@ -391,6 +393,18 @@ export class SupabasePartyRepository implements PartyRepository {
   }
 
   saveConfesionesMatch(matchId: string, expectedVersion: number, next: ConfesionesMatch): Promise<StoredConfesionesMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  createPuraPajaMatch(match: PuraPajaMatch, actorMemberId: string): Promise<StoredPuraPajaMatch> {
+    return this.createGameMatch("PURA_PAJA", match, actorMemberId);
+  }
+
+  getLatestPuraPajaMatch(roomId: string): Promise<StoredPuraPajaMatch | null> {
+    return this.latestGameMatch<PuraPajaMatch>("PURA_PAJA", roomId);
+  }
+
+  savePuraPajaMatch(matchId: string, expectedVersion: number, next: PuraPajaMatch): Promise<StoredPuraPajaMatch> {
     return this.saveGameMatch(matchId, expectedVersion, next);
   }
 

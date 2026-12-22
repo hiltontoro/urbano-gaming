@@ -152,12 +152,13 @@ describe("the Home card keeps no window of its own: an opening hour appears only
   it("the editorial list carries no window of any kind: each entry has its teams, its competition and EXACTLY ONE timing (an instant, or a Honduras date with no hour)", () => {
     const view = card([]);
     try {
-      expect(view.data.matches).toHaveLength(120);
-      const allowed = ["id", "home", "away", "competition", "kickoffAt", "date", "source", "sourceUrl", "verifiedAt", "tentative"]; // where the hour was read and when, and whether the day is still nominal: nothing about participation
+      expect(view.data.matches).toHaveLength(121);
+      const allowed = ["id", "home", "away", "competition", "kickoffAt", "date", "source", "sourceUrl", "verifiedAt", "tentative", "venuePending"]; // where the hour was read and when, and whether the day is still nominal: nothing about participation
       for (const entry of view.data.matches) {
         expect(Object.keys(entry).filter((k) => !allowed.includes(k)), String(entry.id)).toEqual([]);
         expect(["kickoffAt", "date"].filter((k) => k in entry), String(entry.id)).toHaveLength(1);
         if ("tentative" in entry) expect([entry.tentative, "date" in entry], String(entry.id)).toEqual([true, true]);
+        if ("venuePending" in entry) expect(entry.venuePending, String(entry.id)).toBe(true); // «sede pendiente»: it says the venue is NOT decided, never that there is one
       }
       const code = DATA.replace(/\/\*[\s\S]*?\*\//g, "");
       expect(code).not.toMatch(/opensAt|participationOpens|opens_at|windowOpens|window[A-Z]/);
