@@ -553,8 +553,10 @@ describe("which team gets which crest", () => {
     dom.window.eval(UPCOMING_DATA_SOURCE);
     const matches = (dom.window as unknown as { UrbanoUpcomingData: { matches: Array<{ home: string; away: string }> } }).UrbanoUpcomingData.matches;
     const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]))];
+    // Bayer Leverkusen entered the list on 2026-12-22 (Bundesliga, the Score reel) with no crest yet: its name is shown alone until the Founder directs one
+    const NO_CREST_YET = ["Bayer Leverkusen"];
     const without = teams.filter((name) => crests.forTeam(name) === null).sort();
-    expect(without).toEqual([]);
+    expect(without).toEqual(NO_CREST_YET);
     for (const name of teams.filter((n) => !without.includes(n))) expect(ALL_TEAMS.map((t) => crests.forTeam(t.team)!.key), name).toContain(crests.forTeam(name)!.key);
   });
 });
