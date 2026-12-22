@@ -13,9 +13,12 @@ import {
   impostorCommand,
   confesionesCommand,
   createConfesiones,
+  createPuraPaja,
   createPizarrazo,
   pizarrazoCommand,
   readConfesiones,
+  readPuraPaja,
+  puraPajaCommand,
   readPizarrazo,
   joinRoom,
   matchCommand,
@@ -28,6 +31,7 @@ import {
   type PartyHttpEnv,
 } from "../../lib/party/http/handlers";
 import { ConfesionesService } from "../../lib/party/service/confesionesService";
+import { PuraPajaService } from "../../lib/party/service/puraPajaService";
 import { ImpostorService } from "../../lib/party/service/impostorService";
 import { PizarrazoService } from "../../lib/party/service/pizarrazoService";
 import { PapelitosService } from "../../lib/party/service/papelitosService";
@@ -50,6 +54,7 @@ export const GAME_JS = read("public/papelitos.js");
 export const IMPOSTOR_JS = read("public/impostor.js");
 export const PIZARRAZO_JS = read("public/pizarrazo.js");
 export const CONFESIONES_JS = read("public/confesiones.js");
+export const PURA_PAJA_JS = read("public/purapaja.js");
 export const QR_FILE = "/vendor/qrcode-generator-2.0.4.js";
 export const QR_JS = read(`public${QR_FILE}`);
 
@@ -67,6 +72,7 @@ export function server() {
     impostor: new ImpostorService({ party: service, repo, now: clock.now }),
     pizarrazo: new PizarrazoService({ party: service, repo, now: clock.now }),
     confesiones: new ConfesionesService({ party: service, repo, now: clock.now }),
+    puraPaja: new PuraPajaService({ party: service, repo, now: clock.now }),
     resolveAccount: async (header) =>
       header === "Bearer account-ana"
         ? { status: "authenticated", accountId: "gaming-member-ana", displayName: "Ana Cuenta" }
@@ -138,6 +144,9 @@ const ROUTES: Array<[string, RegExp, string, (env: PartyHttpEnv, request: Reques
   ["GET", /^\/api\/party\/confesiones$/, "confesiones", (env, r) => readConfesiones(env, r)],
   ["POST", /^\/api\/party\/confesiones$/, "confesiones", (env, r) => createConfesiones(env, r)],
   ["POST", /^\/api\/party\/confesiones\/([^/]+)$/, "confesiones/[command]", (env, r, command) => confesionesCommand(env, r, command)],
+  ["GET", /^\/api\/party\/pura-paja$/, "pura-paja", (env, r) => readPuraPaja(env, r)],
+  ["POST", /^\/api\/party\/pura-paja$/, "pura-paja", (env, r) => createPuraPaja(env, r)],
+  ["POST", /^\/api\/party\/pura-paja\/([^/]+)$/, "pura-paja/[command]", (env, r, command) => puraPajaCommand(env, r, command)],
 ];
 
 export class Phone {
@@ -263,6 +272,7 @@ export function open(srv: Server, options: OpenOptions = {}) {
   win.UrbanoLive = srv.live;
   win.eval(PIZARRAZO_JS);
   win.eval(CONFESIONES_JS);
+  win.eval(PURA_PAJA_JS);
   win.eval(SALA_JS);
 
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;

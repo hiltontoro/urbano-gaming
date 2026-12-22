@@ -1,0 +1,27 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256' role='img' aria-label='VERDAD o PAJA: dos globos de texto, uno con aureola y otro con cachos'>
+  <!-- URBANO Pura Paja: «VERDAD o PAJA». The truth has a halo (purple) and the lie has devil horns (gold).
+       The letters are drawn as strokes, so no font is needed. -->
+  <defs>
+    <linearGradient id='pp-m' gradientUnits='userSpaceOnUse' x1='40' y1='30' x2='220' y2='230'><stop offset='0' stop-color='#A873FF'/><stop offset='1' stop-color='#5B21B6'/></linearGradient>
+    <linearGradient id='pp-g' gradientUnits='userSpaceOnUse' x1='40' y1='30' x2='220' y2='230'><stop offset='0' stop-color='#FFEBA8'/><stop offset='0.5' stop-color='#D4AF37'/><stop offset='1' stop-color='#A8861F'/></linearGradient>
+    <linearGradient id='pp-h' gradientUnits='userSpaceOnUse' x1='0' y1='60' x2='0' y2='170'><stop offset='0' stop-color='#FF5D6C'/><stop offset='1' stop-color='#B3182F'/></linearGradient>
+  </defs>
+  <path d='M40 40H182a32 32 0 0 1 32 32V98a32 32 0 0 1 -32 32H74L30 156l6-26H40a32 32 0 0 1 -32 -32V72a32 32 0 0 1 32 -32z' fill='url(#pp-m)' stroke='#0B0B0D' stroke-width='11' stroke-linejoin='round' stroke-linecap='round'/>
+  <ellipse cx='58' cy='24' rx='36' ry='13' fill='none' stroke='#0B0B0D' stroke-width='21'/>
+  <ellipse cx='58' cy='24' rx='36' ry='13' fill='none' stroke='url(#pp-g)' stroke-width='9'/>
+  <g transform='translate(28.0 67.5) scale(0.3502)' fill='none' stroke='#F5F1E8' stroke-width='34.3' stroke-linecap='round' stroke-linejoin='round'><path transform='translate(0 0)' d='M0 0L32 100L64 0'/>
+  <path transform='translate(90 0)' d='M48 0H0V100H48M0 50H38'/>
+  <path transform='translate(164 0)' d='M0 100V0H30C48 0 56 11 56 26S46 52 30 52H0M28 52L56 100'/>
+  <path transform='translate(246 0)' d='M0 0V100H20C44 100 56 80 56 50S44 0 20 0Z'/>
+  <path transform='translate(328 0)' d='M0 100L32 0L64 100M13 64H51'/>
+  <path transform='translate(418 0)' d='M0 0V100H20C44 100 56 80 56 50S44 0 20 0Z'/></g>
+  <path d='M64 152C46 142 40 124 48 104C56 122 72 132 94 140z' fill='url(#pp-h)' stroke='#0B0B0D' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+  <path d='M224 152c18-10 24-28 16-48c-8 18-24 28-46 36z' fill='url(#pp-h)' stroke='#0B0B0D' stroke-width='9' stroke-linejoin='round' stroke-linecap='round'/>
+  <path d='M72 140H216a32 32 0 0 1 32 32V198a32 32 0 0 1 -32 32L228 247 196 230H72a32 32 0 0 1 -32 -32V172a32 32 0 0 1 32 -32z' fill='url(#pp-g)' stroke='#0B0B0D' stroke-width='11' stroke-linejoin='round' stroke-linecap='round'/>
+  <g transform='translate(54.0 163.5) scale(0.4306)' fill='none' stroke='#0B0B0D' stroke-width='29.0' stroke-linecap='round' stroke-linejoin='round'><path transform='translate(0 0)' d='M29 34C45 34 58 49 58 67S45 100 29 100S0 85 0 67S13 34 29 34Z'/>
+  <path transform='translate(84 0)' d='M0 0'/>
+  <path transform='translate(116 0)' d='M0 100V0H28C46 0 52 12 52 28S44 56 28 56H0'/>
+  <path transform='translate(194 0)' d='M0 100L32 0L64 100M13 64H51'/>
+  <path transform='translate(284 0)' d='M44 0V72C44 90 34 100 22 100S0 90 0 74'/>
+  <path transform='translate(354 0)' d='M0 100L32 0L64 100M13 64H51'/></g>
+</svg>

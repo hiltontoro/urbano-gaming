@@ -3,6 +3,7 @@ import { InMemoryRoomStore } from "../../rooms/db/inMemoryRoomRepository";
 import type { ConfesionesMatch } from "../../confesiones/types";
 import type { ImpostorMatch } from "../../impostor/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
+import type { PuraPajaMatch } from "../../purapaja/types";
 import type { Match } from "../../papelitos/types";
 import {
   PartyRoomError,
@@ -25,6 +26,7 @@ import {
   type StoredConfesionesMatch,
   type StoredImpostorMatch,
   type StoredPizarrazoMatch,
+  type StoredPuraPajaMatch,
   type StoredMatch,
   type TokenOwner,
 } from "./partyRepository";
@@ -41,7 +43,7 @@ interface MatchRow {
 interface GameRow {
   game: PartyGame;
   roomId: string;
-  match: ImpostorMatch | PizarrazoMatch | ConfesionesMatch;
+  match: ImpostorMatch | PizarrazoMatch | ConfesionesMatch | PuraPajaMatch;
   version: number;
   updatedAt: number;
 }
@@ -410,9 +412,21 @@ export class InMemoryPartyRepository implements PartyRepository {
     return this.saveGameMatch(matchId, expectedVersion, next);
   }
 
+  createPuraPajaMatch(match: PuraPajaMatch, actorMemberId: string): Promise<StoredPuraPajaMatch> {
+    return this.createGameMatch("PURA_PAJA", match, actorMemberId);
+  }
+
+  getLatestPuraPajaMatch(roomId: string): Promise<StoredPuraPajaMatch | null> {
+    return this.latestGameMatch<PuraPajaMatch>("PURA_PAJA", roomId);
+  }
+
+  savePuraPajaMatch(matchId: string, expectedVersion: number, next: PuraPajaMatch): Promise<StoredPuraPajaMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
   // -- every game kept in party_game_matches ----------------------------------
 
-  private async createGameMatch<M extends ImpostorMatch | PizarrazoMatch | ConfesionesMatch>(
+  private async createGameMatch<M extends ImpostorMatch | PizarrazoMatch | ConfesionesMatch | PuraPajaMatch>(
     game: PartyGame,
     match: M,
     actorMemberId: string
@@ -437,7 +451,7 @@ export class InMemoryPartyRepository implements PartyRepository {
     return { match: clone(match), version: 1 };
   }
 
-  private async latestGameMatch<M extends ImpostorMatch | PizarrazoMatch | ConfesionesMatch>(
+  private async latestGameMatch<M extends ImpostorMatch | PizarrazoMatch | ConfesionesMatch | PuraPajaMatch>(
     game: PartyGame,
     roomId: string
   ): Promise<{ match: M; version: number } | null> {
@@ -445,7 +459,7 @@ export class InMemoryPartyRepository implements PartyRepository {
     return row && row.game === game ? { match: clone(row.match) as M, version: row.version } : null;
   }
 
-  private async saveGameMatch<M extends ImpostorMatch | PizarrazoMatch | ConfesionesMatch>(
+  private async saveGameMatch<M extends ImpostorMatch | PizarrazoMatch | ConfesionesMatch | PuraPajaMatch>(
     matchId: string,
     expectedVersion: number,
     next: M
