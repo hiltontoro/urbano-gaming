@@ -473,6 +473,7 @@
           competition: clean(value.competition),
           kickoff: Date.parse(value.kickoffAt),
           cancelled: !!value.cancelledAt,
+          finalized: value.finalized === true,
         }
       : null;
   const playerEntry = (value) =>
@@ -661,11 +662,15 @@
     const matchBox = node("section", null, { class: "card", "aria-labelledby": "match-title" });
     const matchSelect = node("select", null, { id: "match-select", "aria-labelledby": "match-title" });
     const refreshMatches = button("Actualizar partidos", "btn-matches-refresh");
+    const showDone = node("input", null, { id: "show-done", type: "checkbox" });
+    const showDoneLabel = node("label", null, { class: "goal-own-label", for: "show-done" });
+    showDoneLabel.append(showDone, " Ver partidos terminados");
     const matchesStatus = live("matches-status");
     matchBox.append(
       node("h2", "1. Partido", { id: "match-title" }),
       node("p", "Solo partidos ya cargados. Aquí no se crean equipos ni partidos.", { class: "muted" }),
       matchSelect,
+      showDoneLabel,
       row(refreshMatches),
       matchesStatus
     );
@@ -714,7 +719,8 @@
       node("span", "Equipos, plantillas, sedes, premios y partidos nuevos: "),
       node("a", "configuración avanzada de Score", { href: "/predictions-admin.html" })
     );
-    score.append(notice, matchBox, resultBox, winnersBox, advanced);
+    // The way to create teams and matches goes first: below the three cards it was not seen.
+    score.append(notice, advanced, matchBox, resultBox, winnersBox);
     panels.set("score", score);
 
     // ---- small helpers -----------------------------------------------------------------------------------------------------------
@@ -761,18 +767,30 @@
       const played = listing.found.filter((m) => m.kickoff <= now).sort((a, b) => b.kickoff - a.kickoff);
       const coming = listing.found.filter((m) => m.kickoff > now).sort((a, b) => a.kickoff - b.kickoff);
       matches = [...played, ...coming];
-      say(matchesStatus, matches.length === 0 ? "No hay partidos cargados." : matches.length === 1 ? "1 partido." : matches.length + " partidos.");
-      matchSelect.replaceChildren(node("option", "Elige un partido", { value: "" }));
-      matches.forEach((m) => {
-        const state = m.cancelled ? "cancelado" : m.kickoff > now ? "próximo" : "ya se jugó o está en juego";
-        matchSelect.appendChild(node("option", matchName(m) + " · " + dateText(m.kickoff) + " · " + state, { value: m.id }));
-      });
+      paintChoices();
       if (match) {
         match = matches.find((m) => m.id === match.id) || null;
         matchSelect.value = match ? match.id : "";
         if (!match) clearMatch();
       }
       paint();
+    }
+
+    // Finished matches (result finalized, or cancelled) are not offered unless asked for. The one being worked on stays listed.
+    function paintChoices() {
+      const now = Date.now();
+      const done = (m) => m.finalized || m.cancelled;
+      const offered = matches.filter((m) => showDone.checked || !done(m) || (match && m.id === match.id));
+      const pending = matches.filter((m) => !done(m)).length;
+      const hidden = matches.length - offered.length;
+      const count = pending === 0 ? "No hay partidos pendientes." : pending === 1 ? "1 partido pendiente." : pending + " partidos pendientes.";
+      say(matchesStatus, matches.length === 0 ? "No hay partidos cargados." : count + (hidden ? " Terminados sin mostrar: " + hidden + "." : ""));
+      matchSelect.replaceChildren(node("option", "Elige un partido", { value: "" }));
+      offered.forEach((m) => {
+        const state = m.cancelled ? "cancelado" : m.finalized ? "terminado" : m.kickoff > now ? "próximo" : "falta el resultado";
+        matchSelect.appendChild(node("option", matchName(m) + " · " + dateText(m.kickoff) + " · " + state, { value: m.id }));
+      });
+      matchSelect.value = match ? match.id : "";
     }
 
     function clearMatch() {
@@ -837,6 +855,11 @@
         return false;
       }
       result = view;
+      // A result just finalized changes the match's label at once, without reading the list again.
+      if (view.finalized && !current.finalized) {
+        current.finalized = true;
+        paintChoices();
+      }
       if (!keepForm) fillForm(view.draft || view.finalized);
       describeResult();
       paint();
@@ -1666,6 +1689,7 @@
       }
       selectMatch(next);
     });
+    showDone.addEventListener("change", paintChoices);
     refreshMatches.addEventListener("click", () => {
       if (!blockedNow(refreshMatches)) loadMatches();
     });
