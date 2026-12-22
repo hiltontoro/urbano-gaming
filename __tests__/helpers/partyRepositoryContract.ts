@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { cancelImpostorMatch, createImpostorMatch, openVote } from "../../lib/impostor/match";
+import { cancelConfesionesMatch, createConfesionesMatch, submitAnswer as confess } from "../../lib/confesiones/match";
 import { createPizarrazoMatch, endTurn as endPizarrazoTurn } from "../../lib/pizarrazo/match";
 import type { ImpostorMatch } from "../../lib/impostor/types";
 import {
@@ -1149,6 +1150,56 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         await repo.createPizarrazoMatch(next, t.host.memberId);
         expect((await repo.getLatestPizarrazoMatch(t.roomId))!.match.id).toBe(next.id);
         await expectRoomError(repo.createMatch(setupMatch(t.roomId, t.host.memberId)), "MATCH_ACTIVE");
+      });
+    });
+
+    // ----- Confesiones, the fourth game (party_game_matches) ----------------
+
+    describe("Confesiones matches", () => {
+      async function table() {
+        const opened = await openRoom("Hosta");
+        const ids = [opened.host.memberId];
+        for (const name of ["Ana", "Beto"]) ids.push((await join(opened.code, name)).memberId);
+        const players = ids.map((memberId, i) => ({ memberId, displayName: `P${i}` }));
+        const deal = () => createConfesionesMatch({ id: randomUUID(), roomId: opened.roomId, players, level: 2, now: NOW() });
+        return { ...opened, ids, deal };
+      }
+
+      it("is created, read, saved by version and final once finished", async () => {
+        const t = await table();
+        const match = t.deal();
+        await repo.createConfesionesMatch(match, t.host.memberId);
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toEqual({ id: match.id, game: "CONFESIONES", status: "PLAYING" });
+        expect((await repo.getLatestConfesionesMatch(t.roomId))!.match).toEqual(match);
+        expect(await repo.getLatestPizarrazoMatch(t.roomId)).toBeNull();
+        expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
+
+        // What the stored document keeps is exactly what the engine made, answers included: they are secret only on the wire.
+        const first = confess(match, { memberId: t.ids[0], isHost: true }, { seq: 1, answer: "YES" }, NOW());
+        expect((await repo.saveConfesionesMatch(match.id, 1, first)).version).toBe(2);
+        await expect(repo.saveConfesionesMatch(match.id, 1, first)).rejects.toBeInstanceOf(MatchVersionConflictError);
+        expect((await repo.getLatestConfesionesMatch(t.roomId))!.match.open!.answers).toEqual({ [t.ids[0]]: "YES" });
+
+        let current = first;
+        let version = 2;
+        for (const id of t.ids.slice(1)) {
+          current = confess(current, { memberId: id, isHost: false }, { seq: 1, answer: "NO" }, NOW());
+          await repo.saveConfesionesMatch(match.id, version++, current);
+        }
+        expect((await repo.getLatestConfesionesMatch(t.roomId))!.match.last).toMatchObject({ seq: 1, yesIds: [t.ids[0]] });
+
+        // A match that is still running blocks every other match, of any game.
+        await expectRoomError(repo.createConfesionesMatch(t.deal(), t.host.memberId), "MATCH_ACTIVE");
+        await expectRoomError(repo.createMatch(setupMatch(t.roomId, t.host.memberId)), "MATCH_ACTIVE");
+
+        // Once it is closed the next match replaces the result, and the closed one accepts no more changes.
+        const cancelled = cancelConfesionesMatch(current, { memberId: t.host.memberId, isHost: true }, NOW());
+        await repo.saveConfesionesMatch(match.id, version, cancelled);
+        expect((await repo.getLatestConfesionesMatch(t.roomId))!.match.status).toBe("CANCELLED");
+        await expectRoomError(repo.saveConfesionesMatch(match.id, version + 1, cancelled), "MATCH_CLOSED");
+        const next = t.deal();
+        await repo.createConfesionesMatch(next, t.host.memberId);
+        expect((await repo.getLatestConfesionesMatch(t.roomId))!.match.id).toBe(next.id);
       });
     });
   });

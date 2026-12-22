@@ -243,9 +243,15 @@ describe("the rehearsal page", () => {
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).not.toMatch(/ensayo/i);
     // it loads only our own scripts: the shared header's and the QR generator
-    expect(html.match(/<script[^>]+src="[^"]*"/g)).toEqual(["urbanoI18n", "urbanoAuth", "urbanoMenu", "vendor/qrcode-generator-2.0.4"].map((name) => `<script src="/${name}.js"`));
-    // two addresses are allowed: the SVG namespace, never fetched, and the header's link to urbanohn.com, followed only if pressed
-    expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', "").replace('href="https://urbanohn.com/"', ""))).toBe(false);
+    const sources = Array.from(html.matchAll(/<script[^>]+src="([^"]*)"/g), (found) => found[1]);
+    expect(sources.every((src) => src.startsWith("/") && !src.startsWith("//")), sources.join(" ")).toBe(true); // none from another site
+    expect(sources.map((src) => src.split("?")[0].replace(/^\//, "").replace(/\.js$/, "")).sort()).toEqual(
+      ["siteShell", "urbanoAuth", "urbanoI18n", "urbanoMenu", "vendor/qrcode-generator-2.0.4"]
+    );
+    // three addresses are allowed: the SVG namespace, never fetched; the header's link to urbanohn.com, followed only if pressed; and the address of the
+    // link-preview picture (og:image, on our own site), which this page never loads: the app that shows a pasted link asks for it
+    const PREVIEW_PICTURE = /<meta property="og:image" content="https:\/\/gaming\.urbanohn\.com\/assets\/og\/[a-z0-9-]+\.jpg" \/>/;
+    expect(/https?:\/\//.test(html.replace('"http://www.w3.org/2000/svg"', "").replace('href="https://urbanohn.com/"', "").replace(PREVIEW_PICTURE, ""))).toBe(false);
   });
 
   it("sends the member's token in a header and never in the address", () => {

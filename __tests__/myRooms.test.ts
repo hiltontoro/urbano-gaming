@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { closeMyRoom } from "@/lib/gaming/myRooms";
 import { listedExperience, recordRoomOwner, type RoomOwnerRepository, type RoomRef } from "@/lib/gaming/roomOwners";
 import { createTable } from "@/lib/gaming/poker/createTable";
+import { joinTable } from "@/lib/gaming/poker/joinTable";
+import { startHand } from "@/lib/gaming/poker/startHand";
 import { InMemoryPokerRepository } from "@/lib/gaming/poker/db/inMemoryPokerRepository";
 import { createSession } from "@/lib/session/createSession";
 import { InMemorySessionRepository } from "@/lib/session/db/inMemorySessionRepository";
@@ -43,6 +45,20 @@ describe("my rooms", () => {
     expect((await repos.sessions.getSessionById(trivia.id))!.state).toBe("SESSION_COMPLETE");
     expect((await repos.poker.getTableById(table.id))!.closedAt).not.toBeNull();
     expect(await closeMyRoom(repos, "ana", trivia)).toBe("CLOSED"); // closing twice is not an error
+  });
+
+  it("closes my own table in the middle of a hand too: the way to end a table from another phone when somebody stopped playing", async () => {
+    const repos = world();
+    const created = await createTable(repos.poker);
+    for (const name of ["Ana", "Beto"]) await joinTable(repos.poker, created.roomCode, name);
+    await startHand(repos.poker, created.pokerTableId);
+    const table = { kind: "POKER_TABLE" as const, id: created.pokerTableId };
+    await repos.owners.record(table, "ana");
+
+    expect(await closeMyRoom(repos, "beto", table)).toBe("NOT_FOUND");
+    expect((await repos.poker.getTableById(table.id))!.closedAt).toBeNull();
+    expect(await closeMyRoom(repos, "ana", table)).toBe("CLOSED");
+    expect((await repos.poker.getTableById(table.id))!.closedAt).not.toBeNull();
   });
 
   it("never closes a session of another kind, such as a voting contest", async () => {

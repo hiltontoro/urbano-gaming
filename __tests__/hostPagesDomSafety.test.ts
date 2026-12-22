@@ -155,9 +155,15 @@ async function loadPage(html: string, opts: { auth: AuthState; respond?: Respond
   return api;
 }
 
-/** The scripts each shipped page authors, by source (null = inline). Nothing may add another. */
-const APPLICATION_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/competitionsBack.js", "/urbanoAuth.js", "/hostAvailability.js", null, "/urbanoMenu.js"]; // language, sign-in, readiness reader, the page's own
-const REVIEW_PAGE_SCRIPTS = ["/urbanoI18n.js", "/competitionsI18n.es.js", "/competitionsI18n.js", "/competitionsBack.js", "/urbanoAuth.js", null, "/urbanoMenu.js"];
+/**
+ * The scripts each shipped page authors, by source (null = inline). Nothing may add another.
+ * Since the unified frame of 2026-12-17 these pages also load the shared presentation adapter /siteShell.js right before /urbanoMenu.js
+ * (/siteShell.js: same site, constant markup, no fetch of its own), and the language module and the frame carry a cache-busting ?v= query: the same files, only the
+ * browser cache key changes. The pins stay exact, so an extra, replaced, protocol-relative or outside script still fails the length and
+ * the source checks below. jsdom loads none of these external files here.
+ */
+const APPLICATION_PAGE_SCRIPTS = ["/urbanoI18n.js?v=early-20261217", "/competitionsI18n.es.js", "/competitionsI18n.js", "/competitionsBack.js", "/urbanoAuth.js", "/hostAvailability.js", null, "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217"]; // language, sign-in, readiness reader, the page's own, then the shared frame
+const REVIEW_PAGE_SCRIPTS = ["/urbanoI18n.js?v=early-20261217", "/competitionsI18n.es.js", "/competitionsI18n.js", "/competitionsBack.js", "/urbanoAuth.js", null, "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217"];
 
 function assertNoLiveInjection(doc: Document, authoredScripts: Array<string | null> = APPLICATION_PAGE_SCRIPTS) {
   expect(doc.querySelectorAll("script"), "an injected <script>").toHaveLength(authoredScripts.length);

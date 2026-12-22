@@ -309,6 +309,51 @@ describe("Spanish at the Poker table", () => {
     for (const file of ["host.html", "poker-host.html"]) expect(read(file)).toContain('tr.children[1].classList.add("seat-name")');
   });
 
+  it("says in Spanish what the clock, the creator's buttons and an ended table tell, whatever page they are on", () => {
+    const sentences = [
+      "10 seconds left to act.",
+      "A hand is in progress. Continue works when it ends; you can end the table at any time.",
+      "A hand is in progress. The next one can be dealt when it ends; you can end the table at any time.",
+      "A hand is being played. If you end the table now, that hand is cancelled and its chips are not counted. End the table?",
+      "This table has ended.",
+      "Failed to time out the turn.",
+    ];
+    const page = load(`<p id="m"></p>`);
+    const untranslated = sentences.filter((sentence) => {
+      const p = page.window.document.createElement("p");
+      p.textContent = sentence;
+      page.window.document.body.appendChild(p);
+      page.window.document.querySelector('[data-session-lang="es"]').click();
+      return p.textContent === sentence;
+    });
+    expect(untranslated).toEqual([]);
+  });
+
+  it("says in Spanish what a player who is away reads, and the creator's reason for waiting", () => {
+    const sentences = [
+      "You're sitting out.",
+      "Sitting out",
+      "I'm back",
+      "You're sitting out because your time ran out. Tap I'm back to be dealt into the next hand.",
+      "Not enough players are ready. The others are away until they tap I'm back.",
+    ];
+    const page = load(`<p id="m"></p>`);
+    const translated = sentences.map((sentence) => {
+      const p = page.window.document.createElement("p");
+      p.textContent = sentence;
+      page.window.document.body.appendChild(p);
+      page.window.document.querySelector('[data-session-lang="es"]').click();
+      return p.textContent;
+    });
+    expect(translated).toEqual([
+      "Estás ausente.",
+      "Ausente",
+      "Volví",
+      "Estás ausente porque se te acabó el tiempo. Tocá «Volví» para que te repartan en la próxima mano.",
+      "Faltan jugadores listos. Los demás están ausentes hasta que toquen «Volví».",
+    ]);
+  });
+
   it("has a Spanish sentence for every refusal the Poker server can give a player or a host", () => {
     const sources = (dir: string): string[] => readdirSync(path.join(process.cwd(), dir), { recursive: true }).map(String).filter((f) => /\.(ts|sql)$/.test(f)).map((f) => readFileSync(path.join(process.cwd(), dir, f), "utf8"));
     const code = [...sources("lib/gaming/poker"), ...sources("app/api/gaming/poker")].join("\n");

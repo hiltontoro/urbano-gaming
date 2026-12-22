@@ -30,6 +30,11 @@ export interface PokerSeatRecord {
   stack: number;
   /** The chair of the person who opened the table. At most one per table; never part of a table or seats view. */
   isHost: boolean;
+  /**
+   * How many turns in a row the server has had to play for this seat because its time ran out. Any move of the player's own sets it
+   * back to 0, and so does sitting back in. At POKER_AWAY_AFTER_TIMEOUTS the seat is away (see pokerRules.isAwaySeat).
+   */
+  missedTurns: number;
 }
 
 /**
@@ -204,6 +209,8 @@ export interface SeatSummary {
   folded: boolean;
   allIn: boolean;
   isCurrentActor: boolean;
+  /** True while this player is sitting out: their time ran out several turns in a row. They are not dealt in until they sit back in. */
+  away: boolean;
   /**
    * Populated ONLY once poker_hand_results.showdown_hands legitimately
    * reveals this seat (the Hand reached a real Showdown and this seat
@@ -241,12 +248,28 @@ export interface GetTableStateResult {
   street: PokerStreet | null;
   /** Milliseconds until a seated player may deal the next hand (0: now). null when that cannot happen as things stand. */
   continueAvailableInMs: number | null;
+  /**
+   * Milliseconds the player on turn has left before the server acts for them (0: their time is up and the next request that
+   * asks for it will). null when nobody is to act, or the table has ended.
+   */
+  turnRemainingMs: number | null;
   board: string[];
   pot: number;
   myHoleCards: [string, string] | null;
   myLegalActions: import("./pokerRules").LegalActions | null;
   handResult: PokerHandResultRecord | null;
 }
+
+/** What sitting back in did. wasAway: the seat really was sitting out (false: nothing had to change). */
+export interface SitBackInResult {
+  seatNumber: number;
+  wasAway: boolean;
+}
+
+/** What asking for a turn timeout did. applied: the server folded or checked for the player whose time was up. */
+export type TimeOutTurnResult =
+  | { applied: true; seatNumber: number; actionType: "CHECK" | "FOLD" }
+  | { applied: false; reason: "TABLE_CLOSED" | "NO_TURN" | "NOT_EXPIRED" | "ALREADY_MOVED"; remainingMs: number | null };
 
 // --- Errors -------------------------------------------------------------
 
@@ -349,6 +372,18 @@ export class NotEnoughSeatedPlayersError extends Error {
   }
 }
 
+/** Enough players hold chips, but too many are away: the next hand waits until they sit back in. */
+export class PokerPlayersAwayError extends Error {
+  constructor() {
+    super("Players who are away must tap I'm back before the next hand can be dealt.");
+    this.name = "PokerPlayersAwayError";
+  }
+}
+
+/**
+ * Raised only by a database that does not yet have 20261219140000 (before it, a table could not be closed mid-hand). The code
+ * itself no longer refuses; the type stays so that such a database answers "a hand is in progress" instead of a server error.
+ */
 export class PokerTableHasActiveHandError extends Error {
   constructor() {
     super("This poker table has a hand in progress and cannot be closed until it finishes.");

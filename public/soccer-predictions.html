@@ -4,6 +4,21 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title data-i18n="pred.title">URBANO Score — URBANO Gaming</title>
+<meta name="description" content="Predecí partidos de fútbol y competí con tu comunidad." />
+<!-- Link preview (Open Graph) and browser icons. The pictures are made by scripts/buildSharePreviewAssets.cjs from the Home photographs. -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="URBANO Gaming" />
+<meta property="og:locale" content="es_LA" />
+<meta property="og:title" content="URBANO Score" />
+<meta property="og:description" content="Predecí partidos de fútbol y competí con tu comunidad." />
+<meta property="og:image" content="https://gaming.urbanohn.com/assets/og/urbano-score.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Balones sobre el césped de un estadio de noche." />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -136,6 +151,27 @@
     border-radius: 10px; border: 1px solid var(--line); background: var(--bg-card); color: var(--ink);
     min-height: 44px;
   }
+  /* The three-question contract uses the same palette and touch sizes as the existing stepper. */
+  [data-three-question-form] { width: 100%; line-height: 1.55; }
+  [data-three-question-form] fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  [data-three-question-form] label { display: block; font-size: 13px; font-weight: 600; margin: 14px 0; }
+  [data-three-question-form] label > span { display: block; margin-bottom: 6px; }
+  [data-three-question-form] input:not([type="checkbox"]), [data-three-question-form] select {
+    display: block; width: 100%; min-width: 0; max-width: 100%; min-height: 48px; padding: 12px;
+    font: inherit; font-size: 16px; color: var(--ink); background: var(--bg-card); border: 1px solid var(--line); border-radius: 10px;
+  }
+  [data-three-question-form] input[type="checkbox"] { width: 22px; height: 22px; margin: 0 10px 0 0; accent-color: var(--exp-purple); vertical-align: middle; }
+  [data-three-question-form] label:has(input[type="checkbox"]) { display: flex; align-items: flex-start; min-height: 44px; gap: 4px; }
+  [data-three-question-form] input:focus-visible, [data-three-question-form] select:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  [data-three-question-form] p, [data-three-question-form] ul { font-size: 13px; }
+  [data-three-question-form] ul { padding-left: 20px; }
+  [data-three-question-form] li { margin: 6px 0; }
+  [data-three-question-form] article { padding: 14px; margin: 12px 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg-card); overflow-wrap: anywhere; }
+  [data-three-question-form] article h4 { margin: 12px 0 6px; }
+  [data-three-question-form] article table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  [data-three-question-form] article th, [data-three-question-form] article td { padding: 8px; text-align: left; border-bottom: 1px solid var(--line); }
+  [data-three-question-form] a { text-decoration: underline; text-underline-offset: 3px; }
+  [data-three-question-form] button { min-height: 48px; }
   .score-row { display: flex; align-items: center; gap: 12px; }
   .score-row input { text-align: center; }
   .score-row .score-vs { font-size: 13px; color: var(--muted); font-weight: 700; }
@@ -387,8 +423,10 @@
     .match-teams { font-size: 17px; flex-direction: column; gap: 6px; } /* on a phone the two teams stack, home team on top: crest and name never wrap apart */
   }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site">
 
 <header class="shell-header">
   <div class="brand">
@@ -442,13 +480,13 @@
   <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
 </footer>
 
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoClubCrests.js"></script>
 <script src="/homeUpcomingData.js"></script>
 <script src="/homeUpcoming.js"></script>
 <script id="i18n-fallback">
-/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
-   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js?v=early-20261217 does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
    supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
    language selector is hidden instead of offering a control that does nothing. */
 (function (w) {
@@ -942,6 +980,7 @@ function tx(key, vars) {
 
 // Sets a node's text from the language table and remembers the key (and variables) so a change of language re-translates it.
 function setText(node, key, vars) {
+  node.removeAttribute("data-three-es"); node.removeAttribute("data-three-en");
   node.setAttribute("data-i18n", key);
   if (vars) node.setAttribute("data-i18n-vars", JSON.stringify(vars));
   else node.removeAttribute("data-i18n-vars");
@@ -957,6 +996,7 @@ function serverMessageText(raw) {
   return UrbanoI18n.getLang() === "en" ? raw : t("pred.srv.generic");
 }
 function setServerMessage(node, raw) {
+  node.removeAttribute("data-three-es"); node.removeAttribute("data-three-en");
   node.removeAttribute("data-i18n");
   node.removeAttribute("data-i18n-vars");
   node.setAttribute("data-server-message", raw);
@@ -2677,6 +2717,200 @@ function renderProgressive(card, body, match, mine, authState, kickoffPassed) {
   return card;
 }
 
+// Three-question event contract. It has no first-team answer and does not borrow or manufacture one.
+const THREE_QUESTION_CONTRACT = "SCORE_SCORER_MINUTE_V1";
+function threeText(node, es, en) {
+  node.removeAttribute("data-i18n"); node.removeAttribute("data-i18n-vars"); node.removeAttribute("data-server-message");
+  node.setAttribute("data-three-es", es);
+  node.setAttribute("data-three-en", en);
+  node.textContent = UrbanoI18n.getLang() === "en" ? en : es;
+  return node;
+}
+function threeNode(tag, es, en) {
+  const node = document.createElement(tag);
+  if (tag === "label") node.appendChild(threeText(document.createElement("span"), es, en));
+  else threeText(node, es, en);
+  return node;
+}
+function threeQuestionPayload(a, level, match) {
+  const home = wholeNumberOrNull(a.home), away = wholeNumberOrNull(a.away);
+  if (![1, 2, 3].includes(level) || home === null || away === null) throw new Error("score");
+  const body = { attemptedLevel: level, scoreline: { home, away } };
+  if (level >= 2) {
+    const side = ladderSideOf(match)(a.scorer);
+    if (!side || (side === "HOME" ? home : away) === 0) throw new Error("scorer");
+    body.goalscorer = { kind: "PICKED", playerId: a.scorer };
+  }
+  if (level >= 3) {
+    if (!ladderStepAnswered({ minute: a.minute, stoppage: a.stoppage, minuteNone: false }, 4)) throw new Error("minute");
+    body.goalMinute = { kind: "PICKED", regulation: wholeNumberOrNull(a.minute), stoppage: String(a.stoppage).trim() === "" ? null : wholeNumberOrNull(a.stoppage) };
+  }
+  return body;
+}
+function threeQuestionSummary(match, mine) {
+  const wrap = document.createElement("div"), p = mine.prediction;
+  if (!p) { setText(wrap, "pred.missed"); return wrap; }
+  wrap.appendChild(threeNode("h3", "Mi participación", "My participation"));
+  const lines = [
+    ["Nivel enviado: " + p.attemptedLevel, "Submitted level: " + p.attemptedLevel],
+    ["Marcador: " + p.scoreline.home + "–" + p.scoreline.away, "Score: " + p.scoreline.home + "–" + p.scoreline.away],
+  ];
+  if (p.goalscorer) lines.push(["Goleador: " + findPlayerLabel(match, p.goalscorer.playerId), "Goalscorer: " + findPlayerLabel(match, p.goalscorer.playerId)]);
+  if (p.goalMinute) {
+    const minute = formatGoalMinute(p.goalMinute.regulation, p.goalMinute.stoppage);
+    lines.push(["Minuto de cualquier gol: " + minute, "Minute of any goal: " + minute]);
+  }
+  for (const [es, en] of lines) wrap.appendChild(threeNode("p", es, en));
+  if (mine.evaluation) {
+    const won = mine.evaluation.ladderLevel;
+    wrap.appendChild(threeNode("p", won ? "Nivel acertado: " + won : "No acertaste el marcador exacto.", won ? "Winning level: " + won : "Your exact score prediction did not match."));
+    if (won === 1) wrap.appendChild(threeNode("p", "Clasificaste para la rifa. Esto no significa que ya ganaste un cubetazo; consultá el resultado del sorteo con el local.", "You qualified for the raffle. This does not mean you have won a bucket; check the draw result with the venue."));
+    else if (mine.qualification) wrap.appendChild(buildPrizeQualifiedLine(match, mine.qualification));
+  }
+  return wrap;
+}
+// Legal documents are typed blocks, never executable markup. All blocks must render before acceptance is enabled.
+function threeLegalBlocks(host, blocks) {
+  const plain = (tag, value) => { const n = document.createElement(tag); n.textContent = value; return n; };
+  for (const block of blocks) {
+    if (block.kind === "heading" || block.kind === "paragraph") host.appendChild(plain(block.kind === "heading" ? "h4" : "p", block.text));
+    else if (block.kind === "list" && Array.isArray(block.items)) { const list = document.createElement("ul"); for (const item of block.items) list.appendChild(plain("li", item)); host.appendChild(list); }
+    else if (block.kind === "table" && Array.isArray(block.header) && Array.isArray(block.rows)) {
+      const wrap = document.createElement("div"); wrap.style.overflowX = "auto";
+      const table = document.createElement("table"), head = document.createElement("thead"), row = document.createElement("tr"), body = document.createElement("tbody");
+      for (const value of block.header) { const cell = plain("th", value); cell.scope = "col"; row.appendChild(cell); } head.appendChild(row);
+      for (const values of block.rows) { const row = document.createElement("tr"); for (const value of values) row.appendChild(plain("td", value)); body.appendChild(row); }
+      table.append(head, body); wrap.appendChild(table); host.appendChild(wrap);
+    } else throw new Error("Unknown legal block");
+  }
+}
+function renderThreeQuestion(card, body, match, mine, authState, kickoffPassed) {
+  const saved = mine.prediction && mine.prediction.predictionContract === THREE_QUESTION_CONTRACT ? mine.prediction : null;
+  if (kickoffPassed || match.finalized) {
+    body.appendChild(threeQuestionSummary(match, mine));
+    if (mine.evaluation && mine.evaluation.ladderLevel > 1) markWinnerCard(card, match, mine.qualification);
+    return card;
+  }
+  const activations = (match.venueActivations || []).filter(a => a.enabled && a.venue && a.venue.active && a.offer && a.offer.available && a.offer.maxLevel >= 1 && a.offer.maxLevel <= 3);
+  if (saved) body.appendChild(threeQuestionSummary(match, mine));
+  if (!activations.length) { const note = document.createElement("p"); setText(note, "pred.ladder.noOffer"); body.appendChild(note); return card; }
+  const form = document.createElement("form");
+  form.setAttribute("data-three-question-form", "");
+  const fields = document.createElement("fieldset");
+  fields.style.minWidth = "0";
+  const venue = document.createElement("select");
+  for (const a of activations) { const o = document.createElement("option"); o.value = a.venueActivationId; o.textContent = a.venue.name; venue.appendChild(o); }
+  if (saved) { venue.value = saved.venueActivationId; venue.disabled = true; }
+  const venueLabel = threeNode("label", "Sede", "Venue"); venueLabel.appendChild(venue); fields.appendChild(venueLabel);
+  const offerList = document.createElement("ul"); fields.appendChild(offerList);
+  fields.appendChild(threeNode("p", "Solo ganás el nivel más alto acertado de forma consecutiva. Un premio directo no incluye la rifa ni premios inferiores. El envío requiere comprobar tu ubicación en la sede.", "You receive only the highest consecutively correct level. A direct prize excludes the raffle and lower prizes. Sending requires checking your location at the venue."));
+  const level = document.createElement("select"); level.name = "attemptedLevel";
+  const levelLabel = threeNode("label", "Hasta qué nivel querés participar", "Highest level you want to attempt"); levelLabel.appendChild(level); fields.appendChild(levelLabel);
+  const scoreGroup = document.createElement("div"), scorerGroup = document.createElement("div"), minuteGroup = document.createElement("div");
+  function numberField(host, name, es, en, min, max) {
+    const label = threeNode("label", es, en), input = document.createElement("input");
+    input.type = "number"; input.name = name; input.min = String(min); input.max = String(max); input.step = "1"; input.inputMode = "numeric";
+    label.appendChild(input); host.appendChild(label); return input;
+  }
+  const home = numberField(scoreGroup, "home", (match.homeTeam || {}).name || "Local", (match.homeTeam || {}).name || "Home", 0, 999999999);
+  const away = numberField(scoreGroup, "away", (match.awayTeam || {}).name || "Visitante", (match.awayTeam || {}).name || "Away", 0, 999999999);
+  home.required = true; away.required = true;
+  const scorer = document.createElement("select"); scorer.name = "goalscorer";
+  scorer.appendChild(threeNode("option", "Elegí un goleador", "Choose a goalscorer")); scorer.options[0].value = "";
+  for (const team of [match.homeTeam, match.awayTeam]) {
+    if (!team) continue;
+    const group = document.createElement("optgroup"); group.label = team.name;
+    for (const player of sortedPlayers(team.players).filter(p => p.active !== false)) { const o = document.createElement("option"); o.value = player.playerId; o.textContent = playerLabel(player); group.appendChild(o); }
+    scorer.appendChild(group);
+  }
+  const scorerLabel = threeNode("label", "Nivel 2 · Un jugador que anote (sin autogoles)", "Level 2 · A player who scores (excluding own goals)"); scorerLabel.appendChild(scorer); scorerGroup.appendChild(scorerLabel);
+  const minute = numberField(minuteGroup, "minute", "Legendario · Minuto de cualquier gol", "Legendary · Minute of any goal", 1, 90);
+  const stoppage = numberField(minuteGroup, "stoppage", "Añadido, solo para 45 o 90 (opcional)", "Stoppage time, only for 45 or 90 (optional)", 1, 999999999);
+  minuteGroup.appendChild(threeNode("p", "Por ejemplo, 90+3 se indica como minuto 90 y añadido 3. No tiene que ser un gol del jugador elegido. Cuenta el tiempo reglamentario y su añadido.", "For example, enter 90+3 as minute 90 and stoppage 3. The goal need not be scored by your chosen player. Regulation time and its stoppage time count."));
+  fields.append(scoreGroup, scorerGroup, minuteGroup);
+  if (saved) { home.value = saved.scoreline.home; away.value = saved.scoreline.away; if (saved.goalscorer) scorer.value = saved.goalscorer.playerId; if (saved.goalMinute) { minute.value = saved.goalMinute.regulation; stoppage.value = saved.goalMinute.stoppage || ""; } }
+  const conditions = document.createElement("div"), message = document.createElement("p"), submit = threeNode("button", saved ? "Guardar cambios" : "Enviar predicción", saved ? "Save changes" : "Send prediction");
+  message.setAttribute("role", "status"); message.className = "msg"; submit.type = "submit"; submit.className = "btn-primary"; submit.disabled = true;
+  fields.append(conditions, submit); form.append(fields, message); body.appendChild(form);
+  let legal = null, legalTextReady = false, busy = false, checks = [], ageChecks = [];
+  const currentActivation = () => activations.find(a => a.venueActivationId === venue.value);
+  function updateLevel() {
+    const n = Number(level.value); scorerGroup.hidden = n < 2; minuteGroup.hidden = n < 3;
+    scorer.disabled = n < 2; scorer.required = n >= 2; minute.disabled = n < 3; minute.required = n >= 3; stoppage.disabled = n < 3;
+  }
+  function updateOffer() {
+    const a = currentActivation(); offerList.replaceChildren(); level.replaceChildren();
+    if (!a) { submit.disabled = true; return; }
+    for (const item of a.offer.levels) { const li = document.createElement("li"); li.textContent = item.level + " · " + item.label; offerList.appendChild(li); }
+    for (let n = 1; n <= a.offer.maxLevel; n++) { const o = threeNode("option", n === 3 ? "Legendario" : "Nivel " + n, n === 3 ? "Legendary" : "Level " + n); o.value = String(n); level.appendChild(o); }
+    if (saved && saved.attemptedLevel <= a.offer.maxLevel) level.value = String(saved.attemptedLevel);
+    updateLevel();
+  }
+  venue.addEventListener("change", updateOffer); level.addEventListener("change", updateLevel); updateOffer();
+  function ready() { return !busy && legalTextReady && currentActivation() && legal && legal.published === true && checks.every(x => x.checked) && ageChecks.every(x => x.checked); }
+  async function loadLegal() {
+    legal = null; legalTextReady = false; checks = []; ageChecks = []; submit.disabled = true; conditions.replaceChildren();
+    setText(conditions, "legal.loading");
+    try {
+      const r = await authedFetch("/api/gaming/legal/acceptances?matchId=" + encodeURIComponent(match.matchId));
+      conditions.removeAttribute("data-i18n"); conditions.replaceChildren();
+      if (r.status !== 200 || !r.json || !Array.isArray(r.json.documents)) throw new Error("legal");
+      legal = r.json;
+      if (!legal.published) { setText(conditions, "legal.notPublished"); return; }
+      const fullDocuments = await Promise.all(legal.documents.map(async d => {
+        const query = new URLSearchParams({ version: d.version });
+        if (d.scope && d.scope.kind === "EVENT") query.set("kickoffAt", d.scope.kickoffAt);
+        const full = await authedFetch("/api/gaming/legal/documents/" + encodeURIComponent(d.key) + "?" + query.toString());
+        const doc = full.json && full.json.document;
+        if (full.status !== 200 || !doc || doc.key !== d.key || doc.version !== d.version || doc.sha256 !== d.sha256 || !Array.isArray(doc.blocks) || doc.blocks.length === 0) throw new Error("Legal text mismatch");
+        return doc;
+      }));
+      for (const [index, d] of legal.documents.entries()) {
+        const row = document.createElement("div"), link = document.createElement("a");
+        link.textContent = d.title; link.target = "_blank"; link.rel = "noopener";
+        link.href = "/legal.html?doc=" + encodeURIComponent(d.key) + "&version=" + encodeURIComponent(d.version) + (d.scope && d.scope.kind === "EVENT" ? "&kickoffAt=" + encodeURIComponent(d.scope.kickoffAt) : "");
+        row.appendChild(link);
+        const fullText = document.createElement("article"); fullText.setAttribute("data-three-legal-document", d.key);
+        threeLegalBlocks(fullText, fullDocuments[index].blocks); row.appendChild(fullText);
+        if (!d.accepted) {
+          const label = document.createElement("label"), tick = document.createElement("input"), text = document.createElement("span"); tick.type = "checkbox";
+          setText(text, d.actType === "READ_ACKNOWLEDGMENT" ? "legal.ack" : "legal.accept", { title: d.title }); label.append(tick, text); row.appendChild(label); checks.push(tick);
+          tick.addEventListener("change", () => { submit.disabled = !ready(); });
+          if (d.needsAgeDeclaration) { const label = document.createElement("label"), age = document.createElement("input"), text = document.createElement("span"); age.type = "checkbox"; setText(text, "legal.age"); label.append(age, text); row.appendChild(label); ageChecks.push(age); age.addEventListener("change", () => { submit.disabled = !ready(); }); }
+        }
+        conditions.appendChild(row);
+      }
+      legalTextReady = true; submit.disabled = !ready();
+    } catch (_) { legal = null; legalTextReady = false; submit.disabled = true; conditions.removeAttribute("data-i18n"); conditions.replaceChildren(); const note = document.createElement("p"); setText(note, "legal.loadFailed"); const retry = threeNode("button", "Reintentar", "Retry"); retry.type = "button"; retry.addEventListener("click", loadLegal); conditions.append(note, retry); }
+  }
+  form.addEventListener("submit", async event => {
+    event.preventDefault(); if (!ready() || !form.reportValidity()) return;
+    let payload;
+    try { payload = threeQuestionPayload({ home: home.value, away: away.value, scorer: scorer.value, minute: minute.value, stoppage: stoppage.value }, Number(level.value), match); }
+    catch (_) { threeText(message, "Revisá el marcador, el goleador y el minuto. Para niveles 2 y 3 debe haber goles y el jugador debe pertenecer a un equipo al que le pronosticás al menos uno.", "Check the score, goalscorer and minute. Levels 2 and 3 require goals and a player whose team you predict to score."); return; }
+    busy = true; fields.disabled = true; setText(message, "pred.submitting");
+    try {
+      const missing = legal.documents.filter(d => !d.accepted);
+      if (missing.length) {
+        const accepted = await authedFetch("/api/gaming/legal/acceptances", { method: "POST", body: JSON.stringify({ matchId: match.matchId, acceptances: missing.map(d => Object.assign({ documentKey: d.key, documentVersion: d.version, contentSha256: d.sha256 }, d.needsAgeDeclaration ? { ageDeclared18: true } : {})) }) });
+        if (![200, 201].includes(accepted.status) || !accepted.json || !Array.isArray(accepted.json.documents)) { setText(message, "legal.saveFailed"); await loadLegal(); return; }
+        legal = accepted.json;
+        if (legal.published !== true || legal.documents.some(d => !d.accepted)) { setText(message, "legal.needAll"); await loadLegal(); return; }
+      }
+      const measured = await measurePosition();
+      if (!measured.ok) { setText(message, GEO_REASON_KEYS[measured.reason]); return; }
+      const activation = currentActivation();
+      const result = await authedFetch(`/api/gaming/predictions/matches/${match.matchId}/predict`, { method: "POST", body: JSON.stringify(Object.assign(payload, { venueActivationId: activation.venueActivationId, offerDigest: activation.offer.digest }, measured.position)) });
+      if (result.status === 201 && result.json && result.json.prediction) { await refresh(); return; }
+      if (result.json && result.json.error) setServerMessage(message, String(result.json.error)); else setText(message, "pred.failed");
+      if (result.json && String(result.json.code || "").startsWith("LEGAL_")) await loadLegal();
+    } catch (_) { setText(message, "pred.failed"); }
+    finally { busy = false; fields.disabled = false; venue.disabled = !!saved; updateLevel(); submit.disabled = !ready(); }
+  });
+  loadLegal();
+  return card;
+}
+
 // Who is here, for painting only. When the account cannot be read the public list is still shown, as to a visitor, and said so.
 async function identityForPage() {
   try {
@@ -2772,6 +3006,11 @@ async function renderMatch(match) {
 
   // Something already saved is still shown (the summary below); only a person with nothing saved meets the disabled action.
   if (closedUntilEnabled && !mine.prediction) { appendNotOpen(); return card; }
+
+  if (match.predictionContract === THREE_QUESTION_CONTRACT) {
+    if (!mineRead) { body.appendChild(loadErrorBlock("pred.err.mine", false)); return card; }
+    return renderThreeQuestion(card, body, match, mine, authState, kickoffPassed);
+  }
 
   if (match.predictionContract === "PROGRESSIVE_LADDER_V1") {
     return renderProgressive(card, body, match, mine, authState, kickoffPassed);
@@ -3322,6 +3561,7 @@ if (typeof UrbanoAuth.onIdentityUnavailable === "function") {
 // not a plain table lookup — the sentences that carry a time (formatted in the chosen language) and server messages (known ones translate, unknown
 // ones follow the rule in serverMessageText).
 UrbanoI18n.onChange(() => {
+  for (const node of content.querySelectorAll("[data-three-es]")) node.textContent = node.getAttribute(UrbanoI18n.getLang() === "en" ? "data-three-en" : "data-three-es");
   renderTimeNodes(content);
   for (const node of content.querySelectorAll("[data-server-message]")) {
     node.textContent = serverMessageText(node.getAttribute("data-server-message"));
@@ -3329,6 +3569,7 @@ UrbanoI18n.onChange(() => {
 });
 </script>
 
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

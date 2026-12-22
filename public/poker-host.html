@@ -143,8 +143,10 @@
     .room-code { font-size: 32px; }
   }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site ug-compact">
 
 <div class="shell-header">
   <div class="brand">
@@ -185,12 +187,10 @@
     <div class="card">
       <div id="table-ended-banner" class="table-ended-banner" style="display:none;">Table Ended</div>
       <button id="btn-start-hand" class="btn-primary" style="margin-top:0;">Start Hand</button>
-      <!-- Poker End Table Lifecycle Slice: legal only between hands —
-           visible/actionable exactly when Start Hand is itself
-           actionable (handOver), matching computeLegalActions' own
-           precedent of reusing an existing state check rather than
-           inventing a second one. Hidden entirely once closed. -->
+      <!-- Poker End Table Lifecycle Slice. Always actionable for the creator, a hand in progress included (it is then cancelled,
+           after a confirmation that says so). Hidden entirely once closed. -->
       <button id="btn-end-table" class="btn-danger-ghost">End Table</button>
+      <p class="msg" id="hand-hint"></p>
       <p class="msg" id="hand-msg"></p>
       <p class="status-line" id="status-line"></p>
       <div class="board" id="board"></div>
@@ -249,7 +249,10 @@ async function refreshTable(table) {
   endBtn.style.display = isClosed ? "none" : "block";
   startBtn.textContent = state.currentHandId ? "Start Next Hand" : "Start Hand";
   startBtn.disabled = !handOver;
-  endBtn.disabled = !handOver;
+  endBtn.disabled = false; // ending the table never waits for the hand
+  pokerHandIsOver = handOver;
+  // Why Start Next Hand is greyed while a hand is being played, and that the other button is not.
+  document.getElementById("hand-hint").textContent = isClosed || handOver ? "" : "A hand is in progress. The next one can be dealt when it ends; you can end the table at any time.";
 
   const tbody = document.getElementById("seats-body");
   tbody.innerHTML = "";
@@ -324,8 +327,15 @@ document.getElementById("btn-start-hand").addEventListener("click", async () => 
   }
 });
 
+// Whether the hand on screen has finished (or none was dealt): what End Table asks about. Set by refreshTable().
+let pokerHandIsOver = true;
+
 document.getElementById("btn-end-table").addEventListener("click", async () => {
-  const confirmed = confirm("End this table? Players will no longer be able to join or start a new hand. This cannot be undone.");
+  const confirmed = confirm(
+    pokerHandIsOver
+      ? "End this table? Players will no longer be able to join or start a new hand. This cannot be undone."
+      : "A hand is being played. If you end the table now, that hand is cancelled and its chips are not counted. End the table?"
+  );
   if (!confirmed) return;
 
   const table = loadHost();
@@ -364,5 +374,7 @@ document.getElementById("btn-end-table").addEventListener("click", async () => {
 </script>
 
 <script src="/sessionSpanish.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

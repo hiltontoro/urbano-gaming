@@ -10,9 +10,9 @@
 <link rel="stylesheet" href="/glow.css">
 <style>
   /*
-   * Member profile — a READ-ONLY shell. It shows only what the existing identity already provides: the Gaming Member's display name,
+   * Member profile — own identity, optional preferences and private profile photo. It shows only what the existing identity already provides: the Gaming Member's display name,
    * the sign-in email (verified only when Auth explicitly says so), the date the member joined when the member route returns it, and a
-   * link to the member's own predictions. Editing the name, a password, an avatar and a verified phone are NOT built yet: they are
+   * link to the member's own predictions. Name and optional fields are edited through the own-profile API; password recovery remains separate. Game avatars are
    * listed as "Próximamente" and there is deliberately no form, input or button for any of them. No XP, points or prize appears here.
    */
   :root {
@@ -113,6 +113,10 @@
   }
   .status-pill.good { color: var(--good); border-color: var(--good); }
 
+  .profile-edit-form { display:grid; gap:16px; }
+  .profile-edit-form label { display:block; margin-bottom:6px; font-weight:600; }
+  .profile-edit-form input { width:100%; min-width:0; min-height:44px; padding:12px; font:inherit; color:var(--ink); background:#0a0a0a; border:1px solid var(--line); border-radius:8px; }
+  .profile-edit-form button { justify-self:start; }
   .soon-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   .soon-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 14px; }
 
@@ -170,8 +174,12 @@
   /* The shared glow (public/glow.css, Founder 2026-12-13). */
   .card { background-image: var(--ug-glow-bg); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 </style>
+<link rel="stylesheet" href="/publicPages.css">
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+<link rel="stylesheet" href="/profileDesign.css?v=profile-b-20261217">
 </head>
-<body>
+<body class="ug-public-page ug-site profile-redesign">
 
 <header class="shell-header">
   <div class="brand">
@@ -197,7 +205,6 @@
 <nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
   <a class="nav-link" href="/" data-i18n="shell.nav.home">Inicio</a>
   <a class="nav-link" href="/#experiences" data-i18n="shell.nav.experiences">Experiencias</a>
-  <a class="nav-link" href="/leaderboards.html" data-i18n="shell.nav.leaderboards">Clasificaciones</a>
   <a class="nav-link" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
 </nav>
 
@@ -206,6 +213,7 @@
   <div id="profile-body" aria-live="polite">
     <div class="empty-state" data-i18n="profile.loading">Cargando tu perfil…</div>
   </div>
+
 </main>
 
 <footer>
@@ -214,11 +222,11 @@
   <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
 </footer>
 
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoClubCrests.js"></script>
 <script id="i18n-fallback">
-/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
-   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js?v=early-20261217 does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
    supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
    language selector is hidden instead of offering a control that does nothing. */
 (function (w) {
@@ -427,6 +435,7 @@
 })(window);
 </script>
 <script src="/urbanoAuth.js"></script>
+<script src="/profileEditor.js?v=profile-b-20261217"></script>
 <script>
 UrbanoAuth.attachSignInButton(
   document.getElementById("btn-signin"),
@@ -645,6 +654,7 @@ function renderProfile(profile, mine) {
   const status = make("span", "status-pill" + (profile.emailVerified === true ? " good" : ""), verificationKey(profile.emailVerified));
   status.setAttribute("data-profile-email-status", "");
   emailDd.appendChild(status);
+  if (profile.emailVerified !== true) { const verify = document.createElement("a"); verify.href = "/verificar-correo.html"; verify.textContent = "Verificar mi correo"; emailDd.appendChild(verify); }
 
   const sinceDd = row("profile.since");
   if (profile.memberSince) {
@@ -655,24 +665,6 @@ function renderProfile(profile, mine) {
   }
   identity.appendChild(list);
 
-  const link = make("a", "link-out", "profile.predictions");
-  link.href = "/soccer-predictions.html";
-  identity.appendChild(link);
-
-  const soon = make("div", "card");
-  soon.appendChild(make("h2", "", "profile.soon.heading"));
-  soon.appendChild(make("p", "msg", "profile.readOnly"));
-  const items = document.createElement("ul");
-  items.className = "soon-list";
-  for (const key of ["profile.soon.name", "profile.soon.password", "profile.soon.avatar", "profile.soon.phone"]) {
-    const li = document.createElement("li");
-    li.setAttribute("aria-disabled", "true");
-    li.appendChild(make("span", "", key));
-    li.appendChild(make("span", "status-pill", "profile.soon.pill"));
-    items.appendChild(li);
-  }
-  soon.appendChild(items);
-
   // My participations: its own card, filled after the identity (so the profile never waits for it), and dropped if the person changed.
   const participations = make("div", "card");
   participations.setAttribute("data-participations", "");
@@ -682,7 +674,18 @@ function renderProfile(profile, mine) {
   participationsHost.setAttribute("aria-live", "polite");
   participations.appendChild(participationsHost);
 
-  body.replaceChildren(identity, participations, soon);
+  const editor = make("div", "card");
+  editor.id = "profile-editor";
+  function collapsible(title,content,open) {
+    const details=document.createElement("details"); details.className="card profile-section"; details.open=!!open;
+    const summary=document.createElement("summary");summary.textContent=title;details.append(summary,content);return details;
+  }
+  identity.className="profile-overview";
+  editor.className="profile-editor-content";
+  const info=document.createElement("div");info.append(identity,editor);
+  participations.className="profile-participations-content";
+  body.replaceChildren(collapsible(t("profile.heading"),info,true),collapsible(t("profile.part.heading"),participations,false));
+  if (window.UrbanoProfileEditor) window.UrbanoProfileEditor.mount(editor, profile);
   loadParticipations(participationsHost, mine);
 }
 
@@ -742,6 +745,8 @@ UrbanoI18n.onChange(() => {
 });
 </script>
 
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
+
 </body>
 </html>

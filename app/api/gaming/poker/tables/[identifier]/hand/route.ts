@@ -6,6 +6,7 @@ import {
   PokerTableClosedError,
   PokerTableAccessDeniedError,
   NotEnoughSeatedPlayersError,
+  PokerPlayersAwayError,
   PokerHostDealsNextHandError,
   PokerDealerSeatError,
 } from "@/lib/gaming/poker/types";
@@ -77,7 +78,7 @@ export async function POST(
     if (err instanceof PokerTableClosedError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
-    if (err instanceof NotEnoughSeatedPlayersError) {
+    if (err instanceof NotEnoughSeatedPlayersError || err instanceof PokerPlayersAwayError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
 

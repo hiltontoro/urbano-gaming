@@ -4,6 +4,21 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>URBANO Race — URBANO Gaming</title>
+<meta name="description" content="Dos jugadores, un tablero y una carrera en tiempo real." />
+<!-- Link preview (Open Graph) and browser icons. The pictures are made by scripts/buildSharePreviewAssets.cjs from the Home photographs. -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="URBANO Gaming" />
+<meta property="og:locale" content="es_LA" />
+<meta property="og:title" content="URBANO Race" />
+<meta property="og:description" content="Dos jugadores, un tablero y una carrera en tiempo real." />
+<meta property="og:image" content="https://gaming.urbanohn.com/assets/og/urbano-minigames.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="Un grupo de amigos juega en una mesa de bar, con sus teléfonos y papelitos." />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -197,8 +212,10 @@
     #countdown-value { font-size: 36px; }
   }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site">
 
 <div class="shell-header">
   <span class="brand">
@@ -1441,5 +1458,9 @@ async function initializePage() {
 initializePage();
 </script>
 
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/puzzleLanguage.js?v=early-20261217"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

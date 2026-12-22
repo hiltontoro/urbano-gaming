@@ -1,6 +1,6 @@
 import type { PredictionsRepository } from "./db/predictionsRepository";
 import type { PredictionRecord, GeoSubmission } from "./types";
-import { VenueActivationNotFoundError, GeoUnavailableError } from "./types";
+import { VenueActivationNotFoundError, GeoUnavailableError, MatchNotFoundError } from "./types";
 import { evaluateGeoEligibility } from "./geolocation";
 import { parseProgressiveAnswers, assertCoherentAnswers, isExactProgressiveReplay } from "./prizeLadder";
 import type { ProgressiveAnswers, ScorerSide } from "./prizeLadder";
@@ -126,7 +126,9 @@ export async function submitProgressivePrediction(
     throw new GeoUnavailableError();
   }
 
-  const answers = parseProgressiveAnswers(input.answers);
+  const match = await repo.getMatchById(input.matchId);
+  if (!match) throw new MatchNotFoundError();
+  const answers = parseProgressiveAnswers(input.answers, match.predictionContract);
 
   const stored = await repo.getPredictionForMember(input.matchId, input.gamingMemberId);
   const replay = isExactProgressiveReplay(stored, input.venueActivationId, answers, input.offerDigest);

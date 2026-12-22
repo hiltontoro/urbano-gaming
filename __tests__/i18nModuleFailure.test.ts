@@ -129,6 +129,7 @@ interface OpenOptions {
   position?: { latitude: number; longitude: number; accuracy: number } | null;
   hostOpen?: boolean;
   profileFails?: boolean;
+  participations?: unknown[]; // the member's own history as its route answers it (default: the route is not served, as before)
   /** How the public matches list answers instead of a good list: never answers, the network fails, or an answer that is not a list (an error status, a body without `matches`, no body, not JSON). */
   list?: "pending" | "offline" | { status: number; body?: unknown; notJson?: boolean };
   upcomingSource?: string; // negative controls only: a modified copy of /homeUpcoming.js
@@ -203,6 +204,7 @@ async function open(page: PageName, mode: Mode, options: OpenOptions = {}) {
       if (list) return { ok: list.status >= 200 && list.status < 300, status: list.status, json: async () => { if (list.notJson) throw new SyntaxError("Unexpected token < in JSON"); return list.body; } };
       return json(200, { matches: JSON.parse(JSON.stringify(options.matches ?? [])) });
     }
+    if (target === "/api/gaming/predictions/participations" && options.participations) return json(200, { participations: options.participations });
     if (target.endsWith("/mine")) return json(200, options.mine ?? {});
     if (init?.method === "POST") { const out = options.predict ?? { status: 201, json: { prediction: { predictionId: "pr1" } } }; return json(out.status, out.json); }
     return json(404, {});
@@ -301,10 +303,10 @@ function homeSnapshot(page: Page) {
 }
 /** The snapshot must be reading the page that exists: a renamed element would otherwise compare empty with empty and prove nothing. */
 function expectHomeSnapshotReadsThePage(snapshot: ReturnType<typeof homeSnapshot>) {
-  expect(snapshot.panels).toHaveLength(4);
+  expect(snapshot.panels).toHaveLength(5); // Score, Trivia, Voting, Poker, informational Tickets
   expect(snapshot.play.tabs).toHaveLength(3);
   expect(snapshot.play.lines).toHaveLength(3);
-  expect(snapshot.play.games).toHaveLength(6); // Papelitos, Impostor, Pizarrazo, Math Duel, Rutas, Towers
+  expect(snapshot.play.games).toHaveLength(7); // Papelitos, Impostor, Pizarrazo, Math Duel, Rutas, Towers
   expect(snapshot.teams).toHaveLength(10);
   expect(snapshot.past.buttons).toHaveLength(1);
   expect(snapshot.menu.length).toBeGreaterThanOrEqual(5);
@@ -757,13 +759,21 @@ describe("the profile without the module: never 'Cargando…' for good", () => {
     });
   }
 
-  it("shows the person's own data in Spanish with the explicit verification state, and the link to their predictions names URBANO Score", async () => {
+  it("shows the person's own data in Spanish with the explicit verification state, and the edit link of an open participation names URBANO Score (the general link to the predictions was removed on purpose)", async () => {
+    // The member's own history, as its route answers it: the profile draws its edit link (the way into the application) only for a participation that can still be changed.
+    const participation = {
+      matchId: "m1", match: { competition: "Liga Nacional", homeTeam: "Alpha FC", awayTeam: "Beta FC", kickoffAt: "2031-10-25T20:00:00.000Z", cancelled: false },
+      venueName: "Beer Box", contract: "PROGRESSIVE_LADDER_V1", attemptedLevel: 2, answers: { scoreline: { home: 1, away: 0 } },
+      sentAt: "2026-10-24T20:00:00.000Z", lastChangedAt: null, state: "OPEN", editable: true, editBlockedReason: null, evaluation: { evaluated: false },
+    };
     for (const mode of FAILURES) {
-      const page = await open("profile.html", mode, { session: "A" });
+      const page = await open("profile.html", mode, { session: "A", participations: [participation] });
       const rows = Array.from(page.doc.querySelectorAll(".profile-fields .row")).map((r) => [norm(r.querySelector("dt")?.textContent), norm(r.querySelector("dd")?.textContent)]);
       expect(rows[0], mode).toEqual(["Nombre", "Persona A"]);
       expect(rows[1], mode).toEqual(["Correo", "a@example.com Verificado"]);
-      expect(page.text("a.link-out")).toBe("Mis predicciones en URBANO Score →");
+      // Profile proposal B (approved and published 2026-12-17) removed the general link; what remains is the edit link of an open participation, in the fallback's Spanish too.
+      expect(page.doc.querySelector("a.link-out"), mode).toBeNull();
+      expect(page.text("a.part-edit"), mode).toBe("Editar en URBANO Score →");
       expect(page.doc.querySelectorAll("#profile-body input, #profile-body form, #profile-body textarea")).toHaveLength(0); // still read-only
     }
   });

@@ -1187,7 +1187,7 @@ describe("a match the server says is cancelled leaves the list: neither an annou
     const page = await loadHome({ crests: true }); // the central crest registry knows the spellings
     const val = { ...SRC, id: "s", kickoffAt: "2026-11-07T20:00:00Z", home: "Valencia", away: "Real Madrid", competition: "LaLiga" };
     expect(api(page).isCancelled(val, [named("Valencia", "Real Madrid CF", { kickoffAt: "2026-11-07T20:00:00.000Z" })])).toBe(true);
-    expect(api(page).isCancelled(val, [named("Valencia CF", "Real Madrid", { kickoffAt: "2026-11-07T20:00:00.000Z" })])).toBe(false); // 'Valencia CF' is not a spelling the registry knows
+    expect(api(page).isCancelled(val, [named("Valencia FC", "Real Madrid", { kickoffAt: "2026-11-07T20:00:00.000Z" })])).toBe(false); // 'Valencia FC' is not a spelling the registry knows (it lists 'Valencia' and 'Valencia CF'; 'Valencia CF' became known with the crests of the whole fixture board, 2026-12-16)
     expect(api(page).isCancelled(val, [named("Valencia", "Getafe", { kickoffAt: "2026-11-07T20:00:00.000Z" })])).toBe(false);
   });
 

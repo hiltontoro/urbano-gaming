@@ -1,7 +1,7 @@
 import type { PokerRepository } from "./db/pokerRepository";
 import type { GetTableStateResult } from "./types";
 import { PokerTableNotFoundError, PokerTableAccessDeniedError } from "./types";
-import { computeBoardCards, computeLegalActions, continueWaitMs, seatCapacity } from "./pokerRules";
+import { computeBoardCards, computeLegalActions, continueWaitMs, isAwaySeat, seatCapacity, turnRemainingMs } from "./pokerRules";
 
 /**
  * GET_TABLE_STATE command handler — the load-bearing privacy boundary
@@ -71,6 +71,7 @@ export async function getTableState(
       folded: hp?.folded ?? false,
       allIn: hp?.allIn ?? false,
       isCurrentActor: currentHand?.currentActorSeatNumber === s.seatNumber,
+      away: isAwaySeat(s),
       revealedHoleCards: revealed ? revealed.cards : null,
     };
   });
@@ -105,6 +106,7 @@ export async function getTableState(
   let myLegalActions: GetTableStateResult["myLegalActions"] = null;
   if (
     callingSeat &&
+    table.closedAt === null && // a table that has ended, even in the middle of a hand, offers nobody a move
     currentHand &&
     currentHand.currentActorSeatNumber === callingSeat.seatNumber &&
     currentHand.street !== "SHOWDOWN" &&
@@ -124,6 +126,14 @@ export async function getTableState(
     }
   }
 
+  // The turn clock: only a hand with somebody to act has one, and only an open table. The actions are read just for that.
+  // A player who is away has no time: nobody is made to wait for them (turnRemainingMs, actorAway).
+  const actorSeat = currentHand ? seats.find((s) => s.seatNumber === currentHand.currentActorSeatNumber) : undefined;
+  const turnLeftMs =
+    table.closedAt === null && currentHand && currentHand.currentActorSeatNumber !== null
+      ? turnRemainingMs(currentHand, await repo.listActionsForHand(currentHand.pokerHandId), now, actorSeat !== undefined && isAwaySeat(actorSeat))
+      : null;
+
   return {
     pokerTableId: table.pokerTableId,
     roomCode: table.roomCode,
@@ -136,8 +146,10 @@ export async function getTableState(
     currentHandId: currentHand?.pokerHandId ?? null,
     currentHandOrdinal: currentHand?.handOrdinal ?? null,
     street: currentHand?.street ?? null,
+    // Null while fewer than two players could be dealt in: too few with chips, or the others are away until they sit back in.
     continueAvailableInMs:
-      table.closedAt !== null || seats.filter((s) => s.stack > 0).length < 2 ? null : continueWaitMs(currentHand, now),
+      table.closedAt !== null || seats.filter((s) => s.stack > 0 && !isAwaySeat(s)).length < 2 ? null : continueWaitMs(currentHand, now),
+    turnRemainingMs: turnLeftMs,
     board,
     pot,
     myHoleCards,

@@ -19,7 +19,6 @@ import { generateHostToken } from "../lib/session/hostToken";
 import {
   PokerDisplayNameTakenError,
   PokerTableAccessDeniedError,
-  PokerTableHasActiveHandError,
   PokerSeatTakenError,
   PokerInvalidSeatError,
   PokerTableFullError,
@@ -255,23 +254,29 @@ describe("SupabasePokerRepository contract", () => {
     expect(second.closedAt).toBe(first.closedAt);
   }, 30000);
 
-  it("closing a table with an active (non-COMPLETE) hand rolls back with no mutation", async () => {
+  it("closing a table with an active (non-COMPLETE) hand closes it and leaves the hand and the chips as they were", async () => {
+    // 20261219140000: a table where somebody stopped playing could otherwise never be ended.
     const table = await createTable(repo, { startingStack: 500, smallBlind: 5, bigBlind: 10 });
     createdTableIds.push(table.pokerTableId);
     await joinTable(repo, table.roomCode, "Alex");
     await joinTable(repo, table.roomCode, "Jordan");
-    await startHand(repo, table.pokerTableId);
+    const hand = await startHand(repo, table.pokerTableId);
+    const stacksBefore = (await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.stack);
 
-    await expect(closeTable(repo, table.pokerTableId)).rejects.toBeInstanceOf(
-      PokerTableHasActiveHandError
-    );
+    const closed = await closeTable(repo, table.pokerTableId);
+    expect(closed.alreadyClosed).toBe(false);
 
     const { data: row } = await cleanupClient
       .from("poker_tables")
       .select("closed_at")
       .eq("poker_table_id", table.pokerTableId)
       .single();
-    expect(row?.closed_at).toBeNull();
+    expect(row?.closed_at).toBeTruthy();
+    const kept = await repo.getHandById(hand.pokerHandId);
+    expect(kept?.street).toBe("PRE_FLOP");
+    expect(await repo.getHandResult(hand.pokerHandId)).toBeNull();
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.stack)).toEqual(stacksBefore);
+    expect(await closeTable(repo, table.pokerTableId)).toMatchObject({ alreadyClosed: true });
   }, 30000);
 
   it("table/seat/stack history remains fully queryable after close — nothing is deleted", async () => {

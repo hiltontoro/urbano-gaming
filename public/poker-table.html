@@ -191,6 +191,10 @@
     background: var(--pk-felt-shade); border-left: 4px solid var(--pk-felt-ink); border-radius: 10px;
   }
   .pk-root .pk-turn.is-mine { background: rgba(124, 58, 237, 0.55); border-left-color: var(--pk-lilac); }
+  /* the seconds the player on turn has left: digits, so it reads without the colour; red in the last ten */
+  .pk-root .pk-clock { display: inline-block; margin-left: 10px; padding: 0 8px; border-radius: 999px; font-size: 14px; line-height: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--pk-ivory); background: rgba(0, 0, 0, 0.28); }
+  .pk-root .pk-clock:empty { display: none; }
+  .pk-root .pk-clock.is-low { color: #ffffff; background: #b91c1c; }
 
   /* pot and community cards */
   .pk-root .pk-potrow { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; margin: 0; }
@@ -285,6 +289,8 @@
   .pk-root .pk-host-btn.is-start { color: #ffffff; background: var(--pk-purple); border-color: #a78bfa; }
   .pk-root .pk-host-btn.is-end { color: var(--pk-danger); border-color: var(--pk-danger-line); }
   .pk-root .pk-host-btn:disabled { opacity: 1; cursor: not-allowed; color: var(--pk-muted); background: var(--pk-surface-2); border-color: var(--pk-line); }
+  .pk-root .pk-host-hint { margin: 0 0 6px; font-size: 13px; line-height: 18px; color: var(--pk-muted); }
+  .pk-root .pk-host-hint:empty { display: none; }
   .pk-root .pk-retry { display: block; margin: 8px auto 0; min-width: 160px; }
 
   /* who deals first (before the first hand): one toggle button per seated player, and "Automatic" */
@@ -553,8 +559,10 @@
   }
   /* POKER-PLAYER-TABLE-UI:END */
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site ug-compact">
 
 <div class="brand">
   <div class="brand-identity">
@@ -735,5 +743,7 @@ document.getElementById("btn-leave-seats").addEventListener("click", () => showJ
 </script>
 
 <script src="/sessionSpanish.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

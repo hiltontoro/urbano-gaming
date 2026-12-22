@@ -1,3 +1,4 @@
+import { triviaHostAccess } from "@/lib/gaming/triviaAccess";
 import { NextResponse } from "next/server";
 import { createSession } from "@/lib/session/createSession";
 import { signedInHost } from "@/lib/gaming/hostSignIn";
@@ -28,6 +29,14 @@ export async function POST(request: Request) {
 
   const host = await signedInHost(request, supabaseUrl, supabaseServiceKey);
   if (host.refusal) return host.refusal;
+
+  let body: Record<string, unknown> = {};
+  try { const text = await request.text(); if (text) body = JSON.parse(text); }
+  catch { return NextResponse.json({ code: "INVALID_REQUEST" }, { status: 400 }); }
+  if (body?.experience === "TRIVIA") {
+    const denied = await triviaHostAccess(request);
+    if (denied) return denied;
+  }
 
   const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
 

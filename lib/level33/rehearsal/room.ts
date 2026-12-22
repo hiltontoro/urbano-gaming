@@ -26,6 +26,7 @@ import {
   startClock,
   readyDuel,
   startChallenge,
+  closeChallengeStep,
   submitEntry,
   submitSelfie,
   removeSelfie,
@@ -499,6 +500,10 @@ function perform(store: RoomStore, code: unknown, token: unknown, action: Record
     case "startChallenge":
       requireHost(room, member);
       room.game = startChallenge(game, n("round"), now);
+      return;
+    case "closeStep":
+      requireHost(room, member);
+      room.game = closeChallengeStep(game, n("round"), now);
       return;
     case "replaceCard":
       requireHost(room, member);

@@ -1,0 +1,124 @@
+/* One outer frame for every Gaming page. Game boards and overlays keep their own geometry. */
+:root { --ug-page-width:1120px; --ug-page-gutter:16px; --ug-header-height:72px; --ug-button-height:44px; --ug-button-radius:999px; }
+body.ug-site { width:100%; max-width:none; margin:0; padding:0 0 32px; }
+body.ug-site *, body.ug-site *::before, body.ug-site *::after { box-sizing:border-box; }
+body.ug-site > .ug-frame { width:100%; max-width:var(--ug-page-width) !important; margin-left:auto; margin-right:auto; padding-left:var(--ug-page-gutter) !important; padding-right:var(--ug-page-gutter) !important; }
+body.ug-site > main.ug-frame, body.ug-site > .content.ug-frame, body.ug-site > .panel.ug-frame { max-width:var(--ug-page-width); }
+body.ug-site .ug-page-intro { margin-top:24px; margin-bottom:16px; }
+body.ug-site > .ug-site-header { position:sticky; top:0; z-index:30; display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; gap:8px; width:100%; max-width:var(--ug-page-width); min-height:var(--ug-header-height); height:auto; margin:0 auto; padding:14px var(--ug-page-gutter); background:#0a0a0a; color:#f5f1e8; border:0; font-family:Montserrat,system-ui,sans-serif; }
+body.ug-site .ug-site-header > .brand { grid-column:2; grid-row:1; justify-self:center; display:flex; align-items:center; gap:8px; margin:0; min-width:0; padding:0; }
+body.ug-site .ug-site-header .brand-link { display:flex; align-items:center; gap:0; margin:0; padding:0; text-decoration:none; }
+body.ug-site .ug-site-header .ug-logo { display:block; width:120px; height:auto; }
+body.ug-site .ug-site-header .brand-badge { display:inline-flex; align-items:center; justify-content:center; flex:none; min-height:0; width:auto; padding:2px 7px; margin:0; border:1px solid #a855f7; border-radius:999px; background:transparent; color:#c084fc; font:700 9px/1.3 Montserrat,system-ui,sans-serif; letter-spacing:.08em; text-transform:uppercase; text-decoration:none; }
+body.ug-site .ug-site-header > .ug-burger { grid-column:1; grid-row:1; }
+body.ug-site .ug-site-header > .header-tools, body.ug-site .ug-site-header > #btn-signin, body.ug-site .ug-site-header > .ug-profile-shortcut { grid-column:3; grid-row:1; justify-self:end; margin:0; }
+body.ug-site .ug-profile-shortcut { display:flex; align-items:center; justify-content:center; width:44px; height:44px; border:1px solid rgba(245,241,232,.22); border-radius:999px; color:#f5f1e8; text-decoration:none; }
+body.ug-site .ug-site-header:has(#btn-signin[data-urbano-state=unavailable]) > .header-tools, body.ug-site .ug-site-header > #btn-signin[data-urbano-state=unavailable] { grid-column:1/-1; grid-row:2; justify-self:end; }
+/* Home keeps its own account sheet and identity controls, in the same frame. */
+body.ug-site .ug-site-header:has(.header-row) { display:block; padding:0; }
+body.ug-site .ug-site-header .header-row { width:100%; max-width:none; height:72px; min-height:72px; margin:0; padding:14px var(--ug-page-gutter); display:grid; grid-template-columns:44px minmax(0,1fr) 44px; align-items:center; }
+body.ug-site .ug-site-header .header-row .brand { grid-column:2; grid-row:1; justify-self:center; }
+body.ug-site .ug-site-header .header-row .menu-btn { grid-column:1; grid-row:1; }
+body.ug-site .ug-site-header .header-row .auth-slot { grid-column:3; grid-row:1; justify-self:end; }
+body.ug-site > .primary-nav, body.ug-site > .back-link, body.ug-site > .page-heading, body.ug-site > .score-top, body.ug-site > .score-sports { max-width:var(--ug-page-width); }
+body.ug-site > footer { max-width:var(--ug-page-width); }
+/* Button semantics are preserved: primary, secondary, destructive, tabs and game controls remain distinct.
+   The header's account button is an icon (urbanoMenu.css), not a text button, so the sizing rule below leaves it out; it is listed inside :where() so
+   that the rule weighs exactly what it did before. While the account cannot be reached the button says so in words and keeps the rule. */
+body.ug-site :is(button,.btn,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger,.btn-danger-ghost,.xp-cta,.lp-cta,.home-btn,.signin-btn,.ug-profile-shortcut) { font-family:inherit; }
+body.ug-site :is(button,.btn,.btn-primary,.btn-secondary,.btn-ghost,.btn-danger,.btn-danger-ghost,.lp-cta,.home-btn,.signin-btn):not(.achievement-tile):not(.profile-save):not(.profile-edit-trigger):not(.profile-quiet-button):not(.profile-portrait):not(.ug-link):not(.ug-burger):not(.icon-btn):not(.ug-close):not([role=tab]):not(.lang-trigger):not([data-lang]):not(.scenario-btn):not(.tile):not(.cell):not(.pk-choice):not(.action-btn):not(.step-dot):not(.key):not(.pz-tool):not(.us-eye):not(.us-close):not(.us-toggle):not(.piece):not(.im-secret):not(.pz-pill):not(.pp-big):not(.pp-undo):not(.pp-foul):not(.swatches button):not(.avatars button):not(.board button):not(#board button):not(.pk-root button):not(.pz-board button):not(#stage button):not(:where(.shell-header.ug-account-icons #btn-signin:not([data-urbano-state=unavailable]),.shell-header.ug-account-icons #account-link)) { min-height:44px; border-radius:var(--ug-button-radius); font-size:14px; font-weight:700; padding:10px 18px; line-height:1.35; }
+body.ug-site :is(.xp-cta,.lp-cta,.home-btn,.btn-primary) { min-height:44px; border-radius:var(--ug-button-radius); }
+body.ug-site :is(button,a,input,select,textarea):focus-visible { outline:2px solid #b57cff; outline-offset:3px; }
+body.ug-site button:disabled, body.ug-site [aria-disabled=true] { cursor:not-allowed; }
+body.ug-site .ug-site-header :is(.ug-burger,.icon-btn,.ug-profile-shortcut) { width:44px; height:44px; min-height:44px; padding:0; border-radius:999px; }
+body.ug-site .ug-drawer, body.ug-site .menu { font-family:Montserrat,system-ui,sans-serif; }
+/* Dense boards, short forms and long prose use a readable inner column, not a different site header. */
+body.ug-compact > .ug-frame :is(.card,.form-card,.panel) { max-width:680px; margin-left:auto; margin-right:auto; }
+body.ug-reading > main.ug-frame > :not(.lp-back):not(.xp-cta) { max-width:76ch; margin-left:auto; margin-right:auto; }
+body.ug-site #msg-prizes { top:72px; }
+/* Dedicated presentation screens retain their canvas, below the same header. */
+body.ug-presentation { height:100dvh; padding-bottom:0; overflow:hidden; }
+body.ug-presentation #viewport { top:72px; }
+body.ug-presentation #viewport #stage { transform:translate(-50%,-50%) scale(var(--ug-screen-scale,1)); }
+body.ug-presentation > #stage { height:calc(100dvh - 72px); }
+body.ug-presentation:fullscreen > .ug-site-header { display:none; }
+body.ug-presentation:fullscreen #viewport { top:0; }
+body.ug-presentation:fullscreen > #stage { height:100dvh; }
+@media(min-width:900px) { :root { --ug-page-gutter:24px; } }
+@media(max-width:374px) { body.ug-site .ug-site-header .ug-logo { width:100px; } body.ug-site .ug-site-header .brand { gap:6px; } }
+
+body.ug-site > main.ug-frame:has(> .wrap) { padding-left:0 !important; padding-right:0 !important; }
+
+/* The same destinations live in the common drawer, rather than in a second navigation row. */
+body.ug-site > .primary-nav { display:none; }
+body.ug-site > .brand { display:none; }
+body.ug-site .ug-site-header #btn-signin[data-urbano-state=unavailable] { max-width:none; white-space:normal; text-overflow:clip; overflow:visible; font-size:12px; padding:8px 12px; line-height:1.3; }
+body.ug-site :is(.btn-primary,button.primary,.xp-cta,.lp-cta-primary) { background:#f5f1e8; color:#0a0a0a; border:1px solid #f5f1e8; }
+body.ug-site :is(button.secondary,.btn-secondary,.btn-ghost,.btn-outline) { background:transparent; color:#f5f1e8; border:1px solid rgba(245,241,232,.4); }
+
+body.ug-site .ug-site-header > .ug-admin-pill { display:none; }
+body.ug-site .session-menu-inner .ug-link[hidden] { display:none; }
+
+body.ug-site > [hidden] { display:none !important; }
+
+html:fullscreen body.ug-presentation > .ug-site-header { display:none; }
+html:fullscreen body.ug-presentation #viewport { top:0; }
+html:fullscreen body.ug-presentation > #stage { height:100dvh; }
+
+/* Compact cards keep both actions inside the card, with the same touch height. */
+body.ug-site .voting-actions { display:flex; flex-direction:column; width:100%; max-width:100%; gap:8px; align-items:stretch; }
+body.ug-site .voting-actions > :is(a,button) { flex:0 1 auto; height:44px; min-height:44px; max-width:100%; padding:6px 12px !important; font-size:14px !important; font-weight:700; line-height:1.2 !important; white-space:normal; }
+@media(max-width:599px) {
+  body.ug-site article.xp-tile .xp-cta, body.ug-site .voting-actions > :is(a,button) { font-size:12px !important; }
+  body.ug-site .voting-actions > :is(a,button) { padding:4px 8px !important; }
+}
+
+/* Informational card actions share one height, including the older featured-card variant. */
+body.ug-site .xp-cta { min-height:44px !important; height:44px; }
+
+/* A portal hint is painted only after the existing server-confirmed access check. */
+.ug-admin-indicator { position:absolute; right:calc(var(--ug-page-gutter) - 4px); top:40px; display:grid; place-items:center; width:18px; height:18px; border:1px solid #b57cff; border-radius:50%; background:#17101f; color:#d1b2ff; pointer-events:none; }
+.ug-admin-indicator[hidden] { display:none !important; }
+.early-member { display:flex; align-items:flex-start; gap:24px; }
+.early-member>img { flex:none; width:180px; height:auto; object-fit:contain; }
+.early-member h3 { margin:0 0 10px; font-size:24px; }
+.early-member p { max-width:65ch; margin:0 0 14px; line-height:1.6; }
+.early-member p:last-child { margin-top:16px; color:#aaa397; font-size:12px; }
+.early-earned { display:inline-flex; padding:6px 12px; border:1px solid #d4af37; border-radius:999px; color:#e5ca7c; font-weight:700; }
+@media(max-width:599px) { .early-member { flex-direction:column; gap:16px; } }
+
+.event-badge-card { display:flex; gap:24px; align-items:center; padding:24px; border:1px solid #74222a; border-radius:18px; background:#141112; margin-top:24px; }
+.event-badge-card img { display:block; width:180px; height:auto; max-width:100%; border-radius:18px; }
+.event-badge-card h3 { margin:0 0 10px; font-size:24px; }
+.event-badge-card p { line-height:1.6; max-width:65ch; }
+@media(max-width:599px) { .event-badge-card { flex-direction:column; align-items:flex-start; gap:16px; } }
+
+/* Achievements are a gallery, not separate empty reward inventories. */
+.achievement-intro { max-width:70ch; color:#bdb6a8; line-height:1.6; margin:0 0 20px; }
+.achievement-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; max-width:620px; }
+body.ug-site button.achievement-tile { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-width:0; min-height:260px; padding:20px 12px; border:1px solid #55416c; border-radius:20px; background:radial-gradient(ellipse at 50% 20%,#36234455,transparent 75%) #151317; color:#f5f1e8; text-align:center; cursor:pointer; }
+.achievement-tile img { display:block; width:160px; height:160px; max-width:100%; object-fit:contain; }
+.achievement-tile strong { font-size:16px; line-height:1.35; }
+.achievement-tile span { color:#dfc372; font-size:12px; }
+.achievement-tile[data-owned=false] span { color:#c1b2d0; }
+.achievement-tile:hover { border-color:#be8ef1; }
+.achievement-dialog { width:min(520px,calc(100vw - 32px)); max-height:calc(100dvh - 32px); overflow:auto; margin:auto; border:1px solid #8d65ad; border-radius:24px; padding:24px; background:#151116; color:#f5f1e8; text-align:center; font-family:Montserrat,system-ui,sans-serif; }
+.achievement-dialog::backdrop { background:#050208d9; }
+.achievement-dialog > img { display:block; width:min(280px,100%); height:auto; margin:12px auto; object-fit:contain; }
+.achievement-dialog h2 { font-size:24px; margin:16px 0 12px; }
+.achievement-dialog p { line-height:1.65; color:#d4ccbf; }
+.achievement-status { display:inline-block; color:#dfc372; }
+.achievement-dialog .achievement-close { display:block; margin-left:auto; }
+@media(max-width:599px) { .achievement-grid { gap:12px; } body.ug-site button.achievement-tile { min-height:224px; padding:16px 8px; } .achievement-tile img { width:128px; height:144px; } .achievement-tile strong { font-size:14px; } }
+/* Profile editing keeps account data, preferences and participations in separate collapsible cards. */
+.profile-section > summary { cursor:pointer; min-height:44px; font-weight:800; font-size:18px; padding:8px 0; }
+.profile-section[open] > summary { margin-bottom:18px; }
+.profile-edit-form select { width:100%; min-height:44px; border:1px solid var(--line); border-radius:8px; padding:10px; background:#0a0a0a; color:var(--ink); font:inherit; }
+.profile-choices { display:flex; flex-wrap:wrap; gap:10px; border:1px solid var(--line); border-radius:12px; padding:14px; min-width:0; }
+.profile-choices label { display:flex; gap:8px; align-items:center; min-height:44px; padding:6px; }
+.profile-choices input { width:20px; height:20px; min-height:20px; flex:none; accent-color:var(--gold); }
+.profile-photo { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:24px; }
+.profile-photo label,.profile-photo p { flex-basis:100%; }
+.profile-photo img { object-fit:cover; border-radius:50%; }
+.profile-photo input { max-width:100%; min-width:0; }
+.profile-editor-content .msg { line-height:1.6; color:var(--muted); font-size:13px; }

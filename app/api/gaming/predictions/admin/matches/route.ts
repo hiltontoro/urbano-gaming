@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   // request names the historical one. The contract is frozen from the
   // match's first prediction or result.
   const requested = body.predictionContract;
-  if (requested !== undefined && requested !== "COMPLETE_COUNT_V1" && requested !== "PROGRESSIVE_LADDER_V1") {
+  if (requested !== undefined && requested !== "COMPLETE_COUNT_V1" && requested !== "PROGRESSIVE_LADDER_V1" && requested !== "SCORE_SCORER_MINUTE_V1") {
     return NextResponse.json({ error: "Unknown prediction contract." }, { status: 400 });
   }
   const predictionContract: PredictionContract = requested ?? PROGRESSIVE_PREDICTION_CONTRACT;

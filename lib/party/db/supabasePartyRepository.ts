@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
+import type { ConfesionesMatch } from "../../confesiones/types";
 import type { ImpostorMatch } from "../../impostor/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { Match } from "../../papelitos/types";
@@ -19,6 +20,7 @@ import {
   MatchVersionConflictError,
   type JoinResult,
   type PartyRepository,
+  type StoredConfesionesMatch,
   type StoredImpostorMatch,
   type StoredPizarrazoMatch,
   type StoredMatch,
@@ -377,6 +379,18 @@ export class SupabasePartyRepository implements PartyRepository {
   }
 
   savePizarrazoMatch(matchId: string, expectedVersion: number, next: PizarrazoMatch): Promise<StoredPizarrazoMatch> {
+    return this.saveGameMatch(matchId, expectedVersion, next);
+  }
+
+  createConfesionesMatch(match: ConfesionesMatch, actorMemberId: string): Promise<StoredConfesionesMatch> {
+    return this.createGameMatch("CONFESIONES", match, actorMemberId);
+  }
+
+  getLatestConfesionesMatch(roomId: string): Promise<StoredConfesionesMatch | null> {
+    return this.latestGameMatch<ConfesionesMatch>("CONFESIONES", roomId);
+  }
+
+  saveConfesionesMatch(matchId: string, expectedVersion: number, next: ConfesionesMatch): Promise<StoredConfesionesMatch> {
     return this.saveGameMatch(matchId, expectedVersion, next);
   }
 

@@ -28,6 +28,8 @@
   const ACCESS_PATH = "/api/gaming/admin-portal/access";
   const SCORE_PATH = "/api/gaming/admin-portal/score";
   const HOSTS_PATH = "/api/gaming/host/review";
+  const ACCESS_REQUESTS_PATH = "/api/gaming/admin-access";
+  const REQUEST_STATES = { PENDING: "En revisión", APPROVED: "Aprobada", REJECTED: "Rechazada", WITHDRAWN: "Retirada" };
   const KNOWN_CLASSES = ["OPERATIONAL", "CONSEQUENTIAL_FINALIZER", "PRODUCT_GOVERNANCE"];
   const RECORD_ID = /^[A-Za-z0-9_-]+$/; // what may be put into a path
   const WAIT_MS = 10000;
@@ -75,7 +77,7 @@
       title: "Minijuegos",
       link: "Abrir la sala de Minijuegos",
       href: "/sala.html",
-      detail: "Juegos de grupo en persona: Papelitos, Impostor y Pizarrazo.",
+      detail: "Juegos de grupo en persona: Papelitos, Impostor, Pizarrazo y Confesiones.",
       steps: ["Abrir una sala", "Compartir el código", "Cada quien juega desde su teléfono"],
     },
     {
@@ -333,12 +335,117 @@
     if (answer.kind === "answer" && answer.status === 200 && isAccessConfirmation(answer.body)) {
       showPortal(userId, mine, answer.body.classes);
     } else if (answer.status === 403) {
-      showGate("Esta cuenta no tiene acceso administrativo", "", true);
+      showAccessRequest(userId, mine);
     } else if (answer.status === 401) {
       showGate("El servidor no aceptó tu sesión", "Cierra sesión y vuelve a entrar.", true);
     } else {
       showCheckFailed();
     }
+  }
+
+  // ---- not authorized: ask for access ---------------------------------------------------------------------------------------------
+
+  // A signed-in member the server does not recognise as an administrator. What is asked for is operational access to the portal and
+  // nothing more; an administrator who governs the product decides. This only shows and sends: the server decides everything.
+  const requestEntry = (value) =>
+    isRecord(value) && isId(value.requestId) && Object.prototype.hasOwnProperty.call(REQUEST_STATES, value.state) ? value : null;
+
+  async function showAccessRequest(userId, mine) {
+    showGate("No autorizado", "Esta cuenta no tiene acceso administrativo. Puedes pedir acceso: un administrador de URBANO lo revisará. Cuando lo aprueben, usa «Volver a comprobar».", true);
+    const box = node("section", null, { id: "access-request", class: "card", "aria-labelledby": "access-request-title" });
+    const status = node("p", "", { id: "access-request-status", class: "muted", role: "status", "aria-live": "polite", tabindex: "-1" });
+    const body = node("div");
+    box.append(node("h2", "Pedir acceso", { id: "access-request-title" }), body, status);
+    byId("portal").replaceChildren(box);
+    let busy = false;
+    const say = (message, isError) => {
+      status.textContent = message;
+      status.className = isError ? "notice" : "muted";
+    };
+
+    async function load() {
+      say("Comprobando si ya tienes una solicitud…");
+      const answer = await requestAs(userId, ACCESS_REQUESTS_PATH, mine);
+      if (answer === STALE) return;
+      if (answer.status === 401) return showGate("El servidor no aceptó tu sesión", "Cierra sesión y vuelve a entrar.", true);
+      const found = answer.status === 200 && isRecord(answer.body) && "request" in answer.body ? answer.body.request : undefined;
+      if (found === undefined || (found !== null && !requestEntry(found))) {
+        body.replaceChildren();
+        return say("No se pudo comprobar tu solicitud. Vuelve a intentarlo con «Volver a comprobar».", true);
+      }
+      say("");
+      draw(found);
+    }
+
+    function draw(request) {
+      if (request && request.state === "PENDING") {
+        const withdraw = node("button", "Retirar solicitud", { type: "button", id: "btn-access-withdraw" });
+        withdraw.addEventListener("click", () => send("/" + encodeURIComponent(request.requestId) + "/withdraw", {}, "Solicitud retirada."));
+        body.replaceChildren(
+          node("p", "Tu solicitud está en revisión. Aparecerá aquí cuando se decida; mientras, este portal sigue cerrado para tu cuenta."),
+          node("p", "Enviada: " + (Number.isNaN(Date.parse(request.submittedAt)) ? "" : dateText(Date.parse(request.submittedAt))), { class: "muted" }),
+          withdraw
+        );
+        return;
+      }
+      const intro = [];
+      if (request && request.state === "APPROVED") intro.push(node("p", "Tu solicitud fue aprobada. Usa «Volver a comprobar» para entrar."));
+      if (request && request.state === "REJECTED") {
+        intro.push(node("p", "Tu última solicitud no fue aprobada" + (clean(request.decisionReason) ? ": " + clean(request.decisionReason) : "") + ". Puedes enviar otra."));
+      }
+      const contact = node("input", null, { type: "text", id: "access-contact", maxlength: "120", autocomplete: "off" });
+      const purpose = node("textarea", null, { id: "access-purpose", maxlength: "500", rows: "4" });
+      const duration = node("input", null, { type: "text", id: "access-duration", maxlength: "80", autocomplete: "off" });
+      const labelled = (id, label, hint, element) => {
+        const wrap = node("div", null, { class: "field" });
+        wrap.append(node("label", label, { for: id }), node("p", hint, { class: "muted" }), element);
+        return wrap;
+      };
+      const form = node("form", null, { id: "access-form", novalidate: "" });
+      const submit = node("button", "Pedir acceso", { type: "submit", id: "btn-access-send" });
+      form.append(
+        labelled("access-contact", "Cómo contactarte", "Teléfono o correo (3–120 caracteres).", contact),
+        labelled("access-purpose", "Para qué necesitas el acceso", "Cuéntanos qué vas a hacer en el portal (20–500 caracteres).", purpose),
+        labelled("access-duration", "Por cuánto tiempo", "Por ejemplo «solo este mes» o «de forma permanente» (2–80 caracteres).", duration),
+        node("p", "Se pide acceso operativo: ver y registrar resultados de Score. Finalizar resultados y gobernar el producto no se piden por aquí.", { class: "muted" }),
+        submit
+      );
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const payload = { contact: clean(contact.value), purpose: clean(purpose.value), duration: clean(duration.value) };
+        const bad = payload.contact.length < 3 ? contact : payload.purpose.length < 20 ? purpose : payload.duration.length < 2 ? duration : null;
+        if (bad) {
+          say("Revisa lo que escribiste: cada campo tiene un mínimo de caracteres.", true);
+          return bad.focus();
+        }
+        send("", payload, "Solicitud enviada.");
+      });
+      body.replaceChildren(...intro, form);
+    }
+
+    async function send(suffix, payload, done) {
+      if (busy || mine !== epoch) return;
+      busy = true;
+      say("Enviando…");
+      try {
+        const answer = await postAs(userId, ACCESS_REQUESTS_PATH + suffix, payload, mine, () => true);
+        if (answer === STALE) return;
+        if (answer.kind === "unsent") return say("No se envió nada. Vuelve a intentarlo.", true);
+        if (answer.status === 401) return showGate("El servidor no aceptó tu sesión", "Cierra sesión y vuelve a entrar.", true);
+        const code = isRecord(answer.body) && typeof answer.body.code === "string" ? answer.body.code : "";
+        if (answer.status === 400) return say("No se envió: revisa los campos e inténtalo de nuevo.", true);
+        if (answer.status === 409 && code === "ALREADY_HAS_AUTHORITY") return say("Esta cuenta ya tiene acceso. Usa «Volver a comprobar».", true);
+        // Whatever the answer, what the server holds is read again, so that what is on screen is what it says.
+        await load();
+        if (answer.status === 200 || answer.status === 201) say(done);
+        else if (answer.status === 409 || answer.status === 404) say("La solicitud había cambiado. Abajo está como quedó.", true);
+        else say("No se pudo confirmar el envío. Mira cómo aparece antes de repetirlo.", true);
+      } finally {
+        busy = false;
+      }
+    }
+
+    load();
   }
 
   // ---- what the server said, checked before it is drawn ---------------------------------------------------------------------------
@@ -1400,6 +1507,154 @@
     refreshHosts.addEventListener("click", () => {
       if (!writing) loadHosts();
     });
+
+    // ---- access requests: only for whoever governs the product -----------------------------------------------------------------------
+
+    if (classes.includes("PRODUCT_GOVERNANCE")) {
+      const accessItem = node("li");
+      const accessTab = node("button", "Solicitudes de acceso", { type: "button", id: "tab-access" });
+      accessTab.addEventListener("click", () => {
+        open("access");
+        loadAccess();
+      });
+      accessItem.appendChild(accessTab);
+      list.appendChild(accessItem);
+      links.set("access", accessTab);
+
+      const accessBox = node("section", null, { id: "access", class: "card", "aria-labelledby": "access-title" });
+      const accessStatus = live("access-status");
+      const accessMessage = live("access-message", { tabindex: "-1" });
+      const accessList = node("ul", null, { id: "access-list", class: "applications" });
+      const accessViews = new Map(
+        [["PENDING", "Pendientes"], ["HISTORY", "Historial"]].map(([view, label]) => [view, node("button", label, { type: "button", "data-view": view })])
+      );
+      const refreshAccess = button("Actualizar", "btn-access-refresh");
+      accessBox.append(
+        node("h2", "Solicitudes de acceso al portal", { id: "access-title" }),
+        node("p", "Personas que piden usar este portal. Al aprobar reciben acceso operativo: no pueden finalizar resultados ni gobernar el producto. Nadie decide su propia solicitud.", { class: "muted" }),
+        row(...accessViews.values(), refreshAccess),
+        accessStatus,
+        accessMessage,
+        accessList
+      );
+      panels.set("access", accessBox);
+      let accessView = "PENDING";
+      let accessSeq = 0;
+      const requestText = (value) => (Number.isNaN(Date.parse(value)) ? "" : dateText(Date.parse(value)));
+
+      async function loadAccess() {
+        const view = accessView;
+        const mySeq = (accessSeq += 1);
+        accessViews.forEach((tab, key) => tab.setAttribute("aria-pressed", String(key === view)));
+        accessList.replaceChildren();
+        say(accessStatus, "Cargando solicitudes…");
+        const answer = await requestAs(userId, ACCESS_REQUESTS_PATH + "/review?view=" + view, mine);
+        if (answer === STALE || mySeq !== accessSeq) return false;
+        if (answer.status === 401) return rejectSession(), false;
+        const found = answer.status === 200 ? entriesOf(answer.body, "requests", requestEntry) : null;
+        if (!found) {
+          say(
+            accessStatus,
+            answer.status === 403 ? "Tu cuenta ya no gobierna el producto: no puede revisar solicitudes." : "No se pudieron cargar las solicitudes. Usa «Actualizar».",
+            true
+          );
+          return false;
+        }
+        if (view === "PENDING") links.get("access").textContent = found.length ? "Solicitudes de acceso (" + found.length + ")" : "Solicitudes de acceso";
+        say(
+          accessStatus,
+          found.length
+            ? found.length === 1 ? "1 solicitud." : found.length + " solicitudes."
+            : view === "PENDING" ? "No hay solicitudes por revisar." : "Todavía no hay historial."
+        );
+        found.forEach(requestCard);
+        return true;
+      }
+
+      function requestCard(r) {
+        const who = clean(r.applicantDisplayName) || "Persona sin nombre";
+        const item = node("li", null, { class: "application" });
+        const facts = node("dl");
+        const fact = (term, value) => {
+          if (value) facts.append(node("dt", term), node("dd", value));
+        };
+        fact("Cómo contactarla", clean(r.contact));
+        fact("Para qué lo necesita", clean(r.purpose));
+        fact("Por cuánto tiempo", clean(r.duration));
+        fact("Enviada", requestText(r.submittedAt));
+        if (r.state !== "PENDING") {
+          fact("Estado", REQUEST_STATES[r.state]);
+          fact("Decidida", requestText(r.decidedAt));
+          fact("Motivo", clean(r.decisionReason));
+        }
+        const actions = node("div", null, { class: "row" });
+        const slot = node("div");
+        item.append(node("strong", who), facts, actions, slot);
+        accessList.appendChild(item);
+        if (r.state !== "PENDING") return;
+
+        const approve = node("button", "Aprobar", { type: "button", class: "primary", "aria-label": "Aprobar: " + who });
+        approve.addEventListener("click", () => {
+          if (writing || !window.confirm("¿Aprobar la solicitud de " + who + "?\n\nPodrá usar el portal con acceso operativo.")) return;
+          decideAccess(r, { decision: "APPROVE" }, "la aprobación de " + who, "Solicitud aprobada: " + who + ".");
+        });
+        const reject = node("button", "Rechazar", { type: "button", "aria-label": "Rechazar: " + who });
+        reject.addEventListener("click", () => {
+          const input = node("input", null, { type: "text", maxlength: "500", autocomplete: "off", "aria-label": "Motivo" });
+          const confirm = node("button", "Confirmar rechazo", { type: "button", class: "confirm-reason" });
+          const cancel = node("button", "Cancelar", { type: "button" });
+          confirm.addEventListener("click", () => {
+            const reason = input.value.replace(/\s+/g, " ").trim();
+            if (!reason) {
+              say(accessMessage, "Escribe el motivo del rechazo.", true);
+              return input.focus();
+            }
+            decideAccess(r, { decision: "REJECT", reason }, "el rechazo de " + who, "Solicitud rechazada: " + who + ".");
+          });
+          cancel.addEventListener("click", () => slot.replaceChildren());
+          slot.replaceChildren(node("p", "Motivo (obligatorio)", { class: "muted" }), input, row(confirm, cancel));
+          input.focus();
+        });
+        actions.append(approve, reject);
+      }
+
+      function decideAccess(r, payload, label, done) {
+        writeOnce(async () => {
+          say(accessMessage, "Guardando…");
+          const answer = await postAs(userId, ACCESS_REQUESTS_PATH + "/review/" + encodeURIComponent(r.requestId) + "/decide", payload, mine, () => {
+            sending = label;
+            return true;
+          });
+          if (answer === STALE) return;
+          sending = "";
+          if (answer.kind === "unsent") return say(accessMessage, "No se envió nada. Vuelve a intentarlo.", true);
+          if (answer.status === 401) return rejectSession();
+          if (answer.status === 403) return say(accessMessage, "El servidor no permitió la decisión con tu cuenta (no puedes decidir tu propia solicitud).", true);
+          if (answer.status === 400) return say(accessMessage, "No se guardó: revisa el motivo.", true);
+          // Whatever else happened, the list is read again so that what is on screen is what the server holds.
+          await loadAccess();
+          if (answer.status === 200) return say(accessMessage, done);
+          if (answer.status === 404 || answer.status === 409) return say(accessMessage, "No se guardó: la solicitud había cambiado. Arriba está como quedó.", true);
+          say(accessMessage, "No se pudo confirmar " + label + ". Mira cómo aparece arriba antes de repetirlo.", true);
+        });
+      }
+
+      accessViews.forEach((tab, view) =>
+        tab.addEventListener("click", () => {
+          if (writing) return;
+          accessView = view;
+          say(accessMessage, "");
+          loadAccess();
+        })
+      );
+      refreshAccess.addEventListener("click", () => {
+        if (!writing) loadAccess();
+      });
+      // The number of open requests is shown on the tab from the start, so nobody has to open it to know.
+      setTimeout(() => {
+        if (mine === epoch && accessView === "PENDING") loadAccess();
+      }, 0);
+    }
 
     // ---- wiring -------------------------------------------------------------------------------------------------------------------
 

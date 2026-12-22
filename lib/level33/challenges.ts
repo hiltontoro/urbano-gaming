@@ -20,6 +20,7 @@ import {
   CHALLENGE_PAINT_SECONDS,
   CHALLENGE_SELFIE_SECONDS,
   SELFIE_GAME_SPACING,
+  CHALLENGE_MIN_TOOK_PART,
   SELFIE_MINIMUM,
   CHALLENGE_WRITE_SECONDS,
   IMPOSTOR_MIN_PLAYERS,
@@ -136,6 +137,11 @@ function performance(challenge: Challenge, result: Outcome): Record<string, numb
  * With sides, nobody scores on their own: the side with the better average
  * wins, so a bigger side has no advantage, and each of its members who took
  * part gets the side points. An exact draw gives nothing.
+ *
+ * Founder, 2026-12-19: a side that is missing people loses by default, so that
+ * those who did take part on the other side are not there for nothing. When
+ * both sides are missing people, the one missing more loses; with as many
+ * missing on each side, the averages decide as usual.
  */
 function bySides(challenge: Challenge, result: Outcome, deps: Deps): Outcome {
   if (!challenge.sides || result.skipped) return { ...result, format: challenge.format };
@@ -145,15 +151,20 @@ function bySides(challenge: Challenge, result: Outcome, deps: Deps): Outcome {
   const blue = playing("BLUE");
   const red = playing("RED");
   let winner: Color | null = null;
+  let forfeit = false;
+  const missing = (color: Color) => challenge.sides![color].length - playing(color).length;
   if (blue.length === 0 || red.length === 0) winner = blue.length > 0 ? "BLUE" : red.length > 0 ? "RED" : null;
-  else {
+  else if (missing("BLUE") !== missing("RED")) {
+    winner = missing("BLUE") < missing("RED") ? "BLUE" : "RED";
+    forfeit = true;
+  } else {
     const a = average(blue);
     const b = average(red);
     for (let i = 0; i < a.length && winner === null; i += 1) if (Math.abs(a[i] - b[i]) > 1e-9) winner = a[i] > b[i] ? "BLUE" : "RED";
   }
   const points: Record<string, number> = {};
   for (const id of winner ? playing(winner) : []) points[id] = deps.challengePoints?.podium[0] ?? CHALLENGE_SIDE_POINTS; // the simulation's what-if moves both
-  return { ...result, points, format: challenge.format, sides: challenge.sides, winner };
+  return { ...result, points, format: challenge.format, sides: challenge.sides, winner, ...(forfeit ? { forfeit } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -357,7 +368,7 @@ function drawChallenge(game: Game, now: number, deps: Deps): void {
 // ---------------------------------------------------------------------------
 
 function minimumOf(challenge: Challenge, deps: Deps): number {
-  return deps.content.challenges.find((def) => def.id === challenge.id)?.minPlayers ?? 2;
+  return Math.min(deps.content.challenges.find((def) => def.id === challenge.id)?.minPlayers ?? CHALLENGE_MIN_TOOK_PART, CHALLENGE_MIN_TOOK_PART);
 }
 
 type Outcome = Omit<ChallengeResult, "round" | "id" | "mechanic" | "promptId">;

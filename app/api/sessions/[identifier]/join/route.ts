@@ -85,6 +85,16 @@ export async function POST(
     request.headers.get("authorization")
   );
 
+  try {
+    const sessionRepo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
+    const joiningSession = await sessionRepo.getActiveSessionByRoomCode(roomCode.trim().toUpperCase());
+    if (joiningSession?.declaredCapabilities?.includes("TRIVIA") && authState.status !== "authenticated") {
+      return NextResponse.json({ code: "TRIVIA_ACCOUNT_REQUIRED", error: "Iniciá sesión con tu cuenta URBANO para jugar Trivia." }, { status: 401 });
+    }
+  } catch {
+    return NextResponse.json({ code: "TRIVIA_ACCESS_UNAVAILABLE" }, { status: 503 });
+  }
+
   let effectiveDisplayName: string;
   let gamingMemberId: string | null = null;
 

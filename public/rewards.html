@@ -153,8 +153,11 @@
   /* The shared glow (public/glow.css, Founder 2026-12-13). */
   .soft-card { border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
 </style>
+<link rel="stylesheet" href="/publicPages.css">
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=logros-20261217">
 </head>
-<body>
+<body class="ug-public-page ug-site">
 
 <header class="shell-header">
   <div class="brand">
@@ -180,7 +183,6 @@
 <nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
   <a class="nav-link" href="/" data-i18n="shell.nav.home">Inicio</a>
   <a class="nav-link" href="/#experiences" data-i18n="shell.nav.experiences">Experiencias</a>
-  <a class="nav-link" href="/leaderboards.html" data-i18n="shell.nav.leaderboards">Clasificaciones</a>
   <a class="nav-link is-active" aria-current="page" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
 </nav>
 
@@ -190,38 +192,23 @@
 </section>
 
 <main class="content" id="content">
-  <section class="reward-section" aria-labelledby="rw-ach">
+  <section class="reward-section soft-card" aria-labelledby="rw-badges">
+    <h2 id="rw-badges" data-i18n="rw.badges.title">Insignias</h2>
+    <p class="achievement-intro" data-i18n="rw.gallery.intro">Tus insignias y los momentos que forman parte de tu historia en URBANO. Abrí una para conocer su significado.</p>
+    <div id="achievements" aria-live="polite"><p>Comprobando tus insignias…</p></div>
+  </section>
+  <section class="reward-section soft-card" aria-labelledby="rw-ach">
     <h2 id="rw-ach" data-i18n="rw.ach.title">Logros</h2>
-    <div class="soft-card">
-      <p class="soft-title" data-i18n="rw.ach.empty">Todavía no tenés logros.</p>
-      <p class="soft-sub" data-i18n="rw.ach.sub">Los hitos que desbloquees jugando aparecerán acá.</p>
-    </div>
+    <p class="soft-sub" data-i18n="rw.progress.empty">Todavía no hay logros disponibles.</p>
   </section>
-  <section class="reward-section" aria-labelledby="rw-unl">
-    <h2 id="rw-unl" data-i18n="rw.unl.title">Desbloqueables</h2>
-    <div class="soft-card">
-      <p class="soft-title" data-i18n="rw.unl.empty">Todavía no hay desbloqueables.</p>
-      <p class="soft-sub" data-i18n="rw.unl.sub">El contenido futuro que ganes participando aparecerá acá.</p>
-    </div>
-  </section>
-  <section class="reward-section" aria-labelledby="rw-col">
-    <h2 id="rw-col" data-i18n="rw.col.title">Colecciones</h2>
-    <div class="soft-card">
-      <p class="soft-title" data-i18n="rw.col.empty">Todavía no coleccionaste nada.</p>
-      <p class="soft-sub" data-i18n="rw.col.sub">Con el tiempo, tu historial en URBANO Gaming y tus recuerdos vivirán acá.</p>
-    </div>
-  </section>
-  <section class="reward-section" aria-labelledby="rw-cos">
-    <h2 id="rw-cos" data-i18n="rw.cos.title">Recompensas cosméticas</h2>
-    <div class="soft-card">
-      <p class="soft-title" data-i18n="rw.cos.empty">Todavía no hay cosméticos.</p>
-      <p class="soft-sub" data-i18n="rw.cos.sub">Los avatares, skins y personalizaciones visuales futuros aparecerán acá a medida que se lancen.</p>
-    </div>
+  <section class="reward-section soft-card" aria-labelledby="rw-avatar">
+    <h2 id="rw-avatar" data-i18n="rw.avatar.title">Avatar</h2>
+    <p class="soft-sub" data-i18n="rw.avatar.empty">No tenés avatares disponibles.</p>
   </section>
   <section class="reward-section" aria-labelledby="rw-eco">
-    <h2 id="rw-eco"><span data-i18n="rw.eco.title">Beneficios del ecosistema URBANO</span> <span class="status-pill" data-i18n="rw.eco.pill">Próximamente</span></h2>
+    <h2 id="rw-eco"><span data-i18n="rw.eco.title">Beneficios del ecosistema URBANO</span> <span class="status-pill" data-i18n="rw.eco.pill">Con Lifestyle</span></h2>
     <div class="boundary-card">
-      <strong data-i18n="rw.eco.strong">Hoy, los premios de Gaming y los de URBANO Lifestyle están separados.</strong> <span data-i18n="rw.eco.rest">A medida que URBANO Gaming crezca, la participación elegible podría desbloquear beneficios más amplios de URBANO, pero el progreso en Gaming no se convierte automáticamente en moneda ni en puntos, y hoy no existe ese intercambio.</span>
+      <strong data-i18n="rw.eco.strong">Estamos preparando la llegada de URBANO Lifestyle Member Card.</strong> <span data-i18n="rw.eco.rest">Con su lanzamiento anunciaremos los beneficios disponibles y cómo acceder. Por ahora, tus insignias y tu progreso pertenecen a URBANO Gaming; no activan una Member Card ni se convierten automáticamente en Points.</span>
     </div>
   </section>
 </main>
@@ -231,10 +218,10 @@
   <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
 </footer>
 
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script id="i18n-fallback">
-/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
-   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js?v=early-20261217 does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
    supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
    language selector is hidden instead of offering a control that does nothing. */
 (function (w) {
@@ -259,22 +246,31 @@
     "rw.pageTitle": "Premios — URBANO Gaming",
     "rw.title": "Premios",
     "rw.sub": "Tu progreso en URBANO Gaming, tus reconocimientos y tus beneficios futuros, todo en un solo lugar.",
+    "rw.badges.title": "Insignias",
+    "rw.progress.empty": "Todavía no hay logros disponibles.",
+    "rw.avatar.title": "Avatar",
+    "rw.avatar.empty": "No tenés avatares disponibles.",
+    "rw.gallery.intro": "Tus insignias y los momentos que forman parte de tu historia en URBANO. Abrí una para conocer su significado.",
+    "rw.skins.title": "Skins",
+    "rw.skins.lead": "Tu avatar, a tu estilo.",
+    "rw.skins.description": "Skins para personalizar tu avatar y mostrarlo junto a tu nombre en Level 33 y Trivia. Esta función todavía no está habilitada.",
+    "rw.account.title": "Tu cuenta URBANO",
     "rw.ach.title": "Logros",
-    "rw.ach.empty": "Todavía no tenés logros.",
-    "rw.ach.sub": "Los hitos que desbloquees jugando aparecerán acá.",
+    "rw.ach.empty": "Tus logros por participación van a aparecer acá.",
+    "rw.ach.sub": "Participá en las experiencias de URBANO Gaming y seguí las novedades de próximos logros.",
     "rw.unl.title": "Desbloqueables",
     "rw.unl.empty": "Todavía no hay desbloqueables.",
     "rw.unl.sub": "El contenido futuro que ganes participando aparecerá acá.",
     "rw.col.title": "Colecciones",
-    "rw.col.empty": "Todavía no coleccionaste nada.",
+    "rw.col.empty": "Tu colección está por comenzar.",
     "rw.col.sub": "Con el tiempo, tu historial en URBANO Gaming y tus recuerdos vivirán acá.",
     "rw.cos.title": "Recompensas cosméticas",
     "rw.cos.empty": "Todavía no hay cosméticos.",
     "rw.cos.sub": "Los avatares, skins y personalizaciones visuales futuros aparecerán acá a medida que se lancen.",
     "rw.eco.title": "Beneficios del ecosistema URBANO",
-    "rw.eco.pill": "Próximamente",
-    "rw.eco.strong": "Hoy, los premios de Gaming y los de URBANO Lifestyle están separados.",
-    "rw.eco.rest": "A medida que URBANO Gaming crezca, la participación elegible podría desbloquear beneficios más amplios de URBANO, pero el progreso en Gaming no se convierte automáticamente en moneda ni en puntos, y hoy no existe ese intercambio.",
+    "rw.eco.pill": "Con Lifestyle",
+    "rw.eco.strong": "Estamos preparando la llegada de URBANO Lifestyle Member Card.",
+    "rw.eco.rest": "Con su lanzamiento anunciaremos los beneficios disponibles y cómo acceder. Por ahora, tus insignias y tu progreso pertenecen a URBANO Gaming; no activan una Member Card ni se convierten automáticamente en Points.",
     "auth.btn.signedOut": "Iniciar sesión / Crear cuenta",
     "auth.btn.finish": "Terminá de crear tu cuenta",
     "auth.btn.hi": "Hola, {name}",
@@ -405,6 +401,8 @@ UrbanoAuth.attachSignInButton(
   { accountLink: document.getElementById("account-link") }
 );
 </script>
-<script src="/urbanoMenu.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
+<script src="/rewardsAchievements.js?v=logros-20261217"></script>
 </body>
 </html>

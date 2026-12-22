@@ -10,7 +10,9 @@ import { startHand } from "../lib/gaming/poker/startHand";
 import { applyPlayerAction } from "../lib/gaming/poker/applyPlayerAction";
 import { closeTable } from "../lib/gaming/poker/closeTable";
 import { getTableState } from "../lib/gaming/poker/getTableState";
-import { NotYourTurnError, PokerTableClosedError, PokerTableHasActiveHandError } from "../lib/gaming/poker/types";
+import { timeOutTurn } from "../lib/gaming/poker/timeOutTurn";
+import { sitBackIn } from "../lib/gaming/poker/seatPresence";
+import { NotYourTurnError, PokerTableClosedError } from "../lib/gaming/poker/types";
 import type { PokerActionType } from "../lib/gaming/poker/types";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 
@@ -170,7 +172,95 @@ describe("Poker Gameplay contract", () => {
     }
   }, 30000);
 
-  it("End Table vs Start Hand: genuinely concurrent calls from a between-hands state produce exactly one coherent outcome, never both", async () => {
+  it("the turn clock against real Postgres: it starts from the deal, the server folds a player whose time is up, and the turn moves on", async () => {
+    const table = await createTable(repo, { startingStack: 500, smallBlind: 5, bigBlind: 10 });
+    createdTableIds.push(table.pokerTableId);
+    await joinTable(repo, table.roomCode, "Alex");
+    await joinTable(repo, table.roomCode, "Jordan");
+    await joinTable(repo, table.roomCode, "Sam");
+    const hand = await startHand(repo, table.pokerTableId);
+    const actor = hand.currentActorSeatNumber!;
+
+    // Counted from the deal (a time written by the database) with the first-decision grace: a little under 55 s, never more.
+    const state = await getTableState(repo, table.pokerTableId, table.hostToken);
+    expect(state.turnRemainingMs).toBeGreaterThan(50_000);
+    expect(state.turnRemainingMs).toBeLessThanOrEqual(55_000);
+
+    expect(await timeOutTurn(repo, table.pokerTableId)).toMatchObject({ applied: false, reason: "NOT_EXPIRED" });
+
+    const later = Date.now() + 120_000;
+    expect(await timeOutTurn(repo, table.pokerTableId, { now: later })).toEqual({ applied: true, seatNumber: actor, actionType: "FOLD" });
+    // Asking again for the same moment does not fold the next player too: a new turn has begun, counted from the fold.
+    const again = await timeOutTurn(repo, table.pokerTableId);
+    expect(again).toMatchObject({ applied: false, reason: "NOT_EXPIRED" });
+
+    const after = await getTableState(repo, table.pokerTableId, table.hostToken);
+    expect(after.seats.find((x) => x.seatNumber === actor)?.folded).toBe(true);
+    expect(after.turnRemainingMs).toBeGreaterThan(40_000);
+    expect(after.turnRemainingMs).toBeLessThanOrEqual(45_000);
+    const actions = await repo.listActionsForHand(hand.pokerHandId);
+    expect(actions.at(-1)).toMatchObject({ seatNumber: actor, actionType: "FOLD", idempotencyKey: `timeout:${hand.pokerHandId}:${actions.length - 1}` });
+
+    // The table ended in the middle of the hand: the clock and the moves stop.
+    await closeTable(repo, table.pokerTableId);
+    expect((await getTableState(repo, table.pokerTableId, table.hostToken)).turnRemainingMs).toBeNull();
+    expect(await timeOutTurn(repo, table.pokerTableId, { now: later + 600_000 })).toMatchObject({ applied: false, reason: "TABLE_CLOSED" });
+  }, 30000);
+
+  it("a player who is away, against real Postgres: counted once however many ask, away after two, left out of the next hand, back with I'm back", async () => {
+    const table = await createTable(repo, { startingStack: 500, smallBlind: 5, bigBlind: 10 });
+    createdTableIds.push(table.pokerTableId);
+    const players = [await joinTable(repo, table.roomCode, "Alex"), await joinTable(repo, table.roomCode, "Jordan"), await joinTable(repo, table.roomCode, "Sam")];
+    const missed = async (seatNumber: number) => (await repo.listSeatsForTable(table.pokerTableId)).find((x) => x.seatNumber === seatNumber)!.missedTurns;
+    const where = (seatNumber: number) => ({ pokerTableId: table.pokerTableId, seatNumber });
+
+    // The column starts at 0 for every seat, and a count is only written against the figure that was read.
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((x) => x.missedTurns)).toEqual([0, 0, 0]);
+    expect(await repo.recordMissedTurn({ ...where(0), previous: 0 })).toBe(true);
+    expect(await repo.recordMissedTurn({ ...where(0), previous: 0 })).toBe(false);
+    expect(await missed(0)).toBe(1);
+    // Many requests that all read 1 count one turn between them.
+    const raced = await Promise.all(Array.from({ length: 8 }, () => repo.recordMissedTurn({ ...where(0), previous: 1 })));
+    expect(raced.filter(Boolean)).toHaveLength(1);
+    expect(await missed(0)).toBe(2);
+    expect(await repo.clearMissedTurns(where(0))).toBe(true);
+    expect(await repo.clearMissedTurns(where(0))).toBe(false);
+    expect(await missed(0)).toBe(0);
+    // A count below 0 is refused by the database itself.
+    const refused = await cleanupClient.from("poker_seats").update({ missed_turns: -1 }).eq("poker_table_id", table.pokerTableId).eq("seat_number", 0);
+    expect(refused.error?.code).toBe("23514");
+    expect(await repo.recordMissedTurn({ ...where(5), previous: 0 })).toBe(false); // no such seat
+
+    // Through the real timeout: six phones ask at once, the server plays the turn once and counts it once.
+    const hand = await startHand(repo, table.pokerTableId);
+    const afk = hand.currentActorSeatNumber!;
+    const later = Date.now() + 120_000;
+    const answers = await Promise.all(Array.from({ length: 6 }, () => timeOutTurn(repo, table.pokerTableId, { now: later })));
+    expect(answers.filter((a) => a.applied)).toHaveLength(1);
+    expect(await missed(afk)).toBe(1);
+    expect((await getTableState(repo, table.pokerTableId, table.hostToken)).seats.find((x) => x.seatNumber === afk)!.away).toBe(false);
+
+    // The next player folds and the hand ends. The second missed turn then sits the first player out.
+    const next = (await getTableState(repo, table.pokerTableId, table.hostToken)).seats.find((x) => x.isCurrentActor)!.seatNumber;
+    await act(hand.pokerHandId, next, "FOLD");
+    expect(await repo.recordMissedTurn({ ...where(afk), previous: 1 })).toBe(true);
+    const away = await getTableState(repo, table.pokerTableId, table.hostToken);
+    expect(away.seats.find((x) => x.seatNumber === afk)!.away).toBe(true);
+
+    // Not dealt in: no place in the hand, no blind posted, no cards.
+    const second = await startHand(repo, table.pokerTableId);
+    expect(second.dealtSeatNumbers).toHaveLength(2);
+    expect(second.dealtSeatNumbers).not.toContain(afk);
+    expect([second.dealerSeatNumber, second.smallBlindSeatNumber, second.bigBlindSeatNumber]).not.toContain(afk);
+    expect(await repo.getHandPlayer(second.pokerHandId, afk)).toBeNull();
+
+    // "I'm back" with the seat's own key: counted from 0 again, dealt into the hand after this one.
+    const token = players.find((x) => x.seatNumber === afk)!.participantToken;
+    expect(await sitBackIn(repo, table.pokerTableId, token)).toEqual({ seatNumber: afk, wasAway: true });
+    expect(await missed(afk)).toBe(0);
+  }, 40000);
+
+  it("End Table vs Start Hand: genuinely concurrent calls always end with a closed table, and a hand only if Start Hand got in first", async () => {
     const table = await createTable(repo, { startingStack: 500, smallBlind: 5, bigBlind: 10 });
     createdTableIds.push(table.pokerTableId);
     await joinTable(repo, table.roomCode, "Alex");
@@ -186,41 +276,26 @@ describe("Poker Gameplay contract", () => {
     const closeOutcome = results[0];
     const startOutcome = results[1];
 
-    if (closeOutcome.status === "fulfilled") {
-      // Close won the race: the table is closed, and Start Hand must
-      // have either lost outright (PokerTableClosedError) or, if its
-      // own lock happened to be granted a hair before the table row
-      // was actually marked closed, produced no hand at all.
-      expect(startOutcome.status === "rejected" || (startOutcome as PromiseFulfilledResult<any>).value == null).toBe(true);
-      if (startOutcome.status === "rejected") {
-        expect((startOutcome as PromiseRejectedResult).reason).toBeInstanceOf(PokerTableClosedError);
-      }
+    // Since 20261219140000 a table can be closed whatever the hand is doing, so Close never loses: either way the table ends closed.
+    expect(closeOutcome.status).toBe("fulfilled");
+    const { data: row } = await cleanupClient
+      .from("poker_tables")
+      .select("closed_at")
+      .eq("poker_table_id", table.pokerTableId)
+      .single();
+    expect(row?.closed_at).toBeTruthy();
 
-      const { data: row } = await cleanupClient
-        .from("poker_tables")
-        .select("closed_at")
-        .eq("poker_table_id", table.pokerTableId)
-        .single();
-      expect(row?.closed_at).toBeTruthy();
-
-      const { count } = await cleanupClient
-        .from("poker_hands")
-        .select("poker_hand_id", { count: "exact", head: true })
-        .eq("poker_table_id", table.pokerTableId);
+    const { count } = await cleanupClient
+      .from("poker_hands")
+      .select("poker_hand_id", { count: "exact", head: true })
+      .eq("poker_table_id", table.pokerTableId);
+    if (startOutcome.status === "rejected") {
+      // Close won the race: Start Hand lost outright and left no hand behind.
+      expect((startOutcome as PromiseRejectedResult).reason).toBeInstanceOf(PokerTableClosedError);
       expect(count).toBe(0);
     } else {
-      // Start Hand won the race: a hand now exists and is not
-      // COMPLETE, so Close must have been rejected as having an active
-      // hand — the table must remain open.
-      expect(startOutcome.status).toBe("fulfilled");
-      expect((closeOutcome as PromiseRejectedResult).reason).toBeInstanceOf(PokerTableHasActiveHandError);
-
-      const { data: row } = await cleanupClient
-        .from("poker_tables")
-        .select("closed_at")
-        .eq("poker_table_id", table.pokerTableId)
-        .single();
-      expect(row?.closed_at).toBeNull();
+      // Start Hand got in first: its hand exists, and the table that was then closed left it exactly as it was.
+      expect(count).toBe(1);
     }
   }, 30000);
 });

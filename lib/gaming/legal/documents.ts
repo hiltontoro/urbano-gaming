@@ -928,7 +928,124 @@ export const LEGAL_DOCUMENTS: ReadonlyArray<LegalDocumentEntry> = [
         }
       ]
     }
+  },
+{
+  "key": "EVENT_RULES",
+  "version": "2026-12-16.1",
+  "locale": "es",
+  "scope": {
+    "kind": "EVENT",
+    "kickoffAt": "2026-12-17T02:00:00.000Z"
+  },
+  "current": true,
+  "sha256": "6bc4f2d08990fcf04117ec141abd2b83758b641fed6d3243a4accb65ec819593",
+  "content": {
+    "title": "Reglas de Marathón–Olimpia · Beer Box San Carlos · 16 de diciembre de 2026",
+    "blocks": [
+      {
+        "kind": "heading",
+        "text": "1. Evento y participación"
+      },
+      {
+        "kind": "paragraph",
+        "text": "URBANO Score — Marathón vs. Olimpia, 16 de diciembre de 2026, en Beer Box San Carlos, Tegucigalpa. Ubicación: https://maps.app.goo.gl/svfqnysTZAMExKYM6. URBANO Gaming, operado por Tecnomovi S.A., proporciona la plataforma; Beer Box entrega los premios confirmados para este evento. Contacto: info@urbanohn.com."
+      },
+      {
+        "kind": "paragraph",
+        "text": "Participar es gratis, sin compra ni consumo mínimo. Debes tener 18 años cumplidos o más, una cuenta propia de URBANO Gaming y aceptar estas reglas y los términos vigentes, y confirmar la lectura del aviso de privacidad. Una participación por persona y por partido."
+      },
+      {
+        "kind": "paragraph",
+        "text": "Al enviar o modificar tu pronóstico debes estar dentro de un radio de 30 metros del punto de Beer Box San Carlos registrado en el sistema. La ubicación que reporta tu dispositivo es una señal de cercanía: no acredita presencia física y puede ser imprecisa. Sin permiso de ubicación o fuera del radio, no se acepta el envío."
+      },
+      {
+        "kind": "heading",
+        "text": "2. Apertura y cierre"
+      },
+      {
+        "kind": "paragraph",
+        "text": "La participación abre cuando URBANO habilita este evento y cierra al inicio programado: 16 de diciembre de 2026, 8:00 p. m., hora de Honduras. Hasta el cierre puedes modificar tu participación. Después no se aceptan nuevas participaciones ni cambios. La hora de cierre se muestra en la tarjeta del partido."
+      },
+      {
+        "kind": "heading",
+        "text": "3. Tres preguntas en escalera"
+      },
+      {
+        "kind": "paragraph",
+        "text": "Se considera el marcador de los 90 minutos más el tiempo añadido. No cuentan prórroga ni tanda de penales. Marathón es local y Olimpia visitante. Puedes responder solo el primer nivel o continuar; para ganar un nivel debes acertar todos los anteriores."
+      },
+      {
+        "kind": "table",
+        "header": [
+          "Nivel",
+          "Qué debes acertar",
+          "Premio o derecho"
+        ],
+        "rows": [
+          [
+            "1",
+            "Marcador exacto",
+            "Una entrada a la rifa de 10 cubetazos; no es un cubetazo garantizado."
+          ],
+          [
+            "2",
+            "Marcador exacto y un jugador que marque al menos un gol",
+            "Un cubetazo garantizado de 5 cervezas locales."
+          ],
+          [
+            "Legendario",
+            "Marcador exacto, goleador y minuto exacto de cualquier gol",
+            "Un bono de consumo de L3,000 por cada ganador."
+          ]
+        ]
+      },
+      {
+        "kind": "paragraph",
+        "text": "Solo corresponde el premio o derecho del nivel más alto acertado. Quien obtiene cubetazo directo o bono no entra en la rifa. Quien obtiene bono no recibe además cubetazo. Si fallas el marcador, no obtienes premio aunque aciertes las demás respuestas."
+      },
+      {
+        "kind": "paragraph",
+        "text": "El goleador debe marcar un gol que no sea autogol. El minuto puede corresponder a cualquier gol válido del partido, aunque lo marque otro jugador. En tiempo añadido se exige también el añadido exacto: 90+3 se registra como minuto 90 y añadido 3. Un pronóstico 0–0 permite participar solo en el nivel 1; no se ganan niveles superiores por elegir que no habrá goles."
+      },
+      {
+        "kind": "heading",
+        "text": "4. Rifa y premios"
+      },
+      {
+        "kind": "paragraph",
+        "text": "La rifa se realiza después de verificar el resultado entre quienes obtuvieron únicamente el nivel 1. Se sortean hasta 10 cubetazos, con máximo uno por persona. Si hay 10 o menos personas elegibles, cada una recibe un cubetazo. Cada cubetazo, sorteado o directo, contiene 5 cervezas locales. La entrada a la rifa no acredita por sí sola que hayas ganado ni recibido un cubetazo."
+      },
+      {
+        "kind": "paragraph",
+        "text": "Cada persona que acierte los tres niveles recibe su propio bono de L3,000 en consumo en Beer Box San Carlos. No es efectivo y no se acumula con los premios inferiores. Los resultados de la rifa se verifican con el organizador presencial."
+      },
+      {
+        "kind": "heading",
+        "text": "5. Resultado y canje"
+      },
+      {
+        "kind": "paragraph",
+        "text": "Al terminar el partido se registra y confirma el resultado oficial, los goleadores y los minutos. La plataforma evalúa las participaciones guardadas. Puedes consultar la tuya y el premio o derecho correspondiente en URBANO Score. Una corrección del resultado debe registrarse y reevaluarse; no basta con anunciar un marcador verbalmente."
+      },
+      {
+        "kind": "paragraph",
+        "text": "Los premios se pueden reclamar de inmediato o en otra visita a Beer Box San Carlos, durante su horario de atención, dentro de los 30 días siguientes al partido: hasta el 15 de enero de 2027 inclusive. Muestra tu propia cuenta y el premio al encargado; el canje se registra una sola vez al entregar el premio. Para el nivel 1, el encargado verifica además que hayas ganado la rifa. No se guardan fotos ni números de documentos al canjear. El local verifica la edad para entregar bebidas alcohólicas."
+      },
+      {
+        "kind": "heading",
+        "text": "6. Integridad y consultas"
+      },
+      {
+        "kind": "paragraph",
+        "text": "No se permiten cuentas múltiples, falsear ubicación ni automatizar respuestas. Si el partido se suspende o el resultado no puede verificarse, no se adjudican premios mientras la situación esté pendiente y se comunica la resolución antes de cualquier entrega. No se cambian las reglas en perjuicio de quienes ya participaron. Para consultas o errores, escribe a info@urbanohn.com indicando tu nombre visible y el partido."
+      },
+      {
+        "kind": "paragraph",
+        "text": "Antes de participar se muestran estas reglas completas y debes declarar que tienes 18 años o más. Se conserva la versión y huella exacta aceptada y la fecha, junto con la participación, conforme al aviso de privacidad."
+      }
+    ]
   }
+}
 ];
 
 /** The one place the server asks for the registry, so a test can stand in a registry of its own without touching the real one. */

@@ -400,6 +400,16 @@ export function skipWait(game: Game, turnSeq: number, now: number, deps?: Partia
   });
 }
 
+/**
+ * The host closes the step of a game that is waiting for somebody (founder, 2026-12-19): it goes on with what has been handed in,
+ * exactly as if its wait had run out.
+ */
+export function closeChallengeStep(game: Game, round: number, now: number, deps?: Partial<Deps>): Game {
+  return actOnChallenge(game, round, now, deps, (_m, challenge) => {
+    challenge.deadline = now;
+  });
+}
+
 /** Starts the round's game once the table is ready for it. */
 export function startChallenge(game: Game, round: number, now: number, deps?: Partial<Deps>): Game {
   const m = prepare(game, now, withDeps(deps));

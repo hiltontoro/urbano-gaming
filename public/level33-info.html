@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>URBANO Level 33 — URBANO Gaming</title>
+<meta name="description" content="URBANO Level 33: un juego de mesa con tablero, retos y fotos que se juega con tu grupo, cada quien desde su celular." />
+<!-- Link preview (Open Graph) and browser icons. The pictures are made by scripts/buildSharePreviewAssets.cjs from the Home photographs. -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="URBANO Gaming" />
+<meta property="og:locale" content="es_LA" />
+<meta property="og:title" content="URBANO Level 33" />
+<meta property="og:description" content="URBANO Level 33: un juego de mesa con tablero, retos y fotos que se juega con tu grupo, cada quien desde su celular." />
+<meta property="og:image" content="https://gaming.urbanohn.com/assets/og/urbano-level33.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="El tablero de URBANO Level 33 junto a dos dados, sobre una mesa de madera." />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/experience.css">
+<style>
+  .xp-level33 { --accent: var(--violet); --art-x: 80%; }
+  /* the shared glow (glow.css) behind this page's step cards */
+  .xp-level33 .lp-step { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+</style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+</head>
+<body class="ug-site">
+
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+      <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+    </div>
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
+</header>
+<p class="signin-status" id="signin-status"></p>
+
+<nav class="primary-nav" aria-label="Navegación principal" data-i18n-attr="aria-label:shell.nav.label">
+  <a class="nav-link" href="/" data-i18n="shell.nav.home">Inicio</a>
+  <a class="nav-link is-active" href="/#experiences" data-i18n="shell.nav.experiences">Experiencias</a>
+  <a class="nav-link" href="/rewards.html" data-i18n="shell.nav.rewards">Premios</a>
+</nav>
+
+<main class="lp xp-level33" id="content">
+  <a class="lp-back" href="/#experiences" data-i18n="lp.common.back">← Todas las experiencias</a>
+
+  <section class="xp xp--hero xp-level33" aria-labelledby="lp-title">
+    <img class="xp-art" src="/assets/home/urbano-level33.webp" alt="" width="1280" height="720" decoding="async">
+    <span class="xp-scrim" aria-hidden="true"></span>
+    <div class="xp-top">
+      <span class="xp-kicker">Juego de mesa en el celular</span>
+    </div>
+    <div class="xp-body">
+      <h1 class="xp-title" id="lp-title">URBANO Level 33</h1>
+      <p class="xp-desc">Tablero, retos y fotos con tu grupo. Cada quien juega desde su celular.</p>
+      <div class="lp-links">
+        <a class="lp-btn" href="/level33.html">Jugar</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="lp-section" aria-labelledby="lp-how">
+    <h2 class="lp-h2" id="lp-how" data-i18n="lp.common.how">Cómo funciona</h2>
+    <ol class="lp-steps">
+      <li class="lp-step">
+        <h3>Un anfitrión abre la sala</h3>
+        <p>Crea la sala y comparte el código o el QR. Cada quien entra desde su celular, sin instalar nada.</p>
+      </li>
+      <li class="lp-step">
+        <h3>Por turnos, tiras el dado</h3>
+        <p>Tu ficha avanza por el tablero de 33 casillas. Las azules suman; las rojas restan o te ponen a jugar.</p>
+      </li>
+      <li class="lp-step">
+        <h3>Al final de cada ronda juega todo el grupo</h3>
+        <p>Selfies, dibujos, chistes y preguntas, y entre todos votan lo mejor. El color en que quedaste decide los bandos.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="lp-section" aria-labelledby="lp-rules">
+    <h2 class="lp-h2" id="lp-rules">Las reglas en corto</h2>
+    <ul class="lp-know">
+      <li>Gana quien tenga más puntos al terminar las rondas que eligió el anfitrión.</li>
+      <li>En un cruce eliges la flecha: cuentas tú dónde vas a caer. Si te detienes justo en el cruce, cuenta como casilla azul.</li>
+      <li>Caer exacto en el Centro da +10 puntos. Del Centro se vuelve a la Salida.</li>
+      <li>En las casillas de duelo, quien tiene el turno elige el duelo: preguntas, matemáticas o parar el reloj.</li>
+      <li>Si alguien no participa en un reto, el juego sigue con quienes sí lo hicieron; si a un bando le falta gente, pierde por defecto.</li>
+    </ul>
+  </section>
+
+  <section class="lp-section" aria-labelledby="lp-know">
+    <h2 class="lp-h2" id="lp-know" data-i18n="lp.common.know">Bueno saber</h2>
+    <ul class="lp-know">
+      <li>No hace falta cuenta ni instalar nada: se juega desde el navegador del celular.</li>
+      <li>En los juegos de crear algo (selfie, dibujo, chiste) no hay cuenta regresiva: nadie va con prisa.</li>
+      <li>El juego explica sus reglas otra vez antes de empezar.</li>
+    </ul>
+    <div class="lp-links">
+      <a class="lp-btn" href="/level33.html">Jugar</a>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p data-i18n="shell.footer.part">URBANO Gaming — parte de URBANO</p>
+  <p><a href="/legal.html" data-i18n="shell.footer.legal">Términos, privacidad y reglas</a></p>
+  <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
+</footer>
+
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/urbanoAuth.js"></script>
+<script>
+  // The header's account control is the only other part of this page that talks to the application.
+  // (UrbanoAuth is a top-level const of /urbanoAuth.js: a global binding, NOT a property of window, so it is looked for with typeof, never with window.UrbanoAuth.)
+  if (typeof UrbanoAuth !== "undefined") {
+    UrbanoAuth.attachSignInButton(
+      document.getElementById("btn-signin"),
+      document.getElementById("signin-status"),
+      { accountLink: document.getElementById("account-link") }
+    );
+  }
+</script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
+</body>
+</html>

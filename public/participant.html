@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#0a0a0a" />
 <title>URBANO Gaming — Play</title>
+<meta name="description" content="Entrá con el código de tu anfitrión, elegí tu nombre y jugá con tu grupo en URBANO Gaming." />
+<!-- Link preview (Open Graph) and browser icons. The pictures are made by scripts/buildSharePreviewAssets.cjs from the Home photographs. -->
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="URBANO Gaming" />
+<meta property="og:locale" content="es_LA" />
+<meta property="og:title" content="Unite a la partida" />
+<meta property="og:description" content="Entrá con el código de tu anfitrión, elegí tu nombre y jugá con tu grupo en URBANO Gaming." />
+<meta property="og:image" content="https://gaming.urbanohn.com/assets/og/urbano-gaming.jpg" />
+<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="URBANO Gaming: un grupo de amigos juega desde sus celulares en un bar." />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -260,6 +275,10 @@
     background: var(--pk-felt-shade); border-left: 4px solid var(--pk-felt-ink); border-radius: 10px;
   }
   .pk-root .pk-turn.is-mine { background: rgba(124, 58, 237, 0.55); border-left-color: var(--pk-lilac); }
+  /* the seconds the player on turn has left: digits, so it reads without the colour; red in the last ten */
+  .pk-root .pk-clock { display: inline-block; margin-left: 10px; padding: 0 8px; border-radius: 999px; font-size: 14px; line-height: 20px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--pk-ivory); background: rgba(0, 0, 0, 0.28); }
+  .pk-root .pk-clock:empty { display: none; }
+  .pk-root .pk-clock.is-low { color: #ffffff; background: #b91c1c; }
 
   /* pot and community cards */
   .pk-root .pk-potrow { display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 2px 8px; margin: 0; }
@@ -354,6 +373,8 @@
   .pk-root .pk-host-btn.is-start { color: #ffffff; background: var(--pk-purple); border-color: #a78bfa; }
   .pk-root .pk-host-btn.is-end { color: var(--pk-danger); border-color: var(--pk-danger-line); }
   .pk-root .pk-host-btn:disabled { opacity: 1; cursor: not-allowed; color: var(--pk-muted); background: var(--pk-surface-2); border-color: var(--pk-line); }
+  .pk-root .pk-host-hint { margin: 0 0 6px; font-size: 13px; line-height: 18px; color: var(--pk-muted); }
+  .pk-root .pk-host-hint:empty { display: none; }
   .pk-root .pk-retry { display: block; margin: 8px auto 0; min-width: 160px; }
 
   /* who deals first (before the first hand): one toggle button per seated player, and "Automatic" */
@@ -623,8 +644,10 @@
   /* POKER-PLAYER-TABLE-UI:END */
   #joinAnotherSection summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; color: var(--muted); }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site ug-compact">
 
 <div class="brand">
   <div class="brand-identity">
@@ -852,6 +875,7 @@
   <pre id="output">(nothing yet)</pre>
 </details>
 
+<aside id="trivia-account-entry" hidden style="padding:16px;border:1px solid #8b5cf6;border-radius:12px;margin:16px"><p>Para jugar Trivia necesitás tu cuenta URBANO. Podés crearla con email y contraseña.</p><button type="button" id="trivia-signin">Iniciar sesión / Crear cuenta</button><span id="trivia-signin-status" role="status"></span><p>Después de iniciar sesión, tocá de nuevo el botón para entrar a la sala.</p></aside>
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/pokerParticipant.js"></script>
@@ -1057,6 +1081,8 @@ function drawPokerTable() {
     if (container.querySelector(".pk-turn.is-closed")) {
       forgetCreator(viewer.pokerTableId);
       document.getElementById("btn-sit-at-table").style.display = "none";
+      // Its end is on screen now; remember that, so the page does not open on it again (restoreState).
+      if (!viewer.spectator && !viewer.closedSeen) PokerParticipant.savePokerSeat({ ...viewer, closedSeen: true });
     }
   });
 }
@@ -1327,7 +1353,9 @@ function restoreState() {
 
   if (storedRuntimeType === "POKER_TABLE") {
     const seat = PokerParticipant.loadPokerSeat();
-    if (seat && seat.pokerTableId) {
+    // A table whose end this tab has already shown (closedSeen, set by drawPokerTable) is not shown again: whoever comes back to
+    // this page, for another game, gets the join form instead of the old table's results.
+    if (seat && seat.pokerTableId && !seat.closedSeen) {
       pokerSeatState = seat;
       activeRuntimeType = "POKER_TABLE";
       showPokerPanels();
@@ -1412,6 +1440,10 @@ function show(label, data) {
 async function postJson(path, body, bearerToken, signal) {
   const headers = { "content-type": "application/json" };
   if (bearerToken) headers["authorization"] = "Bearer " + bearerToken;
+  try {
+    const accountToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
+    if (accountToken) headers["x-urbano-authorization"] = "Bearer " + accountToken;
+  } catch (_) { /* the server refuses an unvalidated Trivia account */ }
   let res;
   try {
     res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}), signal });
@@ -4210,7 +4242,14 @@ async function joinSession() {
 
   // SESSION — the only other runtimeType Room Registry Slice 001
   // currently issues. Unchanged from the pre-Slice-002 join call.
+  gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${roomCode}/join`, { displayName }, gamingAccessToken);
+  if (r.json?.code === "TRIVIA_ACCOUNT_REQUIRED") {
+    document.getElementById("trivia-account-entry").hidden = false;
+    renderNotice({ category: "validation", message: "Iniciá sesión con tu cuenta URBANO y volvé a tocar Entrar." });
+    document.getElementById("trivia-signin").focus();
+    return;
+  }
   show("JOIN_SESSION (" + r.status + ")", r.json);
   if (r.status === 201) {
     renderNotice(null);
@@ -4231,6 +4270,7 @@ async function joinSession() {
 async function joinNextSession() {
   if (!successorRoomCode) return;
   const displayName = document.getElementById("jn-displayName").value.trim();
+  gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${successorRoomCode}/join`, { displayName }, gamingAccessToken);
   show("JOIN_SESSION (next session) (" + r.status + ")", r.json);
   if (r.status === 201) {
@@ -4333,6 +4373,11 @@ let linkedHostView = false;
   linkedRoomCode = code;
 })();
 initGamingAuthPrefill();
+if (typeof UrbanoAuth !== "undefined") {
+  UrbanoAuth.attachSignInButton(document.getElementById("trivia-signin"), document.getElementById("trivia-signin-status"));
+  UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; });
+  UrbanoAuth.onIdentityChange(initGamingAuthPrefill);
+}
 renderSyncDebug();
 // Participant Unified Entry Slice 002: mirrors the pre-Slice-002
 // gate exactly (start sync + do one immediate refresh rather than
@@ -4381,5 +4426,7 @@ else if (linkedRoomCode && activeRuntimeType) followRoomLink(linkedRoomCode);
 else startRuntime();
 </script>
 <script src="/sessionSpanish.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

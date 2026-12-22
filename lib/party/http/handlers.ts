@@ -1,3 +1,5 @@
+import type { ConfesionesView } from "../../confesiones/projection";
+import { ConfesionesError, type ConfesionesErrorCode } from "../../confesiones/types";
 import type { ImpostorView } from "../../impostor/projection";
 import { ImpostorError, type ImpostorErrorCode } from "../../impostor/types";
 import type { PizarrazoView } from "../../pizarrazo/projection";
@@ -7,6 +9,7 @@ import { PapelitosError, type PapelitosErrorCode } from "../../papelitos/types";
 import { MatchVersionConflictError } from "../db/partyRepository";
 import { PartyRoomError, type PartyRoomErrorCode } from "../partyRoom";
 import type { ImpostorService } from "../service/impostorService";
+import type { ConfesionesService } from "../service/confesionesService";
 import type { PizarrazoService } from "../service/pizarrazoService";
 import type { PapelitosService } from "../service/papelitosService";
 import { PartyService, PartyServiceError } from "../service/partyService";
@@ -39,6 +42,7 @@ export interface PartyHttpEnv {
   papelitos: PapelitosService;
   impostor: ImpostorService;
   pizarrazo: PizarrazoService;
+  confesiones: ConfesionesService;
   resolveAccount(authorizationHeader: string | null): Promise<AccountState>;
   logError?: (message: string, error: unknown) => void;
 }
@@ -91,6 +95,16 @@ const PIZARRAZO_ERROR_STATUS: Partial<Record<PizarrazoErrorCode, number>> = {
   NOT_YOUR_TURN: 403,
 };
 
+// Anything not listed is a conflict with the state of the game: 409.
+const CONFESIONES_ERROR_STATUS: Partial<Record<ConfesionesErrorCode, number>> = {
+  INVALID_PLAYERS: 400,
+  INVALID_CONFIG: 400,
+  INVALID_ANSWER: 400,
+  NOT_HOST: 403,
+  NOT_A_PLAYER: 403,
+  PLAYER_OUT: 403,
+};
+
 export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -109,6 +123,7 @@ export function errorResponse(env: PartyHttpEnv, operation: string, err: unknown
   if (err instanceof PapelitosError) return fail(err.code, GAME_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof ImpostorError) return fail(err.code, IMPOSTOR_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof PizarrazoError) return fail(err.code, PIZARRAZO_ERROR_STATUS[err.code] ?? 409);
+  if (err instanceof ConfesionesError) return fail(err.code, CONFESIONES_ERROR_STATUS[err.code] ?? 409);
   (env.logError ?? ((message, error) => console.error(message, error)))(`${operation} failed`, err);
   return fail("UNEXPECTED", 500);
 }
@@ -403,5 +418,58 @@ export async function pizarrazoCommand(env: PartyHttpEnv, request: Request, comm
     return jsonResponse({ match }, 200);
   } catch (err) {
     return errorResponse(env, `PIZARRAZO_${command.toUpperCase()}`, err);
+  }
+}
+
+/** GET /api/party/confesiones: the room's latest Confesiones match as this member may see it, or null. */
+export async function readConfesiones(env: PartyHttpEnv, request: Request): Promise<Response> {
+  try {
+    return jsonResponse({ match: await env.confesiones.read(request.headers.get(PARTY_TOKEN_HEADER)) }, 200);
+  } catch (err) {
+    return errorResponse(env, "READ_CONFESIONES", err);
+  }
+}
+
+/** POST /api/party/confesiones { playerIds?, level? }: deals a match. */
+export async function createConfesiones(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const token = request.headers.get(PARTY_TOKEN_HEADER);
+    const match = await env.confesiones.create(token, { playerIds: body.playerIds, level: body.level });
+    return jsonResponse({ match }, 201);
+  } catch (err) {
+    return errorResponse(env, "CREATE_CONFESIONES", err);
+  }
+}
+
+type ConfesionesCommand = (
+  service: ConfesionesService,
+  token: string | null,
+  body: Record<string, unknown>
+) => Promise<ConfesionesView>;
+
+const CONFESIONES_COMMANDS = new Map<string, ConfesionesCommand>([
+  ["answer", (s, t, b) => s.answer(t, b.matchId, b.seq, b.answer)],
+  ["time-up", (s, t, b) => s.timeUp(t, b.matchId)],
+  ["reveal", (s, t, b) => s.reveal(t, b.matchId, b.seq)],
+  ["next", (s, t, b) => s.next(t, b.matchId, b.seq, b.level)],
+  ["cancel", (s, t, b) => s.cancel(t, b.matchId)],
+]);
+
+export const CONFESIONES_COMMAND_NAMES: readonly string[] = [...CONFESIONES_COMMANDS.keys()];
+
+/** POST /api/party/confesiones/[command] { matchId, ... }: answers with the caller's new view. */
+export async function confesionesCommand(env: PartyHttpEnv, request: Request, command: string): Promise<Response> {
+  const run = CONFESIONES_COMMANDS.get(command);
+  if (!run) return fail("UNKNOWN_COMMAND", 404);
+  const body = await readBody(request);
+  if (!body || typeof body.matchId !== "string") return fail("INVALID_BODY", 400);
+  try {
+    const match = await run(env.confesiones, request.headers.get(PARTY_TOKEN_HEADER), body);
+    return jsonResponse({ match }, 200);
+  } catch (err) {
+    // Never the request body here: it can carry a secret answer.
+    return errorResponse(env, `CONFESIONES_${command.toUpperCase().replace("-", "_")}`, err);
   }
 }

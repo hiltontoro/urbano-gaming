@@ -9,6 +9,7 @@ import {
   readRoom,
   type PartyHttpEnv,
 } from "../lib/party/http/handlers";
+import { ConfesionesService } from "../lib/party/service/confesionesService";
 import { ImpostorService } from "../lib/party/service/impostorService";
 import { PizarrazoService } from "../lib/party/service/pizarrazoService";
 import { PapelitosService } from "../lib/party/service/papelitosService";
@@ -29,6 +30,7 @@ async function room(count: number) {
     papelitos: new PapelitosService({ party: service, repo }),
     impostor: new ImpostorService({ party: service, repo, pause: async () => {} }),
     pizarrazo: new PizarrazoService({ party: service, repo, pause: async () => {} }),
+    confesiones: new ConfesionesService({ party: service, repo, pause: async () => {} }),
     resolveAccount: async () => ({ status: "guest" }),
     logError: (message, error) => {
       throw new Error(`${message}: ${String(error)}`);

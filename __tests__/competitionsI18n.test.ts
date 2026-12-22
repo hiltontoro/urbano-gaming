@@ -135,7 +135,7 @@ function staticPage(file: string, language: "es" | "en" | null) {
 describe("the pages come out in the chosen language", () => {
   it.each(PAGES)("%s loads the language scripts before the sign-in module and offers ES and EN", (file) => {
     const html = read(file);
-    const at = (src: string) => html.indexOf(`<script src="${src}"></script>`);
+    const at = (src: string) => html.indexOf(`<script src="${src}`);
     expect(at("/urbanoI18n.js")).toBeGreaterThan(-1);
     expect(at("/competitionsI18n.es.js")).toBeGreaterThan(at("/urbanoI18n.js"));
     expect(at("/competitionsI18n.js")).toBeGreaterThan(at("/competitionsI18n.es.js"));

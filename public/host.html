@@ -331,8 +331,10 @@
     margin-bottom: 12px;
   }
 </style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body>
+<body class="ug-site">
 
 <div class="brand">
   <div class="brand-identity">
@@ -416,11 +418,10 @@
     <button type="button" class="btn-primary" id="btn-poker-open" onclick="openPokerTable()">Open the table</button>
     <button class="btn-primary" id="btn-poker-new-table" onclick="newPokerTable()" style="display:none;">Create New Table</button>
     <button class="btn-primary" id="btn-poker-start-hand" onclick="startPokerHandUnified()">Start Hand</button>
-    <!-- Poker End Table Lifecycle (Slice 12): legal only between
-         hands, mirroring computeLegalActions' own precedent of
-         reusing an existing state check rather than inventing a
-         second one. -->
+    <!-- Poker End Table Lifecycle (Slice 12). Always available to the creator, a hand in progress included (it is then cancelled,
+         after a confirmation that says so): a table where somebody stopped playing could otherwise never be ended. -->
     <button class="btn-danger" id="btn-poker-end-table" onclick="endPokerTableUnified()">End Table</button>
+    <p class="poker-status-line" id="pokerHandHint" style="color:var(--muted);"></p>
     <p class="poker-status-line" id="pokerHandMsg" style="color:var(--muted);"></p>
     <p class="poker-status-line" id="pokerStatusLine"></p>
     <div class="poker-board" id="pokerBoard"></div>
@@ -973,6 +974,8 @@ let hostState = { sessionId: null, roomCode: null, hostToken: null };
 // the participant side: a Poker table is never a Session, and this
 // object is never sent to a Session API.
 let pokerHostState = { pokerTableId: null, roomCode: null, hostToken: null };
+// Whether the hand on screen has finished (or none was dealt): what End Table asks about. Set by pokerHostRefresh().
+let pokerHandIsOver = true;
 let activeHostRuntimeType = null;
 // Which game this page is setting up or running — "poker" | "trivia"
 // | "quiz" | "duel" | null. Purely a UI-routing value: it decides which
@@ -1176,7 +1179,9 @@ function restoreState() {
     const stored = sessionStorage.getItem(POKER_HOST_STORAGE_KEY);
     try {
       const parsed = stored ? JSON.parse(stored) : null;
-      if (parsed && parsed.pokerTableId) {
+      // A table whose end this tab has already shown (closedSeen) is not shown again: the tab goes back to the games, instead of
+      // opening on the old table's results when somebody wants to host something else.
+      if (parsed && parsed.pokerTableId && !parsed.closedSeen) {
         pokerHostState = parsed;
         activeHostRuntimeType = "POKER_TABLE";
         showPokerHostPanels();
@@ -1254,6 +1259,8 @@ function show(label, data) {
 async function postJson(path, body, bearerToken) {
   const headers = { "content-type": "application/json" };
   if (bearerToken) headers["authorization"] = "Bearer " + bearerToken;
+  const accountToken = await hostAccessToken();
+  if (accountToken) headers["x-urbano-authorization"] = "Bearer " + accountToken;
   let res;
   try {
     res = await fetch(path, { method: "POST", headers, body: JSON.stringify(body || {}) });
@@ -1351,9 +1358,25 @@ async function hostAccessToken() {
 }
 
 // Signed out, the page says so and offers to sign in where the create button was. The sign-in control hides itself once signed in.
-function showHostSignIn(signedOut) {
+let triviaAccessVisit = 0;
+async function showHostSignIn(signedOut) {
+  const visit = ++triviaAccessVisit;
   document.getElementById("host-signin-note").hidden = !signedOut;
-  document.getElementById("btn-create-runtime").style.display = signedOut ? "none" : "";
+  const create = document.getElementById("btn-create-runtime");
+  create.style.display = signedOut ? "none" : "";
+  let request = document.getElementById("trivia-request-access");
+  if (!request) {
+    request = document.createElement("a"); request.id = "trivia-request-access"; request.href = "/trivia-organizar.html";
+    request.textContent = "Quiero organizar una Trivia Night"; request.className = "btn btn-secondary"; create.after(request);
+  }
+  request.hidden = selectedGame !== "trivia";
+  if (selectedGame !== "trivia") return;
+  create.style.display = "none";
+  if (signedOut) return;
+  const token = await hostAccessToken();
+  const response = await getJson("/api/gaming/trivia/organizer", token);
+  if (visit !== triviaAccessVisit || selectedGame !== "trivia") return;
+  if (response.status === 200 && response.json?.authorized === true) { create.style.display = ""; request.hidden = true; }
 }
 
 function classifyError(r) {
@@ -3322,7 +3345,7 @@ async function createSessionForGame(config) {
   createBtn.disabled = true;
   document.getElementById("capabilityDeclareError").style.display = "none";
 
-  const { status, json } = await postJson("/api/sessions", {}, await hostAccessToken());
+  const { status, json } = await postJson("/api/sessions", { experience: config.capabilities.includes("TRIVIA") ? "TRIVIA" : "OTHER" }, await hostAccessToken());
   show("CREATE_SESSION (" + status + ")", json);
   if (status !== 201) {
     renderNotice(classifyError({ status, json }));
@@ -3454,7 +3477,10 @@ async function pokerHostRefresh() {
   document.getElementById("btn-poker-new-table").style.display = isClosed ? "block" : "none";
   startBtn.textContent = state.currentHandId ? "Start Next Hand" : "Start Hand";
   startBtn.disabled = !handOver;
-  endBtn.disabled = !handOver;
+  endBtn.disabled = false; // ending the table never waits for the hand
+  pokerHandIsOver = handOver;
+  // Why Start Next Hand is greyed while a hand is being played, and that the other button is not.
+  document.getElementById("pokerHandHint").textContent = isClosed || handOver ? "" : "A hand is in progress. The next one can be dealt when it ends; you can end the table at any time.";
 
   const tbody = document.getElementById("pokerSeatsBody");
   tbody.innerHTML = "";
@@ -3482,9 +3508,14 @@ async function pokerHostRefresh() {
 
   if (isClosed) {
     pokerSync.stop();
-    // The table is over: this tab drops the key it kept for the table screen.
+    // The table is over: this tab drops the key it kept for the table screen, and remembers that its end has been shown (the next
+    // time this page opens in the tab it forgets the table instead of drawing it again).
     const key = sessionStorage.getItem("urbano_poker_host");
     if (key && key.includes(requestedTableId)) sessionStorage.removeItem("urbano_poker_host");
+    if (pokerHostState.pokerTableId === requestedTableId && !pokerHostState.closedSeen) {
+      pokerHostState = { ...pokerHostState, closedSeen: true };
+      savePokerHostState();
+    }
   }
 }
 
@@ -3525,7 +3556,11 @@ async function startPokerHandUnified() {
 }
 
 async function endPokerTableUnified() {
-  const confirmed = confirm("End this table? Players will no longer be able to join or start a new hand. This cannot be undone.");
+  const confirmed = confirm(
+    pokerHandIsOver
+      ? "End this table? Players will no longer be able to join or start a new hand. This cannot be undone."
+      : "A hand is being played. If you end the table now, that hand is cancelled and its chips are not counted. End the table?"
+  );
   if (!confirmed) return;
 
   const msg = document.getElementById("pokerHandMsg");
@@ -4503,7 +4538,7 @@ if (!activeHostRuntimeType) {
   else location.replace("/");
 }
 </script>
-<script src="/urbanoI18n.js"></script>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>
 <script>
   if (typeof UrbanoAuth !== "undefined") {
@@ -4519,11 +4554,13 @@ if (!activeHostRuntimeType) {
       }
     };
     // Another person, or signed out: the tables listed for the one before go at once.
-    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(clearMyTables).catch(function () {});
+    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(function () { clearMyTables(); showHostSignIn(true); }).catch(function () {});
     UrbanoAuth.onIdentityChange(followHost).catch(function () {});
     UrbanoAuth.getState().then(followHost).catch(function () {});
   }
 </script>
 <script src="/sessionSpanish.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
 </html>

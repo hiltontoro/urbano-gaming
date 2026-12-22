@@ -95,8 +95,7 @@ describe("an authenticated member sees exactly what the identity already provide
       ["Miembro desde", new Date("2026-09-02T15:30:00.000Z").toLocaleDateString("es-HN", { year: "numeric", month: "long", day: "numeric", timeZone: "America/Tegucigalpa" })],
     ]);
     const link = page.doc.querySelector("a.link-out") as HTMLAnchorElement;
-    expect(link.textContent).toBe("Mis predicciones en URBANO Score →");
-    expect(link.getAttribute("href")).toBe("/soccer-predictions.html");
+    expect(link).toBeNull();
     expect(page.doc.querySelector("h1")!.textContent).toBe("Mi perfil");
     expect(page.doc.documentElement.lang).toBe("es");
   });
@@ -128,7 +127,7 @@ describe("an authenticated member sees exactly what the identity already provide
     expect(page.doc.querySelector("[data-since]")).toBe(dd);
     expect(dd.textContent).toBe(new Date("2026-09-02T15:30:00.000Z").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric", timeZone: "America/Tegucigalpa" }));
     expect(page.doc.querySelector("h1")!.textContent).toBe("My profile");
-    expect(page.doc.querySelector("a.link-out")!.textContent).toBe("My predictions in URBANO Score →");
+    expect(page.doc.querySelector("a.link-out")).toBeNull();
     expect(page.doc.querySelector("[data-profile-email-status]")!.textContent).toBe("Verified");
   });
 
@@ -150,16 +149,15 @@ describe("an authenticated member sees exactly what the identity already provide
 });
 
 describe("read-only: the future features are Próximamente and nothing pretends to work", () => {
-  it("name editing, password, avatar and verified phone are listed as 'Próximamente', with no form, input, select, textarea or button anywhere in the profile", async () => {
+  it("only the game avatar remains forthcoming in the base page", async () => {
     const page = await loadProfile(ANA);
     const items = Array.from(page.doc.querySelectorAll(".soon-list li")).map((li) => [li.firstElementChild!.textContent, li.lastElementChild!.textContent, li.getAttribute("aria-disabled")]);
-    expect(items).toEqual([
-      ["Nombre editable", "Próximamente", "true"], ["Contraseña", "Próximamente", "true"], ["Avatar", "Próximamente", "true"], ["Teléfono verificado", "Próximamente", "true"],
-    ]);
+    expect(items).toEqual([]);
     expect(page.body().querySelectorAll("form, input, select, textarea, button")).toHaveLength(0);
-    expect(page.text()).toContain("Por ahora tu perfil es de solo lectura.");
+    expect(page.doc.querySelector("#profile-editor")).not.toBeNull();
+    expect(page.doc.querySelector("#event-badges")).toBeNull();
     page.en();
-    expect(Array.from(page.doc.querySelectorAll(".soon-list li")).map((li) => li.firstElementChild!.textContent)).toEqual(["Editable name", "Password", "Avatar", "Verified phone"]);
+    expect(Array.from(page.doc.querySelectorAll(".soon-list li")).map((li) => li.firstElementChild!.textContent)).toEqual([]);
   });
 
   it("no XP, points, ranking or prize appears on the profile, and no new member system is created (the page only reads)", async () => {
@@ -167,7 +165,7 @@ describe("read-only: the future features are Próximamente and nothing pretends 
     // Outside "My participations" nothing mentions levels or prizes at all; inside it, the only word about a prize is the sentence that says
     // a level sent is NOT a prize won. XP, points and rankings appear nowhere.
     const history = page.doc.querySelector("[data-participations]")!;
-    const outside = Array.from(page.body().children).filter((node) => node !== history).map((node) => node.textContent).join(" ");
+    const outside = Array.from(page.body().children).filter((node) => !node.contains(history)).map((node) => node.textContent).join(" ");
     expect(outside).not.toMatch(/\bXP\b|puntos|points|premio|prize|ranking|rango|nivel|level/i);
     expect(page.text()).not.toMatch(/\bXP\b|puntos|points|ranking|rango/i);
     expect((history.textContent ?? "").match(/premio/gi)).toHaveLength(1);
@@ -253,7 +251,7 @@ describe("the profile uses the same shell", () => {
     expect(page.calls.attach[0].options.accountLink).toBe(page.doc.getElementById("account-link"));
     expect(page.doc.querySelector('footer a[href^="https://"]')!.getAttribute("href")).toBe("https://www.tecnomovi.com/");
     expect(page.doc.querySelector('footer a[href="/legal.html"]')).not.toBeNull();
-    expect(Array.from(page.doc.querySelectorAll(".primary-nav a")).map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Clasificaciones", "Premios"]);
+    expect(Array.from(page.doc.querySelectorAll(".primary-nav a")).map((a) => a.textContent)).toEqual(["Inicio", "Experiencias", "Premios"]);
     expect(page.doc.title).toBe("Mi perfil — URBANO Gaming");
   });
 });

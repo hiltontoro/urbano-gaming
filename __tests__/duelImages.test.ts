@@ -22,7 +22,7 @@ const READABLE_OR_UNSAFE = [
 
 describe("the shape of a picture's file name", () => {
   const page = /var IMAGE_NAME = \/(.+)\/;\n/.exec(read("public/duelo.js"))![1];
-  const migration = read("supabase/migrations/20261215120000_duel_rooms_without_host.sql");
+  const migration = read("supabase/migrations/20261222120000_duel_rooms_without_host.sql");
   const inSql = [...migration.matchAll(/image ~ '([^']+)' and image ~ '([^']+)'/g)];
   const copies: Array<[string, (name: string) => boolean]> = [
     ["lib/duel/images.ts", isImageName],
