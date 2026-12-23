@@ -1,10 +1,30 @@
-<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256' role='img' aria-label='Sumazo: un signo más sobre un estallido dorado'>
-  <!-- URBANO Sumazo: the «+» of adding, on the burst of a big hit. Shapes only, so no font is needed. -->
+<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256' role='img' aria-label='Sumazo: dos fichas con un 4 chocan y forman una ficha dorada con un 8'>
+  <!-- URBANO Sumazo: «4 y 4 hacen 8», the move the game is about. Digits are drawn as strokes, so no font is needed. -->
   <defs>
-    <linearGradient id='sz-m' gradientUnits='userSpaceOnUse' x1='30' y1='20' x2='226' y2='236'><stop offset='0' stop-color='#A873FF'/><stop offset='1' stop-color='#5B21B6'/></linearGradient>
-    <linearGradient id='sz-g' gradientUnits='userSpaceOnUse' x1='50' y1='30' x2='206' y2='220'><stop offset='0' stop-color='#FFEBA8'/><stop offset='0.5' stop-color='#D4AF37'/><stop offset='1' stop-color='#A8861F'/></linearGradient>
+    <linearGradient id='sz-m' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#A873FF'/><stop offset='1' stop-color='#5B21B6'/></linearGradient>
+    <linearGradient id='sz-g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#FFEBA8'/><stop offset='0.5' stop-color='#D9B53E'/><stop offset='1' stop-color='#A8861F'/></linearGradient>
   </defs>
-  <rect x='12' y='12' width='232' height='232' rx='58' fill='url(#sz-m)' stroke='#0B0B0D' stroke-width='11'/>
-  <path d='M141.4 16.8L158.0 58.2L194.3 47.9L191.0 85.5L234.7 94.0L204.0 126.3L228.4 155.0L192.9 167.6L203.3 210.9L161.1 196.4L145.1 230.6L118.9 203.5L83.8 230.9L79.6 186.6L41.8 186.2L55.6 151.1L16.0 130.6L54.6 108.3L39.3 73.8L76.9 71.7L79.2 27.2L115.5 53.0Z' fill='url(#sz-g)' stroke='#0B0B0D' stroke-width='9' stroke-linejoin='round'/>
-  <path d='M128 82V174M82 128H174' fill='none' stroke='#0B0B0D' stroke-width='30' stroke-linecap='round'/>
+  <g transform='translate(58 72) rotate(-15)'>
+  <rect x='-45.0' y='-45.0' width='90' height='90' rx='19.8' fill='url(#sz-m)' stroke='#0B0B0D' stroke-width='11'/>
+  <path d='M-30.6 -14.4V-21.6Q-30.6 -32.4 -19.8 -32.4H-3.6' fill='none' stroke='#D9C2FF' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/>
+  </g>
+  <g transform='translate(56 71) rotate(-15) scale(0.4800) translate(-30 -50)'>
+  <path d='M44 100V0L4 68H60' fill='none' stroke='#F5F1E8' stroke-width='27.1' stroke-linecap='round' stroke-linejoin='round'/>
+  </g>
+  <g transform='translate(198 72) rotate(15)'>
+  <rect x='-45.0' y='-45.0' width='90' height='90' rx='19.8' fill='url(#sz-m)' stroke='#0B0B0D' stroke-width='11'/>
+  <path d='M-30.6 -14.4V-21.6Q-30.6 -32.4 -19.8 -32.4H-3.6' fill='none' stroke='#D9C2FF' stroke-width='5' stroke-linecap='round' stroke-linejoin='round'/>
+  </g>
+  <g transform='translate(200 71) rotate(15) scale(0.4800) translate(-30 -50)'>
+  <path d='M44 100V0L4 68H60' fill='none' stroke='#F5F1E8' stroke-width='27.1' stroke-linecap='round' stroke-linejoin='round'/>
+  </g>
+  <g transform='translate(128 178)'>
+  <rect x='-66.0' y='-66.0' width='132' height='132' rx='29.0' fill='url(#sz-g)' stroke='#0B0B0D' stroke-width='11'/>
+  <path d='M-44.9 -21.1V-31.7Q-44.9 -47.5 -29.0 -47.5H-5.3' fill='none' stroke='#FFF8DA' stroke-width='7.26' stroke-linecap='round' stroke-linejoin='round'/>
+  </g>
+  <g transform='translate(128 181) scale(0.7600) translate(-30 -50)'>
+  <path d='M30 47C17 47 8 37 8 24S17 0 30 0S52 11 52 24S43 47 30 47ZM30 47C14 47 4 59 4 73S14 100 30 100S56 87 56 73S46 47 30 47Z' fill='none' stroke='#0B0B0D' stroke-width='23.7' stroke-linecap='round' stroke-linejoin='round'/>
+  </g>
+  <path d='M128 40V84M94 62l14 24M162 62l-14 24' fill='none' stroke='#0B0B0D' stroke-width='17' stroke-linecap='round' stroke-linejoin='round'/>
+  <path d='M128 40V84M94 62l14 24M162 62l-14 24' fill='none' stroke='#FFE38A' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/>
 </svg>
