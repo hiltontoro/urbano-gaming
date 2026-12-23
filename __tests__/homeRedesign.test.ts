@@ -1998,6 +1998,28 @@ describe("how do you want to play", () => {
     expect(home.focused().id).toBe("tab-solo");
   });
 
+  it("the group tab holds the five party games, each with its own line, in Spanish and in English", async () => {
+    const home = await boot();
+    const cards = () => home.$$("#panel-mini .game").map((game) => [
+      home.words(game.querySelector(".game-name")), home.words(game.querySelector(".game-desc")), home.words(game.querySelector("a")), game.querySelector("a")?.getAttribute("href"),
+    ]);
+    expect(cards()).toEqual([
+      ["URBANO Papelitos", "Equipos, papelitos secretos y tres rondas. El celular solo organiza.", "Jugar: URBANO Papelitos", "/sala.html?juego=papelitos"],
+      ["URBANO Impostor", "Todos ven la misma palabra menos el impostor.", "Jugar: URBANO Impostor", "/sala.html?juego=impostor"],
+      ["URBANO Pizarrazo", "Uno dibuja en su teléfono y su equipo adivina.", "Jugar: URBANO Pizarrazo", "/sala.html?juego=pizarrazo"],
+      ["URBANO Confesiones", "Yo nunca he… Cada «sí» te da una letra de PECADO.", "Jugar: URBANO Confesiones", "/sala.html?juego=confesiones"],
+      ["URBANO Pura Paja", "Dos verdades y una mentira: ¿cuál es la pura paja?", "Jugar: URBANO Pura Paja", "/sala.html?juego=pura-paja"],
+    ]);
+    await home.click('#lang-pop [data-lang="en"]');
+    expect(cards().map(([, line, link]) => [line, link])).toEqual([
+      ["Teams, secret slips and three rounds. The phone just keeps things organized.", "Play: URBANO Papelitos"],
+      ["Everyone sees the same word except the impostor.", "Play: URBANO Impostor"],
+      ["One person draws on their phone and their team guesses.", "Play: URBANO Pizarrazo"],
+      ["Never have I ever… Every “yes” gives you a letter of PECADO.", "Play: URBANO Confesiones"],
+      ["Two truths and a lie: which one is the tall tale?", "Play: URBANO Pura Paja"],
+    ]);
+  });
+
   it("offers only what can be played: the minigames open their room, Math Duel a duel room, Towers says it is in English, and what is not ready has no link", async () => {
     const home = await boot();
     const games = home.$$(".game").map((game) => [
@@ -2007,12 +2029,16 @@ describe("how do you want to play", () => {
       ["URBANO Papelitos", "", "/sala.html?juego=papelitos", 0],
       ["URBANO Impostor", "", "/sala.html?juego=impostor", 0],
       ["URBANO Pizarrazo", "", "/sala.html?juego=pizarrazo", 0],
+      ["URBANO Confesiones", "", "/sala.html?juego=confesiones", 0],
+      ["URBANO Pura Paja", "", "/sala.html?juego=pura-paja", 0],
       ["Math Duel", "", "/host.html?experience=duel", 0],
       ["URBANO Race", "", "/race.html", 0],
       ["URBANO Rutas", "", "/rutas.html", 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);
     expect(home.words(home.$('.game a[href="/sala.html?juego=papelitos"]'))).toBe("Jugar: URBANO Papelitos");
+    expect(home.words(home.$('.game a[href="/sala.html?juego=confesiones"]'))).toBe("Jugar: URBANO Confesiones");
+    expect(home.words(home.$('.game a[href="/sala.html?juego=pura-paja"]'))).toBe("Jugar: URBANO Pura Paja");
     expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math Duel");
     expect(home.doc.body.textContent).not.toMatch(/Con anfitrión|With a host/);
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
