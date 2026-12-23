@@ -123,3 +123,71 @@ describe("approved static Halloween gallery", () => {
     w.close();
   });
 });
+
+describe("a Halloween photo opens over the gallery and can be closed", () => {
+  const PHOTO = "/halloween-2026-fotos/foto-04.jpg";
+  const tick = () => new Promise(r => setTimeout(r, 20));
+  async function boot() {
+    const w = new JSDOM(html, {url:"https://example.test/halloween-2026.html",runScripts:"outside-only"}).window;
+    (w as any).fetch=async()=>({ok:true,json:async()=>({photos:[{full:"/halloween-2026-fotos/foto-11.jpg",thumb:"/halloween-2026-fotos/foto-11-m.jpg",width:1200,height:1600}]})});
+    w.eval(read("halloween-gallery.js")); w.eval(read("halloween-viewer.js")); await tick();
+    return w;
+  }
+  function tap(w: any, target: Element, over: object = {}) {
+    const event = new w.MouseEvent("click", {bubbles:true,cancelable:true,button:0,...over});
+    target.dispatchEvent(event);
+    return event as MouseEvent;
+  }
+  const viewer = (w: any) => w.document.querySelector(".photo-viewer") as HTMLElement | null;
+
+  it("the page loads the viewer", () => {
+    expect(new JSDOM(html).window.document.querySelectorAll('script[src="/halloween-viewer.js"]')).toHaveLength(1);
+  });
+
+  it("a tap on a winner or on a gallery photo shows it on the same page", async () => {
+    const w = await boot();
+    for (const [selector, src] of [[".halloween-winners a img", PHOTO], ["[data-gallery] a img", "/halloween-2026-fotos/foto-11.jpg"]]) {
+      const event = tap(w, w.document.querySelector(selector)!);
+      expect(event.defaultPrevented).toBe(true);
+      expect(viewer(w)!.querySelector("img")!.getAttribute("src")).toBe(src);
+      expect(w.document.activeElement!.textContent).toBe("✕ Cerrar");
+      (viewer(w)!.querySelector("button") as HTMLElement).click(); await tick();
+      expect(viewer(w)).toBeNull();
+    }
+    w.close();
+  });
+
+  it.each(["button", "outside", "escape", "back"])("closes with %s, back on the same page and on the photo that was tapped", async how => {
+    const w = await boot();
+    const link = w.document.querySelector(".halloween-winners a") as HTMLAnchorElement;
+    const before = w.history.length;
+    tap(w, link);
+    expect(w.history.length).toBe(before + 1);
+    expect(w.history.state).toEqual({photoViewer:true});
+    tap(w, viewer(w)!.querySelector("img")!);
+    expect(viewer(w), "a tap on the photo itself keeps it open").not.toBeNull();
+    if (how === "button") (viewer(w)!.querySelector("button") as HTMLElement).click();
+    if (how === "outside") tap(w, viewer(w)!);
+    if (how === "escape") w.document.dispatchEvent(new w.KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+    if (how === "back") w.history.back();
+    await tick();
+    expect(viewer(w)).toBeNull();
+    expect(w.history.state, "the viewer's history step is gone").toBeNull();
+    expect(w.document.documentElement.classList.contains("photo-viewer-open")).toBe(false);
+    expect(w.document.activeElement).toBe(link);
+    expect(w.location.pathname).toBe("/halloween-2026.html");
+    w.close();
+  });
+
+  it("leaves other links and a tap meant for a new tab alone", async () => {
+    const w = await boot();
+    // jsdom cannot navigate: stop it after the viewer had its chance to act
+    let taken: boolean[] = [];
+    w.addEventListener("click", e => { taken.push(e.defaultPrevented); e.preventDefault(); });
+    tap(w, w.document.querySelector(".halloween-winners a")!, {metaKey:true});
+    tap(w, w.document.querySelector("a.xp-cta")!);
+    expect(taken).toEqual([false, false]);
+    expect(viewer(w)).toBeNull();
+    w.close();
+  });
+});
