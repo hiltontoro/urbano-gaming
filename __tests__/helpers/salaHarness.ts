@@ -14,6 +14,9 @@ import {
   confesionesCommand,
   createConfesiones,
   createPuraPaja,
+  createSumazo,
+  readSumazo,
+  sumazoCommand,
   createPizarrazo,
   pizarrazoCommand,
   readConfesiones,
@@ -32,6 +35,7 @@ import {
 } from "../../lib/party/http/handlers";
 import { ConfesionesService } from "../../lib/party/service/confesionesService";
 import { PuraPajaService } from "../../lib/party/service/puraPajaService";
+import { SumazoService } from "../../lib/party/service/sumazoService";
 import { ImpostorService } from "../../lib/party/service/impostorService";
 import { PizarrazoService } from "../../lib/party/service/pizarrazoService";
 import { PapelitosService } from "../../lib/party/service/papelitosService";
@@ -55,6 +59,7 @@ export const IMPOSTOR_JS = read("public/impostor.js");
 export const PIZARRAZO_JS = read("public/pizarrazo.js");
 export const CONFESIONES_JS = read("public/confesiones.js");
 export const PURA_PAJA_JS = read("public/purapaja.js");
+export const SUMAZO_JS = read("public/sumazo.js");
 export const QR_FILE = "/vendor/qrcode-generator-2.0.4.js";
 export const QR_JS = read(`public${QR_FILE}`);
 
@@ -73,6 +78,7 @@ export function server() {
     pizarrazo: new PizarrazoService({ party: service, repo, now: clock.now }),
     confesiones: new ConfesionesService({ party: service, repo, now: clock.now }),
     puraPaja: new PuraPajaService({ party: service, repo, now: clock.now }),
+    sumazo: new SumazoService({ party: service, repo, now: clock.now }),
     resolveAccount: async (header) =>
       header === "Bearer account-ana"
         ? { status: "authenticated", accountId: "gaming-member-ana", displayName: "Ana Cuenta" }
@@ -147,6 +153,9 @@ const ROUTES: Array<[string, RegExp, string, (env: PartyHttpEnv, request: Reques
   ["GET", /^\/api\/party\/pura-paja$/, "pura-paja", (env, r) => readPuraPaja(env, r)],
   ["POST", /^\/api\/party\/pura-paja$/, "pura-paja", (env, r) => createPuraPaja(env, r)],
   ["POST", /^\/api\/party\/pura-paja\/([^/]+)$/, "pura-paja/[command]", (env, r, command) => puraPajaCommand(env, r, command)],
+  ["GET", /^\/api\/party\/sumazo$/, "sumazo", (env, r) => readSumazo(env, r)],
+  ["POST", /^\/api\/party\/sumazo$/, "sumazo", (env, r) => createSumazo(env, r)],
+  ["POST", /^\/api\/party\/sumazo\/([^/]+)$/, "sumazo/[command]", (env, r, command) => sumazoCommand(env, r, command)],
 ];
 
 export class Phone {
@@ -273,6 +282,7 @@ export function open(srv: Server, options: OpenOptions = {}) {
   win.eval(PIZARRAZO_JS);
   win.eval(CONFESIONES_JS);
   win.eval(PURA_PAJA_JS);
+  win.eval(SUMAZO_JS);
   win.eval(SALA_JS);
 
   const $ = (id: string) => doc.getElementById(id) as HTMLElement;

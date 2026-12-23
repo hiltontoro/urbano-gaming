@@ -5,6 +5,8 @@ import { ImpostorError, type ImpostorErrorCode } from "../../impostor/types";
 import type { PizarrazoView } from "../../pizarrazo/projection";
 import type { PuraPajaView } from "../../purapaja/projection";
 import { PuraPajaError, type PuraPajaErrorCode } from "../../purapaja/types";
+import type { SumazoView } from "../../sumazo/projection";
+import { SumazoError, type SumazoErrorCode } from "../../sumazo/types";
 import { PizarrazoError, type PizarrazoErrorCode } from "../../pizarrazo/types";
 import type { MatchView } from "../../papelitos/projection";
 import { PapelitosError, type PapelitosErrorCode } from "../../papelitos/types";
@@ -14,6 +16,7 @@ import type { ImpostorService } from "../service/impostorService";
 import type { ConfesionesService } from "../service/confesionesService";
 import type { PizarrazoService } from "../service/pizarrazoService";
 import type { PuraPajaService } from "../service/puraPajaService";
+import type { SumazoService } from "../service/sumazoService";
 import type { PapelitosService } from "../service/papelitosService";
 import { PartyService, PartyServiceError } from "../service/partyService";
 
@@ -47,6 +50,7 @@ export interface PartyHttpEnv {
   pizarrazo: PizarrazoService;
   confesiones: ConfesionesService;
   puraPaja: PuraPajaService;
+  sumazo: SumazoService;
   resolveAccount(authorizationHeader: string | null): Promise<AccountState>;
   logError?: (message: string, error: unknown) => void;
 }
@@ -119,6 +123,14 @@ const PURA_PAJA_ERROR_STATUS: Partial<Record<PuraPajaErrorCode, number>> = {
   OWN_TURN: 403,
 };
 
+// Anything not listed is a conflict with the state of the game: 409.
+const SUMAZO_ERROR_STATUS: Partial<Record<SumazoErrorCode, number>> = {
+  INVALID_PLAYERS: 400,
+  INVALID_MOVE: 400,
+  NOT_HOST: 403,
+  NOT_A_PLAYER: 403,
+};
+
 export function jsonResponse(body: unknown, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -139,6 +151,7 @@ export function errorResponse(env: PartyHttpEnv, operation: string, err: unknown
   if (err instanceof PizarrazoError) return fail(err.code, PIZARRAZO_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof ConfesionesError) return fail(err.code, CONFESIONES_ERROR_STATUS[err.code] ?? 409);
   if (err instanceof PuraPajaError) return fail(err.code, PURA_PAJA_ERROR_STATUS[err.code] ?? 409);
+  if (err instanceof SumazoError) return fail(err.code, SUMAZO_ERROR_STATUS[err.code] ?? 409);
   (env.logError ?? ((message, error) => console.error(message, error)))(`${operation} failed`, err);
   return fail("UNEXPECTED", 500);
 }
@@ -539,5 +552,53 @@ export async function puraPajaCommand(env: PartyHttpEnv, request: Request, comma
   } catch (err) {
     // Never the request body here: it can carry what somebody wrote, or a secret vote.
     return errorResponse(env, `PURA_PAJA_${command.toUpperCase()}`, err);
+  }
+}
+
+// ----- URBANO Sumazo ---------------------------------------------------------
+
+/** GET /api/party/sumazo: the latest match as the member holding the token may see it, or null. */
+export async function readSumazo(env: PartyHttpEnv, request: Request): Promise<Response> {
+  try {
+    return jsonResponse({ match: await env.sumazo.read(request.headers.get(PARTY_TOKEN_HEADER)) }, 200);
+  } catch (err) {
+    return errorResponse(env, "READ_SUMAZO", err);
+  }
+}
+
+/** POST /api/party/sumazo { playerIds? }: deals a match and opens its first round. */
+export async function createSumazo(env: PartyHttpEnv, request: Request): Promise<Response> {
+  const body = await readBody(request);
+  if (!body) return fail("INVALID_BODY", 400);
+  try {
+    const match = await env.sumazo.create(request.headers.get(PARTY_TOKEN_HEADER), { playerIds: body.playerIds });
+    return jsonResponse({ match }, 201);
+  } catch (err) {
+    return errorResponse(env, "CREATE_SUMAZO", err);
+  }
+}
+
+type SumazoCommand = (service: SumazoService, token: string | null, body: Record<string, unknown>) => Promise<SumazoView>;
+
+const SUMAZO_COMMANDS = new Map<string, SumazoCommand>([
+  ["play", (s, t, b) => s.play(t, b.matchId, b.round, b.moves)],
+  ["next", (s, t, b) => s.next(t, b.matchId, b.round)],
+  ["end", (s, t, b) => s.end(t, b.matchId, b.round)],
+  ["cancel", (s, t, b) => s.cancel(t, b.matchId)],
+]);
+
+export const SUMAZO_COMMAND_NAMES: readonly string[] = [...SUMAZO_COMMANDS.keys()];
+
+/** POST /api/party/sumazo/[command] { matchId, ... }: answers with the caller's new view. */
+export async function sumazoCommand(env: PartyHttpEnv, request: Request, command: string): Promise<Response> {
+  const run = SUMAZO_COMMANDS.get(command);
+  if (!run) return fail("UNKNOWN_COMMAND", 404);
+  const body = await readBody(request);
+  if (!body || typeof body.matchId !== "string") return fail("INVALID_BODY", 400);
+  try {
+    const match = await run(env.sumazo, request.headers.get(PARTY_TOKEN_HEADER), body);
+    return jsonResponse({ match }, 200);
+  } catch (err) {
+    return errorResponse(env, `SUMAZO_${command.toUpperCase()}`, err);
   }
 }

@@ -3,6 +3,7 @@ import type { ImpostorMatch } from "../../impostor/types";
 import type { Match } from "../../papelitos/types";
 import type { PizarrazoMatch } from "../../pizarrazo/types";
 import type { PuraPajaMatch } from "../../purapaja/types";
+import type { SumazoMatch } from "../../sumazo/types";
 import type { PartyRoom } from "../partyRoom";
 
 /**
@@ -53,6 +54,12 @@ export interface StoredConfesionesMatch {
 /** The same for a Pura Paja match. */
 export interface StoredPuraPajaMatch {
   match: PuraPajaMatch;
+  version: number;
+}
+
+/** The same for a Sumazo match. */
+export interface StoredSumazoMatch {
+  match: SumazoMatch;
   version: number;
 }
 
@@ -162,6 +169,11 @@ export interface PartyRepository {
   createPuraPajaMatch(match: PuraPajaMatch, actorMemberId: string): Promise<StoredPuraPajaMatch>;
   getLatestPuraPajaMatch(roomId: string): Promise<StoredPuraPajaMatch | null>;
   savePuraPajaMatch(matchId: string, expectedVersion: number, next: PuraPajaMatch): Promise<StoredPuraPajaMatch>;
+
+  /** The same three steps for Sumazo, with the same rules as Impostor's. */
+  createSumazoMatch(match: SumazoMatch, actorMemberId: string): Promise<StoredSumazoMatch>;
+  getLatestSumazoMatch(roomId: string): Promise<StoredSumazoMatch | null>;
+  saveSumazoMatch(matchId: string, expectedVersion: number, next: SumazoMatch): Promise<StoredSumazoMatch>;
 }
 
 /** Another command saved this match first; reload and run the command again. */

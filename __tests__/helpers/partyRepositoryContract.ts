@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { cancelImpostorMatch, createImpostorMatch, openVote } from "../../lib/impostor/match";
 import { cancelConfesionesMatch, createConfesionesMatch, submitAnswer as confess } from "../../lib/confesiones/match";
 import { cancelPuraPajaMatch, createPuraPajaMatch, startTurns, writeStatements } from "../../lib/purapaja/match";
+import { cancelSumazoMatch, createSumazoMatch, playMoves } from "../../lib/sumazo/match";
+import { isAdjacent } from "../../lib/sumazo/board";
 import { createPizarrazoMatch, endTurn as endPizarrazoTurn } from "../../lib/pizarrazo/match";
 import type { ImpostorMatch } from "../../lib/impostor/types";
 import {
@@ -1248,6 +1250,51 @@ export function describePartyRepositoryContract(label: string, build: () => Prom
         const next = t.deal();
         await repo.createPuraPajaMatch(next, t.host.memberId);
         expect((await repo.getLatestPuraPajaMatch(t.roomId))!.match.id).toBe(next.id);
+      });
+    });
+
+    // ----- Sumazo, the sixth game (party_game_matches) -----------------------
+
+    describe("Sumazo matches", () => {
+      async function table() {
+        const opened = await openRoom("Hosta");
+        const ids = [opened.host.memberId, (await join(opened.code, "Ana")).memberId];
+        const players = ids.map((memberId, i) => ({ memberId, displayName: `P${i}` }));
+        const deal = () => createSumazoMatch({ id: randomUUID(), roomId: opened.roomId, players, now: NOW() });
+        return { ...opened, ids, deal };
+      }
+
+      it("is created, read, saved by version and final once finished", async () => {
+        const t = await table();
+        const host = { memberId: t.host.memberId, isHost: true };
+        const match = t.deal();
+        await repo.createSumazoMatch(match, t.host.memberId);
+        expect((await repo.getRoom(t.roomId))!.activeMatch).toEqual({ id: match.id, game: "SUMAZO", status: "PLAYING" });
+        expect((await repo.getLatestSumazoMatch(t.roomId))!.match).toEqual(match);
+        expect(await repo.getLatestPuraPajaMatch(t.roomId)).toBeNull();
+        expect(await repo.getLatestImpostorMatch(t.roomId)).toBeNull();
+
+        // One real move: two equal numbers side by side on the board that was dealt.
+        const { cells } = match.round!;
+        let move: [number, number] | null = null;
+        for (let a = 0; a < 25 && !move; a++) for (let b = 0; b < 25; b++) if (isAdjacent(a, b) && cells[a] === cells[b]) move = [a, b];
+        const played = playMoves(match, host, { round: 1, moves: [move] }, match.round!.startsAt);
+        expect((await repo.saveSumazoMatch(match.id, 1, played)).version).toBe(2);
+        await expect(repo.saveSumazoMatch(match.id, 1, played)).rejects.toBeInstanceOf(MatchVersionConflictError);
+        expect((await repo.getLatestSumazoMatch(t.roomId))!.match).toEqual(played);
+
+        // A match that is still running blocks every other match, of any game.
+        await expectRoomError(repo.createSumazoMatch(t.deal(), t.host.memberId), "MATCH_ACTIVE");
+        await expectRoomError(repo.createMatch(setupMatch(t.roomId, t.host.memberId)), "MATCH_ACTIVE");
+
+        // Once it is closed the next match replaces the result, and the closed one accepts no more changes.
+        const cancelled = cancelSumazoMatch(played, host, NOW());
+        await repo.saveSumazoMatch(match.id, 2, cancelled);
+        expect((await repo.getLatestSumazoMatch(t.roomId))!.match.status).toBe("CANCELLED");
+        await expectRoomError(repo.saveSumazoMatch(match.id, 3, cancelled), "MATCH_CLOSED");
+        const next = t.deal();
+        await repo.createSumazoMatch(next, t.host.memberId);
+        expect((await repo.getLatestSumazoMatch(t.roomId))!.match.id).toBe(next.id);
       });
     });
   });
