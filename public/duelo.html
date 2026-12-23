@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Duelo de preguntas — URBANO Gaming</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<!-- Absolute paths: this page is also served at /duelo/CODE. -->
+<link rel="stylesheet" href="/session-shell.css">
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/duelo.css">
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+</head>
+<body class="duel-page ug-site">
+
+<!-- The shared header: /siteShell.js and /urbanoMenu.js draw the menu, the logo and the account icon. -->
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano"><img class="brand-mark" src="/urbano-mark.svg" alt="URBANO" /></a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>
+  </div>
+</header>
+
+<h1 class="sr-only">Duelo de preguntas</h1>
+<div id="status-banner" class="notice" role="alert" hidden></div>
+<p id="offline" class="notice notice-info" role="status" hidden></p>
+
+<main id="screen">
+  <section class="card"><p class="waiting">Cargando…</p></section>
+</main>
+
+<p id="announce" class="sr-only" aria-live="polite"></p>
+<noscript><p class="waiting">Para jugar el duelo hace falta activar JavaScript.</p></noscript>
+
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/urbanoAuth.js"></script>
+<script src="/duelo.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
+</body>
+</html>
