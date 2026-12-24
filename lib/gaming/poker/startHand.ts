@@ -3,6 +3,7 @@ import type { PokerRepository } from "./db/pokerRepository";
 import type { PokerHandRecord, StartPokerHandResult } from "./types";
 import { PokerTableNotFoundError, NotEnoughSeatedPlayersError, PokerDealerSeatError, PokerPlayersAwayError } from "./types";
 import { buildStandardDeck, shuffleDeck } from "./deck";
+import { recordStandingsBestEffort } from "./standings";
 import {
   computeDealerSeatNumber,
   computeDealingOrder,
@@ -38,6 +39,9 @@ export async function startHand(
   if (!table) {
     throw new PokerTableNotFoundError();
   }
+
+  // Before the next hand is dealt (so a failed attempt after the last one is made up for): who has gone out, and where they finished.
+  await recordStandingsBestEffort(repo, pokerTableId, { table });
 
   const seats = await repo.listSeatsForTable(pokerTableId);
   const withChips = seats.filter((s) => s.stack > 0);

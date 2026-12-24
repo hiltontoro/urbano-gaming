@@ -278,7 +278,7 @@
     // setup and request faults, rare but shown as the server sends them
     "Poker table max seats must be an integer between 2 and 5.": "La mesa tiene que ser de 2 a 5 asientos.",
     "Server misconfiguration: Supabase credentials not set.": "El servicio no está disponible en este momento.",
-    "Request body must be valid JSON.": "La solicitud no es válida.", "displayName is required and must be a string.": "Falta tu nombre.",
+    "Request body must be valid JSON.": "La solicitud no es válida.", "displayName is required and must be a string.": "Falta tu nombre.", "displayName must be a string.": "El nombre tiene que ser texto.",
     "A Bearer token is required in the Authorization header.": "Falta tu acceso a la mesa.",
 
     // the two older Poker pages that stand on their own (poker-table.html, poker-host.html)
@@ -287,7 +287,26 @@
     "Configure the table, then start each Hand. Cards stay private to each player's own device.": "Configurá la mesa y repartí cada mano. Cada quien ve sus cartas en su celular.",
     "Players join at": "Los jugadores entran en", "with this code.": "con este código.",
     "Joining…": "Entrando…", "Room code and name are required.": "Faltan el código de la sala y tu nombre.",
-    "Poker Table — URBANO Gaming": "Mesa de Poker — URBANO Gaming", "Poker Host — URBANO Gaming": "Anfitrión de Poker — URBANO Gaming"
+    "Poker Table — URBANO Gaming": "Mesa de Poker — URBANO Gaming", "Poker Host — URBANO Gaming": "Anfitrión de Poker — URBANO Gaming",
+    // a table that keeps each player's history: it seats signed-in URBANO accounts only
+    "This table keeps each player's history, so you need your URBANO account to sit down.": "Esta mesa guarda el historial de cada jugador: necesitás tu cuenta URBANO para sentarte.",
+    "This table keeps each player's history. You will sit as": "Esta mesa guarda el historial de cada jugador. Te sentás como",
+    "This game has already started. If you were playing, sign in and tap any free seat to come back to yours.": "Esta partida ya empezó. Si estabas jugando, iniciá sesión y tocá cualquier lugar libre para volver al tuyo.",
+    "Sign in with your URBANO account": "Iniciar sesión con tu cuenta URBANO",
+    "Sign in with your URBANO account to sit at this table.": "Iniciá sesión con tu cuenta URBANO para sentarte en esta mesa.",
+    "Finish your URBANO profile first, then try again.": "Primero completá tu perfil de URBANO y probá de nuevo.",
+    "This game has already started, so no new players can sit down.": "Esta partida ya empezó: no se pueden sumar jugadores nuevos.",
+    "This table keeps your history: sign in with your URBANO Gaming account to take a seat.": "Esta mesa guarda tu historial: iniciá sesión con tu cuenta de URBANO Gaming para sentarte.",
+    "Finish your URBANO Gaming profile before taking a seat at this table.": "Completá tu perfil de URBANO Gaming antes de sentarte en esta mesa.",
+    "This table keeps a record and its game has already started: no new players can sit down.": "Esta mesa guarda el registro y su partida ya empezó: no se pueden sumar jugadores nuevos.",
+    "This table keeps each player's history. Join it from the main page with your URBANO account.": "Esta mesa guarda el historial de cada jugador. Entrá desde la página principal con tu cuenta URBANO.",
+    "Join with your URBANO account": "Entrar con tu cuenta URBANO",
+    "My poker history": "Mi historial de póker",
+    "Sign in with your URBANO Gaming account to see your poker history.": "Iniciá sesión con tu cuenta de URBANO Gaming para ver tu historial de póker.",
+    "Finish your URBANO Gaming profile to see your poker history.": "Completá tu perfil de URBANO Gaming para ver tu historial de póker.",
+    "Failed to read poker history.": "No se pudo leer tu historial de póker.",
+    "Keep each player's history": "Guardar el historial de cada jugador",
+    "Players sit down with their URBANO account and where each one finishes is kept. Nobody new can sit once the first hand is dealt.": "Los jugadores se sientan con su cuenta URBANO y se guarda en qué puesto termina cada uno. Cuando se reparte la primera mano, no entra nadie nuevo."
   };
 
   // ---- cards, hands and result lines at the poker table ---------------------------------------------------------------------------

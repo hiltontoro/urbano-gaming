@@ -12,7 +12,8 @@ import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepo
  * returned here is still this table's entire host authority.
  * Body fields are all optional gameplay config (maxSeats, startingStack,
  * smallBlind, bigBlind) — createTable.ts applies sane defaults and
- * validates whatever is supplied.
+ * validates whatever is supplied. recordsHistory: true makes a table with history: its seats belong to signed-in members
+ * and what is played there is kept against their accounts (only the creator, who is signed in already, can ask for it).
  */
 export async function POST(request: Request) {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -36,8 +37,9 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const { maxSeats, startingStack, smallBlind, bigBlind } = body;
-  const config: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number } = {};
+  const { maxSeats, startingStack, smallBlind, bigBlind, recordsHistory } = body;
+  const config: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number; recordsHistory?: boolean } = {};
+  if (recordsHistory === true) config.recordsHistory = true;
   if (typeof maxSeats === "number") config.maxSeats = maxSeats;
   if (typeof startingStack === "number") config.startingStack = startingStack;
   if (typeof smallBlind === "number") config.smallBlind = smallBlind;

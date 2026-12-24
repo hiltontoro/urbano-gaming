@@ -591,6 +591,8 @@
     <p class="msg" id="join-msg"></p>
     <!-- Only after a table refused a name: it may be the person's own table, opened from another phone. -->
     <p class="own-table-line" id="poker-own-table" style="display:none;"><a href="/host.html?experience=poker">Is this your table? Open it from Host</a></p>
+    <!-- Only after a table that keeps each player's history: it seats signed-in accounts, and this page has no sign-in. -->
+    <p class="own-table-line" id="poker-history-entry" style="display:none;"><a href="/participant.html">Join with your URBANO account</a></p>
   </div>
 
   <!-- The chair is picked on the table PokerParticipant.renderSeatPicker() draws here; nothing is joined until a free one is tapped. -->
@@ -635,6 +637,9 @@ const FORM_ERRORS = [
   "This poker table is closed.",
   "No poker table exists for this id.",
 ];
+// A table that keeps each player's history seats signed-in accounts, and this guest-only page has no sign-in: it sends the player to
+// the main page, where the sign-in lives.
+const HISTORY_TABLE_MESSAGE = "This table keeps each player's history. Join it from the main page with your URBANO account.";
 // Changes every time the seat choice is opened or put away, so a late answer is ignored.
 let seatVisit = 0;
 
@@ -649,6 +654,7 @@ function showJoinForm(error) {
   msg.textContent = error || "";
   // A name already seated may be their own chair at their own table.
   document.getElementById("poker-own-table").style.display = error === "This display name is already seated at this table." ? "" : "none";
+  document.getElementById("poker-history-entry").style.display = error === HISTORY_TABLE_MESSAGE ? "" : "none";
 }
 
 async function chooseSeat(roomCode, displayName) {
@@ -697,6 +703,7 @@ async function chooseSeat(roomCode, displayName) {
   const seats = await PokerParticipant.renderSeatPicker(picker, options);
   // No such table: the code is what needs fixing.
   if (visit === seatVisit && seats.status === 404) showJoinForm((seats.json && seats.json.error) || "No poker table exists for this id.");
+  if (visit === seatVisit && seats.status === 200 && seats.json && seats.json.recordsHistory === true) showJoinForm(HISTORY_TABLE_MESSAGE);
 }
 
 document.getElementById("btn-join").addEventListener("click", async () => {

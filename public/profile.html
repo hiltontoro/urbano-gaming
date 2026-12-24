@@ -147,6 +147,20 @@
   .part-edit { display: inline-block; margin-top: 6px; font-size: 13.5px; font-weight: 700; text-decoration: underline; padding: 10px 0; min-height: 44px; }
   .part-edit:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 
+  /* My participations, one section per experience (Predictions, Poker). Poker rows: the table, where the player finished, and what was played. */
+  .part-section + .part-section { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .part-section-title { margin: 0 0 6px; font-size: 17px; font-weight: 800; }
+  #profile-poker { scroll-margin-top: 132px; } /* the page header stays on top: arriving from the table screen must not hide the Poker title under it */
+  .poker-stats { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 12px 0 0; padding: 0; font-size: 13.5px; font-weight: 700; }
+  .poker-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; }
+  .poker-item { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg-card); min-width: 0; }
+  .poker-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin: 0 0 6px; }
+  .poker-item h4 { margin: 0; font-size: 16px; font-weight: 800; overflow-wrap: anywhere; }
+  .poker-badge { font-size: 12px; font-weight: 700; padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap; }
+  .poker-badge.is-playing { color: var(--ink); border-color: var(--ink); }
+  .poker-badge.is-won { color: var(--gold); border-color: var(--gold); }
+  .poker-meta { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0; font-size: 13.5px; color: var(--muted); }
+
   footer {
     max-width: 720px; margin: 48px auto 0; padding: 20px; text-align: center;
     color: var(--muted); font-size: 12px; border-top: 1px solid var(--line);
@@ -402,6 +416,25 @@
     "profile.part.none.scorer": "Ningún jugador marcará",
     "profile.part.none.minute": "No habrá goles en tiempo reglamentario",
     "profile.part.scorerUnknown": "jugador no disponible",
+    "profile.part.score.heading": "Predicciones",
+    "profile.part.poker.heading": "Póker",
+    "profile.part.poker.intro": "Las mesas que guardan historial y en las que te sentaste con tu cuenta.",
+    "profile.part.poker.loading": "Cargando tu historial de póker…",
+    "profile.part.poker.err": "No pudimos cargar tu historial de póker. Recargá la página para intentar de nuevo.",
+    "profile.part.poker.empty": "Todavía no jugaste en una mesa de póker que guarde historial. Cuando lo hagas, aparece acá.",
+    "profile.part.poker.truncated": "Últimas {n} mesas. Hay mesas anteriores que no se muestran aquí.",
+    "profile.part.poker.stat.tables": "Mesas jugadas: {n}",
+    "profile.part.poker.stat.wins": "Victorias: {n}",
+    "profile.part.poker.stat.best": "Mejor puesto: {n}",
+    "profile.part.poker.table": "Mesa {code}",
+    "profile.part.poker.playing": "Jugando ahora",
+    "profile.part.poker.won": "Ganaste",
+    "profile.part.poker.place": "Puesto {place} de {players}",
+    "profile.part.poker.noPlace": "Sin puesto registrado",
+    "profile.part.poker.players.one": "1 jugador",
+    "profile.part.poker.players.other": "{n} jugadores",
+    "profile.part.poker.blinds": "Ciegas {small}/{big}",
+    "profile.part.poker.chips": "Fichas {from} → {to}",
     "profile.err": "No pudimos cargar tu perfil. Recargá la página para intentar de nuevo."
   };
   var SERVER = {};
@@ -622,6 +655,84 @@ async function loadParticipations(host, mine) {
   host.replaceChildren(...notes, ul);
 }
 
+// ---- My participations, Poker: the tables that keep a history, from the authenticated read-only route (nothing is sent to it but the session). ----
+const POKER_HASH = "#poker"; // the table screen's «My poker history» button lands here: the participations open, at the Poker section
+
+function formatPokerDate(iso) {
+  // Same time-zone policy as everywhere on the page (Tegucigalpa); only the order and language of the numbers follow the page language.
+  return new Date(iso).toLocaleDateString(UrbanoI18n.locale(), { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Tegucigalpa" });
+}
+
+const pokerNumber = (n) => Number(n).toLocaleString(UrbanoI18n.locale());
+const isCount = (n) => Number.isInteger(n) && n >= 0;
+
+function pokerBadge(row) {
+  const badge = make("span", "poker-badge");
+  if (row.status === "playing") { badge.classList.add("is-playing"); return setText(badge, "profile.part.poker.playing"); }
+  if (row.finishPlace === 1) { badge.classList.add("is-won"); return setText(badge, "profile.part.poker.won"); }
+  if (Number.isInteger(row.finishPlace) && row.finishPlace > 1) return setText(badge, "profile.part.poker.place", { place: row.finishPlace, players: row.players });
+  return setText(badge, "profile.part.poker.noPlace");
+}
+
+function renderPokerTable(row) {
+  const item = make("li", "poker-item");
+  item.setAttribute("data-poker-table", row.roomCode);
+  const head = make("div", "poker-item-head");
+  head.appendChild(setText(document.createElement("h4"), "profile.part.poker.table", { code: row.roomCode }));
+  head.appendChild(document.createTextNode(" ")); // a real space between the pieces, so a screen reader hears them apart
+  head.appendChild(pokerBadge(row));
+  item.appendChild(head);
+  const pieces = [];
+  if (validTime(row.playedAt)) {
+    const date = document.createElement("span");
+    date.setAttribute("data-poker-date", row.playedAt);
+    date.textContent = formatPokerDate(row.playedAt);
+    pieces.push(date);
+  }
+  if (isCount(row.players)) pieces.push(setText(document.createElement("span"), row.players === 1 ? "profile.part.poker.players.one" : "profile.part.poker.players.other", { n: row.players }));
+  if (isCount(row.smallBlind) && isCount(row.bigBlind)) pieces.push(setText(document.createElement("span"), "profile.part.poker.blinds", { small: pokerNumber(row.smallBlind), big: pokerNumber(row.bigBlind) }));
+  if (isCount(row.startingStack) && isCount(row.finalStack)) pieces.push(setText(document.createElement("span"), "profile.part.poker.chips", { from: pokerNumber(row.startingStack), to: pokerNumber(row.finalStack) }));
+  const meta = make("p", "poker-meta");
+  pieces.forEach((piece, i) => { if (i > 0) meta.appendChild(document.createTextNode(" ")); meta.appendChild(piece); });
+  item.appendChild(meta);
+  return item;
+}
+
+async function loadPokerHistory(host, mine) {
+  host.replaceChildren(make("p", "msg", "profile.part.poker.loading"));
+  let result;
+  try {
+    const token = await UrbanoAuth.getAccessToken();
+    const response = await fetch("/api/gaming/poker/history", { headers: token ? { authorization: "Bearer " + token } : {}, cache: "no-store" });
+    if (!response.ok) throw new Error("poker history " + response.status);
+    result = await response.json();
+  } catch (err) {
+    if (mine !== generation) return;
+    console.error("Profile: failed to load the poker history:", err);
+    host.replaceChildren(make("p", "msg", "profile.part.poker.err"));
+    return;
+  }
+  if (mine !== generation) return;
+  const rows = (Array.isArray(result && result.tables) ? result.tables : []).filter((row) => row && typeof row === "object" && typeof row.roomCode === "string");
+  if (rows.length === 0) { host.replaceChildren(make("p", "msg", "profile.part.poker.empty")); return; }
+  const summary = result.summary && typeof result.summary === "object" ? result.summary : {};
+  const stats = make("ul", "poker-stats");
+  stats.setAttribute("data-poker-stats", "");
+  stats.appendChild(setText(document.createElement("li"), "profile.part.poker.stat.tables", { n: isCount(summary.tablesPlayed) ? summary.tablesPlayed : rows.length }));
+  stats.appendChild(setText(document.createElement("li"), "profile.part.poker.stat.wins", { n: isCount(summary.wins) ? summary.wins : 0 }));
+  stats.appendChild(setText(document.createElement("li"), "profile.part.poker.stat.best", { n: Number.isInteger(summary.bestPlace) && summary.bestPlace > 0 ? summary.bestPlace : "—" }));
+  const list = make("ul", "poker-list");
+  for (const row of rows) list.appendChild(renderPokerTable(row));
+  const parts = [stats, list];
+  if (result.truncated === true) {
+    const note = make("p", "msg part-limit part-truncated");
+    note.setAttribute("role", "status");
+    setText(note, "profile.part.poker.truncated", { n: rows.length });
+    parts.push(note);
+  }
+  host.replaceChildren(...parts);
+}
+
 function formatMemberSince(iso) {
   // The time-zone policy matches the Home page (Tegucigalpa); only the language of the month name follows the page language.
   return new Date(iso).toLocaleDateString(UrbanoI18n.locale(), { year: "numeric", month: "long", day: "numeric", timeZone: "America/Tegucigalpa" });
@@ -669,10 +780,24 @@ function renderProfile(profile, mine) {
   const participations = make("div", "card");
   participations.setAttribute("data-participations", "");
   participations.appendChild(make("h2", "", "profile.part.heading"));
-  participations.appendChild(make("p", "msg", "profile.part.intro"));
+  // One section per experience, each filled (and failing) on its own: a slow or broken one never hides the other.
+  const scoreSection = make("section", "part-section");
+  scoreSection.setAttribute("data-participations-section", "score");
+  scoreSection.appendChild(make("h3", "part-section-title", "profile.part.score.heading"));
+  scoreSection.appendChild(make("p", "msg", "profile.part.intro"));
   const participationsHost = document.createElement("div");
   participationsHost.setAttribute("aria-live", "polite");
-  participations.appendChild(participationsHost);
+  scoreSection.appendChild(participationsHost);
+  participations.appendChild(scoreSection);
+  const pokerSection = make("section", "part-section");
+  pokerSection.id = "profile-poker";
+  pokerSection.setAttribute("data-participations-section", "poker");
+  pokerSection.appendChild(make("h3", "part-section-title", "profile.part.poker.heading"));
+  pokerSection.appendChild(make("p", "msg", "profile.part.poker.intro"));
+  const pokerHost = document.createElement("div");
+  pokerHost.setAttribute("aria-live", "polite");
+  pokerSection.appendChild(pokerHost);
+  participations.appendChild(pokerSection);
 
   const editor = make("div", "card");
   editor.id = "profile-editor";
@@ -684,9 +809,23 @@ function renderProfile(profile, mine) {
   editor.className="profile-editor-content";
   const info=document.createElement("div");info.append(identity,editor);
   participations.className="profile-participations-content";
-  body.replaceChildren(collapsible(t("profile.heading"),info,true),collapsible(t("profile.part.heading"),participations,false));
+  const wantsPoker = window.location.hash === POKER_HASH;
+  body.replaceChildren(collapsible(t("profile.heading"),info,true),collapsible(t("profile.part.heading"),participations,wantsPoker));
   if (window.UrbanoProfileEditor) window.UrbanoProfileEditor.mount(editor, profile);
   loadParticipations(participationsHost, mine);
+  const pokerLoaded = loadPokerHistory(pokerHost, mine);
+  if (wantsPoker) {
+    // The editor above fills in after the first paint and pushes the Poker section down, so the page goes there again a few times while
+    // it settles. The first thing the person does with the page themselves (scroll, tap, key) ends it.
+    let moved = false;
+    const stop = () => { moved = true; };
+    for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, stop, { once: true, passive: true });
+    const goToPoker = () => { if (!moved && mine === generation && typeof pokerSection.scrollIntoView === "function") pokerSection.scrollIntoView(); };
+    goToPoker();
+    pokerLoaded.then(goToPoker);
+    setTimeout(goToPoker, 400);
+    setTimeout(goToPoker, 1200);
+  }
 }
 
 // Every build is numbered. Signing out, signing in as someone else, or a slow answer for a previous person is dropped instead of being
@@ -742,6 +881,7 @@ UrbanoI18n.onChange(() => {
   renderTimeNodes(body);
   const since = body.querySelector("[data-since]");
   if (since) since.textContent = formatMemberSince(since.getAttribute("data-since"));
+  for (const date of body.querySelectorAll("[data-poker-date]")) date.textContent = formatPokerDate(date.getAttribute("data-poker-date"));
 });
 </script>
 

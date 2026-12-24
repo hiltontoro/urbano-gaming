@@ -12,6 +12,7 @@ import type {
   PokerHandActionRecord,
   PokerHandResultRecord,
   PokerActionType,
+  PokerMemberHistoryRow,
 } from "../types";
 import {
   PokerRoomCodeCollisionError,
@@ -21,6 +22,7 @@ import {
   PokerSeatTakenError,
   PokerInvalidSeatError,
   PokerDisplayNameTakenError,
+  PokerAccountRequiredError,
   NotEnoughSeatedPlayersError,
   InvalidDeckError,
   PokerHandNotFoundError,
@@ -46,6 +48,8 @@ function mapTable(row: any): PokerTableRecord {
     startingStack: row.starting_stack,
     smallBlind: row.small_blind,
     bigBlind: row.big_blind,
+    // A database that does not have the column yet (20261222200000) answers without it: every table is an ordinary table.
+    recordsHistory: row.records_history === true,
   };
 }
 
@@ -62,6 +66,10 @@ function mapSeat(row: any): PokerSeatRecord {
     isHost: row.is_host === true,
     // A database that does not have the column yet (20261220120000) answers without it: nobody is away, and play goes on as before.
     missedTurns: typeof row.missed_turns === "number" ? row.missed_turns : 0,
+    // Same for this column (20261222200000): without it nobody is tied to an account.
+    gamingMemberId: typeof row.gaming_member_id === "string" ? row.gaming_member_id : null,
+    finishPlace: typeof row.finish_place === "number" ? row.finish_place : null,
+    bustedHandOrdinal: typeof row.busted_hand_ordinal === "number" ? row.busted_hand_ordinal : null,
   };
 }
 
@@ -135,6 +143,7 @@ function translateNamedError(error: { code?: string; message?: string }): Error 
     ["POKER_TABLE_FULL", () => new PokerTableFullError()],
     ["POKER_SEAT_TAKEN", () => new PokerSeatTakenError()],
     ["POKER_SEAT_INVALID", () => new PokerInvalidSeatError()],
+    ["POKER_ACCOUNT_REQUIRED", () => new PokerAccountRequiredError()],
     ["NOT_ENOUGH_SEATED_PLAYERS", () => new NotEnoughSeatedPlayersError()],
     ["INVALID_DECK", () => new InvalidDeckError()],
     ["POKER_HAND_NOT_FOUND", () => new PokerHandNotFoundError()],
@@ -185,6 +194,9 @@ export class SupabasePokerRepository implements PokerRepository {
       p_starting_stack: record.startingStack,
       p_small_blind: record.smallBlind,
       p_big_blind: record.bigBlind,
+      // Sent only for a table with history, so an ordinary table is created exactly as before, also by a database that does
+      // not have the argument yet (20261222200000).
+      ...(record.recordsHistory ? { p_records_history: true } : {}),
     });
     if (error) {
       if (error.code === "23505" && error.message.includes("poker_tables_room_code_active_unique")) {
@@ -225,7 +237,8 @@ export class SupabasePokerRepository implements PokerRepository {
     participantToken: string;
     seatNumber?: number;
     isHost?: boolean;
-  }): Promise<Omit<PokerSeatRecord, "isHost">> {
+    gamingMemberId?: string;
+  }): Promise<Omit<PokerSeatRecord, "isHost" | "gamingMemberId">> {
     const { data, error } = await this.client.rpc("join_poker_table_atomically", {
       p_poker_seat_id: randomUUID(),
       p_poker_table_id: input.pokerTableId,
@@ -236,6 +249,8 @@ export class SupabasePokerRepository implements PokerRepository {
       // Both sent only when asked for, so a plain join also works against the six-argument function.
       ...(input.seatNumber === undefined ? {} : { p_seat_number: input.seatNumber }),
       ...(input.isHost ? { p_is_host: true } : {}),
+      // Only for a member sitting at a table with history; a plain join never mentions it.
+      ...(input.gamingMemberId === undefined ? {} : { p_gaming_member_id: input.gamingMemberId }),
     });
 
     if (error) {
@@ -265,6 +280,68 @@ export class SupabasePokerRepository implements PokerRepository {
       .order("seat_number");
     if (error) throw error;
     return (data ?? []).map(mapSeat);
+  }
+
+  async recordStandings(input: {
+    pokerTableId: string;
+    standings: Array<{ seatNumber: number; finishPlace: number; bustedHandOrdinal: number | null }>;
+  }): Promise<void> {
+    // One statement per seat, and only where no place is recorded yet: the first write wins (migration 20261222200000).
+    for (const standing of input.standings) {
+      const { error } = await this.client
+        .from("poker_seats")
+        .update({ finish_place: standing.finishPlace, busted_hand_ordinal: standing.bustedHandOrdinal })
+        .eq("poker_table_id", input.pokerTableId)
+        .eq("seat_number", standing.seatNumber)
+        .is("finish_place", null);
+      if (error) throw error;
+    }
+  }
+
+  async listMemberHistory(gamingMemberId: string, limit: number): Promise<PokerMemberHistoryRow[]> {
+    const { data: seats, error: seatsError } = await this.client
+      .from("poker_seats")
+      .select("poker_table_id, joined_at, stack, finish_place")
+      .eq("gaming_member_id", gamingMemberId)
+      .order("joined_at", { ascending: false })
+      .limit(limit);
+    // A database without the column (20261222200000) has no seat tied to a member: there is no history to list.
+    if (seatsError && seatsError.code === "42703") return [];
+    if (seatsError) throw seatsError;
+    if (!seats || seats.length === 0) return [];
+
+    const tableIds = seats.map((row: any) => row.poker_table_id as string);
+    const { data: tables, error: tablesError } = await this.client
+      .from("poker_tables")
+      .select("poker_table_id, room_code, max_seats, closed_at, starting_stack, small_blind, big_blind")
+      .in("poker_table_id", tableIds);
+    if (tablesError) throw tablesError;
+    // Only the table id of every seat is read, to count how many players sat; nobody's name, token or place leaves here.
+    const { data: allSeats, error: countError } = await this.client.from("poker_seats").select("poker_table_id").in("poker_table_id", tableIds);
+    if (countError) throw countError;
+
+    const tableById = new Map((tables ?? []).map((row: any) => [row.poker_table_id as string, row]));
+    const players = new Map<string, number>();
+    for (const row of allSeats ?? []) players.set((row as any).poker_table_id, (players.get((row as any).poker_table_id) ?? 0) + 1);
+
+    return seats.flatMap((row: any) => {
+      const table: any = tableById.get(row.poker_table_id);
+      if (!table) return [];
+      return [
+        {
+          roomCode: table.room_code,
+          joinedAt: row.joined_at,
+          closedAt: table.closed_at,
+          maxSeats: table.max_seats,
+          startingStack: table.starting_stack,
+          smallBlind: table.small_blind,
+          bigBlind: table.big_blind,
+          playersAtTable: players.get(row.poker_table_id) ?? 1,
+          stack: row.stack,
+          finishPlace: typeof row.finish_place === "number" ? row.finish_place : null,
+        },
+      ];
+    });
   }
 
   async recordMissedTurn(input: { pokerTableId: string; seatNumber: number; previous: number }): Promise<boolean> {

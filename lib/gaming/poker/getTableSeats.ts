@@ -16,6 +16,8 @@ export async function getTableSeats(repo: PokerRepository, roomCode: string): Pr
   }
 
   const seats = await repo.listSeatsForTable(table.pokerTableId);
+  // Keys only a table with history has: an ordinary table's answer keeps exactly the shape it always had.
+  const started = table.recordsHistory ? (await repo.getMostRecentHandForTable(table.pokerTableId)) !== null : false;
 
   return {
     maxSeats: seatCapacity(table.maxSeats),
@@ -23,5 +25,7 @@ export async function getTableSeats(repo: PokerRepository, roomCode: string): Pr
     seats: seats
       .filter((s) => isPokerSeatNumber(s.seatNumber))
       .map((s) => ({ seatNumber: s.seatNumber, displayName: s.displayName })),
+    ...(table.recordsHistory ? { recordsHistory: true as const } : {}),
+    ...(started ? { started: true as const } : {}),
   };
 }

@@ -142,6 +142,7 @@ export async function getTableState(
     startingStack: table.startingStack,
     smallBlind: table.smallBlind,
     bigBlind: table.bigBlind,
+    recordsHistory: table.recordsHistory,
     seats: seatSummaries,
     currentHandId: currentHand?.pokerHandId ?? null,
     currentHandOrdinal: currentHand?.handOrdinal ?? null,

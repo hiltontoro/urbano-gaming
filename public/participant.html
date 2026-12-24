@@ -1023,6 +1023,9 @@ let participantState = { sessionId: null, participantId: null, participantToken:
 let pokerSeatState = null;
 // Changes every time the Poker seat choice is opened or put away, so a late join answer is ignored.
 let seatVisit = 0;
+// The seat choice on screen right now (its options), so that signing in or out redraws it: a table that keeps history says
+// under whose name the player would sit. null when no seat choice is open.
+let openSeatChoice = null;
 // "SESSION" | "POKER_TABLE" | null — see ACTIVE_RUNTIME_TYPE_KEY above. Two more for the creator of a Poker table:
 // "POKER_HOST" (their screen with nobody's cards) and "POKER_SEAT_CHOICE" (they are choosing their own chair).
 let activeRuntimeType = null;
@@ -1543,6 +1546,10 @@ const KNOWN_POKER_ERRORS = [
   { test: (m) => m === "That seat does not exist at this table.", text: "That seat does not exist at this table." },
   { test: (m) => m === "Display name cannot be empty.", text: "Please enter a display name." },
   { test: (m) => m === "Display name cannot exceed 40 characters.", text: "That name is too long — please use 40 characters or fewer." },
+  // A table that keeps each player's history (see the seat choice): sign in first, finish the profile, and no seat after the start.
+  { test: (m) => m === "This table keeps your history: sign in with your URBANO Gaming account to take a seat.", text: "Sign in with your URBANO account to sit at this table." },
+  { test: (m) => m === "Finish your URBANO Gaming profile before taking a seat at this table.", text: "Finish your URBANO profile first, then try again." },
+  { test: (m) => m === "This table keeps a record and its game has already started: no new players can sit down.", text: "This game has already started, so no new players can sit down." },
 ];
 
 function translateKnownPokerError(raw) {
@@ -1634,6 +1641,7 @@ function showJoinForm() {
 
 function closeSeatPicker() {
   seatVisit++;
+  openSeatChoice = null;
   document.getElementById("poker-seat-panel").style.display = "none";
   document.getElementById("poker-seat-picker").innerHTML = "";
   document.getElementById("btn-leave-seats").disabled = false;
@@ -1657,6 +1665,16 @@ const POKER_FORM_ERRORS = [
   "No poker table exists for this id.",
 ];
 
+// The signed-in account's token, or null. Only a table that keeps history is joined with it.
+async function accountAccessToken() {
+  if (typeof UrbanoAuth === "undefined") return null;
+  try {
+    return (await UrbanoAuth.getAccessToken()) || null;
+  } catch (e) {
+    return null;
+  }
+}
+
 function openSeatPicker(roomCode, displayName) {
   closeSeatPicker();
   const visit = seatVisit;
@@ -1672,11 +1690,28 @@ function openSeatPicker(roomCode, displayName) {
   }
   const options = {
     roomCode,
+    // At a table that keeps history: the account's name (the seat is taken under it) and the way to sign in.
+    accountName,
+    signIn: () => {
+      if (typeof UrbanoAuth !== "undefined" && typeof UrbanoAuth.openSignIn === "function") UrbanoAuth.openSignIn({ mode: "login" });
+    },
+    // The player's own record of the tables they have played (a table that keeps history shows the way to it).
+    openHistory: () => window.location.assign("/profile.html#poker"), // «Mis participaciones» → Póker, in the member's profile
     // The module ignores further taps until this promise settles.
-    onPick: async (seatNumber) => {
+    onPick: async (seatNumber, info) => {
       renderNotice(null);
       back.disabled = toTable.disabled = true; // the join is on its way: leaving now could leave a chair taken by nobody
-      const r = await PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken);
+      // A table that keeps history is joined with the account (never as a guest); an ordinary table never sees the token.
+      const keepsHistory = !!(info && info.recordsHistory);
+      const accessToken = keepsHistory ? await accountAccessToken() : null;
+      if (keepsHistory && !accessToken) {
+        if (visit === seatVisit) {
+          back.disabled = toTable.disabled = false;
+          renderNotice({ category: "validation", message: "Sign in with your URBANO account to sit at this table." });
+        }
+        return;
+      }
+      const r = await PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken, accessToken);
       if (visit !== seatVisit) return;
       back.disabled = toTable.disabled = false;
       show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
@@ -1695,6 +1730,7 @@ function openSeatPicker(roomCode, displayName) {
       await PokerParticipant.renderSeatPicker(picker, options);
     },
   };
+  openSeatChoice = { picker, options, visit };
   renderNotice(null);
   document.getElementById("join-panel").style.display = "none";
   document.getElementById("game-panels").style.display = "none";
@@ -4377,6 +4413,14 @@ if (typeof UrbanoAuth !== "undefined") {
   UrbanoAuth.attachSignInButton(document.getElementById("trivia-signin"), document.getElementById("trivia-signin-status"));
   UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; });
   UrbanoAuth.onIdentityChange(initGamingAuthPrefill);
+  // Whoever signs in (or out) while choosing a seat sees the table's note change at once: who they would sit as.
+  UrbanoAuth.onIdentityChange(() => {
+    const open = openSeatChoice;
+    if (open && open.visit === seatVisit) {
+      renderNotice(null); // a refusal that asked for the account is answered by the account
+      PokerParticipant.renderSeatPicker(open.picker, open.options);
+    }
+  });
 }
 renderSyncDebug();
 // Participant Unified Entry Slice 002: mirrors the pre-Slice-002

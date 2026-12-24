@@ -1,6 +1,7 @@
 import type { PokerRepository } from "./db/pokerRepository";
 import type { CloseTableResult } from "./types";
 import { PokerTableNotFoundError } from "./types";
+import { recordStandingsBestEffort } from "./standings";
 
 /**
  * CLOSE_TABLE command handler — Poker End Table Lifecycle Slice. Makes
@@ -22,6 +23,9 @@ export async function closeTable(
   }
 
   const { closedAt, alreadyClosed } = await repo.closeTable(pokerTableId);
+
+  // A table with history now has its final standings: everyone still holding chips is placed by stack.
+  await recordStandingsBestEffort(repo, pokerTableId, { table, tableOver: true });
 
   return { pokerTableId, closedAt, alreadyClosed };
 }

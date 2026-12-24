@@ -1,11 +1,15 @@
 import { generateHostToken as generateParticipantToken } from "../../session/hostToken";
 import type { PokerRepository } from "./db/pokerRepository";
-import type { JoinPokerTableResult } from "./types";
+import type { JoinPokerTableResult, PokerMemberIdentity } from "./types";
 import {
   PokerTableNotFoundError,
   PokerEmptyDisplayNameError,
   PokerDisplayNameTooLongError,
   PokerInvalidSeatError,
+  PokerAccountRequiredError,
+  PokerProfileIncompleteError,
+  PokerDisplayNameTakenError,
+  PokerTableStartedError,
 } from "./types";
 import { isPokerSeatNumber } from "./pokerRules";
 
@@ -22,6 +26,13 @@ import { isPokerSeatNumber } from "./pokerRules";
  * hostToken is what the creator of the table sends to have the chair marked
  * as theirs, so RESUME can give it back on another phone. Anything but this
  * table's own host token is ignored.
+ *
+ * TABLES WITH HISTORY. Such a table seats only signed-in members, so the seat can be kept against the member's account:
+ * resolveMember is asked who is calling (the route reads the request) and ONLY for a table with history — an ordinary table
+ * never looks anybody up. The seat then carries the member's own display name, never the typed one: a person cannot sit under
+ * another person's name in a record that outlives the night. A member who already holds a seat at the table gets that same
+ * seat back (another phone, a page that was lost), with the same token, so a member never holds two. Once the first hand is
+ * dealt a new member can no longer sit down (the finishing places only mean something among the same people).
  */
 
 const MAX_DISPLAY_NAME_LENGTH = 40;
@@ -31,6 +42,14 @@ function validateAndTrimDisplayName(displayName: string): string {
   if (trimmed.length === 0) throw new PokerEmptyDisplayNameError();
   if (trimmed.length > MAX_DISPLAY_NAME_LENGTH) throw new PokerDisplayNameTooLongError();
   return trimmed;
+}
+
+const MAX_NAME_ATTEMPTS = 6;
+
+/** "Name 2", cut so the whole stays within the seat-name limit. */
+function numberedName(name: string, n: number): string {
+  const suffix = ` ${n}`;
+  return `${name.slice(0, MAX_DISPLAY_NAME_LENGTH - suffix.length).trimEnd()}${suffix}`;
 }
 
 function normalizeDisplayName(trimmedDisplayName: string): string {
@@ -44,11 +63,14 @@ function normalizeRoomCode(roomCode: string): string {
 export async function joinTable(
   repo: PokerRepository,
   roomCode: string,
-  displayName: string,
+  displayName: string | undefined,
   seatNumber?: number,
-  hostToken?: string
+  hostToken?: string,
+  resolveMember?: () => Promise<PokerMemberIdentity>
 ): Promise<JoinPokerTableResult> {
-  const trimmedDisplayName = validateAndTrimDisplayName(displayName);
+  // First, as ever: a typed name is checked before the table is even looked up. At a table with history it is then replaced
+  // by the member's own name, so a caller may leave it out; an ordinary table without one is refused once it has been found.
+  if (displayName !== undefined) validateAndTrimDisplayName(displayName);
   if (seatNumber !== undefined && !isPokerSeatNumber(seatNumber)) {
     throw new PokerInvalidSeatError();
   }
@@ -59,14 +81,51 @@ export async function joinTable(
     throw new PokerTableNotFoundError();
   }
 
-  const seat = await repo.joinTable({
-    pokerTableId: table.pokerTableId,
-    displayName: trimmedDisplayName,
-    normalizedDisplayName: normalizeDisplayName(trimmedDisplayName),
-    participantToken: generateParticipantToken(),
-    seatNumber,
-    isHost: hostToken === table.hostToken,
-  });
+  let seatName = displayName ?? "";
+  let gamingMemberId: string | undefined;
+  if (table.recordsHistory) {
+    const identity: PokerMemberIdentity = resolveMember ? await resolveMember() : { status: "guest" };
+    if (identity.status === "profile_incomplete") throw new PokerProfileIncompleteError();
+    if (identity.status !== "member") throw new PokerAccountRequiredError();
+    gamingMemberId = identity.gamingMemberId;
+    // The member's own name, cut to what a seat can hold: a long profile name must not lock the member out of the table.
+    seatName = identity.displayName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH);
+
+    // Once the first hand is dealt the players are fixed: the places a record gives out (1st … last) only mean something among
+    // the same people. A member who already sits here may still come back to the seat (another phone, a lost page).
+    if ((await repo.getMostRecentHandForTable(table.pokerTableId)) !== null) {
+      const seated = await repo.listSeatsForTable(table.pokerTableId);
+      if (!seated.some((s) => s.gamingMemberId === gamingMemberId)) throw new PokerTableStartedError();
+    }
+  }
+
+  const trimmedDisplayName = validateAndTrimDisplayName(seatName);
+  const participantToken = generateParticipantToken();
+  const isHost = hostToken === table.hostToken;
+
+  // Two different members can carry the same profile name, and a seat name is unique at its table. At a table with history the
+  // second one is seated as "Name 2", "Name 3" …, because a refusal there would lock a real member out of an event they entered.
+  // An ordinary table keeps its refusal: a guest simply picks another name.
+  const nameAttempts = gamingMemberId === undefined ? 1 : MAX_NAME_ATTEMPTS;
+  let seat: Awaited<ReturnType<PokerRepository["joinTable"]>> | undefined;
+  for (let attempt = 1; attempt <= nameAttempts; attempt++) {
+    const name = attempt === 1 ? trimmedDisplayName : numberedName(trimmedDisplayName, attempt);
+    try {
+      seat = await repo.joinTable({
+        pokerTableId: table.pokerTableId,
+        displayName: name,
+        normalizedDisplayName: normalizeDisplayName(name),
+        participantToken,
+        seatNumber,
+        isHost,
+        ...(gamingMemberId === undefined ? {} : { gamingMemberId }),
+      });
+      break;
+    } catch (err) {
+      if (!(err instanceof PokerDisplayNameTakenError) || attempt === nameAttempts) throw err;
+    }
+  }
+  if (!seat) throw new PokerDisplayNameTakenError();
 
   return {
     pokerSeatId: seat.pokerSeatId,
@@ -75,5 +134,7 @@ export async function joinTable(
     displayName: seat.displayName,
     participantToken: seat.participantToken,
     stack: seat.stack,
+    // The repository answers with the member's existing seat, token and all, when there is one; a fresh seat carries the token made here.
+    ...(table.recordsHistory ? { recovered: seat.participantToken !== participantToken } : {}),
   };
 }

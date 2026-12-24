@@ -10,6 +10,7 @@ import type {
   PokerHandResultRecord,
   PokerActionType,
   PokerStreet,
+  PokerMemberHistoryRow,
 } from "../types";
 import {
   PokerRoomCodeCollisionError,
@@ -19,6 +20,7 @@ import {
   PokerSeatTakenError,
   PokerInvalidSeatError,
   PokerDisplayNameTakenError,
+  PokerAccountRequiredError,
   NotEnoughSeatedPlayersError,
   InvalidDeckError,
   PokerHandNotFoundError,
@@ -112,6 +114,7 @@ export class InMemoryPokerRepository implements PokerRepository {
     participantToken: string;
     seatNumber?: number;
     isHost?: boolean;
+    gamingMemberId?: string;
   }): Promise<PokerSeatRecord> {
     const table = this.tables.get(input.pokerTableId);
     if (!table) throw new PokerTableNotFoundError();
@@ -120,6 +123,14 @@ export class InMemoryPokerRepository implements PokerRepository {
     const existingSeats = [...this.seats.values()].filter(
       (s) => s.pokerTableId === input.pokerTableId
     );
+
+    // As join_poker_table_atomically does under its lock: a table with history takes only members, and a member who already
+    // holds a seat gets that seat back, whatever else is true of the table (it may be full by now: the seat is theirs).
+    if (table.recordsHistory) {
+      if (input.gamingMemberId === undefined) throw new PokerAccountRequiredError();
+      const held = existingSeats.find((s) => s.gamingMemberId === input.gamingMemberId);
+      if (held) return held;
+    }
 
     if (existingSeats.length >= seatCapacity(table.maxSeats)) {
       throw new PokerTableFullError();
@@ -157,9 +168,50 @@ export class InMemoryPokerRepository implements PokerRepository {
       // One host chair per table, as poker_seats_one_host_per_table holds it.
       isHost: input.isHost === true && !existingSeats.some((s) => s.isHost),
       missedTurns: 0,
+      // Kept only at a table with history; an ordinary table never learns who sat.
+      gamingMemberId: table.recordsHistory ? input.gamingMemberId ?? null : null,
+      finishPlace: null,
+      bustedHandOrdinal: null,
     };
     this.seats.set(record.pokerSeatId, record);
     return record;
+  }
+
+  async recordStandings(input: {
+    pokerTableId: string;
+    standings: Array<{ seatNumber: number; finishPlace: number; bustedHandOrdinal: number | null }>;
+  }): Promise<void> {
+    for (const standing of input.standings) {
+      const seat = [...this.seats.values()].find((s) => s.pokerTableId === input.pokerTableId && s.seatNumber === standing.seatNumber);
+      // The first write wins: a seat that already has its place keeps it.
+      if (!seat || seat.finishPlace !== null) continue;
+      this.seats.set(seat.pokerSeatId, { ...seat, finishPlace: standing.finishPlace, bustedHandOrdinal: standing.bustedHandOrdinal });
+    }
+  }
+
+  async listMemberHistory(gamingMemberId: string, limit: number): Promise<PokerMemberHistoryRow[]> {
+    return [...this.seats.values()]
+      .filter((seat) => seat.gamingMemberId === gamingMemberId)
+      .sort((a, b) => (a.joinedAt < b.joinedAt ? 1 : a.joinedAt > b.joinedAt ? -1 : 0))
+      .slice(0, Math.max(0, limit))
+      .flatMap((seat) => {
+        const table = this.tables.get(seat.pokerTableId);
+        if (!table) return [];
+        return [
+          {
+            roomCode: table.roomCode,
+            joinedAt: seat.joinedAt,
+            closedAt: table.closedAt,
+            maxSeats: table.maxSeats,
+            startingStack: table.startingStack,
+            smallBlind: table.smallBlind,
+            bigBlind: table.bigBlind,
+            playersAtTable: [...this.seats.values()].filter((s) => s.pokerTableId === seat.pokerTableId).length,
+            stack: seat.stack,
+            finishPlace: seat.finishPlace,
+          },
+        ];
+      });
   }
 
   async recordMissedTurn(input: { pokerTableId: string; seatNumber: number; previous: number }): Promise<boolean> {
