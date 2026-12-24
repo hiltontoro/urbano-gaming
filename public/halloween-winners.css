@@ -1,1 +1,6 @@
 .halloween-winners{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}.halloween-winners figure{margin:0;min-width:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg-card)}.halloween-winners img{display:block;width:100%;height:auto;aspect-ratio:3/4;object-fit:contain;background:#100d18}.halloween-winners figcaption{padding:14px}.halloween-winners figcaption span{color:var(--gold);font-size:13px}.halloween-winners h3{margin:5px 0 0;font-size:20px}.photo-withdrawal{font-size:13px;line-height:1.6;color:var(--muted)}@media(min-width:1000px){.halloween-winners{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.photo-viewer{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));box-sizing:border-box;background:rgba(10,8,16,.96)}
+.photo-viewer img{display:block;min-height:0;max-width:100%;max-height:100%;object-fit:contain}
+.photo-viewer p{color:#fff}
+.photo-viewer-close{flex:none;align-self:flex-end;min-height:44px;padding:0 18px;border:1px solid rgba(255,255,255,.4);border-radius:999px;background:#1c1830;color:#fff;font:600 16px/1 Montserrat,system-ui,sans-serif;cursor:pointer}
+.photo-viewer-open,.photo-viewer-open body{overflow:hidden}
