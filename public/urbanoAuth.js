@@ -1139,10 +1139,13 @@ const UrbanoAuth = (() => {
       }
       let outcome;
       try {
-        outcome = await commitInteractiveSession(async () => {
-          if (channel === "phone") return client.auth.verifyOtp({ phone: identifier, token: code, type: "sms" });
+        // The interactive lock covers the whole step. The SDK takes its own lock to read or to install a session, so the page
+        // holds that one only around verifyOtp, which does not take it: holding it around the others waits on itself for ever.
+        outcome = await withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
+          const verify = (proof) => withBrowserSessionLock(SDK_SESSION_LOCK, () => client.auth.verifyOtp(proof));
+          if (channel === "phone") return verify({ phone: identifier, token: code, type: "sms" });
           const current = (await readSession(client)).data?.session;
-          if (!current?.user?.app_metadata?.urbano_quick_entry) return client.auth.verifyOtp({ email: identifier, token: code, type: "email" });
+          if (!current?.user?.app_metadata?.urbano_quick_entry) return verify({ email: identifier, token: code, type: "email" });
           const response = await fetch("/api/gaming/email-ownership", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: identifier, code }) });
           const body = await response.json();
           if (!response.ok || !body.session) return { data: null, error: { code: "otp_invalid" } };
