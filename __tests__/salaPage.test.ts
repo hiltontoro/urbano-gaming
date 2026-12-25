@@ -312,6 +312,156 @@ describe("coming back to the same seat", () => {
   });
 });
 
+describe("the same account on a second device (PR-3)", () => {
+  const account = { accountToken: "account-ana" };
+  const MOVED = "Tu lugar en esta sala pasó a otro aparato.";
+  const second = (srv: ReturnType<typeof server>) => open(srv, { url: `/sala.html?sala=${ROOM}`, ...account });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await tick();
+  };
+
+  /** The second device presses "Entrar" and gets the question. */
+  async function asked(page: Page, name?: string) {
+    await until(() => page.view() === "entry", "entry");
+    if (name !== undefined) page.type("join-name", name);
+    page.submit("form-join");
+    await until(() => !page.$("dialog").hidden, "the question");
+  }
+
+  it("asks before moving the seat, and cancelling changes nothing", async () => {
+    const srv = server();
+    const first = await hostWithRoom(srv, "Ana", account);
+    const phone = second(srv);
+    await asked(phone);
+
+    expect(phone.$("dialog-title").textContent).toBe("Ya estás en esta sala");
+    expect(phone.$("dialog-body").textContent).toContain("«Ana»");
+    expect(phone.$("dialog-confirm").textContent).toBe("Pasar mi lugar acá");
+    expect(phone.$("dialog-alt").hidden).toBe(false);
+    expect(phone.$("dialog-alt").textContent).toBe("Entrar como otra persona");
+
+    phone.click("dialog-cancel");
+    await settle();
+    expect(phone.view()).toBe("entry");
+    expect(phone.posts("/join")).toEqual([]);
+    await first.refresh();
+    expect(first.view()).toBe("room");
+  });
+
+  it("moves it on request; the device left behind is told where it went and can bring it back", async () => {
+    const srv = server();
+    const first = await hostWithRoom(srv, "Ana", account);
+    const phone = second(srv);
+    await asked(phone);
+    phone.click("dialog-confirm");
+    await phone.inRoom();
+    expect(phone.names()).toEqual(["Ana"]);
+
+    await first.refresh();
+    await until(() => first.notice() === MOVED, "told where it went");
+    expect(first.view()).toBe("entry");
+    expect(first.$("btn-return").hidden).toBe(false);
+
+    first.click("btn-return");
+    await first.inRoom();
+    expect(first.names()).toEqual(["Ana"]);
+    await phone.refresh();
+    await until(() => phone.notice() === MOVED, "the other one is told too");
+  });
+
+  it("says so on a reload of the device left behind too", async () => {
+    const srv = server();
+    const first = await hostWithRoom(srv, "Ana", account);
+    const phone = second(srv);
+    await asked(phone);
+    phone.click("dialog-confirm");
+    await phone.inRoom();
+
+    const reload = open(srv, { url: `/sala.html?sala=${ROOM}`, phone: first.phone, ...account });
+    await until(() => reload.notice() === MOVED, "told on reload");
+    expect(reload.$("btn-return").hidden).toBe(false);
+  });
+
+  it("lets a different typed name join as somebody else, without the account", async () => {
+    const srv = server();
+    const first = await hostWithRoom(srv, "Ana", account);
+    const phone = second(srv);
+    await asked(phone, "Claude");
+    expect(phone.$("dialog-alt").textContent).toBe("Entrar como «Claude», otra persona");
+
+    phone.click("dialog-alt");
+    await phone.inRoom();
+    expect(phone.names()).toEqual(["Ana", "Claude"]);
+    expect(phone.posts("/join")).toHaveLength(1);
+    expect(phone.posts("/join")[0].headers.Authorization).toBeUndefined();
+    await first.refresh();
+    expect(first.view()).toBe("room");
+    expect(first.names()).toEqual(["Ana", "Claude"]);
+  });
+
+  it("asks for that person's name when none was typed", async () => {
+    const srv = server();
+    await hostWithRoom(srv, "Ana", account);
+    const phone = second(srv);
+    await asked(phone);
+    phone.click("dialog-alt");
+    expect((phone.$("join-name") as HTMLInputElement).value).toBe("");
+    expect(phone.notice()).toContain("sin tu cuenta");
+
+    phone.type("join-name", "Beto");
+    phone.submit("form-join");
+    await phone.inRoom();
+    expect(phone.names()).toEqual(["Ana", "Beto"]);
+    expect(phone.posts("/join")[0].headers.Authorization).toBeUndefined();
+    expect(phone.posts("/seat")).toHaveLength(1);
+  });
+
+  it("joins straight away when the account holds no seat there, and never looks up a guest", async () => {
+    const srv = server();
+    await hostWithRoom(srv, "Beto");
+    const phone = second(srv);
+    await until(() => phone.view() === "entry", "entry");
+    phone.submit("form-join");
+    await phone.inRoom();
+    expect(phone.$("dialog").hidden).toBe(true);
+    const guest = await guestJoins(srv, "Caro");
+    expect(guest.posts("/seat")).toEqual([]);
+  });
+
+  it("still joins when that question cannot be answered", async () => {
+    const srv = server();
+    await hostWithRoom(srv, "Ana", account);
+    srv.env.service.findAccountSeat = async () => {
+      throw new Error("lookup down");
+    };
+    const phone = second(srv);
+    await until(() => phone.view() === "entry", "entry");
+    phone.submit("form-join");
+    await phone.inRoom();
+    expect(phone.$("dialog").hidden).toBe(true);
+    expect(phone.names()).toEqual(["Ana"]);
+  });
+
+  it("does not speak of another device to someone who was removed", async () => {
+    const srv = server();
+    const host = await hostWithRoom(srv, "Beto");
+    const phone = second(srv);
+    await until(() => phone.view() === "entry", "entry");
+    phone.submit("form-join");
+    await phone.inRoom();
+    await host.refresh();
+    host.action("Ana Cuenta", "remove");
+    host.click("dialog-confirm");
+    await until(() => host.names().length === 1, "removal");
+
+    await phone.refresh();
+    await until(() => phone.posts("/seat").length === 2, "asked again");
+    await settle();
+    expect(phone.notice()).toContain("Ya no estás en esa sala");
+    expect(phone.$("btn-return").hidden).toBe(true);
+  });
+});
+
 describe("what only the host can do", () => {
   it("a guest has no options and no way to close the room", async () => {
     const srv = server();

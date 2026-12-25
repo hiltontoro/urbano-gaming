@@ -6,7 +6,7 @@ import { forgetSlips, isPlayer, removePlayer } from "../../papelitos/match";
 import type { Match } from "../../papelitos/types";
 import type { PartyRepository } from "../db/partyRepository";
 import { hashMemberToken, newMemberToken } from "../memberToken";
-import { PartyRoomError, cleanMemberName, findMember, type PartyGame, type PartyRoom } from "../partyRoom";
+import { PartyRoomError, accountSeat, cleanMemberName, findMember, type PartyGame, type PartyRoom } from "../partyRoom";
 import { saveWithRetry, type RetryPause } from "./matchRetry";
 
 /**
@@ -147,6 +147,17 @@ export class PartyService {
       token,
       outcome: result.outcome,
     };
+  }
+
+  /**
+   * The seat a signed-in account already holds in that room, so the page can ask before moving it. It only reads:
+   * nothing joins, moves or changes. A guest, an unknown code or a closed room hold none.
+   */
+  async findAccountSeat(input: { roomCode: unknown; accountId: string | null }): Promise<{ displayName: string } | null> {
+    if (input.accountId === null) return null;
+    const room = await this.repo.getRoomByCode(String(input.roomCode ?? "").trim().toUpperCase());
+    const seat = room ? accountSeat(room, input.accountId) : undefined;
+    return seat ? { displayName: seat.displayName } : null;
   }
 
   /** Resolves a token to its member and room. A closed room has no members left, so its tokens never resolve. */

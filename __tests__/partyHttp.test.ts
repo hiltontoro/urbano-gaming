@@ -8,6 +8,7 @@ import {
   createPapelitosMatch,
   createRoom,
   endSession,
+  findSeat,
   joinRoom,
   matchCommand,
   offerSeatRecovery,
@@ -96,6 +97,17 @@ describe("Party HTTP: create and join", () => {
     );
     expect(chosen.body.room.members[0].displayName).toBe("Apodo");
     expect(JSON.stringify(chosen.body)).not.toContain("gaming-member-1");
+  });
+
+  it("tells only the signed-in caller which seat it holds", async () => {
+    const { env } = setup();
+    await createRoom(env, req("POST", { body: { displayName: "Apodo" }, auth: "Bearer good" }));
+    const mine = await read(await findSeat(env, req("POST", { auth: "Bearer good" }), "HTTP22"));
+    expect([mine.status, mine.body]).toEqual([200, { seat: { displayName: "Apodo" } }]);
+    const guest = await read(await findSeat(env, req("POST"), "HTTP22"));
+    expect([guest.status, guest.body]).toEqual([200, { seat: null }]);
+    const bad = await read(await findSeat(env, req("POST", { auth: "Bearer bad" }), "HTTP22"));
+    expect([bad.status, bad.body.error]).toEqual([401, "INVALID_ACCOUNT_TOKEN"]);
   });
 
   it("refuses a bad or half-made account instead of quietly treating it as a guest", async () => {

@@ -78,6 +78,7 @@
   </section>
 
   <section id="view-entry" hidden>
+    <button class="sala-secondary" id="btn-return" type="button" data-sala="gone.return" hidden>Traerlo de vuelta acá</button>
     <form class="sala-card" id="form-join" novalidate>
       <h2 data-sala="join.title">Unirme a una sala</h2>
       <label for="join-code" data-sala="join.code">Código de la sala</label>
@@ -693,6 +694,7 @@
     <p class="sala-hint" id="dialog-status" role="status" hidden></p>
     <div class="sala-dialog-actions">
       <button class="sala-primary" id="dialog-confirm" type="button"></button>
+      <button class="sala-secondary" id="dialog-alt" type="button" hidden></button>
       <button class="sala-quiet" id="dialog-cancel" type="button"></button>
     </div>
   </div>
