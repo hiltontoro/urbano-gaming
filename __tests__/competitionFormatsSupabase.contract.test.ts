@@ -32,6 +32,7 @@ import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 // The REAL route handlers, called with real user access tokens against the real local database.
 import { POST as generalCreateRoute } from "../app/api/gaming/competitions/route";
 import { POST as hostCreateRoute } from "../app/api/gaming/host/competition/route";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-CR-GATE-SSS-001 — Small-Sided Soccer Format Rules Foundation, against a real (disposable, loopback-only) Postgres.
@@ -94,7 +95,7 @@ async function newPerson(label: string): Promise<Person> {
   const { data, error } = await service.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Could not create a test auth user.");
   authUsers.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, `${label} ${RUN}`);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(label));
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId, email };
 }
 

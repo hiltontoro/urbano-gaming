@@ -59,6 +59,7 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "verifiedCode.retry": "Reintentar comprobación de acceso",
   "passwordEntry.choose": "Ingresar con correo y contraseña",
   "passwordEntry.label": "Contraseña",
+  "passwordEntry.info": "Requisitos de la contraseña",
   "passwordEntry.code": "Usar un código de acceso",
   "passwordEntry.recover": "Establecer o recuperar mi contraseña",
   "passwordEntry.invalid": "No pudimos iniciar sesión. Revisá el correo y la contraseña. Si todavía no tenés una contraseña, usá «Establecer o recuperar mi contraseña».",
@@ -83,7 +84,38 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "passwordEntry.mismatch": "Las contraseñas no coinciden.",
   "passwordEntry.saved": "Contraseña guardada. Ya podés ingresar con tu correo y contraseña.",
   "passwordRecovery.verifyAgain": "Esta verificación ya no permite cambiar tu contraseña. Solicitá un nuevo código de recuperación para continuar.",
-  "passwordRecovery.unconfirmed": "No pudimos confirmar el cambio de contraseña. No lo vuelvas a enviar desde esta pantalla. Probá ingresar con la contraseña elegida o solicitá un nuevo código de recuperación."
+  "passwordRecovery.unconfirmed": "No pudimos confirmar el cambio de contraseña. No lo vuelvas a enviar desde esta pantalla. Probá ingresar con la contraseña elegida o solicitá un nuevo código de recuperación.",
+  "signup.note": "Completá estos datos para crear tu cuenta.",
+  "signup.name": "Nombre de usuario",
+  "signup.nameHint": "Es tu nombre en URBANO Gaming. No puede haber otro igual.",
+  "signup.sex": "Género",
+  "signup.male": "Hombre",
+  "signup.female": "Mujer",
+  "signup.noAnswer": "Prefiero no contestar",
+  "signup.birthDate": "Fecha de nacimiento",
+  "signup.acceptStart": "Acepto los",
+  "signup.terms": "Términos de cuenta",
+  "signup.acceptMiddle": "y confirmo que leí el",
+  "signup.privacy": "Aviso de privacidad",
+  "signup.nameMissing": "Elegí un nombre de usuario.",
+  "signup.nameInvalid": "Ese nombre de usuario no se puede usar. Probá con otro.",
+  "signup.detailsNotSaved": "No pudimos guardar tu género y tu fecha de nacimiento. Agregalos en Mi perfil.",
+  "signup.nameTaken": "Ese nombre de usuario ya está en uso. Probá con otro.",
+  "signup.nameNotSaved": "No pudimos guardar tu nombre de usuario. Elegilo de nuevo.",
+  "signup.sexMissing": "Elegí una opción en «Género».",
+  "signup.birthDateMissing": "Poné tu fecha de nacimiento.",
+  "signup.birthDateInvalid": "Revisá tu fecha de nacimiento.",
+  "signup.acceptMissing": "Para crear la cuenta, aceptá los Términos y el Aviso de privacidad.",
+  "signup.termsUnavailable": "No pudimos cargar los términos. Probá de nuevo.",
+  "signup.termsChanged": "Los términos cambiaron. Revisalos y volvé a aceptar.",
+  "signup.creating": "Creando tu cuenta...",
+  "signup.verifyTitle": "Verificá tu correo",
+  "signup.verifyNote": "Tu cuenta ya está creada. Te podemos mandar un código a {email}, o lo hacés después.",
+  "signup.sendCode": "Enviar código",
+  "signup.skip": "Omitir por ahora",
+  "signup.codeNote": "Mandamos un código a {email}. Escribilo acá (el enlace de ese correo no verifica). Puede tardar un minuto; revisá también el correo no deseado.",
+  "signup.verified": "¡Correo verificado!",
+  "signup.verifiedNote": "Ya está todo listo."
 });
 
 function urbanoAuthText(key, fallback, vars) {
@@ -224,6 +256,8 @@ const UrbanoAuth = (() => {
   // late (another person signed in meanwhile, or the session ended) can only settle the promise of the person it was asked for and
   // can never be mistaken for the member of whoever is signed in now. { userId, promise, abort, settled } or null.
   let memberEntry = null;
+  // The address of a sign-up whose end was never seen: no answer came, or the account was made and signing in failed.
+  let unansweredRegistration = null;
   // Every lookup still in flight, wherever the stored entry points now, so work for a person who is gone can always be cancelled.
   const memberLookups = new Set();
   // A read that finds the signed-in person changed while it was waiting starts again; this bounds that (it only happens if the
@@ -931,14 +965,47 @@ const UrbanoAuth = (() => {
     normalizePhone,
     classifyAuthError,
 
-    /** Quick registration creates one canonical account and a non-identifying display name. Email proof is deferred. */
-    async registerWithPassword(email, password) {
+    /**
+     * Quick registration creates one canonical account with the name the person chose. Email proof is deferred.
+     * details: { displayName, sex, birthDate, acceptances: [{ documentKey, documentVersion, contentSha256 }] }
+     */
+    async registerWithPassword(email, password, details) {
       if (!isPlausibleEmail(String(email || "").trim()) || !meetsPasswordRule(password)) return passwordFailure("policy");
+      const refused = (kind, messageKey, fallback) => ({ status: "error", kind, messageKey, message: urbanoAuthText(messageKey, fallback) });
+      const address = email.trim().toLowerCase();
+      const enter = async () => {
+        const state = await this.signInWithPassword(email, password);
+        unansweredRegistration = state.status === "error" ? address : null;
+        return state;
+      };
       try {
-        const response = await fetch("/api/gaming/quick-registration", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim(), password }) });
-        if (!response.ok) return { status: "error", message: urbanoAuthText("quickEntry.failed", "We could not create the account. If you already have one, log in or recover your password.") };
-        return this.signInWithPassword(email, password);
-      } catch (_) { return passwordFailure("network"); }
+        const response = await fetch("/api/gaming/quick-registration", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: email.trim(), password, ...(details || {}) }) });
+        if (!response.ok) {
+          let code = null;
+          try { code = (await response.json()).code; } catch (_) { /* an answer without a body says nothing more */ }
+          // An earlier try may have made this account: its own name then reads as taken, and its address as in use.
+          if (unansweredRegistration === address && (code === "DISPLAY_NAME_TAKEN" || code === "REGISTRATION_NOT_COMPLETED")) {
+            const state = await enter();
+            // Only a refused password says the account is not this person's. Any other failure is reported as what it is.
+            if (state.status !== "error" || state.kind !== "credentials") return state;
+          }
+          if (response.status >= 500) unansweredRegistration = address; // it may have failed after making the account
+          if (code === "DISPLAY_NAME_TAKEN") return refused("name_taken", "signup.nameTaken", "That username is already taken. Try another.");
+          if (code === "INVALID_NAME") return refused("name_invalid", "signup.nameInvalid", "That username can't be used. Try another.");
+          if (code === "LEGAL_DOCUMENT_STALE") return refused("terms_changed", "signup.termsChanged", "The terms changed. Review them and accept again.");
+          if (code === "TRY_LATER") return passwordFailure("rate");
+          return refused("refused", "quickEntry.failed", "We could not create the account. If you already have one, log in or recover your password.");
+        }
+        let created = null;
+        try { created = await response.json(); } catch (_) { /* the account was made; there is just nothing to read */ }
+        const state = await enter();
+        // The account exists but the gender and date of birth could not be saved: the person is told, not left to think they were.
+        const detailsNotSaved = state.status === "authenticated" && Array.isArray(created && created.pending) && created.pending.includes("profile");
+        return detailsNotSaved ? { ...state, detailsNotSaved: true } : state;
+      } catch (_) {
+        unansweredRegistration = address;
+        return passwordFailure("network");
+      }
     },
 
     /** Existing identities only. No signUp, profile creation or protected writes. */
@@ -1226,13 +1293,18 @@ const UrbanoAuth = (() => {
         if (!userId || !expectedMemberId) return { ok: false, status: 401 };
         const member = await memberFor(session);
         if (!member || member.gamingMemberId !== expectedMemberId || !(await stillSignedInAs(client,userId))) return { ok:false,status:401 };
+        // A save declares schema 3 only when it carries the food ranking, so an older cached editor keeps saving.
         const response = await fetch("/api/gaming/member/profile", {
           method, cache:"no-store",
-          headers: { Authorization: `Bearer ${session.access_token}`, "X-Profile-Schema":"2", ...(method === "PATCH" ? {"Content-Type":"application/json"} : {}) },
+          headers: { Authorization: `Bearer ${session.access_token}`, "X-Profile-Schema": method === "PATCH" && !(payload && payload.favoriteFoods) ? "2" : "3", ...(method === "PATCH" ? {"Content-Type":"application/json"} : {}) },
           ...(method === "PATCH" ? {body:JSON.stringify(payload)} : {})
         });
         if (!(await stillSignedInAs(client,userId))) return {ok:false,status:401};
-        if (!response.ok) return {ok:false,status:response.status};
+        if (!response.ok) {
+          let code = null;
+          try { code = (await response.json()).code || null; } catch (_) { /* no body */ }
+          return {ok:false,status:response.status,...(code?{code}:{})};
+        }
         const body = await response.json();
         const p = body && body.profile;
         if (!p || typeof p.displayName !== "string" || !Number.isInteger(p.revision)) throw new Error("Invalid profile response");
@@ -1264,6 +1336,10 @@ const UrbanoAuth = (() => {
         body = await response.json();
       } catch (_) { return profileWriteFailure("uncertain"); }
       if (!response.ok) {
+        if (response.status === 409 && body && body.code === "DISPLAY_NAME_TAKEN") {
+          uncertainProfileWrites.delete(userId); // nothing was saved: another name may be sent
+          return { status: "error", kind: "name_taken", messageKey: "signup.nameTaken", message: urbanoAuthText("signup.nameTaken", "That username is already taken. Try another.") };
+        }
         if (response.status === 400 || response.status === 422 || response.status === 500) {
           uncertainProfileWrites.delete(userId); // the route answered that it did not save; never echo server text
           return profileWriteFailure("rejected");
@@ -1503,9 +1579,20 @@ const SIGNIN_STYLE = [
   ".us-toggle[aria-disabled=true]{border-color:#333;color:#77736a;cursor:default}",
   ".us-msg{margin:10px 0 0;padding:0;min-height:16px;font-size:12.5px;line-height:1.45;text-align:center}",
   ".us-msg:empty{margin:0;min-height:0}",
+  ".us-hint{margin:-10px 0 18px;padding:0;font-size:12px;line-height:1.45;text-align:left;color:#807b71}",
+  ".us-labelrow{display:flex;align-items:center;gap:2px;margin:0 0 8px}",
+  ".us-labelrow .us-label{margin:0}",
+  ".us-info{display:flex;align-items:center;justify-content:center;width:28px;height:28px;min-height:0;margin:-7px 0;padding:0;background:none;border:0;border-radius:99px;color:#807b71;cursor:pointer}",
+  ".us-info svg{width:16px;height:16px}",
+  ".us-info[aria-expanded=true]{color:#d4af37}",
+  ".us-tip{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:3;margin:0;padding:10px 12px;border-radius:12px;border:1px solid #3a3a3a;background:#1c1c1c;box-shadow:0 10px 26px rgba(0,0,0,.55);font-size:12px;line-height:1.45;text-align:left;color:#cfcac0;pointer-events:none}",
+  ".us-tip[hidden]{display:none}",
+  ".us-input[type=date]{-webkit-appearance:none;appearance:none;min-width:0;text-align:left;color-scheme:dark}",
+  ".us-check{display:flex;align-items:flex-start;gap:10px;margin:0 0 18px;font-size:13px;line-height:1.5;text-align:left;color:#a5a198}",
+  ".us-check input{flex:0 0 auto;width:20px;height:20px;margin:0;accent-color:#d4af37}",
   ".us-admin{display:block;margin:22px 0 0;padding:14px 0 2px;border-top:1px solid #1f1f1f;font-size:12px;font-weight:500;text-align:center;color:#807b71;text-decoration:none}",
   ".us-admin:hover,.us-admin:focus-visible{color:#f5f1e8;text-decoration:underline}",
-  ".us-close:focus-visible,.us-eye:focus-visible,.us-btn:focus-visible,.us-link:focus-visible,.us-toggle:focus-visible,.us-admin:focus-visible{outline:2px solid #f5f1e8;outline-offset:2px}",
+  ".us-close:focus-visible,.us-eye:focus-visible,.us-btn:focus-visible,.us-link:focus-visible,.us-toggle:focus-visible,.us-info:focus-visible,.us-admin:focus-visible{outline:2px solid #f5f1e8;outline-offset:2px}",
 ].map((rule) => rule.split("}").filter(Boolean).map((part) => {
   const [selectors, body] = part.split("{");
   return selectors.split(",").map((selector) => SIGNIN_SCOPE + " " + selector).join(",") + "{" + body + "}";
@@ -1632,7 +1719,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   let channel = "email"; // "email" | "phone"
   let identifier = ""; // the email address, or the E.164 number, a code was sent to
   let typedIdentifier = ""; // what the person typed (kept when they go back)
-  let step = loginOnly ? "password" : "entry"; // entry | method | password | code | codeProfile | displayName | welcomeBack
+  let step = loginOnly ? "password" : "entry"; // entry | method | password | registerPassword | code | codeProfile | displayName | welcomeBack | verifyOffer | verifyCode | verifyDone
   let panelOpen = false;
   let phoneAvailable = false;
   let quickRegistration = false;
@@ -1660,6 +1747,16 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // Whose password this panel has just proved (signed in with it) or just set (right after the code that verified the address). Only a
   // user id, never a password. The name step asks for a password only for a person this panel has not already done either for.
   let passwordKnownFor = null;
+  // Creating an account: what has been filled in (kept while the window is redrawn; never the password), the two texts shown, and,
+  // once the account exists, whose address the window is offering to verify.
+  let signupDraft = emptySignupDraft();
+  let signupDocs = null; // [{ key, version, sha256 }] as the site publishes them
+  let signupEmail = "";
+  let signupOwner = null;
+
+  function emptySignupDraft() {
+    return { name: "", sex: "", birthDate: "", accepted: false };
+  }
 
   function node(tag, options, children) {
     const element = document.createElement(tag);
@@ -1751,6 +1848,32 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     return wrapper;
   }
 
+  // The password rule waits behind an «i» beside the field's name: a mouse over it shows it and a press keeps it (a phone has no
+  // mouse). It floats over the window, so showing it moves nothing, and the field still points at it for a screen reader.
+  let passwordRule = null; // the rule on the screen now: a press elsewhere or Escape puts it away
+  function withPasswordRule(wrapper, input) {
+    const rule = node("div", { text: tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."), className: "us-tip", attrs: { id: input.id + "-rule", "data-password-rule": "" } });
+    const info = node("button", { className: "us-info", attrs: { type: "button", "data-password-info": "", "aria-label": tr("passwordEntry.info", "Password requirements"), "aria-expanded": "false", "aria-controls": rule.id } });
+    info.appendChild(icon([["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M12 11v5.5M12 7.5h.01" }]]));
+    input.setAttribute("aria-describedby", rule.id);
+    const label = wrapper.querySelector(".us-label");
+    const heading = node("div", { className: "us-labelrow" });
+    wrapper.insertBefore(heading, label);
+    heading.appendChild(label);
+    heading.appendChild(info);
+    wrapper.insertBefore(rule, wrapper.querySelector(".us-box"));
+    let pinned = false, hovered = false;
+    const draw = () => { rule.hidden = !(pinned || hovered); info.setAttribute("aria-expanded", String(!rule.hidden)); };
+    const close = () => { const open = !rule.hidden; pinned = hovered = false; draw(); return open; };
+    info.addEventListener("click", () => { if (pinned) close(); else { pinned = true; draw(); } });
+    info.addEventListener("pointerenter", (event) => { if (event.pointerType === "mouse") { hovered = true; draw(); } });
+    info.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") { hovered = false; draw(); } });
+    info.addEventListener("blur", () => { pinned = false; draw(); });
+    draw();
+    passwordRule = { rule, info, close };
+    return wrapper;
+  }
+
   // Every screen of the window: the close control, the URBANO lockup, then the screen's own content.
   let closeControl = null;
   let lockup = null;
@@ -1793,7 +1916,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // email/number" and the mode switch stay usable: the person can always leave a slow request, and its late answer is ignored.
   function setBusy(value) {
     busy = value;
-    panel.querySelectorAll("[data-send], [data-verify], [data-continue], [data-password-submit], [data-retry-code-profile]").forEach((b) => {
+    panel.querySelectorAll("[data-send], [data-verify], [data-continue], [data-password-submit], [data-retry-code-profile], [data-register-password], [data-signup-send], [data-signup-verify]").forEach((b) => {
       b.disabled = value;
     });
     refreshResendLabel();
@@ -1863,6 +1986,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     // verification still resolves against its original identity. Preserve Home's in-flight journey when its menu opens.
     panelOpen = false;
     panel.querySelectorAll("[data-password], [data-new-password], [data-new-password-confirm]").forEach((field) => { field.value = ""; });
+    // The next person to open the window on this device starts with nobody's gender, birth date or acceptance.
+    signupDraft = { ...emptySignupDraft(), name: signupDraft.name };
     setPanelVisible(false);
     stopResendTimer();
   }
@@ -1994,31 +2119,264 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     input.focus();
   }
 
+  // ---- creating an account ------------------------------------------------
+
+  // The two texts an account is opened under, as the site publishes them now. Null when they cannot be read.
+  async function loadSignupDocuments() {
+    if (signupDocs) return signupDocs;
+    try {
+      const response = await fetch("/api/gaming/legal/documents", { cache: "no-store" });
+      const body = response.ok ? await response.json() : null;
+      const found = ["ACCOUNT_TERMS", "PRIVACY_NOTICE"].map((key) => ((body && body.documents) || []).find((entry) => entry.key === key && entry.current && entry.scope && entry.scope.kind === "GLOBAL"));
+      if (!found.every(Boolean)) return null;
+      signupDocs = found.map((entry) => ({ key: entry.key, version: entry.version, sha256: entry.sha256 }));
+    } catch (_) { return null; }
+    return signupDocs;
+  }
+
+  function documentAddress(key) {
+    const entry = (signupDocs || []).find((item) => item.key === key);
+    return "/legal.html?doc=" + key + (entry ? "&version=" + encodeURIComponent(entry.version) : "");
+  }
+
+  // Each link names the very version that will be recorded as accepted.
+  function linkSignupDocuments() {
+    panel.querySelectorAll("[data-signup-doc]").forEach((link) => link.setAttribute("href", documentAddress(link.getAttribute("data-signup-doc"))));
+  }
+
+  // The day it is in Honduras, which is what the server compares a date of birth with.
+  function todayInHonduras() {
+    try { return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Tegucigalpa", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()); }
+    catch (_) { return new Date().toISOString().slice(0, 10); }
+  }
+
   function renderRegisterPassword() {
     const email = node("input", { attrs: { type: "email", "data-contact": "", autocomplete: "username", "aria-label": tr("auth.input.emailAria", "Email address") } });
     email.value = typedIdentifier;
     const password = node("input", { attrs: { autocomplete: "new-password", type: "password", "data-password": "", "aria-label": tr("passwordEntry.label", "Password"), minlength: "10", maxlength: "128" } });
-    show(title(tr("auth.register", "Create account")), note(tr("quickEntry.note", "Create your account with email and password. We will verify your email when an action requires it.")),
-      field(tr("auth.input.emailAria", "Email address"), "email", email), secretField(tr("passwordEntry.label", "Password"), "password", password),
-      note(tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements.")), button(tr("auth.register", "Create account"), "data-register-password"), messageLine(), linkButton(tr("auth.login", "Log in"), "data-switch-mode"));
+    const name = node("input", { attrs: { type: "text", "data-signup-name": "", autocomplete: "nickname", maxlength: "40", "aria-label": tr("signup.name", "Username") } });
+    name.value = signupDraft.name;
+    const birthDate = node("input", { attrs: { type: "date", "data-signup-birthdate": "", autocomplete: "bday", min: "1900-01-01", max: todayInHonduras(), "aria-label": tr("signup.birthDate", "Date of birth") } });
+    birthDate.value = signupDraft.birthDate;
+    const sexes = [["male", tr("signup.male", "Man")], ["female", tr("signup.female", "Woman")], ["prefer_not_to_say", tr("signup.noAnswer", "Prefer not to say")]];
+    const sexChoices = sexes.map(([value, text]) => node("button", { text, className: "us-toggle", attrs: { type: "button", "data-signup-sex": value, "aria-pressed": String(signupDraft.sex === value) } }));
+    const accept = node("input", { attrs: { type: "checkbox", "data-signup-accept": "", id: "urbano-signin-" + panelNumber + "-accept" } });
+    accept.checked = signupDraft.accepted;
+    const documentLink = (key, text) => node("a", { text, className: "us-link", attrs: { href: documentAddress(key), target: "_blank", rel: "noopener", "data-signup-doc": key } });
+    show(
+      title(tr("auth.register", "Create account")),
+      note(tr("signup.note", "Fill in these details to create your account.")),
+      field(tr("auth.input.emailAria", "Email address"), "email", email),
+      withPasswordRule(secretField(tr("passwordEntry.label", "Password"), "password", password), password),
+      field(tr("signup.name", "Username"), "username", name),
+      node("p", { className: "us-hint", text: tr("signup.nameHint", "Your name on URBANO Gaming. No one else can have it.") }),
+      node("div", { className: "us-field" }, [
+        node("span", { className: "us-label", text: tr("signup.sex", "Gender") }),
+        node("div", { className: "us-toggles", attrs: { role: "group", "aria-label": tr("signup.sex", "Gender") } }, sexChoices),
+      ]),
+      field(tr("signup.birthDate", "Date of birth"), "birthdate", birthDate),
+      node("div", { className: "us-check" }, [
+        accept,
+        node("label", { attrs: { for: accept.id } }, [
+          node("span", { text: tr("signup.acceptStart", "I accept the") + " " }),
+          documentLink("ACCOUNT_TERMS", tr("signup.terms", "Account Terms")),
+          node("span", { text: " " + tr("signup.acceptMiddle", "and confirm I have read the") + " " }),
+          documentLink("PRIVACY_NOTICE", tr("signup.privacy", "Privacy Notice")),
+          node("span", { text: "." }),
+        ]),
+      ]),
+      button(tr("auth.register", "Create account"), "data-register-password"),
+      messageLine(),
+      centered(linkButton(tr("auth.login", "Log in"), "data-switch-mode"))
+    );
+    email.addEventListener("input", () => { typedIdentifier = email.value; });
+    name.addEventListener("input", () => { signupDraft.name = name.value; });
+    ["input", "change"].forEach((kind) => birthDate.addEventListener(kind, () => { signupDraft.birthDate = birthDate.value; }));
+    accept.addEventListener("change", () => { signupDraft.accepted = accept.checked; });
+    sexChoices.forEach((choice) => choice.addEventListener("click", () => {
+      signupDraft.sex = choice.getAttribute("data-signup-sex");
+      sexChoices.forEach((other) => other.setAttribute("aria-pressed", String(other === choice)));
+    }));
     const submit = async () => {
       if (busy) return;
-      if (!meetsPasswordRule(password.value)) { setPanelMessage(tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."), true); return; }
+      const address = email.value.trim();
+      const displayName = name.value.trim();
+      const day = birthDate.value;
+      // Read now: closing the window while this is being sent empties the password and forgets the gender.
+      const sex = signupDraft.sex;
+      const secret = password.value;
+      // A name made only of characters nobody sees is no name. The server has the full rule.
+      const seen = displayName.replace(/[\p{Cc}\p{Cf}\u115F\u1160\u2800\u3164\uFFA0\s]/gu, "");
+      const missing = !address ? msg("auth.msg.emailEmpty", "Enter your email address.")
+        : !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) ? msg("auth.msg.emailInvalid", "That doesn't look like an email address. Check it and try again.")
+        : !meetsPasswordRule(password.value) ? msg("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements.")
+        : !seen ? msg("signup.nameMissing", "Choose a username.")
+        : !sex ? msg("signup.sexMissing", "Choose an option under Gender.")
+        : !day ? msg("signup.birthDateMissing", "Enter your date of birth.")
+        : day < "1900-01-01" || day > todayInHonduras() ? msg("signup.birthDateInvalid", "Check your date of birth.")
+        : !accept.checked ? msg("signup.acceptMissing", "To create the account, accept the Terms and the Privacy Notice.")
+        : null;
+      if (missing) { setPanelMessage(missing, true); return; }
       const myFlow = flowId;
-      typedIdentifier = email.value;
+      typedIdentifier = address;
       setBusy(true);
+      setPanelMessage(msg("signup.creating", "Creating your account..."));
       let result;
-      try { result = await auth.registerWithPassword(email.value, password.value); }
-      finally { password.value = ""; if (myFlow === flowId) setBusy(false); }
-      if (myFlow !== flowId) return;
-      if (result.status === "authenticated") { passwordKnownFor = result.authUserId; closePanel(); renderSignedIn(result); }
-      else if (result.status === "profile_incomplete") { passwordKnownFor = result.authUserId; formOwner = result.authUserId; incompleteProfile = true; goTo("displayName"); }
-      else setPanelMessage(resultMessage(result), true);
+      try {
+        const documents = await loadSignupDocuments();
+        result = documents
+          ? await auth.registerWithPassword(address, secret, { displayName, sex, birthDate: day,
+              acceptances: documents.map((entry) => ({ documentKey: entry.key, documentVersion: entry.version, contentSha256: entry.sha256 })) })
+          : { status: "error", messageKey: "signup.termsUnavailable", message: "We couldn't load the terms. Try again." };
+      } catch (_) {
+        result = { status: "error", messageKey: "auth.err.network", message: "Couldn't reach the server. Check your connection and try again." };
+      } finally { if (myFlow === flowId) setBusy(false); }
+      if (myFlow !== flowId) { password.value = ""; return; }
+      if (result.status === "authenticated") {
+        password.value = "";
+        passwordKnownFor = result.authUserId || null;
+        signupDraft = emptySignupDraft();
+        signupEmail = address;
+        signupOwner = result.authUserId || null;
+        renderSignedIn(result);
+        identityChangedUnderHeader = false;
+        const unsaved = result.detailsNotSaved ? msg("signup.detailsNotSaved", "We couldn't save your gender and date of birth. Add them in My profile.") : "";
+        if (panelOpen) goTo("verifyOffer", unsaved, Boolean(unsaved));
+      } else if (result.status === "profile_incomplete") {
+        // The account exists and is signed in, but its name was not saved: only the name is asked for again.
+        password.value = "";
+        passwordKnownFor = result.authUserId || null;
+        incompleteProfile = true;
+        formOwner = result.authUserId;
+        shownAuthUserId = result.authUserId;
+        shownStatus = "profile_incomplete";
+        buttonEl.setAttribute("data-urbano-state", shownStatus);
+        identityChangedUnderHeader = false;
+        goTo("displayName", msg("signup.nameNotSaved", "We couldn't save your username. Choose it again."), true);
+      } else if (result.kind === "identity_changed") {
+        password.value = "";
+        abandonFlow();
+        goTo("password", resultMessage(result), true);
+        auth.getState().then(applyState).catch(renderUnavailable);
+      } else {
+        if (result.kind === "terms_changed") {
+          signupDocs = null;
+          signupDraft.accepted = false;
+          accept.checked = false;
+          loadSignupDocuments().then(linkSignupDocuments);
+        }
+        setPanelMessage(resultMessage(result), true);
+        if (result.kind === "name_taken" || result.kind === "name_invalid") name.focus();
+      }
     };
     panel.querySelector("[data-register-password]").addEventListener("click", submit);
-    password.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submit(); } });
+    [email, password, name, birthDate].forEach((input) => input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submit(); } }));
     panel.querySelector("[data-switch-mode]").addEventListener("click", () => { password.value = ""; abandonFlow(); mode = "login"; goTo("password"); });
+    loadSignupDocuments().then(linkSignupDocuments);
     email.focus();
+  }
+
+  // ---- right after creating an account: verify the address now, or later --------------------
+
+  function signupVerifying() {
+    return step === "verifyOffer" || step === "verifyCode" || step === "verifyDone";
+  }
+
+  function renderVerifyOffer() {
+    const send = button(tr("signup.sendCode", "Send code"), "data-signup-send");
+    send.setAttribute("data-signup-step", "");
+    show(
+      title(tr("signup.verifyTitle", "Verify your email")),
+      note(tr("signup.verifyNote", "Your account is ready. We can send a code to {email}, or you can do it later.", { email: signupEmail })),
+      send,
+      messageLine(),
+      centered(linkButton(tr("signup.skip", "Skip for now"), "data-signup-skip"))
+    );
+    send.addEventListener("click", sendSignupCode);
+    panel.querySelector("[data-signup-skip]").addEventListener("click", closePanel);
+    send.focus();
+  }
+
+  function renderVerifyCode() {
+    const input = node("input", { attrs: { type: "text", "data-signup-code": "", inputmode: "numeric", autocomplete: "one-time-code", "aria-label": tr("auth.code.placeholder", "Verification code") } });
+    const verify = button(tr("auth.code.verify", "Verify"), "data-signup-verify");
+    verify.setAttribute("data-signup-step", "");
+    const resend = linkButton(tr("auth.code.resend", "Resend code"), "data-resend");
+    show(
+      title(tr("auth.code.title", "Enter your code")),
+      note(tr("signup.codeNote", "We sent a code to {email}. Type it here (the link in that email does not verify). It can take a minute; check spam too.", { email: signupEmail })),
+      field(tr("auth.code.placeholder", "Verification code"), "signup-code", input),
+      verify,
+      node("div", { className: "us-row" }, [resend, linkButton(tr("signup.skip", "Skip for now"), "data-signup-skip")]),
+      messageLine()
+    );
+    verify.addEventListener("click", verifySignupCode);
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); verifySignupCode(); } });
+    resend.addEventListener("click", sendSignupCode);
+    panel.querySelector("[data-signup-skip]").addEventListener("click", closePanel);
+    refreshResendLabel();
+    if (secondsUntilResend() > 0 && !resendTimer) startResendCountdown(secondsUntilResend());
+    input.focus();
+  }
+
+  function renderVerifyDone() {
+    const done = button(tr("auth.continue", "Continue"), "data-signup-skip");
+    done.setAttribute("data-signup-step", "");
+    show(title(tr("signup.verified", "Email verified!")), note(tr("signup.verifiedNote", "You're all set.")), done);
+    done.addEventListener("click", closePanel);
+    done.focus();
+  }
+
+  // Sends the first code, or another one. The account is signed in already: a code here only proves the address.
+  async function sendSignupCode() {
+    const again = step === "verifyCode";
+    if (busy || (again && secondsUntilResend() > 0)) return;
+    const myFlow = flowId;
+    setBusy(true);
+    setPanelMessage(again ? msg("auth.msg.sendingNew", "Sending a new code...") : msg("auth.msg.sendingVerification", "Sending your verification code..."));
+    let result;
+    try { result = await auth.requestCode({ channel: "email", identifier: signupEmail, mode: "login" }); }
+    catch (_) { result = { status: "error", messageKey: "auth.err.network", message: "Couldn't reach the server. Check your connection and try again." }; }
+    finally { if (myFlow === flowId) setBusy(false); }
+    if (myFlow !== flowId) return;
+    if (result.status === "error") {
+      setPanelMessage(resultMessage(result), true);
+      if (result.kind === "rate_limited") startResendCountdown(result.retryAfterSeconds || 60);
+      return;
+    }
+    startResendCountdown(RESEND_COOLDOWN_SECONDS);
+    if (again) setPanelMessage(msg("auth.msg.resentRegister", "A new code is on its way. Older codes no longer work."));
+    else goTo("verifyCode", "");
+  }
+
+  async function verifySignupCode() {
+    if (busy || step !== "verifyCode") return;
+    const input = panel.querySelector("[data-signup-code]");
+    const code = ((input && input.value) || "").replace(/\s+/g, "");
+    if (!code) { setPanelMessage(msg("auth.msg.codeEmptyEmail", "Enter the code from your email."), true); return; }
+    const myFlow = flowId;
+    checkingCodeFlow = myFlow;
+    setBusy(true);
+    setPanelMessage(msg("auth.msg.verifying", "Verifying..."));
+    let result;
+    try { result = await auth.verifyCode({ channel: "email", identifier: signupEmail, code }); }
+    catch (_) { result = { status: "error", messageKey: "auth.err.network", message: "Couldn't reach the server. Check your connection and try again." }; }
+    finally { if (myFlow === flowId) { checkingCodeFlow = null; setBusy(false); } }
+    if (myFlow !== flowId) return;
+    if (result.kind === "identity_changed") {
+      abandonFlow();
+      closePanel();
+      auth.getState().then(applyState).catch(renderUnavailable);
+      return;
+    }
+    if (result.status === "error") {
+      setPanelMessage(resultMessage(result), true);
+      if (result.kind === "code_invalid" && input) { input.value = ""; input.focus(); }
+      return;
+    }
+    stopResendTimer();
+    goTo("verifyDone", "");
+    window.dispatchEvent(new window.CustomEvent("urbano:email-verified")); // a page showing «sin verificar» reads again
   }
 
   function renderPassword() {
@@ -2186,10 +2544,10 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const settingPassword = passwordPending();
     if (settingPassword) {
       // The address has just been verified with a code; this is what the person logs in with from now on.
-      const first = node("input", { attrs: { type: "password", "data-new-password": "", autocomplete: "new-password", placeholder: tr("auth.name.passwordHint", "At least 10, with letters and numbers"), "aria-label": tr("passwordEntry.new", "New password (at least 10, with letters and numbers)") } });
+      const first = node("input", { attrs: { type: "password", "data-new-password": "", autocomplete: "new-password", "aria-label": tr("passwordEntry.new", "New password (at least 10, with letters and numbers)") } });
       const again = node("input", { attrs: { type: "password", "data-new-password-confirm": "", autocomplete: "new-password", placeholder: tr("auth.name.again", "Once more"), "aria-label": tr("passwordEntry.confirm", "Confirm password") } });
       children.push(note(tr("auth.name.passwordNote", "Choose a password to log in with next time.")),
-        secretField(tr("passwordEntry.label", "Password"), "new-password", first),
+        withPasswordRule(secretField(tr("passwordEntry.label", "Password"), "new-password", first), first),
         secretField(tr("passwordEntry.confirm", "Confirm password"), "new-password-confirm", again));
       fields.push(first, again);
     }
@@ -2261,6 +2619,9 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     else if (step === "code") renderCode();
     else if (step === "codeProfile") renderCodeProfileRetry();
     else if (step === "displayName") renderDisplayName();
+    else if (step === "verifyOffer") renderVerifyOffer();
+    else if (step === "verifyCode") renderVerifyCode();
+    else if (step === "verifyDone") renderVerifyDone();
   }
 
   // ---- actions --------------------------------------------------------------
@@ -2606,6 +2967,16 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     }
   });
 
+  // A press anywhere else puts the password rule away; blur alone would not (Safari gives a pressed button no focus).
+  document.addEventListener("pointerdown", (e) => { if (passwordRule && !passwordRule.info.contains(e.target)) passwordRule.close(); }, true);
+  // Escape puts an open password rule away and does nothing else. It is taken on the way down because a page may close the whole
+  // window with its own Escape handler (the Home does), and the key can come from anywhere (Safari leaves the focus in the field).
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !panelOpen || !passwordRule || !panel.contains(passwordRule.rule) || !passwordRule.close()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
   document.addEventListener("keydown", (e) => {
     if (!panelOpen) return;
     if (e.key === "Escape") {
@@ -2682,7 +3053,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const codeEl = panel.querySelector("[data-code]");
     const nameEl = panel.querySelector("[data-display-name]");
     const contactEl = panel.querySelector("[data-contact]");
-    const typed = { code: codeEl ? codeEl.value : "", name: nameEl ? nameEl.value : "" };
+    const signupCodeEl = panel.querySelector("[data-signup-code]");
+    const typed = { code: codeEl ? codeEl.value : "", name: nameEl ? nameEl.value : "", signupCode: signupCodeEl ? signupCodeEl.value : "" };
     const secrets = ["[data-password]", "[data-new-password]", "[data-new-password-confirm]"].map((selector) => [selector, (panel.querySelector(selector) || {}).value || ""]);
     if (contactEl) typedIdentifier = contactEl.value;
     if (step === "welcomeBack" && welcomeState) renderWelcomeBack(welcomeState);
@@ -2691,6 +3063,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     if (codeNow && typed.code) codeNow.value = typed.code;
     const nameNow = panel.querySelector("[data-display-name]");
     if (nameNow && typed.name) nameNow.value = typed.name;
+    const signupCodeNow = panel.querySelector("[data-signup-code]");
+    if (signupCodeNow && typed.signupCode) signupCodeNow.value = typed.signupCode;
     secrets.forEach(([selector, value]) => { const field = panel.querySelector(selector); if (field && value) field.value = value; });
     setBusy(busy);
   }
@@ -2777,6 +3151,11 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function applyState(state) {
+    // The account just created is being offered to verify its address: that window stays, for that same person only.
+    if (state.status === "authenticated" && panelOpen && signupVerifying() && state.authUserId === signupOwner) {
+      renderSignedIn(state);
+      return;
+    }
     if (state.status === "authenticated") {
       // A different person than the one the panel was serving: end any
       // half-finished journey rather than let it finish under the wrong name.
@@ -2811,7 +3190,10 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     auth
       .onIdentityReset(({ userId }) => {
         panelStateSequence += 1;
-        if (checkingCodeFlow === null && !(busy && step === "password")) {
+        if (checkingCodeFlow === null && !(busy && (step === "password" || step === "registerPassword"))) {
+          signupDraft = emptySignupDraft();
+          signupEmail = "";
+          signupOwner = null;
           abandonFlow();
           formOwner = null;
           profileWriteUncertain = false;
@@ -2841,7 +3223,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       if (checkingCodeFlow !== null || step === "codeProfile") return;
       const sequence = ++panelStateSequence;
       auth.getState().then((state) => {
-        if (sequence !== panelStateSequence || (busy && step === "password") || checkingCodeFlow !== null || step === "codeProfile") return;
+        if (sequence !== panelStateSequence || (busy && (step === "password" || step === "registerPassword")) || checkingCodeFlow !== null || step === "codeProfile") return;
         const changed = identityChangedUnderHeader || state.status !== shownStatus || (state.authUserId || null) !== shownAuthUserId;
         identityChangedUnderHeader = false;
         if (changed) applyState(state);

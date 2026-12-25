@@ -1,3 +1,4 @@
+import { cleanDisplayName, isShowableName } from '../displayName';
 export const MUSIC_GENRES=['pop','rock','reggaeton','latin','electronic','hip_hop','salsa_bachata','regional','other'] as const;
 export const GAME_CATEGORIES=['trivia','sports','cards','strategy','racing','party','puzzle','action','other'] as const;
 export type ProfileInput={displayName:string;phone:string|null;sex:string|null;age:number|null;favoriteTeam:string|null;favoriteFood:string|null;musicGenres:string[];gameCategories:string[];favoriteGames:string|null;revision:number};
@@ -6,12 +7,13 @@ export function parseProfileInput(value:unknown):ProfileInput {
  const v=value as Record<string,unknown>;
  const keys=['displayName','phone','sex','age','favoriteTeam','favoriteFood','musicGenres','gameCategories','favoriteGames','revision'];
  if(Object.keys(v).some(k=>!keys.includes(k))||keys.some(k=>!(k in v)))throw new Error('Invalid fields');
- function text(key:string,max:number,required=false):string|null {const raw=v[key];if(raw===null&&!required)return null;if(typeof raw!=='string')throw new Error('Invalid '+key);const result=raw.trim();if(/\p{Cc}/u.test(result)||[...result].length>max||(required&&!result))throw new Error('Invalid '+key);return result||null;}
- const displayName=text('displayName',40,true)!;
+ function text(key:string,max:number,required=false,raw:unknown=v[key]):string|null {if(raw===null&&!required)return null;if(typeof raw!=='string')throw new Error('Invalid '+key);const result=raw.trim();if(/\p{Cc}/u.test(result)||[...result].length>max||(required&&!result))throw new Error('Invalid '+key);return result||null;}
+ const displayName=text('displayName',40,true,typeof v.displayName==='string'?cleanDisplayName(v.displayName):v.displayName)!;
+ if(!isShowableName(displayName))throw new Error('Invalid displayName');
  let phone=text('phone',40);if(phone){phone=phone.replace(/[\s().-]/g,'').replace(/^00/,'+');if(!/^\+[1-9]\d{6,14}$/.test(phone))throw new Error('Invalid international phone');}
  const sex=text('sex',32);if(sex&&!['female','male','other','prefer_not_to_say'].includes(sex))throw new Error('Invalid sex');
  const age=v.age;if(age!==null&&(!Number.isInteger(age)||Number(age)<0||Number(age)>120))throw new Error('Invalid age');
- function options(key:string,allowed:readonly string[]):string[]{const list=v[key];if(!Array.isArray(list)||list.length>5||list.some(x=>typeof x!=='string'||!allowed.includes(x))||new Set(list).size!==list.length)throw new Error('Invalid '+key);return list;}
+ function options(key:string,allowed:readonly string[]):string[]{const list=v[key];if(!Array.isArray(list)||list.some(x=>typeof x!=='string'||!allowed.includes(x))||new Set(list).size!==list.length)throw new Error('Invalid '+key);return list;}
  if(!Number.isSafeInteger(v.revision)||Number(v.revision)<0||Number(v.revision)>2147483646)throw new Error('Invalid revision');
  return {displayName,phone,sex,age:age as number|null,favoriteTeam:text('favoriteTeam',80),favoriteFood:text('favoriteFood',80),musicGenres:options('musicGenres',MUSIC_GENRES),gameCategories:options('gameCategories',GAME_CATEGORIES),favoriteGames:text('favoriteGames',160),revision:Number(v.revision)};
 }

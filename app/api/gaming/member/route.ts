@@ -7,6 +7,7 @@ import {
 import { createGamingMember } from "@/lib/gaming/createGamingMember";
 import {
   EmptyGamingDisplayNameError,
+  GamingDisplayNameTakenError,
   GamingDisplayNameTooLongError,
 } from "@/lib/gaming/types";
 
@@ -139,6 +140,10 @@ export async function POST(request: Request) {
       err instanceof GamingDisplayNameTooLongError
     ) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+
+    if (err instanceof GamingDisplayNameTakenError) {
+      return NextResponse.json({ error: err.message, code: "DISPLAY_NAME_TAKEN" }, { status: 409 });
     }
 
     console.error("CREATE_GAMING_MEMBER failed:", err);

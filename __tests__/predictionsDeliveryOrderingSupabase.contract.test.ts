@@ -11,6 +11,7 @@ import { submitPrediction } from "../lib/gaming/predictions/submitPrediction";
 import { currentSaveBase } from "./helpers/predictionsResultFixtures";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { localSettlementDatabaseUrl, purgeSettlementEvidence } from "./helpers/localSettlementCleanup";
+import { uniqueName } from "./helpers/uniqueName";
 import {
   RESULT_SPECS,
   SCENARIOS,
@@ -93,7 +94,7 @@ async function realMember(displayName: string) {
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdGamingMemberIds.push(member.gamingMemberId);
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId };
 }

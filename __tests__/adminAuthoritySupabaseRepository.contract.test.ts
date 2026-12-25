@@ -17,6 +17,7 @@ import {
 } from "../lib/gaming/authority/types";
 import { requirePlatformAuthorityHttp, requireAnyAdminAuthority } from "../lib/gaming/predictions/httpAuth";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -40,7 +41,7 @@ async function createRealGamingMember(displayName: string): Promise<string> {
   const { data, error } = await cleanupClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdGamingMemberIds.push(member.gamingMemberId);
   return member.gamingMemberId;
 }
@@ -60,7 +61,7 @@ async function createRealGamingMemberWithToken(
   const { data, error } = await cleanupClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdGamingMemberIds.push(member.gamingMemberId);
 
   const linkResponse = await cleanupClient.auth.admin.generateLink({ type: "magiclink", email });

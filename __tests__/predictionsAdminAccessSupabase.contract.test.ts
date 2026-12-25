@@ -17,6 +17,7 @@ import { GET as accessGET } from "../app/api/gaming/predictions/admin/access/rou
 import { GET as venuesGET, POST as venuesPOST } from "../app/api/gaming/predictions/admin/venues/route";
 import { PATCH as classificationPATCH } from "../app/api/gaming/predictions/admin/matches/[matchId]/activity-classification/route";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * The Score administration access, against a real local Supabase: REAL Auth tokens (magic link + verifyOtp), REAL Postgres, the REAL
@@ -63,7 +64,7 @@ async function createPerson(name: string, options: { member: boolean } = { membe
   createdAuthUserIds.push(data.user.id);
   let memberId: string | null = null;
   if (options.member) {
-    const member = await gamingRepo.createGamingMember(data.user.id, `AdminAccess-${name}`);
+    const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(`AdminAccess-${name}`));
     memberId = member.gamingMemberId;
     createdMemberIds.push(memberId);
   }

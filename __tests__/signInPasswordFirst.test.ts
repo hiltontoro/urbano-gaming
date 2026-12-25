@@ -711,7 +711,11 @@ describe("Create account: the code only verifies the address; the name step also
     const again = h.field("[data-new-password-confirm]");
     expect(first.type).toBe("password");
     expect(first.autocomplete).toBe("new-password");
-    expect(first.placeholder).toBe("At least 10, with letters and numbers");
+    expect(first.placeholder).toBe(""); // the rule is not on the screen: it waits behind the «i»
+    const rule = h.q("[data-password-rule]") as HTMLElement;
+    expect([rule.hidden, first.getAttribute("aria-describedby")]).toEqual([true, rule.id]);
+    (h.q("[data-password-info]") as HTMLButtonElement).click();
+    expect(rule.hidden).toBe(false);
     expect(first.getAttribute("aria-label")).toBe("New password (at least 10, with letters and numbers)");
     expect(labelOf(h, "[data-new-password]")).toBe("Password");
     expect(again.type).toBe("password");
@@ -1569,7 +1573,8 @@ describe("language: the new texts follow the page's language", () => {
   it("in Spanish the name step's password fields, note and refusals are Spanish", async () => {
     const h = createHarness({ i18n: true });
     await toNameStep(h);
-    expect(h.field("[data-new-password]").placeholder).toBe("Al menos 10, con letras y números");
+    expect((h.q("[data-password-rule]") as HTMLElement).textContent).toContain("Usá al menos 10 caracteres, con letras y números.");
+    expect((h.q("[data-password-info]") as HTMLElement).getAttribute("aria-label")).toBe("Requisitos de la contraseña");
     expect(h.field("[data-new-password]").getAttribute("aria-label")).toBe("Nueva contraseña (mínimo 10, con letras y números)");
     expect(labelOf(h, "[data-new-password]")).toBe("Contraseña");
     expect(h.field("[data-new-password-confirm]").placeholder).toBe("Otra vez");
@@ -1607,7 +1612,7 @@ describe("language: the new texts follow the page's language", () => {
     await fillNameStep(g, "Nuevo", CHOSEN);
     g.win.UrbanoI18n.setLang("en");
     await g.flush();
-    expect(g.field("[data-new-password]").placeholder).toBe("At least 10, with letters and numbers");
+    expect((g.q("[data-password-rule]") as HTMLElement).textContent).toContain("Use at least 10 characters, with letters and numbers.");
     expect(g.field("[data-new-password]").getAttribute("aria-label")).toBe("New password (at least 10, with letters and numbers)");
     expect(g.field("[data-display-name]").value).toBe("Nuevo");
     expect(g.field("[data-new-password]").value).toBe(CHOSEN);

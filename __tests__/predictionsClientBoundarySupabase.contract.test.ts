@@ -13,6 +13,7 @@ import { submitPrediction } from "../lib/gaming/predictions/submitPrediction";
 import { GeoNotEligibleError } from "../lib/gaming/predictions/types";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { localSettlementDatabaseUrl, purgeSettlementEvidence } from "./helpers/localSettlementCleanup";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * Score Predictions — the Predictions-owned database objects belong to the
@@ -102,7 +103,7 @@ async function realMember(displayName: string, password?: string) {
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true, ...(password ? { password } : {}) });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdGamingMemberIds.push(member.gamingMemberId);
   return { gamingMemberId: member.gamingMemberId, email };
 }

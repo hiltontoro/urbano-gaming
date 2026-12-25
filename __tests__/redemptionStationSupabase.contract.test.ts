@@ -21,6 +21,7 @@ import { GET as pinGET, POST as pinPOST } from "../app/api/gaming/canje/[slug]/p
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { localSettlementDatabaseUrl, purgeSettlementEvidence, requireLoopbackDatabaseUrl } from "./helpers/localSettlementCleanup";
 import { answersFor, buildLadderWorld, settle, submitAs, type LadderEnv, type LadderWorld } from "./helpers/progressiveLadderScenarios";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * THE REDEMPTION STATION against the real LOCAL database: the table constraints and triggers of the station itself, the PIN change and the
@@ -94,7 +95,7 @@ async function realMember(displayName: string, withToken = false) {
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("auth user");
   created.authUsers.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   created.members.push(member.gamingMemberId);
   if (!withToken) return member.gamingMemberId;
   const link = await admin.auth.admin.generateLink({ type: "magiclink", email });
@@ -133,7 +134,7 @@ async function buildWorld(extraWinners = 0): Promise<World> {
   for (const w of [world, otherWorld]) { created.matches.push(w.matchId); created.venues.push(w.venueId); created.teams.push(w.homeTeamId, w.awayTeamId); }
   const entries: Array<readonly [string, number, { S: boolean; F: boolean; G: boolean; M: boolean }]> = [
     ["Ana", 1, { S: true, F: false, G: false, M: false }],
-    ["Ana", 1, { S: true, F: false, G: false, M: false }],
+    ["Anabel", 1, { S: true, F: false, G: false, M: false }],
     ["Bruno", 4, { S: true, F: true, G: true, M: false }],
     ["Perdedor", 1, { S: false, F: false, G: false, M: false }],
     ...Array.from({ length: extraWinners }, (_, i) => [`Extra${i}`, 1, { S: true, F: false, G: false, M: false }] as const),
@@ -144,10 +145,10 @@ async function buildWorld(extraWinners = 0): Promise<World> {
   await settle(ladderEnv, otherWorld, "TWO_ONE");
   const mine = await repo.listQualificationDetailsForActivation(world.activationId);
   const other = await repo.listQualificationDetailsForActivation(otherWorld.activationId);
-  const named = (n: string) => mine.filter((q) => q.memberDisplayName === n);
+  const named = (n: string) => mine.filter((q) => q.memberDisplayName?.split(" ")[0] === n);
   return {
     env: ladderEnv, world, otherWorld, actor, stationActor,
-    prizes: { ana1: named("Ana")[0]!.prizeQualificationId, ana2: named("Ana")[1]!.prizeQualificationId, bruno: named("Bruno")[0]!.prizeQualificationId },
+    prizes: { ana1: named("Ana")[0]!.prizeQualificationId, ana2: named("Anabel")[0]!.prizeQualificationId, bruno: named("Bruno")[0]!.prizeQualificationId },
     extra: mine.filter((q) => (q.memberDisplayName ?? "").startsWith("Extra")).map((q) => q.prizeQualificationId),
     otherPrize: other[0]!.prizeQualificationId,
   };
@@ -748,7 +749,7 @@ describe("the whole flow, through the routes", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.prizes).toHaveLength(3);
-    expect(body.prizes.map((x: { displayName: string }) => x.displayName).sort()).toEqual(["Ana", "Ana", "Bruno"]);
+    expect(body.prizes.map((x: { displayName: string }) => x.displayName.split(" ")[0]).sort()).toEqual(["Ana", "Anabel", "Bruno"]);
     for (const prize of body.prizes) { expect(Object.keys(prize).sort()).toEqual(["code", "displayName", "prizeLabel", "redeemedAt", "status"]); expect(prize.status).toBe("PENDING"); }
     expect(new Set(body.prizes.map((x: { code: string }) => x.code)).size).toBe(3);
     expect(JSON.stringify(body)).not.toMatch(/Carla|Perdedor|@example|[0-9a-f]{8}-[0-9a-f]{4}-/);
@@ -761,7 +762,7 @@ describe("the whole flow, through the routes", () => {
     const s = await newStation(w);
     const cookie = await openSession(s.slug, "10.2.0.1");
     const list = (await (await prizesGET(getReq(URL_OF(s.slug) + "/prizes", { cookie }), p(s.slug))).json()).prizes;
-    const ana = list.filter((x: { displayName: string }) => x.displayName === "Ana")[0];
+    const ana = list.filter((x: { displayName: string }) => x.displayName.split(" ")[0] === "Ana")[0];
     const first = await redeemPOST(postReq(URL_OF(s.slug) + "/redeem", { code: ana.code, operatorName: "Josué DiBrasco", confirm: true }, { cookie }), p(s.slug));
     expect(first.status).toBe(200);
     expect(await first.json()).toMatchObject({ outcome: "REDEEMED", prize: { status: "REDEEMED" } });
@@ -790,7 +791,7 @@ describe("the whole flow, through the routes", () => {
     const s = await newStation(w);
     const cookies = [await openSession(s.slug, "10.3.0.1"), await openSession(s.slug, "10.3.0.2")];
     const list = (await (await prizesGET(getReq(URL_OF(s.slug) + "/prizes", { cookie: cookies[0]! }), p(s.slug))).json()).prizes;
-    const bruno = list.find((x: { displayName: string }) => x.displayName === "Bruno");
+    const bruno = list.find((x: { displayName: string }) => x.displayName.split(" ")[0] === "Bruno");
     const replies = await Promise.all(Array.from({ length: 10 }, (_, i) => redeemPOST(postReq(URL_OF(s.slug) + "/redeem", { code: bruno.code, operatorName: `Encargado ${i}`, confirm: true }, { cookie: cookies[i % 2]! }), p(s.slug))));
     expect(replies.map((r) => r.status)).toEqual(Array(10).fill(200));
     const outcomes = (await Promise.all(replies.map((r) => r.json()))).map((b) => b.outcome);

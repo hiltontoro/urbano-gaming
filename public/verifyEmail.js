@@ -11,5 +11,5 @@
     form.onsubmit=async e=>{e.preventDefault();verify.disabled=true;try{const r=await UrbanoAuth.verifyCode({channel:'email',identifier:profile.email,code:code.value.trim()});if(turn!==generation)return;result.textContent=r.status==='authenticated'||r.status==='profile_incomplete'?'Código verificado. Consultá nuevamente el estado de tu cuenta.':'No pudimos verificar el código.';if(r.status==='authenticated')await refresh();}finally{code.value='';verify.disabled=false;}};
   }
   UrbanoAuth.attachSignInButton(document.getElementById('signin'),document.getElementById('signin-status'));
-  UrbanoAuth.onIdentityReset(()=>{generation++;container.replaceChildren();result.textContent='Iniciá sesión con tu cuenta.';});UrbanoAuth.onIdentityChange(refresh);refresh().catch(()=>{result.textContent='No pudimos consultar tu cuenta.';});
+  UrbanoAuth.onIdentityReset(()=>{generation++;container.replaceChildren();result.textContent='Iniciá sesión con tu cuenta.';});UrbanoAuth.onIdentityChange(refresh);window.addEventListener('urbano:email-verified',()=>refresh().catch(()=>{}));refresh().catch(()=>{result.textContent='No pudimos consultar tu cuenta.';});
 })();

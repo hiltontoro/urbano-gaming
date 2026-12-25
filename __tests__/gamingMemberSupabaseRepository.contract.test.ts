@@ -13,6 +13,7 @@ import { GamingMemberAlreadyInSessionError } from "../lib/session/types";
 import type { ParticipantRecord } from "../lib/session/db/sessionRepository";
 import type { SessionRecord } from "../lib/session/types";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 const env = loadEnv("development", process.cwd(), "");
 
@@ -128,13 +129,11 @@ describe("SupabaseGamingRepository contract", () => {
   it("creates a Gaming Member against a real auth.users row", async () => {
     const authUserId = await createRealAuthUser();
 
-    const member = await gamingRepository.createGamingMember(
-      authUserId,
-      "Contract Member"
-    );
+    const name = uniqueName("Contract Member");
+    const member = await gamingRepository.createGamingMember(authUserId, name);
 
     expect(member.authUserId).toBe(authUserId);
-    expect(member.displayName).toBe("Contract Member");
+    expect(member.displayName).toBe(name);
 
     const resolved = await gamingRepository.resolveGamingMemberByAuthUserId(
       authUserId
@@ -168,8 +167,8 @@ describe("SupabaseGamingRepository contract", () => {
     const authUserId = await createRealAuthUser();
 
     const [first, second] = await Promise.all([
-      gamingRepository.createGamingMember(authUserId, "First"),
-      gamingRepository.createGamingMember(authUserId, "Second"),
+      gamingRepository.createGamingMember(authUserId, uniqueName("First")),
+      gamingRepository.createGamingMember(authUserId, uniqueName("Second")),
     ]);
 
     expect(first.gamingMemberId).toBe(second.gamingMemberId);
@@ -188,7 +187,7 @@ describe("SupabaseGamingRepository contract", () => {
 
   it("cascades: deleting the auth.users row deletes the Gaming Member", async () => {
     const authUserId = await createRealAuthUser();
-    await gamingRepository.createGamingMember(authUserId, "Soon Deleted");
+    await gamingRepository.createGamingMember(authUserId, uniqueName("Soon Deleted"));
 
     const { error: deleteError } = await cleanupClient.auth.admin.deleteUser(
       authUserId
@@ -211,7 +210,7 @@ describe("SupabaseGamingRepository contract", () => {
     const authUserId = await createRealAuthUser();
     const member = await gamingRepository.createGamingMember(
       authUserId,
-      "Joins For Real"
+      uniqueName("Joins For Real")
     );
 
     const session = buildSessionRecord();
@@ -250,7 +249,7 @@ describe("SupabaseGamingRepository contract", () => {
     const authUserId = await createRealAuthUser();
     const member = await gamingRepository.createGamingMember(
       authUserId,
-      "Duplicate Attempt"
+      uniqueName("Duplicate Attempt")
     );
 
     const session = buildSessionRecord();
@@ -293,7 +292,7 @@ describe("SupabaseGamingRepository contract", () => {
     const authUserId = await createRealAuthUser();
     const member = await gamingRepository.createGamingMember(
       authUserId,
-      "Later Removed"
+      uniqueName("Later Removed")
     );
 
     const session = buildSessionRecord();

@@ -29,6 +29,7 @@ import {
   NotTeamCaptainError,
 } from "../lib/gaming/competitions/types";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-CR-GATE-091 Correction A — the two remaining null-unsafe join-request functions, against real local Postgres.
@@ -87,7 +88,7 @@ async function createMember(displayName: string): Promise<Member> {
   const { data, error } = await serviceClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId };
 }
 

@@ -529,7 +529,7 @@ describe("the panel in the other language: nothing typed is lost, nothing closes
     expect((h.q("[data-new-password]") as HTMLInputElement).value).toBe(PASSWORD);
     expect((h.q("[data-new-password-confirm]") as HTMLInputElement).value).toBe(PASSWORD);
     expect(h.q("[data-continue]")!.textContent).toBe("Save and enter");
-    expect((h.q("[data-new-password]") as HTMLInputElement).placeholder).toBe("At least 10, with letters and numbers");
+    expect(h.q("[data-password-rule]")!.textContent).toContain("Use at least 10 characters, with letters and numbers."); // the rule follows the language too
     expect((h.q("[data-new-password-confirm]") as HTMLInputElement).placeholder).toBe("Once more");
     expect(h.panel().textContent).toContain("Choose a password to log in with next time.");
     expect(h.state.otpCalls).toHaveLength(0);

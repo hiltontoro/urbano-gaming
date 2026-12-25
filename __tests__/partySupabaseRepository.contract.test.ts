@@ -10,6 +10,7 @@ import { SupabaseRoomRepository } from "../lib/rooms/db/supabaseRoomRepository";
 import { hashMemberToken, newMemberToken } from "../lib/party/memberToken";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { describePartyRepositoryContract } from "./helpers/partyRepositoryContract";
+import { uniqueName } from "./helpers/uniqueName";
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -98,7 +99,7 @@ async function createAccount(): Promise<string> {
   createdAuthUserIds.push(data.user.id);
   const member = await admin
     .from("gaming_members")
-    .insert({ auth_user_id: data.user.id, display_name: "Synthetic" })
+    .insert({ auth_user_id: data.user.id, display_name: uniqueName("Synthetic") })
     .select("gaming_member_id")
     .single();
   if (member.error) throw member.error;

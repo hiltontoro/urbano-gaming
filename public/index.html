@@ -1207,7 +1207,6 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
     "auth.login.note": "Entrá con tu correo y tu contraseña.",
     "auth.login.firstTime": "¿Primera vez?",
     "auth.code.hint": "El que llegó a tu correo",
-    "auth.name.passwordHint": "Al menos 10, con letras y números",
     "auth.name.again": "Otra vez",
     "auth.name.save": "Guardar y entrar",
     "auth.password.show": "Mostrar contraseña",
@@ -1443,7 +1442,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         else if (!langList.hidden) { event.preventDefault(); closeLang(true); }
         else if (signInPanel()) {
           // The client's own button opens and closes its panel, except on its "welcome back" screen: there only "continue" does.
-          ($("[data-urbano-signin-panel] [data-welcome-continue]") || $("#btn-signin")).click();
+          ($("[data-urbano-signin-panel] [data-welcome-continue], [data-urbano-signin-panel] [data-signup-skip]") || $("#btn-signin")).click();
           if (!signInPanel()) (openedFrom || $(".account-btn")).focus({ preventScroll: true });
         }
         return;
@@ -1693,7 +1692,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
           // A panel still asking, with no answer of its own on the way, has been overtaken (the e-mailed link, opened in another tab):
           // it is put away with the client's own button. Its "welcome back" screen stays.
           var open = signInPanel();
-          if (open && !$("[data-welcome-continue], [data-send]:disabled, [data-verify]:disabled, [data-continue]:disabled", open)) $("#btn-signin").click();
+          if (open && !$("[data-welcome-continue], [data-signup-step], [data-register-password]:disabled, [data-send]:disabled, [data-verify]:disabled, [data-continue]:disabled", open)) $("#btn-signin").click();
         }
         paint();
         organizer.sync(next);
@@ -1726,7 +1725,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       // Redrawing its panel it draws the button switched on although the request is still out (a change of language does not), so the
       // page switches it off again: the next press here still finds the request on its way. The client switches it on at the answer.
       function buttonsOut() {
-        return ["[data-send]", "[data-verify]", "[data-continue]"].filter(function (name) { return !!$("[data-urbano-signin-panel] " + name + ":disabled"); });
+        return ["[data-send]", "[data-verify]", "[data-continue]", "[data-register-password]"].filter(function (name) { return !!$("[data-urbano-signin-panel] " + name + ":disabled"); });
       }
       function keepOff(names) {
         names.forEach(function (name) {

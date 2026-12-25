@@ -184,11 +184,12 @@ export function createHarness(tag: string) {
   // -------------------------------------------------------------------------------------------------------------------------------------------
 
   async function newPerson(label: string): Promise<Person> {
-    const email = `cfm-${RUN}-${counter++}@example.com`;
+    const n = ++counter; // taken before any wait: newPeople creates six at once
+    const email = `cfm-${RUN}-${n}@example.com`;
     const { data, error } = await service.auth.admin.createUser({ email, email_confirm: true });
     if (error || !data.user) throw error ?? new Error("Could not create a test auth user.");
     authUsers.push(data.user.id);
-    const member = await gamingRepo.createGamingMember(data.user.id, `${label.slice(0, 24)} ${RUN}-${counter}`);
+    const member = await gamingRepo.createGamingMember(data.user.id, `${label.slice(0, 24)} ${RUN}-${n}`);
     personIds.push(member.gamingMemberId);
     return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId, email, label, displayName: member.displayName };
   }

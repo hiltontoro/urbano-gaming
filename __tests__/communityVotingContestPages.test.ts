@@ -638,6 +638,18 @@ describe("identity: a verified e-mail and a complete profile — through the pla
     expect(p.markup()).not.toMatch(/\bSMS\b|tel[eé]fono de contacto/i);
   });
 
+  it("says a username belongs to someone else instead of asking to check it", async () => {
+    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
+    await p.type(p.$("#email"), "persona@ensayo.invalid");
+    await p.clickSel("#sendEmail");
+    await p.type(p.$("#authCode"), "12345678");
+    await p.clickSel("#verifyEmail");
+    p.win.UrbanoAuth.completeProfile = async () => ({ status: "error", kind: "name_taken", message: "Ese nombre de usuario ya está en uso. Probá con otro." });
+    await p.type(p.$("#displayName"), "Marta");
+    await p.clickSel("#saveProfile");
+    expect(p.text()).toContain("Ese nombre de usuario ya está en uso. Probá con otro.");
+  });
+
   it("an accepted code whose first profile read failed goes on when the second read works", async () => {
     const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
     await p.type(p.$("#email"), "persona@ensayo.invalid");
