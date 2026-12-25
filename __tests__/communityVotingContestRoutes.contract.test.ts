@@ -45,6 +45,7 @@ import { GET as mineRoute } from "../app/api/gaming/community-voting/contests/[c
 import { GET as fichaRoute } from "../app/api/gaming/community-voting/contests/[contestId]/candidacies/[code]/route";
 import { GET as featuredRoute } from "../app/api/gaming/community-voting/contests/featured/route";
 import { POST as memberPost } from "../app/api/gaming/member/route";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-IV-GATE-018 — the contest's HTTP edge, against REAL local Postgres and a REAL local Auth service (isolated loopback stack). Tokens are genuine Supabase
@@ -110,7 +111,7 @@ async function emailUser(opts: { confirmed?: boolean } = {}) {
 }
 async function fullUser(name = "Persona") {
   const person = await emailUser();
-  const res = await call(memberPost, {}, { headers: person.bearer, body: { displayName: name } });
+  const res = await call(memberPost, {}, { headers: person.bearer, body: { displayName: uniqueName(name) } });
   if (res.status !== 201 && res.status !== 200) throw new Error(`profile failed ${res.status} ${res.text}`);
   return { ...person, gamingMemberId: res.json.gamingMember.gamingMemberId as string };
 }

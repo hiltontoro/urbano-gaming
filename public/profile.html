@@ -177,7 +177,7 @@
 <link rel="stylesheet" href="/publicPages.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
-<link rel="stylesheet" href="/profileDesign.css?v=profile-b-20261217">
+<link rel="stylesheet" href="/profileDesign.css?v=profile-c-20261224">
 </head>
 <body class="ug-public-page ug-site profile-redesign">
 
@@ -260,7 +260,6 @@
     "auth.login.note": "Entrá con tu correo y tu contraseña.",
     "auth.login.firstTime": "¿Primera vez?",
     "auth.code.hint": "El que llegó a tu correo",
-    "auth.name.passwordHint": "Al menos 10, con letras y números",
     "auth.name.again": "Otra vez",
     "auth.name.save": "Guardar y entrar",
     "auth.password.show": "Mostrar contraseña",
@@ -435,7 +434,7 @@
 })(window);
 </script>
 <script src="/urbanoAuth.js"></script>
-<script src="/profileEditor.js?v=profile-b-20261217"></script>
+<script src="/profileEditor.js?v=profile-d-20261224"></script>
 <script>
 UrbanoAuth.attachSignInButton(
   document.getElementById("btn-signin"),
@@ -712,6 +711,7 @@ async function load() {
 }
 
 load();
+window.addEventListener("urbano:email-verified", () => load()); // verified in the window over this page
 
 if (typeof UrbanoAuth.onIdentityReset === "function") {
   // The signed-in person changed (another tab signed in as someone else, or the session ended): nothing that belonged to the previous

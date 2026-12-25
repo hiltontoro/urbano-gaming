@@ -17,3 +17,7 @@ describe('own profile preferences',()=>{
  it('rejects stale revision and database failure without exposing raw errors',async()=>{h.rpc.mockResolvedValue({data:null,error:{code:'40001',message:'sensitive'}});const r=await PATCH(req());expect(r.status).toBe(409);expect(await r.text()).not.toContain('sensitive');h.rpc.mockResolvedValue({data:null,error:{code:'any'}});expect((await PATCH(req())).status).toBe(503);});
  it('does not send invalid input to the database',async()=>{expect((await PATCH(req({...input,age:-1}))).status).toBe(400);expect(h.rpc).not.toHaveBeenCalled();});
 });
+it('the older form cleans and refuses names the same way',()=>{
+ expect(parseProfileInput({...input,displayName:'\u2068Ana\u2069'}).displayName).toBe('Ana');
+ expect(()=>parseProfileInput({...input,displayName:'\u200e'})).toThrow('Invalid displayName');
+});

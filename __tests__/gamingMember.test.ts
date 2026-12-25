@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 
 import { createSession } from "../lib/session/createSession";
 import { setSessionCapabilities } from "../lib/session/setSessionCapabilities";
@@ -16,8 +17,10 @@ import { createGamingMember } from "../lib/gaming/createGamingMember";
 import { InMemoryGamingRepository } from "../lib/gaming/db/inMemoryGamingRepository";
 import {
   EmptyGamingDisplayNameError,
+  GamingDisplayNameTakenError,
   GamingDisplayNameTooLongError,
 } from "../lib/gaming/types";
+import { displayNameKey, isDisplayNameTaken } from "../lib/gaming/displayName";
 import {
   resolveGamingAuth,
   type AuthUserVerifier,
@@ -306,5 +309,61 @@ describe("Existing gameplay regression — Gaming Member linkage does not alter 
 
     expect(result.participantId).toBe(member.participantId);
     expect(result.text).toBe("still works");
+  });
+});
+
+describe("a display name belongs to one account", () => {
+  it("counts capitals, accents, spaces and invisible characters as the same name, and keeps ñ apart", () => {
+    const same = ["José  Pérez", " jose perez ", "JOSE PEREZ", "Jose\u200b Perez", "Ｊｏｓｅ Ｐｅｒｅｚ", "Jose\u00a0Perez", "Jose\u0301 Perez"];
+    expect(new Set(same.map(displayNameKey))).toEqual(new Set(["jose perez"]));
+    expect(displayNameKey("Pingüino Ñoño")).toBe("pinguino ñoño");
+    expect(displayNameKey("Nono")).not.toBe(displayNameKey("Ñoño"));
+    expect(displayNameKey("Ana")).not.toBe(displayNameKey("Ana 2"));
+  });
+
+  it("does not let a character that cannot be seen make a second name", async () => {
+    const unseen = [0x00ad, 0x200e, 0x200f, 0x202a, 0x2063, 0x2066, 0x034f, 0x061c, 0x115f, 0x3164, 0xffa0, 0x180e, 0xfe0f, 0x2800, 0x0001, 0xe0041];
+    for (const code of unseen) expect(displayNameKey(`Ana${String.fromCodePoint(code)} López`), code.toString(16)).toBe("ana lopez");
+    const repo = new InMemoryGamingRepository();
+    await createGamingMember(repo, "auth-1", "Ana López");
+    await expect(createGamingMember(repo, "auth-2", "Ana L\u00f3\u00adpez\u200e")).rejects.toBeInstanceOf(GamingDisplayNameTakenError);
+  });
+
+  it("takes out the characters that turn text around, so a name is drawn as the letters it has", async () => {
+    const repo = new InMemoryGamingRepository();
+    // Stored with the override, «anul» would be drawn on screen as «luna».
+    expect((await createGamingMember(repo, "auth-1", "\u202Eanul")).displayName).toBe("anul");
+    // Apps that copy a name often wrap it in such characters; a tab comes along from a spreadsheet.
+    expect((await createGamingMember(repo, "auth-2", "\u2068Ana\u2069\tPerez")).displayName).toBe("Ana Perez");
+    const sql = readFileSync("supabase/migrations/20261224120000_member_display_name_unique.sql", "utf8").match(/new\.display_name ~ '(\[[^\]]+\])'/)![1];
+    expect(readFileSync("lib/gaming/displayName.ts", "utf8")).toContain(`const REORDERING = /${sql}/g;`);
+  });
+
+  it("refuses a name with nothing to see in it", async () => {
+    await expect(createGamingMember(new InMemoryGamingRepository(), "auth-1", "\u200e\u00ad\u3164")).rejects.toBeInstanceOf(EmptyGamingDisplayNameError);
+  });
+
+  it("has the database leave out the same characters as the app", () => {
+    const database = readFileSync("supabase/migrations/20261224120000_member_display_name_unique.sql", "utf8").match(/regexp_replace\(p_name, '(\[[^\]]+\])'/)![1];
+    const app = readFileSync("lib/gaming/displayName.ts", "utf8").match(/const UNSEEN = \/(\[[^\]]+\])\/gu;/)![1];
+    // The database writes the same list with eight digits above U+FFFF, and cannot name U+0000 (no text holds it).
+    expect(database).toBe(app.replace("\\u0000", "\\u0001").replace(/\\u\{([0-9A-F]+)\}/g, (_, digits: string) => `\\U${digits.padStart(8, "0")}`));
+  });
+
+  it("refuses a second account with the same name, and lets the owner ask again", async () => {
+    const repo = new InMemoryGamingRepository();
+    const first = await createGamingMember(repo, "auth-1", "José Pérez");
+    await expect(createGamingMember(repo, "auth-2", "  jose  perez ")).rejects.toBeInstanceOf(GamingDisplayNameTakenError);
+    expect(await resolveGamingMember(repo, "auth-2")).toBeNull();
+    expect((await createGamingMember(repo, "auth-1", "Another")).gamingMemberId).toBe(first.gamingMemberId);
+    expect((await createGamingMember(repo, "auth-2", "Jose Perez 2")).displayName).toBe("Jose Perez 2");
+  });
+
+  it("recognises the database's refusal and no other conflict", () => {
+    expect(isDisplayNameTaken({ code: "23505", message: "DISPLAY_NAME_TAKEN" })).toBe(true);
+    expect(isDisplayNameTaken({ code: "23505", message: 'duplicate key value violates unique constraint "gaming_members_display_name_key_unique"' })).toBe(true);
+    expect(isDisplayNameTaken({ code: "23505", message: 'duplicate key value violates unique constraint "gaming_members_auth_user_id_key"' })).toBe(false);
+    expect(isDisplayNameTaken({ code: "P0001", message: "DISPLAY_NAME_TAKEN" })).toBe(false);
+    expect(isDisplayNameTaken(null)).toBe(false);
   });
 });

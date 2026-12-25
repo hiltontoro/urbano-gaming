@@ -35,6 +35,7 @@ import { GET as scorekeeperAdministrationRoute } from "../app/api/gaming/competi
 import { GET as registrationStateRoute } from "../app/api/gaming/competitions/[competitionId]/lifetime-entry-flow/route";
 import { GET as resolveRoute } from "../app/api/gaming/competitions/resolve/route";
 import { openAdminPage, openMemberPage, type PageTransport } from "./helpers/competitionAdminPageHarness";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-CR-GATE-100 — Competition Organizer entry and scoped administration (bounded organizer-access correction), against a real Postgres.
@@ -83,7 +84,7 @@ async function newPerson(label: string): Promise<Person> {
   const { data, error } = await service.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Could not create a test auth user.");
   authUsers.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, `${label} ${RUN}`);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(label));
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId, email };
 }
 

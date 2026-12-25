@@ -295,7 +295,7 @@
           state.busy = true; state.name = name.value; render();
           const r = await UrbanoAuth.completeProfile(name.value.trim());
           state.busy = false;
-          if (r.status === "error") { state.error = "No pudimos guardar el perfil. Revisá el nombre."; render(); return; }
+          if (r.status === "error") { state.error = r.kind === "name_taken" ? r.message : "No pudimos guardar el perfil. Revisá el nombre."; render(); return; }
           await afterIdentity();
         } }));
     }

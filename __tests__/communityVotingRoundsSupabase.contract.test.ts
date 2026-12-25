@@ -79,7 +79,7 @@ const withdraw = (input: OperatorContext & { entryId: string; reason: string }) 
 
 /** Completes the profile of a person who had none — what the existing Gaming Member creation does. */
 async function completeProfile(p: Person): Promise<void> {
-  const [row] = await q<{ gaming_member_id: string }>("insert into gaming_members (auth_user_id, display_name) values ($1, 'Synthetic') returning gaming_member_id", [p.authUserId]);
+  const [row] = await q<{ gaming_member_id: string }>("insert into gaming_members (auth_user_id, display_name) values ($1, 'Synthetic ' || left(gen_random_uuid()::text, 8)) returning gaming_member_id", [p.authUserId]);
   p.gamingMemberId = row.gaming_member_id;
 }
 

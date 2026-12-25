@@ -1,4 +1,5 @@
 import type { GamingRepository } from "./db/gamingRepository";
+import { cleanDisplayName, isShowableName } from "./displayName";
 import type { GamingMemberRecord } from "./types";
 import {
   EmptyGamingDisplayNameError,
@@ -8,14 +9,14 @@ import {
 const MAX_DISPLAY_NAME_LENGTH = 40;
 
 /**
- * Validates and trims a submitted Gaming Member display name — the
+ * Validates and cleans a submitted Gaming Member display name — the
  * same MVP floor as Participant display names (lib/session/joinSession.ts):
  * at least one visible character after trimming, at most 40 characters.
  */
 function validateAndTrimDisplayName(displayName: string): string {
-  const trimmed = displayName.trim();
+  const trimmed = cleanDisplayName(displayName);
 
-  if (trimmed.length === 0) {
+  if (!isShowableName(trimmed)) {
     throw new EmptyGamingDisplayNameError();
   }
 

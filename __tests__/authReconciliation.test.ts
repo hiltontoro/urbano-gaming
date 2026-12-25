@@ -99,7 +99,7 @@ function harness(initial: string | null = null, member: string | null = null, ov
 }
 
 describe('Identity reconciliation: account ownership and uncertain writes (synthetic)',()=>{
-  const identityText=(full:any)=>Object.fromEntries(Object.entries(full.dictionary().es).filter(([k])=>/^(identityRepair|passwordEntry|passwordRecovery|verifiedCode)\./.test(k)));
+  const identityText=(full:any)=>Object.fromEntries(Object.entries(full.dictionary().es).filter(([k])=>/^(identityRepair|passwordEntry|passwordRecovery|verifiedCode|signup)\./.test(k)));
   it('the module\'s own Spanish fallback for the Identity text is exactly the dictionary text, so an old page and a new page say the same',async()=>{
     const h=harness();await tick();
     expect(h.w.fallbackForTest).toEqual(identityText(h.w.UrbanoI18n));

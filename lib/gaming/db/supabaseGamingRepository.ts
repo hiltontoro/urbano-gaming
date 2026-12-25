@@ -5,8 +5,10 @@ import type { GamingRepository } from "./gamingRepository";
 import type { GamingMemberRecord } from "../types";
 import {
   EmptyGamingDisplayNameError,
+  GamingDisplayNameTakenError,
   GamingDisplayNameTooLongError,
 } from "../types";
+import { isDisplayNameTaken } from "../displayName";
 
 /**
  * Supabase-backed GamingRepository. Always constructed with the
@@ -58,6 +60,12 @@ export class SupabaseGamingRepository implements GamingRepository {
     );
 
     if (error) {
+      if (isDisplayNameTaken(error)) throw new GamingDisplayNameTakenError();
+      // The database's own refusal of a name with nothing to see, or one that turns the text around (20261224120000).
+      if (error.code === "23514" && error.message.includes("DISPLAY_NAME_INVALID")) {
+        throw new EmptyGamingDisplayNameError();
+      }
+
       // gaming_members_display_name_length_check (0045) is the schema-
       // level backstop to createGamingMember.ts's own validation — only
       // reachable if a caller ever bypasses that validation directly

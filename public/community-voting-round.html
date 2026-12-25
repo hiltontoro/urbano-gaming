@@ -568,7 +568,7 @@
       state.error = null; state.busy = true; state.name = name.value; render();
       const r = await UrbanoAuth.completeProfile(name.value.trim());
       state.busy = false;
-      if (r.status === "error") { state.error = r.message ? "No pudimos guardar tu perfil. Revisá el nombre e intentalo de nuevo." : say("INVALID_REQUEST"); render(); return; }
+      if (r.status === "error") { state.error = r.kind === "name_taken" ? r.message : r.message ? "No pudimos guardar tu perfil. Revisá el nombre e intentalo de nuevo." : say("INVALID_REQUEST"); render(); return; }
       await afterIdentityChange();
     } });
     return h("section", { class: "card stack", id: "stepProfile" },

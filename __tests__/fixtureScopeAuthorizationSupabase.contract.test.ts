@@ -34,6 +34,7 @@ import {
 import type { GoalEventInput, ParticipationAttestationInput } from "../lib/gaming/competitions/types";
 import { statusForCompetitionsError } from "../lib/gaming/competitions/httpAuth";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-CR-GATE-089 — Fixture-scope and scorekeeper authorization hardening, against real local Postgres.
@@ -88,7 +89,7 @@ async function createMember(displayName: string): Promise<Member> {
   const { data, error } = await serviceClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId };
 }
 
