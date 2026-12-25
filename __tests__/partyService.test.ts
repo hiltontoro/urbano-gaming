@@ -92,6 +92,23 @@ describe("PartyService: creating and joining", () => {
     expect((await service.getRoom(again.token)).you.memberId).toBe(first.memberId);
   });
 
+  it("tells an account which seat it holds without touching it, so it can be asked before moving", async () => {
+    const { service } = setup(["SEATQ2"]);
+    const host = await service.createRoom({ displayName: "Hosta", accountId: "acct-h" });
+    const ana = await service.joinRoom({ roomCode: "SEATQ2", displayName: "Ana", accountId: "acct-a" });
+    const ask = (roomCode: string, accountId: string | null) => service.findAccountSeat({ roomCode, accountId });
+    expect(await ask(" seatq2 ", "acct-h")).toEqual({ displayName: "Hosta" });
+    expect(await ask("SEATQ2", "acct-other")).toBeNull();
+    expect(await ask("SEATQ2", null)).toBeNull();
+    expect(await ask("NOROOM", "acct-h")).toBeNull();
+    expect((await service.getRoom(host.token)).you.memberId).toBe(host.memberId);
+
+    await service.removeMember(host.token, ana.memberId);
+    expect(await ask("SEATQ2", "acct-a")).toBeNull();
+    await service.endSession(host.token);
+    expect(await ask("SEATQ2", "acct-h")).toBeNull();
+  });
+
   it("refuses bad names, taken names and unknown rooms with the room's own errors", async () => {
     const { service } = setup(["NAMES2"]);
     await expectRoomError(service.createRoom({ displayName: "   " }), "INVALID_NAME");

@@ -107,6 +107,12 @@
 .sala-dialog p { line-height: 1.55; overflow-wrap: anywhere; }
 .sala-dialog-actions { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 .sala-dialog-actions button { font-family: inherit; }
+/* A second answer some questions have; .sala-secondary would show it even when hidden. */
+.sala-dialog-actions #dialog-alt { margin-top: 4px; overflow-wrap: anywhere; }
+.sala-dialog-actions #dialog-alt[hidden] { display: none; }
+/* "Bring it back here": only when this account's seat moved to another device. */
+#btn-return { margin: 0 0 14px; }
+#btn-return[hidden] { display: none; }
 @media (min-width: 640px) { .sala-overlay { align-items: center; } }
 
 .sala button:focus-visible, .sala input:focus-visible, .sala summary:focus-visible, .sala-dialog button:focus-visible {

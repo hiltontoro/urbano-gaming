@@ -24,6 +24,7 @@ import {
   puraPajaCommand,
   readPizarrazo,
   joinRoom,
+  findSeat,
   matchCommand,
   offerSeatRecovery,
   readImpostor,
@@ -132,6 +133,7 @@ type Call = { method: string; path: string; headers: Record<string, string>; bod
 const ROUTES: Array<[string, RegExp, string, (env: PartyHttpEnv, request: Request, id: string) => Promise<Response>]> = [
   ["POST", /^\/api\/party\/rooms$/, "rooms", (env, r) => createRoom(env, r)],
   ["POST", /^\/api\/party\/rooms\/([^/]+)\/join$/, "rooms/[code]/join", (env, r, code) => joinRoom(env, r, code)],
+  ["POST", /^\/api\/party\/rooms\/([^/]+)\/seat$/, "rooms/[code]/seat", (env, r, code) => findSeat(env, r, code)],
   ["GET", /^\/api\/party\/room$/, "room", (env, r) => readRoom(env, r)],
   ["DELETE", /^\/api\/party\/room$/, "room", (env, r) => endSession(env, r)],
   ["POST", /^\/api\/party\/room\/host$/, "room/host", (env, r) => transferHost(env, r)],

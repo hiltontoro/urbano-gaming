@@ -121,6 +121,11 @@ export function findMember(room: PartyRoom, memberId: string): PartyMember | und
   return room.members.find((m) => m.id === memberId && m.removedAt === null);
 }
 
+/** PR-3. The seat an account already holds in an open room: joining again with that account moves it to the new device. */
+export function accountSeat(room: PartyRoom, accountId: string): PartyMember | undefined {
+  return room.status === "OPEN" ? activeMembers(room).find((m) => m.accountId === accountId) : undefined;
+}
+
 export function createPartyRoom(input: {
   id: string;
   code: string;
