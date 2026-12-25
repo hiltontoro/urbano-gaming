@@ -62,7 +62,7 @@ export async function newPerson(opts: { email?: EmailState; member?: boolean } =
   );
   let gamingMemberId: string | null = null;
   if (opts.member !== false) {
-    const [row] = await q<{ gaming_member_id: string }>("insert into gaming_members (auth_user_id, display_name) values ($1, 'Synthetic') returning gaming_member_id", [id]);
+    const [row] = await q<{ gaming_member_id: string }>("insert into gaming_members (auth_user_id, display_name) values ($1, 'Synthetic ' || left(gen_random_uuid()::text, 8)) returning gaming_member_id", [id]);
     gamingMemberId = row.gaming_member_id;
   }
   return { authUserId: id, gamingMemberId };

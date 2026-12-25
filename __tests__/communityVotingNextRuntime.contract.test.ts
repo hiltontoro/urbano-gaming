@@ -136,7 +136,7 @@ async function realVoter() {
   if (created.error || !created.data.user) throw created.error ?? new Error("user not created");
   const signedIn = await anon.auth.signInWithPassword({ email, password });
   if (signedIn.error || !signedIn.data.session) throw signedIn.error ?? new Error("sign-in failed");
-  const [row] = await q<{ gaming_member_id: string }>("insert into gaming_members (auth_user_id, display_name) values ($1, 'Synthetic') returning gaming_member_id", [created.data.user.id]);
+  const [row] = await q<{ gaming_member_id: string }>("insert into gaming_members (auth_user_id, display_name) values ($1, 'Synthetic ' || left(gen_random_uuid()::text, 8)) returning gaming_member_id", [created.data.user.id]);
   return { authUserId: created.data.user.id, gamingMemberId: row.gaming_member_id, token: signedIn.data.session.access_token, bearer: { authorization: `Bearer ${signedIn.data.session.access_token}` } };
 }
 const aliasesOf = async (instanceId: string) =>

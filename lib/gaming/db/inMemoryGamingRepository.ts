@@ -1,6 +1,7 @@
 import { randomUUID } from "crypto";
 import type { GamingRepository } from "./gamingRepository";
-import type { GamingMemberRecord } from "../types";
+import { GamingDisplayNameTakenError, type GamingMemberRecord } from "../types";
+import { displayNameKey } from "../displayName";
 
 /**
  * In-memory GamingRepository for behavioral tests — mirrors
@@ -28,6 +29,12 @@ export class InMemoryGamingRepository implements GamingRepository {
     const existing = this.membersByAuthUserId.get(authUserId);
     if (existing) {
       return existing;
+    }
+
+    // One account per visible name, as the database enforces it.
+    const key = displayNameKey(displayName);
+    if ([...this.membersByAuthUserId.values()].some((other) => displayNameKey(other.displayName) === key)) {
+      throw new GamingDisplayNameTakenError();
     }
 
     const record: GamingMemberRecord = {

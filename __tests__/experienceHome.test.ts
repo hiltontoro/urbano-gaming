@@ -284,6 +284,7 @@ describe("the header's sign-in control works on all five pages, with the real sh
         window.fetch = async (url: string) => {
           if (url === "/api/gaming/config") return reply(200, { supabaseUrl: "http://stack.local", supabaseAnonKey: "anon-key", ...(quick ? {quickRegistration: true} : {}) });
           if (url === "/api/gaming/auth-methods") return reply(200, { email: true, phone: false });
+          if (url === "/api/gaming/legal/documents" && quick) return reply(200, { published: true, documents: ["ACCOUNT_TERMS", "PRIVACY_NOTICE"].map((key) => ({ key, version: "v-test", current: true, scope: { kind: "GLOBAL" }, sha256: "a".repeat(64) })) });
           return reply(404, {});
         };
       },
@@ -295,16 +296,18 @@ describe("the header's sign-in control works on all five pages, with the real sh
     return w;
   }
 
-  it("quick registration asks only email and password, with no OTP or telephone step", async () => {
+  it("quick registration asks for the account on one screen, with no OTP or telephone step before it exists", async () => {
     const w = await boot("index.html", true), doc = w.document;
     doc.querySelector(".account-btn").click(); await tick();
     doc.querySelector("[data-urbano-signin-panel] [data-switch-mode]").click(); await tick();
     const panel = doc.querySelector("[data-urbano-signin-panel]");
     expect(panel.querySelector("input[type=email]")).not.toBeNull();
     expect(panel.querySelector("input[type=password]")).not.toBeNull();
-    expect(panel.querySelectorAll("input")).toHaveLength(2);
+    expect(Array.from(panel.querySelectorAll("input")).map((input: any) => input.type)).toEqual(["email", "password", "text", "date", "checkbox"]);
+    expect(Array.from(panel.querySelectorAll("[data-signup-sex]")).map((choice: any) => choice.textContent)).toEqual(["Hombre", "Mujer", "Prefiero no contestar"]);
     expect(panel.querySelector("[data-send], [data-code], input[type=tel]")).toBeNull();
-    expect(panel.textContent).toContain("Verificaremos tu correo cuando una acción lo requiera.");
+    expect(panel.textContent).toContain("Completá estos datos para crear tu cuenta.");
+    expect(Array.from(panel.querySelectorAll("[data-signup-doc]")).map((link: any) => link.getAttribute("href"))).toEqual(["/legal.html?doc=ACCOUNT_TERMS&version=v-test", "/legal.html?doc=PRIVACY_NOTICE&version=v-test"]);
   });
 
   it("UrbanoAuth is a top-level const of its script (a global binding, NOT a property of window): the pages must look for it with typeof, never with window.UrbanoAuth", async () => {

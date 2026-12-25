@@ -27,6 +27,7 @@ import { assessLocationEligibility } from "../lib/gaming/communityVoting/eligibi
 import { payloadDigest } from "../lib/gaming/communityVoting/payloadCommitment";
 import { SupabaseCommunityVotingRepository } from "../lib/gaming/communityVoting/db/supabaseCommunityVotingRepository";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-IV-GATE-002 / UG-IV-GATE-003 — Community Voting local foundation: contract suite against REAL local Postgres.
@@ -533,7 +534,7 @@ describe("Authoritative ordinary-join guard and registration serialization", () 
     const ev = await newEvent();
     await expect(joinSession(sessionRepo, ev.session.roomCode, "Sneaky Guest")).rejects.toThrow(/EVENT_BOUND|community-voting|event-bound/i);
     const memberAuth = await newAuthUser();
-    const member = await gamingRepo.createGamingMember(memberAuth, "Member Name");
+    const member = await gamingRepo.createGamingMember(memberAuth, uniqueName("Member Name"));
     await expect(joinSession(sessionRepo, ev.session.roomCode, "Member Name", member.gamingMemberId)).rejects.toThrow(/EVENT_BOUND|event-bound/i);
     await lockLobby(sessionRepo, ev.session.sessionId, ev.session.hostToken);
     await expect(joinSession(sessionRepo, ev.session.roomCode, "Late Guest")).rejects.toThrow();
@@ -644,7 +645,7 @@ describe("Authoritative ordinary-join guard and registration serialization", () 
     expect(a.gamingMemberId).toBeNull();
     await expect(joinSession(sessionRepo, session.roomCode, "alex")).rejects.toBeInstanceOf(DisplayNameTakenError);
     const memberAuth = await newAuthUser();
-    const member = await gamingRepo.createGamingMember(memberAuth, "Sam Member");
+    const member = await gamingRepo.createGamingMember(memberAuth, uniqueName("Sam Member"));
     const m = await joinSession(sessionRepo, session.roomCode, "Sam Member", member.gamingMemberId);
     expect(m.gamingMemberId).toBe(member.gamingMemberId);
     await lockLobby(sessionRepo, session.sessionId, session.hostToken);

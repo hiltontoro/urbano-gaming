@@ -22,6 +22,7 @@ import { InsufficientPlatformAuthorityError, ReasonRequiredError } from "../lib/
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { finalizeMatchResult, correctMatchResult, currentSaveBase } from "./helpers/predictionsResultFixtures";
 import { localSettlementDatabaseUrl, purgeSettlementEvidence } from "./helpers/localSettlementCleanup";
+import { uniqueName } from "./helpers/uniqueName";
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -52,7 +53,7 @@ async function createRealGamingMember(displayName: string): Promise<{ authUserId
   const { data, error } = await cleanupClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdGamingMemberIds.push(member.gamingMemberId);
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId };
 }
@@ -1150,15 +1151,15 @@ describe("SupabasePredictionsRepository contract — listQualificationDetailsFor
     expect(detailsA).toHaveLength(2);
     expect(detailsA.every((d) => d.venueActivationId === activationA.venueActivationId)).toBe(true);
     const byMemberA = new Map(detailsA.map((d) => [d.gamingMemberId, d]));
-    expect(byMemberA.get(alex.gamingMemberId)).toMatchObject({ memberDisplayName: "ContractQDAlex", prizeLabel: "QD Jersey" });
-    expect(byMemberA.get(carol.gamingMemberId)).toMatchObject({ memberDisplayName: "ContractQDCarol", prizeLabel: "QD Sticker" });
+    expect(byMemberA.get(alex.gamingMemberId)).toMatchObject({ memberDisplayName: expect.stringMatching(/^ContractQDAlex /), prizeLabel: "QD Jersey" });
+    expect(byMemberA.get(carol.gamingMemberId)).toMatchObject({ memberDisplayName: expect.stringMatching(/^ContractQDCarol /), prizeLabel: "QD Sticker" });
     expect(byMemberA.has(bea.gamingMemberId)).toBe(false);
 
     expect(detailsB).toHaveLength(1);
     expect(detailsB[0]).toMatchObject({
       gamingMemberId: bea.gamingMemberId,
       venueActivationId: activationB.venueActivationId,
-      memberDisplayName: "ContractQDBea",
+      memberDisplayName: expect.stringMatching(/^ContractQDBea /),
       prizeLabel: "QD Gift Card",
     });
 
@@ -1189,7 +1190,7 @@ describe("SupabasePredictionsRepository contract — listQualificationDetailsFor
 
     expect(alexDetail.supersededAt).not.toBeNull();
     expect(alexDetail.redeemedAt).not.toBeNull();
-    expect(alexDetail.memberDisplayName).toBe("ContractQDAlex");
+    expect(alexDetail.memberDisplayName).toMatch(/^ContractQDAlex /);
     expect(alexDetail.prizeLabel).toBe("QD Jersey");
   }, 60000);
 

@@ -111,6 +111,14 @@
       "offer.bodyQr": "Que escanee este código con la cámara del teléfono que va a usar, o pasale el enlace. Sirve una sola vez y vence en 5 minutos.",
       "gone.lost": "Ya no estás en esa sala. Puede que se haya cerrado, que te hayan sacado o que tu lugar haya pasado a otro teléfono.",
       "gone.closed": "Cerraste la sala. Se borró todo.",
+      "gone.moved": "Tu lugar en esta sala pasó a otro aparato.",
+      "gone.return": "Traerlo de vuelta acá",
+      "move.title": "Ya estás en esta sala",
+      "move.body": "Estás como «{name}» en otro aparato o navegador. Si pasás tu lugar acá, el otro deja de funcionar. También podés entrar como otra persona, sin tu cuenta.",
+      "move.ok": "Pasar mi lugar acá",
+      "move.other": "Entrar como otra persona",
+      "move.otherNamed": "Entrar como «{other}», otra persona",
+      "move.nameOther": "Vas a entrar como otra persona, sin tu cuenta. Escribí su nombre y tocá Entrar.",
       "err.code": "Escribí el código de 6 letras o números.",
       "err.INVALID_NAME": "Escribí un nombre de 1 a 40 caracteres.",
       "err.NAME_TAKEN": "Ese nombre ya está en la sala. Usá otro, o mirá «¿Ya estabas en la sala?».",
@@ -202,6 +210,14 @@
       "offer.bodyQr": "Have them scan this with the camera of the phone they will use, or send them the link. It works once and expires in 5 minutes.",
       "gone.lost": "You are no longer in that room. It may have been closed, you may have been removed, or your seat may have moved to another phone.",
       "gone.closed": "You closed the room. Everything was erased.",
+      "gone.moved": "Your seat in this room moved to another device.",
+      "gone.return": "Bring it back here",
+      "move.title": "You are already in this room",
+      "move.body": "You are in it as “{name}” on another device or browser. If you move your seat here, the other one stops working. You can also join as someone else, without your account.",
+      "move.ok": "Move my seat here",
+      "move.other": "Join as someone else",
+      "move.otherNamed": "Join as “{other}”, another person",
+      "move.nameOther": "You will join as someone else, without your account. Type their name and tap Join.",
       "err.code": "Type the 6-character room code.",
       "err.INVALID_NAME": "Type a name of 1 to 40 characters.",
       "err.NAME_TAKEN": "That name is already in the room. Use another one, or see “Were you already in the room?”.",
@@ -235,7 +251,10 @@
     busy: false,
     phase: null, // "SETUP", "PLAYING" or "FINISHED" while the room has a game to show; the game itself belongs to its own file
     wanted: null, // the game the link asked for, shown while the room is not playing one
-    inviteOpen: false
+    inviteOpen: false,
+    accountName: null, // the signed-in person's own name, so a prefilled field is not read as somebody else's
+    guestCode: null, // the room where the next "Entrar" joins as somebody else, without the account
+    lostCode: null // the room whose seat moved to another device, for "bring it back"
   };
   var memoryStore = null;
   var sync = null;
@@ -450,6 +469,8 @@
     var node = $("sala-notice");
     node.textContent = key ? t(key) : "";
     node.hidden = !key;
+    // "Bring it back" belongs to its message: any other message takes it away.
+    if (key !== "gone.moved") setHidden("btn-return", true);
   }
 
   function setOffline(offline) {
@@ -662,6 +683,8 @@
     $("dialog-status").textContent = dialog.status ? t(dialog.status) : "";
     setHidden("dialog-status", !dialog.status);
     $("dialog-confirm").textContent = words(dialog.ok);
+    $("dialog-alt").textContent = dialog.alt ? words(dialog.alt, dialog.vars) : "";
+    setHidden("dialog-alt", !dialog.alt);
     $("dialog-cancel").textContent = t(dialog.link ? "close" : "cancel");
   }
 
@@ -722,6 +745,8 @@
 
   function showEntry(code, noticeKey) {
     forgetRoomState();
+    state.guestCode = null;
+    state.lostCode = null;
     var invited = ROOM_CODE.test(code || "");
     if (invited) $("join-code").value = code;
     // Arriving through a link or QR, joining is the only thing to do; creating stays one tap away.
@@ -760,6 +785,30 @@
     if (game) game.discard();
     showEntry(null, "gone.lost");
     $("join-code").value = code;
+    explainLoss(code);
+  }
+
+  /** The seat this account already holds in that room, or null — also when the question cannot be answered. */
+  function seatElsewhere(code, account) {
+    return request("POST", "/api/party/rooms/" + code + "/seat", { account: account }).then(function (result) {
+      return (result.status === 200 && result.json && result.json.seat) || null;
+    });
+  }
+
+  /** A signed-in person who was cut off hears it when the seat simply moved, and can bring it back. */
+  function explainLoss(code) {
+    var epoch = state.epoch;
+    return accountToken().then(function (account) {
+      if (!account) return undefined;
+      return seatElsewhere(code, account).then(function (seat) {
+        // They may have moved on while the answer travelled.
+        if (!seat || state.epoch !== epoch || state.view !== "entry" || state.busy || state.dialog) return;
+        state.lostCode = code;
+        if (!$("join-code").value) $("join-code").value = code;
+        setNotice("gone.moved");
+        setHidden("btn-return", false);
+      });
+    });
   }
 
   /** Comes back to a seat this phone already holds. Never creates a second one, not even without connection. */
@@ -828,6 +877,56 @@
       });
   }
 
+  function sendJoin(code, name, account) {
+    return request("POST", "/api/party/rooms/" + code + "/join", { body: { displayName: name }, account: account }).then(
+      function (result) {
+        if (result.status === 201) return enterRoom(result.json.token, result.json.room);
+        setNotice(errorKey(result, "join"));
+        if (result.json && result.json.error === "NAME_TAKEN") $("lost-help").open = true;
+      }
+    );
+  }
+
+  /**
+   * The account already has a seat in that room, on another device. Move it here, or join as somebody else without the
+   * account (the account keeps the seat it has). A name typed that is neither the seat's nor the account's own is taken
+   * to be that somebody's.
+   */
+  function askToMove(code, name, account, seatName) {
+    var same = function (other) {
+      return !!other && other.trim().toLowerCase() === name.toLowerCase();
+    };
+    var other = name && !same(seatName) && !same(state.accountName) ? name : "";
+    openDialog({
+      title: "move.title",
+      body: "move.body",
+      ok: "move.ok",
+      alt: other ? "move.otherNamed" : "move.other",
+      vars: { name: seatName, other: other },
+      onConfirm: function () {
+        closeDialog();
+        once("btn-join", function () {
+          setNotice(null);
+          return sendJoin(code, name, account);
+        });
+      },
+      onAlt: function () {
+        closeDialog();
+        state.guestCode = code;
+        if (other) {
+          once("btn-join", function () {
+            setNotice(null);
+            return sendJoin(code, other, null);
+          });
+          return;
+        }
+        $("join-name").value = "";
+        $("join-name").focus();
+        setNotice("move.nameOther");
+      }
+    });
+  }
+
   function submitJoin() {
     return once("btn-join", function () {
       var code = normalizeCode($("join-code").value);
@@ -836,15 +935,15 @@
       setNotice(null);
 
       var join = function () {
+        if (state.guestCode === code) return name ? sendJoin(code, name, null) : setNotice("err.INVALID_NAME");
         return accountToken().then(function (account) {
           if (!name && !account) return setNotice("err.INVALID_NAME");
-          return request("POST", "/api/party/rooms/" + code + "/join", { body: { displayName: name }, account: account }).then(
-            function (result) {
-              if (result.status === 201) return enterRoom(result.json.token, result.json.room);
-              setNotice(errorKey(result, "join"));
-              if (result.json && result.json.error === "NAME_TAKEN") $("lost-help").open = true;
-            }
-          );
+          if (!account) return sendJoin(code, name, null);
+          // Joining again with the same account moves the seat here and cuts the other device off: ask first.
+          return seatElsewhere(code, account).then(function (seat) {
+            if (seat) return askToMove(code, name, account, seat.displayName);
+            return sendJoin(code, name, account);
+          });
         });
       };
 
@@ -1044,7 +1143,9 @@
       return Promise.resolve();
     }
     return resume(code, seat.token).then(function (outcome) {
-      if (outcome === "gone") showEntry(ROOM_CODE.test(linkCode) ? code : null, "gone.lost");
+      if (outcome !== "gone") return;
+      showEntry(ROOM_CODE.test(linkCode) ? code : null, "gone.lost");
+      explainLoss(code);
     });
   }
 
@@ -1077,6 +1178,17 @@
       setHidden("btn-show-create", true);
       $("create-name").focus();
     });
+    $("btn-return").addEventListener("click", function () {
+      var code = state.lostCode;
+      if (!code) return;
+      once("btn-return", function () {
+        return accountToken().then(function (account) {
+          if (!account) return setNotice("err.INVALID_ACCOUNT_TOKEN");
+          setNotice(null);
+          return sendJoin(code, "", account);
+        });
+      });
+    });
     $("btn-claim").addEventListener("click", claim);
     $("btn-claim-cancel").addEventListener("click", function () {
       state.recovery = null;
@@ -1104,6 +1216,9 @@
     });
     $("dialog-confirm").addEventListener("click", function () {
       if (state.dialog) state.dialog.onConfirm();
+    });
+    $("dialog-alt").addEventListener("click", function () {
+      if (state.dialog && state.dialog.onAlt) state.dialog.onAlt();
     });
     $("dialog-cancel").addEventListener("click", closeDialog);
     $("dialog").addEventListener("click", function (event) {
@@ -1182,7 +1297,9 @@
         if (typeof UrbanoAuth.getState === "function") {
           Promise.resolve(UrbanoAuth.getState()).then(
             function (auth) {
-              if (auth && auth.status === "authenticated") prefillNames(auth.displayName);
+              if (!auth || auth.status !== "authenticated") return;
+              state.accountName = auth.displayName || null;
+              prefillNames(auth.displayName);
             },
             function () {}
           );

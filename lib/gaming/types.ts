@@ -39,3 +39,11 @@ export class GamingDisplayNameTooLongError extends Error {
     this.name = "GamingDisplayNameTooLongError";
   }
 }
+
+/** Raised when another account already uses this visible name, whatever its capital letters or accents. */
+export class GamingDisplayNameTakenError extends Error {
+  constructor() {
+    super("That display name is already in use.");
+    this.name = "GamingDisplayNameTakenError";
+  }
+}

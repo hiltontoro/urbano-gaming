@@ -73,7 +73,7 @@ async function main(): Promise<void> {
     throw createErr ?? new Error("Failed to create the synthetic demo-organizer auth user.");
   }
 
-  const gamingMember = await createGamingMember(gamingRepo, created.user.id, "Demo Organizer");
+  const gamingMember = await createGamingMember(gamingRepo, created.user.id, `Demo Organizer ${randomUUID().slice(0, 6)}`);
 
   // Reuse an already-active PRODUCT_GOVERNANCE holder if this local
   // stack already has one (e.g. from an earlier demo-prep run or

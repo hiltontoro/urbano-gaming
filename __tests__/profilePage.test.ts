@@ -102,6 +102,16 @@ describe("an authenticated member sees exactly what the identity already provide
     expect(page.doc.documentElement.lang).toBe("es");
   });
 
+  it("reads the account again when the address is verified in the sign-up window over the page", async () => {
+    const page = await loadProfile({ ...ANA, emailVerified: false });
+    expect(page.text()).toContain("Sin verificar");
+    page.next(ANA);
+    page.win.dispatchEvent(new page.win.CustomEvent("urbano:email-verified"));
+    await tick();
+    expect(page.text()).toContain("Verificado");
+    expect(page.text()).not.toContain("Sin verificar");
+  });
+
   it("email verification comes ONLY from Auth's explicit answer: verified, explicitly not verified, or 'No disponible' — never guessed from the session", async () => {
     const verified = await loadProfile({ ...ANA, emailVerified: true });
     expect(verified.doc.querySelector("[data-profile-email-status]")!.textContent).toBe("Verificado");

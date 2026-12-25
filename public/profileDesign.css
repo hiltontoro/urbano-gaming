@@ -37,6 +37,10 @@ body.ug-site .profile-edit-trigger { margin-left:auto;background:#f5f1e8;color:#
 .profile-chip:has(input:checked) { border-color:#9e71d3;background:#342345;color:#ead8ff; }
 .profile-chip:has(input:focus-visible) { outline:2px solid #d2b1fa;outline-offset:3px; }
 .profile-chip:has(input:disabled) { opacity:.55;cursor:default; }
+.profile-chip-rank { display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:18px;margin-right:7px;padding:0 4px;border-radius:9px;background:#d2b1fa;color:#1b1324;font-weight:700;font-size:10px; }
+.profile-chip-rank[hidden] { display:none; }
+.profile-order-check { margin:-10px 0 18px;font-size:11px;color:#ead8ff; }
+.profile-card-inside > .profile-form-hint { margin:0 0 18px; }
 .profile-edit-fields { padding:24px 28px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px; }
 .profile-edit-fields label,.profile-card-inside>div>label { font-size:11px;color:#a19aa9;display:block;margin:0 0 6px; }
 .profile-card-inside>div:has(>.profile-text-input) { margin-bottom:22px; }

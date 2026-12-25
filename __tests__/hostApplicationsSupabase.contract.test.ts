@@ -68,6 +68,7 @@ import { SupabaseLifetimeTeamsRepository } from "../lib/gaming/competitions/db/s
 import { statusForCompetitionsError } from "../lib/gaming/competitions/httpAuth";
 import { isActiveOrganizer, isListedFor } from "../lib/gaming/competitions/organizerAccess";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 /**
  * UG-CR-GATE-088 — Become a Host, against real local Postgres.
@@ -143,7 +144,7 @@ async function createMember(displayName: string): Promise<Member> {
   const { data, error } = await serviceClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdMemberIds.push(member.gamingMemberId);
   return { authUserId: data.user.id, gamingMemberId: member.gamingMemberId, email };
 }
@@ -673,7 +674,7 @@ describe("[T5, T6, T7, T8] the review surface is governance-only, and decisions 
     const list = await withGovernance(() => listHostApplicationsForReview(hostRepo, reviewer.gamingMemberId, "PENDING"));
     const mine = list.find((r) => r.publicCode === code)!;
     expect(mine).toBeDefined();
-    expect(mine.applicantDisplayName).toBe("Listed Applicant");
+    expect(mine.applicantDisplayName).toMatch(/^Listed Applicant /);
     expect(mine.venueName).toBe(`Venue list ${RUN}`);
     expect(JSON.stringify(list)).not.toMatch(UUID_PATTERN);
     expect(Object.keys(mine)).not.toEqual(expect.arrayContaining(["gamingMemberId"]));
@@ -1930,7 +1931,7 @@ describe("[T21, T22] hostile text is data, and nothing identifying leaves the se
     const list = await withGovernance(() => listHostApplicationsForReview(hostRepo, reviewer.gamingMemberId, "PENDING"));
     const row = list.find((r) => r.publicCode === result.publicCode)!;
     expect(row).toMatchObject(hostile);
-    expect(row.applicantDisplayName).toBe("<b>Bold</b> Name");
+    expect(row.applicantDisplayName).toMatch(/^<b>Bold<\/b> Name /);
     const { count } = await serviceClient.from("competition_host_applications").select("*", { count: "exact", head: true });
     expect(count).toBeGreaterThan(0); // the "drop table" in the text did nothing
     await withdrawHostApplication(hostRepo, member.gamingMemberId, result.publicCode);

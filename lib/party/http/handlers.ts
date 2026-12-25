@@ -210,6 +210,21 @@ export async function joinRoom(env: PartyHttpEnv, request: Request, roomCode: st
   }
 }
 
+/**
+ * POST /api/party/rooms/[code]/seat: does the signed-in person already hold a seat there? The page asks before joining,
+ * because joining again with the same account moves that seat. A POST although it only reads: Next 14 keeps the database
+ * answers of a route that exports only GET.
+ */
+export async function findSeat(env: PartyHttpEnv, request: Request, roomCode: string): Promise<Response> {
+  try {
+    const who = await accountFor(env, request, undefined);
+    if (who instanceof Response) return who;
+    return jsonResponse({ seat: await env.service.findAccountSeat({ roomCode, accountId: who.accountId }) }, 200);
+  } catch (err) {
+    return errorResponse(env, "FIND_PARTY_SEAT", err);
+  }
+}
+
 /** GET /api/party/room */
 export async function readRoom(env: PartyHttpEnv, request: Request): Promise<Response> {
   try {

@@ -263,15 +263,21 @@ describe("the page itself", () => {
     expect(LEGAL_HTML).not.toMatch(/\son[a-z]+\s*=\s*["']/);
   });
 
-  it("the link to the texts is in the footer of the Score pages — and of no other game: the shared sign-in and the other games' pages are untouched", () => {
+  it("the link to the texts is in the footer of the Score pages, and in the sign-up form that asks to accept them — no other game's page changes", () => {
     for (const file of ["public/index.html", "public/soccer-predictions.html", "public/profile.html", "public/legal.html"]) {
       const acceptedLink = file === "public/index.html"
         ? '<a href="/legal.html" data-i18n="home.footer.terms">Términos y condiciones</a>'
         : '<a href="/legal.html" data-i18n="shell.footer.legal">Términos, privacidad y reglas</a>';
       expect(read(file), file).toContain(acceptedLink);
     }
-    for (const file of ["public/host.html", "public/participant.html", "public/poker-host.html", "public/urbanoAuth.js"]) {
+    for (const file of ["public/host.html", "public/participant.html", "public/poker-host.html"]) {
       expect(read(file), file).not.toContain("legal.html");
     }
+    // Founder, 2026-12-24: creating an account asks to accept the Account Terms and to read the Privacy Notice, so the form links both.
+    const signIn = read("public/urbanoAuth.js");
+    expect(signIn.match(/legal\.html/g)).toHaveLength(1);
+    expect(signIn).toContain('"/legal.html?doc=" + key');
+    expect(signIn).toContain('documentLink("ACCOUNT_TERMS"');
+    expect(signIn).toContain('documentLink("PRIVACY_NOTICE"');
   });
 });

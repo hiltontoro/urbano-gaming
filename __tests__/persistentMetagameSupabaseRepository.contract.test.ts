@@ -9,6 +9,7 @@ import { SupabaseGamingRepository } from "../lib/gaming/db/supabaseGamingReposit
 import { recordExperienceSummary } from "../lib/gaming/metagame/recordExperienceSummary";
 import { processExperienceSummaryConsequences } from "../lib/gaming/metagame/processExperienceSummaryConsequences";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
+import { uniqueName } from "./helpers/uniqueName";
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -34,7 +35,7 @@ async function createRealGamingMember(displayName: string): Promise<string> {
   const { data, error } = await cleanupClient.auth.admin.createUser({ email, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("Failed to create test auth user.");
   createdAuthUserIds.push(data.user.id);
-  const member = await gamingRepo.createGamingMember(data.user.id, displayName);
+  const member = await gamingRepo.createGamingMember(data.user.id, uniqueName(displayName));
   createdGamingMemberIds.push(member.gamingMemberId);
   return member.gamingMemberId;
 }
@@ -382,7 +383,7 @@ describe("Global Gaming XP Leaderboard — real Postgres, get_global_gaming_xp_l
   // uniquely-named fixture members and asserts relative facts about
   // just them, never the full returned array or an absolute rank.
   function findEntry(entries: { rank: number; displayName: string; globalXp: number }[], displayName: string) {
-    return entries.find((e) => e.displayName === displayName);
+    return entries.find((e) => e.displayName.startsWith(`${displayName} `));
   }
 
   it("aggregates correctly, ranks by competition ranking, and excludes a fully-reversed net-zero member — all in one real read", async () => {
