@@ -172,13 +172,13 @@ async function accountFor(
   env: PartyHttpEnv,
   request: Request,
   bodyName: unknown
-): Promise<{ accountId: string | null; displayName: unknown } | Response> {
+): Promise<{ accountId: string | null; displayName: unknown; accountName?: string } | Response> {
   const state = await env.resolveAccount(request.headers.get("authorization"));
   if (state.status === "invalid_token") return fail("INVALID_ACCOUNT_TOKEN", 401);
   if (state.status === "profile_incomplete") return fail("PROFILE_INCOMPLETE", 403);
   if (state.status === "guest") return { accountId: null, displayName: bodyName };
   const chosen = typeof bodyName === "string" && bodyName.trim().length > 0 ? bodyName : state.displayName;
-  return { accountId: state.accountId, displayName: chosen };
+  return { accountId: state.accountId, displayName: chosen, accountName: state.displayName };
 }
 
 /** POST /api/party/rooms */

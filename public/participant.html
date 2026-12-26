@@ -1674,7 +1674,8 @@ const POKER_FORM_ERRORS = [
   "No poker table exists for this id.",
 ];
 
-// The signed-in account's token, or null. Only a table that keeps history is joined with it.
+// The signed-in account's token, or null. A table that keeps history is joined with it; an ordinary one only to say a refused
+// name is the account's own.
 async function accountAccessToken() {
   if (typeof UrbanoAuth === "undefined") return null;
   try {
@@ -1710,7 +1711,7 @@ function openSeatPicker(roomCode, displayName) {
     onPick: async (seatNumber, info) => {
       renderNotice(null);
       back.disabled = toTable.disabled = true; // the join is on its way: leaving now could leave a chair taken by nobody
-      // A table that keeps history is joined with the account (never as a guest); an ordinary table never sees the token.
+      // A table that keeps history is joined with the account (never as a guest); an ordinary table is joined without it.
       const keepsHistory = !!(info && info.recordsHistory);
       const accessToken = keepsHistory ? await accountAccessToken() : null;
       if (keepsHistory && !accessToken) {
@@ -1720,7 +1721,13 @@ function openSeatPicker(roomCode, displayName) {
         }
         return;
       }
-      const r = await PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken, accessToken);
+      const join = (token) => PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken, token);
+      let r = await join(accessToken);
+      // Accounts keep their names: a refused one is sent once more with the account, which lets its own through and no other.
+      if (!keepsHistory && r.json?.code === "NAME_NOT_ALLOWED" && visit === seatVisit) {
+        const token = await accountAccessToken();
+        if (token && visit === seatVisit) r = await join(token);
+      }
       if (visit !== seatVisit) return;
       back.disabled = toTable.disabled = false;
       show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
