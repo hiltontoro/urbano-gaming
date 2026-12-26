@@ -14,6 +14,9 @@ export function cleanDisplayName(name: string): string {
   return name.replace(REORDERING, "").replace(/\uFEFF/g, "").replace(/\s+/g, " ").trim();
 }
 
+/** The text without the characters nobody sees. */
+export const withoutUnseen = (text: string): string => text.replace(UNSEEN, "");
+
 /** Is there anything to see in this name? */
 export function isShowableName(name: string): boolean {
   return displayNameKey(name) !== "";

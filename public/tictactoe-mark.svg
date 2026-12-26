@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Tablero de tres en línea">
+  <rect x="12" y="12" width="232" height="232" rx="44" fill="#221C33" stroke="#0B0B0B" stroke-width="7"/>
+  <g stroke="#B57CFF" stroke-width="10" stroke-linecap="round">
+    <path d="M94 42 V214 M162 42 V214 M42 94 H214 M42 162 H214"/>
+  </g>
+  <g fill="none" stroke-width="13" stroke-linecap="round">
+    <path stroke="#FF5A67" d="M46 46 L74 74 M74 46 L46 74 M114 114 L142 142 M142 114 L114 142 M182 182 L210 210 M210 182 L182 210"/>
+    <circle stroke="#4EA8FF" cx="196" cy="60" r="18"/>
+    <circle stroke="#4EA8FF" cx="60" cy="196" r="18"/>
+  </g>
+</svg>

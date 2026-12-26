@@ -1,0 +1,36 @@
+/*
+ * URBANO Gaming — Tic Tac Toe and 4 en línea. Only what the board needs: the
+ * page, cards, buttons and small text come from session-shell.css and duelo.css.
+ * Phone first: both boards fit 375 px without sideways scrolling.
+ */
+/* The shared header spans the page; the game column stays narrow. */
+body.linea-page.ug-site > .ug-frame { max-width: 480px !important; }
+.linea-mark { width: 28px; height: 28px; vertical-align: -7px; }
+/* Not the duel: a plain «vs» between the two names, not its swords. */
+.linea-page .duel-vs { height: auto; font-size: 15px; font-weight: 800; color: var(--muted); background: none; }
+.linea-page .duel-side .piece { font-size: 20px; font-weight: 800; }
+.linea-page .duel-home .piece { color: #ff5a67; }
+.linea-page .duel-away .piece { color: #4ea8ff; }
+
+.board { display: grid; margin: 10px auto; touch-action: manipulation; }
+.board.linea-three { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; max-width: 320px; }
+.board.linea-four { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.board button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); font-weight: 800; line-height: 1; }
+.board button:disabled { opacity: 1; cursor: default; }
+.board.linea-three button { border-radius: 14px; font-size: 56px; }
+.board.linea-four button { border-radius: 50%; font-size: 0; }
+/* Home plays red, the visitor blue. */
+.linea-page .of-home { color: #ff5a67; }
+.linea-page .of-away { color: #4ea8ff; }
+.board.linea-four button.of-home { background: #e5384a; border-color: #ff9aa2; }
+.board.linea-four button.of-away { background: #2b83e6; border-color: #9fd0ff; }
+.board button.is-last { border-color: var(--ink); }
+.board button.is-winning { outline: 3px solid var(--gold); outline-offset: -1px; }
+.board.linea-three button.is-winning { background: var(--gold-bg); }
+
+.turn { text-align: center; font-weight: 800; font-size: 17px; margin: 10px 0 0; overflow-wrap: anywhere; }
+.turn.mine { color: var(--gold); }
+.clock { text-align: center; font-size: 34px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.legend { font-size: 13px; color: var(--muted); text-align: center; margin: 2px 0 6px; }
+.legend strong { font-size: 18px; }
+.warning { margin: 6px 0; padding: 8px 12px; font-size: 13px; font-weight: 700; color: var(--wrong); background: var(--wrong-bg); border: 1px solid var(--wrong); border-radius: 10px; text-align: center; }

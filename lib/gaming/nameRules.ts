@@ -3,15 +3,27 @@
 //  - a name typed for a room or a game holds no bad word, and is otherwise free.
 // Names already stored are never checked: nobody is renamed or locked out by these rules. A room that knows the account
 // (the Sala, the session rooms, a poker table) also lets it in under its own name.
-import { displayNameKey } from "./displayName";
+import { displayNameKey, withoutUnseen } from "./displayName";
 
 export const USERNAME_MAX_LENGTH = 30;
 
 // 3 to 30 letters without accents (and no ñ), digits, dots and underscores; no dot first, last or twice in a row; at least one letter or digit.
 const USERNAME = /^(?!\.)(?!.*\.\.)(?!.*\.$)(?=.*[A-Za-z0-9])[A-Za-z0-9._]{3,30}$/;
 
-// Far longer than any name a page accepts. Only this much of a text is read, so that a huge one costs nothing.
+// Far longer than any name a page accepts. Only this much of a text is read, so that a huge one costs little.
 const READ_AT_MOST = 200;
+
+// Characters that can draw a name in another order than it was sent, so that it shows a word it does not hold. The
+// right-to-left override, embedding and isolate do it by themselves. The left-to-right and «first strong» ones, which some
+// apps put around a copied name, only do it next to right-to-left text (letters, Arabic digits or the right-to-left mark).
+const TURNS_TEXT = /[\u202B\u202E\u2067]/;
+const WRAPS_TEXT = /[\u202A\u202D\u2066\u2068]/;
+const RIGHT_TO_LEFT_TEXT = /[\u0590-\u08FF\u200F\uFB1D-\uFDFF\uFE70-\uFEFE\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
+
+// Characters taken out when a name is read that a screen may still draw, as a gap or a box: control characters, the empty
+// Braille cell, the Korean filler letters, the Mongolian vowel separator and the annotation marks.
+// eslint-disable-next-line no-control-regex
+const MAY_SHOW = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F\u115F\u1160\u180E\u2800\u3164\uFFA0\uFFF9-\uFFFB]/g;
 
 // --- The word lists. The Founder reviews and edits them; keep every entry lowercase and without accents (ñ stays). ---
 
@@ -127,15 +139,26 @@ const isBlockedWhole = (word: string) =>
   isBlockedWord(word) || BLOCKED_INSIDE.some((stem) => ["", "a", "o", "as", "os"].some((ending) => word === stem + ending)) ||
   BLOCKED_PHRASES.some((phrase) => word.includes(phrase));
 
-/** Does this name hold a bad word, plain or thinly disguised? No list catches everything. */
-export function hasBlockedWord(name: string): boolean {
-  return variants(name.slice(0, READ_AT_MOST).replace(NAMES_WITH_A_NUMBER, "$1")).some((variant) =>
+/** The word lists against one reading of a name. */
+function holdsBlockedWord(name: string): boolean {
+  // Read as it is shown: unseen characters out first (JavaScript counts one of them as a space), then no space around it and
+  // each run of space as one, so that nothing can split a word or push it out of what is read.
+  const shown = withoutUnseen(name).trim().replace(/\s{2,}/g, " ").slice(0, READ_AT_MOST);
+  return variants(shown.replace(NAMES_WITH_A_NUMBER, "$1")).some((variant) =>
     // Capitals read as the start of a word: every rule applies.
     readings(splitCapitals(variant)).some((words) =>
       separateWords(words).flatMap(spellings).some((word) => isBlockedWord(word) || BLOCKED_INSIDE.some((stem) => word.includes(stem))) ||
       spellings(words.join("")).some(isBlockedWhole)) ||
     // Capitals read as noise ("PuTa_Juan"): whole words only, or "PorNelson" would be one word with "porn" inside.
     readings(variant).some((words) => separateWords(words).flatMap(spellings).some(isBlockedWhole)));
+}
+
+/** Does this name hold a bad word, plain or thinly disguised? One that could be drawn turned around counts too. No list catches everything. */
+export function hasBlockedWord(name: string): boolean {
+  if (TURNS_TEXT.test(name) || (WRAPS_TEXT.test(name) && RIGHT_TO_LEFT_TEXT.test(name))) return true;
+  // Whether such a character leaves a gap or nothing depends on the screen, so a name that holds one is read both ways.
+  const gapped = name.replace(MAY_SHOW, " ");
+  return holdsBlockedWord(name) || (gapped !== name && holdsBlockedWord(gapped));
 }
 
 function isReserved(name: string): boolean {
