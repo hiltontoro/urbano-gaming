@@ -298,5 +298,13 @@
 
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
+<script src="/triviaReglas.js"></script>
+<script>
+  // The (i) with how Trivia is played, next to the two ways in.
+  (function () {
+    var links = document.querySelector(".lp-links");
+    if (links && window.TriviaReglas) window.TriviaReglas.button(links);
+  })();
+</script>
 </body>
 </html>
