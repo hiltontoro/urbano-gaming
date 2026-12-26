@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Pantalla de radar con un impacto y dos disparos al agua">
+  <g transform="translate(128 128) scale(0.955) translate(-128 -128)">
+    <g stroke="#0B0B0B" stroke-width="7.35" stroke-linejoin="round" stroke-linecap="round">
+      <circle cx="128" cy="128" r="111" fill="#A7ABB3"/>
+      <path d="M34.1 93.8 A100 100 0 0 1 93.8 34.1" fill="none" stroke="#E4E6EA" stroke-width="7"/>
+      <circle cx="128" cy="128" r="89" fill="#221C33"/>
+      <!-- sweep -->
+      <path d="M128 128 L113.2 43.8 A85.5 85.5 0 0 1 154.4 46.7 Z" fill="#43217F" stroke="none"/>
+      <path d="M128 128 L154.4 46.7 A85.5 85.5 0 0 1 191.1 70.3 Z" fill="#7C3AED" stroke="none"/>
+      <!-- range rings and cross lines -->
+      <g fill="none" stroke="#6E6592" stroke-width="4">
+        <circle cx="128" cy="128" r="56"/>
+        <circle cx="128" cy="128" r="27"/>
+        <path d="M128 44 L128 212 M44 128 L212 128" stroke-linecap="butt"/>
+      </g>
+      <path d="M128 128 L187.4 73.7" fill="none" stroke="#B57CFF" stroke-width="8"/>
+      <circle cx="128" cy="128" r="8" fill="#B57CFF" stroke="none"/>
+      <!-- hit -->
+      <circle cx="164" cy="160" r="17" fill="#E0503C" stroke="#0B0B0B" stroke-width="5"/>
+      <circle cx="158.5" cy="154.5" r="5" fill="#FF9C8A" stroke="none"/>
+      <!-- misses -->
+      <circle cx="86" cy="100" r="10" fill="none" stroke="#F5F1E8" stroke-width="7"/>
+      <circle cx="92" cy="170" r="10" fill="none" stroke="#F5F1E8" stroke-width="7"/>
+    </g>
+  </g>
+</svg>
