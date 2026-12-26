@@ -1,0 +1,57 @@
+/* URBANO Poker — the (i) button and the "how to play" pop-up (pokerReglas.js). Looks like the minigames' (i) in the Sala (sala.css):
+   a purple "i" in a circle, small to look at and 44 px to touch. Every colour has a fallback, because the landing page and the
+   session pages do not share the same variables. */
+
+.pkr-info {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.pkr-info[hidden] { display: none; }
+.pkr-info span {
+  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1.5px solid var(--exp-purple-soft, #b57cff); color: var(--exp-purple-soft, #b57cff);
+  font-family: Georgia, "Times New Roman", serif; font-size: 16px; font-style: italic; font-weight: 700; line-height: 1;
+}
+.pkr-info:focus-visible, .pkr-x:focus-visible, .pkr-ok:focus-visible { outline: 2px solid var(--gold, #d4af37); outline-offset: 2px; }
+
+/* Where the button sits on each page. */
+.pkr-corner { position: relative; }
+.pkr-corner > .pkr-info { position: absolute; top: 6px; right: 6px; }
+.pkr-row { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+.xp-top .pkr-info { margin-left: auto; }
+/* Pinned to the top right of its card, in the row of the card's own back button (the host's Poker setup). */
+.pkr-row--top { position: absolute; top: 25px; right: 7px; margin: 0; }
+
+/* The pop-up: a sheet from the bottom on a phone, with the rules in it. */
+.pkr-overlay {
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px; background: rgba(0, 0, 0, 0.72);
+}
+.pkr-overlay[hidden] { display: none; }
+.pkr-dialog {
+  position: relative; width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; box-sizing: border-box;
+  background: var(--bg-card, #161616); color: var(--ink, #f5f1e8);
+  border: 1px solid var(--ug-glow-border, rgba(124, 58, 237, 0.3)); border-radius: 18px; padding: 20px 18px;
+  box-shadow: var(--ug-glow-shadow, 0 0 44px -8px rgba(124, 58, 237, 0.4));
+}
+.pkr-dialog h2 { margin: 0 0 10px; padding-right: 40px; font-size: 18px; overflow-wrap: anywhere; }
+.pkr-x {
+  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0;
+  background: transparent; color: var(--muted, #9b9689); font-size: 26px; line-height: 1; cursor: pointer;
+}
+.pkr-dialog h3 {
+  margin: 16px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--exp-purple-soft, #b57cff);
+}
+.pkr-dialog ul, .pkr-dialog ol { margin: 0; padding-left: 20px; }
+.pkr-dialog li { margin: 0 0 7px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.pkr-dialog .pkr-lead { margin: 0; color: var(--muted, #9b9689); font-size: 14px; line-height: 1.55; }
+.pkr-actions { display: flex; flex-direction: column; align-items: stretch; margin-top: 14px; }
+.pkr-ok {
+  min-height: 44px; padding: 10px 18px; border-radius: 12px; font-family: inherit; font-size: 14px; font-weight: 700;
+  color: var(--ink, #f5f1e8); background: transparent; border: 1px solid var(--line-strong, #3a3a3a); cursor: pointer;
+}
+@media (min-width: 600px) {
+  .pkr-overlay { align-items: center; }
+}
+.pkr-corner > h2 { padding-right: 36px; }
