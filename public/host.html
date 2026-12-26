@@ -211,6 +211,8 @@
   .room-code-card.compact .room-code { font-size: 26px; padding: 0 0 0 0.12em; letter-spacing: 0.12em; text-shadow: none; }
   .room-code-card.compact .room-code-hint { display: none; }
   .btn-big-screen { margin: 14px 0 6px; }
+  #roomCodeCard { position: relative; }
+  #roomCodeCard .trivia-info.in-card { position: absolute; top: 10px; right: 10px; }
   .room-code-card.compact .btn-big-screen { width: auto; margin: 0 0 0 auto; min-height: 40px; padding: 8px 14px; font-size: 13px; }
   .room-code-card.compact h2 { display: none; }
 
@@ -851,6 +853,7 @@
 <script src="/confetti.js"></script>
 <script src="/triviaClock.js"></script>
 <script src="/triviaCategories.js"></script>
+<script src="/triviaReglas.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -1419,8 +1422,16 @@ let bigScreen = null;
 // It draws Trivia: a room without it has no big screen.
 const bigScreenAllowed = () => legacyUndeclared || declaredCapabilities.includes("TRIVIA");
 
+// The (i) with how Trivia is played: on the room card of a Trivia room only (the host page is also Quiz's, Duel's and Poker's).
+let triviaInfoButton = null;
+
 function updateBigScreenButton() {
   for (const id of ["btn-big-screen", "bigScreenHint"]) document.getElementById(id).style.display = bigScreenAllowed() ? "" : "none";
+  if (!triviaInfoButton && window.TriviaReglas) {
+    triviaInfoButton = window.TriviaReglas.button(document.getElementById("roomCodeCard"), true);
+    if (triviaInfoButton) triviaInfoButton.classList.add("in-card");
+  }
+  if (triviaInfoButton) triviaInfoButton.hidden = !bigScreenAllowed();
 }
 
 // While it is open, or while the clock runs, each question stops on its answer: players need the time to see it.
