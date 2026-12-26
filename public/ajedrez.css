@@ -1,0 +1,61 @@
+/*
+ * URBANO Gaming — chess. Only what the board, the clocks and the pieces need: the
+ * page, cards, buttons and small text come from session-shell.css and duelo.css.
+ * Phone first: the board fits 375 px without sideways scrolling.
+ */
+/* The shared header spans the page; the game column stays narrow. */
+body.chess-page.ug-site > .ug-frame { max-width: 480px !important; }
+.chess-mark { width: 28px; height: 28px; vertical-align: -7px; }
+.chess-page .card { padding: 12px; }
+/* Not the duel: a plain «vs» between the two names, not its swords. */
+.chess-page .duel-vs { height: auto; font-size: 15px; font-weight: 800; color: var(--muted); background: none; }
+.chess-page .duel-side .piece { display: flex; justify-content: center; height: 34px; }
+.chess-page .duel-side .piece svg { width: 34px; height: 34px; }
+
+.chess-board { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); margin: 6px 0; border: 2px solid var(--line-strong); border-radius: 6px; overflow: hidden; touch-action: manipulation; }
+.chess-board button { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 0; line-height: 1; }
+.chess-board button.light { background: #ded7f2; }
+.chess-board button.dark { background: #8167bd; }
+.chess-board button:disabled { opacity: 1; cursor: default; }
+.chess-board button.is-last.light { background: #f3e59b; }
+.chess-board button.is-last.dark { background: #c4a545; }
+.chess-board button.is-selected { box-shadow: inset 0 0 0 3px #16102b; background: #ffd23f; }
+/* Where the chosen piece can go: a dot on an empty square, a ring round a piece to take. */
+.chess-board button.is-target::after { content: ""; position: absolute; width: 28%; height: 28%; border-radius: 50%; background: rgba(22, 16, 43, 0.45); }
+.chess-board button.is-capture { box-shadow: inset 0 0 0 3px #e5384a; }
+.chess-board button.in-check { background: radial-gradient(circle, #ff3b4e 35%, #ff8b95 100%); }
+.chess-board button .chess-piece { width: 92%; height: 92%; }
+/* Coordinates, small, in the corners of the edge squares. */
+.chess-board .coord { position: absolute; font-size: 8px; font-weight: 800; color: #16102b; opacity: 0.6; pointer-events: none; }
+.chess-board .coord.rank { top: 1px; left: 2px; }
+.chess-board .coord.file { right: 2px; bottom: 0; }
+
+.chess-piece { display: block; stroke-linejoin: round; stroke-linecap: round; pointer-events: none; }
+.chess-piece.is-white { fill: #fff; stroke: #16102b; stroke-width: 1.7; }
+.chess-piece.is-black { fill: #1f1438; stroke: #efeaff; stroke-width: 1.4; }
+.chess-piece .detail { fill: none; }
+
+.chess-player { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 10px; }
+.chess-player.is-turn { border-color: var(--gold); background: var(--gold-bg); }
+.chess-player .chess-piece { flex: 0 0 28px; width: 28px; height: 28px; }
+.chess-name { flex: 1 1 auto; min-width: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.chess-clock { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.chess-clock.is-low { color: var(--wrong); }
+
+.turn { text-align: center; font-weight: 800; font-size: 16px; margin: 8px 0 0; overflow-wrap: anywhere; }
+.turn.mine { color: var(--gold); }
+.turn.checked { color: var(--wrong); }
+
+.chess-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.chess-times button { margin: 0; min-height: 44px; padding: 6px; font-size: 13px; }
+.chess-times button[aria-checked="true"] { border-color: var(--gold); color: var(--ink); background: var(--gold-bg); }
+.chess-label { display: block; font-size: 13px; font-weight: 700; margin: 8px 0 0; }
+
+.chess-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.chess-actions button { margin: 0; width: 100%; }
+.chess-ask { margin-top: 10px; padding: 10px; border: 1px solid var(--gold); border-radius: 10px; text-align: center; }
+.chess-ask p { margin: 0; font-weight: 800; overflow-wrap: anywhere; }
+.chess-ask .chess-actions { margin-top: 8px; }
+.chess-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.chess-pick button { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0; padding: 6px 2px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface-2); color: var(--ink); font-size: 12px; font-weight: 700; }
+.chess-pick .chess-piece { width: 40px; height: 40px; }
