@@ -4295,6 +4295,10 @@ async function joinSession() {
     window.location.assign(`/radar/${encodeURIComponent(roomCode)}`);
     return;
   }
+  if (resolved.json.runtimeType === "LINEA_ROOM") {
+    window.location.assign(`/linea/${encodeURIComponent(roomCode)}`);
+    return;
+  }
 
   if (resolved.json.runtimeType === "POKER_TABLE") {
     // The player picks a chair first; the join happens on the tap (openSeatPicker).
