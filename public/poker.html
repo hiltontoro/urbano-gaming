@@ -24,6 +24,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/experience.css">
+<link rel="stylesheet" href="/pokerReglas.css">
 <style>
   /* the shared glow (glow.css) behind this page's step cards */
   .xp-poker .lp-step { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
@@ -68,6 +69,8 @@
     <span class="xp-scrim" aria-hidden="true"></span>
     <div class="xp-top">
       <span class="xp-kicker" data-i18n="home.xp.poker.kicker">Mesas privadas</span>
+      <!-- How Poker is played: its words are in pokerReglas.js, in both languages. -->
+      <button type="button" data-poker-rules></button>
     </div>
     <div class="xp-body">
       <h1 class="xp-title" id="lp-title" data-i18n="home.xp.poker.title">URBANO Poker</h1>
@@ -300,6 +303,7 @@
   }
 </script>
 
+<script src="/pokerReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>

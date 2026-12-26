@@ -25,6 +25,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
+<link rel="stylesheet" href="/pokerReglas.css">
 <style>
   /*
    * Participant-specific layer. Tokens, brand header, cards, buttons, forms,
@@ -851,6 +852,8 @@
      compatibility surface now also calls, so the two surfaces cannot
      silently drift apart. -->
 <div id="poker-panels" style="display:none;">
+  <!-- How Poker is played (pokerReglas.js). -->
+  <div class="pkr-row"><button type="button" data-poker-rules></button></div>
   <div id="poker-container"></div>
   <!-- Poker Playtest UX Slice: reuses the existing .btn-ghost treatment
        (host.html's own established pattern for a secondary/exit
@@ -866,6 +869,7 @@
 <!-- Poker: after the code and the name the player picks a chair, on the table PokerParticipant.renderSeatPicker() draws here.
      Nothing is joined until a free chair is tapped. -->
 <div id="poker-seat-panel" style="display:none;">
+  <div class="pkr-row"><button type="button" data-poker-rules></button></div>
   <div id="poker-seat-picker"></div>
   <!-- Only for the table's creator. -->
   <button type="button" class="btn-secondary" id="btn-back-to-table-seats" onclick="backToOwnTable()" style="display:none; width:100%; margin-top:14px;">Back to the table</button>
@@ -4493,6 +4497,7 @@ else if (linkedRoomCode && activeRuntimeType) followRoomLink(linkedRoomCode);
 else startRuntime();
 </script>
 <script src="/triviaReglas.js"></script>
+<script src="/pokerReglas.js"></script>
 <script src="/sessionSpanish.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
