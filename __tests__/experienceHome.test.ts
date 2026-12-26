@@ -128,7 +128,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
     // Organizer Access is a button with no address: where it leads is decided when it is pressed (homeCompetitionsEntries.test.ts)
     // The links come in the page's own order: Poker has its own section after the featured experiences, URBANO Race and URBANO Rutas joined the minigames,
     // and the informational Tickets card comes last (records of 2026-12-17).
-    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo", "/host.html?experience=duel", "/race.html", "/rutas.html", "/towers.html", "/tickets.html"]);
+    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo", "/duelo.html", "/host.html?experience=duel", "/race.html", "/rutas.html", "/towers.html", "/tickets.html"]);
     expect(Array.from(main.querySelectorAll("a:not([href])")).map((a) => a.getAttribute("data-href"))).toEqual([]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
@@ -252,7 +252,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
     // the Tickets card draws its mark twice, as card art and as logo)
     const marks = imgs.filter((i) => !photos.includes(i)).map((i) => i.getAttribute("src"));
     expect(marks).toEqual(["score", "trivia", "voting", "poker", "competitions"].map((k) => `/assets/games/${k}.svg`)
-      .concat(["/duel-mark.svg", "/assets/games/papelitos.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg", "/confesiones-mark.svg", "/purapaja-mark.svg", "/sumazo-mark.svg"], ["math-duel", "towers", "rutas", "towers", "tickets", "tickets"].map((k) => `/assets/games/${k}.svg`)));
+      .concat(["/duel-mark.svg", "/assets/games/papelitos.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg", "/confesiones-mark.svg", "/purapaja-mark.svg", "/sumazo-mark.svg", "/duel-mark.svg"], ["math-duel", "towers", "rutas", "towers", "tickets", "tickets"].map((k) => `/assets/games/${k}.svg`)));
   });
 });
 
