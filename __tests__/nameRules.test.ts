@@ -37,6 +37,48 @@ describe("a very long text", () => {
   });
 });
 
+describe("tricks with what is not seen", () => {
+  it.each([`${" ".repeat(250)}puta`, `${"\t\n ".repeat(90)}puta`, `a${" ".repeat(300)}puta`, `${"\u200B".repeat(250)}puta`])("finds a word behind a lot of padding (%#)", (name) => {
+    expect(hasBlockedWord(name)).toBe(true);
+  });
+
+  // U+FEFF is not seen, yet JavaScript counts it as a space.
+  it.each(["pu\uFEFF\uFEFFta juan", "juan ver\uFEFF\uFEFFga"])("finds a word that unseen characters run through (%#)", (name) => {
+    expect(hasBlockedWord(name)).toBe(true);
+  });
+
+  // Turning characters draw a name in another order than it was sent: each of these can show "puta" or "pu ta".
+  it.each([
+    ["an override", "\u202Eatup"],
+    ["a right-to-left embedding", "\u202BAna\u202C"],
+    ["a right-to-left isolate", "\u2067Ana\u2069"],
+    ["left-to-right isolates between Arabic digits", "\u0660\u2066a\u2069\u2066t\u2069\u2066u\u2069\u2066p\u2069\u0660"],
+    ["a first-strong isolate with Hebrew hyphens", "\u2068\u05BEta\u05BEpu\u2069"],
+    ["left-to-right embeddings between Hebrew hyphens", "\u05BE\u202Ata\u202C\u05BE\u202Apu\u202C\u05BE"],
+    ["left-to-right overrides between right-to-left marks", "\u200F\u202Dta\u202C\u200F\u202Dpu\u202C\u200F"],
+    ["isolates between Hebrew presentation forms", "\uFB1D\u2066ta\u2069\uFB1D\u2066pu\u2069\uFB1D"],
+    ["isolates between letters of an old script", "\u{10900}\u2066ta\u2069\u{10900}\u2066pu\u2069\u{10900}"],
+  ])("refuses a name with %s", (_, name) => {
+    expect(hasBlockedWord(name)).toBe(true);
+  });
+
+  it.each([
+    ["first-strong wrappers", "\u2068Ana\u2069"],
+    ["a left-to-right embedding", "\u202AAna\u202C"],
+    ["a left-to-right override", "\u202DAna\u202C"],
+    ["a left-to-right isolate", "\u2066Ana\u2069"],
+    ["a left-to-right mark", "\u200EAna"],
+    ["a right-to-left mark", "Sofía\u200F"],
+    ["Arabic letters and their mark", "\u0645\u062D\u0645\u062F\u200F"],
+    ["Hebrew letters", "\u05DE\u05E9\u05D4"],
+    ["much space around it", `${" ".repeat(250)}Ana`],
+    // Without the trimming, the number would be read as a letter here: «Naz10» is a name, not «nazi».
+    ["a space before a first name and a number", " Naz10"],
+  ])("lets through a name with %s", (_, name) => {
+    expect(hasBlockedWord(name)).toBe(false);
+  });
+});
+
 describe("bad words", () => {
   it.each(["puta", "PUTA", "Puta123", "p.u.t.a", "p u t a", "p_u_t_a", "pu.ta", "put0", "puuuuta", "ElPuto", "putas", "cabrones",
     "hijueputa", "hijo de puta", "Hijo_De_Puta", "la gran puta", "mierda", "mier.da", "m1erda", "xxmierdaxx", "pen.dejo", "pendejo99",
