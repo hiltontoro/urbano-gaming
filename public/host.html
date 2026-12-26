@@ -394,6 +394,21 @@
     <p class="poker-playing-hint">Unchecked, this screen shows the table without cards, so it can go on a TV.</p>
     <label class="poker-playing"><input type="checkbox" id="cfg-poker-history" /> Keep each player's history</label>
     <p class="poker-playing-hint">Players sit down with their URBANO account and where each one finishes is kept. Nobody new can sit once the first hand is dealt.</p>
+    <label class="poker-playing"><input type="checkbox" id="cfg-poker-tournament" /> Tournament table</label>
+    <p class="poker-playing-hint">The blinds rise on a clock, nobody sits out, and the table ends by itself. It also keeps each player's history.</p>
+    <div id="cfg-poker-tournament-fields" hidden>
+      <div class="poker-config-row">
+        <div class="field"><label>Blinds rise every</label>
+          <select id="cfg-poker-speed">
+            <option value="quick">10 minutes</option>
+            <option value="standard" selected>15 minutes</option>
+            <option value="slow">20 minutes</option>
+          </select></div>
+        <div class="field"><label>Players who advance</label><input id="cfg-poker-advance" type="number" min="1" max="5" value="1" /></div>
+        <div class="field"><label>Time limit in minutes</label><input id="cfg-poker-limit" type="number" min="1" max="720" placeholder="No limit" /></div>
+      </div>
+      <p class="poker-playing-hint">The blinds start at 5 / 10 and go up every level. With 1 advancing, the last player with chips wins; with more, the table ends when that many are left or the time limit runs out.</p>
+    </div>
   </div>
 
   <p id="host-signin-note" hidden>Sign in to open a room. Whoever joins does not need an account.</p>
@@ -3423,7 +3438,17 @@ async function createPokerTable() {
   const playing = document.getElementById("cfg-poker-playing").checked; // read before the wait: it is what they asked for
   // Sent only when asked for: an ordinary table is created exactly as it always was.
   const recordsHistory = document.getElementById("cfg-poker-history").checked;
-  const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, smallBlind, bigBlind, ...(recordsHistory ? { recordsHistory: true } : {}) }, await hostAccessToken());
+  // A tournament table is sent as its settings; the blinds typed above belong to the ladder then, and the history is part of it.
+  const asTournament = document.getElementById("cfg-poker-tournament").checked;
+  const limit = parseInt(document.getElementById("cfg-poker-limit").value, 10);
+  const tournament = asTournament
+    ? {
+        preset: document.getElementById("cfg-poker-speed").value,
+        advanceCount: parseInt(document.getElementById("cfg-poker-advance").value, 10) || 1,
+        ...(Number.isInteger(limit) && limit > 0 ? { timeLimitMinutes: limit } : {}),
+      }
+    : null;
+  const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, ...(tournament ? { tournament } : { smallBlind, bigBlind, ...(recordsHistory ? { recordsHistory: true } : {}) }) }, await hostAccessToken());
   show("CREATE_POKER_TABLE (" + status + ")", json);
   if (status === 201) {
     renderNotice(null);
@@ -3434,6 +3459,29 @@ async function createPokerTable() {
     createBtn.disabled = false;
   }
 }
+
+// The tournament switch shows its own settings, and takes over two others: its history is not optional, and its blinds are the ladder's.
+(function wirePokerTournamentSwitch() {
+  const box = document.getElementById("cfg-poker-tournament");
+  if (!box) return;
+  let historyBefore = false;
+  let wasOn = false;
+  const apply = () => {
+    const on = box.checked;
+    document.getElementById("cfg-poker-tournament-fields").hidden = !on;
+    const history = document.getElementById("cfg-poker-history");
+    // Turning the tournament on ticks the history for good reason; turning it off gives back what the host had chosen.
+    if (on && !wasOn) historyBefore = history.checked;
+    if (on) history.checked = true;
+    else if (wasOn) history.checked = historyBefore;
+    wasOn = on;
+    history.disabled = on;
+    document.getElementById("cfg-poker-sb").disabled = on;
+    document.getElementById("cfg-poker-bb").disabled = on;
+  };
+  box.addEventListener("change", apply);
+  apply();
+})();
 
 // Mirrors switchToNewSession() exactly, for the other runtime.
 function switchToNewPokerTable(json) {

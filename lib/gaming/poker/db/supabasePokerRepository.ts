@@ -4,6 +4,7 @@ import { randomUUID } from "crypto";
 
 import type { PokerRepository } from "./pokerRepository";
 import { RoomCodeRegistryCollisionError } from "../../../rooms/types";
+import { readTournamentConfig } from "../tournamentRules";
 import type {
   PokerTableRecord,
   PokerSeatRecord,
@@ -50,6 +51,9 @@ function mapTable(row: any): PokerTableRecord {
     bigBlind: row.big_blind,
     // A database that does not have the column yet (20261222200000) answers without it: every table is an ordinary table.
     recordsHistory: row.records_history === true,
+    // The same for the tournament columns (20261226120000): without them every table is an ordinary one.
+    tournament: readTournamentConfig(row.tournament),
+    tournamentStartedAt: typeof row.tournament_started_at === "string" ? row.tournament_started_at : null,
   };
 }
 
@@ -197,6 +201,8 @@ export class SupabasePokerRepository implements PokerRepository {
       // Sent only for a table with history, so an ordinary table is created exactly as before, also by a database that does
       // not have the argument yet (20261222200000).
       ...(record.recordsHistory ? { p_records_history: true } : {}),
+      // Only for a tournament table, for the same reason (20261226120000).
+      ...(record.tournament ? { p_tournament: record.tournament } : {}),
     });
     if (error) {
       if (error.code === "23505" && error.message.includes("poker_tables_room_code_active_unique")) {
@@ -353,6 +359,29 @@ export class SupabasePokerRepository implements PokerRepository {
       .eq("seat_number", input.seatNumber)
       .eq("missed_turns", input.previous)
       .select("seat_number");
+    if (error) throw error;
+    return (data ?? []).length > 0;
+  }
+
+  async markTournamentStarted(pokerTableId: string, startedAt: string): Promise<void> {
+    // Only while it is still null: the first request to get here sets the time, any other leaves it as it is.
+    const { error } = await this.client
+      .from("poker_tables")
+      .update({ tournament_started_at: startedAt })
+      .eq("poker_table_id", pokerTableId)
+      .not("tournament", "is", null)
+      .is("tournament_started_at", null);
+    if (error) throw error;
+  }
+
+  async raiseBlinds(input: { pokerTableId: string; smallBlind: number; bigBlind: number }): Promise<boolean> {
+    // Compare and set in one statement: the row changes only if its big blind is still lower than the new one.
+    const { data, error } = await this.client
+      .from("poker_tables")
+      .update({ small_blind: input.smallBlind, big_blind: input.bigBlind })
+      .eq("poker_table_id", input.pokerTableId)
+      .lt("big_blind", input.bigBlind)
+      .select("poker_table_id");
     if (error) throw error;
     return (data ?? []).length > 0;
   }

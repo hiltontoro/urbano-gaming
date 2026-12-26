@@ -381,8 +381,9 @@ const POKER_TABLES = [
 ];
 
 const POKER_FUNCTION_SIGNATURES = [
-  // 20261222200000 added the optional history flag and the optional member id (the old calls still work: both have defaults).
-  "create_poker_table_atomically(uuid, text, text, integer, integer, integer, integer, boolean)",
+  // 20261222200000 added the optional history flag and the optional member id; 20261226120000 the optional tournament settings
+  // (the old calls still work: all three have defaults).
+  "create_poker_table_atomically(uuid, text, text, integer, integer, integer, integer, boolean, jsonb)",
   "join_poker_table_atomically(uuid, uuid, text, text, text, timestamp with time zone, integer, boolean, uuid)",
   "deal_poker_hand_atomically(uuid, uuid, integer, integer[], jsonb)",
   "start_poker_hand_atomically(uuid, uuid, integer, integer[], integer, integer, integer, jsonb)",

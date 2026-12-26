@@ -868,9 +868,44 @@
       pills.push(`<span class="status-pill pk-street idle">No hand in progress</span>`);
     }
     const note = !isClosed(state) && street && STREET_NOTES[street] ? `<span class="pk-street-note">${STREET_NOTES[street]}</span>` : "";
-    return `<div class="pk-room" role="group" aria-label="Room details">
+    // A tournament table's own block comes first, above the room details (nothing else for any other table).
+    return `${buildTournamentHtml(state)}<div class="pk-room" role="group" aria-label="Room details">
       <div class="pk-title"><span>Room details</span></div>
       <div class="pk-status">${pills.join("")}${note}</div>
+    </div>`;
+  }
+
+  // A TOURNAMENT table only (state.tournament is there for no other table): the level the blind clock is at, the blinds in play, when
+  // they rise and to what, the time limit if there is one, how the table ends, and, once it is over, where this player finished.
+  // The countdowns are empty spans the clock ticker fills (paintClock), exactly as the turn clock is.
+  function buildTournamentHtml(state) {
+    const t = state.tournament;
+    if (!t) return "";
+    const closed = isClosed(state);
+    const pills = [`<span class="status-pill">Level ${escapeHtml(String(t.level))}</span>`, `<span class="status-pill">Blinds ${escapeHtml(String(state.smallBlind))} / ${escapeHtml(String(state.bigBlind))}</span>`];
+    if (!closed && t.started && typeof t.nextLevelInMs === "number" && t.nextLevelBlinds) {
+      pills.push(
+        `<span class="status-pill">Next level ${escapeHtml(String(t.nextLevelBlinds.smallBlind))} / ${escapeHtml(String(t.nextLevelBlinds.bigBlind))} in <span class="pk-level-clock"></span></span>`
+      );
+    }
+    if (!closed && t.started && typeof t.timeLeftMs === "number") {
+      pills.push(`<span class="status-pill">Time left <span class="pk-limit-clock"></span></span>`);
+    }
+    const notes = [];
+    if (closed) {
+      notes.push("The tournament is over.");
+      if (typeof state.myFinishPlace === "number") {
+        notes.push(state.myFinishPlace === 1 ? "You won the tournament!" : `You finished in place ${state.myFinishPlace}.`);
+      }
+    } else {
+      if (!t.started) notes.push("The clock starts with the first hand.");
+      if (t.pendingBlinds) notes.push(`The blinds rise to ${t.pendingBlinds.smallBlind} / ${t.pendingBlinds.bigBlind} with the next hand.`);
+      notes.push(t.advanceCount > 1 ? `The table ends when ${t.advanceCount} players are left.` : "The last player with chips wins.");
+      notes.push("Players who stop playing still pay the blinds.");
+    }
+    return `<div class="pk-room pk-tournament" role="group" aria-label="Tournament">
+      <div class="pk-title"><span>Tournament</span></div>
+      <div class="pk-status">${pills.join("")}${notes.map((n) => `<span class="pk-street-note">${escapeHtml(n)}</span>`).join("")}</div>
     </div>`;
   }
 
@@ -1453,9 +1488,25 @@
     el.classList.toggle("is-low", left !== null && left <= CLOCK_LOW_MS);
   }
 
+  // The countdowns of a tournament table (when the blinds rise, how long the time limit has left): the same idea, in the info panel.
+  function paintTournamentClocks(container, ctx) {
+    const paint = (selector, endsAt) => {
+      const el = container.querySelector(selector);
+      if (!el) return;
+      const text = endsAt === null || endsAt === undefined ? "" : clockText(endsAt - Date.now());
+      if (el.textContent !== text) el.textContent = text;
+    };
+    paint(".pk-level-clock", ctx.levelEndsAt);
+    paint(".pk-limit-clock", ctx.limitEndsAt);
+  }
+
+  function anyClockRunning(ctx) {
+    return ctx.turnEndsAt !== null || (typeof ctx.levelEndsAt === "number") || (typeof ctx.limitEndsAt === "number");
+  }
+
   // One interval per table on screen, only while a clock is running; it ends itself when the table leaves the page.
   function syncClockTicker(container, ctx) {
-    if (ctx.turnEndsAt === null) {
+    if (!anyClockRunning(ctx)) {
       if (ctx.ticker) clearInterval(ctx.ticker);
       ctx.ticker = null;
       return;
@@ -1468,6 +1519,7 @@
         return;
       }
       paintClock(container, ctx);
+      paintTournamentClocks(container, ctx);
     }, 1000);
   }
 
@@ -1565,7 +1617,12 @@
         ctx.announced = "";
       }
     }
+    // A tournament table's countdowns count from when this request left, like the turn clock.
+    const tournament = state.tournament;
+    ctx.levelEndsAt = tournament && typeof tournament.nextLevelInMs === "number" ? askedAt + tournament.nextLevelInMs : null;
+    ctx.limitEndsAt = tournament && typeof tournament.timeLeftMs === "number" ? askedAt + tournament.timeLeftMs : null;
     paintClock(container, ctx);
+    paintTournamentClocks(container, ctx);
     syncClockTicker(container, ctx);
 
     renderPokerActionArea(shell.area, seat, state, container, ctx);

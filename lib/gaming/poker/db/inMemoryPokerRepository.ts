@@ -228,6 +228,19 @@ export class InMemoryPokerRepository implements PokerRepository {
     return true;
   }
 
+  async markTournamentStarted(pokerTableId: string, startedAt: string): Promise<void> {
+    const table = this.tables.get(pokerTableId);
+    if (!table || table.tournament === null || table.tournamentStartedAt !== null) return;
+    this.tables.set(pokerTableId, { ...table, tournamentStartedAt: startedAt });
+  }
+
+  async raiseBlinds(input: { pokerTableId: string; smallBlind: number; bigBlind: number }): Promise<boolean> {
+    const table = this.tables.get(input.pokerTableId);
+    if (!table || table.bigBlind >= input.bigBlind) return false;
+    this.tables.set(input.pokerTableId, { ...table, smallBlind: input.smallBlind, bigBlind: input.bigBlind });
+    return true;
+  }
+
   async listSeatsForTable(pokerTableId: string): Promise<PokerSeatRecord[]> {
     return [...this.seats.values()]
       .filter((s) => s.pokerTableId === pokerTableId)

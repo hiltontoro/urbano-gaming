@@ -14,6 +14,8 @@ import { SupabasePokerRepository } from "@/lib/gaming/poker/db/supabasePokerRepo
  * smallBlind, bigBlind) — createTable.ts applies sane defaults and
  * validates whatever is supplied. recordsHistory: true makes a table with history: its seats belong to signed-in members
  * and what is played there is kept against their accounts (only the creator, who is signed in already, can ask for it).
+ * tournament: { preset?, levelMinutes?, levels?, advanceCount?, timeLimitMinutes? } makes a TOURNAMENT table (always a table with
+ * history): blinds that rise on a clock, nobody sits out, and a table that ends by itself — see lib/gaming/poker/tournament.ts.
  */
 export async function POST(request: Request) {
   const supabaseUrl = process.env.SUPABASE_URL;
@@ -37,9 +39,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const { maxSeats, startingStack, smallBlind, bigBlind, recordsHistory } = body;
-  const config: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number; recordsHistory?: boolean } = {};
+  const { maxSeats, startingStack, smallBlind, bigBlind, recordsHistory, tournament } = body;
+  const config: {
+    maxSeats?: number;
+    startingStack?: number;
+    smallBlind?: number;
+    bigBlind?: number;
+    recordsHistory?: boolean;
+    tournament?: unknown;
+  } = {};
   if (recordsHistory === true) config.recordsHistory = true;
+  // Handed over as it came: createTable checks every part of it (and answers a message starting "Poker table" that becomes a 400).
+  if (tournament !== undefined && tournament !== null) config.tournament = tournament;
   if (typeof maxSeats === "number") config.maxSeats = maxSeats;
   if (typeof startingStack === "number") config.startingStack = startingStack;
   if (typeof smallBlind === "number") config.smallBlind = smallBlind;

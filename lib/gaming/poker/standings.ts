@@ -124,13 +124,3 @@ export async function recordStandingsBestEffort(
     console.error("POKER_STANDINGS not recorded this time (the next hand, or closing the table, records it):", err);
   }
 }
-
-/** For the places that know a hand and not its table (a player's action): the hand's table, then the same as above. */
-export async function recordStandingsAfterHand(repo: PokerRepository, pokerHandId: string): Promise<void> {
-  try {
-    const hand = await repo.getHandById(pokerHandId);
-    if (hand) await recordStandings(repo, hand.pokerTableId);
-  } catch (err) {
-    console.error("POKER_STANDINGS not recorded this time (the next hand, or closing the table, records it):", err);
-  }
-}
