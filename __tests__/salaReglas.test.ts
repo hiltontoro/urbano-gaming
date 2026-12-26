@@ -80,17 +80,64 @@ describe("the (i) of each game", () => {
     expect(host.errors).toEqual([]);
   });
 
-  it("is in the header when the page is about one game, even before joining, and not for the room in general", async () => {
-    const general = open(server());
-    await until(() => general.view() === "entry", "entry");
-    expect(headerInfo(general).hidden).toBe(true);
-
+  it("is in the header when the page is about one game, even before joining", async () => {
     const fromLink = open(server(), { url: "/sala.html?juego=confesiones" });
     await until(() => fromLink.view() === "entry", "entry");
     expect(headerInfo(fromLink).hidden).toBe(false);
     headerInfo(fromLink).click();
     expect(title(fromLink)).toBe("Cómo se juega Confesiones");
+    expect(fromLink.doc.querySelector(".reglas-back")).toBeNull(); // not reached from the list
     expect(fromLink.errors).toEqual([]);
+  });
+
+  it("on the first screen, with no game chosen, lists every game, each one tap from its rules and back", async () => {
+    const page = open(server());
+    await until(() => page.view() === "entry", "entry");
+    expect(headerInfo(page).hidden).toBe(false);
+    expect(headerInfo(page).getAttribute("aria-label")).toBe("Cómo se juega");
+    const rows = () => [...popup(page).querySelectorAll<HTMLButtonElement>(".reglas-game")];
+    const row = (game: string) => rows().find((node) => node.getAttribute("data-game") === game)!;
+    headerInfo(page).click();
+    expect(title(page)).toBe("Cómo se juega");
+    expect(rows().map((node) => node.textContent)).toEqual(GAMES.map(([, , , name]) => name));
+    expect(page.$("reglas-ok").textContent).toBe("Cerrar");
+    for (const [game, , , name] of GAMES) {
+      row(game).click();
+      expect(popup(page).hidden).toBe(false);
+      expect(title(page)).toBe(`Cómo se juega ${name}`);
+      for (const section of rules(page).es[game].sections) for (const line of section.lines) expect(body(page)).toContain(line);
+      expect(page.$("reglas-ok").textContent).toBe("Entendido");
+      const back = popup(page).querySelector<HTMLButtonElement>(".reglas-back")!;
+      expect(page.doc.activeElement).toBe(back);
+      back.click();
+      expect(title(page)).toBe("Cómo se juega");
+      expect(page.doc.activeElement).toBe(row(game));
+    }
+    row("SUMAZO").click();
+    page.click("reglas-x"); // closed on a game, it opens at the list again
+    headerInfo(page).click();
+    expect(title(page)).toBe("Cómo se juega");
+
+    page.click(page.doc.querySelector('[data-lang="en"]')!);
+    expect(title(page)).toBe("How to play");
+    expect(body(page)).toContain("Pick a game.");
+    expect(page.$("reglas-ok").textContent).toBe("Close");
+    row("IMPOSTOR").click();
+    expect(popup(page).querySelector(".reglas-back")!.textContent).toBe("‹ All games");
+    expect(page.errors).toEqual([]);
+  });
+
+  it("shows in that list the mark each game wears in the header", async () => {
+    const door = open(server());
+    await until(() => door.view() === "entry", "entry");
+    headerInfo(door).click();
+    for (const slug of ["papelitos", "impostor", "pizarrazo", "confesiones", "pura-paja", "sumazo"]) {
+      const page = open(server(), { url: `/sala.html?juego=${slug}` });
+      await until(() => page.view() === "entry", "entry");
+      const game = headerInfo(page).getAttribute("data-rules");
+      const inList = door.doc.querySelector(`.reglas-game[data-game="${game}"] img`)!.getAttribute("src");
+      expect(inList, slug).toBe(page.$("sala-mark").getAttribute("src"));
+    }
   });
 
   it("follows the game the room is playing, on every phone, and polling leaves it open", async () => {
