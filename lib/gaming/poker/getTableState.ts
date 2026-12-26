@@ -2,6 +2,7 @@ import type { PokerRepository } from "./db/pokerRepository";
 import type { GetTableStateResult } from "./types";
 import { PokerTableNotFoundError, PokerTableAccessDeniedError } from "./types";
 import { computeBoardCards, computeLegalActions, continueWaitMs, isAwaySeat, seatCapacity, turnRemainingMs } from "./pokerRules";
+import { tournamentView } from "./tournamentRules";
 
 /**
  * GET_TABLE_STATE command handler — the load-bearing privacy boundary
@@ -143,13 +144,20 @@ export async function getTableState(
     smallBlind: table.smallBlind,
     bigBlind: table.bigBlind,
     recordsHistory: table.recordsHistory,
+    // Keys only a tournament table has, and only a seated caller at a table with history has: every other table's answer keeps
+    // exactly the shape it always had.
+    ...(table.tournament ? { tournament: tournamentView(table, now) ?? undefined } : {}),
+    ...(table.recordsHistory && callingSeat ? { myFinishPlace: callingSeat.finishPlace } : {}),
     seats: seatSummaries,
     currentHandId: currentHand?.pokerHandId ?? null,
     currentHandOrdinal: currentHand?.handOrdinal ?? null,
     street: currentHand?.street ?? null,
     // Null while fewer than two players could be dealt in: too few with chips, or the others are away until they sit back in.
+    // (At a tournament table nobody sits out, so an absent player still counts: they are dealt in.)
     continueAvailableInMs:
-      table.closedAt !== null || seats.filter((s) => s.stack > 0 && !isAwaySeat(s)).length < 2 ? null : continueWaitMs(currentHand, now),
+      table.closedAt !== null || seats.filter((s) => s.stack > 0 && (table.tournament !== null || !isAwaySeat(s))).length < 2
+        ? null
+        : continueWaitMs(currentHand, now),
     turnRemainingMs: turnLeftMs,
     board,
     pot,

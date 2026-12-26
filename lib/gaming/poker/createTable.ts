@@ -6,6 +6,7 @@ import type { CreatePokerTableResult, PokerTableRecord } from "./types";
 import { PokerRoomCodeCollisionError } from "./types";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
 import { POKER_MAX_SEATS } from "./pokerRules";
+import { parseTournamentInput } from "./tournamentRules";
 
 /**
  * CREATE_POKER_TABLE command handler. Mirrors createSession.ts's own
@@ -33,18 +34,31 @@ const DEFAULT_BIG_BLIND = 10;
 
 export async function createTable(
   repo: PokerRepository,
-  input: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number; recordsHistory?: boolean } = {}
+  input: {
+    maxSeats?: number;
+    startingStack?: number;
+    smallBlind?: number;
+    bigBlind?: number;
+    recordsHistory?: boolean;
+    /** Makes a TOURNAMENT table (tournament.ts). Anything but undefined/null is checked as the tournament's settings. */
+    tournament?: unknown;
+  } = {}
 ): Promise<CreatePokerTableResult> {
-  // Only an explicit true makes a table with history; anything else leaves it an ordinary table.
-  const recordsHistory = input.recordsHistory === true;
   const maxSeats = input.maxSeats ?? POKER_MAX_SEATS;
   if (!Number.isInteger(maxSeats) || maxSeats < MIN_MAX_SEATS || maxSeats > POKER_MAX_SEATS) {
     throw new Error(`Poker table max seats must be an integer between ${MIN_MAX_SEATS} and ${POKER_MAX_SEATS}.`);
   }
 
+  // A tournament table is always a table with history (its places only mean something among the same, signed-in people) and
+  // starts at the first step of its own ladder: any blinds typed alongside are the ladder's to decide, not the form's.
+  const tournament =
+    input.tournament === undefined || input.tournament === null ? null : parseTournamentInput(input.tournament, maxSeats);
+  // Only an explicit true makes a table with history; anything else leaves it an ordinary table.
+  const recordsHistory = tournament !== null || input.recordsHistory === true;
+
   const startingStack = input.startingStack ?? DEFAULT_STARTING_STACK;
-  const smallBlind = input.smallBlind ?? DEFAULT_SMALL_BLIND;
-  const bigBlind = input.bigBlind ?? DEFAULT_BIG_BLIND;
+  const smallBlind = tournament ? tournament.levels[0].smallBlind : input.smallBlind ?? DEFAULT_SMALL_BLIND;
+  const bigBlind = tournament ? tournament.levels[0].bigBlind : input.bigBlind ?? DEFAULT_BIG_BLIND;
   if (!Number.isInteger(startingStack) || startingStack <= 0) {
     throw new Error("Poker table starting stack must be a positive integer.");
   }
@@ -67,6 +81,8 @@ export async function createTable(
       smallBlind,
       bigBlind,
       recordsHistory,
+      tournament,
+      tournamentStartedAt: null,
     };
 
     try {
@@ -80,6 +96,8 @@ export async function createTable(
         smallBlind: record.smallBlind,
         bigBlind: record.bigBlind,
         recordsHistory: record.recordsHistory,
+        // Only a tournament table's answer has this key: an ordinary table's keeps exactly the shape it always had.
+        ...(record.tournament ? { tournament: record.tournament } : {}),
       };
     } catch (err) {
       // Room Registry Slice 001: a collision can now also surface as

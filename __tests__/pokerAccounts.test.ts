@@ -363,6 +363,8 @@ describe("the Supabase repository's calls", () => {
     smallBlind: 5,
     bigBlind: 10,
     recordsHistory,
+    tournament: null,
+    tournamentStartedAt: null,
   });
 
   it("creates an ordinary table with the seven arguments the database has always known, and a table with history with one more", async () => {

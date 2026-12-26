@@ -50,5 +50,5 @@ export async function requestHand(
   const dealerSeatNumber =
     asked === undefined || asked === null ? undefined : typeof asked === "number" ? asked : Number.NaN;
 
-  return startHand(repo, pokerTableId, { previousHand, dealerSeatNumber });
+  return startHand(repo, pokerTableId, { previousHand, dealerSeatNumber, now: options.now });
 }

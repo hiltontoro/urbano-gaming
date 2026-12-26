@@ -27,5 +27,6 @@ export async function getTableSeats(repo: PokerRepository, roomCode: string): Pr
       .map((s) => ({ seatNumber: s.seatNumber, displayName: s.displayName })),
     ...(table.recordsHistory ? { recordsHistory: true as const } : {}),
     ...(started ? { started: true as const } : {}),
+    ...(table.tournament ? { tournament: true as const } : {}),
   };
 }

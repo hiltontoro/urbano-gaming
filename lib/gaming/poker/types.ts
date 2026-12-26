@@ -7,6 +7,27 @@
  * Session Engine.
  */
 
+/** One step of a tournament's blind ladder. */
+export interface PokerBlindLevel {
+  smallBlind: number;
+  bigBlind: number;
+}
+
+/**
+ * What makes a table a TOURNAMENT table: blinds that rise on a clock, players who stay in until they are out (an absent player
+ * still pays the blinds), and a table that ends by itself. Validated and defaulted in tournament.ts; stored as one json value.
+ */
+export interface PokerTournamentConfig {
+  /** The ladder, lowest first. Past the last step the blinds keep rising (tournament.ts), so a table always finishes. */
+  levels: PokerBlindLevel[];
+  /** How long each level lasts, in minutes, counted from the first hand dealt. */
+  levelMinutes: number;
+  /** The table is over when this many players (or fewer) still hold chips. 1: the last player standing wins (sit and go). */
+  advanceCount: number;
+  /** The table is over at the end of the hand in which this many minutes have passed since its first hand; null: no limit. */
+  timeLimitMinutes: number | null;
+}
+
 export interface PokerTableRecord {
   pokerTableId: string;
   roomCode: string;
@@ -22,6 +43,10 @@ export interface PokerTableRecord {
    * that member's account. An ordinary table (false) seats guests and keeps nothing by account.
    */
   recordsHistory: boolean;
+  /** Present, and not null, only at a tournament table (which is always a table with history). */
+  tournament: PokerTournamentConfig | null;
+  /** When the first hand of a tournament table was asked for; null before that and at every other table. */
+  tournamentStartedAt: string | null;
 }
 
 export interface PokerSeatRecord {
@@ -145,6 +170,8 @@ export interface CreatePokerTableResult {
   smallBlind: number;
   bigBlind: number;
   recordsHistory: boolean;
+  /** Present only for a tournament table. */
+  tournament?: PokerTournamentConfig;
 }
 
 export interface JoinPokerTableResult {
@@ -281,6 +308,8 @@ export interface PokerSeatsView {
   recordsHistory?: true;
   /** Present, and true, only at a table with history whose first hand has been dealt: no new player may sit down. */
   started?: true;
+  /** Present, and true, only at a tournament table. */
+  tournament?: true;
 }
 
 /** A seat as exposed by GET_TABLE_STATE — no participantToken. */
@@ -330,6 +359,10 @@ export interface GetTableStateResult {
   bigBlind: number;
   /** True at a table with history: sitting down needs a signed-in member. */
   recordsHistory: boolean;
+  /** Present only at a tournament table: the blind clock and the rules that end the table. */
+  tournament?: PokerTournamentView;
+  /** Present only for a seated caller at a table with history: where that seat finished (1 = winner), null while still in. */
+  myFinishPlace?: number | null;
   seats: SeatSummary[];
   currentHandId: string | null;
   currentHandOrdinal: number | null;
@@ -346,6 +379,24 @@ export interface GetTableStateResult {
   myHoleCards: [string, string] | null;
   myLegalActions: import("./pokerRules").LegalActions | null;
   handResult: PokerHandResultRecord | null;
+}
+
+/** What a tournament table tells everyone about its clock. smallBlind/bigBlind of the table are the blinds of the hand in play. */
+export interface PokerTournamentView {
+  levelMinutes: number;
+  advanceCount: number;
+  timeLimitMinutes: number | null;
+  /** False until the first hand is dealt: the clock has not started. */
+  started: boolean;
+  /** The ladder step the clock is at now (1 = lowest). The next hand is dealt at this step's blinds. */
+  level: number;
+  /** The blinds of the next hand, when they are higher than those of the hand in play; null otherwise. */
+  pendingBlinds: PokerBlindLevel | null;
+  /** The step after this one: what the blinds will be, and how long until the clock gets there. null before the first hand. */
+  nextLevelBlinds: PokerBlindLevel;
+  nextLevelInMs: number | null;
+  /** Milliseconds until the time limit ends the table (0: it ends with the hand in play); null: no limit, not started, or over. */
+  timeLeftMs: number | null;
 }
 
 /** What sitting back in did. wasAway: the seat really was sitting out (false: nothing had to change). */

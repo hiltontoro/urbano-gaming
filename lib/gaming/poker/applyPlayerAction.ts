@@ -3,7 +3,7 @@ import type { PlayerActionResult, PokerActionType } from "./types";
 import { PokerHandNotFoundError } from "./types";
 import { computeBoardCards, computeSidePots, type Pot } from "./pokerRules";
 import { evaluateHand, rankHandsBestToWorst } from "./handEvaluator";
-import { recordStandingsAfterHand } from "./standings";
+import { afterHandEnded } from "./tournament";
 
 /**
  * PLAYER_ACTION command handler. Calls apply_player_action_atomically
@@ -36,8 +36,9 @@ export async function applyPlayerAction(
   const result = await repo.applyPlayerAction(input);
 
   if (!result.showdownReached || result.alreadyApplied) {
-    // A hand that ended by folds was settled in the same step: at a table with history, record who has just gone out.
-    if (result.handOver && !result.alreadyApplied) await recordStandingsAfterHand(repo, result.pokerHandId);
+    // A hand that ended by folds was settled in the same step: at a table with history, record who has just gone out, and at a
+    // tournament table end the table if it is over.
+    if (result.handOver && !result.alreadyApplied) await afterHandEnded(repo, result.pokerHandId);
     return result;
   }
 
@@ -102,8 +103,8 @@ export async function applyPlayerAction(
     showdownHands,
   });
 
-  // The showdown has just moved the chips: at a table with history, record who has gone out.
-  await recordStandingsAfterHand(repo, result.pokerHandId);
+  // The showdown has just moved the chips: at a table with history, record who has gone out (and end a tournament table that is over).
+  await afterHandEnded(repo, result.pokerHandId);
 
   return result;
 }

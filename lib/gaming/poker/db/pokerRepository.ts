@@ -75,6 +75,19 @@ export interface PokerRepository {
   clearMissedTurns(input: { pokerTableId: string; seatNumber: number }): Promise<boolean>;
 
   /**
+   * TOURNAMENT TABLES. Starts the blind clock: sets the table's start time, but only while it is still null, so two requests that
+   * both set out to deal the first hand leave the first one's time in place. Never touches any other table's row.
+   */
+  markTournamentStarted(pokerTableId: string, startedAt: string): Promise<void>;
+
+  /**
+   * TOURNAMENT TABLES. Raises the table's blinds to these, but only while its big blind is still LOWER than the new one (compare and
+   * set in one statement): a late or repeated request can never lower the blinds, nor move them to what they already are. Returns
+   * whether it changed anything.
+   */
+  raiseBlinds(input: { pokerTableId: string; smallBlind: number; bigBlind: number }): Promise<boolean>;
+
+  /**
    * Atomic hand creation: idempotent per table for this phase — a
    * table may have at most one Hand until the gameplay phase adds
    * hand-completion/next-hand semantics (see 0071's migration comment).

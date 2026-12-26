@@ -57,12 +57,14 @@ afterAll(async () => {
 });
 
 /** A real signed-up member: an auth user (Admin API) and the profile row on top of it. */
-async function newMember(name: string): Promise<{ id: string; identity: () => Promise<PokerMemberIdentity> }> {
+/** Display names are unique across members (20261224120000), so each test member's name gets a short random suffix; `name` is the stored one. */
+async function newMember(base: string): Promise<{ id: string; name: string; identity: () => Promise<PokerMemberIdentity> }> {
+  const name = `${base} ${randomUUID().slice(0, 6)}`;
   const { data, error } = await service.auth.admin.createUser({ email: `poker-accounts-${randomUUID()}@example.com`, email_confirm: true });
   if (error || !data.user) throw error ?? new Error("could not create a test auth user");
   createdAuthUserIds.push(data.user.id);
   const record = await members.createGamingMember(data.user.id, name);
-  return { id: record.gamingMemberId, identity: async () => ({ status: "member", gamingMemberId: record.gamingMemberId, displayName: name }) };
+  return { id: record.gamingMemberId, name, identity: async () => ({ status: "member", gamingMemberId: record.gamingMemberId, displayName: name }) };
 }
 
 async function historyTable(options: { startingStack?: number } = {}) {
@@ -134,7 +136,7 @@ describe("a table with history", () => {
 
     const ana = await newMember("Ana Rivera");
     const first = await sit(table.roomCode, ana, 2);
-    expect(first).toMatchObject({ displayName: "Ana Rivera", seatNumber: 2, recovered: false });
+    expect(first).toMatchObject({ displayName: ana.name, seatNumber: 2, recovered: false });
     const seat = await service.from("poker_seats").select("gaming_member_id").eq("poker_table_id", table.pokerTableId).single();
     expect(seat.data).toEqual({ gaming_member_id: ana.id });
 
@@ -151,7 +153,7 @@ describe("a table with history", () => {
     expect(await repo.listSeatsForTable(table.pokerTableId)).toHaveLength(0);
   });
 
-  it("never holds two seats for one member (partial unique index), and numbers two members who share a name", async () => {
+  it("never holds two seats for one member (partial unique index)", async () => {
     const table = await historyTable();
     const ana = await newMember("Ana");
     await sit(table.roomCode, ana, 0);
@@ -165,9 +167,7 @@ describe("a table with history", () => {
       gaming_member_id: ana.id,
     });
     expect(duplicate.error?.code).toBe("23505");
-
-    const otherAna = await newMember("Ana");
-    expect(await sit(table.roomCode, otherAna, 1)).toMatchObject({ displayName: "Ana 2", recovered: false });
+    // (Two members who share a name can no longer exist: display names are unique since 20261224120000.)
   });
 
   it("an ordinary table ignores a member id and keeps no account", async () => {

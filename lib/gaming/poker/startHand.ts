@@ -1,9 +1,16 @@
 import { createHmac } from "crypto";
 import type { PokerRepository } from "./db/pokerRepository";
 import type { PokerHandRecord, StartPokerHandResult } from "./types";
-import { PokerTableNotFoundError, NotEnoughSeatedPlayersError, PokerDealerSeatError, PokerPlayersAwayError } from "./types";
+import {
+  PokerTableNotFoundError,
+  PokerTableClosedError,
+  NotEnoughSeatedPlayersError,
+  PokerDealerSeatError,
+  PokerPlayersAwayError,
+} from "./types";
 import { buildStandardDeck, shuffleDeck } from "./deck";
 import { recordStandingsBestEffort } from "./standings";
+import { endTournamentTableIfOver, prepareTournamentHand } from "./tournament";
 import {
   computeDealerSeatNumber,
   computeDealingOrder,
@@ -29,12 +36,17 @@ import {
  * seated player with chips; on any later hand it is ignored and the
  * button rotates from the previous dealer. previousHand is the most recent
  * hand as the caller already read it (requestHand judged that one).
+ *
+ * At a TOURNAMENT table (tournament.ts) three things differ: a table that is already over (enough players out, or its time limit
+ * run out) is closed instead of dealt; nobody is skipped for being away (they post the blinds and the server acts for them); and
+ * the table's blinds are raised to the clock's level before the hand is dealt (the first hand starts the clock).
  */
 export async function startHand(
   repo: PokerRepository,
   pokerTableId: string,
-  options: { dealerSeatNumber?: number; previousHand?: PokerHandRecord | null } = {}
+  options: { dealerSeatNumber?: number; previousHand?: PokerHandRecord | null; now?: number } = {}
 ): Promise<StartPokerHandResult> {
+  const now = options.now ?? Date.now();
   const table = await repo.getTableById(pokerTableId);
   if (!table) {
     throw new PokerTableNotFoundError();
@@ -43,9 +55,15 @@ export async function startHand(
   // Before the next hand is dealt (so a failed attempt after the last one is made up for): who has gone out, and where they finished.
   await recordStandingsBestEffort(repo, pokerTableId, { table });
 
+  // A tournament table that should already have ended (the time ran out between hands, or a closing that failed once) ends now.
+  if (table.tournament && (await endTournamentTableIfOver(repo, table, now))) {
+    throw new PokerTableClosedError();
+  }
+
   const seats = await repo.listSeatsForTable(pokerTableId);
   const withChips = seats.filter((s) => s.stack > 0);
-  const eligibleSeatNumbers = withChips.filter((s) => !isAwaySeat(s)).map((s) => s.seatNumber);
+  // At a tournament nobody sits out: a player who has gone is dealt in, posts the blinds, and the server plays their turn at once.
+  const eligibleSeatNumbers = withChips.filter((s) => table.tournament !== null || !isAwaySeat(s)).map((s) => s.seatNumber);
   if (eligibleSeatNumbers.length < 2) {
     // Told apart so the table can say who it is waiting for: players who have gone, not a table that is short of people.
     throw withChips.length >= 2 ? new PokerPlayersAwayError() : new NotEnoughSeatedPlayersError();
@@ -66,6 +84,11 @@ export async function startHand(
   const preFlopFirstActorSeatNumber = computePreFlopFirstActor(dealingOrder, smallBlindSeat, bigBlindSeat);
 
   const deckOrder = shuffleDeck(buildStandardDeck());
+
+  // Only now that the hand is certain: the clock must not start, nor the blinds rise, for a hand that was refused above.
+  if (table.tournament) {
+    await prepareTournamentHand(repo, table, mostRecentHand === null || mostRecentHand.completedAt !== null, now);
+  }
 
   const { hand, alreadyStarted } = await repo.startHand({
     pokerHandId: handIdAfter(table.hostToken, mostRecentHand?.pokerHandId ?? null),
