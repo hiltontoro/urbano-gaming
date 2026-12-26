@@ -310,6 +310,21 @@
   .score-access-link::after { content: "→"; content: "→" / ""; margin-left: 6px; } /* decoration: not part of the link's name */
   .score-crests-note { margin: 28px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); max-width: 60ch; }
   .score-access-link:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+  /* "Cómo se juega" and its pop-up (scoreReglas.js): the same (i) and sheet as the minigames'. */
+  .score-help { max-width: 1240px; margin: 4px auto 0; padding: 0 20px; display: flex; justify-content: flex-end; }
+  .score-rules-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0; border: 0; background: transparent; color: #b57cff; font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .score-rules-mark { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid #b57cff; font-family: Georgia, "Times New Roman", serif; font-size: 16px; font-style: italic; line-height: 1; }
+  .reglas-overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.72); }
+  .reglas-overlay[hidden] { display: none; }
+  .reglas-dialog { position: relative; width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; background: var(--bg-card); border: 1px solid var(--ug-glow-border); border-radius: 18px; padding: 20px 18px; box-shadow: var(--ug-glow-shadow); }
+  .reglas-dialog h2 { margin: 0 0 10px; padding-right: 40px; font-size: 18px; }
+  .reglas-dialog h3 { margin: 16px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #b57cff; }
+  .reglas-dialog ul, .reglas-dialog ol { margin: 0; padding-left: 20px; }
+  .reglas-dialog li { margin: 0 0 7px; font-size: 14px; line-height: 1.5; }
+  .reglas-lead { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+  .reglas-x { position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer; }
+  .reglas-ok { width: 100%; min-height: 44px; margin-top: 14px; font-family: inherit; }
+  @media (min-width: 640px) { .reglas-overlay { align-items: center; } }
   .score-section { margin: 16px 0 0; scroll-margin-top: var(--jump-margin, 84px); } /* below the sticky header, so a jump does not hide the title; the page measures the header, these numbers are for when it cannot */
   @media (max-width: 640px) { .score-section { scroll-margin-top: var(--jump-margin, 124px); } }
   @media (max-width: 359px) { .score-section { scroll-margin-top: var(--jump-margin, 156px); } }
@@ -411,7 +426,7 @@
     .account-group { flex: 1 1 100%; }
     .brand-word { font-size: 15px; }
     .signin-btn { font-size: 12px; padding: 9px 12px; white-space: nowrap; }
-    .score-top, .score-sports, .content { padding-left: 16px; padding-right: 16px; }
+    .score-top, .score-sports, .score-help, .content { padding-left: 16px; padding-right: 16px; }
     .back-link, .score-access-link { font-size: clamp(10px, 2.75vw, 11.5px); } /* both on one row down to 360 px; narrower, the access wraps below */
     .score-sports { gap: 8px; }
     .sport-tile { aspect-ratio: 1; min-height: 0; border-radius: 14px; font-size: 10px; }
@@ -467,10 +482,14 @@
 
 <!-- The sports. Only soccer is played for now: the others are announced and cannot be chosen, so the list below is always soccer's. -->
 <div class="score-sports" role="group" aria-label="Deporte" data-i18n-attr="aria-label:pred.sport.label">
-  <button type="button" class="sport-tile" data-sport="soccer" aria-pressed="true"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M24 15l8 6-3 9H19l-3-9zM24 15V5M32 21l10-3M29 30l6 9M19 30l-6 9M16 21L6 18"/></svg><span class="sport-name" data-i18n="pred.sport.soccer">Fútbol</span></button>
-  <button type="button" class="sport-tile" data-sport="basketball" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M5 24h38M24 5v38M11 11c7 6 7 20 0 26M37 11c-7 6-7 20 0 26"/></svg><span class="sport-name" data-i18n="pred.sport.basketball">Básquetbol</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
-  <button type="button" class="sport-tile" data-sport="football" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M9 39C3 27 17 5 39 9c6 12-8 34-30 30zM18 30l12-12M20 24l4 4M24 20l4 4"/></svg><span class="sport-name" data-i18n="pred.sport.football">Fútbol americano</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
-  <button type="button" class="sport-tile" data-sport="baseball" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M13 9c7 8 7 22 0 30M35 9c-7 8-7 22 0 30M15 17l5-1M16 24h5M15 31l5 1M33 17l-5-1M32 24h-5M33 31l-5 1"/></svg><span class="sport-name" data-i18n="pred.sport.baseball">Béisbol</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+  <button type="button" class="sport-tile tile" data-sport="soccer" aria-pressed="true"><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M24 15l8 6-3 9H19l-3-9zM24 15V5M32 21l10-3M29 30l6 9M19 30l-6 9M16 21L6 18"/></svg><span class="sport-name" data-i18n="pred.sport.soccer">Fútbol</span></button>
+  <button type="button" class="sport-tile tile" data-sport="basketball" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M5 24h38M24 5v38M11 11c7 6 7 20 0 26M37 11c-7 6-7 20 0 26"/></svg><span class="sport-name" data-i18n="pred.sport.basketball">Básquetbol</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+  <button type="button" class="sport-tile tile" data-sport="football" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path d="M9 39C3 27 17 5 39 9c6 12-8 34-30 30zM18 30l12-12M20 24l4 4M24 20l4 4"/></svg><span class="sport-name" data-i18n="pred.sport.football">Fútbol americano</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+  <button type="button" class="sport-tile tile" data-sport="baseball" disabled><svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><circle cx="24" cy="24" r="19"/><path d="M13 9c7 8 7 22 0 30M35 9c-7 8-7 22 0 30M15 17l5-1M16 24h5M15 31l5 1M33 17l-5-1M32 24h-5M33 31l-5 1"/></svg><span class="sport-name" data-i18n="pred.sport.baseball">Béisbol</span><span class="sport-soon" data-i18n="pred.sport.soon">Próximamente</span></button>
+</div>
+
+<div class="score-help">
+  <button type="button" class="score-rules-btn icon-btn" id="btn-score-rules" aria-haspopup="dialog"><span class="score-rules-mark" aria-hidden="true">i</span><span>Cómo se juega</span></button>
 </div>
 
 <div class="content" id="content">
@@ -3572,6 +3591,7 @@ UrbanoI18n.onChange(() => {
 });
 </script>
 
+<script src="/scoreReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
