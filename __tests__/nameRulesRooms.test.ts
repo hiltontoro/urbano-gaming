@@ -201,7 +201,7 @@ describe("session rooms (Trivia, Quiz, Pulse, Voting)", () => {
     expect(h.join).not.toHaveBeenCalled();
   });
 
-  it.each([["spaces in front", `${" ".repeat(200)}puta`], ["a character that draws it backwards", "\u202Eatup"], ["unseen characters inside it", "pu\uFEFF\uFEFFta"]])("is not got past with %s", async (_, name) => {
+  it.each([["spaces in front", `${" ".repeat(200)}puta`], ["a character that draws it backwards", "\u202Eatup"], ["unseen characters inside it", "pu\uFEFF\uFEFFta"], ["a blank character for a space", "puta\u2800ana"]])("is not got past with %s", async (_, name) => {
     h.auth.mockResolvedValue({ status: "guest" });
     const response = await join(name);
     expect([response.status, (await response.json()).code]).toEqual([400, "NAME_NOT_ALLOWED"]);
