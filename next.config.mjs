@@ -10,6 +10,11 @@ const nextConfig = {
       // URBANO Radar, the same way.
       { source: "/radar", destination: "/radar.html" },
       { source: "/radar/:code", destination: "/radar.html" },
+      { source: "/tictactoe", destination: "/linea.html" },
+      { source: "/tictactoe/:code", destination: "/linea.html" },
+      { source: "/cuatro", destination: "/linea.html" },
+      { source: "/cuatro/:code", destination: "/linea.html" },
+      { source: "/linea/:code", destination: "/linea.html" },
     ];
   },
   // Retire only Halloween's public entry points. Other contest IDs and the
