@@ -1,7 +1,7 @@
 // Which names may be chosen: the username format and reserved words, the bad-word filter, and the two API routes that
 // create or rename an account. Founder, 2026-12-25: «prohibir malas palabras, espacios y caracteres especiales tipo instagram».
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hasBlockedWord, usernameProblem } from "@/lib/gaming/nameRules";
+import { hasBlockedWord, isKeptName, usernameProblem } from "@/lib/gaming/nameRules";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), getUser: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
@@ -68,6 +68,19 @@ describe("bad words", () => {
     "Titi", "Marika", "Pto Cortes", "xXx_Juan_xXx", "Zorita", "Pennie", "Vanessa", "Allison", "Dennis", "Kelly", "Messi",
     "Cooper", "Carranza", "Pollo"])("allows %j", (name) => {
     expect(hasBlockedWord(name)).toBe(false);
+  });
+});
+
+describe("the name an account keeps although the filter refuses it", () => {
+  const long = `puto ${"a".repeat(36)}`;
+
+  it.each([["ElPuto", "ElPuto"], ["  elputo ", "ElPuto"], ["Jose Puta", "José  Puta"], [long.slice(0, 40), long]])("%j is kept by %j", (sent, own) => {
+    expect(isKeptName(sent, own)).toBe(true);
+  });
+
+  it.each([["p.u.t.a", "puta"], ["ElPuto2", "ElPuto"], ["", ""], ["   ", "ElPuto"], [undefined, "ElPuto"], ["ElPuto", null],
+    ["VergaRa", "Vergara"], ["comPutaDora", "computadora"], ["Vergara", "Vergara"]])("%j is not kept by %j", (sent, own) => {
+    expect(isKeptName(sent, own)).toBe(false);
   });
 });
 

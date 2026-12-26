@@ -643,6 +643,41 @@ describe("participant.html: the seat is chosen before joining", () => {
     expect(page.byId("poker-container").querySelector("#poker-chrome .pk-ring")).not.toBeNull();
   });
 
+  it("sends a name the table refuses once more with the account, which keeps its own name, and only then", async () => {
+    const refused = () => ({ status: 400, json: { error: "That name is not allowed. Choose another.", code: "NAME_NOT_ALLOWED" } });
+    const own = joinServer();
+    const signedIn = await loadWhole("participant.html", own.respond, { account: account("Maya") });
+    await typeAndJoin(signedIn);
+    own.joins.push(refused, () => ({ status: 201, json: SEAT }));
+    await tap(signedIn, 0);
+    expect(signedIn.posts().map((call) => call.auth)).toEqual([undefined, "Bearer account-token"]);
+    expect(signedIn.posts()[1].body).toEqual({ displayName: "Maya", seatNumber: 0 });
+    expect(signedIn.display("poker-panels")).toBe("block");
+
+    // Refused with the account too (the name is not its own): back to the form, with no third try.
+    const other = joinServer();
+    const stillRefused = await loadWhole("participant.html", other.respond, { account: account("Sofia") });
+    await typeAndJoin(stillRefused);
+    other.joins.push(refused, refused);
+    await tap(stillRefused, 0);
+    expect([stillRefused.posts().length, stillRefused.display("join-panel")]).toEqual([2, "block"]);
+
+    // Any other refusal is never sent again, and never with the account.
+    const busy = joinServer();
+    const taken = await loadWhole("participant.html", busy.respond, { account: account("Maya") });
+    await typeAndJoin(taken);
+    busy.joins.push(() => ({ status: 409, json: { error: "That seat is already taken." } }));
+    await tap(taken, 0);
+    expect(taken.posts().map((call) => call.auth)).toEqual([undefined]);
+
+    const guest = joinServer();
+    const signedOut = await loadWhole("participant.html", guest.respond);
+    await typeAndJoin(signedOut);
+    guest.joins.push(refused);
+    await tap(signedOut, 0);
+    expect([signedOut.posts().length, signedOut.display("join-panel")]).toEqual([1, "block"]);
+  });
+
   it("a refused name goes back to the form with what was typed; Join a different room puts the choice away", async () => {
     const server = joinServer();
     const page = await loadWhole("participant.html", server.respond);

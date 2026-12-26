@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
+import { hasBlockedWord, isKeptName, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 import { joinSession } from "@/lib/session/joinSession";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
 import {
@@ -129,9 +129,9 @@ export async function POST(
     gamingMemberId = authState.gamingMember.gamingMemberId;
   }
 
-  // A name the request sends is judged, also when it is the account's own that the page filled in: the whole room reads it,
-  // and the person can type another. The account's name is used unjudged only when none is sent.
-  if (typeof displayName === "string" && hasBlockedWord(displayName)) {
+  // A name the request sends is judged, but an account keeps the one it already has. With none sent, that one is used as it is.
+  const ownName = authState.status === "authenticated" ? authState.gamingMember.displayName : null;
+  if (typeof displayName === "string" && hasBlockedWord(displayName) && !isKeptName(displayName, ownName)) {
     return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED" }, { status: 400 });
   }
 

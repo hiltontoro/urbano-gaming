@@ -1,7 +1,8 @@
 // Which names may be chosen. Two rules, applied where a person types a name:
 //  - an account username (new or changed) is written like an Instagram one, is not one of URBANO's own words and holds no bad word;
 //  - a name typed for a room or a game holds no bad word, and is otherwise free.
-// Names already stored are never checked: nobody is renamed or locked out by these rules.
+// Names already stored are never checked: nobody is renamed or locked out by these rules. A room that knows the account
+// (the Sala, the session rooms, a poker table) also lets it in under its own name.
 import { displayNameKey } from "./displayName";
 
 export const USERNAME_MAX_LENGTH = 30;
@@ -157,4 +158,16 @@ export const NAME_PROBLEM_MESSAGE: Record<UsernameProblem, string> = {
 export function usernameProblem(name: string): UsernameProblem | null {
   if (!USERNAME.test(name)) return "DISPLAY_NAME_FORMAT";
   return isReserved(name) || hasBlockedWord(name) ? "NAME_NOT_ALLOWED" : null;
+}
+
+/**
+ * May an account use this name in a room although the filter refuses it? Only when it is the name the account already has and
+ * that stored name is itself refused. A clean stored name opens nothing: capitals split words, so «Vergara» must not let
+ * «VergaRa» in. (The Sala fills in at most 40 characters of a name.)
+ */
+export function isKeptName(sent: unknown, own: string | null | undefined): boolean {
+  if (typeof sent !== "string" || typeof own !== "string") return false;
+  const key = displayNameKey(sent);
+  if (key === "" || (key !== displayNameKey(own) && key !== displayNameKey(own.slice(0, 40)))) return false;
+  return hasBlockedWord(own);
 }

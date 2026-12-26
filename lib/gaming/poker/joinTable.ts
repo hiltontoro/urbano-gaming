@@ -1,5 +1,5 @@
 import { generateHostToken as generateParticipantToken } from "../../session/hostToken";
-import { hasBlockedWord } from "../nameRules";
+import { hasBlockedWord, isKeptName } from "../nameRules";
 import type { PokerRepository } from "./db/pokerRepository";
 import type { JoinPokerTableResult, PokerMemberIdentity } from "./types";
 import {
@@ -62,6 +62,11 @@ function normalizeRoomCode(roomCode: string): string {
   return roomCode.trim().toUpperCase();
 }
 
+async function isAccountsKeptName(name: string, resolveMember?: () => Promise<PokerMemberIdentity>): Promise<boolean> {
+  const identity = resolveMember ? await resolveMember() : undefined;
+  return identity?.status === "member" && isKeptName(name, identity.displayName);
+}
+
 export async function joinTable(
   repo: PokerRepository,
   roomCode: string,
@@ -102,7 +107,10 @@ export async function joinTable(
   }
 
   const trimmedDisplayName = validateAndTrimDisplayName(seatName);
-  if (!table.recordsHistory && hasBlockedWord(trimmedDisplayName)) throw new PokerNameNotAllowedError();
+  // An ordinary table looks the account up only for a name it would refuse: an account keeps the one it already has.
+  if (!table.recordsHistory && hasBlockedWord(trimmedDisplayName) && !(await isAccountsKeptName(trimmedDisplayName, resolveMember))) {
+    throw new PokerNameNotAllowedError();
+  }
   const participantToken = generateParticipantToken();
   const isHost = hostToken === table.hostToken;
 

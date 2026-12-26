@@ -205,7 +205,8 @@
 
   // Without a seatNumber the server gives the lowest free seat. The creator sends their host token, which marks the seat as theirs.
   // accessToken is the signed-in account's token, sent ONLY for a table that keeps history (the seat then carries the account and
-  // its own name, so a blank typed name is simply left out); an ordinary table is joined as a guest and never sees it.
+  // its own name, so a blank typed name is simply left out); an ordinary table is joined as a guest, and is shown the token
+  // only to say that a name it refused is the account's own.
   async function joinPokerTable(roomCode, displayName, seatNumber, hostToken, accessToken) {
     const body = {};
     const named = typeof displayName === "string" ? !accessToken || displayName.trim() !== "" : displayName !== undefined && displayName !== null;
