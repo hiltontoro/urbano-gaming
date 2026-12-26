@@ -10,7 +10,7 @@
   function letterOf(index) {
     return index < 26 ? String.fromCharCode(65 + index) : String(index + 1);
   }
-  /** Colour and shape per option; true/false uses the first and third so that neither looks «right» beforehand. */
+  /** Colour per option, with its letter beside it; true/false uses the first and third so that neither looks «right» beforehand. */
   function lookOf(screen, index) {
     return screen.trueFalse ? [0, 2][index] : index % 6;
   }
@@ -92,7 +92,6 @@
   var heading = function (h, title, subtitle) {
     return h("div", { class: "heading" }, [h("h1", { text: title }), subtitle ? h("p", { text: subtitle }) : null]);
   };
-  var shape = function (h, look) { return h("span", { class: "shape shape--" + look, "aria-hidden": "true" }); };
 
   // ---- the QR of the room ----------------------------------------------------------------------------------------------------
 
@@ -171,7 +170,6 @@
     var correct = revealed && item.index === screen.correctOptionIndex;
     var state = revealed ? (correct ? " is-correct" : " is-wrong") : "";
     return h("li", { class: "option option--" + look + state }, [
-      shape(h, look),
       h("span", { class: "letter", text: letterOf(item.index) }),
       h("span", { class: "option-text" }, [
         h("span", { class: "option-words", text: item.text }),
@@ -198,7 +196,7 @@
         right ? mark(doc, "check") : null,
         h("span", { class: "count", text: count }),
         fill,
-        h("span", { class: "key" }, [shape(h, look), h("span", { text: letterOf(i) })]),
+        h("span", { class: "key" }, [h("span", { text: letterOf(i) })]),
       ]);
     }));
   }
