@@ -1,8 +1,9 @@
 // The bad-word filter on the names people choose inside rooms and games (never the username format: a team may be «Los Lobos»).
 // What must NOT happen is pinned too: nobody loses a seat they hold, and a refused name never erases a room that is still open.
-// A name sent to a room is judged even when it is the account's own: an account keeps its name, but types another for the room.
+// An account keeps its name: a room does not judge it, whether the page fills it in or the person types it. Any other is judged.
 import { randomBytes } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createRoom, joinRoom, type PartyHttpEnv } from "@/lib/party/http/handlers";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), join: vi.fn(), voter: vi.fn(), competitions: { create: vi.fn(), add: vi.fn(), propose: vi.fn(), host: vi.fn() } }));
 vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
@@ -69,10 +70,36 @@ describe("the Sala (the party games)", () => {
     expect((await service.getRoom(host.token)).members.map((member) => member.displayName)).toEqual(["Ana"]);
   });
 
-  it("lets an account whose own name is refused in under another one", async () => {
+  it("lets an account in under its own name, and judges any other it types", async () => {
     const service = setup();
-    expect(await codeOf(() => service.createRoom({ displayName: "ElPuto", accountId: "account-old" }))).toBe("NAME_NOT_ALLOWED");
-    expect(await codeOf(() => service.createRoom({ displayName: "Ana", accountId: "account-old" }))).toBe("accepted");
+    const own = { accountId: "account-old", accountName: "ElPuto" };
+    expect(await codeOf(() => service.createRoom({ displayName: "ElPuto", ...own }))).toBe("accepted");
+    expect(await codeOf(() => service.createRoom({ displayName: BAD, ...own }))).toBe("NAME_NOT_ALLOWED");
+    const host = await service.createRoom({ displayName: "Ana" });
+    expect(await codeOf(() => service.joinRoom({ roomCode: host.view.code, displayName: BAD, ...own }))).toBe("NAME_NOT_ALLOWED");
+    expect(await codeOf(() => service.joinRoom({ roomCode: host.view.code, displayName: "elputo", ...own }))).toBe("accepted");
+    // A clean account name does not let another writing of it through: capitals split it into a bad word.
+    const clean = { accountId: "account-new", accountName: "Vergara" };
+    expect(await codeOf(() => service.createRoom({ displayName: "VergaRa", ...clean }))).toBe("NAME_NOT_ALLOWED");
+    expect(await codeOf(() => service.joinRoom({ roomCode: host.view.code, displayName: "VergaRa", ...clean }))).toBe("NAME_NOT_ALLOWED");
+  });
+
+  it("knows the account's own name from its sign-in, filled in by the page or left empty, never from the request", async () => {
+    const service = setup();
+    const env = {
+      service,
+      resolveAccount: async (header: string | null) =>
+        header ? { status: "authenticated", accountId: "account-old", displayName: "ElPuto" } : { status: "guest" },
+    } as unknown as PartyHttpEnv;
+    const post = (body: object, signedIn = true) =>
+      new Request("http://local/api/party", { method: "POST", headers: signedIn ? { authorization: "Bearer synthetic" } : {}, body: JSON.stringify(body) });
+    const first = await service.createRoom({ displayName: "Ana" });
+    const second = await service.createRoom({ displayName: "Ana" });
+    expect((await createRoom(env, post({ displayName: "ElPuto" }))).status).toBe(201);
+    expect((await joinRoom(env, post({ displayName: "" }), first.view.code)).status).toBe(201);
+    expect((await joinRoom(env, post({ displayName: "ElPuto" }), second.view.code)).status).toBe(201);
+    expect((await createRoom(env, post({ displayName: BAD, accountName: BAD }))).status).toBe(400);
+    expect((await createRoom(env, post({ displayName: "ElPuto", accountName: "ElPuto" }, false))).status).toBe(400);
   });
 
   it("still gives an account its seat back, whatever name the second phone sends", async () => {
@@ -125,6 +152,20 @@ describe("Poker", () => {
     expect(await repo.listSeatsForTable(table.pokerTableId)).toEqual([]);
   });
 
+  it("an ordinary table takes the account's own name when the account comes with it, and only that one", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    const account = async () => ({ status: "member" as const, gamingMemberId: "m1", displayName: "ElPuto" });
+    const refused = { name: "PokerNameNotAllowedError" };
+    await expect(joinTable(repo, table.roomCode, BAD, undefined, undefined, account)).rejects.toMatchObject(refused);
+    await expect(joinTable(repo, table.roomCode, "ElPuto", undefined, undefined, async () => ({ status: "guest" as const }))).rejects.toMatchObject(refused);
+    await expect(joinTable(repo, table.roomCode, "ElPuto", undefined, undefined, async () => ({ status: "invalid_token" as const }))).rejects.toMatchObject(refused);
+    expect((await joinTable(repo, table.roomCode, "ElPuto", undefined, undefined, account)).displayName).toBe("ElPuto");
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((seat) => seat.gamingMemberId)).toEqual([null]);
+    const clean = async () => ({ status: "member" as const, gamingMemberId: "m2", displayName: "Vergara" });
+    await expect(joinTable(repo, table.roomCode, "VergaRa", undefined, undefined, clean)).rejects.toMatchObject(refused);
+  });
+
   it("a table with history seats the member under the account's name, which is theirs already", async () => {
     const repo = new InMemoryPokerRepository();
     const table = await createTable(repo, { recordsHistory: true });
@@ -152,11 +193,15 @@ describe("session rooms (Trivia, Quiz, Pulse, Voting)", () => {
     expect(h.join).not.toHaveBeenCalled();
   });
 
-  it("judges the account's own name when the page sends it, and lets the person join under another", async () => {
+  it("takes the account's own name when the page sends it, and judges any other it types", async () => {
     h.auth.mockResolvedValue({ status: "authenticated", gamingMember: { gamingMemberId: "m1", displayName: "ElPuto" } });
-    expect((await join("ElPuto")).status).toBe(400);
+    expect((await join(BAD)).status).toBe(400);
     expect(h.join).not.toHaveBeenCalled();
-    expect((await join("Ana")).status).toBe(201);
+    expect((await join("ElPuto")).status).toBe(201);
+    expect(h.join.mock.calls[0].slice(1)).toEqual(["ABC123", "ElPuto", "m1"]);
+    h.auth.mockResolvedValue({ status: "authenticated", gamingMember: { gamingMemberId: "m2", displayName: "Vergara" } });
+    expect((await join("VergaRa")).status).toBe(400);
+    expect(h.join).toHaveBeenCalledTimes(1);
   });
 
   it("uses the account's own name as it is when none is typed", async () => {

@@ -1,0 +1,35 @@
+/*
+ * URBANO Gaming — URBANO Radar (/radar). Only what the board needs: the page,
+ * cards, buttons and small text come from session-shell.css and duelo.css.
+ * Phone first: an 8×8 board that fits 375 px without sideways scrolling.
+ */
+/* The shared header spans the page; the game column stays narrow. */
+body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
+.radar-mark { width: 28px; height: 28px; vertical-align: -7px; }
+/* Radar is not the duel: a plain «vs» between the two names, not its swords. */
+.radar-page .duel-vs { height: auto; font-size: 15px; font-weight: 800; color: var(--muted); background: none; }
+
+.board { display: grid; grid-template-columns: 16px repeat(8, minmax(0, 1fr)); gap: 3px; margin: 6px 0; touch-action: manipulation; }
+.board .axis { display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--muted); }
+.board button, .board .cell { box-sizing: border-box; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface-2); color: var(--ink); font-size: 15px; font-weight: 800; line-height: 1; }
+.board button:disabled { opacity: 1; cursor: default; }
+.board .is-ship { background: #5b3fb5; border-color: #b9a4ff; }
+.board .is-miss { color: var(--muted); }
+.board .is-hit { background: var(--wrong-bg); border-color: var(--wrong); color: var(--wrong); }
+.board .is-found { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
+.board .is-selected { outline: 3px solid var(--gold); outline-offset: -1px; }
+.board.small { max-width: 260px; margin-left: auto; margin-right: auto; gap: 2px; }
+.board.small .cell { font-size: 11px; border-radius: 3px; }
+
+.pieces, .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
+.tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pieces button, .tools button { margin: 0; min-height: 44px; padding: 4px; font-size: 12px; }
+.pieces button[aria-checked="true"] { border-color: var(--gold); color: var(--ink); background: var(--gold-bg); }
+.pieces .blocks { display: block; letter-spacing: 1px; font-size: 13px; }
+.pieces .placed { display: block; font-size: 10px; color: var(--done); }
+
+.turn { text-align: center; font-weight: 800; font-size: 17px; margin: 10px 0 0; overflow-wrap: anywhere; }
+.turn.mine { color: var(--gold); }
+.clock { text-align: center; font-size: 34px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.legend { font-size: 11.5px; color: var(--muted); text-align: center; margin: 2px 0 6px; }
+.warning { margin: 6px 0; padding: 8px 12px; font-size: 13px; font-weight: 700; color: var(--wrong); background: var(--wrong-bg); border: 1px solid var(--wrong); border-radius: 10px; text-align: center; }
