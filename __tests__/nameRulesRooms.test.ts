@@ -145,6 +145,14 @@ describe("Level 33", () => {
 });
 
 describe("Poker", () => {
+  it("an ordinary table and a Duel refuse a name that is drawn backwards", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    await expect(joinTable(repo, table.roomCode, "\u202Eatup")).rejects.toMatchObject({ name: "PokerNameNotAllowedError" });
+    expect(await repo.listSeatsForTable(table.pokerTableId)).toEqual([]);
+    expect(await codeOf(() => cleanPlayerName("\u202Eatup"))).toBe("NAME_NOT_ALLOWED");
+  });
+
   it("an ordinary table refuses a bad typed name", async () => {
     const repo = new InMemoryPokerRepository();
     const table = await createTable(repo);
@@ -193,6 +201,13 @@ describe("session rooms (Trivia, Quiz, Pulse, Voting)", () => {
     expect(h.join).not.toHaveBeenCalled();
   });
 
+  it.each([["spaces in front", `${" ".repeat(200)}puta`], ["a character that draws it backwards", "\u202Eatup"], ["unseen characters inside it", "pu\uFEFF\uFEFFta"]])("is not got past with %s", async (_, name) => {
+    h.auth.mockResolvedValue({ status: "guest" });
+    const response = await join(name);
+    expect([response.status, (await response.json()).code]).toEqual([400, "NAME_NOT_ALLOWED"]);
+    expect(h.join).not.toHaveBeenCalled();
+  });
+
   it("takes the account's own name when the page sends it, and judges any other it types", async () => {
     h.auth.mockResolvedValue({ status: "authenticated", gamingMember: { gamingMemberId: "m1", displayName: "ElPuto" } });
     expect((await join(BAD)).status).toBe(400);
@@ -234,6 +249,7 @@ describe("team and tournament names in Competitions", () => {
     ["a tournament made by an admin", () => createCompetitionRoute(post({ name: "Copa Mierda", activityKey: "SOCCER_5V5" })), h.competitions.create],
     ["a tournament made by a host", () => hostCompetitionRoute(post({ name: "Copa Mierda" })), h.competitions.host],
     ["a proposed team", () => proposeTeamRoute(post({ name: "Los Putos" }), params), h.competitions.propose],
+    ["a team written behind a lot of space", () => proposeTeamRoute(post({ name: `${" ".repeat(200)}Los Putos` }), params), h.competitions.propose],
     ["a team added by the organizer", () => addTeamRoute(post({ name: "Los Putos", captainGamingMemberId: "m2" }), params), h.competitions.add],
   ])("refuses the bad name of %s and saves nothing", async (_, run, save) => {
     const response = await run();
