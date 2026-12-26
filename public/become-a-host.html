@@ -803,8 +803,8 @@ function renderProfileForm() {
     <form id="profile-form" novalidate>
       <div class="field">
         <label for="display-name">Display name</label>
-        <p class="hint" id="hint-display-name">1–40 characters.</p>
-        <input id="display-name" name="displayName" type="text" required maxlength="40" autocomplete="nickname" aria-describedby="hint-display-name err-display-name" />
+        <p class="hint" id="hint-display-name">3–30 letters (no accents or ñ), numbers, dots or underscores. No spaces.</p>
+        <input id="display-name" name="displayName" type="text" required maxlength="30" autocomplete="nickname" aria-describedby="hint-display-name err-display-name" />
         <p class="field-error" id="err-display-name" hidden></p>
       </div>
       <button type="submit" class="btn-primary" id="profile-submit">Continue</button>
@@ -819,8 +819,8 @@ function renderProfileForm() {
     event.preventDefault();
     if (busy) return;
     const name = (input.value || "").trim();
-    if (name.length < 1 || name.length > 40) {
-      err.textContent = say("Enter a display name of 1–40 characters.");
+    if (name.length < 3 || name.length > 30) {
+      err.textContent = say("Enter a display name of 3–30 characters.");
       err.hidden = false;
       input.setAttribute("aria-invalid", "true");
       input.focus();

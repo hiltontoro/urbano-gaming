@@ -9,6 +9,7 @@ import { buildLegalRepo, currentLegalRegistry } from "./legal/httpLegal";
 import { LEGAL_ACT_OF, type LegalDocumentEntry } from "./legal/types";
 import { parseProfileInput } from "./profile/preferences";
 import { GamingDisplayNameTakenError } from "./types";
+import { usernameProblem } from "./nameRules";
 
 export function identityClient() {
   const url = process.env.SUPABASE_URL;
@@ -62,6 +63,8 @@ function signupDetails(body: Record<string, unknown>) {
   }
   // createGamingMember counts UTF-16 units: the stricter of the two rules applies before the account exists.
   if (input.displayName.length > 40) throw new Error("INVALID_NAME");
+  const problem = usernameProblem(input.displayName);
+  if (problem) throw new Error(problem);
   return input;
 }
 
@@ -119,7 +122,7 @@ async function saveSignup(client: ReturnType<typeof identityClient>, authUserId:
   return pending;
 }
 
-const REFUSED: Record<string, number> = { INVALID_REQUEST: 400, INVALID_REGISTRATION: 400, INVALID_NAME: 400, LEGAL_DOCUMENT_STALE: 409, DISPLAY_NAME_TAKEN: 409 };
+const REFUSED: Record<string, number> = { INVALID_REQUEST: 400, INVALID_REGISTRATION: 400, INVALID_NAME: 400, LEGAL_DOCUMENT_STALE: 409, DISPLAY_NAME_TAKEN: 409, DISPLAY_NAME_FORMAT: 400, NAME_NOT_ALLOWED: 400 };
 
 export async function registerQuickAccount(request: Request) {
   if (process.env.URBANO_QUICK_ENTRY !== "enabled") return identityReply({ code: "REGISTRATION_UNAVAILABLE" }, 503);

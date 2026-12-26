@@ -2,6 +2,7 @@ import { isTournamentStructure } from "@/lib/gaming/competitions/tournamentStruc
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { createCompetition } from "@/lib/gaming/competitions/createCompetition";
+import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 import { isListedFor, toPublicCompetition } from "@/lib/gaming/competitions/organizerAccess";
 
 export const dynamic = "force-dynamic";
@@ -73,6 +74,9 @@ export async function POST(request: Request) {
   }
   if (typeof name !== "string" || typeof activityKey !== "string") {
     return NextResponse.json({ error: "Invalid competition payload." }, { status: 400 });
+  }
+  if (hasBlockedWord(name)) {
+    return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED" }, { status: 400 });
   }
 
   const repo = buildCompetitionsRepo(credentials);

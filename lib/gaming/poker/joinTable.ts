@@ -1,4 +1,5 @@
 import { generateHostToken as generateParticipantToken } from "../../session/hostToken";
+import { hasBlockedWord } from "../nameRules";
 import type { PokerRepository } from "./db/pokerRepository";
 import type { JoinPokerTableResult, PokerMemberIdentity } from "./types";
 import {
@@ -10,6 +11,7 @@ import {
   PokerProfileIncompleteError,
   PokerDisplayNameTakenError,
   PokerTableStartedError,
+  PokerNameNotAllowedError,
 } from "./types";
 import { isPokerSeatNumber } from "./pokerRules";
 
@@ -100,6 +102,7 @@ export async function joinTable(
   }
 
   const trimmedDisplayName = validateAndTrimDisplayName(seatName);
+  if (!table.recordsHistory && hasBlockedWord(trimmedDisplayName)) throw new PokerNameNotAllowedError();
   const participantToken = generateParticipantToken();
   const isHost = hostToken === table.hostToken;
 

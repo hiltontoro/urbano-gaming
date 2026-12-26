@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { hasBlockedWord } from "../../gaming/nameRules";
 import { generateRoomCode } from "../../session/roomCode";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
 import { forgetSlips, isPlayer, removePlayer } from "../../papelitos/match";
@@ -103,6 +104,7 @@ export class PartyService {
   /** Creates a room; the caller becomes its host. accountId is the verified Gaming Member id, or null for a guest. */
   async createRoom(input: { displayName: unknown; accountId?: string | null }): Promise<PartyEntry> {
     const displayName = cleanMemberName(input.displayName);
+    if (hasBlockedWord(displayName)) throw new PartyRoomError("NAME_NOT_ALLOWED");
     for (let attempt = 0; attempt < MAX_ROOM_CODE_RETRIES; attempt++) {
       const memberId = this.newId();
       const token = this.newToken();
@@ -134,10 +136,15 @@ export class PartyService {
     accountId?: string | null;
   }): Promise<PartyEntry & { outcome: "JOINED" | "REJOINED" }> {
     const token = this.newToken();
+    const displayName = cleanMemberName(input.displayName);
+    // Refused for a new seat only: an account that already holds one gets it back, with the name it has there.
+    if (hasBlockedWord(displayName) && !(await this.findAccountSeat({ roomCode: input.roomCode, accountId: input.accountId ?? null }))) {
+      throw new PartyRoomError("NAME_NOT_ALLOWED");
+    }
     const result = await this.repo.joinRoom({
       roomCode: String(input.roomCode ?? "").trim().toUpperCase(),
       memberId: this.newId(),
-      displayName: cleanMemberName(input.displayName),
+      displayName,
       accountId: input.accountId ?? null,
       tokenHash: hashMemberToken(token),
     });

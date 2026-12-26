@@ -57,6 +57,7 @@ export interface PartyHttpEnv {
 
 const ROOM_ERROR_STATUS: Record<PartyRoomErrorCode, number> = {
   INVALID_NAME: 400,
+  NAME_NOT_ALLOWED: 400,
   INVALID_MATCH_STATE: 400,
   NOT_HOST: 403,
   UNKNOWN_MEMBER: 404,
@@ -79,6 +80,7 @@ const GAME_ERROR_STATUS: Partial<Record<PapelitosErrorCode, number>> = {
   WRONG_SLIP_COUNT: 400,
   DUPLICATE_OWN_SLIP: 400,
   INVALID_TEAMS: 400,
+  NAME_NOT_ALLOWED: 400,
   NOT_HOST: 403,
   NOT_YOUR_TURN: 403,
   NOT_A_PLAYER: 403,

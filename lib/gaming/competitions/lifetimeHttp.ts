@@ -54,6 +54,7 @@ const bounded = (status: Refusal["status"], code: LifetimeProblem): Refusal => (
 const REFUSALS: Partial<Record<LifetimeProblem, Refusal>> = {
   // 400 — the request itself is wrong
   NAME_INVALID: bounded(400, "NAME_INVALID"),
+  NAME_NOT_ALLOWED: bounded(400, "NAME_NOT_ALLOWED"),
   INPUT_INVALID: bounded(400, "INPUT_INVALID"),
   // 403 — the caller lacks the authority (the addressed disband collapses these into NOT_FOUND, below)
   NOT_THE_CAPTAIN: bounded(403, "NOT_THE_CAPTAIN"),

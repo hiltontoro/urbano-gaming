@@ -246,6 +246,30 @@ describe("creating an account", () => {
     expect(h.state.registrations.map((sent) => [sent.password, sent.sex])).toEqual([[PASSWORD, "female"]]);
   });
 
+  it.each([
+    ["DISPLAY_NAME_FORMAT", "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces."],
+    ["NAME_NOT_ALLOWED", "That username isn't allowed. Try another."],
+  ])("says what is wrong with a name the rules refuse (%s), and keeps everything typed", async (code, said) => {
+    const h = harness({ register: { status: 400, body: { code } } }); await h.openForm(); await h.fill(); await h.create();
+    expect(h.message()).toBe(said);
+    expect(h.state.passwordSignIns).toBe(0);
+    expect(h.doc.activeElement).toBe(h.q("[data-signup-name]"));
+    expect(h.q<HTMLInputElement>("[data-password]")!.value).toBe(PASSWORD);
+    expect(h.q<HTMLInputElement>("[data-signup-birthdate]")!.value).toBe("1995-03-09");
+  });
+
+  it("keeps the username rules behind an «i», and stops the name at 30 characters", async () => {
+    const h = harness(); await h.openForm();
+    const rule = h.q("[data-name-rule]")!;
+    const info = h.q<HTMLButtonElement>("[data-name-info]")!;
+    expect([rule.hidden, info.type, info.getAttribute("aria-label")]).toEqual([true, "button", "Username rules"]);
+    info.click();
+    expect(rule.hidden).toBe(false);
+    expect(rule.textContent).toContain("letters without accents or ñ, numbers, dots and underscores. No spaces.");
+    expect(h.q("[data-signup-name]")!.getAttribute("maxlength")).toBe("30");
+    expect(h.q("[data-password-rule]")!.hidden).toBe(true); // one «i» does not open the other's
+  });
+
   it("says it is the name when the server cannot use it, and does not send one nobody can see", async () => {
     const h = harness({ register: { status: 400, body: { code: "INVALID_NAME" } } }); await h.openForm(); await h.fill();
     h.type("[data-signup-name]", "\u3164\u200e "); await h.create();

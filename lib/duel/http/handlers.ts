@@ -20,6 +20,7 @@ export interface DuelHttpEnv {
 
 const ERROR_STATUS: Record<DuelErrorCode, number> = {
   INVALID_NAME: 400,
+  NAME_NOT_ALLOWED: 400,
   INVALID_CATEGORY: 400,
   INVALID_QUESTION_COUNT: 400,
   INVALID_ANSWER: 400,

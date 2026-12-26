@@ -1,0 +1,152 @@
+// Which names may be chosen: the username format and reserved words, the bad-word filter, and the two API routes that
+// create or rename an account. Founder, 2026-12-25: «prohibir malas palabras, espacios y caracteres especiales tipo instagram».
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { hasBlockedWord, usernameProblem } from "@/lib/gaming/nameRules";
+
+const h = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), getUser: vi.fn(), rpc: vi.fn() }));
+vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
+vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({ SupabaseGamingRepository: class {} }));
+vi.mock("@/lib/gaming/createGamingMember", () => ({ createGamingMember: h.create }));
+vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ auth: { getUser: h.getUser }, rpc: h.rpc }) }));
+import { POST as createMember } from "@/app/api/gaming/member/route";
+import { PATCH as saveProfile } from "@/app/api/gaming/member/profile/route";
+
+describe("username format", () => {
+  it.each(["jose.perez", "Ana_M", "PepeCR7", "abc", "a".repeat(30), "Sergio.R4", "urbano.lopez", "_x_", "maricontreras",
+    "carlos_455", "dani.alves", "gaming.hn", "ayuda_juan", "mod_juan", "Naz10", "urban.lopez"])("accepts %j", (name) => {
+    expect(usernameProblem(name)).toBeNull();
+  });
+
+  it.each(["ab", "a".repeat(31), "José", "Muñoz", "Ana Perez", ".ana", "ana.", "a..b", "___", "ana-maria", "ana@mail", "juan🎉", "ａｎａ"])("refuses %j as written", (name) => {
+    expect(usernameProblem(name)).toBe("DISPLAY_NAME_FORMAT");
+  });
+
+  it.each(["admin", "Admin", "adm1n", "adm1n1", "admin2", "u.r.b.a.n.o", "urbano_", "URBANO.Gaming", "soporte", "TecnoMovi",
+    "urbano.soporte", "UrbanoSoporte", "urbano_admin", "admin.urbano", "urbanohn", "support", "official", "administrator", "moderator",
+    "admins", "mod_urbano", "urbano_ayuda", "urbano_premios", "urbanohonduras", "urbano_games", "soporte_tecnico", "urbanoo"])("keeps %j for URBANO", (name) => {
+    expect(usernameProblem(name)).toBe("NAME_NOT_ALLOWED");
+  });
+});
+
+describe("a very long text", () => {
+  it("is read only at its start, so it costs next to nothing", () => {
+    const started = Date.now();
+    expect(hasBlockedWord("ab ".repeat(1_000_000))).toBe(false);
+    expect(hasBlockedWord("puta " + "x".repeat(1_000_000))).toBe(true);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("bad words", () => {
+  it.each(["puta", "PUTA", "Puta123", "p.u.t.a", "p u t a", "p_u_t_a", "pu.ta", "put0", "puuuuta", "ElPuto", "putas", "cabrones",
+    "hijueputa", "hijo de puta", "Hijo_De_Puta", "la gran puta", "mierda", "mier.da", "m1erda", "xxmierdaxx", "pen.dejo", "pendejo99",
+    "verga", "verg4", "pija", "culero", "cerote", "coño", "maricon", "mari.con", "hdp", "fuck", "FuckYou", "fu.ck", "sh1t", "asshole", "b1tch", "n1gga", "$lut", "elputo", "laputa", "soyculero", "elmamon",
+    // capitals as noise, the longer little words, plural and derived forms, and the other simple disguises
+    "PuTa_Juan", "eres.PuTa", "VeRga.Juan", "CaBron.Perez", "MiErDa_Juan", "PeNdEjO_x", "FuCk_YoU", "Equipo MiErDa",
+    "lasputas", "lasperras", "lasvergas", "hijoputa", "hijaputa", "hijadeputa", "hijosdeputa", "hijoeputa",
+    "mamaverga", "chupaverga", "mamahuevo", "putona", "puton", "culona", "culiado", "jodete", "chingon", "chingatumadre", "cabrones",
+    "putaa", "puuta", "vergaa", "culoo", "fuuck", "xxputaxx", "xXputaXx", "pvta", "kulo", "put07", "cul01", "p.u.t.0", "a55",
+    "cocksucker", "suckmydick", "bigdick", "dumbass", "retarded", "fck", "fuk", "maricon", "elmaricon",
+    // Honduran and English words people really type, insults written as one word, and a letter doubled to get past
+    "vergon504", "vergón", "pijudo", "pijazo", "culazo", "culear", "chimar", "mampo", "webon", "wevon", "kabron", "marikon", "hueputa",
+    "conchatumadre", "zorrita", "Dick", "bastard", "tits", "boobs", "dildo", "fag", "phuck", "chupamiverga", "chupapija", "comeverga",
+    "lameculos", "putomadre", "hijodeperra", "vetealaverga", "soyelputo", "putoelquelolea", "PUTOELQUELOLEA", "pputa", "putta",
+    "veerga", "mierrda", "penndejo", "Nazi", "jo to"])("blocks %j", (name) => {
+    expect(hasBlockedWord(name)).toBe(true);
+  });
+
+  // Ordinary words, surnames and nicknames that hold one of those letters in a row.
+  it.each(["computadora", "disputa", "reputacion", "Vergara", "vehiculo", "musculo", "articulo", "calculo", "pijama", "Penelope",
+    "Scunthorpe", "Hancock", "Dickens", "Classic", "Cassandra", "Assunta", "Takashita", "Nazario", "Ignazio", "Shiitake",
+    "Mari Contreras", "Mari Conde", "Por Nelson", "perro", "zorro", "conejo", "Pura Paja", "pajero", "maje", "Marisol", "Concha",
+    "jose.perez", "Muñoz", "Peña", "Carlos_99", "Butterfly", "Raquel", "Pepito", "Jotoro", "La Estación de canje · The Pub",
+    "Elena", "Lacoste", "Laura", "Lavergne", "Misael", "Milagro", "Tulio", "Theodore", "Donaldo", "Soledad", "Elmer", "Delmy",
+    "Dani Alves", "dani.alves", "Alves FC", "Bruno Gonçalves", "maricontreras", "mariconde", "maricony", "Mariconsuelo", "chingonzalez",
+    "Carlos_455", "juan.455", "455", "Sala 455", "Equipo 7374", "ana_7374", "Isaac", "Aaron", "Saavedra", "Cassandra", "Culiacan",
+    "Xavi", "Max", "Penelope99", "PorNelson", "Losada", "Lasso",
+    "Naz10", "naz_10", "naz 1999", "Jo70", "Mia55", "Dona55", "Thea55", "penn15", "penne", "Penne FC", "therapist", "The Therapists", "Los Agapornis",
+    "Titi", "Marika", "Pto Cortes", "xXx_Juan_xXx", "Zorita", "Pennie", "Vanessa", "Allison", "Dennis", "Kelly", "Messi",
+    "Cooper", "Carranza", "Pollo"])("allows %j", (name) => {
+    expect(hasBlockedWord(name)).toBe(false);
+  });
+});
+
+describe("creating the account's username (POST /api/gaming/member)", () => {
+  const post = (displayName: string) => createMember(new Request("http://local/api/gaming/member", { method: "POST", body: JSON.stringify({ displayName }) }));
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("SUPABASE_URL", "https://synthetic.invalid");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic");
+    h.auth.mockResolvedValue({ status: "profile_incomplete", authUserId: "u1" });
+    h.create.mockResolvedValue({ gamingMemberId: "m1", displayName: "x" });
+  });
+
+  it.each([["Ana Perez", "DISPLAY_NAME_FORMAT"], ["ElPuto", "NAME_NOT_ALLOWED"], ["admin", "NAME_NOT_ALLOWED"]])("refuses %j with %s and saves nothing", async (name, code) => {
+    const response = await post(name);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code });
+    expect(h.create).not.toHaveBeenCalled();
+  });
+
+  it("saves an acceptable name, cleaned of spaces at the ends", async () => {
+    expect((await post("  jose.perez ")).status).toBe(201);
+    expect(h.create).toHaveBeenCalledWith(expect.anything(), "u1", "  jose.perez ");
+  });
+
+  it("does not judge the name again for an account that already has one", async () => {
+    h.auth.mockResolvedValue({ status: "authenticated", gamingMember: { gamingMemberId: "m1", authUserId: "u1", displayName: "Ana Perez" } });
+    expect((await post("Ana Perez")).status).toBe(201);
+    expect(h.create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("renaming (PATCH /api/gaming/member/profile)", () => {
+  const input = { displayName: "jose.perez", phone: null, sex: null, birthDate: null, favoriteTeams: [], favoriteFood: null, musicGenres: [], gameCategories: [], favoriteGames: null, revision: 0 };
+  const patch = (displayName: string) => saveProfile(new Request("http://local/api/gaming/member/profile", { method: "PATCH", headers: { Authorization: "Bearer synthetic", "X-Profile-Schema": "2" }, body: JSON.stringify({ ...input, displayName }) }));
+  const calls = () => h.rpc.mock.calls.map(([name]) => name);
+  let stored = "José Pérez";
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("SUPABASE_URL", "https://synthetic.invalid");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic");
+    h.getUser.mockResolvedValue({ data: { user: { id: "own", is_anonymous: false } }, error: null });
+    stored = "José Pérez";
+    h.rpc.mockImplementation(async (name: string) => ({ data: [{ display_name: name.startsWith("get_") ? stored : "saved", revision: 0 }], error: null }));
+  });
+
+  it("saves an account that keeps the name it already has, whatever it looks like", async () => {
+    expect((await patch("José Pérez")).status).toBe(200);
+    expect(calls()).toEqual(["get_gaming_member_profile_preferences_v2", "update_gaming_member_profile_preferences_v2"]);
+  });
+
+  it("treats a stored name with doubled spaces as the same name", async () => {
+    stored = "José  Pérez";
+    expect((await patch("José Pérez")).status).toBe(200);
+  });
+
+  it.each([["Jose Perez", "DISPLAY_NAME_FORMAT"], ["jose.pérez", "DISPLAY_NAME_FORMAT"], ["elputo", "NAME_NOT_ALLOWED"]])("refuses the change to %j with %s and saves nothing", async (name, code) => {
+    const response = await patch(name);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ code });
+    expect(calls()).not.toContain("update_gaming_member_profile_preferences_v2");
+  });
+
+  it("tells a tab that is behind to reload, instead of judging the old name it still holds", async () => {
+    h.rpc.mockImplementation(async () => ({ data: [{ display_name: "jose.perez", revision: 3 }], error: null }));
+    const response = await patch("José Pérez");
+    expect(response.status).toBe(409);
+    expect((await response.json()).code).toBeUndefined();
+    expect(calls()).toEqual(["get_gaming_member_profile_preferences_v2"]);
+  });
+
+  it("does not read the stored name when the one sent is acceptable", async () => {
+    expect((await patch("jose.perez")).status).toBe(200);
+    expect(calls()).toEqual(["update_gaming_member_profile_preferences_v2"]);
+  });
+
+  it("saves nothing when the stored name cannot be read", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { code: "57014" } });
+    expect((await patch("Jose Perez")).status).toBe(503);
+    expect(h.rpc).toHaveBeenCalledTimes(1);
+  });
+});

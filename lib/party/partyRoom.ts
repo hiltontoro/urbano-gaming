@@ -45,6 +45,7 @@ export interface PartyRoom {
 
 export type PartyRoomErrorCode =
   | "INVALID_NAME"
+  | "NAME_NOT_ALLOWED"
   | "NAME_TAKEN"
   | "ROOM_FULL"
   | "ROOM_CLOSED"

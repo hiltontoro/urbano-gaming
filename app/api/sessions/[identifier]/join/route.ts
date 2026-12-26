@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 import { joinSession } from "@/lib/session/joinSession";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
 import {
@@ -126,6 +127,12 @@ export async function POST(
         : null;
     effectiveDisplayName = override ?? authState.gamingMember.displayName;
     gamingMemberId = authState.gamingMember.gamingMemberId;
+  }
+
+  // A name the request sends is judged, also when it is the account's own that the page filled in: the whole room reads it,
+  // and the person can type another. The account's name is used unjudged only when none is sent.
+  if (typeof displayName === "string" && hasBlockedWord(displayName)) {
+    return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED" }, { status: 400 });
   }
 
   const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);

@@ -11,6 +11,8 @@
  * The database's own words are never passed on: every refusal has a bounded message here.
  */
 
+import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "../nameRules";
+
 export const LIFETIME_TEAM_NAME_MIN = 2;
 export const LIFETIME_TEAM_NAME_MAX = 60;
 export const ROSTER_CLAIM_BATCH_MAX = 32;
@@ -27,7 +29,7 @@ export type EntryDecisionReason = (typeof ENTRY_DECISION_REASON_CODES)[number];
 
 export type LifetimeProblem =
   // teams, membership, leadership
-  | "NAME_INVALID" | "NAME_TAKEN" | "PERSON_NOT_FOUND" | "TEAM_NOT_FOUND" | "TEAM_NOT_ACTIVE" | "NOT_A_LEADER" | "NOT_THE_CAPTAIN" | "NOT_A_MEMBER" | "ALREADY_MEMBER"
+  | "NAME_INVALID" | "NAME_NOT_ALLOWED" | "NAME_TAKEN" | "PERSON_NOT_FOUND" | "TEAM_NOT_FOUND" | "TEAM_NOT_ACTIVE" | "NOT_A_LEADER" | "NOT_THE_CAPTAIN" | "NOT_A_MEMBER" | "ALREADY_MEMBER"
   | "OFFER_NOT_FOUND" | "OFFER_NOT_PENDING" | "OFFER_EXPIRED" | "OFFER_ALREADY_PENDING" | "OFFER_WRONG_PARTY" | "DECISION_INVALID"
   | "MEMBERSHIP_CAP_REACHED" | "LEADER_CANNOT_JOIN_OTHER_TEAM" | "LEADER_MUST_BELONG_TO_ONE_TEAM" | "LEADER_CANNOT_BE_REMOVED" | "CAPTAIN_NEEDS_SUCCESSOR" | "SUCCESSOR_INVALID"
   | "SEAT_TAKEN" | "SEAT_EMPTY" | "SEAT_SUBJECT_INVALID" | "TEAM_HAS_LIVE_ENTRIES" | "INVARIANT_VIOLATION" | "CONCURRENT_CHANGE" | "REQUEST_NOT_ACCEPTABLE"
@@ -78,6 +80,7 @@ function messageFor(code: LifetimeProblem, detail: RefusalDetail = {}): string {
   const n = detail.count;
   switch (code) {
     case "NAME_INVALID": return `A team name has ${LIFETIME_TEAM_NAME_MIN} to ${LIFETIME_TEAM_NAME_MAX} characters and no control characters.`;
+    case "NAME_NOT_ALLOWED": return NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED;
     case "NAME_TAKEN": return "An active team already has this name.";
     case "PERSON_NOT_FOUND": return "No such member exists.";
     case "TEAM_NOT_FOUND": return "No such team exists.";
@@ -193,6 +196,7 @@ export function normalizeLifetimeTeamName(raw: unknown): string {
   const name = raw.replace(/\s+/g, " ").trim();
   const length = Array.from(name).length; // not name.length: an emoji is two UTF-16 units but one character
   if (length < LIFETIME_TEAM_NAME_MIN || length > LIFETIME_TEAM_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(name)) throw new LifetimeTeamError("NAME_INVALID");
+  if (hasBlockedWord(name)) throw new LifetimeTeamError("NAME_NOT_ALLOWED");
   return name;
 }
 

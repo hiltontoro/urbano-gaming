@@ -50,6 +50,7 @@ const CommunityVotingRound = (() => {
     CONSENT_REQUIRED: "Marcá las confirmaciones que te pedimos para poder inscribirte.",
     NETWORK: "No hay conexión. Todavía no se confirmó; intentalo de nuevo.",
     INVALID_REQUEST: "Algo en lo que escribiste no es válido. Revisalo e intentalo de nuevo.",
+    NAME_NOT_ALLOWED: "Ese nombre no está permitido. Elegí otro.",
     INTERNAL_ERROR: "Algo salió mal de nuestro lado. Intentalo de nuevo en un momento.",
   };
 

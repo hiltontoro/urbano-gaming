@@ -12,6 +12,7 @@ import {
 } from "@/lib/gaming/host/httpAuth";
 import { requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { createHostCompetition } from "@/lib/gaming/host/createHostCompetition";
+import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,9 @@ export async function POST(request: Request) {
   }
   if (structure !== undefined && !isTournamentStructure(structure)) {
     return NextResponse.json({ error: "Select a valid competition structure and team count." }, { status: 400 });
+  }
+  if (typeof body.name === "string" && hasBlockedWord(body.name)) {
+    return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED", field: "name" }, { status: 400 });
   }
   try {
     const competition = await createHostCompetition(buildHostRepo(credentials), auth.gamingMemberId, body.name, activityKey, structure);

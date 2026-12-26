@@ -1,3 +1,4 @@
+import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "../../nameRules";
 import { CommunityVotingError, isUuidLike } from "../types";
 import { GALLERY_CONSENT_SHA256, GALLERY_CONSENT_TEXT, GALLERY_CONSENT_VERSION } from "../rounds/constants";
 import { resolveRoundVoter } from "../rounds/identity";
@@ -147,6 +148,7 @@ export async function registerAsContestant(
   if (b.requirementsVersion !== REQUIREMENTS_VERSION || b.deliveryVersion !== DELIVERY_VERSION) throw invalid("The texts have changed; reload the page.");
   const publicName = normalizePublicName(b.publicName);
   if (!publicName) throw invalid("The public name must have 2 to 40 characters.");
+  if (hasBlockedWord(publicName)) throw new CommunityVotingError("NAME_NOT_ALLOWED", NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED);
   if (b.adultConfirmed !== true || b.requirementsAccepted !== true) {
     throw new CommunityVotingError("CONSENT_REQUIRED", "The person must confirm being of legal age and accept the requirements.");
   }
@@ -273,6 +275,7 @@ export function correctCandidacyName(repo: SupabaseContestRepository, ctx: Opera
   if (!isUuidLike(entryId)) throw new CommunityVotingError("ENTRY_NOT_FOUND", "This event has no such entry.");
   const publicName = normalizePublicName(asObject(body).publicName);
   if (!publicName) throw invalid("The public name must have 2 to 40 characters.");
+  if (hasBlockedWord(publicName)) throw new CommunityVotingError("NAME_NOT_ALLOWED", NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED);
   return repo.correctCandidacyName({ ...ctx, entryId, publicName });
 }
 

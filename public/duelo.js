@@ -29,6 +29,7 @@
 
   var MESSAGES = {
     INVALID_NAME: "Escribe un nombre de 1 a 40 caracteres.",
+    NAME_NOT_ALLOWED: "Ese nombre no está permitido. Elige otro.",
     NAME_TAKEN: "Ese nombre ya está en uso en este duelo. Elige otro.",
     ROOM_FULL: "Esta sala ya está llena.",
     ROOM_NOT_FOUND: "No existe un duelo con ese código.",
@@ -770,7 +771,7 @@
       }
       if (code === "ROOM_NOT_FOUND" || code === "ROOM_CLOSED") return leave(code);
       notify(code);
-      if (code === "NAME_TAKEN") input.focus();
+      if (code === "NAME_TAKEN" || code === "NAME_NOT_ALLOWED") input.focus();
     });
   }
 
