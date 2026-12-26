@@ -1,4 +1,5 @@
 // URBANO Gaming — Sala: the (i) button of each minigame and the pop-up with its rules.
+// At the door, before any game is chosen, the button in the header lists all of them.
 // The words follow each game's Product/<Game>_Minigame.md. A number that changes in a game's engine changes
 // here too: salaReglas.test.ts reads them from the engines.
 (function (root) {
@@ -17,10 +18,22 @@
     SUMAZO: ["sz-idle", "sz-config"]
   };
 
+  var ALL = "ALL"; // the button at the door: the list, not one game
+
+  // Each game wears in that list the mark its header wears.
+  var MARKS = {
+    PAPELITOS: "/papelitos-mark.svg",
+    IMPOSTOR: "/impostor-mark.svg",
+    PIZARRAZO: "/pizarrazo-mark.svg",
+    CONFESIONES: "/confesiones-mark.svg",
+    PURA_PAJA: "/purapaja-mark.svg",
+    SUMAZO: "/sumazo-mark.svg"
+  };
+
   // Each section: a heading and its lines; `numbered` when the order matters.
   var RULES = {
     es: {
-      words: { how: "Cómo se juega {game}", ok: "Entendido", close: "Cerrar" },
+      words: { how: "Cómo se juega {game}", all: "Cómo se juega", pick: "Elegí un juego.", back: "‹ Todos los juegos", ok: "Entendido", close: "Cerrar" },
       PAPELITOS: {
         name: "Papelitos",
         lead: "De 4 a 20 personas, en persona y por equipos.",
@@ -156,7 +169,7 @@
       }
     },
     en: {
-      words: { how: "How to play {game}", ok: "Got it", close: "Close" },
+      words: { how: "How to play {game}", all: "How to play", pick: "Pick a game.", back: "‹ All games", ok: "Got it", close: "Close" },
       PAPELITOS: {
         name: "Papelitos",
         lead: "4 to 20 people, in person and in teams.",
@@ -295,7 +308,8 @@
 
   var overlay = null;
   var headButton = null;
-  var shown = null; // the game whose rules are on screen
+  var shown = null; // the game whose rules are on screen, or ALL for the list
+  var fromList = false; // a game reached from the list offers the way back
   var opener = null;
 
   function lang() {
@@ -313,7 +327,7 @@
 
   function how(game) {
     var words = RULES[lang()];
-    return words.words.how.replace("{game}", words[game].name);
+    return game === ALL ? words.words.all : words.words.how.replace("{game}", words[game].name);
   }
 
   function name(button) {
@@ -338,10 +352,46 @@
 
   function render() {
     var words = RULES[lang()];
-    var rules = words[shown];
     doc.getElementById("reglas-title").textContent = how(shown);
     var body = doc.getElementById("reglas-body");
     body.textContent = "";
+    if (shown === ALL) listGames(body, words);
+    else explain(body, words);
+    doc.getElementById("reglas-ok").textContent = shown === ALL ? words.words.close : words.words.ok;
+    doc.getElementById("reglas-x").setAttribute("aria-label", words.words.close);
+  }
+
+  /** At the door: the games, each one tap from its rules. */
+  function listGames(body, words) {
+    body.appendChild(el("p", "reglas-lead", words.words.pick));
+    var list = el("div", "reglas-games");
+    Object.keys(CARDS).forEach(function (game) {
+      var row = el("button", "reglas-game tile"); // tile: keeps siteShell's pill size off it
+      row.type = "button";
+      row.setAttribute("data-game", game);
+      var mark = el("img");
+      mark.setAttribute("src", MARKS[game]);
+      mark.setAttribute("alt", "");
+      row.appendChild(mark);
+      row.appendChild(el("span", "", words[game].name));
+      row.addEventListener("click", function () {
+        turn(game);
+      });
+      list.appendChild(row);
+    });
+    body.appendChild(list);
+  }
+
+  function explain(body, words) {
+    var rules = words[shown];
+    if (fromList) {
+      var back = el("button", "reglas-back tile", words.words.back);
+      back.type = "button";
+      back.addEventListener("click", function () {
+        turn(ALL);
+      });
+      body.appendChild(back);
+    }
     body.appendChild(el("p", "reglas-lead", rules.lead));
     rules.sections.forEach(function (section) {
       body.appendChild(el("h3", "", section.title));
@@ -351,13 +401,23 @@
       });
       body.appendChild(list);
     });
-    doc.getElementById("reglas-ok").textContent = words.words.ok;
-    doc.getElementById("reglas-x").setAttribute("aria-label", words.words.close);
   }
 
-  function open(game, from) {
-    if (!RULES.es[game]) return;
-    shown = game;
+  /** From the list to one game's rules and back, in the same pop-up. */
+  function turn(which) {
+    var left = shown;
+    shown = which;
+    fromList = which !== ALL;
+    render();
+    overlay.firstChild.scrollTop = 0;
+    var next = overlay.querySelector(fromList ? ".reglas-back" : '.reglas-game[data-game="' + left + '"]');
+    if (next) next.focus({ preventScroll: true });
+  }
+
+  function open(which, from) {
+    if (which !== ALL && !RULES.es[which]) return;
+    shown = which;
+    fromList = false;
     opener = from || null;
     render();
     overlay.hidden = false;
@@ -435,12 +495,12 @@
     }
   }
 
-  /** The room's header follows the game; so does its button. */
-  function header(game) {
-    var known = !!(game && RULES.es[game]);
-    headButton.hidden = !known;
-    if (!known) return;
-    headButton.setAttribute("data-rules", game);
+  /** The room's header follows the game; so does its button. At the door, before any game, it lists them all. */
+  function header(game, atDoor) {
+    var which = game ? (RULES.es[game] ? game : null) : atDoor ? ALL : null;
+    headButton.hidden = !which;
+    if (!which) return;
+    headButton.setAttribute("data-rules", which);
     name(headButton);
   }
 
