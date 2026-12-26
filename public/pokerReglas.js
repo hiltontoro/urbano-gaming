@@ -59,6 +59,14 @@
           "Si el anfitrión elige «Guardar el historial de cada jugador», todos se sientan con su cuenta URBANO y se guarda en qué lugar terminó cada quien.",
           "Cuando se reparte la primera mano ya no se sienta nadie nuevo.",
           "Tus mesas aparecen en tu perfil, en «Mis participaciones», sección Póker."
+        ] },
+        { title: "Mesas de torneo", lines: [
+          "Si el anfitrión elige «Mesa de torneo», la mesa se juega como torneo y guarda el historial: todos se sientan con su cuenta URBANO y, cuando se reparte la primera mano, ya no entra nadie.",
+          "Las ciegas (en pantalla, blinds) empiezan en 5 y 10 y suben solas con un reloj que arranca con la primera mano. El anfitrión elige cada cuánto suben, en «Los blinds suben cada»: 10, 15 o 20 minutos.",
+          "Cada mano se juega con las ciegas con que se repartió: la subida vale desde la mano siguiente. En la pantalla ves el «Nivel», el «Siguiente nivel» y, si hay límite de tiempo, el «Tiempo restante».",
+          "Acá nadie queda ausente: si dejás de jugar, igual te reparten, ponés las ciegas y la mesa juega tus turnos por vos (check si no te cuesta nada y, si no, te retira). La regla de ausente de «Si te tardás» no cuenta en un torneo.",
+          "La mesa termina sola, al acabar una mano, cuando quedan con fichas tantas personas como las de «Jugadores que avanzan» (de 1 a 5) o menos, o cuando se acaba el «Límite de tiempo en minutos», si el anfitrión puso uno. Con 1 que avanza, gana la última persona con fichas.",
+          "Al terminar se guarda el lugar de cada quien: quien se fue primero queda último y a quienes siguen en pie los ordenan sus fichas. En tu pantalla ves «¡Ganaste el torneo!» o, si no, el lugar en que terminaste."
         ] }
       ]
     },
@@ -107,6 +115,14 @@
           "If the host picks «Keep each player's history», everyone sits down with their URBANO account and the place each person finished in is kept.",
           "Once the first hand is dealt, nobody new can sit.",
           "Your tables show up in your profile, under «My participations», in the Poker section."
+        ] },
+        { title: "Tournament tables", lines: [
+          "If the host picks «Tournament table», the table is played as a tournament and keeps each player's history: everyone sits down with their URBANO account and, once the first hand is dealt, nobody else gets in.",
+          "The blinds start at 5 and 10 and rise by themselves on a clock that starts with the first hand. The host picks how often in «Blinds rise every»: 10, 15 or 20 minutes.",
+          "Each hand is played at the blinds it was dealt with: a rise counts from the next hand. On the screen you see the «Level», the «Next level» and, if there is a time limit, the «Time left».",
+          "Nobody sits out here: if you stop playing you are still dealt in, you post the blinds and the table plays your turns for you (check if it costs nothing, otherwise fold). The away rule in «If you take too long» does not apply in a tournament.",
+          "The table ends by itself, at the end of a hand, when as many people as «Players who advance» says (1 to 5), or fewer, still have chips, or when the «Time limit in minutes» runs out, if the host set one. With 1 advancing, the last person with chips wins.",
+          "When it ends, everyone's place is saved: whoever went out first finishes last and the ones still standing are ranked by their chips. On your screen you see «You won the tournament!» or, if not, the place you finished in."
         ] }
       ]
     }

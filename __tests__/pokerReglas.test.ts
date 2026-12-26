@@ -11,6 +11,7 @@ import {
   POKER_MAX_SEATS,
   POKER_TURN_MS,
 } from "../lib/gaming/poker/pokerRules";
+import { DEFAULT_TOURNAMENT_LEVELS, TOURNAMENT_PRESET_MINUTES, parseTournamentInput } from "../lib/gaming/poker/tournamentRules";
 
 /**
  * The (i) of URBANO Poker and its "how to play" pop-up (public/pokerReglas.js, pokerReglas.css).
@@ -154,11 +155,92 @@ describe("the words of the pop-up", () => {
     expect(ES).toContain("«Mis participaciones»");
     expect(EN).toContain("«My participations»");
   });
+});
 
-  it("do not promise what the game does not do yet", async () => {
-    // Tournament tables (rising blinds, a time limit) are not published: the text must not describe them. When they are, this
-    // test and the text change together.
-    for (const text of [ES, EN]) expect(text).not.toMatch(/torneo|tournament/i);
+describe("the tournament tables section", () => {
+  const section = (lang: Lang) => RULES[lang].sections.find((s) => s.title === (lang === "es" ? "Mesas de torneo" : "Tournament tables"));
+  const text = (lang: Lang) => (section(lang)?.lines ?? []).join(" ");
+  const first = DEFAULT_TOURNAMENT_LEVELS[0];
+  const { quick, standard, slow } = TOURNAMENT_PRESET_MINUTES;
+  const mostAdvancing = POKER_MAX_SEATS - 1;
+
+  it("comes last, after the tables with history, in both languages", async () => {
+    expect(RULES.es.sections.map((s) => s.title).slice(-2)).toEqual(["Mesas con historial", "Mesas de torneo"]);
+    expect(RULES.en.sections.map((s) => s.title).slice(-2)).toEqual(["Tables with history", "Tournament tables"]);
+    expect(section("es")!.lines.length).toBe(6);
+    expect(section("en")!.lines.length).toBe(6);
+  });
+
+  it("gives the first blinds, the three speeds and the most players that can advance, as the game has them", async () => {
+    expect(first).toEqual({ smallBlind: 5, bigBlind: 10 });
+    expect(text("es")).toContain(`empiezan en ${first.smallBlind} y ${first.bigBlind}`);
+    expect(text("en")).toContain(`start at ${first.smallBlind} and ${first.bigBlind}`);
+    expect(text("es")).toContain(`${quick}, ${standard} o ${slow} minutos`);
+    expect(text("en")).toContain(`${quick}, ${standard} or ${slow} minutes`);
+    expect(text("es")).toContain(`(de 1 a ${mostAdvancing})`);
+    expect(text("en")).toContain(`(1 to ${mostAdvancing})`);
+
+    // The engine really starts at that step, offers those speeds and takes that many advancing, and not one more.
+    const standardTable = parseTournamentInput({}, POKER_MAX_SEATS);
+    expect(standardTable.levels[0]).toEqual(first);
+    expect(parseTournamentInput({ preset: "quick" }, POKER_MAX_SEATS).levelMinutes).toBe(quick);
+    expect(parseTournamentInput({ preset: "standard" }, POKER_MAX_SEATS).levelMinutes).toBe(standard);
+    expect(parseTournamentInput({ preset: "slow" }, POKER_MAX_SEATS).levelMinutes).toBe(slow);
+    expect(parseTournamentInput({ advanceCount: 1 }, POKER_MAX_SEATS).advanceCount).toBe(1);
+    expect(parseTournamentInput({ advanceCount: mostAdvancing }, POKER_MAX_SEATS).advanceCount).toBe(mostAdvancing);
+    expect(() => parseTournamentInput({ advanceCount: mostAdvancing + 1 }, POKER_MAX_SEATS)).toThrow();
+    expect(() => parseTournamentInput({ advanceCount: 0 }, POKER_MAX_SEATS)).toThrow();
+  });
+
+  it("matches the host form: the speeds, the advance limits and the blinds it says it starts at", async () => {
+    const host = read("public/host.html");
+    for (const [value, minutes] of Object.entries(TOURNAMENT_PRESET_MINUTES)) {
+      expect(host, value).toMatch(new RegExp(`<option value="${value}"[^>]*>${minutes} minutes</option>`));
+    }
+    expect(host).toContain(`id="cfg-poker-advance" type="number" min="1" max="${mostAdvancing}"`);
+    expect(host).toContain(`The blinds start at ${first.smallBlind} / ${first.bigBlind}`);
+  });
+
+  it("names the host's settings and the player's screen the way each language shows them", async () => {
+    const host = read("public/host.html");
+    const spanish = read("public/sessionSpanish.js");
+    const table = read("public/pokerParticipant.js");
+    const labels: Array<[english: string, spanishLabel: string]> = [
+      ["Tournament table", "Mesa de torneo"],
+      ["Blinds rise every", "Los blinds suben cada"],
+      ["Players who advance", "Jugadores que avanzan"],
+      ["Time limit in minutes", "Límite de tiempo en minutos"],
+      ["Time left", "Tiempo restante"],
+      ["You won the tournament!", "¡Ganaste el torneo!"],
+    ];
+    for (const [english, spanishLabel] of labels) {
+      expect(host + table, english).toContain(english); // the host form, or the player's screen, has it
+      expect(spanish, english).toContain(`"${english}": "${spanishLabel}"`);
+      expect(text("es"), english).toContain(`«${spanishLabel}»`);
+      expect(text("en"), english).toContain(`«${english}»`);
+    }
+    // The level and the next level are written with their numbers on the screen, and translated by pattern.
+    expect(table).toContain("Level ${");
+    expect(table).toContain("Next level ${");
+    expect(spanish).toContain(String.raw`[/^Level (\d+)$/, "Nivel $1"]`);
+    expect(spanish).toContain(String.raw`[/^Next level (\d+) \/ (\d+) in$/, "Siguiente nivel $1 / $2 en"]`);
+    expect(text("es")).toContain("«Nivel»");
+    expect(text("es")).toContain("«Siguiente nivel»");
+    expect(text("en")).toContain("«Level»");
+    expect(text("en")).toContain("«Next level»");
+  });
+
+  it("says what the screen says about players who stop playing, and points at a section that exists", async () => {
+    // The table's own line, and its Spanish: "Players who stop playing still pay the blinds."
+    expect(read("public/pokerParticipant.js")).toContain("Players who stop playing still pay the blinds.");
+    expect(read("public/sessionSpanish.js")).toContain('"Players who stop playing still pay the blinds.": "Quien deja de jugar sigue pagando los blinds."');
+    expect(text("es")).toContain("ponés las ciegas");
+    expect(text("en")).toContain("you post the blinds");
+    // It sends the reader back to the away rule, so that section has to be there under that name.
+    expect(RULES.es.sections.map((s) => s.title)).toContain("Si te tardás");
+    expect(RULES.en.sections.map((s) => s.title)).toContain("If you take too long");
+    expect(text("es")).toContain("«Si te tardás»");
+    expect(text("en")).toContain("«If you take too long»");
   });
 });
 
