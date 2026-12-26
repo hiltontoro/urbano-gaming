@@ -2022,7 +2022,7 @@ describe("how do you want to play", () => {
     ]);
   });
 
-  it("offers only what can be played: the minigames open their room, Math Duel a duel room, Towers says it is in English, and what is not ready has no link", async () => {
+  it("offers only what can be played: the minigames open their room, Math a duel room, Towers says it is in English, and what is not ready has no link", async () => {
     const home = await boot();
     const games = home.$$(".game").map((game) => [
       home.words(game.querySelector(".game-name")), home.words(game.querySelector(".chip")), game.querySelector("a")?.getAttribute("href") ?? null, game.querySelectorAll("button").length,
@@ -2034,8 +2034,8 @@ describe("how do you want to play", () => {
       ["URBANO Confesiones", "", "/sala.html?juego=confesiones", 0],
       ["URBANO Pura Paja", "", "/sala.html?juego=pura-paja", 0],
       ["URBANO Sumazo", "", "/sala.html?juego=sumazo", 0],
-      ["Math Duel", "", "/host.html?experience=duel", 0],
-      ["URBANO Race", "", "/race.html", 0],
+      ["Math", "", "/host.html?experience=duel", 0],
+      ["Quiz", "", "/duelo.html", 0],
       ["URBANO Rutas", "", "/rutas.html", 0],
       ["URBANO Towers", "", "/towers.html", 0],
     ]);
@@ -2043,7 +2043,7 @@ describe("how do you want to play", () => {
     expect(home.words(home.$('.game a[href="/sala.html?juego=confesiones"]'))).toBe("Jugar: URBANO Confesiones");
     expect(home.words(home.$('.game a[href="/sala.html?juego=pura-paja"]'))).toBe("Jugar: URBANO Pura Paja");
     expect(home.words(home.$('.game a[href="/sala.html?juego=sumazo"]'))).toBe("Jugar: URBANO Sumazo");
-    expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math Duel");
+    expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math");
     expect(home.doc.body.textContent).not.toMatch(/Con anfitrión|With a host/);
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
     for (const page of ["sala.html", "host.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
