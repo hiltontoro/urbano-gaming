@@ -508,6 +508,7 @@
     $("sala-lead").textContent = t(words + ".lead");
     doc.title = t(words + ".page");
     $("games").setAttribute("data-current", game || ""); // the game that is on goes first
+    if (root.UrbanoReglas) root.UrbanoReglas.header(game); // its rules, one tap away
   }
 
   /** The words written in the page itself. Dynamic parts are drawn by renderRoom and renderDialog. */
