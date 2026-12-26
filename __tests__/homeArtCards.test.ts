@@ -196,10 +196,10 @@ describe("Home art — the photographs", () => {
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?:webp|svg)/g)!.sort()).toEqual(Object.keys(ASSETS).map((n) => `/assets/home/${n}`).sort());
     expect(CODE.match(/\/assets\/home\/[^"')\s]+\.(?!webp|svg)\w+/g) ?? []).toEqual([]);
     const imageRefs = PAGE_PICTURES.match(/[\w/.-]+\.(png|jpe?g|gif|svg|webp|avif)\b/gi) ?? [];
-    // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel, Impostor, Pizarrazo, Confesiones and Pura Paja marks are the ones already published
+    // the brand appears twice (header and the menu that replaces it on a phone); each game mark once; the Duel, Impostor, Pizarrazo, Confesiones, Pura Paja and Sumazo marks are the ones already published
     expect(imageRefs.filter((r) => !r.startsWith("/assets/home/")).sort()).toEqual([
       "/assets/brand/tecnomovi.svg", "/assets/brand/urbano-horizontal.png", "/assets/brand/urbano-horizontal.png",
-      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/assets/games/towers.svg", "/assets/games/tickets.svg", "/duel-mark.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg", "/confesiones-mark.svg", "/purapaja-mark.svg",
+      ...Object.keys(GAME_MARKS).map((n) => `/assets/games/${n}`), "/assets/games/towers.svg", "/assets/games/tickets.svg", "/duel-mark.svg", "/impostor-mark.svg", "/pizarrazo-mark.svg", "/confesiones-mark.svg", "/purapaja-mark.svg", "/sumazo-mark.svg",
     ].sort());
     expect(INDEX_HTML).not.toMatch(/(?:src|href)=["']https?:[^"']*\.(png|jpe?g|gif|svg|webp|avif)/i);
     expect(INDEX_HTML).not.toMatch(/url\(\s*["']?https?:/i);
