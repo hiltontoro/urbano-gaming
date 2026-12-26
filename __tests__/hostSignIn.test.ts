@@ -31,7 +31,7 @@ describe("host sign-in", () => {
   it("the host screen sends the account token on both and offers to sign in", () => {
     const html = read("public/host.html");
     expect(html).toMatch(/postJson\("\/api\/sessions", \{ experience: config\.capabilities\.includes\("TRIVIA"\) \? "TRIVIA" : "OTHER" \}, await hostAccessToken\(\)\)/);
-    expect(html).toMatch(/postJson\("\/api\/gaming\/poker\/tables", \{[^}]+\}, await hostAccessToken\(\)\)/);
+    expect(html).toMatch(/postJson\("\/api\/gaming\/poker\/tables", \{.+\}, await hostAccessToken\(\)\)/); // whatever the body holds, the account token goes with it
     expect(html).toContain('id="btn-host-signin"');
     expect(html).toContain('<script src="/urbanoAuth.js"></script>');
   });

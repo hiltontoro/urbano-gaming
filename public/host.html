@@ -387,6 +387,8 @@
     </div>
     <label class="poker-playing"><input type="checkbox" id="cfg-poker-playing" checked /> I'm playing too</label>
     <p class="poker-playing-hint">Unchecked, this screen shows the table without cards, so it can go on a TV.</p>
+    <label class="poker-playing"><input type="checkbox" id="cfg-poker-history" /> Keep each player's history</label>
+    <p class="poker-playing-hint">Players sit down with their URBANO account and where each one finishes is kept. Nobody new can sit once the first hand is dealt.</p>
   </div>
 
   <p id="host-signin-note" hidden>Sign in to open a room. Whoever joins does not need an account.</p>
@@ -3404,7 +3406,9 @@ async function createPokerTable() {
   const smallBlind = parseInt(document.getElementById("cfg-poker-sb").value, 10);
   const bigBlind = parseInt(document.getElementById("cfg-poker-bb").value, 10);
   const playing = document.getElementById("cfg-poker-playing").checked; // read before the wait: it is what they asked for
-  const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, smallBlind, bigBlind }, await hostAccessToken());
+  // Sent only when asked for: an ordinary table is created exactly as it always was.
+  const recordsHistory = document.getElementById("cfg-poker-history").checked;
+  const { status, json } = await postJson("/api/gaming/poker/tables", { startingStack, smallBlind, bigBlind, ...(recordsHistory ? { recordsHistory: true } : {}) }, await hostAccessToken());
   show("CREATE_POKER_TABLE (" + status + ")", json);
   if (status === 201) {
     renderNotice(null);

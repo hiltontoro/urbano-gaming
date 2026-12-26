@@ -33,8 +33,10 @@ const DEFAULT_BIG_BLIND = 10;
 
 export async function createTable(
   repo: PokerRepository,
-  input: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number } = {}
+  input: { maxSeats?: number; startingStack?: number; smallBlind?: number; bigBlind?: number; recordsHistory?: boolean } = {}
 ): Promise<CreatePokerTableResult> {
+  // Only an explicit true makes a table with history; anything else leaves it an ordinary table.
+  const recordsHistory = input.recordsHistory === true;
   const maxSeats = input.maxSeats ?? POKER_MAX_SEATS;
   if (!Number.isInteger(maxSeats) || maxSeats < MIN_MAX_SEATS || maxSeats > POKER_MAX_SEATS) {
     throw new Error(`Poker table max seats must be an integer between ${MIN_MAX_SEATS} and ${POKER_MAX_SEATS}.`);
@@ -64,6 +66,7 @@ export async function createTable(
       startingStack,
       smallBlind,
       bigBlind,
+      recordsHistory,
     };
 
     try {
@@ -76,6 +79,7 @@ export async function createTable(
         startingStack: record.startingStack,
         smallBlind: record.smallBlind,
         bigBlind: record.bigBlind,
+        recordsHistory: record.recordsHistory,
       };
     } catch (err) {
       // Room Registry Slice 001: a collision can now also surface as

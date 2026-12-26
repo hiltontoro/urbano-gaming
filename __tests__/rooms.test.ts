@@ -84,6 +84,7 @@ describe("Room Registry Slice 001", () => {
           startingStack: 1000,
           smallBlind: 5,
           bigBlind: 10,
+          recordsHistory: false,
         })
       ).rejects.toBeInstanceOf(RoomCodeRegistryCollisionError);
 
@@ -110,6 +111,7 @@ describe("Room Registry Slice 001", () => {
         startingStack: 1000,
         smallBlind: 5,
         bigBlind: 10,
+        recordsHistory: false,
       });
 
       await expect(
@@ -228,6 +230,7 @@ describe("Room Registry Slice 001", () => {
         startingStack: 1000,
         smallBlind: 5,
         bigBlind: 10,
+        recordsHistory: false,
       });
 
       const disconnectedRoomsRepo = new InMemoryRoomRepository(new InMemoryRoomStore());

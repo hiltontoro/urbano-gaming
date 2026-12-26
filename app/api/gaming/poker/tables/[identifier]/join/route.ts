@@ -10,7 +10,13 @@ import {
   PokerDisplayNameTakenError,
   PokerEmptyDisplayNameError,
   PokerDisplayNameTooLongError,
+  PokerAccountRequiredError,
+  PokerProfileIncompleteError,
+  PokerTableStartedError,
+  type PokerMemberIdentity,
 } from "@/lib/gaming/poker/types";
+import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
+import { resolveGamingAuth, SupabaseAuthUserVerifier } from "@/lib/gaming/auth";
 
 /**
  * POST /api/gaming/poker/tables/[identifier]/join — JOIN_POKER_TABLE
@@ -26,6 +32,10 @@ import {
  * picked, 0 to 5; without one the player gets the lowest free chair.
  * hostToken, when it is this table's, marks the chair as the creator's; a
  * wrong one is ignored and the player is seated as anyone else.
+ *
+ * A table with history (poker_tables.records_history) seats only signed-in members: the caller's Authorization bearer token
+ * is read for THOSE tables only, the seat carries the member's own name (displayName may be left out), and a member who
+ * already holds a seat there is answered with that same seat. An ordinary table never looks at the Authorization header.
  */
 export async function POST(
   request: Request,
@@ -58,9 +68,10 @@ export async function POST(
     );
   }
 
-  if (typeof displayName !== "string") {
+  // Left out is allowed here: a table with history takes the member's own name; an ordinary table refuses it in joinTable.
+  if (displayName !== undefined && displayName !== null && typeof displayName !== "string") {
     return NextResponse.json(
-      { error: "displayName is required and must be a string." },
+      { error: "displayName must be a string." },
       { status: 400 }
     );
   }
@@ -72,19 +83,41 @@ export async function POST(
   const repo = new SupabasePokerRepository(supabaseUrl, supabaseServiceKey);
 
   try {
+    const resolveMember = async (): Promise<PokerMemberIdentity> => {
+      const authState = await resolveGamingAuth(
+        new SupabaseGamingRepository(supabaseUrl, supabaseServiceKey),
+        new SupabaseAuthUserVerifier(supabaseUrl, supabaseServiceKey),
+        request.headers.get("authorization")
+      );
+      if (authState.status === "authenticated") {
+        return {
+          status: "member",
+          gamingMemberId: authState.gamingMember.gamingMemberId,
+          displayName: authState.gamingMember.displayName,
+        };
+      }
+      return { status: authState.status };
+    };
     const result = await joinTable(
       repo,
       roomCode,
-      displayName,
+      typeof displayName === "string" ? displayName : undefined,
       seatNumber,
-      typeof hostToken === "string" ? hostToken : undefined
+      typeof hostToken === "string" ? hostToken : undefined,
+      resolveMember
     );
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
     if (err instanceof PokerTableNotFoundError) {
       return NextResponse.json({ error: err.message }, { status: 404 });
     }
-    if (err instanceof PokerTableClosedError || err instanceof PokerTableFullError) {
+    if (err instanceof PokerAccountRequiredError) {
+      return NextResponse.json({ code: "POKER_ACCOUNT_REQUIRED", error: err.message }, { status: 401 });
+    }
+    if (err instanceof PokerProfileIncompleteError) {
+      return NextResponse.json({ code: "POKER_PROFILE_INCOMPLETE", error: err.message }, { status: 403 });
+    }
+    if (err instanceof PokerTableClosedError || err instanceof PokerTableFullError || err instanceof PokerTableStartedError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
     }
     if (err instanceof PokerSeatTakenError) {

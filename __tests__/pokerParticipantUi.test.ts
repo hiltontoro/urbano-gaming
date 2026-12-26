@@ -2609,6 +2609,125 @@ describe("choosing a seat", () => {
     await win.PokerParticipant.joinPokerTable("ABC234", "Maya");
     expect(posts(calls).map((c) => c.body)).toEqual([{ displayName: "Maya", seatNumber: 0 }, { displayName: "Maya" }]);
   });
+
+  describe("at a table that keeps each player's history", () => {
+    const historyReply = (extra: Record<string, unknown> = {}) => ({ ...seatsReply([[1, "Sam"]]), recordsHistory: true, ...extra });
+    const note = (c: Element) => c.querySelector("[data-history-note]") as HTMLElement;
+    const signInButton = (c: Element) => c.querySelector("[data-sign-in]") as HTMLButtonElement;
+    async function historyPicker(reply: unknown, extra: Record<string, unknown> = {}, onPick: (n: number, info?: unknown) => unknown = () => {}) {
+      const t = newTable(reply);
+      const dom = new JSDOM('<!doctype html><html><body><div id="c"></div></body></html>', { url: "http://localhost/participant.html", runScripts: "outside-only", virtualConsole: quiet() });
+      windows.push(dom.window);
+      const win = dom.window as any;
+      const calls = installFetch(win, t);
+      win.eval(POKER_JS);
+      const container = win.document.getElementById("c") as HTMLElement;
+      const options = { roomCode: "ABC234", onPick, ...extra };
+      const draw = () => win.PokerParticipant.renderSeatPicker(container, options) as Promise<unknown>;
+      await draw();
+      return { win, container, calls, draw, table: t };
+    }
+
+    it("an ordinary table shows no note and no sign-in, and tells the page the table keeps no history", async () => {
+      const told: unknown[] = [];
+      const { container } = await historyPicker(seatsReply([]), { accountName: async () => "Ana", signIn: () => {} }, (_n, info) => told.push(info));
+      expect(note(container).hidden).toBe(true);
+      expect(note(container).textContent).toBe("");
+      expect(signInButton(container).hidden).toBe(true);
+      free(container)[0].click();
+      expect(told).toEqual([{ recordsHistory: false }]);
+    });
+
+    it("signed out: says the table needs the account, offers to sign in, and the button asks the page to open sign-in", async () => {
+      let opened = 0;
+      const { container } = await historyPicker(historyReply(), { accountName: async () => "", signIn: () => (opened += 1) });
+      expect(note(container).hidden).toBe(false);
+      expect(note(container).textContent).toBe("This table keeps each player's history, so you need your URBANO account to sit down.");
+      expect(signInButton(container).hidden).toBe(false);
+      signInButton(container).click();
+      expect(opened).toBe(1);
+      expect(free(container)).toHaveLength(5); // the seats are still drawn; the join itself asks for the account
+    });
+
+    it("signed in: says under whose name they would sit, as text, and offers no sign-in", async () => {
+      const { container } = await historyPicker(historyReply(), { accountName: async () => HOSTILE[0].value, signIn: () => {} });
+      expect(note(container).textContent).toBe(`This table keeps each player's history. You will sit as ${HOSTILE[0].value}`);
+      expect(note(container).querySelector(".pk-history-name")!.textContent).toBe(HOSTILE[0].value);
+      expect(violations(container)).toEqual([]);
+      expect(signInButton(container).hidden).toBe(true);
+    });
+
+    it("a page with no way to sign in (the guest-only page) gets the rule without a button", async () => {
+      const { container } = await historyPicker(historyReply());
+      expect(note(container).textContent).toBe("This table keeps each player's history, so you need your URBANO account to sit down.");
+      expect(signInButton(container).hidden).toBe(true);
+    });
+
+    it("a game that has started says that only players who were seated can come back", async () => {
+      const { container } = await historyPicker(historyReply({ started: true }), { accountName: async () => "Ana", signIn: () => {} });
+      expect(note(container).textContent).toBe("This game has already started. If you were playing, sign in and tap any free seat to come back to yours.");
+    });
+
+    it("tells the page, on a tap, that the table keeps history; drawing again after signing in changes the note", async () => {
+      const told: unknown[] = [];
+      let name = "";
+      const { container, draw } = await historyPicker(historyReply(), { accountName: async () => name, signIn: () => {} }, (_n, info) => told.push(info));
+      free(container)[0].click();
+      expect(told).toEqual([{ recordsHistory: true }]);
+      expect(signInButton(container).hidden).toBe(false);
+      name = "Ana";
+      await draw();
+      expect(note(container).textContent).toContain("You will sit as");
+      expect(signInButton(container).hidden).toBe(true);
+    });
+
+    it("a name that cannot be read counts as signed out, and the note is put away when the table is not one with history", async () => {
+      const { container, draw, table } = await historyPicker(historyReply(), {
+        accountName: async () => {
+          throw new Error("no account");
+        },
+        signIn: () => {},
+      });
+      expect(note(container).hidden).toBe(false);
+      expect(signInButton(container).hidden).toBe(false);
+      table.state = seatsReply([]);
+      await draw();
+      expect(note(container).hidden).toBe(true);
+      expect(signInButton(container).hidden).toBe(true);
+    });
+
+    it("«My poker history» is offered only at a table with history, and only when the page can open it; a tap opens it", async () => {
+      const link = (c: Element) => c.querySelector("[data-history-link]") as HTMLButtonElement;
+      let opened = 0;
+      const withHistory = await historyPicker(historyReply(), { accountName: async () => "Ana", signIn: () => {}, openHistory: () => (opened += 1) });
+      expect(link(withHistory.container).hidden).toBe(false);
+      expect(link(withHistory.container).textContent).toBe("My poker history");
+      link(withHistory.container).click();
+      expect(opened).toBe(1);
+
+      // The same table, but the page gave no way to open it: nothing is offered that would do nothing.
+      const noWay = await historyPicker(historyReply(), { accountName: async () => "Ana", signIn: () => {} });
+      expect(link(noWay.container).hidden).toBe(true);
+
+      // An ordinary table keeps nothing to show, so there is nothing to open.
+      const ordinary = await historyPicker(seatsReply([]), { accountName: async () => "Ana", signIn: () => {}, openHistory: () => (opened += 1) });
+      expect(link(ordinary.container).hidden).toBe(true);
+
+      // A table that was a history table and is no longer drawn as one puts the link away again.
+      withHistory.table.state = seatsReply([]);
+      await withHistory.draw();
+      expect(link(withHistory.container).hidden).toBe(true);
+    });
+
+    it("the join carries the account only when one is given, and leaves a blank name out then", async () => {
+      const { win, calls } = await historyPicker(historyReply());
+      await win.PokerParticipant.joinPokerTable("ABC234", "Maya", 0);
+      await win.PokerParticipant.joinPokerTable("ABC234", "  ", 1, undefined, "account-token");
+      await win.PokerParticipant.joinPokerTable("ABC234", "Maya", 2, undefined, "account-token");
+      expect(posts(calls).map((c) => c.body)).toEqual([{ displayName: "Maya", seatNumber: 0 }, { seatNumber: 1 }, { displayName: "Maya", seatNumber: 2 }]);
+      expect(posts(calls).map((c) => c.headers.authorization)).toEqual([undefined, "Bearer account-token", "Bearer account-token"]);
+    });
+  });
 });
 
 describe("the playing host", () => {

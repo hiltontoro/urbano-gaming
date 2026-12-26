@@ -7,6 +7,7 @@ import type {
   PokerHandResultRecord,
   PokerActionType,
   PokerStreet,
+  PokerMemberHistoryRow,
 } from "../types";
 
 /**
@@ -32,6 +33,10 @@ export interface PokerRepository {
    * isHost asks for the chair to be marked as the creator's; a table that
    * already has such a chair seats the player unmarked. The returned
    * record does not say which it was: listSeatsForTable does.
+   *
+   * gamingMemberId is the signed-in member sitting down. A table with history requires it (PokerAccountRequiredError without
+   * it) and keeps the seat against it, one seat per member per table: a member who already holds a seat there is answered
+   * with THAT seat, token included, and nothing is added. Without it the join is as it always was (an ordinary table).
    */
   joinTable(input: {
     pokerTableId: string;
@@ -40,9 +45,25 @@ export interface PokerRepository {
     participantToken: string;
     seatNumber?: number;
     isHost?: boolean;
-  }): Promise<Omit<PokerSeatRecord, "isHost">>;
+    gamingMemberId?: string;
+  }): Promise<Omit<PokerSeatRecord, "isHost" | "gamingMemberId">>;
 
   listSeatsForTable(pokerTableId: string): Promise<PokerSeatRecord[]>;
+
+  /**
+   * Writes where players finished at a table with history. A seat that already has its place keeps it: the first write wins, so
+   * the same result may be sent again (and by two requests at once) without changing anything.
+   */
+  recordStandings(input: {
+    pokerTableId: string;
+    standings: Array<{ seatNumber: number; finishPlace: number; bustedHandOrdinal: number | null }>;
+  }): Promise<void>;
+
+  /**
+   * The tables a member sat at (only tables with history tie a seat to a member), newest seat first, at most `limit` of them.
+   * Nothing about any other player is returned, only how many sat down. A database without the member column answers [].
+   */
+  listMemberHistory(gamingMemberId: string, limit: number): Promise<PokerMemberHistoryRow[]>;
 
   /**
    * Counts one more turn the server had to play for this seat — but only while the count is still `previous`, so two requests that

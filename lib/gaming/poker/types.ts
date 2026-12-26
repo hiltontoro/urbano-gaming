@@ -17,6 +17,11 @@ export interface PokerTableRecord {
   startingStack: number;
   smallBlind: number;
   bigBlind: number;
+  /**
+   * A table with history: every seat belongs to a signed-in URBANO Gaming member, so what is played at it can be kept against
+   * that member's account. An ordinary table (false) seats guests and keeps nothing by account.
+   */
+  recordsHistory: boolean;
 }
 
 export interface PokerSeatRecord {
@@ -35,6 +40,19 @@ export interface PokerSeatRecord {
    * back to 0, and so does sitting back in. At POKER_AWAY_AFTER_TIMEOUTS the seat is away (see pokerRules.isAwaySeat).
    */
   missedTurns: number;
+  /**
+   * The URBANO Gaming member who holds this seat; null for a guest at an ordinary table. Set only at a table with history, where
+   * a member holds at most one seat. Never part of a table or seats view.
+   */
+  gamingMemberId: string | null;
+  /**
+   * Where this player finished at a table with history: 1 is the winner, and the first player out has the highest number (the
+   * number of players who sat down). null while the player is still in, and for every seat of an ordinary table. Written once
+   * (standings.ts) and never overwritten. Never part of a table or seats view.
+   */
+  finishPlace: number | null;
+  /** The hand in which the player lost their last chip (the table's own hand number), when it is known; null otherwise. */
+  bustedHandOrdinal: number | null;
 }
 
 /**
@@ -126,6 +144,7 @@ export interface CreatePokerTableResult {
   startingStack: number;
   smallBlind: number;
   bigBlind: number;
+  recordsHistory: boolean;
 }
 
 export interface JoinPokerTableResult {
@@ -135,6 +154,69 @@ export interface JoinPokerTableResult {
   displayName: string;
   participantToken: string;
   stack: number;
+  /**
+   * Only at a table with history: true when the member already held a seat there and got that same seat back (another phone,
+   * a lost page). Absent at an ordinary table, whose answer keeps exactly the shape it always had.
+   */
+  recovered?: boolean;
+}
+
+/**
+ * Who is asking to sit at a table with history, as the route found out from the request. A table without history never asks
+ * for this: nothing about the caller is looked up for it.
+ */
+export type PokerMemberIdentity =
+  | { status: "member"; gamingMemberId: string; displayName: string }
+  | { status: "guest" }
+  | { status: "invalid_token" }
+  | { status: "profile_incomplete" };
+
+/**
+ * One table a member sat at, as the repository reads it for the member's own history (a table with history only: it is the seats
+ * tied to the member that say so). Nothing about the other players is in it, only how many there were.
+ */
+export interface PokerMemberHistoryRow {
+  roomCode: string;
+  /** When the member sat down. */
+  joinedAt: string;
+  /** When the table was ended; null while it is still open. */
+  closedAt: string | null;
+  maxSeats: number;
+  startingStack: number;
+  smallBlind: number;
+  bigBlind: number;
+  /** How many players sat at the table. */
+  playersAtTable: number;
+  /** The member's own chips as the last finished hand left them. */
+  stack: number;
+  /** Where the member finished (1 = winner); null while still in the game, or when the table ended before a place was kept. */
+  finishPlace: number | null;
+}
+
+/** What GET_POKER_HISTORY answers: the signed-in member's own tables, newest first, and totals over the ones listed. */
+export interface PokerMemberHistory {
+  tables: Array<{
+    roomCode: string;
+    playedAt: string;
+    /** "playing" while the table is open, "finished" once it was ended. */
+    status: "playing" | "finished";
+    players: number;
+    finishPlace: number | null;
+    finalStack: number;
+    startingStack: number;
+    smallBlind: number;
+    bigBlind: number;
+  }>;
+  summary: {
+    tablesPlayed: number;
+    /** Finished tables where a place is kept. */
+    placed: number;
+    wins: number;
+    /** The best (lowest) place kept, or null when none is. */
+    bestPlace: number | null;
+  };
+  /** True when there are older tables than the ones listed. */
+  truncated: boolean;
 }
 
 /**
@@ -195,6 +277,10 @@ export interface PlayerActionResult {
 export interface PokerSeatsView {
   maxSeats: number;
   seats: Array<{ seatNumber: number; displayName: string }>;
+  /** Present, and true, only at a table with history: the seat needs a signed-in account. An ordinary table's answer has no such key. */
+  recordsHistory?: true;
+  /** Present, and true, only at a table with history whose first hand has been dealt: no new player may sit down. */
+  started?: true;
 }
 
 /** A seat as exposed by GET_TABLE_STATE — no participantToken. */
@@ -242,6 +328,8 @@ export interface GetTableStateResult {
   startingStack: number;
   smallBlind: number;
   bigBlind: number;
+  /** True at a table with history: sitting down needs a signed-in member. */
+  recordsHistory: boolean;
   seats: SeatSummary[];
   currentHandId: string | null;
   currentHandOrdinal: number | null;
@@ -326,6 +414,27 @@ export class PokerEmptyDisplayNameError extends Error {
   constructor() {
     super("Display name cannot be empty.");
     this.name = "PokerEmptyDisplayNameError";
+  }
+}
+
+export class PokerAccountRequiredError extends Error {
+  constructor() {
+    super("This table keeps your history: sign in with your URBANO Gaming account to take a seat.");
+    this.name = "PokerAccountRequiredError";
+  }
+}
+
+export class PokerTableStartedError extends Error {
+  constructor() {
+    super("This table keeps a record and its game has already started: no new players can sit down.");
+    this.name = "PokerTableStartedError";
+  }
+}
+
+export class PokerProfileIncompleteError extends Error {
+  constructor() {
+    super("Finish your URBANO Gaming profile before taking a seat at this table.");
+    this.name = "PokerProfileIncompleteError";
   }
 }
 

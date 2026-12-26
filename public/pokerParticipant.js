@@ -204,13 +204,19 @@
   }
 
   // Without a seatNumber the server gives the lowest free seat. The creator sends their host token, which marks the seat as theirs.
-  async function joinPokerTable(roomCode, displayName, seatNumber, hostToken) {
-    const body = { displayName };
+  // accessToken is the signed-in account's token, sent ONLY for a table that keeps history (the seat then carries the account and
+  // its own name, so a blank typed name is simply left out); an ordinary table is joined as a guest and never sees it.
+  async function joinPokerTable(roomCode, displayName, seatNumber, hostToken, accessToken) {
+    const body = {};
+    const named = typeof displayName === "string" ? !accessToken || displayName.trim() !== "" : displayName !== undefined && displayName !== null;
+    if (named) body.displayName = displayName;
     if (Number.isInteger(seatNumber)) body.seatNumber = seatNumber;
     if (hostToken) body.hostToken = hostToken;
+    const headers = { "content-type": "application/json" };
+    if (accessToken) headers.authorization = "Bearer " + accessToken;
     return pokerApiFetch(`/api/gaming/poker/tables/${roomCode}/join`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers,
       body: JSON.stringify(body),
     });
   }
@@ -1299,12 +1305,15 @@
         : "") +
       `<div class="pk-dealer" aria-hidden="true"><div class="pk-dealer-art"></div></div>` +
       `<div class="pk-ring"></div>` +
+      `<p class="pk-note pk-history-note" data-history-note role="status" hidden></p>` +
+      `<button type="button" class="pk-host-btn pk-sign-in" data-sign-in="1" hidden>Sign in with your URBANO account</button>` +
+      `<button type="button" class="pk-host-btn pk-sign-in" data-history-link="1" hidden>My poker history</button>` +
       `<p class="msg" role="status"></p>` +
       `<button type="button" class="pk-host-btn pk-retry" data-retry="1" hidden>Try again</button>` +
       `</div>`;
     const code = container.querySelector(".pk-code-value");
     if (code) code.textContent = String(roomCode);
-    const picker = { shell: container.firstElementChild, seq: 0, picked: null, choosing: false, drawn: false, options: null };
+    const picker = { shell: container.firstElementChild, seq: 0, picked: null, choosing: false, drawn: false, options: null, recordsHistory: false };
     picker.shell.addEventListener("click", (event) => {
       const button = event.target.closest("button");
       if (!button) return;
@@ -1312,10 +1321,19 @@
         renderSeatPicker(container, picker.options);
         return;
       }
+      if (button.dataset.signIn) {
+        if (typeof picker.options.signIn === "function") picker.options.signIn();
+        return;
+      }
+      if (button.dataset.historyLink) {
+        if (typeof picker.options.openHistory === "function") picker.options.openHistory();
+        return;
+      }
       if (picker.choosing) return;
       picker.picked = Number(button.dataset.seat);
-      // While the page's own join is pending (it returns a promise) a second tap chooses nothing.
-      const done = picker.options.onPick(picker.picked);
+      // While the page's own join is pending (it returns a promise) a second tap chooses nothing. The page is told whether the table
+      // keeps history, since only then does the join carry the account.
+      const done = picker.options.onPick(picker.picked, { recordsHistory: picker.recordsHistory });
       if (done && typeof done.then === "function") {
         picker.choosing = true;
         const release = () => {
@@ -1326,6 +1344,31 @@
     });
     PICKERS.set(container, picker);
     return picker;
+  }
+
+  // The line above the seats at a table that keeps history. All of it is plain text (the name is the account's own, set as text).
+  function paintHistoryNote(picker, info) {
+    const note = picker.shell.querySelector("[data-history-note]");
+    const signIn = picker.shell.querySelector("[data-sign-in]");
+    const historyLink = picker.shell.querySelector("[data-history-link]");
+    note.textContent = "";
+    note.hidden = !info.recordsHistory;
+    signIn.hidden = true;
+    // The way to the player's own record: only at a table that keeps one, and only when the page can take them there.
+    historyLink.hidden = !info.recordsHistory || typeof picker.options.openHistory !== "function";
+    if (!info.recordsHistory) return;
+    if (info.started) {
+      note.textContent = "This game has already started. If you were playing, sign in and tap any free seat to come back to yours.";
+    } else if (info.accountName) {
+      note.append("This table keeps each player's history. You will sit as ");
+      const name = document.createElement("span");
+      name.className = "pk-history-name";
+      name.textContent = info.accountName;
+      note.append(name);
+    } else {
+      note.textContent = "This table keeps each player's history, so you need your URBANO account to sit down.";
+    }
+    signIn.hidden = !!info.accountName || typeof picker.options.signIn !== "function";
   }
 
   // Draws (or refreshes) the seat choice in `container`. After a join that lost its seat to somebody else, calling this again
@@ -1352,6 +1395,19 @@
       retry.hidden = false;
       return res;
     }
+    // A table that keeps history seats signed-in members only: say so before anybody taps a seat, and under whose name they would sit.
+    // The page may offer the account's name (accountName) and a way to sign in (signIn); without them the note is only the rule.
+    picker.recordsHistory = res.json.recordsHistory === true;
+    let accountName = "";
+    if (picker.recordsHistory && typeof options.accountName === "function") {
+      try {
+        accountName = String((await options.accountName()) || "").trim();
+      } catch (error) {
+        accountName = "";
+      }
+      if (requestId !== picker.seq || !container.contains(picker.shell)) return res;
+    }
+    paintHistoryNote(picker, { recordsHistory: picker.recordsHistory, started: res.json.started === true, accountName });
     const taken = new Map(res.json.seats.map((s) => [s.seatNumber, s]));
     const count = Number.isInteger(res.json.maxSeats) ? Math.min(res.json.maxSeats, TABLE_SEATS) : TABLE_SEATS;
     const spots = Array.from({ length: count }, (_, n) => buildPickerSpotHtml(n, taken.get(n)));

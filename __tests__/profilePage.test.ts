@@ -59,6 +59,8 @@ async function loadProfile(first: Profile | Promise<Profile> | (() => Promise<Pr
       w.fetch = async (url: string, init: Record<string, any> = {}) => {
         const call: FetchCall = { url: String(url), init };
         const index = fetches.push(call) - 1;
+        // The Poker section's own request (see profilePokerHistory.test.ts): an empty history, so these tests keep reading Predictions only.
+        if (call.url === "/api/gaming/poker/history") return { ok: true, status: 200, json: async () => ({ tables: [], summary: { tablesPlayed: 0, placed: 0, wins: 0, bestPlace: null }, truncated: false }) };
         const reply = typeof opts.participations === "function" ? opts.participations(call, index) : (opts.participations ?? { participations: [] });
         if (reply.delayMs) await new Promise((r) => setTimeout(r, reply.delayMs));
         if (reply.reject) throw new TypeError("network failure");
@@ -182,9 +184,11 @@ describe("read-only: the future features are Próximamente and nothing pretends 
     expect(history.textContent).toContain("Un nivel enviado no es un premio ganado");
     const script = HTML.slice(HTML.lastIndexOf("<script>"));
     expect(script).not.toMatch(/XMLHttpRequest|localStorage|sessionStorage|completeProfile|signOut|requestCode|verifyCode/);
-    // The one request the page makes of its own: the member's own participations, a plain GET with the session and nothing else.
-    expect(script.match(/fetch\(/g)).toHaveLength(1);
+    // The requests the page makes of its own: the member's own participations, one per experience (Predictions, Poker), each a plain GET
+    // with the session and nothing else (profilePokerHistory.test.ts covers the Poker one).
+    expect(script.match(/fetch\(/g)).toHaveLength(2);
     expect(script).toContain('fetch("/api/gaming/predictions/participations"');
+    expect(script).toContain('fetch("/api/gaming/poker/history"');
     expect(page.calls.getProfile).toBe(1);
   });
 });
@@ -285,13 +289,14 @@ describe("My participations: the member's own history", () => {
 
   it("asks for the member's own history with the session only: one GET, no query, no body, no identifier of anyone", async () => {
     const page = await loadProfile(ANA, { participations: { participations: [part()] } });
-    expect(page.fetches).toHaveLength(1);
-    expect(page.fetches[0].url).toBe("/api/gaming/predictions/participations");
-    expect(page.fetches[0].init.method).toBeUndefined(); // a plain GET
-    expect(page.fetches[0].init.body).toBeUndefined();
-    expect(Object.keys(page.fetches[0].init.headers)).toEqual(["authorization"]);
-    expect(page.fetches[0].init.headers.authorization).toBe("Bearer stub-token");
-    expect(JSON.stringify(page.fetches[0])).not.toContain("gm-ana");
+    const asked = page.fetches.filter((f) => f.url.startsWith("/api/gaming/predictions/"));
+    expect(asked).toHaveLength(1);
+    expect(asked[0].url).toBe("/api/gaming/predictions/participations");
+    expect(asked[0].init.method).toBeUndefined(); // a plain GET
+    expect(asked[0].init.body).toBeUndefined();
+    expect(Object.keys(asked[0].init.headers)).toEqual(["authorization"]);
+    expect(asked[0].init.headers.authorization).toBe("Bearer stub-token");
+    expect(JSON.stringify(asked[0])).not.toContain("gm-ana");
   });
 
   it("shows what was SENT: teams, competition, venue, the level sent, when, and the answers — in Spanish", async () => {
@@ -432,7 +437,7 @@ describe("My participations: the member's own history", () => {
     expect(text).toContain("Level sent: Level 3 · Hard");
     expect(text).toContain("Status: open. You can edit it until the match starts.");
     expect(text).toContain("Goalscorer: Ana Díaz");
-    expect(page.fetches).toHaveLength(1);
+    expect(page.fetches.filter((f) => f.url.startsWith("/api/gaming/predictions/"))).toHaveLength(1);
   });
 
   it("is readable at 375 px: long names wrap, nothing has a fixed width, and the edit link is a 44 px target", () => {
