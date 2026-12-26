@@ -152,3 +152,16 @@
 .reglas-dialog li { margin: 0 0 7px; font-size: 14px; line-height: 1.5; }
 .reglas-dialog .reglas-lead { margin: 0; color: var(--muted); font-size: 14px; }
 .reglas-dialog .sala-dialog-actions { margin-top: 14px; }
+/* The list at the door: one row per game. */
+.reglas-games { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.reglas-game {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px;
+  background: transparent; color: inherit; border: 1px solid var(--ug-glow-border); border-radius: 14px;
+  font-family: inherit; font-size: 15px; font-weight: 700; text-align: left; cursor: pointer;
+}
+.reglas-game img { width: 32px; height: 32px; }
+.reglas-game::after { content: "›"; margin-left: auto; font-size: 22px; color: var(--exp-purple-soft); }
+.reglas-back {
+  min-height: 44px; padding: 0 12px 0 0; background: none; border: 0; cursor: pointer;
+  color: var(--exp-purple-soft); font-family: inherit; font-size: 14px; font-weight: 700;
+}

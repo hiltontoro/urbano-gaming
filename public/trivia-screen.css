@@ -116,14 +116,7 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 .option--3 { background: var(--opt-3); }
 .option--4 { background: var(--opt-4); }
 .option--5 { background: var(--opt-5); }
-.shape { flex: none; width: 74px; height: 74px; background: var(--ink); }
-.shape--0 { clip-path: polygon(25% 5%, 75% 5%, 100% 50%, 75% 95%, 25% 95%, 0 50%); }
-.shape--1 { clip-path: polygon(50% 0, 62% 35%, 99% 36%, 69% 58%, 80% 94%, 50% 73%, 20% 94%, 31% 58%, 1% 36%, 38% 35%); }
-.shape--2 { clip-path: polygon(34% 0, 66% 0, 66% 34%, 100% 34%, 100% 66%, 66% 66%, 66% 100%, 34% 100%, 34% 66%, 0 66%, 0 34%, 34% 34%); }
-.shape--3 { border: 19px solid var(--ink); border-radius: 50%; background: transparent; }
-.shape--4 { clip-path: polygon(50% 3%, 100% 94%, 0 94%); }
-.shape--5 { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-.letter { flex: none; min-width: 44px; font-size: 48px; font-weight: 900; }
+.letter { flex: none; min-width: 64px; font-size: 64px; font-weight: 900; }
 .option-text { min-width: 0; font-size: 62px; font-weight: 800; line-height: 1.12; overflow-wrap: anywhere; }
 .option-words { display: block; }
 .option-part, .option-count { display: block; margin-top: 6px; font-size: 28px; font-weight: 700; color: var(--ink); opacity: 0.85; }
@@ -143,11 +136,9 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 .column > :not(.fill) { flex: none; }
 @keyframes grow { from { transform: scaleY(0); } }
 .key { display: flex; align-items: center; gap: 12px; font-size: 38px; font-weight: 900; }
-.key .shape { width: 36px; height: 36px; }
-.key .shape--3 { border-width: 9px; }
 .scene--reveal .option { min-height: 136px; }
 .scene--reveal .options--tf .option { min-height: 172px; }
-/* A wrong answer steps back by losing its fill, not by fading: its words stay at full contrast, and a colour bar, the shape and
+/* A wrong answer steps back by losing its fill, not by fading: its words stay at full contrast, and a colour bar and
    the letter still say which one it was. The right one keeps its colour, a white ring and the word. */
 .option.is-wrong { background: #1b1a1f; color: var(--muted); box-shadow: inset 0 0 0 3px #4a453e; }
 .option.is-wrong::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 18px; border-radius: 22px 0 0 22px; }
@@ -157,8 +148,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 .option--3.is-wrong::before { background: var(--opt-3); }
 .option--4.is-wrong::before { background: var(--opt-4); }
 .option--5.is-wrong::before { background: var(--opt-5); }
-.option.is-wrong .shape { background: var(--muted); }
-.option.is-wrong .shape--3 { border-color: var(--muted); background: transparent; }
 .option.is-wrong .option-part, .option.is-wrong .option-count { color: var(--muted); }
 .option.is-correct { box-shadow: 0 0 0 7px var(--ink), 0 0 70px rgba(181, 124, 255, 0.6); }
 /* the verdict is a tab on the card's top edge: beside the text it took its room and could split a word such as «Verdadero» */
@@ -177,10 +166,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 .options--long .option-text { font-size: 50px; }
 .options--xlong .option-text { font-size: 40px; }
 .scene--dense .option { gap: 22px; min-height: 128px; padding-top: 10px; padding-bottom: 10px; }
-.scene--dense .shape { width: 60px; height: 60px; }
-.scene--dense .shape--3 { border-width: 15px; }
-.scene--dense .key .shape { width: 30px; height: 30px; }
-.scene--dense .key .shape--3 { border-width: 8px; }
 .scene--dense .fill { max-height: 70px; }
 .scene--dense .count { font-size: 46px; }
 .scene--dense .column .mark { width: 44px; height: 44px; }
@@ -192,8 +177,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 .scene--min .option-text { font-size: 40px; line-height: 1.1; }
 .scene--min .options { gap: 14px; }
 .scene--min .option { gap: 18px; min-height: 96px; padding-top: 8px; padding-bottom: 8px; }
-.scene--min .shape { width: 44px; height: 44px; }
-.scene--min .shape--3 { border-width: 11px; }
 .scene--min .letter { min-width: 34px; font-size: 38px; }
 .scene--min.scene--reveal .options { row-gap: 30px; margin-top: 12px; }
 .scene--min.scene--reveal .option { min-height: 96px; padding-top: 14px; }
@@ -211,8 +194,6 @@ html, body { width: 100%; height: 100%; overflow: hidden; background: #000; colo
 .scene--paged.scene--reveal .options.options--tf:not(.options--xlong) .option { min-height: 172px; }
 .scene--paged .options:not(.options--xlong) .option-text { font-size: 62px; line-height: 1.12; }
 .scene--paged .options.options--long:not(.options--xlong) .option-text { font-size: 50px; }
-.scene--paged .options:not(.options--xlong) .shape { width: 74px; height: 74px; }
-.scene--paged .options:not(.options--xlong) .shape--3 { border-width: 19px; }
 .scene--paged .options:not(.options--xlong) .letter { min-width: 44px; font-size: 48px; }
 
 /* ---- places and classification: a few large rows; the score keeps its own column whatever the name does ---- */
