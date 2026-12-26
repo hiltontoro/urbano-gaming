@@ -20,6 +20,9 @@ const TURNS_TEXT = /[\u202B\u202E\u2067]/;
 const WRAPS_TEXT = /[\u202A\u202D\u2066\u2068]/;
 const RIGHT_TO_LEFT_TEXT = /[\u0590-\u08FF\u200F\uFB1D-\uFDFF\uFE70-\uFEFE\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
 
+// Characters nobody sees that many fonts still draw as a gap: the empty Braille cell and the Korean filler letters.
+const BLANK_GAPS = /[\u115F\u1160\u2800\u3164\uFFA0]/g;
+
 // --- The word lists. The Founder reviews and edits them; keep every entry lowercase and without accents (ñ stays). ---
 
 // Blocked even inside a longer word: none of them is part of an ordinary word or surname.
@@ -134,9 +137,8 @@ const isBlockedWhole = (word: string) =>
   isBlockedWord(word) || BLOCKED_INSIDE.some((stem) => ["", "a", "o", "as", "os"].some((ending) => word === stem + ending)) ||
   BLOCKED_PHRASES.some((phrase) => word.includes(phrase));
 
-/** Does this name hold a bad word, plain or thinly disguised? One that could be drawn turned around counts too. No list catches everything. */
-export function hasBlockedWord(name: string): boolean {
-  if (TURNS_TEXT.test(name) || (WRAPS_TEXT.test(name) && RIGHT_TO_LEFT_TEXT.test(name))) return true;
+/** The word lists against one reading of a name. */
+function holdsBlockedWord(name: string): boolean {
   // Read as it is shown: unseen characters out first (JavaScript counts one of them as a space), then no space around it and
   // each run of space as one, so that nothing can split a word or push it out of what is read.
   const shown = withoutUnseen(name).trim().replace(/\s{2,}/g, " ").slice(0, READ_AT_MOST);
@@ -147,6 +149,14 @@ export function hasBlockedWord(name: string): boolean {
       spellings(words.join("")).some(isBlockedWhole)) ||
     // Capitals read as noise ("PuTa_Juan"): whole words only, or "PorNelson" would be one word with "porn" inside.
     readings(variant).some((words) => separateWords(words).flatMap(spellings).some(isBlockedWhole)));
+}
+
+/** Does this name hold a bad word, plain or thinly disguised? One that could be drawn turned around counts too. No list catches everything. */
+export function hasBlockedWord(name: string): boolean {
+  if (TURNS_TEXT.test(name) || (WRAPS_TEXT.test(name) && RIGHT_TO_LEFT_TEXT.test(name))) return true;
+  // Whether a blank character leaves a gap or nothing depends on the font, so a name that holds one is read both ways.
+  const gapped = name.replace(BLANK_GAPS, " ");
+  return holdsBlockedWord(name) || (gapped !== name && holdsBlockedWord(gapped));
 }
 
 function isReserved(name: string): boolean {

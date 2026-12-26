@@ -47,6 +47,16 @@ describe("tricks with what is not seen", () => {
     expect(hasBlockedWord(name)).toBe(true);
   });
 
+  // The empty Braille cell and the filler letters are not seen, yet many fonts leave a gap where they are.
+  it.each(["puta\u2800ana", "culo\u3164juan", "puta\uFFA0ana", "puta\u115Fana", "puta\u1160ana", `a${"\u2800".repeat(300)}puta`])("finds a word next to a blank gap (%#)", (name) => {
+    expect(hasBlockedWord(name)).toBe(true);
+  });
+
+  // A font may draw nothing there, so the name is read with no gap as well.
+  it("still finds a word that a blank character runs through", () => {
+    expect(hasBlockedWord("mier\u1160da\u1160juan")).toBe(true);
+  });
+
   // Turning characters draw a name in another order than it was sent: each of these can show "puta" or "pu ta".
   it.each([
     ["an override", "\u202Eatup"],
@@ -74,6 +84,7 @@ describe("tricks with what is not seen", () => {
     ["much space around it", `${" ".repeat(250)}Ana`],
     // Without the trimming, the number would be read as a letter here: «Naz10» is a name, not «nazi».
     ["a space before a first name and a number", " Naz10"],
+    ["a blank character used as a space", "Mari\u2800Contreras"],
   ])("lets through a name with %s", (_, name) => {
     expect(hasBlockedWord(name)).toBe(false);
   });
