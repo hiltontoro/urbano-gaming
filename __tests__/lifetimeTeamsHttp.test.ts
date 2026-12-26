@@ -456,11 +456,11 @@ describe("F14 — a signed-out caller never constructs the lifetime repository",
 
 // =============================================================================================================================================
 describe("error mapping — one centralized table, explicit, bounded, fail-closed", () => {
-  const ALL_PROBLEMS = [...new Set([...LIFETIME_DATABASE_CODES.map(([, problem]) => problem), "INPUT_INVALID", "UNAVAILABLE"])] as LifetimeProblem[];
+  const ALL_PROBLEMS = [...new Set([...LIFETIME_DATABASE_CODES.map(([, problem]) => problem), "INPUT_INVALID", "UNAVAILABLE", "NAME_NOT_ALLOWED"])] as LifetimeProblem[];
   // What the gate states (CFM-007 §C and 007A §4). Everything that is not here is a problem of ANOTHER operation (an offer, a seat, an entry, a claim, the freeze):
   // mapping those would invent policy this gate does not own, so they fail closed.
   const GENERAL: Partial<Record<LifetimeProblem, number>> = {
-    NAME_INVALID: 400, INPUT_INVALID: 400,
+    NAME_INVALID: 400, INPUT_INVALID: 400, NAME_NOT_ALLOWED: 400,
     NOT_THE_CAPTAIN: 403, NOT_A_LEADER: 403,
     TEAM_NOT_FOUND: 404,
     NAME_TAKEN: 409, PERSON_NOT_FOUND: 409, TEAM_NOT_ACTIVE: 409, TEAM_HAS_LIVE_ENTRIES: 409, LEADER_MUST_BELONG_TO_ONE_TEAM: 409, LEADER_CANNOT_JOIN_OTHER_TEAM: 409, MEMBERSHIP_CAP_REACHED: 409,

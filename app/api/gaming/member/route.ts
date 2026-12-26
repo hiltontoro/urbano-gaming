@@ -5,6 +5,8 @@ import {
   SupabaseAuthUserVerifier,
 } from "@/lib/gaming/auth";
 import { createGamingMember } from "@/lib/gaming/createGamingMember";
+import { cleanDisplayName, isShowableName } from "@/lib/gaming/displayName";
+import { NAME_PROBLEM_MESSAGE, usernameProblem } from "@/lib/gaming/nameRules";
 import {
   EmptyGamingDisplayNameError,
   GamingDisplayNameTakenError,
@@ -129,6 +131,13 @@ export async function POST(request: Request) {
       { error: "displayName is required and must be a string." },
       { status: 400 }
     );
+  }
+
+  // The rules for a new username. An account that already has one keeps it: asking again changes nothing.
+  const chosen = cleanDisplayName(displayName);
+  const problem = authState.status === "profile_incomplete" && isShowableName(chosen) ? usernameProblem(chosen) : null;
+  if (problem) {
+    return NextResponse.json({ error: NAME_PROBLEM_MESSAGE[problem], code: problem }, { status: 400 });
   }
 
   try {

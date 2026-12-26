@@ -9,6 +9,7 @@
  * (__tests__/helpers/duelRoomRepositoryContract.ts): change them together.
  */
 
+import { hasBlockedWord } from "../gaming/nameRules";
 import { MATH_CATEGORY_KEY, MIN_ACTIVE_QUESTIONS, MIX_CATEGORY_KEY } from "./categories";
 import { drawFixtureChallenge, generateSuddenDeathChallenge } from "./mathRounds";
 import {
@@ -110,6 +111,7 @@ export function cleanPlayerName(raw: unknown): string {
   if (text.length === 0) throw new DuelError("INVALID_NAME", "empty");
   if (Array.from(text).length > DUEL_RULES.maxNameLength) throw new DuelError("INVALID_NAME", "too long");
   if (hasUnsafeCharacters(text)) throw new DuelError("INVALID_NAME", "control characters");
+  if (hasBlockedWord(text)) throw new DuelError("NAME_NOT_ALLOWED");
   return text;
 }
 

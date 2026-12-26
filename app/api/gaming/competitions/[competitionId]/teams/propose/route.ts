@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { proposeCompetitionTeam } from "@/lib/gaming/competitions/proposeCompetitionTeam";
+import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 
 /**
  * POST /api/gaming/competitions/[competitionId]/teams/propose —
@@ -32,6 +33,9 @@ export async function POST(request: Request, { params }: { params: { competition
   const { name } = body;
   if (typeof name !== "string" || name.trim().length === 0) {
     return NextResponse.json({ error: "A team name is required." }, { status: 400 });
+  }
+  if (hasBlockedWord(name)) {
+    return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED" }, { status: 400 });
   }
 
   const repo = buildCompetitionsRepo(credentials);

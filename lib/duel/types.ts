@@ -88,6 +88,7 @@ export interface DuelSnapshot {
 
 export type DuelErrorCode =
   | "INVALID_NAME"
+  | "NAME_NOT_ALLOWED"
   | "INVALID_CATEGORY"
   | "CATEGORY_UNAVAILABLE"
   | "INVALID_QUESTION_COUNT"

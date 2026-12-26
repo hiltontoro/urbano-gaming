@@ -1,3 +1,4 @@
+import { hasBlockedWord } from "../gaming/nameRules";
 import { hasUnsafeCharacters, visibleText } from "../party/safeText";
 import { MAX_SLIP_LENGTH, MAX_TEAM_NAME_LENGTH, MAX_TOPIC_LENGTH, PapelitosError } from "./types";
 
@@ -93,6 +94,9 @@ export function cleanTeamName(raw: unknown): string | null {
   }
   if (hasUnsafeCharacters(text)) {
     throw new PapelitosError("INVALID_TEAMS", "team name has control characters");
+  }
+  if (hasBlockedWord(text)) {
+    throw new PapelitosError("NAME_NOT_ALLOWED", "team name");
   }
   return text;
 }

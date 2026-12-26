@@ -563,12 +563,12 @@
   }
 
   function renderProfile() {
-    const name = h("input", { type: "text", id: "displayName", autocomplete: "nickname", maxlength: "40", placeholder: "Tu nombre", "aria-label": "Tu nombre en URBANO Gaming", value: state.name });
+    const name = h("input", { type: "text", id: "displayName", autocomplete: "nickname", maxlength: "30", placeholder: "Tu nombre", "aria-label": "Tu nombre en URBANO Gaming", value: state.name });
     const save = h("button", { class: "btn primary", id: "saveProfile", disabled: state.busy, text: state.busy ? "Guardando…" : "Guardar mi perfil y continuar", onclick: async () => {
       state.error = null; state.busy = true; state.name = name.value; render();
       const r = await UrbanoAuth.completeProfile(name.value.trim());
       state.busy = false;
-      if (r.status === "error") { state.error = r.kind === "name_taken" ? r.message : r.message ? "No pudimos guardar tu perfil. Revisá el nombre e intentalo de nuevo." : say("INVALID_REQUEST"); render(); return; }
+      if (r.status === "error") { state.error = r.kind === "name_taken" || r.kind === "name_invalid" ? r.message : r.message ? "No pudimos guardar tu perfil. Revisá el nombre e intentalo de nuevo." : say("INVALID_REQUEST"); render(); return; }
       await afterIdentityChange();
     } });
     return h("section", { class: "card stack", id: "stepProfile" },
@@ -838,10 +838,13 @@
     }
     const back2 = R.stepForError(code);
     if (back2) { state.auth = { status: back2 === "PROFILE" ? "profile_incomplete" : "unauthenticated", email: state.auth.email }; state.entered = false; }
-    state.error = say(code);
+    // A refused name is shown under its box, where it can be changed; anything else goes in the banner above.
+    if (code === "NAME_NOT_ALLOWED") state.formErrors = { name: say(code) };
+    else state.error = say(code);
     const fresh = await loadContest();
     if (fresh.ok) await applyContest(fresh.json);
     render();
+    if (code === "NAME_NOT_ALLOWED") { const first = app.querySelector(".bad"); if (first && first.scrollIntoView) first.scrollIntoView({ block: "center" }); }
   }
 
   function renderRegister() {

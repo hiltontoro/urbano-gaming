@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
+import { hasBlockedWord } from "../../gaming/nameRules";
 import { STANDARD_BOARD } from "../board";
 import { STANDARD_CONTENT, wheelFor } from "../content";
 import {
@@ -124,7 +125,7 @@ export interface Room {
 
 export type RoomStore = Map<string, Room>;
 
-export type RoomErrorCode = "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "BAD_INPUT" | "ROOM_FULL" | "ALREADY_STARTED" | "NAME_TAKEN" | "ALREADY_OPEN" | "BUSY";
+export type RoomErrorCode = "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "BAD_INPUT" | "NAME_NOT_ALLOWED" | "ROOM_FULL" | "ALREADY_STARTED" | "NAME_TAKEN" | "ALREADY_OPEN" | "BUSY";
 
 export class RoomError extends Error {
   readonly code: RoomErrorCode;
@@ -164,6 +165,7 @@ const DEFAULT_SETTINGS: RoomSettings = { rounds: 10, adultMode: false, spice: 2,
 function addMember(room: Room, rawName: unknown): { memberId: string; token: string } {
   const name = cleanName(rawName);
   if (name.length === 0) throw new RoomError("BAD_INPUT", "a name is needed");
+  if (hasBlockedWord(name)) throw new RoomError("NAME_NOT_ALLOWED");
   if (room.members.some((m) => m.name.toLocaleLowerCase() === name.toLocaleLowerCase())) throw new RoomError("NAME_TAKEN");
   if (room.members.length >= MAX_PLAYERS) throw new RoomError("ROOM_FULL");
   const token = newToken();
@@ -530,7 +532,7 @@ function perform(store: RoomStore, code: unknown, token: unknown, action: Record
 /** Maps what went wrong to an HTTP status and a code a page can show. */
 export function errorResponse(error: unknown): { status: number; code: string; room?: string } {
   if (error instanceof RoomError) {
-    const status = { NOT_FOUND: 404, UNAUTHORIZED: 401, FORBIDDEN: 403, BAD_INPUT: 400, ROOM_FULL: 409, ALREADY_STARTED: 409, NAME_TAKEN: 409, ALREADY_OPEN: 409, BUSY: 503 }[error.code];
+    const status = { NOT_FOUND: 404, UNAUTHORIZED: 401, FORBIDDEN: 403, BAD_INPUT: 400, NAME_NOT_ALLOWED: 400, ROOM_FULL: 409, ALREADY_STARTED: 409, NAME_TAKEN: 409, ALREADY_OPEN: 409, BUSY: 503 }[error.code];
     // the owner of an open room is told its code, so they know which one it is
     return { status, code: error.code, ...(error.code === "ALREADY_OPEN" && error.detail ? { room: error.detail } : {}) };
   }
