@@ -204,6 +204,7 @@ const CommunityVotingOperator = (() => {
     CATEGORY_ALREADY_REGISTERED: "Esa categoría ya existe en el concurso.",
     NETWORK: "No hay conexión. Lo último que hiciste todavía no se confirmó.",
     INVALID_REQUEST: "Algo en lo que escribiste no es válido.",
+    NAME_NOT_ALLOWED: "Ese nombre no está permitido. Elegí otro.",
     INTERNAL_ERROR: "Algo salió mal del lado del servidor. Intentalo de nuevo.",
   };
   function describeError(code) {

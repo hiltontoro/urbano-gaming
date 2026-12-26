@@ -289,13 +289,13 @@
     const code = h("input", { type: "text", id: "authCode", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "Código del correo", "aria-label": "Código del correo", maxlength: "10", value: state.code });
     const s = step();
     if (s === "PROFILE") {
-      const name = h("input", { type: "text", id: "displayName", maxlength: "40", placeholder: "Tu nombre", "aria-label": "Tu nombre", value: state.name });
+      const name = h("input", { type: "text", id: "displayName", maxlength: "30", placeholder: "Tu nombre", "aria-label": "Tu nombre", value: state.name });
       return h("section", { class: "card stack", id: "stepProfile" }, h("h2", { text: "Completá tu perfil" }), h("p", { text: R.PROFILE_NOTICE }), name,
         h("button", { class: "btn primary", id: "saveProfile", disabled: state.busy, text: "Guardar y continuar", onclick: async () => {
           state.busy = true; state.name = name.value; render();
           const r = await UrbanoAuth.completeProfile(name.value.trim());
           state.busy = false;
-          if (r.status === "error") { state.error = r.kind === "name_taken" ? r.message : "No pudimos guardar el perfil. Revisá el nombre."; render(); return; }
+          if (r.status === "error") { state.error = r.kind === "name_taken" || r.kind === "name_invalid" ? r.message : "No pudimos guardar el perfil. Revisá el nombre."; render(); return; }
           await afterIdentity();
         } }));
     }

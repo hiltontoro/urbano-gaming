@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 
-import { actInRoom, createRoom, joinRoom, readRoom, RoomError, whoIs, type Room, type RoomStore, type RoomView } from "../rehearsal/room";
+import { hasBlockedWord } from "../../gaming/nameRules";
+import { actInRoom, cleanName, createRoom, joinRoom, readRoom, RoomError, whoIs, type Room, type RoomStore, type RoomView } from "../rehearsal/room";
 import { CodeTakenError, OwnerHasRoomError, type Level33RoomRepository, type RoomChange, type StoredRoom } from "./repository";
 
 /**
@@ -72,6 +73,8 @@ export class Level33RoomService {
    * that is how somebody who lost their phone opens a new one.
    */
   async create(name: unknown, ownerKey: unknown, replace: boolean, now: number): Promise<{ code: string; memberId: string; token: string }> {
+    // Before anything: with `replace` the room still open is erased, and a refused name must not cost it.
+    if (hasBlockedWord(cleanName(name))) throw new RoomError("NAME_NOT_ALLOWED");
     const owner = hashOwner(ownerKey);
     const existing = await this.repo.openRoomOf(owner);
     if (existing && (replace || existing.expiresAt <= now)) await this.repo.close(existing.roomId);

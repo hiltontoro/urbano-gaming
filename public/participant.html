@@ -1485,6 +1485,7 @@ const KNOWN_ERRORS = [
   { test: (m) => m === "This display name is already in use in this session.", text: "That name is already taken in this session — try a different one." },
   { test: (m) => m === "Display name cannot be empty.", text: "Please enter a display name." },
   { test: (m) => m === "Display name cannot exceed 40 characters.", text: "That name is too long — please use 40 characters or fewer." },
+  { test: (m) => m === "That name is not allowed. Choose another.", text: "That name isn't allowed — try a different one." },
   { test: (m) => m.endsWith("PROMPT_ACTIVE."), text: "Submissions have already closed." },
   { test: (m) => m === "Response cannot be empty.", text: "Please enter a response before submitting." },
   { test: (m) => m === "Response cannot exceed 1000 characters.", text: "That response is too long — please shorten it." },
@@ -1546,6 +1547,7 @@ const KNOWN_POKER_ERRORS = [
   { test: (m) => m === "That seat does not exist at this table.", text: "That seat does not exist at this table." },
   { test: (m) => m === "Display name cannot be empty.", text: "Please enter a display name." },
   { test: (m) => m === "Display name cannot exceed 40 characters.", text: "That name is too long — please use 40 characters or fewer." },
+  { test: (m) => m === "That name is not allowed. Choose another.", text: "That name isn't allowed — try a different one." },
   // A table that keeps each player's history (see the seat choice): sign in first, finish the profile, and no seat after the start.
   { test: (m) => m === "This table keeps your history: sign in with your URBANO Gaming account to take a seat.", text: "Sign in with your URBANO account to sit at this table." },
   { test: (m) => m === "Finish your URBANO Gaming profile before taking a seat at this table.", text: "Finish your URBANO profile first, then try again." },
@@ -1659,6 +1661,7 @@ function backToOwnTable() {
 // Refusals the seat choice cannot fix: the name, or the table itself. They go back to the join form.
 const POKER_FORM_ERRORS = [
   "This display name is already seated at this table.",
+  "That name is not allowed. Choose another.",
   "Display name cannot be empty.",
   "Display name cannot exceed 40 characters.",
   "This poker table is closed.",

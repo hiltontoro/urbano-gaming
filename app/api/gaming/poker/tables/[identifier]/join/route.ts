@@ -13,6 +13,7 @@ import {
   PokerAccountRequiredError,
   PokerProfileIncompleteError,
   PokerTableStartedError,
+  PokerNameNotAllowedError,
   type PokerMemberIdentity,
 } from "@/lib/gaming/poker/types";
 import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
@@ -128,6 +129,9 @@ export async function POST(
     }
     if (err instanceof PokerDisplayNameTakenError) {
       return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    if (err instanceof PokerNameNotAllowedError) {
+      return NextResponse.json({ error: err.message, code: "NAME_NOT_ALLOWED" }, { status: 400 });
     }
     if (
       err instanceof PokerEmptyDisplayNameError ||

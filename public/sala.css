@@ -118,3 +118,37 @@
 .sala button:focus-visible, .sala input:focus-visible, .sala summary:focus-visible, .sala-dialog button:focus-visible {
   outline: 2px solid var(--gold); outline-offset: 2px;
 }
+
+/* The (i) of each game (reglas.js): small to look at, full size to touch. In the header and in a card's corner. */
+.sala-info {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.sala-info[hidden] { display: none; }
+.sala-info span {
+  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1.5px solid var(--exp-purple-soft); color: var(--exp-purple-soft);
+  font-family: Georgia, "Times New Roman", serif; font-size: 16px; font-style: italic; font-weight: 700; line-height: 1;
+}
+.sala-game { position: relative; }
+.sala-game > .sala-info { position: absolute; top: 0; right: 0; }
+.sala-game--compact > .sala-info { position: static; margin-left: auto; }
+.sala-card--info { position: relative; }
+.sala-card--info > .sala-info { position: absolute; top: 6px; right: 6px; }
+.sala-card--info > h2 { padding-right: 36px; }
+
+/* The rules pop-up: the room's own sheet, with a list of rules in it. */
+.reglas-dialog { position: relative; }
+.reglas-dialog h2 { padding-right: 40px; }
+.reglas-x {
+  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; padding: 0; border: 0; background: transparent;
+  color: var(--muted); font-size: 26px; line-height: 1; cursor: pointer;
+}
+.reglas-dialog h3 {
+  margin: 16px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--exp-purple-soft);
+}
+.reglas-dialog ul, .reglas-dialog ol { margin: 0; padding-left: 20px; }
+.reglas-dialog li { margin: 0 0 7px; font-size: 14px; line-height: 1.5; }
+.reglas-dialog .reglas-lead { margin: 0; color: var(--muted); font-size: 14px; }
+.reglas-dialog .sala-dialog-actions { margin-top: 14px; }

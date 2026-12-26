@@ -15,7 +15,7 @@ vi.mock('@supabase/supabase-js',()=>({createClient:()=>({
 })}));
 const req=(body:unknown,headers:Record<string,string>={})=>new Request('http://localhost/api/test',{method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify(body)});
 const legacy={id:'u1',email:'one@example.test',email_confirmed_at:'2026-12-16',app_metadata:{}};
-beforeEach(()=>{vi.clearAllMocks();m.remove.mockResolvedValue({data:{},error:null});vi.stubEnv('SUPABASE_URL','http://127.0.0.1:1234');vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-test-key');vi.stubEnv('URBANO_QUICK_ENTRY','enabled');m.user=legacy;m.tables={};m.quota=true;m.create.mockResolvedValue({data:{user:legacy},error:null});m.profile.mockResolvedValue({gamingMemberId:'m1',displayName:'Ana López'});m.accept.mockResolvedValue({});m.rpc.mockImplementation(async(name:string)=>({data:name==='consume_urbano_identity_quota'?m.quota:true,error:null}));});
+beforeEach(()=>{vi.clearAllMocks();m.remove.mockResolvedValue({data:{},error:null});vi.stubEnv('SUPABASE_URL','http://127.0.0.1:1234');vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY','synthetic-test-key');vi.stubEnv('URBANO_QUICK_ENTRY','enabled');m.user=legacy;m.tables={};m.quota=true;m.create.mockResolvedValue({data:{user:legacy},error:null});m.profile.mockResolvedValue({gamingMemberId:'m1',displayName:'Ana.Lopez'});m.accept.mockResolvedValue({});m.rpc.mockImplementation(async(name:string)=>({data:name==='consume_urbano_identity_quota'?m.quota:true,error:null}));});
 afterEach(()=>{vi.unstubAllEnvs();});
 describe('email ownership is separate from quick-entry Auth confirmation',()=>{
  it('preserves confirmation evidence of legacy accounts',()=>expect(hasVerifiedEmail(legacy)).toBe(true));
@@ -25,7 +25,7 @@ describe('email ownership is separate from quick-entry Auth confirmation',()=>{
 });
 const current=(key:'ACCOUNT_TERMS'|'PRIVACY_NOTICE')=>publishedEntry(currentLegalRegistry(),key,{kind:'GLOBAL'})!;
 const accepted=()=>(['ACCOUNT_TERMS','PRIVACY_NOTICE'] as const).map(key=>({documentKey:key,documentVersion:current(key).version,contentSha256:current(key).sha256}));
-const signup=(over:Record<string,unknown>={})=>({email:'ONE@example.test',password:'Password1234',displayName:'  Ana López ',sex:'female',birthDate:'1995-03-09',acceptances:accepted(),...over});
+const signup=(over:Record<string,unknown>={})=>({email:'ONE@example.test',password:'Password1234',displayName:'  Ana.Lopez ',sex:'female',birthDate:'1995-03-09',acceptances:accepted(),...over});
 const register=(over:Record<string,unknown>={})=>registerQuickAccount(req(signup(over)));
 const called=(name:string)=>m.rpc.mock.calls.filter(call=>call[0]===name).map(call=>call[1]);
 describe('registration',()=>{
@@ -42,10 +42,10 @@ describe('registration',()=>{
 describe('what the sign-up form asks',()=>{
  it('saves the chosen name, both acceptances and the two personal details',async()=>{
   const response=await register();expect(response.status).toBe(201);expect(await response.json()).toEqual({created:true,pending:[]});
-  expect(m.profile.mock.calls[0].slice(1)).toEqual(['u1','Ana López']);
+  expect(m.profile.mock.calls[0].slice(1)).toEqual(['u1','Ana.Lopez']);
   expect(m.accept.mock.calls.map(call=>call[0])).toEqual((['ACCOUNT_TERMS','PRIVACY_NOTICE'] as const).map(key=>({gamingMemberId:'m1',documentKey:key,documentVersion:current(key).version,contentSha256:current(key).sha256,actType:key==='ACCOUNT_TERMS'?'ACCEPTANCE':'READ_ACKNOWLEDGMENT',scopeMatchId:null,ageDeclared18:null,locale:current(key).locale,source:'PRE_PARTICIPATION'})));
-  expect(called('update_gaming_member_profile_preferences_v2')).toEqual([{p_auth_user_id:'u1',p_display_name:'Ana López',p_phone:null,p_favorite_teams:[],p_favorite_food:null,p_sex:'female',p_birth_date:'1995-03-09',p_music_genres:[],p_game_categories:[],p_favorite_games:null,p_revision:0}]);
-  expect(called('is_gaming_display_name_available')).toEqual([{p_display_name:'Ana López'}]);
+  expect(called('update_gaming_member_profile_preferences_v2')).toEqual([{p_auth_user_id:'u1',p_display_name:'Ana.Lopez',p_phone:null,p_favorite_teams:[],p_favorite_food:null,p_sex:'female',p_birth_date:'1995-03-09',p_music_genres:[],p_game_categories:[],p_favorite_games:null,p_revision:0}]);
+  expect(called('is_gaming_display_name_available')).toEqual([{p_display_name:'Ana.Lopez'}]);
  });
  it.each([['no name',{displayName:'   '}],['a name nobody can see',{displayName:'\u200e\u00ad'}],['a name of 41',{displayName:'a'.repeat(41)}]])('refuses %s, naming the name, before anything is created or counted',async(_,change)=>{
   const response=await register(change);expect(response.status).toBe(400);expect(await response.json()).toEqual({code:'INVALID_NAME'});
@@ -59,6 +59,10 @@ describe('what the sign-up form asks',()=>{
  it('refuses an acceptance of a text that is no longer the current one',async()=>{
   const response=await register({acceptances:accepted().map(entry=>({...entry,documentVersion:'2000-01-01.1'}))});
   expect(response.status).toBe(409);expect(await response.json()).toEqual({code:'LEGAL_DOCUMENT_STALE'});expect(m.create).not.toHaveBeenCalled();
+ });
+ it.each([['Ana López','DISPLAY_NAME_FORMAT'],['ElPuto','NAME_NOT_ALLOWED'],['admin','NAME_NOT_ALLOWED']])('refuses the username %j with %s before anything is created or counted',async(displayName,code)=>{
+  const response=await register({displayName});
+  expect(response.status).toBe(400);expect(await response.json()).toEqual({code});expect(m.create).not.toHaveBeenCalled();expect(m.rpc).not.toHaveBeenCalled();
  });
  it('refuses a name that is taken without creating an account or using up a sign-up attempt',async()=>{
   m.rpc.mockImplementation(async(name:string)=>({data:name==='is_gaming_display_name_available'?false:true,error:null}));

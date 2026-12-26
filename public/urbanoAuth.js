@@ -113,6 +113,10 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "signup.verifyNote": "Tu cuenta ya está creada. Te podemos mandar un código a {email}, o lo hacés después.",
   "signup.sendCode": "Enviar código",
   "signup.skip": "Omitir por ahora",
+  "signup.nameFormat": "Usá de 3 a 30 letras sin tilde ni ñ, números, puntos o guiones bajos, sin espacios.",
+  "signup.nameNotAllowed": "Ese nombre de usuario no está permitido. Probá con otro.",
+  "signup.nameRule": "De 3 a 30: letras sin tilde ni ñ, números, punto y guion bajo. Sin espacios. El punto no va al inicio, al final ni dos seguidos.",
+  "signup.nameRuleInfo": "Reglas del nombre de usuario",
   "signup.codeNote": "Mandamos un código a {email}. Escribilo acá (el enlace de ese correo no verifica). Puede tardar un minuto; revisá también el correo no deseado.",
   "signup.verified": "¡Correo verificado!",
   "signup.verifiedNote": "Ya está todo listo."
@@ -245,6 +249,11 @@ const UrbanoAuth = (() => {
     return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, () => withBrowserSessionLock(SDK_SESSION_LOCK, action));
   }
   const uncertainProfileWrites = new Set();
+  // What the server says about a username it will not take, in the words of the two forms that send one.
+  const NAME_REFUSALS = {
+    DISPLAY_NAME_FORMAT: ["signup.nameFormat", "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces."],
+    NAME_NOT_ALLOWED: ["signup.nameNotAllowed", "That username isn't allowed. Try another."],
+  };
   // Recovery never replaces the persisted Gaming session, including in other tabs.
   // Only the SDK holds its proof; we store no password, code or recovery token.
   let passwordRecovery = null;
@@ -992,6 +1001,7 @@ const UrbanoAuth = (() => {
           if (response.status >= 500) unansweredRegistration = address; // it may have failed after making the account
           if (code === "DISPLAY_NAME_TAKEN") return refused("name_taken", "signup.nameTaken", "That username is already taken. Try another.");
           if (code === "INVALID_NAME") return refused("name_invalid", "signup.nameInvalid", "That username can't be used. Try another.");
+          if (NAME_REFUSALS[code]) return refused("name_invalid", ...NAME_REFUSALS[code]);
           if (code === "LEGAL_DOCUMENT_STALE") return refused("terms_changed", "signup.termsChanged", "The terms changed. Review them and accept again.");
           if (code === "TRY_LATER") return passwordFailure("rate");
           return refused("refused", "quickEntry.failed", "We could not create the account. If you already have one, log in or recover your password.");
@@ -1339,6 +1349,11 @@ const UrbanoAuth = (() => {
         if (response.status === 409 && body && body.code === "DISPLAY_NAME_TAKEN") {
           uncertainProfileWrites.delete(userId); // nothing was saved: another name may be sent
           return { status: "error", kind: "name_taken", messageKey: "signup.nameTaken", message: urbanoAuthText("signup.nameTaken", "That username is already taken. Try another.") };
+        }
+        if (response.status === 400 && body && NAME_REFUSALS[body.code]) {
+          uncertainProfileWrites.delete(userId); // nothing was saved: another name may be sent
+          const [messageKey, fallback] = NAME_REFUSALS[body.code];
+          return { status: "error", kind: "name_invalid", messageKey, message: urbanoAuthText(messageKey, fallback) };
         }
         if (response.status === 400 || response.status === 422 || response.status === 500) {
           uncertainProfileWrites.delete(userId); // the route answered that it did not save; never echo server text
@@ -1848,12 +1863,18 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     return wrapper;
   }
 
-  // The password rule waits behind an «i» beside the field's name: a mouse over it shows it and a press keeps it (a phone has no
-  // mouse). It floats over the window, so showing it moves nothing, and the field still points at it for a screen reader.
-  let passwordRule = null; // the rule on the screen now: a press elsewhere or Escape puts it away
-  function withPasswordRule(wrapper, input) {
-    const rule = node("div", { text: tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."), className: "us-tip", attrs: { id: input.id + "-rule", "data-password-rule": "" } });
-    const info = node("button", { className: "us-info", attrs: { type: "button", "data-password-info": "", "aria-label": tr("passwordEntry.info", "Password requirements"), "aria-expanded": "false", "aria-controls": rule.id } });
+  // A field's rule waits behind an «i» beside its name: a mouse over it shows it and a press keeps it (a phone has no mouse).
+  // It floats over the window, so showing it moves nothing, and the field still points at it for a screen reader.
+  let fieldRules = []; // the rules on the screen: a press elsewhere or Escape puts an open one away
+  const liveFieldRules = () => (fieldRules = fieldRules.filter((each) => each.info.isConnected));
+  const withPasswordRule = (wrapper, input) => withRule(wrapper, input, "password",
+    tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."),
+    tr("passwordEntry.info", "Password requirements"));
+  const withNameRule = (wrapper, input) => withRule(wrapper, input, "name",
+    tr("signup.nameRule", "3 to 30 characters: letters without accents or ñ, numbers, dots and underscores. No spaces. A dot can't go first, last or twice in a row."), tr("signup.nameRuleInfo", "Username rules"));
+  function withRule(wrapper, input, kind, text, about) {
+    const rule = node("div", { text, className: "us-tip", attrs: { id: input.id + "-rule", ["data-" + kind + "-rule"]: "" } });
+    const info = node("button", { className: "us-info", attrs: { type: "button", ["data-" + kind + "-info"]: "", "aria-label": about, "aria-expanded": "false", "aria-controls": rule.id } });
     info.appendChild(icon([["circle", { cx: "12", cy: "12", r: "9" }], ["path", { d: "M12 11v5.5M12 7.5h.01" }]]));
     input.setAttribute("aria-describedby", rule.id);
     const label = wrapper.querySelector(".us-label");
@@ -1870,7 +1891,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     info.addEventListener("pointerleave", (event) => { if (event.pointerType === "mouse") { hovered = false; draw(); } });
     info.addEventListener("blur", () => { pinned = false; draw(); });
     draw();
-    passwordRule = { rule, info, close };
+    fieldRules.push({ rule, info, close });
     return wrapper;
   }
 
@@ -2154,7 +2175,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const email = node("input", { attrs: { type: "email", "data-contact": "", autocomplete: "username", "aria-label": tr("auth.input.emailAria", "Email address") } });
     email.value = typedIdentifier;
     const password = node("input", { attrs: { autocomplete: "new-password", type: "password", "data-password": "", "aria-label": tr("passwordEntry.label", "Password"), minlength: "10", maxlength: "128" } });
-    const name = node("input", { attrs: { type: "text", "data-signup-name": "", autocomplete: "nickname", maxlength: "40", "aria-label": tr("signup.name", "Username") } });
+    const name = node("input", { attrs: { type: "text", "data-signup-name": "", autocomplete: "nickname", maxlength: "30", "aria-label": tr("signup.name", "Username") } });
     name.value = signupDraft.name;
     const birthDate = node("input", { attrs: { type: "date", "data-signup-birthdate": "", autocomplete: "bday", min: "1900-01-01", max: todayInHonduras(), "aria-label": tr("signup.birthDate", "Date of birth") } });
     birthDate.value = signupDraft.birthDate;
@@ -2168,7 +2189,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       note(tr("signup.note", "Fill in these details to create your account.")),
       field(tr("auth.input.emailAria", "Email address"), "email", email),
       withPasswordRule(secretField(tr("passwordEntry.label", "Password"), "password", password), password),
-      field(tr("signup.name", "Username"), "username", name),
+      withNameRule(field(tr("signup.name", "Username"), "username", name), name),
       node("p", { className: "us-hint", text: tr("signup.nameHint", "Your name on URBANO Gaming. No one else can have it.") }),
       node("div", { className: "us-field" }, [
         node("span", { className: "us-label", text: tr("signup.sex", "Gender") }),
@@ -2533,13 +2554,13 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       return;
     }
     const input = node("input", {
-      attrs: { "data-display-name": "", type: "text", maxlength: "40", placeholder: tr("auth.name.placeholder", "How you'll appear in games"), "aria-label": tr("auth.name.aria", "Display name") },
+      attrs: { "data-display-name": "", type: "text", maxlength: "30", placeholder: tr("auth.name.placeholder", "How you'll appear in games"), "aria-label": tr("auth.name.aria", "Display name") },
     });
     const fields = [input];
     const children = [
       title(tr("auth.name.title", "Choose your display name")),
       note(tr("auth.name.note", "This is how you'll appear in games.")),
-      field(tr("auth.name.aria", "Display name"), "name", input),
+      withNameRule(field(tr("auth.name.aria", "Display name"), "name", input), input),
     ];
     const settingPassword = passwordPending();
     if (settingPassword) {
@@ -2967,12 +2988,12 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     }
   });
 
-  // A press anywhere else puts the password rule away; blur alone would not (Safari gives a pressed button no focus).
-  document.addEventListener("pointerdown", (e) => { if (passwordRule && !passwordRule.info.contains(e.target)) passwordRule.close(); }, true);
-  // Escape puts an open password rule away and does nothing else. It is taken on the way down because a page may close the whole
+  // A press anywhere else puts a field's rule away; blur alone would not (Safari gives a pressed button no focus).
+  document.addEventListener("pointerdown", (e) => { liveFieldRules().forEach((each) => { if (!each.info.contains(e.target)) each.close(); }); }, true);
+  // Escape puts an open rule away and does nothing else. It is taken on the way down because a page may close the whole
   // window with its own Escape handler (the Home does), and the key can come from anywhere (Safari leaves the focus in the field).
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !panelOpen || !passwordRule || !panel.contains(passwordRule.rule) || !passwordRule.close()) return;
+    if (e.key !== "Escape" || !panelOpen || !liveFieldRules().filter((each) => panel.contains(each.rule)).map((each) => each.close()).some(Boolean)) return;
     e.preventDefault();
     e.stopPropagation();
   }, true);

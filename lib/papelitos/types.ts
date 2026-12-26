@@ -149,6 +149,7 @@ export type PapelitosErrorCode =
   | "WRONG_SLIP_COUNT"
   | "DUPLICATE_OWN_SLIP"
   | "INVALID_TEAMS"
+  | "NAME_NOT_ALLOWED"
   | "NOT_ENOUGH_PLAYERS"
   | "SLIPS_MISSING"
   | "TEAMS_NOT_SET"

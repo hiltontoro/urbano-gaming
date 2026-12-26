@@ -468,6 +468,13 @@ export class PokerEmptyDisplayNameError extends Error {
   }
 }
 
+export class PokerNameNotAllowedError extends Error {
+  constructor() {
+    super("That name is not allowed. Choose another.");
+    this.name = "PokerNameNotAllowedError";
+  }
+}
+
 export class PokerAccountRequiredError extends Error {
   constructor() {
     super("This table keeps your history: sign in with your URBANO Gaming account to take a seat.");

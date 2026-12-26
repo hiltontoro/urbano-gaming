@@ -736,7 +736,7 @@ describe("two languages", () => {
     const handled = [
       "DUPLICATE_OWN_SLIP", "INVALID_SLIP", "WRONG_SLIP_COUNT", "INVALID_CONFIG", "MATCH_FULL", "INVALID_TEAMS", "NOT_ENOUGH_PLAYERS",
       "SLIPS_MISSING", "TEAMS_NOT_SET", "NOT_HOST", "NOT_IN_SETUP", "NOT_A_PLAYER", "MATCH_ACTIVE", "MATCH_NOT_FOUND", "MATCH_CHANGED",
-      "STALE_TURN", "STALE_SLIP", "WRONG_PHASE", "NOT_YOUR_TURN", "NOTHING_TO_UNDO", "CANNOT_SKIP", "NOT_PLAYING",
+      "STALE_TURN", "STALE_SLIP", "WRONG_PHASE", "NOT_YOUR_TURN", "NOTHING_TO_UNDO", "CANNOT_SKIP", "NOT_PLAYING", "NAME_NOT_ALLOWED",
     ];
     for (const code of handled) expect(es[`err.${code}`], code).toBeDefined();
   });
