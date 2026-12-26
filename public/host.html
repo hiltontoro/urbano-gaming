@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
+<link rel="stylesheet" href="/pokerReglas.css">
 <style>
   /*
    * Host-specific layer. Tokens, brand header, cards, buttons, forms, stepper,
@@ -380,6 +381,8 @@
   </div>
 
   <div id="pokerConfigFields" style="display:none;">
+    <!-- How Poker is played (pokerReglas.js): the pop-up has its own words in both languages. -->
+    <div class="pkr-row pkr-row--top"><button type="button" data-poker-rules></button></div>
     <div class="poker-config-row">
       <div class="field"><label>Starting stack</label><input id="cfg-poker-stack" type="number" value="1000" /></div>
       <div class="field"><label>Small blind</label><input id="cfg-poker-sb" type="number" value="5" /></div>
@@ -407,7 +410,8 @@
      already proved in production — Start Hand, End Table, terminal
      rendering are unchanged behavior, just a different host page. -->
 <div id="poker-host-panels" style="display:none;">
-  <div class="card card-glow room-code-card" id="pokerRoomCodeCard">
+  <div class="card card-glow room-code-card pkr-corner" id="pokerRoomCodeCard">
+    <button type="button" data-poker-rules></button>
     <h2>Room Code</h2>
     <div class="room-code" id="pokerRoomCodeDisplay">——————</div>
     <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
@@ -4563,6 +4567,7 @@ if (!activeHostRuntimeType) {
     UrbanoAuth.getState().then(followHost).catch(function () {});
   }
 </script>
+<script src="/pokerReglas.js"></script>
 <script src="/sessionSpanish.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
