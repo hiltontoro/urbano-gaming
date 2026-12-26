@@ -131,7 +131,7 @@ type HomePage = Awaited<ReturnType<typeof loadHome>>;
  *  address, and the other buttons show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo", "/duelo.html", "/host.html?experience=duel", "/race.html", "/rutas.html", "/towers.html", "/tickets.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo", "/host.html?experience=duel", "/duelo.html", "/rutas.html", "/towers.html", "/tickets.html"]);
   expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual([]);
   expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["past", "comp-organizer", "btn btn-secondary", "btn btn-secondary", "tab-mini", "tab-duel", "tab-solo"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
@@ -323,17 +323,18 @@ describe("Home — honest panels", () => {
       expect(panel.querySelector(".status-pill"), panel.className).toBeNull();
       expect(panel.textContent, panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
     }
-    // Quiz is not shown on the Home; the one duel named is Math Duel, whose button opens a duel room.
-    expect(visibleStrings(page.doc).join(" ").replace(/Math Duel/g, "")).not.toMatch(/\bQuiz\b|\bDuel\b/);
+    // In the VS tab the two are «Math» (its button opens a duel room) and «Quiz»; neither is called a duel in English.
+    expect(visibleStrings(page.doc).join(" ")).not.toMatch(/\bDuel\b/);
     expect(page.doc.querySelector('a[href*="quiz"], a[href*="community-voting"]')).toBeNull();
     // Competitions: how it works and applying have an address (applying sits inside the organizer's answer, hidden); Organizer Access has none
     expect(Array.from(page.doc.querySelectorAll('a[href*="competitions"], a[href*="become-a-host"]')).map((a) => a.getAttribute("href"))).toEqual(["/competitions.html#como-funciona", "/become-a-host.html"]);
   });
 
-  it("Rutas and Race are discoverable after their launch checks; Pulse stays hidden; the games linked directly are the minigames of the room (Papelitos, Founder 2026-12-08; Impostor and Pizarrazo, 2026-12-13; Confesiones and Pura Paja, 2026-12-22; Sumazo, 2026-12-23) and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
+  it("Rutas is discoverable after its launch check; Race is off the Home (Founder, 2026-12-26: not a game for a duel); Pulse stays hidden; the games linked directly are the minigames of the room (Papelitos, Founder 2026-12-08; Impostor and Pizarrazo, 2026-12-13; Confesiones and Pura Paja, 2026-12-22; Sumazo, 2026-12-23) and URBANO Towers (Founder, 2026-12-07), each once; Towers says it is only in English", async () => {
     const page = await loadHome();
     expect(page.doc.querySelector('a[href*="pulse"]')).toBeNull();
-    for (const game of ["rutas", "race"]) expect(page.doc.querySelectorAll(`a[href="/${game}.html"]`)).toHaveLength(1);
+    expect(page.doc.querySelectorAll('a[href="/rutas.html"]')).toHaveLength(1);
+    expect(page.doc.querySelector('a[href="/race.html"]')).toBeNull();
     expect(INDEX_HTML).not.toMatch(/pulse/i);
     const towers = page.doc.querySelectorAll('a[href*="towers"]');
     expect(towers).toHaveLength(1);
