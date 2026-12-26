@@ -47,8 +47,9 @@ describe("tricks with what is not seen", () => {
     expect(hasBlockedWord(name)).toBe(true);
   });
 
-  // The empty Braille cell and the filler letters are not seen, yet many fonts leave a gap where they are.
-  it.each(["puta\u2800ana", "culo\u3164juan", "puta\uFFA0ana", "puta\u115Fana", "puta\u1160ana", `a${"\u2800".repeat(300)}puta`])("finds a word next to a blank gap (%#)", (name) => {
+  // Taken out when a name is read, yet a screen may draw a gap or a box where they are.
+  it.each(["puta\u2800ana", "culo\u3164juan", "puta\uFFA0ana", "puta\u115Fana", "puta\u1160ana", "puta\u180Eana", "puta\uFFFBana",
+    "puta\u0001ana", "puta\u001Bana", "puta\u0085ana", `a${"\u2800".repeat(300)}puta`])("finds a word next to a character that may show (%#)", (name) => {
     expect(hasBlockedWord(name)).toBe(true);
   });
 
