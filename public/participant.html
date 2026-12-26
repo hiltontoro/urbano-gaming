@@ -60,6 +60,8 @@
   .join-card .btn-primary { margin: 4px 0 0; min-height: 54px; font-size: 16px; }
 
   /* ------------------------------------------------------------- game screen */
+  .trivia-info.on-page { display: flex; margin: 0 auto 10px; }
+  .trivia-info.on-page[hidden] { display: none; }
   #questionProgressLabel {
     margin: 0 0 14px; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
     color: var(--exp-purple-soft); font-variant-numeric: tabular-nums;
@@ -1848,6 +1850,20 @@ function renderStateCard(state) {
 // than adding a parallel UI; correctOptionIndex stays null until
 // RESULT_REVEAL (see getSession.ts), so it is never rendered before
 // that regardless of which branch below executes.
+// The (i) with how Trivia is played: shown while a Trivia question is on (this page also plays Quiz, Duel and Poker), and on
+// the sign-in note a Trivia room asks for.
+let triviaInfoButton = null;
+function setTriviaInfo(show) {
+  if (!triviaInfoButton && window.TriviaReglas) {
+    triviaInfoButton = window.TriviaReglas.button(document.getElementById("questionProgressLabel").parentNode);
+    if (triviaInfoButton) {
+      triviaInfoButton.classList.add("on-page");
+      document.getElementById("questionProgressLabel").insertAdjacentElement("afterend", triviaInfoButton);
+    }
+  }
+  if (triviaInfoButton) triviaInfoButton.hidden = !show;
+}
+
 function renderPrompt(state, currentPrompt, votingCandidates, questionProgress) {
   const promptCard = document.getElementById("promptCard");
   const submitCard = document.getElementById("submitCard");
@@ -1866,6 +1882,7 @@ function renderPrompt(state, currentPrompt, votingCandidates, questionProgress) 
     optionsCard.style.display = "none";
     votingCard.style.display = "none";
     document.getElementById("questionProgressLabel").style.display = "none";
+    setTriviaInfo(false);
     return;
   }
 
@@ -1881,6 +1898,7 @@ function renderPrompt(state, currentPrompt, votingCandidates, questionProgress) 
     optionsCard.style.display = "none";
     votingCard.style.display = "none";
     document.getElementById("questionProgressLabel").style.display = "none";
+    setTriviaInfo(false);
     return;
   }
 
@@ -1894,6 +1912,7 @@ function renderPrompt(state, currentPrompt, votingCandidates, questionProgress) 
   // are unaffected; this label is simply absent for them, exactly as it
   // already was before this correction.
   const progressLabel = document.getElementById("questionProgressLabel");
+  setTriviaInfo(!!questionProgress);
   if (questionProgress) {
     progressLabel.style.display = "block";
     progressLabel.textContent = `Question ${questionProgress.current} of ${questionProgress.total}`;
@@ -4285,6 +4304,7 @@ async function joinSession() {
   const r = await postJson(`/api/sessions/${roomCode}/join`, { displayName }, gamingAccessToken);
   if (r.json?.code === "TRIVIA_ACCOUNT_REQUIRED") {
     document.getElementById("trivia-account-entry").hidden = false;
+    setTriviaInfo(true);
     renderNotice({ category: "validation", message: "Iniciá sesión con tu cuenta URBANO y volvé a tocar Entrar." });
     document.getElementById("trivia-signin").focus();
     return;
@@ -4472,6 +4492,7 @@ if (ownTable) openCreatorTable(ownTable, linkedHostView);
 else if (linkedRoomCode && activeRuntimeType) followRoomLink(linkedRoomCode);
 else startRuntime();
 </script>
+<script src="/triviaReglas.js"></script>
 <script src="/sessionSpanish.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
