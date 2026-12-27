@@ -24,6 +24,8 @@ import {
   PokerInvalidSeatError,
   PokerDisplayNameTakenError,
   PokerAccountRequiredError,
+  PokerSeatLockedError,
+  PokerTableAccessDeniedError,
   NotEnoughSeatedPlayersError,
   InvalidDeckError,
   PokerHandNotFoundError,
@@ -148,6 +150,8 @@ function translateNamedError(error: { code?: string; message?: string }): Error 
     ["POKER_SEAT_TAKEN", () => new PokerSeatTakenError()],
     ["POKER_SEAT_INVALID", () => new PokerInvalidSeatError()],
     ["POKER_ACCOUNT_REQUIRED", () => new PokerAccountRequiredError()],
+    ["POKER_SEAT_LOCKED", () => new PokerSeatLockedError()],
+    ["POKER_SEAT_NOT_FOUND", () => new PokerTableAccessDeniedError()],
     ["NOT_ENOUGH_SEATED_PLAYERS", () => new NotEnoughSeatedPlayersError()],
     ["INVALID_DECK", () => new InvalidDeckError()],
     ["POKER_HAND_NOT_FOUND", () => new PokerHandNotFoundError()],
@@ -286,6 +290,20 @@ export class SupabasePokerRepository implements PokerRepository {
       .order("seat_number");
     if (error) throw error;
     return (data ?? []).map(mapSeat);
+  }
+
+  async leaveSeat(input: { pokerTableId: string; participantToken: string }): Promise<{ seatNumber: number }> {
+    const { data, error } = await this.client.rpc("leave_poker_table_atomically", {
+      p_poker_table_id: input.pokerTableId,
+      p_participant_token: input.participantToken,
+    });
+    if (error) {
+      const translated = translateNamedError(error);
+      if (translated) throw translated;
+      throw error;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    return { seatNumber: row.seat_number as number };
   }
 
   async recordStandings(input: {

@@ -102,4 +102,117 @@ describe("host sign-in", () => {
       dom.window.close();
     }
   });
+  describe("the Tournament table option on the Poker form is for competition organizers", () => {
+    type Scenario = { status: string; token?: string | null; reply?: () => Promise<{ status: number; json: () => Promise<unknown> }> };
+    async function openPoker({ status, token = "tok", reply }: Scenario) {
+      const asked: Array<{ url: string; authorization?: string }> = [];
+      const posts: Array<Record<string, unknown>> = [];
+      let changed: (state: { status: string }) => void = () => {};
+      let reset: () => void = () => {};
+      const dom = new JSDOM(read("public/host.html"), {
+        url: "http://localhost/host.html?experience=poker", runScripts: "dangerously", virtualConsole: new VirtualConsole(),
+        beforeParse(window: any) {
+          window.fetch = async (url: string, init: any = {}) => {
+            if (String(url) === "/api/gaming/competitions/organizer-access") {
+              asked.push({ url: String(url), authorization: init.headers?.authorization });
+              return reply ? reply() : { status: 200, json: async () => ({ organizerAccess: true }) };
+            }
+            if (init.method === "POST" && String(url) === "/api/gaming/poker/tables") {
+              posts.push(JSON.parse(init.body));
+              return { status: 400, json: async () => ({ error: "stop here" }) };
+            }
+            return { status: 404, json: async () => ({}) };
+          };
+          window.eval(read("public/sessionSync.js"));
+          window.UrbanoAuth = {
+            attachSignInButton() {}, onIdentityChange: async (f: typeof changed) => { changed = f; }, onIdentityReset: async (f: typeof reset) => { reset = f; },
+            getState: async () => ({ status }), getAccessToken: async () => token,
+          };
+        },
+      });
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+      await settle();
+      const doc = dom.window.document;
+      return {
+        dom, doc, asked, posts, settle, changed: (s: string) => changed({ status: s }), reset: () => reset(),
+        option: () => doc.getElementById("poker-tournament-option") as HTMLElement,
+        box: () => doc.getElementById("cfg-poker-tournament") as HTMLInputElement,
+      };
+    }
+    const json = (body: unknown, status = 200) => async () => ({ status, json: async () => body });
+
+    it("is hidden until the account is known to organize a competition, and the question carries the account's own token", async () => {
+      const organizer = await openPoker({ status: "authenticated" });
+      expect(organizer.option().hidden).toBe(false);
+      expect(organizer.asked).toEqual([{ url: "/api/gaming/competitions/organizer-access", authorization: "Bearer tok" }]);
+      organizer.dom.window.close();
+      const notOrganizer = await openPoker({ status: "authenticated", reply: json({ organizerAccess: false }) });
+      expect(notOrganizer.option().hidden).toBe(true);
+      notOrganizer.dom.window.close();
+    });
+
+    it("stays hidden for everyone else: signed out, an unfinished profile, an error, no token, a refusal, a failure, a body that is not exactly true", async () => {
+      const cases: Scenario[] = [
+        { status: "unauthenticated" }, { status: "profile_incomplete" }, { status: "error" },
+        { status: "authenticated", token: null },
+        { status: "authenticated", reply: json({ error: "no" }, 401) },
+        { status: "authenticated", reply: json({}, 503) },
+        { status: "authenticated", reply: async () => { throw new Error("offline"); } },
+        { status: "authenticated", reply: json({ organizerAccess: "true" }) },
+        { status: "authenticated", reply: json({}) },
+        { status: "authenticated", reply: json(null) },
+      ];
+      for (const scenario of cases) {
+        const page = await openPoker(scenario);
+        expect(page.option().hidden, JSON.stringify(scenario.status) + " " + String(scenario.reply)).toBe(true);
+        if (scenario.status !== "authenticated") expect(page.asked, scenario.status).toEqual([]); // nobody unverified is even asked about
+        page.dom.window.close();
+      }
+    });
+
+    it("goes away with the person: a sign-out or another account removes it, and a ticked switch is unticked with the blinds given back", async () => {
+      const page = await openPoker({ status: "authenticated" });
+      const win = page.dom.window as any;
+      win.selectGame("poker");
+      page.box().checked = true;
+      page.box().dispatchEvent(new win.Event("change", { bubbles: true }));
+      expect((page.doc.getElementById("cfg-poker-sb") as HTMLInputElement).disabled).toBe(true);
+
+      page.reset();
+      expect(page.option().hidden).toBe(true);
+      expect(page.box().checked).toBe(false);
+      expect((page.doc.getElementById("cfg-poker-sb") as HTMLInputElement).disabled).toBe(false);
+      expect((page.doc.getElementById("cfg-poker-tournament-fields") as HTMLElement).hidden).toBe(true);
+
+      page.changed("authenticated"); // the next account asks again
+      await page.settle();
+      expect(page.option().hidden).toBe(false);
+      page.changed("unauthenticated");
+      expect(page.option().hidden).toBe(true);
+      page.dom.window.close();
+    });
+
+    it("a late answer for a person who has gone does not bring the option back", async () => {
+      let release: (value: { status: number; json: () => Promise<unknown> }) => void = () => {};
+      const late = new Promise<{ status: number; json: () => Promise<unknown> }>((resolve) => { release = resolve; });
+      const page = await openPoker({ status: "authenticated", reply: () => late });
+      expect(page.option().hidden).toBe(true); // still waiting for the answer
+      page.reset(); // signed out meanwhile
+      release({ status: 200, json: async () => ({ organizerAccess: true }) });
+      await page.settle();
+      expect(page.option().hidden).toBe(true);
+      page.dom.window.close();
+    });
+
+    it("never sends a tournament the page did not offer, whatever the switch says", async () => {
+      const page = await openPoker({ status: "authenticated", reply: json({ organizerAccess: false }) });
+      const win = page.dom.window as any;
+      win.selectGame("poker");
+      page.box().checked = true; // not reachable by a person while the option is hidden, but the page must not trust the box
+      await win.createPokerTable();
+      expect(page.posts).toHaveLength(1);
+      expect(page.posts[0]).not.toHaveProperty("tournament");
+      page.dom.window.close();
+    });
+  });
 });

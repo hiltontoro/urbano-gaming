@@ -21,6 +21,8 @@ import {
   PokerInvalidSeatError,
   PokerDisplayNameTakenError,
   PokerAccountRequiredError,
+  PokerSeatLockedError,
+  PokerTableAccessDeniedError,
   NotEnoughSeatedPlayersError,
   InvalidDeckError,
   PokerHandNotFoundError,
@@ -175,6 +177,19 @@ export class InMemoryPokerRepository implements PokerRepository {
     };
     this.seats.set(record.pokerSeatId, record);
     return record;
+  }
+
+  // As leave_poker_table_atomically does under its lock, in the same order: the table, whether it is open, whether its first hand exists,
+  // then whose token it is.
+  async leaveSeat(input: { pokerTableId: string; participantToken: string }): Promise<{ seatNumber: number }> {
+    const table = this.tables.get(input.pokerTableId);
+    if (!table) throw new PokerTableNotFoundError();
+    if (table.closedAt !== null) throw new PokerTableClosedError();
+    if ([...this.hands.values()].some((h) => h.pokerTableId === input.pokerTableId)) throw new PokerSeatLockedError();
+    const seat = [...this.seats.values()].find((s) => s.pokerTableId === input.pokerTableId && s.participantToken === input.participantToken);
+    if (!seat) throw new PokerTableAccessDeniedError();
+    this.seats.delete(seat.pokerSeatId);
+    return { seatNumber: seat.seatNumber };
   }
 
   async recordStandings(input: {

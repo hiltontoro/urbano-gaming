@@ -394,6 +394,9 @@
     <p class="poker-playing-hint">Unchecked, this screen shows the table without cards, so it can go on a TV.</p>
     <label class="poker-playing"><input type="checkbox" id="cfg-poker-history" /> Keep each player's history</label>
     <p class="poker-playing-hint">Players sit down with their URBANO account and where each one finishes is kept. Nobody new can sit once the first hand is dealt.</p>
+    <!-- Only a competition organizer opens a tournament table (the server asks Competitions again): nobody else is shown the option
+         (refreshTournamentOption). -->
+    <div id="poker-tournament-option" hidden>
     <label class="poker-playing"><input type="checkbox" id="cfg-poker-tournament" /> Tournament table</label>
     <p class="poker-playing-hint">The blinds rise on a clock, nobody sits out, and the table ends by itself. It also keeps each player's history.</p>
     <div id="cfg-poker-tournament-fields" hidden>
@@ -408,6 +411,7 @@
         <div class="field"><label>Time limit in minutes</label><input id="cfg-poker-limit" type="number" min="1" max="720" placeholder="No limit" /></div>
       </div>
       <p class="poker-playing-hint">The blinds start at 5 / 10 and go up every level. With 1 advancing, the last player with chips wins; with more, the table ends when that many are left or the time limit runs out.</p>
+    </div>
     </div>
   </div>
 
@@ -1351,6 +1355,8 @@ const KNOWN_ERRORS = [
   { test: (m) => m === "A forfeit requires a reason.", text: "Enter a reason before resolving a forfeit." },
   { test: (m) => m === "Exactly 5 standard-phase challenges are required.", text: "Something went wrong selecting Math Duel challenges — try again." },
   { test: (m) => m === "You have no open table with that id.", text: "You have no open table with that id." },
+  { test: (m) => m === "Tournament tables are for competition organizers.", text: "Tournament tables are for competition organizers." },
+  { test: (m) => m === "Tournament tables are not available right now.", text: "Tournament tables are not available right now." },
 ];
 
 function translateKnownError(raw) {
@@ -1383,6 +1389,29 @@ async function hostAccessToken() {
   } catch (e) {
     return null;
   }
+}
+
+// Tournament tables are for competition organizers. Competitions' own answer decides whether the option is shown at all (the server asks
+// it again when the table is made, so this only spares everybody else a choice they cannot use). Only a verified account is asked; anyone
+// else, a failure, and a person who signs out or is replaced all lose the option, and a ticked box goes with it.
+let tournamentOptionVisit = 0;
+async function refreshTournamentOption(state) {
+  const visit = ++tournamentOptionVisit;
+  const option = document.getElementById("poker-tournament-option");
+  if (!option) return;
+  const show = (on) => {
+    option.hidden = !on;
+    const box = document.getElementById("cfg-poker-tournament");
+    if (!on && box.checked) {
+      box.checked = false;
+      box.dispatchEvent(new Event("change")); // the switch puts the blinds and history back as they were
+    }
+  };
+  if (!state || state.status !== "authenticated") return show(false);
+  const token = await hostAccessToken();
+  const response = token ? await getJson("/api/gaming/competitions/organizer-access", token) : { status: 0, json: null };
+  if (visit !== tournamentOptionVisit) return; // a newer answer (or a sign-out) has taken over
+  show(response.status === 200 && !!response.json && response.json.organizerAccess === true);
 }
 
 // Signed out, the page says so and offers to sign in where the create button was. The sign-in control hides itself once signed in.
@@ -3444,7 +3473,7 @@ async function createPokerTable() {
   // Sent only when asked for: an ordinary table is created exactly as it always was.
   const recordsHistory = document.getElementById("cfg-poker-history").checked;
   // A tournament table is sent as its settings; the blinds typed above belong to the ladder then, and the history is part of it.
-  const asTournament = document.getElementById("cfg-poker-tournament").checked;
+  const asTournament = !document.getElementById("poker-tournament-option").hidden && document.getElementById("cfg-poker-tournament").checked;
   const limit = parseInt(document.getElementById("cfg-poker-limit").value, 10);
   const tournament = asTournament
     ? {
@@ -4625,10 +4654,11 @@ if (!activeHostRuntimeType) {
         document.getElementById("host-signin-box").hidden = state.status === "authenticated";
         showHostSignIn(state.status === "unauthenticated");
         refreshMyTables();
+        refreshTournamentOption(state);
       }
     };
     // Another person, or signed out: the tables listed for the one before go at once.
-    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(function () { clearMyTables(); showHostSignIn(true); }).catch(function () {});
+    if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(function () { clearMyTables(); showHostSignIn(true); refreshTournamentOption(null); }).catch(function () {});
     UrbanoAuth.onIdentityChange(followHost).catch(function () {});
     UrbanoAuth.getState().then(followHost).catch(function () {});
   }

@@ -2159,9 +2159,15 @@ describe("Poker styling", () => {
 // 9. participant.html, loaded whole: the shared page still routes Poker and Session separately
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-type PageOptions = { runtime: "POKER_TABLE" | "SESSION" | null; table?: Table; sessionReply?: Reply; seat?: object };
+type PageOptions = {
+  runtime: "POKER_TABLE" | "SESSION" | null; table?: Table; sessionReply?: Reply; seat?: object; auth?: object;
+  /** What the leave route answers (default: 200, chair 0). `offline` makes the request itself fail. */
+  leave?: Reply | "offline";
+  /** The key host.html keeps in the creator's own tab. */
+  creatorKey?: object;
+};
 
-async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT }: PageOptions) {
+async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT, auth, leave, creatorKey }: PageOptions) {
   const calls: Call[] = [];
   const dom = new JSDOM(PARTICIPANT_HTML, {
     url: "http://localhost/participant.html",
@@ -2171,6 +2177,8 @@ async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT }
     beforeParse(window) {
       const w = window as any;
       w.scrollTo = () => {}; // jsdom does not implement it; the page calls it when it shows a panel
+      if (auth) w.UrbanoAuth = auth; // the shared sign-in client, as the page finds it when it opens
+      if (creatorKey) w.sessionStorage.setItem("urbano_poker_host", JSON.stringify(creatorKey));
       if (runtime === "POKER_TABLE") {
         w.sessionStorage.setItem("urbano_gaming_active_runtime_type", "POKER_TABLE");
         w.sessionStorage.setItem("urbano_poker_seat", JSON.stringify(seat));
@@ -2182,6 +2190,10 @@ async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT }
         const call: Call = { url: String(url), method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined };
         calls.push(call);
         const reply = (r: Reply) => Promise.resolve({ status: r.status, json: async () => r.json });
+        if (/\/api\/gaming\/poker\/tables\/[^/]+\/leave$/.test(call.url)) {
+          if (leave === "offline") return Promise.reject(new TypeError("offline"));
+          return reply(leave ?? { status: 200, json: { seatNumber: 0 } });
+        }
         if (/\/api\/gaming\/poker\/tables\/[^/]+$/.test(call.url) && table) return reply(table.getReply ?? { status: 200, json: table.state });
         if (/\/api\/sessions\/sess-1$/.test(call.url) && sessionReply) return reply(sessionReply);
         return reply({ status: 404, json: { error: "not available in this test" } });
@@ -2214,6 +2226,13 @@ describe("participant.html (whole page)", () => {
     expect(actionNames(container)).toEqual(["FOLD", "CALL", "RAISE", "ALL_IN"]);
     expect(calls.some((c) => /\/api\/sessions\//.test(c.url))).toBe(false);
     expect(doc.getElementById("btn-poker-exit")!.textContent).toContain("Join a different room");
+    // the way to leave a table that has not started is a button of its own, also hidden from the first paint
+    const leave = doc.getElementById("btn-poker-leave") as HTMLElement;
+    expect(leave.textContent).toContain("Leave the table");
+    expect(leave.className).toContain("btn-ghost");
+    expect(leave.style.display).toBe("none");
+    expect(PARTICIPANT_HTML).toMatch(/<button[^>]*id="btn-poker-leave"[^>]*style="display:none;/);
+    expect(win.getComputedStyle(leave).minHeight).toBe("44px");
   });
 
   it("the page's own poller keeps a typed amount, and a failed poll keeps the table and blocks actions", async () => {
@@ -3494,6 +3513,124 @@ describe("the creator's buttons in the middle of a hand", () => {
   });
 });
 
+describe("leaving a table before its first hand", () => {
+  /** A table that has not dealt: nobody has cards, "Waiting for the host to deal". */
+  const IDLE = () =>
+    state({
+      currentHandId: null, currentHandOrdinal: null, street: null, board: [], pot: 0, myHoleCards: null, myLegalActions: null,
+      seats: [seat(0, "Maya", { inCurrentHand: false }), seat(1, "Sam", { inCurrentHand: false })],
+    });
+  const stored = (win: any) => win.sessionStorage.getItem("urbano_poker_seat");
+  const leaveBtn = (doc: Document) => doc.getElementById("btn-poker-leave") as HTMLButtonElement;
+  const exitBtn = (doc: Document) => doc.getElementById("btn-poker-exit") as HTMLElement;
+  const drawn = async (doc: Document, what = ".pk-turn") => until(() => doc.getElementById("poker-container")!.querySelector(what) !== null, "the table");
+
+  it("is offered while the table waits for its first hand, and only then", async () => {
+    const idle = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(IDLE()) });
+    await drawn(idle.doc, ".pk-turn.is-idle");
+    expect(leaveBtn(idle.doc).style.display).toBe("");
+    expect(exitBtn(idle.doc).style.display).toBe("none"); // the table is on: "another room" is not the way out of it
+
+    const playing = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(turnState()) });
+    await until(() => playing.doc.getElementById("poker-container")!.querySelector("#poker-chrome .pk-pot-value") !== null, "the live table");
+    await tick();
+    expect(leaveBtn(playing.doc).style.display).toBe("none");
+
+    const over = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable({ ...IDLE(), closedAt: "2026-12-19T00:00:00.000Z" }) });
+    await drawn(over.doc, ".pk-turn.is-closed");
+    expect(leaveBtn(over.doc).style.display).toBe("none");
+    expect(exitBtn(over.doc).style.display).toBe("");
+  });
+
+  it("is not the creator's: their tab holds the table's key, and their way out is to end the table", async () => {
+    const creator = await loadParticipantPage({
+      runtime: "POKER_TABLE", table: newTable(IDLE()), creatorKey: { pokerTableId: TABLE_ID, roomCode: "ABC234", hostToken: "host-key", playing: true },
+    });
+    await drawn(creator.doc, ".pk-turn.is-idle");
+    await tick();
+    expect(leaveBtn(creator.doc).style.display).toBe("none");
+    // the key of ANOTHER table does not take it away from this one
+    const other = await loadParticipantPage({
+      runtime: "POKER_TABLE", table: newTable(IDLE()), creatorKey: { pokerTableId: "some-other-table", roomCode: "ZZZ999", hostToken: "host-key", playing: true },
+    });
+    await drawn(other.doc, ".pk-turn.is-idle");
+    expect(leaveBtn(other.doc).style.display).toBe("");
+  });
+
+  it("sends the seat's own token to the leave route and nothing else, then the join form is back with nothing of the table kept", async () => {
+    const { win, doc, calls } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(IDLE()) });
+    await drawn(doc, ".pk-turn.is-idle");
+    leaveBtn(doc).click();
+    await until(() => (doc.getElementById("join-panel") as HTMLElement).style.display === "block", "the join form");
+    const sent = posts(calls);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe(`/api/gaming/poker/tables/${TABLE_ID}/leave`);
+    expect(sent[0].headers).toEqual({ authorization: "Bearer " + SEAT_TOKEN });
+    expect(sent[0].body).toBeUndefined();
+    expect((doc.getElementById("poker-panels") as HTMLElement).style.display).toBe("none");
+    expect(doc.getElementById("poker-container")!.innerHTML).toBe("");
+    expect(stored(win)).toBeNull();
+    expect(win.sessionStorage.getItem("urbano_gaming_active_runtime_type")).toBeNull();
+    expect(leaveBtn(doc).style.display).toBe("none"); // the next table starts without it
+  });
+
+  it("asks once however many times it is tapped", async () => {
+    const { doc, calls } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(IDLE()) });
+    await drawn(doc, ".pk-turn.is-idle");
+    leaveBtn(doc).click();
+    leaveBtn(doc).click();
+    await until(() => (doc.getElementById("join-panel") as HTMLElement).style.display === "block", "the join form");
+    expect(posts(calls)).toHaveLength(1);
+  });
+
+  it("a table that dealt meanwhile keeps the seat, says why, and goes on with the game", async () => {
+    const locked = { status: 409, json: { error: "The first hand has been dealt, so this seat can no longer be left.", code: "SEAT_LOCKED" } };
+    const table = newTable(IDLE());
+    const { win, doc, calls } = await loadParticipantPage({ runtime: "POKER_TABLE", table, leave: locked });
+    await drawn(doc, ".pk-turn.is-idle");
+    table.state = turnState(); // the host dealt between the last poll and the tap
+    const reads = () => calls.filter((c) => c.method === "GET" && /\/api\/gaming\/poker\/tables\/[^/]+$/.test(c.url)).length;
+    const before = reads();
+    leaveBtn(doc).click();
+    // the table is read again AT ONCE (the page's own poll is two seconds away), so the hand and the missing way out show straight away
+    await until(() => reads() > before, "the table read again at once", 600);
+    await until(() => (doc.getElementById("status-banner") as HTMLElement).style.display === "block", "the notice");
+    expect(doc.getElementById("status-banner")!.textContent).toBe("The first hand has been dealt, so you can no longer leave this table.");
+    expect(stored(win)).not.toBeNull();
+    expect((doc.getElementById("join-panel") as HTMLElement).style.display).not.toBe("block");
+    await until(() => doc.getElementById("poker-container")!.querySelector("#poker-chrome .pk-pot-value") !== null, "the hand on screen");
+    expect(leaveBtn(doc).style.display).toBe("none");
+  });
+
+  it("a connection that fails keeps the seat and says so, and the button works again", async () => {
+    const { win, doc } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(IDLE()), leave: "offline" });
+    await drawn(doc, ".pk-turn.is-idle");
+    leaveBtn(doc).click();
+    await until(() => (doc.getElementById("status-banner") as HTMLElement).style.display === "block", "the notice");
+    expect(doc.getElementById("status-banner")!.textContent).toBe("Could not reach the server. Check your connection and try again.");
+    expect(stored(win)).not.toBeNull();
+    expect(leaveBtn(doc).disabled).toBe(false);
+  });
+
+  it("a seat that is already gone (the server no longer knows the token) counts as left", async () => {
+    for (const status of [403, 404]) {
+      const { doc } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(IDLE()), leave: { status, json: { error: "gone" } } });
+      await drawn(doc, ".pk-turn.is-idle");
+      leaveBtn(doc).click();
+      await until(() => (doc.getElementById("join-panel") as HTMLElement).style.display === "block", `the join form after a ${status}`);
+    }
+  });
+
+  it("an answer the page does not know is shown as a plain failure, with the seat kept", async () => {
+    const { win, doc } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(IDLE()), leave: { status: 500, json: { error: "Failed to leave the table." } } });
+    await drawn(doc, ".pk-turn.is-idle");
+    leaveBtn(doc).click();
+    await until(() => (doc.getElementById("status-banner") as HTMLElement).style.display === "block", "the notice");
+    expect(doc.getElementById("status-banner")!.textContent).toBe("Could not leave the table. Please try again.");
+    expect(stored(win)).not.toBeNull();
+  });
+});
+
 describe("a table whose end has been shown is not opened again", () => {
   const ENDED = () => ({ ...(turnState() as any), closedAt: "2026-12-19T00:00:00.000Z" });
   const stored = (win: any) => JSON.parse(win.sessionStorage.getItem("urbano_poker_seat") || "null");
@@ -3565,6 +3702,41 @@ describe("a table whose end has been shown is not opened again", () => {
     (doc.getElementById("btn-poker-exit") as HTMLElement).click();
     await until(() => (doc.getElementById("p-displayName") as HTMLInputElement).value === "Hilton Toro", "the account's name in the form");
     expect((doc.getElementById("p-roomCode") as HTMLInputElement).value).toBe("");
+    expect((doc.getElementById("p-displayName") as HTMLInputElement).readOnly).toBe(true);
+  });
+
+  it("signed in, the name on both join forms is the account's own and locked; signing out, or another person, frees it", async () => {
+    let status = "authenticated";
+    const listeners: Array<(state: unknown) => unknown> = []; // the page listens twice: for the name and for an open seat choice
+    const changed = async (state: unknown) => { for (const listener of listeners) await listener(state); };
+    let reset: () => void = () => {};
+    const auth = {
+      attachSignInButton() {},
+      onIdentityReset: async (f: () => void) => { reset = f; },
+      onIdentityChange: async (f: (state: unknown) => unknown) => { listeners.push(f); },
+      getState: async () => (status === "authenticated" ? { status, displayName: "Hilton Toro" } : { status }),
+      getAccessToken: async () => (status === "authenticated" ? "token" : null),
+    };
+    const { doc } = await loadParticipantPage({ runtime: null, auth });
+    const name = doc.getElementById("p-displayName") as HTMLInputElement;
+    const again = doc.getElementById("ja-displayName") as HTMLInputElement;
+    const note = doc.getElementById("p-name-note") as HTMLElement;
+    expect(note.hidden).toBe(true); // nothing is said before the page knows who it is
+    await until(() => name.value === "Hilton Toro", "the account's name");
+    expect([name.readOnly, again.readOnly, again.value, note.hidden]).toEqual([true, true, "Hilton Toro", false]);
+
+    status = "unauthenticated";
+    await changed({ status });
+    await until(() => !name.readOnly, "the field freed");
+    expect([name.value, again.value, again.readOnly, note.hidden]).toEqual(["", "", false, true]);
+    name.value = "Alex"; // a name typed by hand while signed out is theirs to keep
+    status = "authenticated";
+    await changed({ status });
+    await until(() => name.readOnly, "the field locked again");
+    expect(name.value).toBe("Hilton Toro");
+
+    reset(); // somebody else is about to sign in: nothing of this account stays in the form
+    expect([name.readOnly, name.value, note.hidden]).toEqual([false, "", true]);
   });
 
   it("a seat at a table that is still open is restored as before, and is not marked", async () => {

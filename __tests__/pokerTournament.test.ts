@@ -52,6 +52,14 @@ vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({
 vi.mock("@/lib/gaming/hostSignIn", () => ({
   signedInHost: async () => ({ authUserId: "creator-auth-user" }),
 }));
+// The create route asks Competitions whether the account organizes a competition (only an organizer opens a tournament table: who may is
+// pinned in pokerLeaveTable.test.ts); here the caller is one, so these tests stay about the tournament itself.
+vi.mock("@/lib/gaming/competitions/httpAuth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/gaming/competitions/httpAuth")>()),
+  requireGamingMember: async () => ({ gamingMemberId: "organizer-member" }),
+  buildCompetitionsRepo: () => ({}),
+}));
+vi.mock("@/lib/gaming/competitions/administration", () => ({ hasOrganizerAccess: async () => true }));
 vi.mock("@/lib/gaming/roomOwners", () => ({
   SupabaseRoomOwnerRepository: function () {
     return {};
@@ -695,6 +703,7 @@ describe("the create route", () => {
   beforeEach(() => {
     vi.stubEnv("SUPABASE_URL", "http://localhost:54321");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "service-role-for-tests");
+    vi.stubEnv("COMPETITIONS_SCHEMA_READY", "true");
     repo = new InMemoryPokerRepository();
     world.repo = repo;
     world.members = new InMemoryGamingRepository();

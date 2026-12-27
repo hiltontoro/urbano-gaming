@@ -229,6 +229,14 @@
     return host ? host.hostToken : null;
   }
 
+  // The seat's own token, nothing else: the server finds the seat by it. Only works until the table's first hand is dealt.
+  async function leavePokerTable(seat) {
+    return pokerApiFetch(`/api/gaming/poker/tables/${seat.pokerTableId}/leave`, {
+      method: "POST",
+      headers: { authorization: "Bearer " + seat.participantToken },
+    });
+  }
+
   async function sendPokerAction(seat, pokerHandId, actionType, amount) {
     return pokerApiFetch(`/api/gaming/poker/tables/${seat.pokerTableId}/action`, {
       method: "POST",
@@ -1883,6 +1891,7 @@
     clearPokerSeat,
     loadSeats,
     joinPokerTable,
+    leavePokerTable,
     sendPokerAction,
     renderSeatPicker,
     renderPokerTable,
