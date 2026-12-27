@@ -4,6 +4,7 @@
  */
 
 import { inCheck, legalMoves, parseFen, uciOf } from "./engine";
+import { clockRuns } from "./rules";
 import type {
   ChessEndReason,
   ChessMatch,
@@ -42,6 +43,8 @@ export interface ChessMatchView {
   clockMs: Record<ChessSide, number>;
   turn: ChessSide | null;
   turnOpensAt: number | null;
+  /** Whether the clock of the side to move is running. */
+  clockRunning: boolean;
   drawOfferedBy: ChessSide | null;
   winner: ChessSide | null;
   endReason: ChessEndReason | null;
@@ -71,6 +74,7 @@ function matchView(match: ChessMatch, you: ChessSide): ChessMatchView {
     clockMs: { HOME: match.clockMs.HOME, AWAY: match.clockMs.AWAY },
     turn: match.turn,
     turnOpensAt: match.turnOpensAt,
+    clockRunning: clockRuns(match),
     drawOfferedBy: match.drawOfferedBy,
     winner: match.winner,
     endReason: match.endReason,

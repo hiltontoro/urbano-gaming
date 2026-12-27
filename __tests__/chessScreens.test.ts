@@ -168,7 +168,16 @@ describe("chess screens", () => {
     expect(home.label("e2")).toBe("e2, tu peón");
     expect(away.label("e2")).toBe("e2, peón de Ana");
     expect(away.square("e7").disabled).toBe(true); // not their turn
+    expect(home.clocks()).toEqual(["5:00", "5:00"]);
+    expect(home.screen()).toContain("Los relojes arrancan cuando los dos hayan movido.");
+    // A minute to think about the first move costs nothing, for either of them.
+    srv.advance(60_000);
+    await move(home, away, "e2e4");
+    expect(home.clocks()).toEqual(["5:00", "5:00"]);
+    srv.advance(60_000);
+    await move(away, home, "e7e5");
     expect(home.clocks()).toEqual(["5:00", "5:00"]); // counted to the second: barely started
+    expect(home.screen()).not.toContain("Los relojes arrancan cuando");
     srv.advance(60_000);
     home.look();
     await until(() => expect(home.clocks()).toEqual(["5:00", "4:00"])); // the rival above, one's own below
@@ -261,6 +270,8 @@ describe("chess screens", () => {
   it("says who ran out of time", async () => {
     const srv = server();
     const { home, away } = await pair(srv, ["Ana", "Luis"], 5);
+    await move(home, away, "e2e4");
+    await move(away, home, "e7e5");
     srv.advance(5 * 60_000 + 2_000);
     home.look();
     away.look();

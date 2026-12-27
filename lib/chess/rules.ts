@@ -31,8 +31,10 @@ import {
 export const CHESS_RULES = {
   /** The choices for each player's time. */
   minutes: [5, 10, 15] as readonly number[],
-  /** Shown while colours are drawn, before white's clock starts. */
+  /** Shown while colours are drawn, before white may move. */
   startDelayMs: 3_000,
+  /** Half moves played before the clocks run: each one's first move costs no time. */
+  freePlies: 2,
   /** A move that left in time still counts. */
   graceMs: 1_000,
   idleMs: 24 * 60 * 60 * 1000,
@@ -68,9 +70,15 @@ export function computeMove(match: ChessMatch, side: ChessSide, move: MoveInput)
   };
 }
 
+/** Whether the side to move is on the clock: not until both have made their first move. */
+export function clockRuns(match: ChessMatch): boolean {
+  return match.status === "PLAYING" && match.moves.length >= CHESS_RULES.freePlies;
+}
+
 /** What the side to move has left at `now`. */
 function timeLeft(match: ChessMatch, now: number): number {
-  return Math.max(0, match.clockMs[match.turn!] - Math.max(0, now - match.turnOpensAt!));
+  const left = match.clockMs[match.turn!];
+  return clockRuns(match) ? Math.max(0, left - Math.max(0, now - match.turnOpensAt!)) : left;
 }
 
 export function assertLive(state: ChessRoomState, now: number): void {
@@ -147,7 +155,7 @@ function end(state: ChessRoomState, winner: ChessSide | null, reason: ChessEndRe
 /** Brings a match up to the clock: whoever's time ran out loses, or draws if the other cannot mate. */
 export function advanceRoom(state: ChessRoomState, now: number): void {
   const match = state.match;
-  if (!match || match.status !== "PLAYING") return;
+  if (!match || !clockRuns(match)) return;
   if (now <= match.turnOpensAt! + match.clockMs[match.turn!] + CHESS_RULES.graceMs) return;
   const rival = otherSide(match.turn!);
   if (match.canMate[rival]) end(state, rival, "TIMEOUT", now);

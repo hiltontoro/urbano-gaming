@@ -24,6 +24,7 @@
   var RULES = [
     "El ajedrez de siempre: gana quien da jaque mate.",
     "Cada jugador tiene su reloj; si se te acaba el tiempo, pierdes.",
+    "Los relojes arrancan cuando los dos ya hicieron su primera jugada.",
     "Toca una pieza y después la casilla a donde va.",
   ];
   var GRACE_MS = 1000;
@@ -564,6 +565,7 @@
         },
         statusOf(view)
       ),
+      match.clockRunning ? null : hint("Los relojes arrancan cuando los dos hayan movido."),
       app.promotion && mine ? promotionPicker(view) : null,
       drawOffer(view),
       matchActions(view)
@@ -820,7 +822,7 @@
         { "data-focus": "copy" }
       ),
       status,
-      hint("Cuando tu amigo entre, se sortean los colores y empieza el reloj de las blancas.")
+      hint("Cuando tu amigo entre, se sortean los colores. El tiempo no corre hasta que los dos hayan movido.")
     );
   }
 
@@ -880,7 +882,7 @@
     return Math.floor(seconds / 60) + ":" + (seconds % 60 < 10 ? "0" : "") + (seconds % 60);
   }
 
-  /** The two clocks: only the one whose turn it is runs. */
+  /** The two clocks: only the one whose turn it is runs, and only once both have moved. */
   function tick() {
     var view = app.view;
     if (app.gone || !view || view.status !== "PLAYING") return;
@@ -888,11 +890,11 @@
     [].forEach.call(main.querySelectorAll(".chess-clock"), function (clock) {
       var side = clock.getAttribute("data-side");
       var left = match.clockMs[side];
-      if (match.turn === side) left = Math.max(0, left - Math.max(0, serverTime() - match.turnOpensAt));
+      if (match.turn === side && match.clockRunning) left = Math.max(0, left - Math.max(0, serverTime() - match.turnOpensAt));
       clock.textContent = clockText(left);
       clock.classList.toggle("is-low", left < LOW_MS);
     });
-    // White's clock has just opened: rebuild so that the board can be tapped.
+    // The pause is over and white may move: rebuild so that the board can be tapped.
     if (started(view) && main.querySelector(".turn[data-opening]")) render();
   }
 
@@ -909,6 +911,7 @@
     if (!view) return RETRY_MS;
     if (view.status !== "PLAYING") return IDLE_POLL_MS;
     var match = view.match;
+    if (!match.clockRunning) return PLAY_POLL_MS; // no flag to watch for
     var flag = match.turnOpensAt + match.clockMs[match.turn] + GRACE_MS + 100;
     return Math.max(300, Math.min(PLAY_POLL_MS, flag - serverTime()));
   }

@@ -75,11 +75,16 @@ describe("chess routes", () => {
     const view = async (token: string) => (await (await readChessRoom(s.env, s.get(token))).json()).state;
     expect((await view(s.home)).match.legal).toHaveLength(20);
     expect((await view(s.away)).match.legal).toEqual([]);
+    expect((await view(s.home)).match.clockRunning).toBe(false);
     let body: any;
+    const running: boolean[] = [];
     for (const [i, uci] of ["f2f3", "e7e5", "g2g4", "d8h4"].entries()) {
       const move = { matchNumber: 1, from: uci.slice(0, 2), to: uci.slice(2, 4) };
       body = await (await playChessMove(s.env, s.post(move, i % 2 ? s.away : s.home))).json();
+      running.push(body.state.match.clockRunning);
     }
+    // The clocks start once both have moved, and stop with the game.
+    expect(running).toEqual([false, true, true, false]);
     expect(body.state.match).toMatchObject({ status: "FINISHED", winner: "AWAY", endReason: "CHECKMATE", check: true, lastMove: "d8h4", legal: [] });
   });
 

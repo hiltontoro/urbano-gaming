@@ -71,7 +71,7 @@ export function describeChessRepositoryContract(label: string, build: () => Ches
     const read = async (roomId: string) => (await repo.readRoom(roomId)).room;
     const matchOf = async (roomId: string) => (await read(roomId)).match!;
 
-    /** Seated, with white's clock open. */
+    /** Seated, with the pause over: white may move. */
     async function playing(minutes = 10) {
       const room = await seated(minutes);
       await h.elapse(room.roomId, 3_100);
@@ -108,7 +108,7 @@ export function describeChessRepositoryContract(label: string, build: () => Ches
       ).rejects.toBeInstanceOf(RoomCodeRegistryCollisionError);
     });
 
-    it("seats one rival, refuses a third person and a repeated name, and opens white's clock after a pause", async () => {
+    it("seats one rival, refuses a third person and a repeated name, and lets white move after a pause", async () => {
       const { roomId, roomCode } = await open(5);
       const join = (displayName: string) => repo.joinRoom({ roomCode, displayName, tokenHash: seatKeys().tokenHash });
       expect(await outcomeOf(join("ANA"))).toBe("NAME_TAKEN");
@@ -139,18 +139,41 @@ export function describeChessRepositoryContract(label: string, build: () => Ches
       ).toBe("ROOM_NOT_FOUND");
     });
 
-    it("stores the move, passes the turn and takes the time used off the mover's clock", async () => {
+    it("stores the move and passes the turn: each one's first costs no time, and from then on the mover pays", async () => {
       const { roomId, white, black } = await playing();
+      const full = { HOME: TEN_MINUTES, AWAY: TEN_MINUTES };
       await h.elapse(roomId, 10_000);
       await moves(roomId, "e2e4");
-      const match = await matchOf(roomId);
+      let match = await matchOf(roomId);
       expect(match.moves).toEqual(["e2e4"]);
       expect(match.fen).toBe("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1");
       expect(match.seen).toHaveLength(1); // a pawn move: nothing before it can come back
       expect(match.turn).toBe(black);
+      expect(match.clockMs).toEqual(full);
+      await h.elapse(roomId, 10_000);
+      await moves(roomId, "e7e5");
+      expect((await matchOf(roomId)).clockMs).toEqual(full);
+      await h.elapse(roomId, 10_000);
+      await moves(roomId, "g1f3");
+      match = await matchOf(roomId);
       expect(match.clockMs[white]).toBeLessThanOrEqual(TEN_MINUTES - 10_000);
       expect(match.clockMs[white]).toBeGreaterThan(TEN_MINUTES - 30_000);
       expect(match.clockMs[black]).toBe(TEN_MINUTES);
+      await h.elapse(roomId, 10_000);
+      await moves(roomId, "b8c6");
+      expect((await matchOf(roomId)).clockMs[black]).toBeLessThanOrEqual(TEN_MINUTES - 10_000);
+    });
+
+    it("lets no flag fall until both have made their first move", async () => {
+      const { roomId, black } = await playing(5);
+      await h.elapse(roomId, 60 * 60_000);
+      expect((await matchOf(roomId)).status).toBe("PLAYING");
+      await moves(roomId, "e2e4");
+      await h.elapse(roomId, 60 * 60_000);
+      expect(await matchOf(roomId)).toMatchObject({ status: "PLAYING", turn: black, clockMs: { HOME: 300_000, AWAY: 300_000 } });
+      await moves(roomId, "e7e5");
+      await h.elapse(roomId, 5 * 60_000 + 2_000);
+      expect(await matchOf(roomId)).toMatchObject({ status: "FINISHED", winner: black, endReason: "TIMEOUT" });
     });
 
     it("refuses a move out of turn, for another match or worked out from an old position", async () => {
@@ -188,6 +211,7 @@ export function describeChessRepositoryContract(label: string, build: () => Ches
 
     it("takes the match from whoever runs out of time, not a moment before", async () => {
       const { roomId, white, black } = await playing();
+      await moves(roomId, "e2e4 e7e5");
       await h.elapse(roomId, TEN_MINUTES - 30_000);
       expect((await matchOf(roomId)).status).toBe("PLAYING");
       await h.elapse(roomId, 31_200);
@@ -199,9 +223,10 @@ export function describeChessRepositoryContract(label: string, build: () => Ches
 
     it("draws on time when the other one has nothing left to mate with", async () => {
       const { roomId, white, black } = await playing();
-      const w = await worked(roomId, "e2e4");
-      const bare = { ...w.move, canMate: { [white]: false, [black]: true } as Record<ChessSide, boolean> };
-      await repo.play(roomId, white, 1, 0, bare);
+      await moves(roomId, "e2e4");
+      const w = await worked(roomId, "e7e5");
+      const bare = { ...w.move, canMate: { [white]: true, [black]: false } as Record<ChessSide, boolean> };
+      await repo.play(roomId, black, 1, 1, bare);
       await h.elapse(roomId, TEN_MINUTES + 2_000);
       expect(await matchOf(roomId)).toMatchObject({ status: "FINISHED", winner: null, endReason: "TIMEOUT_MATERIAL" });
     });
@@ -209,9 +234,12 @@ export function describeChessRepositoryContract(label: string, build: () => Ches
     it("lets either one resign, even while waiting for the other", async () => {
       const { roomId } = await seated();
       const white = (await matchOf(roomId)).white;
+      await h.elapse(roomId, 60_000);
       await repo.resign(roomId, other(white), 1);
       const room = await read(roomId);
       expect(room.match).toMatchObject({ status: "FINISHED", winner: white, endReason: "RESIGN" });
+      // No clock had started: stopping the game takes nothing off either one.
+      expect(room.match!.clockMs).toEqual({ HOME: TEN_MINUTES, AWAY: TEN_MINUTES });
       expect(room.players.find((p) => p.side === white)!.seriesWins).toBe(1);
     });
 

@@ -33,7 +33,7 @@ export interface ChessMatch {
   seen: string[];
   /** Time left, for the side to move as it was when its turn opened. */
   clockMs: Record<ChessSide, number>;
-  /** Whose clock runs; null once finished. */
+  /** Whose turn it is; null once finished. The clocks wait for both first moves. */
   turn: ChessSide | null;
   turnOpensAt: number | null;
   /** Whether each could still win if the other ran out of time. */

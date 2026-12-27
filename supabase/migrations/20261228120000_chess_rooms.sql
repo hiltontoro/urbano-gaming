@@ -20,8 +20,12 @@
 -- the in-memory repository; __tests__/helpers/chessRoomRepositoryContract.ts
 -- holds both to one behaviour. Change them together.
 --
---   pause before white's clock starts   3 s     idle room expires   24 h
---   network grace                       1 s
+-- The clocks start only after each side's first move: until then nobody loses
+-- time and no flag falls, so whoever created the room is not on the clock while
+-- still sharing the link.
+--
+--   pause before white may move   3 s     idle room expires   24 h
+--   network grace                 1 s
 --
 -- Containment: row level security with no policy, every client role revoked,
 -- service_role granted, and every function's EXECUTE revoked from
@@ -201,7 +205,8 @@ as $$
   select greatest(p_ms - greatest(0, floor(extract(epoch from (p_now - p_since)) * 1000)::bigint), 0)::integer;
 $$;
 
--- Ends the match, stopping the clock that was running where it is.
+-- Ends the match, stopping the clock that was running where it is. Until both
+-- have moved none was running.
 create function public.chess_end_match(
   p_chess_room_id uuid,
   p_match_id      uuid,
@@ -216,8 +221,10 @@ set search_path = public
 as $$
 begin
   update chess_room_matches
-  set home_ms = case when turn = 'HOME' then chess_time_left(home_ms, turn_opens_at, p_now) else home_ms end,
-      away_ms = case when turn = 'AWAY' then chess_time_left(away_ms, turn_opens_at, p_now) else away_ms end,
+  set home_ms = case when turn = 'HOME' and cardinality(moves) >= 2
+                     then chess_time_left(home_ms, turn_opens_at, p_now) else home_ms end,
+      away_ms = case when turn = 'AWAY' and cardinality(moves) >= 2
+                     then chess_time_left(away_ms, turn_opens_at, p_now) else away_ms end,
       status = 'FINISHED', winner = p_winner, end_reason = p_reason, finished_at = p_now,
       turn = null, turn_opens_at = null, draw_offered_by = null
   where match_id = p_match_id;
@@ -240,7 +247,8 @@ declare
 begin
   select * into v_match from chess_room_matches
   where chess_room_id = p_chess_room_id order by number desc limit 1;
-  if not found or v_match.status <> 'PLAYING' then
+  -- No flag falls before both have made their first move.
+  if not found or v_match.status <> 'PLAYING' or cardinality(v_match.moves) < 2 then
     return;
   end if;
   v_left := case when v_match.turn = 'HOME' then v_match.home_ms else v_match.away_ms end;
@@ -257,7 +265,7 @@ begin
 end;
 $$;
 
--- Starts the next match: white's clock starts after the 3 s pause.
+-- Starts the next match: white may move after the 3 s pause.
 create function public.chess_open_match(p_chess_room_id uuid, p_white text, p_now timestamptz)
 returns void
 language plpgsql
@@ -408,9 +416,12 @@ begin
     raise exception 'CHESS_STALE_POSITION';
   end if;
 
+  -- Every value on the right is the row before this move: each one's first is free.
   update chess_room_matches
-  set home_ms = case when p_side = 'HOME' then chess_time_left(home_ms, turn_opens_at, v_now) else home_ms end,
-      away_ms = case when p_side = 'AWAY' then chess_time_left(away_ms, turn_opens_at, v_now) else away_ms end,
+  set home_ms = case when p_side = 'HOME' and cardinality(moves) >= 2
+                     then chess_time_left(home_ms, turn_opens_at, v_now) else home_ms end,
+      away_ms = case when p_side = 'AWAY' and cardinality(moves) >= 2
+                     then chess_time_left(away_ms, turn_opens_at, v_now) else away_ms end,
       moves = array_append(moves, p_uci),
       fen = p_fen,
       seen = case when p_irreversible then array[p_key] else array_append(seen, p_key) end,
