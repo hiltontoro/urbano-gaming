@@ -18,8 +18,12 @@
 .juego-corner { position: relative; }
 .juego-corner > .juego-info { position: absolute; top: 6px; right: 6px; z-index: 1; }
 .juego-corner > .juego-info + * { padding-right: 36px; }
-/* In the top row of the Voting hero, at its far end. */
+/* A row of counters wraps counter by counter, never in the middle of one. */
+.juego-corner > .juego-info + .hud { flex-wrap: wrap; gap: 6px 14px; }
+.juego-corner > .juego-info + .hud > * { white-space: nowrap; }
+/* In the top row of the Voting hero, at its far end, with the dark backing of the label beside it (it sits on a photo). */
 .xp-top .juego-info { margin-left: auto; }
+.xp-top .juego-info span { background: rgba(10, 10, 10, 0.86); }
 
 /* The pop-up: a sheet from the bottom on a phone, with the rules in it. */
 .jr-overlay {
