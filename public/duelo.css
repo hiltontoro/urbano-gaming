@@ -57,7 +57,7 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 .duel-side[data-you][data-won]::after { content: "Ganaste"; }
 .duel-side .name { max-width: 100%; overflow-wrap: anywhere; }
 .duel-side .pts { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
-.duel-side.ghost { border-style: dashed; font-size: 14px; color: var(--muted); }
+.duel-side.ghost { border-style: dashed; color: var(--muted); padding-left: 4px; padding-right: 4px; font-size: clamp(12px, 3.8vw, 14px); /* «Esperando» whole, down to 320 px */ }
 
 .winner-banner.top0 { margin-top: 0; font-size: 17px; padding: 12px; }
 

@@ -222,12 +222,14 @@ describe("the words match the games", () => {
 
   it("Towers: the fewest moves are shown for the first two scenarios, and the names it quotes are the ones on its page", () => {
     expect(TOWERS_SCENARIOS.map((s) => s.knownMinimumMoves !== null)).toEqual([true, true, false]);
-    // The page has one language: both sets of rules quote what is on it.
-    for (const lang of ["es", "en"] as const) {
-      const names = quoted(RULES[lang].towers!);
-      expect(names.length).toBeGreaterThan(1);
-      for (const label of names) expect(PAGES.towers, label).toContain(label);
-    }
+    // The page is written in English and shown in Spanish by puzzleLanguage.js: each set of rules quotes what its reader sees.
+    const spanish = read("public/puzzleLanguage.js");
+    const es = quoted(RULES.es.towers!);
+    const en = quoted(RULES.en.towers!);
+    expect(es.length).toBeGreaterThan(1);
+    expect(en.length).toBeGreaterThan(1);
+    for (const label of es) expect(spanish, label).toContain(`:'${label}'`);
+    for (const label of en) expect(PAGES.towers, label).toContain(label);
   });
 
   it("the Duel: questions to choose, seconds each, the written answer and the names it quotes", () => {
