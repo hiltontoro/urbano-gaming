@@ -1249,9 +1249,9 @@ describe("the way in", () => {
     const local = [...PAGE.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://"));
     // The page's own files plus the header every page shares; "/" is the header's way home.
     expect(local).toEqual([
-      "/session-shell.css", "/glow.css", "/duelo.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217",
+      "/session-shell.css", "/glow.css", "/duelo.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217", "/juegosReglas.css",
       "/urbano-mark.svg", "/",
-      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
+      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/juegosReglas.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
     ]);
     for (const file of local.filter((u) => u !== "/")) expect(() => read(`public${file.split("?")[0]}`), file).not.toThrow();
   });
@@ -1280,5 +1280,51 @@ describe("the way in", () => {
     await (context as any).run();
     expect(visited).toEqual(["/duelo/ABC234"]);
     expect(joinedElsewhere).toEqual([]);
+  });
+});
+
+// The (i) of the duel (public/juegosReglas.js). The page loads it before duelo.js, so both run here in that order.
+describe("how the duel is played, one tap away", () => {
+  const options = { script: `${read("public/juegosReglas.js")}\n${SCRIPT}` };
+  const info = (phone: Phone) => phone.doc.querySelector<HTMLButtonElement>("#screen .juego-info");
+  const rules = (phone: Phone) => phone.doc.getElementById("juego-reglas") as HTMLElement | null;
+
+  it("sits on the cards that open with their title, and never over a question or a result", async () => {
+    const srv = server();
+    const home = await created(srv, "Ana", "Historia", options);
+    info(home)!.click();
+    expect(rules(home)!.hidden).toBe(false);
+    expect(home.doc.getElementById("jr-title")!.textContent).toBe("Cómo se juega el Duelo de preguntas");
+    home.doc.getElementById("jr-ok")!.click();
+    expect(home.doc.activeElement).toBe(info(home));
+
+    const away = await joined(srv, home, "Luis", options);
+    home.look();
+    await until(() => expect(home.screen()).toContain("Gana quien más acierte"));
+    for (const phone of [home, away]) expect(info(phone)).not.toBeNull();
+    home.button("¡Vamos!").click();
+    await until(() => expect(home.screen()).toContain("Esperando a"));
+    away.look();
+    await until(() => expect(away.screen()).toContain("ya confirmó"));
+    away.button("¡Vamos!").click();
+    home.look();
+    await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
+    for (let i = 0; i < 5; i++) await playRound(srv, home, away, true, false);
+    for (const phone of [home, away]) {
+      expect(phone.screen()).toContain("Ana");
+      expect(info(phone)).toBeNull();
+      expect(phone.errors).toEqual([]);
+    }
+  });
+
+  it("closes itself when a question arrives, so nobody loses the fifteen seconds reading", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], options);
+    info(home)!.click();
+    expect(rules(home)!.hidden).toBe(false);
+    await question(srv, home, away);
+    expect(rules(home)!.hidden).toBe(true);
+    expect(info(home)).toBeNull();
+    expect(home.errors).toEqual([]);
   });
 });

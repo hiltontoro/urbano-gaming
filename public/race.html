@@ -214,6 +214,7 @@
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+<link rel="stylesheet" href="/juegosReglas.css">
 </head>
 <body class="ug-site">
 
@@ -229,7 +230,8 @@
 
   <div id="op-banner" class="op-banner" hidden></div>
 
-  <div class="card" id="landing-card">
+  <div class="card juego-corner" id="landing-card">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="race" hidden></button>
     <h1>URBANO Race</h1>
     <p class="sub">Two competitors, one Towers scenario, one shared countdown. First to solve it wins.</p>
     <div class="scenario-picker" id="scenario-picker" role="group" aria-label="Choose a Towers scenario"></div>
@@ -240,7 +242,8 @@
     </div>
   </div>
 
-  <div class="card" id="setup-card" hidden aria-live="polite">
+  <div class="card juego-corner" id="setup-card" hidden aria-live="polite">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="race" hidden></button>
     <h2>Race event created</h2>
     <p class="sub">Share this event id with your opponent so they can join.</p>
     <div class="code-display" id="event-id-display"></div>
@@ -252,7 +255,8 @@
     </div>
   </div>
 
-  <div class="card" id="ready-card" hidden aria-live="polite">
+  <div class="card juego-corner" id="ready-card" hidden aria-live="polite">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="race" hidden></button>
     <h2 id="ready-heading">Waiting for both competitors</h2>
     <p class="sub" id="ready-sub"></p>
     <button class="btn primary" id="btn-ready">I'm ready</button>
@@ -264,7 +268,8 @@
     <p class="sub" style="text-align:center;">Same start time for both competitors.</p>
   </div>
 
-  <div class="card" id="game-card" hidden>
+  <div class="card juego-corner" id="game-card" hidden>
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="race" hidden></button>
     <div class="hud">
       <span>Your moves: <strong id="hud-moves">0</strong></span>
       <span>Time left: <strong id="hud-remaining">10:00</strong></span>
@@ -472,6 +477,8 @@ function showOnly(cardId) {
   ["landing-card", "setup-card", "ready-card", "countdown-card", "game-card"].forEach((id) => {
     document.getElementById(id).hidden = id !== cardId;
   });
+  // The race is about to start: whoever is reading the rules gets the screen back.
+  if (cardId === "countdown-card" && window.UrbanoJuegoReglas) window.UrbanoJuegoReglas.close();
 }
 
 // --- Operation status banner: Working / Retry / Recovered / definitive error ---
@@ -1460,6 +1467,7 @@ initializePage();
 
 <script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/puzzleLanguage.js?v=early-20261217"></script>
+<script src="/juegosReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>

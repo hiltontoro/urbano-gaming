@@ -160,6 +160,7 @@
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+<link rel="stylesheet" href="/juegosReglas.css">
 </head>
 <body class="ug-site">
 
@@ -172,7 +173,8 @@
 <a class="back-link" href="/">&larr; Back to URBANO Gaming</a>
 
 <div class="panel">
-  <div class="card" id="picker-card">
+  <div class="card juego-corner" id="picker-card">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="towers" hidden></button>
     <h1>URBANO Towers</h1>
     <p class="sub">Move the whole stack to the target tower. A larger piece can never rest on a smaller one.</p>
     <div class="scenario-picker">
@@ -182,7 +184,8 @@
     </div>
   </div>
 
-  <div class="card" id="game-card" style="display:none;">
+  <div class="card juego-corner" id="game-card" style="display:none;">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="towers" hidden></button>
     <div class="hud">
       <span>Moves: <strong id="hud-moves">0</strong></span>
       <span>Undos: <strong id="hud-undos">0</strong></span>
@@ -481,6 +484,7 @@ document.getElementById("btn-change").addEventListener("click", () => {
 restoreFromStorage();
 </script>
 
+<script src="/juegosReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>
