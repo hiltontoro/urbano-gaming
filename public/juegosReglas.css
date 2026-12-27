@@ -1,0 +1,59 @@
+/* URBANO Race, Rutas, Towers, Votaciones and the Duel — the (i) button and the "how to play" pop-up (juegosReglas.js).
+   Looks like the minigames' (i) in the Sala (sala.css): a purple "i" in a circle, small to look at and 44 px to touch.
+   Every colour has a fallback, because these pages do not share the same variables. */
+
+.juego-info {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; cursor: pointer;
+}
+.juego-info[hidden] { display: none; }
+.juego-info span {
+  display: flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%;
+  border: 1.5px solid var(--exp-purple-soft, #b57cff); color: var(--exp-purple-soft, #b57cff);
+  font-family: Georgia, "Times New Roman", serif; font-size: 16px; font-style: italic; font-weight: 700; line-height: 1;
+}
+.juego-info:focus-visible, .jr-x:focus-visible, .jr-ok:focus-visible { outline: 2px solid var(--gold, #d4af37); outline-offset: 2px; }
+
+/* In the top corner of a card: whatever follows the button leaves it room. */
+.juego-corner { position: relative; }
+.juego-corner > .juego-info { position: absolute; top: 6px; right: 6px; z-index: 1; }
+.juego-corner > .juego-info + * { padding-right: 36px; }
+/* A row of counters wraps counter by counter, never in the middle of one. */
+.juego-corner > .juego-info + .hud { flex-wrap: wrap; gap: 6px 14px; }
+.juego-corner > .juego-info + .hud > * { white-space: nowrap; }
+/* In the top row of the Voting hero, at its far end, with the dark backing of the label beside it (it sits on a photo). */
+.xp-top .juego-info { margin-left: auto; }
+.xp-top .juego-info span { background: rgba(10, 10, 10, 0.86); }
+
+/* The pop-up: a sheet from the bottom on a phone, with the rules in it. */
+.jr-overlay {
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center;
+  padding: 16px; background: rgba(0, 0, 0, 0.72);
+}
+.jr-overlay[hidden] { display: none; }
+.jr-dialog {
+  position: relative; width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; box-sizing: border-box;
+  background: var(--bg-card, #161616); color: var(--ink, #f5f1e8); text-align: left;
+  border: 1px solid var(--ug-glow-border, rgba(124, 58, 237, 0.3)); border-radius: 18px; padding: 20px 18px;
+  box-shadow: var(--ug-glow-shadow, 0 0 44px -8px rgba(124, 58, 237, 0.4));
+}
+.jr-dialog h2 { margin: 0 0 10px; padding-right: 40px; font-size: 18px; overflow-wrap: anywhere; }
+.jr-x {
+  position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; min-height: 44px; padding: 0; border: 0;
+  background: transparent; color: var(--muted, #9b9689); font-size: 26px; line-height: 1; cursor: pointer;
+}
+.jr-dialog h3 {
+  margin: 16px 0 6px; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--exp-purple-soft, #b57cff);
+}
+.jr-dialog ul, .jr-dialog ol { margin: 0; padding-left: 20px; }
+.jr-dialog li { margin: 0 0 7px; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.jr-dialog .jr-lead { margin: 0; color: var(--muted, #9b9689); font-size: 14px; line-height: 1.55; }
+.jr-actions { display: flex; flex-direction: column; align-items: stretch; margin-top: 14px; }
+.jr-ok {
+  min-height: 44px; padding: 10px 18px; border-radius: 12px; font-family: inherit; font-size: 14px; font-weight: 700;
+  color: var(--ink, #f5f1e8); background: transparent; border: 1px solid var(--line-strong, #3a3a3a); cursor: pointer;
+}
+@media (min-width: 600px) {
+  .jr-overlay { align-items: center; }
+}
