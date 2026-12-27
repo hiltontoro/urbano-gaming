@@ -644,27 +644,41 @@
   /** How long each one has: three choices, marked without redrawing the form so the name stays typed. */
   function timeChoice() {
     var group = el("div", { class: "chess-times", role: "radiogroup", "aria-label": "Minutos por jugador" });
-    TIMES.forEach(function (minutes) {
+    function choose(index) {
+      app.minutes = TIMES[index];
+      [].forEach.call(group.children, function (one, i) {
+        one.setAttribute("aria-checked", i === index ? "true" : "false");
+        one.setAttribute("tabindex", i === index ? "0" : "-1");
+      });
+    }
+    TIMES.forEach(function (minutes, index) {
       group.appendChild(
         el(
           "button",
           {
             type: "button",
             role: "radio",
+            class: "btn-ghost tile",
             "aria-checked": minutes === app.minutes ? "true" : "false",
-            "data-minutes": minutes,
+            tabindex: minutes === app.minutes ? "0" : "-1",
             on: {
               click: function () {
-                app.minutes = minutes;
-                [].forEach.call(group.children, function (one) {
-                  one.setAttribute("aria-checked", one.getAttribute("data-minutes") === String(minutes) ? "true" : "false");
-                });
+                choose(index);
               },
             },
           },
           minutes + " min"
         )
       );
+    });
+    // A radio group: the arrows move the choice.
+    group.addEventListener("keydown", function (event) {
+      var step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      var next = (TIMES.indexOf(app.minutes) + step + TIMES.length) % TIMES.length;
+      choose(next);
+      group.children[next].focus();
     });
     return [el("span", { class: "chess-label" }, "Tiempo por jugador"), group];
   }

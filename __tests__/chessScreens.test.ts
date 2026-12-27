@@ -148,6 +148,17 @@ async function move(mover: Phone, watcher: Phone, uci: string) {
 }
 
 describe("chess screens", () => {
+  it("marks the chosen time, by touch or with the arrows", async () => {
+    const home = open(server());
+    await until(() => expect(home.doc.querySelector(".chess-times")).not.toBeNull());
+    const chosen = () => [...home.doc.querySelectorAll('.chess-times [aria-checked="true"]')].map((b) => b.textContent);
+    expect(chosen()).toEqual(["10 min"]);
+    home.button("15 min").click();
+    expect(chosen()).toEqual(["15 min"]);
+    home.button("15 min").dispatchEvent(new (home.win as any).KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(chosen()).toEqual(["5 min"]);
+  });
+
   it("each one sees their own colour at the bottom, with full clocks", async () => {
     const srv = server();
     const { home, away } = await pair(srv, ["Ana", "Luis"], 5);
