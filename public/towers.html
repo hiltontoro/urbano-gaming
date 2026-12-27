@@ -122,6 +122,9 @@
   }
   .tower.selected .tower-tag::before { content: "▲ SELECTED  "; color: var(--ink); }
   .tower.legal-dest:not(.selected) .tower-tag::before { content: "✓ LEGAL  "; color: #8fd19c; }
+  /* Words drawn by the stylesheet, which the translator cannot reach. */
+  html[lang="es"] .tower.selected .tower-tag::before { content: "▲ ELEGIDA  "; }
+  html[lang="es"] .tower.legal-dest:not(.selected) .tower-tag::before { content: "✓ VÁLIDA  "; }
 
   .stack { display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; min-height: 40px; width: 100%; }
   .piece {
@@ -137,7 +140,7 @@
     font-size: 13px; font-weight: 600; text-align: center;
   }
 
-  .controls { display: flex; gap: 8px; margin-top: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .btn {
     flex: 1; padding: 12px; border-radius: 10px; font-weight: 700; font-size: 13px;
     border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
@@ -156,6 +159,8 @@
   @media (max-width: 480px) {
     .shell-header, .back-link, .panel { padding-left: 14px; padding-right: 14px; }
     .piece { font-size: 11px; height: 26px; }
+    /* A narrow tower breaks its tag in two lines: room for both, so they never sit on the pieces. */
+    .tower-tag { height: 28px; line-height: 14px; }
   }
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
@@ -484,6 +489,8 @@ document.getElementById("btn-change").addEventListener("click", () => {
 restoreFromStorage();
 </script>
 
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/puzzleLanguage.js?v=early-20261217"></script>
 <script src="/juegosReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
