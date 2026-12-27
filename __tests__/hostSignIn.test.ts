@@ -59,4 +59,47 @@ describe("host sign-in", () => {
       dom.window.close();
     }
   });
+
+  it("signed in, the host page does not repeat who they are above the Create button; signed out, an unfinished profile or an error, the sign-in control stays", async () => {
+    const html = read("public/host.html");
+    // the box holds what the page hands to the shared control, and so what that control draws beside the button
+    const box = /<div id="host-signin-box">([\s\S]*?)<\/div>/.exec(html);
+    expect(box?.[1]).toContain('id="btn-host-signin"');
+    expect(box?.[1]).toContain('id="host-account"');
+    expect(html).toMatch(/attachSignInButton\(\s*document\.getElementById\("btn-host-signin"\),[\s\S]*?accountLink:\s*document\.getElementById\("host-account"\)/);
+    // the shared control puts "Sign out" right after the button (so inside the box) and never touches the box itself
+    const auth = read("public/urbanoAuth.js");
+    expect(auth).toContain('buttonEl.insertAdjacentElement("afterend", signOutLink);');
+    expect(auth).not.toContain("host-signin-box");
+
+    for (const [status, boxHidden] of [["unauthenticated", false], ["authenticated", true], ["profile_incomplete", false], ["error", false]] as const) {
+      let changed: (state: { status: string }) => void = () => {};
+      let reset: () => void = () => {};
+      const dom = new JSDOM(html, {
+        url: "http://localhost/host.html?experience=poker", runScripts: "dangerously", virtualConsole: new VirtualConsole(),
+        beforeParse(window: any) {
+          window.fetch = async () => ({ status: 404, json: async () => ({}) });
+          window.eval(read("public/sessionSync.js"));
+          window.UrbanoAuth = {
+            attachSignInButton() {}, onIdentityChange: async (f: typeof changed) => { changed = f; }, onIdentityReset: async (f: typeof reset) => { reset = f; },
+            getState: async () => ({ status }), getAccessToken: async () => null,
+          };
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const doc = dom.window.document;
+      const boxEl = doc.getElementById("host-signin-box") as HTMLElement;
+      expect(boxEl.hidden, status).toBe(boxHidden);
+      // a sign-out, or somebody else: the gate is back at once
+      if (boxHidden) {
+        reset();
+        expect(boxEl.hidden, `${status}, after a reset`).toBe(false);
+      }
+      changed({ status: "authenticated" });
+      expect(boxEl.hidden, `${status}, then signed in`).toBe(true);
+      changed({ status: "unauthenticated" });
+      expect(boxEl.hidden, `${status}, then signed out`).toBe(false);
+      dom.window.close();
+    }
+  });
 });

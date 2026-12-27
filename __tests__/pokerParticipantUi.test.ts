@@ -2199,16 +2199,21 @@ describe("participant.html (whole page)", () => {
     const { win, doc, calls } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(turnState()) });
     const container = doc.getElementById("poker-container")!;
     await until(() => container.querySelector("#poker-chrome .pk-pot-value") !== null, "Poker table rendered");
-    // the page's own exit button is the next sibling of the Poker container, and the Poker block gives it a 44px touch target
+    // the page's own exit button is the next sibling of the Poker container, and the Poker block gives it a 44px touch target;
+    // while the table is on, whoever sits at it stays at it: the button is there for when it is over, and not shown
     const exit = doc.querySelector("#poker-container ~ .btn-ghost") as HTMLElement;
+    expect(exit.id).toBe("btn-poker-exit");
     expect(exit.textContent).toContain("Join a different room");
+    expect(exit.style.display).toBe("none");
+    // and it is hidden from the first paint, before the table has been drawn once (the page's own markup, scripts not run)
+    expect(PARTICIPANT_HTML).toMatch(/<button[^>]*id="btn-poker-exit"[^>]*style="display:none;/);
     expect(win.getComputedStyle(exit).minHeight).toBe("44px");
     expect((doc.getElementById("poker-panels") as HTMLElement).style.display).toBe("block");
     expect((doc.getElementById("game-panels") as HTMLElement).style.display).not.toBe("block");
     expect(container.classList.contains("pk-root")).toBe(true);
     expect(actionNames(container)).toEqual(["FOLD", "CALL", "RAISE", "ALL_IN"]);
     expect(calls.some((c) => /\/api\/sessions\//.test(c.url))).toBe(false);
-    expect(doc.querySelector(".btn-ghost")!.textContent).toContain("Join a different room");
+    expect(doc.getElementById("btn-poker-exit")!.textContent).toContain("Join a different room");
   });
 
   it("the page's own poller keeps a typed amount, and a failed poll keeps the table and blocks actions", async () => {
@@ -3513,6 +3518,53 @@ describe("a table whose end has been shown is not opened again", () => {
     expect(win.sessionStorage.getItem("urbano_poker_seat")).toBeNull();
     expect(win.sessionStorage.getItem("urbano_gaming_active_runtime_type")).toBeNull();
     expect(calls.filter((c) => /\/api\/gaming\/poker\/tables\//.test(c.url))).toHaveLength(0);
+  });
+
+  it("the way to another room is shown only once the table is over; before that nobody leaves a table they sit at by forgetting it", async () => {
+    const live = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(turnState()) });
+    const liveContainer = live.doc.getElementById("poker-container")!;
+    await until(() => liveContainer.querySelector("#poker-chrome .pk-pot-value") !== null, "the live table");
+    await tick();
+    expect((live.doc.getElementById("btn-poker-exit") as HTMLElement).style.display).toBe("none");
+
+    const ended = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(ENDED()) });
+    const endedContainer = ended.doc.getElementById("poker-container")!;
+    await until(() => endedContainer.querySelector(".pk-turn.is-closed") !== null, "the end of the table");
+    const exit = ended.doc.getElementById("btn-poker-exit") as HTMLElement;
+    expect(exit.style.display).toBe("");
+    exit.click();
+    expect((ended.doc.getElementById("join-panel") as HTMLElement).style.display).toBe("block");
+    expect((ended.doc.getElementById("poker-panels") as HTMLElement).style.display).toBe("none");
+    expect(exit.style.display).toBe("none"); // the next table starts without it, too
+  });
+
+  it("a table that cannot be drawn leaves the way out open, so nobody is stuck on an empty screen", async () => {
+    const broken = await loadParticipantPage({ runtime: "POKER_TABLE", table: { ...newTable(turnState()), getReply: { status: 500, json: { error: "down" } } } });
+    await until(() => (broken.doc.getElementById("btn-poker-exit") as HTMLElement).style.display === "", "the way out");
+    expect(broken.doc.getElementById("poker-container")!.querySelector(".pk-turn:not(.is-closed)")).toBeNull();
+  });
+
+  it("a draw that fails outright leaves the way out open as well", async () => {
+    const { win, doc } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(turnState()) });
+    const container = doc.getElementById("poker-container")!;
+    await until(() => container.querySelector("#poker-chrome .pk-pot-value") !== null, "the live table");
+    await tick();
+    const exit = doc.getElementById("btn-poker-exit") as HTMLElement;
+    expect(exit.style.display).toBe("none");
+    container.innerHTML = ""; // nothing live on screen, and the module now fails instead of drawing
+    win.PokerParticipant.renderPokerTable = () => Promise.reject(new Error("the module failed"));
+    await expect(win.drawPokerTable()).rejects.toThrow("the module failed");
+    expect(exit.style.display).toBe("");
+  });
+
+  it("signed in, the join form is the account's own name again after the page forgets a table", async () => {
+    const { win, doc } = await loadParticipantPage({ runtime: "POKER_TABLE", table: newTable(ENDED()) });
+    win.UrbanoAuth = { getState: async () => ({ status: "authenticated", displayName: "Hilton Toro" }), getAccessToken: async () => "token" };
+    const container = doc.getElementById("poker-container")!;
+    await until(() => container.querySelector(".pk-turn.is-closed") !== null, "the end of the table");
+    (doc.getElementById("btn-poker-exit") as HTMLElement).click();
+    await until(() => (doc.getElementById("p-displayName") as HTMLInputElement).value === "Hilton Toro", "the account's name in the form");
+    expect((doc.getElementById("p-roomCode") as HTMLInputElement).value).toBe("");
   });
 
   it("a seat at a table that is still open is restored as before, and is not marked", async () => {

@@ -412,8 +412,12 @@
   </div>
 
   <p id="host-signin-note" hidden>Sign in to open a room. Whoever joins does not need an account.</p>
-  <button type="button" class="btn-primary" id="btn-host-signin">Sign in</button>
-  <a id="host-account" href="/profile.html" hidden></a>
+  <!-- The shared sign-in control and what it draws beside itself ("Hi, name" and "Sign out"). Signed in, the page does not repeat who
+       they are above the Create button, so the whole box is put away (showHostSignIn); signed out it is the gate. -->
+  <div id="host-signin-box">
+    <button type="button" class="btn-primary" id="btn-host-signin">Sign in</button>
+    <a id="host-account" href="/profile.html" hidden></a>
+  </div>
   <div id="host-signin-status" class="notice" style="display:none;"></div>
   <button class="btn-primary" id="btn-create-runtime" onclick="createSelectedGame()">Create</button>
   <div id="capabilityDeclareError" class="notice" style="display:none;"></div>
@@ -1386,6 +1390,7 @@ let triviaAccessVisit = 0;
 async function showHostSignIn(signedOut) {
   const visit = ++triviaAccessVisit;
   document.getElementById("host-signin-note").hidden = !signedOut;
+  if (signedOut) document.getElementById("host-signin-box").hidden = false; // another person, a refusal, or a sign-out: the gate is back
   const create = document.getElementById("btn-create-runtime");
   create.style.display = signedOut ? "none" : "";
   let request = document.getElementById("trivia-request-access");
@@ -4616,6 +4621,8 @@ if (!activeHostRuntimeType) {
     );
     var followHost = function (state) {
       if (state && state.status) {
+        // Only a verified account is put away; an unfinished profile or an error keeps the control, which is its way forward.
+        document.getElementById("host-signin-box").hidden = state.status === "authenticated";
         showHostSignIn(state.status === "unauthenticated");
         refreshMyTables();
       }
