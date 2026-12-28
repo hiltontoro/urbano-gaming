@@ -2031,7 +2031,7 @@ describe("how do you want to play", () => {
       ["URBANO Pizarrazo", "", "/sala.html?juego=pizarrazo", 0],
       ["URBANO Confesiones", "", "/sala.html?juego=confesiones", 0],
       ["URBANO Pura Paja", "", "/sala.html?juego=pura-paja", 0],
-      ["Math", "", "/host.html?experience=duel", 0],
+      ["Math", "", "/duelo.html?categoria=matematicas", 0],
       ["Ajedrez", "", "/ajedrez.html", 0],
       ["Tic Tac Toe", "", "/linea.html?juego=tictactoe", 0],
       ["Quiz", "", "/duelo.html", 0],
@@ -2049,7 +2049,7 @@ describe("how do you want to play", () => {
     expect(home.words(home.$('.game a[href="/sala.html?juego=pura-paja"]'))).toBe("Jugar: URBANO Pura Paja");
     expect(home.words(home.$('.game a[href="/sumazo.html"]'))).toBe("Jugar: URBANO Sumazo");
     expect(home.words(home.$('.game a[href="/sudoku.html"]'))).toBe("Jugar: URBANO Sudoku");
-    expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math");
+    expect(home.words(home.$('.game a[href="/duelo.html?categoria=matematicas"]'))).toBe("Jugar: Math");
     expect(home.doc.body.textContent).not.toMatch(/Con anfitrión|With a host/);
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
     for (const page of ["sala.html", "host.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);

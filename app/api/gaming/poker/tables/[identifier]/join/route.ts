@@ -29,16 +29,19 @@ import { resolveGamingAuth, SupabaseAuthUserVerifier } from "@/lib/gaming/auth";
  * established by /api/sessions/[identifier]/join vs
  * /api/sessions/[identifier]).
  *
- * Body: { displayName, seatNumber?, hostToken? }. seatNumber is the chair
+ * Body: { seatNumber?, hostToken? }. seatNumber is the chair
  * picked, 0 to 5; without one the player gets the lowest free chair.
  * hostToken, when it is this table's, marks the chair as the creator's; a
  * wrong one is ignored and the player is seated as anyone else.
  *
- * A table with history (poker_tables.records_history) seats only signed-in members: the caller's Authorization bearer token
- * is read for THOSE tables only, the seat carries the member's own name (displayName may be left out), and a member who
- * already holds a seat there is answered with that same seat. An ordinary table looks at the Authorization header only when
- * it would refuse the name, to let an account sit down under its own or, when the refused name is the account's own and is already
- * seated (a closed tab lost the key of that seat), as "Name 2"; the seat is never tied to the account.
+ * NOBODY SITS DOWN WITHOUT AN ACCOUNT, at any table (Founder, 2026-12-27). The Authorization bearer token is read before anything
+ * else: no token, a bad one or a stale one is answered 401 POKER_ACCOUNT_REQUIRED, an account without a finished profile 403
+ * POKER_PROFILE_INCOMPLETE. The seat carries the account's own name; a displayName in the body is ignored, so nobody sits under
+ * another person's name. Two accounts with the same name, or the same account coming back after it lost the key of its seat, are
+ * seated as "Name 2", "Name 3" … (see joinTable.ts).
+ *
+ * A table with history (poker_tables.records_history) ties the seat to the member, and a member who already holds a seat there is
+ * answered with that same seat. An ordinary table never ties the seat to the account.
  */
 export async function POST(
   request: Request,
@@ -56,25 +59,33 @@ export async function POST(
     );
   }
 
-  let displayName: unknown;
+  // The account first: a guest is told to sign in before anything else about the request is looked at.
+  const authState = await resolveGamingAuth(
+    new SupabaseGamingRepository(supabaseUrl, supabaseServiceKey),
+    new SupabaseAuthUserVerifier(supabaseUrl, supabaseServiceKey),
+    request.headers.get("authorization")
+  );
+  if (authState.status === "profile_incomplete") {
+    return NextResponse.json({ code: "POKER_PROFILE_INCOMPLETE", error: new PokerProfileIncompleteError().message }, { status: 403 });
+  }
+  if (authState.status !== "authenticated") {
+    return NextResponse.json({ code: "POKER_ACCOUNT_REQUIRED", error: new PokerAccountRequiredError().message }, { status: 401 });
+  }
+  const member: PokerMemberIdentity = {
+    status: "member",
+    gamingMemberId: authState.gamingMember.gamingMemberId,
+    displayName: authState.gamingMember.displayName,
+  };
+
   let seatNumber: unknown;
   let hostToken: unknown;
   try {
     const body = (await request.json()) as Record<string, unknown>;
-    displayName = body?.displayName;
     seatNumber = body?.seatNumber ?? undefined;
     hostToken = body?.hostToken;
   } catch {
     return NextResponse.json(
       { error: "Request body must be valid JSON." },
-      { status: 400 }
-    );
-  }
-
-  // Left out is allowed here: a table with history takes the member's own name; an ordinary table refuses it in joinTable.
-  if (displayName !== undefined && displayName !== null && typeof displayName !== "string") {
-    return NextResponse.json(
-      { error: "displayName must be a string." },
       { status: 400 }
     );
   }
@@ -86,25 +97,13 @@ export async function POST(
   const repo = new SupabasePokerRepository(supabaseUrl, supabaseServiceKey);
 
   try {
-    const resolveMember = async (): Promise<PokerMemberIdentity> => {
-      const authState = await resolveGamingAuth(
-        new SupabaseGamingRepository(supabaseUrl, supabaseServiceKey),
-        new SupabaseAuthUserVerifier(supabaseUrl, supabaseServiceKey),
-        request.headers.get("authorization")
-      );
-      if (authState.status === "authenticated") {
-        return {
-          status: "member",
-          gamingMemberId: authState.gamingMember.gamingMemberId,
-          displayName: authState.gamingMember.displayName,
-        };
-      }
-      return { status: authState.status };
-    };
+    // The account read above, as the table asks for it (once; the table asks again only for a name it would refuse).
+    const resolveMember = async (): Promise<PokerMemberIdentity> => member;
     const result = await joinTable(
       repo,
       roomCode,
-      typeof displayName === "string" ? displayName : undefined,
+      // The account's own name, cut to what a seat can hold: a long profile name must not lock the member out of the table.
+      member.displayName.trim().slice(0, 40),
       seatNumber,
       typeof hostToken === "string" ? hostToken : undefined,
       resolveMember

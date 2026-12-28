@@ -26,6 +26,7 @@
 <link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
 <link rel="stylesheet" href="/pokerReglas.css">
+<link rel="stylesheet" href="/roomShare.css">
 <style>
   /*
    * Participant-specific layer. Tokens, brand header, cards, buttons, forms,
@@ -892,6 +893,9 @@
 <aside id="trivia-account-entry" hidden style="padding:16px;border:1px solid #8b5cf6;border-radius:12px;margin:16px"><p>Para jugar Trivia necesitás tu cuenta URBANO. Podés crearla con email y contraseña.</p><button type="button" id="trivia-signin">Iniciar sesión / Crear cuenta</button><span id="trivia-signin-status" role="status"></span><p>Después de iniciar sesión, tocá de nuevo el botón para entrar a la sala.</p></aside>
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
+<script src="/triviaScreenQr.js"></script>
+<script src="/roomShare.js"></script>
+<script src="/pokerShare.js"></script>
 <script src="/pokerParticipant.js"></script>
 <script src="/confetti.js"></script>
 <script>
@@ -1623,8 +1627,8 @@ const KNOWN_POKER_ERRORS = [
   { test: (m) => m === "Display name cannot be empty.", text: "Please enter a display name." },
   { test: (m) => m === "Display name cannot exceed 40 characters.", text: "That name is too long — please use 40 characters or fewer." },
   { test: (m) => m === "That name is not allowed. Choose another.", text: "That name isn't allowed — try a different one." },
-  // A table that keeps each player's history (see the seat choice): sign in first, finish the profile, and no seat after the start.
-  { test: (m) => m === "This table keeps your history: sign in with your URBANO Gaming account to take a seat.", text: "Sign in with your URBANO account to sit at this table." },
+  // Every table needs an account (sign in first, finish the profile); a table that keeps history also takes nobody new after the start.
+  { test: (m) => m === "Sign in with your URBANO Gaming account to sit at this table.", text: "Sign in with your URBANO account to sit at this table." },
   { test: (m) => m === "Finish your URBANO Gaming profile before taking a seat at this table.", text: "Finish your URBANO profile first, then try again." },
   { test: (m) => m === "This table keeps a record and its game has already started: no new players can sit down.", text: "This game has already started, so no new players can sit down." },
   // Leaving a table (leavePokerSeat): only before the first hand.
@@ -1774,7 +1778,7 @@ function openSeatPicker(roomCode, displayName) {
   }
   const options = {
     roomCode,
-    // At a table that keeps history: the account's name (the seat is taken under it) and the way to sign in.
+    // The account's name (the seat is taken under it) and the way to sign in: nobody sits down without an account.
     accountName,
     signIn: () => {
       if (typeof UrbanoAuth !== "undefined" && typeof UrbanoAuth.openSignIn === "function") UrbanoAuth.openSignIn({ mode: "login" });
@@ -1786,32 +1790,20 @@ function openSeatPicker(roomCode, displayName) {
       window.open("/profile.html#poker", "_blank", "noopener");
     },
     // The module ignores further taps until this promise settles.
-    onPick: async (seatNumber, info) => {
+    onPick: async (seatNumber) => {
       renderNotice(null);
       back.disabled = toTable.disabled = true; // the join is on its way: leaving now could leave a chair taken by nobody
-      // A table that keeps history is joined with the account (never as a guest); an ordinary table is joined without it.
-      const keepsHistory = !!(info && info.recordsHistory);
-      const accessToken = keepsHistory ? await accountAccessToken() : null;
-      if (keepsHistory && !accessToken) {
+      // Nobody sits down without an account (Founder, 2026-12-27), at any table: the join carries it, and the server seats the player
+      // under the account's own name, not under one typed here.
+      const accessToken = await accountAccessToken();
+      if (!accessToken) {
         if (visit === seatVisit) {
           back.disabled = toTable.disabled = false;
           renderNotice({ category: "validation", message: "Sign in with your URBANO account to sit at this table." });
         }
         return;
       }
-      const join = (token) => PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken, token);
-      let r = await join(accessToken);
-      // Accounts keep their names: a refused one is sent once more with the account, which lets its own through and no other.
-      if (!keepsHistory && r.json?.code === "NAME_NOT_ALLOWED" && visit === seatVisit) {
-        const token = await accountAccessToken();
-        if (token && visit === seatVisit) r = await join(token);
-      }
-      // The account's own name already sits here (the key of that seat lived in a tab that was closed): sent once more with the
-      // account, which the table then seats as "Name 2". The name field is locked, so there is no other way for the person to get in.
-      if (!keepsHistory && lockedAccountName && r.json?.error === "This display name is already seated at this table." && visit === seatVisit) {
-        const token = await accountAccessToken();
-        if (token && visit === seatVisit) r = await join(token);
-      }
+      const r = await PokerParticipant.joinPokerTable(roomCode, displayName, seatNumber, creatorFor(roomCode)?.hostToken, accessToken);
       if (visit !== seatVisit) return;
       back.disabled = toTable.disabled = false;
       show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
@@ -4399,7 +4391,7 @@ async function joinSession() {
       return;
     }
     // A table module without the seat choice (an old cached copy) joins as before, into the lowest free chair.
-    const r = await PokerParticipant.joinPokerTable(roomCode, displayName, undefined, ownTable?.hostToken);
+    const r = await PokerParticipant.joinPokerTable(roomCode, displayName, undefined, ownTable?.hostToken, await accountAccessToken());
     show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
     if (r.status === 201) {
       renderNotice(null);

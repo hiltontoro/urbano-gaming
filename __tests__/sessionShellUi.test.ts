@@ -79,8 +79,8 @@ const HOST_TOGGLED_IDS = [
   "btn-lock-lobby-compact", "primaryActionBar", "turnTypeSelector", "triviaFinalResultsBanner", "quizFinalResultsBanner",
   "btn-turn-type-open-response", "btn-turn-type-trivia", "btn-turn-type-quiz", "btn-turn-type-voting", "votingCandidatesInput",
   "promptCard", "progressCard", "resultsCard", "votingResultsCard", "standingsCard", "winnerBanner", "quizCard", "pokerTableEndedBanner",
-  "btn-poker-open", "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "btn-poker-new-table", "duelCard", "duelSetupState", "duelActiveState", "duelLastResult",
-  "duelMultipleChoiceFields", "duelMathDuelFields", "duelPulseFields", "syncDebugPanel", "devInfoCard", "debugOutputDetails",
+  "btn-poker-open", "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "btn-poker-new-table", "duelCard", "duelActiveState",
+  "syncDebugPanel", "devInfoCard", "debugOutputDetails",
 ];
 const PARTICIPANT_TOGGLED_IDS = [
   "status-banner", "join-panel", "game-panels", "poker-panels", "poker-seat-panel", "state-card", "promptCard", "quizCard", "quizCompleteCard", "duelCard",
@@ -244,8 +244,6 @@ describe("host controls dock", () => {
     "progressCard",
     "turnTypeSelector",
     "duelDock",
-    "btn-start-duel",
-    "duelSetupHint",
     "btn-resolve-duel",
     "duelExceptionalControls",
   ])("holds #%s, so the lifecycle controls share one place", (id) => {
@@ -619,7 +617,7 @@ describe("participant.html: the seat is chosen before joining", () => {
 
   it("joins nobody until a free seat is tapped; a seat taken meanwhile redraws the choice", async () => {
     const server = joinServer();
-    const page = await loadWhole("participant.html", server.respond);
+    const page = await loadWhole("participant.html", server.respond, { account: account("Maya") });
     await typeAndJoin(page);
     expect([page.display("join-panel"), page.display("poker-seat-panel"), page.posts().length]).toEqual(["none", "block", 0]);
 
@@ -637,45 +635,47 @@ describe("participant.html: the seat is chosen before joining", () => {
     server.joins.push(() => ({ status: 201, json: SEAT }));
     await tap(page, 2);
     expect(page.posts()[1].body).toEqual({ displayName: "Maya", seatNumber: 2 });
+    expect(page.posts().map((call) => call.auth)).toEqual(["Bearer account-token", "Bearer account-token"]); // every join is the account's
     expect([page.display("poker-seat-panel"), page.display("poker-panels")]).toEqual(["none", "block"]);
     expect(page.byId("poker-seat-picker").innerHTML).toBe("");
     expect(JSON.parse(page.w.sessionStorage.getItem("urbano_poker_seat"))).toEqual(SEAT);
     expect(page.byId("poker-container").querySelector("#poker-chrome .pk-ring")).not.toBeNull();
   });
 
-  it("sends a name the table refuses once more with the account, which keeps its own name, and only then", async () => {
+  it("nobody sits down without the account: a chair is sent once, with it, and a refusal is never sent again", async () => {
     const refused = () => ({ status: 400, json: { error: "That name is not allowed. Choose another.", code: "NAME_NOT_ALLOWED" } });
+    // signed in: one join, carrying the account (the server seats it under the account's own name)
     const own = joinServer();
     const signedIn = await loadWhole("participant.html", own.respond, { account: account("Maya") });
     await typeAndJoin(signedIn);
-    own.joins.push(refused, () => ({ status: 201, json: SEAT }));
+    own.joins.push(() => ({ status: 201, json: SEAT }));
     await tap(signedIn, 0);
-    expect(signedIn.posts().map((call) => call.auth)).toEqual([undefined, "Bearer account-token"]);
-    expect(signedIn.posts()[1].body).toEqual({ displayName: "Maya", seatNumber: 0 });
+    expect(signedIn.posts().map((call) => call.auth)).toEqual(["Bearer account-token"]);
     expect(signedIn.display("poker-panels")).toBe("block");
 
-    // Refused with the account too (the name is not its own): back to the form, with no third try.
-    const other = joinServer();
-    const stillRefused = await loadWhole("participant.html", other.respond, { account: account("Sofia") });
-    await typeAndJoin(stillRefused);
-    other.joins.push(refused, refused);
-    await tap(stillRefused, 0);
-    expect([stillRefused.posts().length, stillRefused.display("join-panel")]).toEqual([2, "block"]);
+    // whatever the refusal, it is the answer: nothing is sent a second time
+    for (const [refusal, shown] of [[refused, "join-panel"], [() => ({ status: 409, json: { error: "That seat is already taken." } }), "poker-seat-panel"]] as const) {
+      const other = joinServer();
+      const page = await loadWhole("participant.html", other.respond, { account: account("Maya") });
+      await typeAndJoin(page);
+      other.joins.push(refusal);
+      await tap(page, 0);
+      expect([page.posts().length, page.display(shown)]).toEqual([1, "block"]);
+    }
 
-    // Any other refusal is never sent again, and never with the account.
-    const busy = joinServer();
-    const taken = await loadWhole("participant.html", busy.respond, { account: account("Maya") });
-    await typeAndJoin(taken);
-    busy.joins.push(() => ({ status: 409, json: { error: "That seat is already taken." } }));
-    await tap(taken, 0);
-    expect(taken.posts().map((call) => call.auth)).toEqual([undefined]);
-
-    const guest = joinServer();
-    const signedOut = await loadWhole("participant.html", guest.respond);
-    await typeAndJoin(signedOut);
-    guest.joins.push(refused);
-    await tap(signedOut, 0);
-    expect([signedOut.posts().length, signedOut.display("join-panel")]).toEqual([1, "block"]);
+    // signed out (or an account that cannot be read): the chair asks for the account and sends nothing at all
+    for (const noAccount of [account(null), undefined]) {
+      const guest = joinServer();
+      const page = await loadWhole("participant.html", guest.respond, noAccount ? { account: noAccount } : {});
+      await typeAndJoin(page);
+      guest.joins.push(() => ({ status: 201, json: SEAT }));
+      await tap(page, 0);
+      expect(page.posts()).toHaveLength(0);
+      expect(page.display("status-banner")).toBe("block");
+      expect(page.byId("status-banner").textContent).toBe("Sign in with your URBANO account to sit at this table.");
+      expect(page.w.sessionStorage.getItem("urbano_poker_seat")).toBeNull();
+      expect(page.display("poker-seat-panel")).toBe("block"); // the chairs stay, to be tapped again after signing in
+    }
   });
 
   it("«My poker history» opens the profile in a tab of its own, and the player keeps the seat choice they were looking at", async () => {
@@ -703,7 +703,7 @@ describe("participant.html: the seat is chosen before joining", () => {
 
   it("a refused name goes back to the form with what was typed; Join a different room puts the choice away", async () => {
     const server = joinServer();
-    const page = await loadWhole("participant.html", server.respond);
+    const page = await loadWhole("participant.html", server.respond, { account: account("Maya") });
     await typeAndJoin(page);
     server.joins.push(() => ({ status: 409, json: { error: "This display name is already seated at this table." } }));
     await tap(page, 0);
@@ -756,6 +756,26 @@ describe("participant.html: the seat is chosen before joining", () => {
 });
 
 describe("poker-table.html: the seat is chosen before joining", () => {
+  it("this page has no sign-in: the server's account refusal sends the player back to the form, with the way to the main page", async () => {
+    const words = "Sign in with your URBANO Gaming account to sit at this table.";
+    const page = await loadWhole("poker-table.html", (url, method) => {
+      if (url.endsWith("/ABC234/seats")) return { status: 200, json: { maxSeats: 5, seats: [] } };
+      if (method === "POST") return { status: 401, json: { code: "POKER_ACCOUNT_REQUIRED", error: words } };
+      return { status: 200, json: idleTable([player(2, "Maya")]) };
+    });
+    page.byId("join-room-code").value = "abc234";
+    page.byId("join-display-name").value = "Maya";
+    page.byId("btn-join").click();
+    await settle();
+    (page.w.document.querySelector('#seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect([page.display("join-card"), page.display("seat-card"), page.display("table-card")]).toEqual(["block", "none", "none"]);
+    expect(page.byId("join-msg").textContent).toBe(words);
+    const link = page.byId("poker-history-entry");
+    expect(link.style.display).toBe("");
+    expect(link.querySelector("a")!.getAttribute("href")).toBe("/participant.html");
+  });
+
   it("shows the seats on Join, joins on the tap, and draws the table", async () => {
     const page = await loadWhole("poker-table.html", (url, method) => {
       if (url.endsWith("/ABC234/seats")) return { status: 200, json: { maxSeats: 5, seats: [] } };
@@ -979,15 +999,30 @@ describe("participant.html: the creator uses the same table screen", () => {
     expect(kept(page.w, "urbano_poker_host_seat")).toEqual(SEAT);
   });
 
-  it("without an account name the form waits with the code filled in, and the join still carries the key", async () => {
-    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234", session: key(true) });
-    expect([page.display("join-panel"), page.byId("p-roomCode").value]).toEqual(["block", "ABC234"]);
+  it("the creator's room link with an account goes straight to the chairs, and the join carries the key and the account", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234", session: key(true), account: account("Maya") });
+    expect([page.display("join-panel"), page.display("poker-seat-panel"), page.posts().length]).toEqual(["none", "block", 0]);
+    (page.w.document.querySelector('#poker-seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
+    await settle();
+    expect(page.posts()[0].body).toEqual({ displayName: "Maya", seatNumber: 2, hostToken: "h" });
+    expect(page.posts()[0].auth).toBe("Bearer account-token");
+  });
+
+  it("the creator's room link without an account waits on the form with the code filled in", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234", session: key(true), account: account(null) });
+    expect([page.display("join-panel"), page.byId("p-roomCode").value, page.posts().length]).toEqual(["block", "ABC234", 0]);
+  });
+
+  it("the creator without an account is asked for one before taking a chair, and the key is not sent anywhere", async () => {
+    const page = await loadWhole("participant.html", server(), { query: "?code=ABC234", session: key(true), account: account(null) });
     page.byId("p-displayName").value = "Maya";
     await page.w.joinSession();
     await settle();
     (page.w.document.querySelector('#poker-seat-picker button[data-seat="2"]') as HTMLButtonElement).click();
     await settle();
-    expect(page.posts()[0].body).toEqual({ displayName: "Maya", seatNumber: 2, hostToken: "h" });
+    expect(page.posts()).toHaveLength(0);
+    expect(page.byId("status-banner").textContent).toBe("Sign in with your URBANO account to sit at this table.");
+    expect(kept(page.w, "urbano_poker_host")).toEqual(HOST_KEY(true)); // the key stays for when they come back signed in
   });
 
   it("leaving the room keeps the creator's way back: the code alone returns them to their chair", async () => {
@@ -1112,7 +1147,7 @@ describe("participant.html: the creator uses the same table screen", () => {
     ["This poker table already has the maximum number of seats filled.", "none"],
   ])("after a refusal (%s) the pointer to Host shows only for a taken name", async (error, shown) => {
     const refusing: Respond = (url, method) => (method === "POST" ? { status: 409, json: { error } } : server()(url, method));
-    const page = await loadWhole("participant.html", refusing);
+    const page = await loadWhole("participant.html", refusing, { account: account("Sam") });
     expect(page.display("poker-own-table")).toBe("none");
     page.byId("p-roomCode").value = "abc234";
     page.byId("p-displayName").value = "Sam";

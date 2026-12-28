@@ -35,6 +35,13 @@ const nextConfig = {
         destination: "https://gaming.urbanohn.com/:path",
         permanent: false,
       },
+      // The hosted Duel was retired (ADR-040): its old address opens the duel two people play on their own.
+      {
+        source: "/host.html",
+        has: [{ type: "query", key: "experience", value: "duel" }],
+        destination: "/duelo",
+        permanent: false,
+      },
       {
         source: "/community-voting-round.html",
         has: [{ type: "query", key: "c", value: "94297d45-986a-423c-a1e9-9438bf1127c5" }],

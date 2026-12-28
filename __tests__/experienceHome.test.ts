@@ -128,7 +128,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
     // Organizer Access is a button with no address: where it leads is decided when it is pressed (homeCompetitionsEntries.test.ts)
     // The links come in the page's own order: Poker has its own section after the featured experiences, URBANO Race and URBANO Rutas joined the minigames,
     // and the informational Tickets card comes last (records of 2026-12-17).
-    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/host.html?experience=duel", "/ajedrez.html", "/linea.html?juego=tictactoe", "/duelo.html", "/radar.html", "/linea.html?juego=cuatro", "/cruza.html", "/palabra.html", "/rutas.html", "/towers.html", "/sumazo.html", "/sudoku.html", "/tickets.html"]);
+    expect(Array.from(main.querySelectorAll("a[href]")).map((a) => a.getAttribute("href"))).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/duelo.html?categoria=matematicas", "/ajedrez.html", "/linea.html?juego=tictactoe", "/duelo.html", "/radar.html", "/linea.html?juego=cuatro", "/cruza.html", "/palabra.html", "/rutas.html", "/towers.html", "/sumazo.html", "/sudoku.html", "/tickets.html"]);
     expect(Array.from(main.querySelectorAll("a:not([href])")).map((a) => a.getAttribute("data-href"))).toEqual([]);
     const name = (b: Element) => b.id || b.getAttribute("data-lang") || b.getAttribute("data-account-action")
       || (b.hasAttribute("data-account-open") ? "account-open" : b.hasAttribute("data-account-close") ? "account-close" : b.hasAttribute("data-menu-close") ? "menu-close" : b.className.split(" ").pop());
@@ -457,7 +457,7 @@ describe("no link on any of the five pages leads nowhere", () => {
     }
   });
 
-  it("the only links from the experience pages into the application are Score's two, the host/join pair on Trivia and Poker, and the duel room, Competitions and applying on the Home (and the featured card's two, which exist only once the server says so)", () => {
+  it("the only links from the experience pages into the application are Score's two, the host/join pair on Trivia and Poker, and Competitions and applying on the Home (and the featured card's two, which exist only once the server says so)", () => {
     const APP = /trivia-organizar\.html|host\.html|participant\.html|poker-(host|table)|trivia-playtest|quiz-playtest|become-a-host|competitions|soccer-predictions|community-voting|\/api\//;
     for (const file of ALL_PAGES) {
       const hits = references(file).filter((r) => r.tag === "a" && APP.test(r.value)).map((r) => r.value);
@@ -465,7 +465,7 @@ describe("no link on any of the five pages leads nowhere", () => {
         "score.html": ["/soccer-predictions.html", "/soccer-predictions.html#historial"],
         "trivia.html": ["/trivia-organizar.html", "/participant.html"],
         "poker.html": ["/host.html?experience=poker", "/participant.html"],
-        "index.html": ["/competitions.html#como-funciona", "/become-a-host.html", "/host.html?experience=duel"],
+        "index.html": ["/competitions.html#como-funciona", "/become-a-host.html"],
       };
       expect(hits, file).toEqual(allowed[file] ?? []);
     }

@@ -276,77 +276,25 @@ const youSides = (arena: Element) => marked(arena, "you");
 // host.html
 // ===============================================================================================================================
 
-describe("host.html — Duel setup: last result and competitor selects", () => {
-  const summaries: Array<[string, (a: string, b: string) => string]> = [
-    ["WON_LOST", (a, b) => `${a} won (${a} vs ${b}).`],
-    ["FORFEIT", (a, b) => `${a} won by forfeit (${a} vs ${b}).`],
-    ["DRAW", (a, b) => `Draw (${a} vs ${b}).`],
-    ["VOID", (a, b) => `Void — no result (${a} vs ${b}).`],
-    ["CANCELLED", (a, b) => `Cancelled (${a} vs ${b}).`],
-  ];
-
-  it.each(summaries)("shows the last Duel (%s) with both names as literal text", async (terminalResolution, expected) => {
-    const h = await loadPage("host", model([]));
-    for (const { i, a, b } of PAIRS) {
-      await h.show(model(roster(a, b), { duelHistory: [completed({ duelId: `d-${i}`, terminalResolution, winnerParticipantId: "p-a" })] }));
-      const strip = h.byId("duelLastResult");
-      expect(strip.style.display).toBe("block");
-      expect(inertnessProblems(h.win, strip, ["div"]), a).toEqual([]);
-      expect(strip.children).toHaveLength(1);
-      expect(strip.children[0].className).toBe("room-code-hint");
-      expect(strip.children[0].children).toHaveLength(0);
-      expect(strip.children[0].textContent).toBe(`Last Duel: ${expected(a, b)}`);
-    }
-  });
-
-  it("lists every name as the literal text of its own option in both selects, and keeps the host's picks across polls", async () => {
-    const people = VALUES.map((displayName, i) => ({ participantId: `p-${i}`, displayName }));
-    const h = await loadPage("host", model(people));
-    const selects = ["duelCompetitorA", "duelCompetitorB"].map((id) => h.byId(id) as HTMLSelectElement);
-    for (const select of selects) {
-      expect(inertnessProblems(h.win, select, ["option"])).toEqual([]);
-      expect(texts(select.options)).toEqual(["Select…", ...VALUES]);
-      expect(Array.from(select.options).map((o) => o.value)).toEqual(["", ...people.map((p) => p.participantId)]);
-      expect(Array.from(select.options).every((o) => o.children.length === 0)).toBe(true);
-      expect(select.value).toBe("");
-    }
-    expect(selects[0].options[1]).not.toBe(selects[1].options[1]);
-
-    selects[0].value = "p-0";
-    selects[1].value = "p-3";
-    for (let i = 0; i < 3; i++) await h.show(model(people));
-    expect(selects.map((s) => s.value)).toEqual(["p-0", "p-3"]);
-
-    // A competitor who is no longer on the roster is dropped from the pick, not carried over.
-    await h.show(model(people.slice(1)));
-    expect(selects.map((s) => s.value)).toEqual(["", "p-3"]);
-  });
-});
-
 describe("host.html — Duel controls in the Host controls dock", () => {
   const shown = (h: any, ids: string[]) => ids.map((id) => h.byId(id).style.display);
-  const DOCK = ["duelDock", "duelDockSetup", "duelDockActive"];
+  const DOCK = ["duelDock", "duelDockActive", "duelCard"];
 
-  it("offers Start between Duels, then only the active controls, and nothing once the session ends", async () => {
+  it("offers no way to start a Duel: only one already under way shows its controls, until it ends (ADR-040)", async () => {
     const people = roster("Ana", "Beto");
-    const h = await loadPage("host", model(people));
-    expect(shown(h, DOCK)).toEqual(["block", "block", "none"]);
-    expect((h.byId("btn-start-duel") as HTMLButtonElement).disabled).toBe(true);
-    expect(h.byId("duelSetupHint").textContent).toBe("Select both competitors.");
+    const h = await loadPage("host", model(people)); // a session that declared DUEL, between turns
+    expect(shown(h, DOCK)).toEqual(["none", "none", "none"]);
+    for (const gone of ["btn-start-duel", "duelSetupState", "duelDockSetup", "duelCompetitorA"]) {
+      expect(h.win.document.getElementById(gone), gone).toBeNull();
+    }
 
     await h.show(model(people, { activeDuel: duel({ multipleChoice: multipleChoice("Q", ["1", "2"]) }) }));
-    expect(shown(h, DOCK)).toEqual(["block", "none", "block"]);
+    expect(shown(h, DOCK)).toEqual(["block", "block", "block"]);
 
+    await h.show(model(people));
+    expect(shown(h, DOCK)).toEqual(["none", "none", "none"]);
     await h.show(model(people, { state: "SESSION_COMPLETE" }));
-    expect(shown(h, ["duelDock", "duelCard"])).toEqual(["none", "none"]);
-  });
-
-  it("shows no Duel controls in a session that never declared a Duel, or while the lobby is open", async () => {
-    const people = roster("Ana", "Beto");
-    const h = await loadPage("host", model(people, { declaredCapabilities: ["TRIVIA"] }));
-    expect(shown(h, ["duelDock", "duelCard"])).toEqual(["none", "none"]);
-    await h.show(model(people, { state: "LOBBY_OPEN" }));
-    expect(shown(h, ["duelDock", "duelCard"])).toEqual(["none", "none"]);
+    expect(shown(h, DOCK)).toEqual(["none", "none", "none"]);
   });
 });
 
