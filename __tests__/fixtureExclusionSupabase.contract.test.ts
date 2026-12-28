@@ -188,7 +188,8 @@ describe("public list: the verified fixtures are left out before anything that d
     await unseed();
 
     expect(before.value.matches).toHaveLength(base.publicMatches + 37); // 34 non-cancelled fixtures + 3 legitimate
-    expect(after.rest).toBeLessThan(before.rest / 5);
+    // the list is read in batches, so the number of requests no longer depends on how many matches are listed
+    expect(after.rest).toBe(before.rest);
     console.log("PUBLIC LIST  GET /matches  PostgREST requests: without the exclusion =", before.rest, "| with it =", after.rest, "|| local wall ms:", before.ms, "->", after.ms);
   }, 120_000);
 
