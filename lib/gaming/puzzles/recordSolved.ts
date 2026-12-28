@@ -29,8 +29,8 @@ function runResult(claim: SumazoRunClaim): { score: number; tile: number } | nul
 /**
  * Saves what `claims` can prove for one member; anything that does not check out is skipped without saving. An attempt counts
  * when the game's own record says it was completed and its scenario is a level of the list; a Sumazo level when its moves,
- * played again, reach the goal within the limit; a Sudoku level when its numbers, put again, fill the board before the third
- * mistake. A repeated claim changes nothing unless it was better. A storage failure throws, so the caller keeps its claims and
+ * played again, reach the goal within the limit; a Sudoku level when its numbers, put again, fill the board (its time, which
+ * only decides the stars, is the phone's). A repeated claim changes nothing unless it was better. A storage failure throws, so the caller keeps its claims and
  * can send them again.
  */
 export async function recordSolved(
@@ -42,7 +42,7 @@ export async function recordSolved(
   for (const claim of claims) {
     if (claim.game === "sudoku") {
       const level = findSudokuLevel(claim.levelId);
-      const moves = level ? sudokuSolvedIn(level, claim.path) : null;
+      const moves = level ? sudokuSolvedIn(level, claim.path, claim.seconds) : null;
       if (!level || moves === null) continue;
       await deps.progress.recordSolved({ gamingMemberId, game: "sudoku", levelId: level.scenarioId, bestMoves: moves });
       saved += 1;

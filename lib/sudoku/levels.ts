@@ -10,15 +10,19 @@ export interface SudokuLevel {
   puzzle: string;
   /** The only way to fill it. */
   solution: string;
-  /** 1: a solve counts 1 plus its mistakes, and one without any earns the star. */
+  /** Solving within this many seconds wins the first star; without a wrong number too, the second. */
+  starSeconds: number;
+  /** 1: what the best solve is saved as (two stars). */
   knownMinimumMoves: number;
 }
 
 /** One number put on the board: the square (0 to 80, row by row) and the number (1 to 9). */
 export type SudokuEntry = [number, number];
 
-/** With this many wrong numbers the level is lost. public/sudoku.js counts the same. */
-export const MAX_MISTAKES = 3;
+/** Each wrong number adds this to the time of a solve, so trying numbers one by one does not pay. public/sudoku.js too. */
+export const MISTAKE_SECONDS = 30;
+/** The longest time a phone reports; past a level's own time it only matters that it is past it. */
+export const MAX_SECONDS = 999999;
 
 export const SUDOKU_LEVELS: SudokuLevel[] = levels;
 
@@ -36,11 +40,12 @@ export function isEntries(path: unknown, max: number): path is SudokuEntry[] {
 }
 
 /**
- * What a level was solved in, as the list counts it (1 plus the wrong numbers), or null when `path` does not solve it.
- * The numbers are put in the order given: a right one fills its square for good, a wrong one is a mistake, and the third
- * mistake ends the level.
+ * What a solve is saved as, or null when `path` does not solve the level: 1 for two stars (within the level's time and with no
+ * wrong number), 2 for one (within the time), 3 for none. The numbers are put in the order given: a right one fills its square
+ * for good, a wrong one is a mistake. `seconds` is what the phone's clock ran, without the mistakes' penalty, and is the
+ * phone's word: nothing but the star hangs on it. Without it there is no star.
  */
-export function solvedIn(level: SudokuLevel, path: readonly SudokuEntry[]): number | null {
+export function solvedIn(level: SudokuLevel, path: readonly SudokuEntry[], seconds?: number): 1 | 2 | 3 | null {
   const filled = level.puzzle.split("").map(Number);
   let open = filled.filter((digit) => digit === 0).length;
   let mistakes = 0;
@@ -49,7 +54,9 @@ export function solvedIn(level: SudokuLevel, path: readonly SudokuEntry[]): numb
     if (level.solution[cell] === String(digit)) {
       filled[cell] = digit;
       open -= 1;
-    } else if (++mistakes >= MAX_MISTAKES) return null;
+    } else mistakes += 1;
   }
-  return open === 0 ? 1 + mistakes : null;
+  if (open) return null;
+  if (seconds === undefined || seconds + mistakes * MISTAKE_SECONDS > level.starSeconds) return 3;
+  return mistakes ? 2 : 1;
 }

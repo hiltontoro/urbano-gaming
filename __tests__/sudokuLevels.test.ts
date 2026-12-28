@@ -6,7 +6,7 @@ import { InMemoryPuzzleProgressRepository } from "../lib/gaming/puzzles/db/inMem
 import { readClaims } from "../lib/gaming/puzzles/readClaims";
 import { recordSolved } from "../lib/gaming/puzzles/recordSolved";
 import { MAX_LEVEL_MOVES } from "../lib/gaming/puzzles/types";
-import { findSudokuLevel, SUDOKU_LEVELS, solvedIn, type SudokuEntry, type SudokuLevel } from "../lib/sudoku/levels";
+import { findSudokuLevel, MAX_SECONDS, MISTAKE_SECONDS, SUDOKU_LEVELS, solvedIn, type SudokuEntry, type SudokuLevel } from "../lib/sudoku/levels";
 
 /** The 60 levels of URBANO Sudoku, and what the server takes as proof that one was solved. */
 
@@ -51,6 +51,11 @@ describe("the list of levels", () => {
     expect(SUDOKU_LEVELS.map((level) => level.tier)).toEqual(generator.TIERS.flatMap((tier: string) => Array(generator.SIZES[tier]).fill(tier)));
     expect(new Set(SUDOKU_LEVELS.map((level) => level.puzzle)).size).toBe(60);
     expect(new Set(SUDOKU_LEVELS.map((level) => level.knownMinimumMoves))).toEqual(new Set([1]));
+    // each tier has its time for the star, longer the harder the tier
+    expect(SUDOKU_LEVELS.map((level) => level.starSeconds)).toEqual(SUDOKU_LEVELS.map((level) => generator.STAR_SECONDS[level.tier]));
+    const times = generator.TIERS.map((tier: string) => generator.STAR_SECONDS[tier]);
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+    expect(new Set(times).size).toBe(times.length);
   });
 
   it("each board has exactly one solution, the one it carries", () => {
@@ -93,11 +98,18 @@ describe("what the server takes as a solved level", () => {
   const level = SUDOKU_LEVELS[0];
   const [first, second] = empties(level);
 
-  it("counts 1 plus the mistakes made on the way, and no level finished with three of them", () => {
-    expect(solvedIn(level, solve(level))).toBe(1);
-    expect(solvedIn(level, [wrong(level, first), ...solve(level)])).toBe(2);
-    expect(solvedIn(level, [wrong(level, first), wrong(level, second), ...solve(level)])).toBe(3);
-    expect(solvedIn(level, [wrong(level, first), wrong(level, first), wrong(level, second), ...solve(level)])).toBeNull();
+  it("gives two stars within the time with no wrong number, one within the time, none past it", () => {
+    const limit = level.starSeconds;
+    expect(solvedIn(level, solve(level), limit)).toBe(1);
+    expect(solvedIn(level, solve(level), limit + 1)).toBe(3);
+    expect(solvedIn(level, solve(level))).toBe(3); // no time told: no star
+    // each wrong number adds its seconds, and takes the second star
+    expect(solvedIn(level, [wrong(level, first), ...solve(level)], limit - MISTAKE_SECONDS)).toBe(2);
+    expect(solvedIn(level, [wrong(level, first), ...solve(level)], limit - MISTAKE_SECONDS + 1)).toBe(3);
+    // however many there are, they end nothing
+    const many = empties(level).slice(0, 10).map((cell) => wrong(level, cell));
+    expect(solvedIn(level, [...many, ...solve(level)], 60)).toBe(2);
+    expect(solvedIn(level, [...many, ...many, ...solve(level)], 60)).toBe(3);
   });
 
   it("refuses a board left unfinished, a square that is already filled, a number after the end and numbers out of range", () => {
@@ -114,7 +126,9 @@ describe("what the server takes as a solved level", () => {
   it("reads a claim only in its full shape, and keeps only its fields", () => {
     const claim = { game: "sudoku", levelId: level.scenarioId, path: solve(level) };
     expect(readClaims({ claims: [{ ...claim, gamingMemberId: "other", bestMoves: 1 }] })).toEqual([claim]);
+    expect(readClaims({ claims: [{ ...claim, seconds: 95 }] })).toEqual([{ ...claim, seconds: 95 }]);
     for (const bad of [
+      { ...claim, seconds: -1 }, { ...claim, seconds: 1.5 }, { ...claim, seconds: "95" }, { ...claim, seconds: MAX_SECONDS + 1 },
       { game: "sudoku", path: claim.path }, { ...claim, levelId: "x".repeat(41) }, { ...claim, path: [] },
       { ...claim, path: [[0, 0]] }, { ...claim, path: [[81, 1]] }, { ...claim, path: [[0]] }, { ...claim, path: "1234" },
       { ...claim, path: Array(MAX_LEVEL_MOVES + 1).fill([0, 1]) },
@@ -123,11 +137,11 @@ describe("what the server takes as a solved level", () => {
     }
   });
 
-  it("saves the level with its count, keeps the best one and skips what does not solve it", async () => {
+  it("saves the level with its stars, keeps the best and skips what does not solve it", async () => {
     const progress = new InMemoryPuzzleProgressRepository();
     const none = { getAttempt: async () => null };
-    const save = (path: SudokuEntry[], levelId = level.scenarioId) =>
-      recordSolved({ progress, attempts: { towers: none, rutas: none } }, "ana", [{ game: "sudoku", levelId, path }]);
+    const save = (path: SudokuEntry[], levelId = level.scenarioId, seconds = 60) =>
+      recordSolved({ progress, attempts: { towers: none, rutas: none } }, "ana", [{ game: "sudoku", levelId, path, seconds }]);
 
     expect(await save(solve(level).slice(1))).toEqual({ saved: 0 });
     expect(await save(solve(level), "sudoku-999")).toEqual({ saved: 0 });
@@ -136,7 +150,7 @@ describe("what the server takes as a solved level", () => {
     expect(await save([wrong(level, first), ...solve(level)])).toEqual({ saved: 1 });
     expect(await progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: level.scenarioId, bestMoves: 2 }]);
     await save(solve(level));
-    await save([wrong(level, first), wrong(level, second), ...solve(level)]);
+    await save(solve(level), level.scenarioId, level.starSeconds + 1); // a slow one later takes nothing away
     expect(await progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: level.scenarioId, bestMoves: 1 }]);
     expect(findSudokuLevel(level.scenarioId)).toBe(level);
   });

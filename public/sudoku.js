@@ -2,8 +2,9 @@
  * URBANO Sudoku (public/sudoku.html): levels to solve, each harder than the one before.
  *
  * The level list and the progress are /puzzleLevels.js. A number is checked against the level's solution the moment it is put:
- * a right one stays, a wrong one shows in red and counts as a mistake, and the third mistake ends the level. What reaches the
- * server when a level is solved is the numbers put, which it puts again (lib/sudoku/levels.ts).
+ * a right one stays, a wrong one shows in red and adds time to the clock. Each level has a time: solving within it wins a
+ * star, and without any wrong number too, a second one. What reaches the server when a level is solved is the numbers put,
+ * which it puts again, and the clock's seconds, which it takes as told (lib/sudoku/levels.ts).
  * It is played with an account: what is left half done on a phone belongs to whoever was signed in.
  * The words are written in English; /puzzleLanguage.js shows them in Spanish.
  */
@@ -11,7 +12,10 @@
   'use strict';
 
   var CELLS = 81;
-  var MAX_MISTAKES = 3; // lib/sudoku/levels.ts
+  var MISTAKE_SECONDS = 30; // lib/sudoku/levels.ts
+  var MAX_SECONDS = 999999; // lib/sudoku/levels.ts
+  var MAX_ENTRIES = 400; // the longest proof the server reads: MAX_LEVEL_MOVES of lib/gaming/puzzles/types.ts
+  var TICK_MS = 250;
   var BOARDS_KEY = 'urbano.sudoku.boards.'; // + member id: the levels left half done on this phone
   var OPEN_KEY = 'urbano.sudoku.open'; // sessionStorage: the level on screen, to come back to after a reload
   var AGAIN_MS = 3000; // how long a second tap of «Restart» is waited for
@@ -47,7 +51,11 @@
   var values, given, wrong, notes; // one entry per square
   var path = []; // every number put, right or wrong: the proof of a solve
   var mistakes = 0;
-  var over = null; // null while playing; 'won' or 'lost'
+  var over = false; // true once the board is solved
+  var spent = 0; // milliseconds on this level before the clock last started
+  var since = null; // when it last started; null while it is stopped
+  var ticking = null;
+  var counted = -1; // the last whole second the board was saved at
   var selected = null;
   var noting = false;
   var againTimer = null;
@@ -55,6 +63,9 @@
   // ---- the board ------------------------------------------------------------------------------------------------------------
 
   function blank(chosen) {
+    stopClock();
+    spent = 0;
+    counted = -1;
     level = chosen;
     values = chosen.puzzle.split('').map(Number);
     given = values.map(Boolean);
@@ -62,7 +73,7 @@
     notes = values.map(function () { return 0; });
     path = [];
     mistakes = 0;
-    over = null;
+    over = false;
     selected = null;
     noting = false;
   }
@@ -82,7 +93,7 @@
       var entry = kept.path[n];
       if (!Array.isArray(entry) || !isWhole(entry[0], 0, 80) || !isWhole(entry[1], 1, 9) || values[entry[0]]) return false;
       if (Number(level.solution.charAt(entry[0])) === entry[1]) values[entry[0]] = entry[1];
-      else if (++mistakes >= MAX_MISTAKES) return false;
+      else mistakes++;
       path.push([entry[0], entry[1]]);
     }
     (Array.isArray(kept.wrong) ? kept.wrong : []).forEach(function (one) {
@@ -94,6 +105,7 @@
     (Array.isArray(kept.notes) ? kept.notes : []).forEach(function (one) {
       if (Array.isArray(one) && isWhole(one[0], 0, 80) && isWhole(one[1], 1, 511) && !values[one[0]]) notes[one[0]] = one[1];
     });
+    if (typeof kept.ms === 'number' && kept.ms > 0) spent = kept.ms;
     return !complete();
   }
 
@@ -108,11 +120,43 @@
       if (wrong[i]) marked.push([i, values[i]]);
       if (notes[i]) noted.push([i, notes[i]]);
     }
-    if (over || (!path.length && !noted.length)) delete all[level.scenarioId];
-    else all[level.scenarioId] = { path: path, wrong: marked, notes: noted };
+    var ms = elapsed();
+    if (over || (!path.length && !noted.length && ms < 1000)) delete all[level.scenarioId];
+    else all[level.scenarioId] = { path: path, wrong: marked, notes: noted, ms: ms };
     write('localStorage', BOARDS_KEY + list.who(), all);
     write('sessionStorage', OPEN_KEY, over ? null : { who: list.who(), levelId: level.scenarioId });
   }
+
+  // ---- the clock ------------------------------------------------------------------------------------------------------------
+  // It runs while the board is on screen and the page is being looked at, and stops when the player leaves either one. It is
+  // kept with the half-done board, so going out and coming back does not start it again. «Restart» does.
+
+  /** The stretch running now. Never below zero, so a phone whose time is set back mid-game cannot take time away. */
+  function running() { return since === null ? 0 : Math.max(0, Date.now() - since); }
+  function elapsed() { return spent + running(); }
+  function seconds() { return Math.min(MAX_SECONDS, Math.floor(elapsed() / 1000)); }
+  /** What counts for the star: the clock plus the wrong numbers' penalty. */
+  function total() { return seconds() + mistakes * MISTAKE_SECONDS; }
+  function clockText(s) { return Math.floor(s / 60) + ':' + (s % 60 < 10 ? '0' : '') + (s % 60); }
+
+  function runClock() {
+    if (!level || over || since !== null || doc.hidden) return;
+    since = Date.now();
+    ticking = root.setInterval(tick, TICK_MS);
+  }
+  function stopClock() {
+    if (since === null) return;
+    spent = elapsed();
+    since = null;
+    root.clearInterval(ticking);
+  }
+  function tick() {
+    drawClock();
+    // Saved once a second, so a page closed without a warning loses next to nothing.
+    if (seconds() !== counted) { counted = seconds(); keep(); }
+  }
+  /** 2 within the level's time with no wrong number, 1 within the time, 0 past it. */
+  function starsWon() { return total() > level.starSeconds ? 0 : mistakes ? 1 : 2; }
 
   // ---- what a tap does ------------------------------------------------------------------------------------------------------
 
@@ -131,21 +175,27 @@
       notes[i] ^= bit(digit);
     } else {
       if (wrong[i] && values[i] === digit) return; // the same wrong number twice is one mistake
-      path.push([i, digit]);
       values[i] = digit;
       if (Number(level.solution.charAt(i)) === digit) {
+        path.push([i, digit]);
         wrong[i] = false;
         notes[i] = 0;
         for (var p = 0; p < CELLS; p++) if (sees(i, p)) notes[p] &= ~bit(digit);
-        if (complete()) over = 'won';
+        if (complete()) {
+          stopClock();
+          over = true;
+          selected = null; // the finished board is shown whole
+        }
       } else {
+        // Past this many wrong numbers no star is left to lose: the proof keeps room for the right ones.
+        if (path.length < MAX_ENTRIES - CELLS) path.push([i, digit]);
         wrong[i] = true;
-        if (++mistakes >= MAX_MISTAKES) over = 'lost';
+        mistakes++;
       }
-      if (over) selected = null; // the finished board is shown whole
     }
     keep();
-    if (over === 'won') list.solved(level.scenarioId, path.slice(), 1 + mistakes);
+    // Saved as 1 (two stars), 2 (one) or 3 (none): the server works out the same from the numbers and the seconds.
+    if (over) list.solved(level.scenarioId, path.slice(), 3 - starsWon(), seconds());
     draw();
   }
 
@@ -246,9 +296,27 @@
   function message() {
     if (over) return '';
     if (noting) return 'Notes on: numbers are written small.';
-    if (selected === null) return 'Tap a square, then a number. No mistakes wins the star ★.';
-    if (wrong[selected]) return 'That number does not go there.';
+    if (selected === null) return 'Tap a square, then a number. Finish in time to win the star ★.';
+    if (wrong[selected]) return 'That number does not go there. +30 seconds.';
     return '';
+  }
+
+  function drawClock() {
+    if (!level) return;
+    var late = total() > level.starSeconds;
+    setText($('clock'), clockText(total()));
+    setText($('goal'), late ? 'No ★' : '★ ' + clockText(level.starSeconds));
+    $('clock-line').className = 'sd-clock' + (late ? ' late' : '');
+  }
+
+  function banner() {
+    var stars = over ? starsWon() : 0;
+    $('banner').hidden = !over;
+    setText($('banner-title'), over ? 'Solved!' : '');
+    setText($('banner-detail'), over ? 'in ' + clockText(total()) + '.' : '');
+    setText($('banner-note'), !over ? '' : stars === 2 ? '★★ Two stars: in time and with no mistakes.'
+      : stars === 1 ? '★ One star. With no mistakes you get two.'
+        : 'No star this time: finish within ' + clockText(level.starSeconds) + '.');
   }
 
   function draw() {
@@ -256,27 +324,22 @@
     var number = list.numberOf(level.scenarioId);
     setText($('level-title'), 'Level ' + number);
     setText($('tier'), TIERS[level.tier] || '');
-    setText($('mistakes'), mistakes + ' / ' + MAX_MISTAKES);
+    setText($('mistakes'), String(mistakes));
     $('mistakes-line').className = 'sd-mistakes' + (mistakes ? ' hot' : '');
+    drawClock();
     drawCells();
     drawPad();
     setText($('say'), message());
-    $('say').hidden = !!over;
+    $('say').hidden = over;
 
-    $('entry').hidden = !!over;
+    $('entry').hidden = over;
     $('btn-notes').setAttribute('aria-pressed', String(noting));
 
-    var banner = $('banner');
-    banner.hidden = !over;
-    banner.className = over === 'lost' ? 'banner lost' : 'banner';
-    setText($('banner-title'), over === 'won' ? 'Solved!' : over === 'lost' ? 'Three mistakes.' : '');
-    setText($('banner-detail'), over !== 'won' ? '' : !mistakes ? 'with no mistakes.' : 'with ' + mistakes + (mistakes === 1 ? ' mistake.' : ' mistakes.'));
-    setText($('banner-note'), over === 'lost' ? 'Start the level again.'
-      : over !== 'won' ? '' : !mistakes ? '★ You earned the star!' : 'Solve it without mistakes to earn the star.');
-    setText($('banner-done'), over === 'won' && number === list.total() ? 'You solved every level! More are on the way.' : '');
+    banner();
+    setText($('banner-done'), over && number === list.total() ? 'You solved every level! More are on the way.' : '');
 
     if (!againTimer) setText($('btn-restart'), 'Restart');
-    $('btn-next').hidden = !(over === 'won' && number < list.total());
+    $('btn-next').hidden = !(over && number < list.total());
   }
 
   // ---- moving around --------------------------------------------------------------------------------------------------------
@@ -298,8 +361,9 @@
     forgetAgain();
     blank(chosen);
     if (!load(boards()[chosen.scenarioId])) blank(chosen);
-    keep();
     show(true);
+    runClock();
+    keep();
     draw();
     if ($('game-card').scrollIntoView) $('game-card').scrollIntoView({ block: 'start' });
   }
@@ -314,12 +378,15 @@
     }
     forgetAgain();
     blank(level);
+    runClock();
     keep();
     draw();
   }
 
   function leave() {
     forgetAgain();
+    stopClock();
+    if (level) keep();
     write('sessionStorage', OPEN_KEY, null);
     level = null;
     show(false);
@@ -348,6 +415,7 @@
     // The account may only be unreadable for a moment: a level left half done comes back when it can be read again.
     if (level && list.locked()) list.whenPlayable(restore);
     forgetAgain();
+    stopClock(); // not saved here: who is signed in may already be somebody else. The last tick kept it.
     level = null;
     show(false);
   }
@@ -371,7 +439,7 @@
     game: 'sudoku',
     root: $('levels'),
     needsAccount: true,
-    starLabel: 'solved without mistakes',
+    stars: function (unused, moves) { return Math.max(0, 3 - moves); },
     onPlay: function (unused, number) { startLevel(number); },
     onDraw: listDrawn,
   });
@@ -381,6 +449,16 @@
   $('btn-change').addEventListener('click', leave);
   $('btn-next').addEventListener('click', function () { startLevel(list.numberOf(level.scenarioId) + 1); });
   doc.addEventListener('keydown', keyboard);
+  // The clock only runs while the board can be seen.
+  doc.addEventListener('visibilitychange', function () {
+    if (!level || over) return;
+    if (doc.hidden) { stopClock(); keep(); }
+    else { runClock(); draw(); }
+  });
+  root.addEventListener('pagehide', function () {
+    if (level && !over) { stopClock(); keep(); }
+  });
+  root.addEventListener('pageshow', runClock);
   // urbanoAuth.js declares UrbanoAuth with `const`: a global name, NOT a property of window (window.UrbanoAuth is undefined).
   if (typeof UrbanoAuth !== 'undefined' && UrbanoAuth.attachSignInButton) {
     UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });

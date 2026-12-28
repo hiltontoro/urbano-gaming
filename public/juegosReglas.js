@@ -141,13 +141,14 @@
           ] },
           { title: "Cómo se gana", lines: [
             "Se gana al llenar todo el tablero.",
-            "Un número equivocado queda en rojo y cuenta como error. Con 3 errores perdés el nivel.",
-            "Si lo resolvés sin errores, lleva una estrella ★."
+            "Cada nivel tiene su tiempo. Si terminás dentro de él, ganás una estrella ★; si además no te equivocaste, dos ★★.",
+            "Un número equivocado queda en rojo y suma 30 segundos a tu tiempo.",
+            "El reloj corre mientras tenés el tablero a la vista y se detiene si salís."
           ] },
           { title: "Los niveles", lines: [
             "Se abren uno por uno y se van poniendo más difíciles, desde «Fácil» hasta «Maestro».",
             "Todos se pueden resolver pensando, sin adivinar.",
-            "Si dejás un nivel a medias, lo seguís después en este mismo teléfono.",
+            "Si dejás un nivel a medias, lo seguís después en este mismo teléfono, con el mismo tiempo. «Reiniciar» lo pone en cero.",
             "Para jugar necesitás tu cuenta URBANO: ahí quedan tus niveles resueltos."
           ] }
         ]
@@ -296,13 +297,14 @@
           ] },
           { title: "How to win", lines: [
             "You win when the whole board is filled.",
-            "A wrong number stays in red and counts as a mistake. With 3 mistakes the level is lost.",
-            "Solve it without mistakes and it gets a star ★."
+            "Each level has its time. Finish within it for one star ★; with no mistakes as well, two ★★.",
+            "A wrong number stays in red and adds 30 seconds to your time.",
+            "The clock runs while you can see the board and stops when you leave."
           ] },
           { title: "Levels", lines: [
             "They open one at a time and get harder, from “Easy” to “Master”.",
             "Every one can be solved by thinking, without guessing.",
-            "Leave a level half done and you can go on later on this phone.",
+            "Leave a level half done and you can go on later on this phone, with the same time. “Restart” sets it to zero.",
             "You need your URBANO account to play: your solved levels are kept there."
           ] }
         ]
