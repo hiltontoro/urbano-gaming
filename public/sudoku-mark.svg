@@ -1,0 +1,22 @@
+<svg xmlns='http://www.w3.org/2000/svg' width='256' height='256' viewBox='0 0 256 256' role='img' aria-label='Sudoku: un tablero con números y la casilla del centro en dorado'>
+  <!-- URBANO Sudoku: a corner of the board, its middle square the one being solved. Digits are drawn as strokes, so no font is needed. -->
+  <defs>
+    <linearGradient id='sd-m' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#A873FF'/><stop offset='1' stop-color='#5B21B6'/></linearGradient>
+    <linearGradient id='sd-g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#FFEBA8'/><stop offset='0.5' stop-color='#D9B53E'/><stop offset='1' stop-color='#A8861F'/></linearGradient>
+  </defs>
+  <rect x='14' y='14' width='228' height='228' rx='50' fill='url(#sd-m)' stroke='#0B0B0D' stroke-width='11'/>
+  <path d='M95 36V220M161 36V220M36 95H220M36 161H220' fill='none' stroke='#E4D4FF' stroke-width='7' stroke-linecap='round'/>
+  <rect x='100' y='100' width='56' height='56' rx='9' fill='url(#sd-g)' stroke='#0B0B0D' stroke-width='6'/>
+  <g fill='none' stroke='#F5F1E8' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'>
+    <!-- 5 -->
+    <path d='M72 46H55L53 64Q64 59 71 65Q78 76 68 82Q60 86 51 81'/>
+    <!-- 3 -->
+    <path d='M183 48Q194 41 201 48Q206 58 193 62Q209 65 204 77Q196 88 182 80'/>
+    <!-- 1 -->
+    <path d='M56 186L68 176V214'/>
+    <!-- 7 -->
+    <path d='M182 176H206L190 214'/>
+  </g>
+  <!-- 9, on the gold square -->
+  <path d='M139 122Q139 110 128 110Q117 110 117 121Q117 132 128 132Q139 132 139 122V128Q138 147 120 146' fill='none' stroke='#0B0B0D' stroke-width='9' stroke-linecap='round' stroke-linejoin='round'/>
+</svg>

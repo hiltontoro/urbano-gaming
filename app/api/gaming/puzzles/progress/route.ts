@@ -40,7 +40,7 @@ async function records(progress: SupabasePuzzleProgressRepository, gamingMemberI
 }
 
 /**
- * GET /api/gaming/puzzles/progress — the levels of Towers, Rutas and Sumazo the SIGNED-IN member has solved, and their
+ * GET /api/gaming/puzzles/progress — the levels of Towers, Rutas, Sumazo and Sudoku the SIGNED-IN member has solved, and their
  * endless records. Whose list it is comes from the verified session only; nothing the client sends can name another member.
  */
 export async function GET(request: Request) {
@@ -59,7 +59,8 @@ export async function GET(request: Request) {
 
 /**
  * POST /api/gaming/puzzles/progress { claims } — saves what each claim proves (lib/gaming/puzzles/types.ts): a completed
- * Towers or Rutas attempt the server reads itself, or Sumazo moves it plays again. The browser never states a result.
+ * Towers or Rutas attempt the server reads itself, or Sumazo moves or Sudoku numbers it plays again. The browser never states a
+ * result.
  * Answers with the whole list.
  */
 export async function POST(request: Request) {

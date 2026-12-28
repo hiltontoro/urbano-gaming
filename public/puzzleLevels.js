@@ -1,16 +1,16 @@
 /**
- * The level list of URBANO Towers, URBANO Rutas and URBANO Sumazo, and the progress through it.
+ * The level list of URBANO Towers, URBANO Rutas, URBANO Sumazo and URBANO Sudoku, and the progress through it.
  *
  * Levels come from /niveles/<game>.json and open one at a time: every solved level, and the first one not solved yet.
  *
  * Progress lives in the player's profile when they are signed in (/api/gaming/puzzles/progress), and on this device until
  * then. What travels to the profile is the proof of a level played to the end, so the browser never states a result: for
- * Towers and Rutas the attemptId, which the server reads itself; for Sumazo, played on the phone, the moves, which the
- * server plays again. Sumazo's best endless game travels the same way. A claim that cannot be sent yet is kept and sent
- * again later.
+ * Towers and Rutas the attemptId, which the server reads itself; for Sumazo and Sudoku, played on the phone, the moves (in
+ * Sudoku, the numbers put), which the server plays again. Sumazo's best endless game travels the same way. A claim that
+ * cannot be sent yet is kept and sent again later.
  *
- * A game with `needsAccount` (Sumazo: nobody plays without an account, Founder 2026-12-27) shows no levels and nothing of
- * its own until somebody is signed in.
+ * A game with `needsAccount` (Sumazo and Sudoku: nobody plays without an account, Founder 2026-12-27) shows no levels and
+ * nothing of its own until somebody is signed in.
  *
  * The words are written in English; /puzzleLanguage.js shows them in Spanish.
  */
@@ -46,9 +46,18 @@
       return Array.isArray(move) && move.length === 2 && cell(move[0]) && cell(move[1]);
     });
   }
+  /** A Sudoku's numbers: [square 0 to 80, number 1 to 9]. */
+  function isEntries(path, max) {
+    var whole = function (v, low, high) { return typeof v === 'number' && v % 1 === 0 && v >= low && v <= high; };
+    return Array.isArray(path) && path.length >= 1 && path.length <= max && path.every(function (entry) {
+      return Array.isArray(entry) && entry.length === 2 && whole(entry[0], 0, 80) && whole(entry[1], 1, 9);
+    });
+  }
+  /** The games played on the phone: their proof is what was played, not the id of an attempt on the server. */
+  function playedHere(game) { return game === 'sumazo' || game === 'sudoku'; }
   /** The claim the server reads for a level kept in this browser, or for an endless game. */
   function levelClaim(game, levelId, entry) {
-    return game === 'sumazo' ? { game: game, levelId: levelId, path: entry.path } : { game: game, attemptId: entry.attemptId };
+    return playedHere(game) ? { game: game, levelId: levelId, path: entry.path } : { game: game, attemptId: entry.attemptId };
   }
   function runClaim(run) { return { game: 'sumazo', seed: run.seed, path: run.path }; }
   function claimKey(claim) {
@@ -58,6 +67,7 @@
   // The server refuses a whole batch for one entry it cannot read, so a damaged one is never sent.
   function sendable(claim) {
     if (claim.game === 'towers' || claim.game === 'rutas') return ATTEMPT_ID.test(claim.attemptId);
+    if (claim.game === 'sudoku') return typeof claim.levelId === 'string' && claim.levelId.length <= 40 && isEntries(claim.path, MAX_LEVEL_MOVES);
     if (claim.game !== 'sumazo') return false;
     if (claim.levelId !== undefined) return typeof claim.levelId === 'string' && claim.levelId.length <= 40 && isPath(claim.path, MAX_LEVEL_MOVES);
     return typeof claim.seed === 'number' && claim.seed % 1 === 0 && claim.seed >= 0 && claim.seed <= 4294967295 && isPath(claim.path, MAX_RUN_MOVES);
@@ -70,9 +80,11 @@
   }
 
   /**
-   * options: { game: 'towers' | 'rutas' | 'sumazo', root: element to draw the list in, onPlay: function (level, number),
-   *            onDraw: function (), aside: element of the page's own, shown above the numbered levels,
-   *            needsAccount: true when only signed-in players may play }
+   * options: { game: 'towers' | 'rutas' | 'sumazo' | 'sudoku', root: element to draw the list in,
+   *            onPlay: function (level, number), onDraw: function (),
+   *            aside: element of the page's own, shown above the numbered levels,
+   *            needsAccount: true when only signed-in players may play,
+   *            starLabel: what a level with a star is called, when it is not solved in the fewest moves }
    */
   function create(options) {
     var game = options.game;
@@ -125,13 +137,14 @@
     }
 
     /**
-     * A level was played to the end. `proof` is what the server checks: the attemptId (Towers, Rutas) or the moves (Sumazo).
+     * A level was played to the end. `proof` is what the server checks: the attemptId (Towers, Rutas) or the moves (Sumazo,
+     * Sudoku).
      * Safe to call again for the same play.
      */
     function record(levelId, proof, moves) {
       if (!numberOf(levelId)) return;
       keepFewest(memory, levelId, moves);
-      var entry = game === 'sumazo' ? { moves: moves, path: proof } : { moves: moves, attemptId: proof };
+      var entry = playedHere(game) ? { moves: moves, path: proof } : { moves: moves, attemptId: proof };
       if (member) {
         var mine = readStore(MEMBER_KEY + member);
         var key = claimKey(levelClaim(game, levelId, entry));
@@ -316,7 +329,8 @@
       button.type = 'button';
       button.disabled = !open;
       button.setAttribute('data-level', String(number));
-      button.setAttribute('aria-label', 'Level ' + number + ', ' + (best ? 'solved in the fewest moves' : done ? 'solved' : open ? 'next' : 'locked'));
+      var star = options.starLabel || 'solved in the fewest moves';
+      button.setAttribute('aria-label', 'Level ' + number + ', ' + (best ? star : done ? 'solved' : open ? 'next' : 'locked'));
       button.appendChild(element('span', 'lv-number', String(number)));
       var mark = element('span', 'lv-mark', best ? '★' : done ? '✓' : '');
       mark.setAttribute('aria-hidden', 'true');

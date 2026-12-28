@@ -1,3 +1,4 @@
+import { findSudokuLevel, solvedIn as sudokuSolvedIn } from "../../sudoku/levels";
 import { findSumazoLevel, solvedIn } from "../../sumazo/levels";
 import { replaySolo } from "../../sumazo/solo";
 import { RUTAS_LEVELS } from "../rutas/scenarios";
@@ -28,8 +29,9 @@ function runResult(claim: SumazoRunClaim): { score: number; tile: number } | nul
 /**
  * Saves what `claims` can prove for one member; anything that does not check out is skipped without saving. An attempt counts
  * when the game's own record says it was completed and its scenario is a level of the list; a Sumazo level when its moves,
- * played again, reach the goal within the limit. A repeated claim changes nothing unless it was better. A storage failure
- * throws, so the caller keeps its claims and can send them again.
+ * played again, reach the goal within the limit; a Sudoku level when its numbers, put again, fill the board before the third
+ * mistake. A repeated claim changes nothing unless it was better. A storage failure throws, so the caller keeps its claims and
+ * can send them again.
  */
 export async function recordSolved(
   deps: { progress: PuzzleProgressRepository; attempts: Record<"towers" | "rutas", AttemptReader> },
@@ -38,6 +40,14 @@ export async function recordSolved(
 ): Promise<{ saved: number }> {
   let saved = 0;
   for (const claim of claims) {
+    if (claim.game === "sudoku") {
+      const level = findSudokuLevel(claim.levelId);
+      const moves = level ? sudokuSolvedIn(level, claim.path) : null;
+      if (!level || moves === null) continue;
+      await deps.progress.recordSolved({ gamingMemberId, game: "sudoku", levelId: level.scenarioId, bestMoves: moves });
+      saved += 1;
+      continue;
+    }
     if (claim.game === "sumazo") {
       if ("levelId" in claim) {
         const level = findSumazoLevel(claim.levelId);
