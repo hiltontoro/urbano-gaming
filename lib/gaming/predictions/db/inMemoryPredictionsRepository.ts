@@ -861,6 +861,20 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     return [...new Set(matchIds)].map((id) => this.matches.get(id)).filter((record): record is MatchRecord => record !== undefined);
   }
 
+  async listPlayersForTeams(teamIds: string[]): Promise<PlayerRecord[]> {
+    const wanted = new Set(teamIds);
+    return [...this.players.values()].filter((p) => wanted.has(p.teamId));
+  }
+
+  async listVenueActivationsForMatches(matchIds: string[]): Promise<VenueActivationRecord[]> {
+    const wanted = new Set(matchIds);
+    return [...this.activations.values()].filter((a) => wanted.has(a.matchId));
+  }
+
+  async getCurrentFinalizedMatchResults(matchIds: string[]): Promise<MatchResultRecord[]> {
+    return [...new Set(matchIds)].map((id) => this.currentFinalizedFor(id)).filter((r): r is MatchResultRecord => r !== null);
+  }
+
   async getTeamsByIds(teamIds: string[]): Promise<TeamRecord[]> {
     return [...new Set(teamIds)].map((id) => this.teams.get(id)).filter((record): record is TeamRecord => record !== undefined);
   }

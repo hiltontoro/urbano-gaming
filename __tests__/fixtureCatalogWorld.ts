@@ -218,7 +218,15 @@ export function buildCatalogWorld(options: Options = {}): CatalogWorld {
 
   const calls: RepoCall[] = [];
   const log = (method: string, arg: string | null) => { calls.push([method, arg]); };
+  // a batch read is recorded id by id, so "no row of a fixture is asked for" still means what it says
+  const each = (method: string, ids: string[]) => { const unique = [...new Set(ids)]; unique.forEach((id) => log(method, id)); return new Set(unique); };
   const repo: CatalogWorld["repo"] = {
+    getTeamsByIds: async (ids: string[]) => { const w = each("getTeamsByIds", ids); return teams.filter((t) => w.has(t.teamId)); },
+    listPlayersForTeams: async (ids: string[]) => { const w = each("listPlayersForTeams", ids); return players.filter((p) => w.has(p.teamId)); },
+    listVenueActivationsForMatches: async (ids: string[]) => { const w = each("listVenueActivationsForMatches", ids); return activations.filter((a) => w.has(a.matchId)); },
+    getVenuesByIds: async (ids: string[]) => { const w = each("getVenuesByIds", ids); return venues.filter((v) => w.has(v.venueId)); },
+    listPrizeTiersForActivations: async (ids: string[]) => { const w = each("listPrizeTiersForActivations", ids); return tiers.filter((t) => w.has(t.venueActivationId)); },
+    getCurrentFinalizedMatchResults: async (ids: string[]) => { const w = each("getCurrentFinalizedMatchResults", ids); return results.filter((r) => w.has(r.matchId)); },
     listMatches: async () => { log("listMatches", null); return matches.map((m) => ({ ...m })); },
     listTeams: async () => { log("listTeams", null); return teams.map((t) => ({ ...t })); },
     listVenues: async () => { log("listVenues", null); return venues.map((v) => ({ ...v })); },

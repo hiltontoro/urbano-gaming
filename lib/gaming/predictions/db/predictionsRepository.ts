@@ -203,6 +203,13 @@ export interface PredictionsRepository {
   getVenueActivationsByIds(venueActivationIds: string[]): Promise<VenueActivationRecord[]>;
   getVenuesByIds(venueIds: string[]): Promise<VenueRecord[]>;
   listPrizeTiersForActivations(venueActivationIds: string[]): Promise<PrizeTierRecord[]>;
+  /**
+   * The public matches list reads every match at once. Each of these returns EVERY row for the ids given, however many there are;
+   * players keep listPlayersForTeam's order within a team, and each match has at most its one current finalized result.
+   */
+  listPlayersForTeams(teamIds: string[]): Promise<PlayerRecord[]>;
+  listVenueActivationsForMatches(matchIds: string[]): Promise<VenueActivationRecord[]>;
+  getCurrentFinalizedMatchResults(matchIds: string[]): Promise<MatchResultRecord[]>;
   /** The current evaluation of each of these predictions that has one (the same one getCurrentEvaluationForPrediction would return). */
   getCurrentEvaluationsForPredictions(predictionIds: string[]): Promise<EvaluationRecord[]>;
 

@@ -50,21 +50,37 @@ export async function GET() {
   // The matches whose prizes are only PROPOSED (named exactly in GAMING_PROVISIONAL_PRIZE_MATCH_IDS, unset by default): the page then says so wherever
   // it lists the prizes and before anything is sent. It is a notice only; nothing about the offer or its evaluation changes.
   const provisional = provisionalPrizeMatchIds();
-  const result = await Promise.all(
-    matches.map(async (match) => {
-      const [homeTeam, awayTeam, homePlayers, awayPlayers] = await Promise.all([
-        repo.getTeamById(match.homeTeamId),
-        repo.getTeamById(match.awayTeamId),
-        repo.listPlayersForTeam(match.homeTeamId),
-        repo.listPlayersForTeam(match.awayTeamId),
-      ]);
-      const activations = await repo.listVenueActivationsForMatch(match.matchId);
-      const venueActivations = await Promise.all(
-        activations.map(async (activation) => {
-          const venue = await repo.getVenueById(activation.venueId);
-          const prizeTiers = await repo.listPrizeTiersForActivation(
-            activation.venueActivationId
-          );
+  // Everything is read for all the matches at once: a fixed number of requests in three rounds, however many matches and venues there are.
+  const matchIds = matches.map((match) => match.matchId);
+  const teamIds = matches.flatMap((match) => [match.homeTeamId, match.awayTeamId]);
+  const [teams, players, activations, results] = await Promise.all([
+    repo.getTeamsByIds(teamIds),
+    repo.listPlayersForTeams(teamIds),
+    repo.listVenueActivationsForMatches(matchIds),
+    repo.getCurrentFinalizedMatchResults(matchIds),
+  ]);
+  const [venues, tiers] = await Promise.all([
+    repo.getVenuesByIds(activations.map((activation) => activation.venueId)),
+    repo.listPrizeTiersForActivations(activations.map((activation) => activation.venueActivationId)),
+  ]);
+  const teamById = new Map(teams.map((team) => [team.teamId, team]));
+  const venueById = new Map(venues.map((venue) => [venue.venueId, venue]));
+  const rosterOf = (teamId: string) =>
+    players
+      .filter((p) => p.teamId === teamId && p.active)
+      .map((p) => ({ playerId: p.playerId, name: p.name, jerseyNumber: p.jerseyNumber ?? null }));
+
+  const result = matches.map((match) => {
+      const homeTeam = teamById.get(match.homeTeamId);
+      const awayTeam = teamById.get(match.awayTeamId);
+      const venueActivations = activations
+        .filter((activation) => activation.matchId === match.matchId)
+        .map((activation) => {
+          const venue = venueById.get(activation.venueId);
+          // the order listPrizeTiersForActivation gives
+          const prizeTiers = tiers
+            .filter((tier) => tier.venueActivationId === activation.venueActivationId)
+            .sort((a, b) => (a.correctDimensionCount ?? 0) - (b.correctDimensionCount ?? 0) || (a.ladderLevel ?? 0) - (b.ladderLevel ?? 0));
           return {
             venueActivationId: activation.venueActivationId,
             enabled: activation.enabled,
@@ -89,10 +105,9 @@ export async function GET() {
                 ? computeLadderOffer(prizeTiers, match.predictionContract)
                 : null,
           };
-        })
-      );
+        });
 
-      const currentResult = await repo.getCurrentFinalizedMatchResult(match.matchId);
+      const currentResult = results.find((r) => r.matchId === match.matchId) ?? null;
 
       return {
         matchId: match.matchId,
@@ -100,18 +115,14 @@ export async function GET() {
           ? {
               teamId: homeTeam.teamId,
               name: homeTeam.name,
-              players: homePlayers
-                .filter((p) => p.active)
-                .map((p) => ({ playerId: p.playerId, name: p.name, jerseyNumber: p.jerseyNumber ?? null })),
+              players: rosterOf(homeTeam.teamId),
             }
           : null,
         awayTeam: awayTeam
           ? {
               teamId: awayTeam.teamId,
               name: awayTeam.name,
-              players: awayPlayers
-                .filter((p) => p.active)
-                .map((p) => ({ playerId: p.playerId, name: p.name, jerseyNumber: p.jerseyNumber ?? null })),
+              players: rosterOf(awayTeam.teamId),
             }
           : null,
         competition: match.competition,
@@ -127,8 +138,7 @@ export async function GET() {
           : null,
         venueActivations,
       };
-    })
-  );
+  });
 
   return NextResponse.json({ matches: result });
 }

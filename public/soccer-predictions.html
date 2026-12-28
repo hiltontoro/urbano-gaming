@@ -3496,12 +3496,11 @@ async function refresh() {
   const matches = data.matches || [];
   const lineupCards = [];
   const historyCards = [];
-  for (const match of matches) {
-    if (match.cancelledAt) continue;
-    const card = await renderMatch(match);
-    if (generation !== renderGeneration) return false;
-    (match.finalized ? historyCards : lineupCards).push(card);
-  }
+  // Each card asks for the person's own participation: ask for all of them at once, and keep the order of the list.
+  const listed = matches.filter((match) => !match.cancelledAt);
+  const cards = await Promise.all(listed.map((match) => renderMatch(match)));
+  if (generation !== renderGeneration) return false;
+  listed.forEach((match, i) => (match.finalized ? historyCards : lineupCards).push(cards[i]));
   if (generation !== renderGeneration) return false;
 
   stopUpcoming();
