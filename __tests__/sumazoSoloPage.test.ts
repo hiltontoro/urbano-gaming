@@ -281,6 +281,18 @@ describe("playing", () => {
     expect(await back.progress.listForMember("ana")).toEqual([]); // a lost level is not saved
   });
 
+  it("brings a level left half done back when the same account can be read again", async () => {
+    const page = await open(server());
+    page.start().click();
+    page.play(SOLUTION.slice(0, 2));
+    const board = page.numbers();
+    page.signIn(null); // signed out, or the account could not be read
+    expect(page.playing()).toBe(false);
+    page.signIn("ana");
+    await until(() => page.playing(), "the level again");
+    expect(page.numbers()).toEqual(board);
+  });
+
   it("finds a level left half done where it was after a reload", async () => {
     const page = await open(server());
     page.start().click();

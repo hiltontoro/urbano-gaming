@@ -285,6 +285,39 @@ const UrbanoAuth = (() => {
   // person changes again and again during every single attempt).
   const MAX_IDENTITY_ATTEMPTS = 4;
 
+  // The member's id and name as last read in THIS TAB, so that the next page can show its buttons without waiting for /member
+  // again. Only getState() answers from it, only until this page's own lookup has answered, and only for the very person the stored
+  // session is for. The lookup is still made, and the pages are told if it says otherwise. It grants nothing: the server checks
+  // every action. sessionStorage, so it ends with the tab and never sits next to the session in localStorage.
+  const REMEMBERED_MEMBER_KEY = "urbano.gaming.auth.member.v1";
+  let memberAnswered = false; // this page's own lookup has answered (either way)
+  let rememberedChecked = false;
+  const rememberedWrongCallbacks = [];
+
+  function rememberMember(userId, member) {
+    try {
+      // Somebody who still has a username to choose is always asked from a fresh read.
+      if (!member || member.usernameRequired) window.sessionStorage.removeItem(REMEMBERED_MEMBER_KEY);
+      else window.sessionStorage.setItem(REMEMBERED_MEMBER_KEY, JSON.stringify({ authUserId: userId, gamingMemberId: member.gamingMemberId, displayName: member.displayName }));
+    } catch (_) { /* no storage: the next page asks first, as before */ }
+  }
+
+  function forgetMember() {
+    try { window.sessionStorage.removeItem(REMEMBERED_MEMBER_KEY); } catch (_) { /* nothing was kept */ }
+  }
+
+  function anyRememberedMember() {
+    try { return window.sessionStorage.getItem(REMEMBERED_MEMBER_KEY) !== null; } catch (_) { return false; }
+  }
+
+  function rememberedMember(userId) {
+    try {
+      const seen = JSON.parse(window.sessionStorage.getItem(REMEMBERED_MEMBER_KEY));
+      return userId && seen && seen.authUserId === userId && typeof seen.gamingMemberId === "string" && seen.gamingMemberId !== ""
+        && typeof seen.displayName === "string" ? seen : null;
+    } catch (_) { return null; }
+  }
+
   let authChangeCallbacks = [];
   let identityCallbacks = [];
   let identityResetCallbacks = [];
@@ -304,6 +337,32 @@ const UrbanoAuth = (() => {
   // one. Unknown means unavailable for phone: a method nobody has switched on
   // is never offered.
   let authMethods = { email: true, phone: false };
+  // Its read in this page. Nothing a page shows at first depends on it, so it does not hold up the client: whoever needs it waits.
+  let authMethodsRead = Promise.resolve();
+
+  // Best effort and fail-closed: if this cannot be read, phone stays unavailable. Never rejects.
+  async function readAuthMethods() {
+    try {
+      const methodsResponse = await fetch("/api/gaming/auth-methods");
+      if (methodsResponse.ok) {
+        const methods = await methodsResponse.json();
+        authMethods = {
+          email: methods.email !== false,
+          phone: methods.phone === true,
+        };
+      }
+    } catch (err) {
+      /* keep the defaults: email available, phone not */
+    }
+  }
+
+  async function readBrowserConfig() {
+    const configResponse = await fetch("/api/gaming/config");
+    if (!configResponse.ok) {
+      throw new Error("Failed to load browser Supabase configuration.");
+    }
+    return configResponse.json();
+  }
 
   // Registered by the sign-in panel so a page can open it with an intent.
   let signInOpener = null;
@@ -425,29 +484,10 @@ const UrbanoAuth = (() => {
   async function getClient() {
     if (!clientPromise) {
       clientPromise = (async () => {
-        const configResponse = await fetch("/api/gaming/config");
-        if (!configResponse.ok) {
-          throw new Error("Failed to load browser Supabase configuration.");
-        }
-        const config = await configResponse.json();
+        // All three are asked for at once: none needs another, and each used to wait for the one before.
+        authMethodsRead = readAuthMethods();
+        const [config] = await Promise.all([readBrowserConfig(), loadSupabaseScript()]);
         browserConfig = config;
-
-        // Which entry methods the deployment declares. Best effort and
-        // fail-closed: if this cannot be read, phone stays unavailable.
-        try {
-          const methodsResponse = await fetch("/api/gaming/auth-methods");
-          if (methodsResponse.ok) {
-            const methods = await methodsResponse.json();
-            authMethods = {
-              email: methods.email !== false,
-              phone: methods.phone === true,
-            };
-          }
-        } catch (err) {
-          /* keep the defaults: email available, phone not */
-        }
-
-        await loadSupabaseScript();
 
         return withBrowserSessionLock(INTERACTIVE_SESSION_LOCK, async () => {
         const client = window.supabase.createClient(
@@ -483,6 +523,7 @@ const UrbanoAuth = (() => {
           // the one the lookup was for (a different person, or nobody), the lookup still in flight is cancelled too.
           dropMember(userIdOf(session));
           announceIdentity(userIdOf(session));
+          if (!rememberedMember(userIdOf(session))) forgetMember(); // somebody else, or nobody: the remembered name goes too
           authChangeCallbacks.forEach((callback) => {
             try {
               callback();
@@ -572,16 +613,25 @@ const UrbanoAuth = (() => {
     if (memberEntry) dropMember(userId);
     const controller = typeof AbortController === "function" ? new AbortController() : null;
     const entry = { userId, promise: null, abort: controller ? () => controller.abort() : null, settled: false };
-    entry.promise = fetchGamingMemberProfile(session.access_token, controller ? controller.signal : undefined).then(
+    const read = () => fetchGamingMemberProfile(session.access_token, controller ? controller.signal : undefined);
+    // While the pages may be showing this person from memory, one failed read is not news: ask once more before anyone who is
+    // waiting is told it cannot be read.
+    const lookup = !memberAnswered && rememberedMember(userId)
+      ? read().catch((err) => { if (err && err.name === "AbortError") throw err; return read(); })
+      : read();
+    entry.promise = lookup.then(
       (member) => {
         entry.settled = true;
         memberLookups.delete(entry);
+        memberAnswered = true;
+        if (memberEntry === entry) rememberMember(userId, member);
         return member;
       },
       (err) => {
         entry.settled = true;
         memberLookups.delete(entry);
-        if (memberEntry === entry) memberEntry = null;
+        memberAnswered = true;
+        if (memberEntry === entry) { memberEntry = null; forgetMember(); }
         throw err;
       }
     );
@@ -607,7 +657,7 @@ const UrbanoAuth = (() => {
       const session = data && data.session;
       const userId = userIdOf(session);
       if (announcedUserId === undefined) announcedUserId = userId; // what pages are about to be shown: the baseline a later change is measured against
-      if (!userId) return { session: null, member: null };
+      if (!userId) { forgetMember(); return { session: null, member: null }; }
       let member;
       try {
         member = await memberFor(session);
@@ -693,6 +743,52 @@ const UrbanoAuth = (() => {
   function usernameAsk(member) {
     if (!member.usernameRequired) return {};
     return { usernameRequired: member.usernameRequired, ...(member.repeatedNameKey ? { repeatedNameKey: member.repeatedNameKey } : {}) };
+  }
+
+  // The answer getState({ remembered: true }) may give in the first moments of a page: the stored session plus the member
+  // remembered in this tab. Null when there is nothing to answer from, and then everything is read as always.
+  async function rememberedState() {
+    if (memberAnswered || !anyRememberedMember()) return null;
+    const client = await getClient();
+    const { data } = await readSession(client);
+    const session = data && data.session;
+    const userId = userIdOf(session);
+    const seen = rememberedMember(userId);
+    if (!seen || memberAnswered) return null;
+    if (announcedUserId === undefined) announcedUserId = userId;
+    const state = {
+      status: "authenticated",
+      email: session.user.email,
+      authUserId: userId,
+      gamingMemberId: seen.gamingMemberId,
+      displayName: seen.displayName,
+    };
+    if (lastIdentityKey === null) lastIdentityKey = identityKey(state);
+    confirmRemembered(session, seen);
+    return state;
+  }
+
+  // The real lookup behind an answer given from memory. The pages were shown the remembered member, so they are told when the
+  // server says something else (another name, no member any more, a username to choose) or cannot be read.
+  function confirmRemembered(session, seen) {
+    if (rememberedChecked) return;
+    rememberedChecked = true;
+    const same = (member) => !!member && !member.usernameRequired && member.gamingMemberId === seen.gamingMemberId
+      && member.displayName === seen.displayName;
+    const tellWrong = () => rememberedWrongCallbacks.slice().forEach((callback) => callback());
+    memberFor(session).then(
+      (member) => {
+        if (same(member)) return;
+        resetOwed = true; // the server says something else: the pages are told even if who is signed in is the same
+        publishIdentity();
+        tellWrong();
+      },
+      (err) => {
+        if (err && err.name === "AbortError") return; // another person: the reset and the publish that follow say so
+        publishIdentity(); // says it cannot be read; it does not force a redraw by itself
+        tellWrong();
+      }
+    );
   }
 
   // ---- phone numbers -------------------------------------------------
@@ -927,10 +1023,12 @@ const UrbanoAuth = (() => {
      *   { status: "profile_incomplete", email, authUserId }
      *   { status: "authenticated", email, authUserId, gamingMemberId, displayName }
      */
-    async getState() {
+    async getState(options) {
       let state;
       try {
-        state = await resolveState();
+        // { remembered: true } may answer from this tab's memory while the server is asked behind it. Only for a caller that draws
+        // with it and draws again when told (onIdentityChange, onRememberedMemberWrong): never for one that sends the name somewhere.
+        state = (options && options.remembered && (await rememberedState())) || (await resolveState());
       } catch (err) {
         publishOwed = true; // whoever asked got no answer: the pages are told as soon as one can be had
         resetOwed = true;
@@ -949,6 +1047,7 @@ const UrbanoAuth = (() => {
     /** Which entry methods the backend reports as available: { email, phone }. */
     async getAuthMethods() {
       await getClient();
+      await authMethodsRead;
       return { email: authMethods.email, phone: authMethods.phone, ...(browserConfig?.quickRegistration === true ? { quickRegistration: true } : {}) };
     },
 
@@ -1184,6 +1283,7 @@ const UrbanoAuth = (() => {
       if (channel === "phone" && !authMethods.phone) {
         // Fail closed without calling the backend: never simulate a send.
         await getClient().catch(() => null);
+        await authMethodsRead;
         if (!authMethods.phone) {
           return { status: "error", kind: "unavailable", messageKey: "auth.err.phoneUnavailableYet", message: urbanoAuthText("auth.err.phoneUnavailableYet", "Phone sign-in isn't available yet.") };
         }
@@ -1340,7 +1440,9 @@ const UrbanoAuth = (() => {
         if (!p || typeof p.displayName !== "string" || !Number.isInteger(p.revision)) throw new Error("Invalid profile response");
         if (method === "PATCH") {
           const { usernameRequired, repeatedNameKey, ...kept } = member; // a new name is no longer asked about
-          memberEntry = { userId, promise:Promise.resolve({...(p.displayName === member.displayName ? member : kept),displayName:p.displayName}),abort:null,settled:true };
+          const saved = {...(p.displayName === member.displayName ? member : kept),displayName:p.displayName};
+          memberEntry = { userId, promise:Promise.resolve(saved),abort:null,settled:true };
+          rememberMember(userId, saved);
         }
         return {ok:true,status:response.status,profile:p};
       });
@@ -1395,6 +1497,8 @@ const UrbanoAuth = (() => {
       } catch (_) { return profileWriteFailure("uncertain"); }
       uncertainProfileWrites.delete(userId);
       memberEntry = { userId, promise: Promise.resolve(member), abort: null, settled: true };
+      memberAnswered = true;
+      rememberMember(userId, member);
       publishIdentity();
       return { status: "authenticated", authUserId: userId, email: session.user.email, gamingMemberId: member.gamingMemberId, displayName: member.displayName };
     },
@@ -1433,6 +1537,7 @@ const UrbanoAuth = (() => {
             if (result && result.error) console.warn("UrbanoAuth: signed out on this device; other devices may stay signed in.");
             if (passwordRecoverySequence === recoverySequence) this.cancelPasswordRecovery();
             dropMember(null);
+            forgetMember();
             removeIntent();
             return { status: "unauthenticated" };
           }, true);
@@ -1495,6 +1600,11 @@ const UrbanoAuth = (() => {
       return () => {
         identityCallbacks = identityCallbacks.filter((cb) => cb !== callback);
       };
+    },
+
+    /** Fired when what getState() answered from this tab's memory turned out wrong, or could not be confirmed. */
+    onRememberedMemberWrong(callback) {
+      rememberedWrongCallbacks.push(callback);
     },
 
     /** Fired if the client finds, after the page has painted, that the link in the address did not work here. */
@@ -3328,7 +3438,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   auth
-    .getState()
+    .getState({ remembered: true })
     .then((state) => {
       applyState(state);
     })
@@ -3391,4 +3501,25 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     // If the Auth client cannot be loaded at all (the library's CDN is unreachable), registering fails; the header already fails open
     // to the signed-out control above, so this is not an error worth an unhandled rejection.
     .catch(() => {});
+
+  // The name shown at first may come from this tab's memory. When the server says otherwise, or cannot be asked, read it again and
+  // show what is true.
+  if (typeof auth.onRememberedMemberWrong === "function") {
+    auth.onRememberedMemberWrong(() => {
+      if (checkingCodeFlow !== null || step === "codeProfile") return;
+      const sequence = ++panelStateSequence;
+      identityChangedUnderHeader = true; // if an Auth event takes over this read, it still has to draw what it finds
+      auth.getState()
+        .then((state) => {
+          if (sequence !== panelStateSequence) return;
+          identityChangedUnderHeader = false;
+          applyState(state);
+        })
+        .catch(() => {
+          if (sequence !== panelStateSequence) return;
+          identityChangedUnderHeader = false; // "unavailable" differs from any later state, so that one is drawn anyway
+          renderUnavailable();
+        });
+    });
+  }
 }

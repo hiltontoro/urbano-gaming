@@ -291,8 +291,12 @@
       if (typeof UrbanoAuth === 'undefined' || typeof UrbanoAuth.getState !== 'function') { identity(null); return; }
       // A slow or broken sign-in never keeps a guest waiting.
       window.setTimeout(function () { if (member === undefined) identity(null); }, ACCOUNT_WAIT_MS);
-      UrbanoAuth.getState().then(identity, function () { identity(null); });
+      UrbanoAuth.getState({ remembered: true }).then(identity, function () { identity(null); });
       if (UrbanoAuth.onIdentityChange) UrbanoAuth.onIdentityChange(identity).catch(function () {});
+      // What was answered from this tab's memory did not hold: ask again, and lock if the account cannot be read.
+      if (UrbanoAuth.onRememberedMemberWrong) {
+        UrbanoAuth.onRememberedMemberWrong(function () { UrbanoAuth.getState().then(identity, function () { identity(null); }); });
+      }
       // The moment the person changes, stop showing (and saving under) the last one; who is here now follows.
       if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(function () { identity(null); }).catch(function () {});
     }

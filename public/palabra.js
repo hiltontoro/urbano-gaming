@@ -246,8 +246,10 @@
     var auth = accounts();
     if (!auth || typeof auth.getState !== 'function') { identity(null); return; }
     root.setTimeout(function () { if (who === undefined) identity(null); }, ACCOUNT_WAIT_MS);
-    auth.getState().then(identity, function () { identity(null); });
+    auth.getState({ remembered: true }).then(identity, function () { identity(null); });
     if (auth.onIdentityChange) auth.onIdentityChange(identity).catch(function () {});
+    // What was read from this tab's memory did not hold: read again, and ask to sign in if the account cannot be read.
+    if (auth.onRememberedMemberWrong) auth.onRememberedMemberWrong(function () { auth.getState().then(identity, function () { identity(null); }); });
     if (auth.onIdentityReset) auth.onIdentityReset(function () { identity(null); }).catch(function () {});
   }
 

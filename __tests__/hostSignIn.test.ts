@@ -102,6 +102,31 @@ describe("host sign-in", () => {
       dom.window.close();
     }
   });
+  it("what was remembered as signed in and cannot be confirmed brings the sign-in box back", async () => {
+    let wrong: () => void = () => {};
+    let readable = true;
+    const dom = new JSDOM(read("public/host.html"), {
+      url: "http://localhost/host.html?experience=poker", runScripts: "dangerously", virtualConsole: new VirtualConsole(),
+      beforeParse(window: any) {
+        window.fetch = async () => ({ status: 404, json: async () => ({}) });
+        window.eval(read("public/sessionSync.js"));
+        window.UrbanoAuth = {
+          attachSignInButton() {}, onIdentityChange: async () => {}, onIdentityReset: async () => {},
+          onRememberedMemberWrong: (f: typeof wrong) => { wrong = f; },
+          getState: async () => { if (!readable) throw new Error("unreadable"); return { status: "authenticated" }; }, getAccessToken: async () => null,
+        };
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const box = dom.window.document.getElementById("host-signin-box") as HTMLElement;
+    expect(box.hidden).toBe(true);
+    readable = false;
+    wrong();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(box.hidden).toBe(false);
+    dom.window.close();
+  });
+
   it("the sign-up window is not inside the box that is put away, so it stays open when the account is created", async () => {
     const html = read("public/host.html");
     // what the shared control does: a window and the dimmed page behind it, drawn right after the button, so inside the box
