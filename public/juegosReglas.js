@@ -60,6 +60,11 @@
             "Se resuelve cuando salen todas las piezas que se mueven.",
             "No hay límite de tiempo ni de jugadas.",
             "Con «Deshacer» volvés una jugada atrás y con «Reiniciar» empezás de nuevo."
+          ] },
+          { title: "Los niveles", lines: [
+            "Se abren uno por uno y se van poniendo más difíciles.",
+            "Si resolvés uno en el mínimo de movimientos, lleva una estrella ★.",
+            "Iniciá sesión y tu progreso queda en tu perfil para seguir otro día."
           ] }
         ]
       },
@@ -74,8 +79,13 @@
           ] },
           { title: "Cómo se gana", lines: [
             "Se resuelve cuando todas las piezas están en la torre «META», la más grande abajo.",
-            "Al final ves en cuántos movimientos lo lograste. En los dos primeros escenarios ves también el mínimo posible.",
+            "Al final ves en cuántos movimientos lo lograste y cuántos eran los mínimos.",
             "No hay límite de tiempo. Con «Deshacer» volvés un movimiento atrás y con «Reiniciar» empezás de nuevo."
+          ] },
+          { title: "Los niveles", lines: [
+            "Se abren uno por uno y se van poniendo más difíciles.",
+            "Si resolvés uno en el mínimo de movimientos, lleva una estrella ★.",
+            "Iniciá sesión y tu progreso queda en tu perfil para seguir otro día."
           ] }
         ]
       },
@@ -142,6 +152,11 @@
             "It is solved when every piece that moves is out.",
             "There is no time limit and no move limit.",
             "“Undo” takes back a move and “Restart” begins again."
+          ] },
+          { title: "Levels", lines: [
+            "They open one at a time and get harder.",
+            "Solve one in the fewest moves and it gets a star ★.",
+            "Sign in and your progress stays in your profile, to go on another day."
           ] }
         ]
       },
@@ -156,8 +171,13 @@
           ] },
           { title: "How to win", lines: [
             "It is solved when every piece is on the “TARGET” tower, the largest at the bottom.",
-            "At the end you see how many moves you took. The first two scenarios also show the fewest possible.",
+            "At the end you see how many moves you took and how few were possible.",
             "There is no time limit. “Undo” takes back a move and “Restart” begins again."
+          ] },
+          { title: "Levels", lines: [
+            "They open one at a time and get harder.",
+            "Solve one in the fewest moves and it gets a star ★.",
+            "Sign in and your progress stays in your profile, to go on another day."
           ] }
         ]
       }

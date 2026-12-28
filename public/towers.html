@@ -26,11 +26,9 @@
   /*
    * URBANO Towers Slice 001 — Solo BOUNDED_GAME_RUNTIME play surface.
    * No Host, no Participant, no room code — this page talks directly to
-   * /api/gaming/towers/attempts/*. Scenario content (towers/initial
-   * stacks) is mirrored here from lib/gaming/towers/scenarios.ts (the
-   * code-owned server catalog) since public/*.html pages are plain
-   * vanilla JS, not compiled from lib/ — keep TOWERS_SCENARIOS below in
-   * sync with that file if either changes. Move legality is likewise
+   * /api/gaming/towers/attempts/*. The levels are read from
+   * /niveles/towers.json, the file the server's catalog imports too.
+   * Move legality is
    * mirrored client-side purely to highlight legal destinations; the
    * server independently re-validates and derives every move and is the
    * sole source of truth. Interaction model is deliberately
@@ -55,6 +53,8 @@
     --piece-3: #b5834a;
     --piece-4: #a45a6b;
     --piece-5: #7c6bab;
+    --piece-6: #a89a48;
+    --piece-7: #438f8b;
     --illegal-bg: #3a1f1f;
     --illegal-border: #7a3b3b;
     --illegal-ink: #e39b9b;
@@ -91,15 +91,11 @@
   h1 { font-size: 22px; margin: 0 0 6px; }
   .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
 
-  .scenario-picker { display: flex; flex-direction: column; gap: 8px; }
-  .scenario-btn {
-    padding: 14px; border-radius: 10px; text-align: left;
-    border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
-  }
-  .scenario-btn:hover { border-color: var(--ink); }
-  .scenario-btn strong { display: block; font-size: 14px; margin-bottom: 3px; }
-  .scenario-btn span { display: block; font-size: 12px; color: var(--muted); }
-
+  .signin-status { max-width: 620px; margin: 6px auto 0; padding: 0 20px; font-size: 12.5px; color: var(--muted); }
+  .signin-status:empty { display: none; }
+  #game-card, #picker-card { scroll-margin-top: 84px; }
+  /* After solving, going on is the main thing to do: its button takes its own line, first. */
+  .controls #btn-next:not([hidden]) { order: -1; flex: 1 0 100%; }
   .hud { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-size: 13px; color: var(--muted); flex-wrap: wrap; gap: 6px 14px; }
   .hud strong { color: var(--ink); font-variant-numeric: tabular-nums; }
 
@@ -166,15 +162,27 @@
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 <link rel="stylesheet" href="/juegosReglas.css">
+<link rel="stylesheet" href="/puzzleLevels.css">
 </head>
 <body class="ug-site">
 
-<div class="shell-header">
+<header class="shell-header">
   <span class="brand">
     <span class="brand-word">URBANO Towers</span>
     <span class="brand-badge">Solo</span>
   </span>
-</div>
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma">
+      <button type="button" data-lang="es" lang="es">ES</button>
+      <button type="button" data-lang="en" lang="en">EN</button>
+    </div>
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
+</header>
+<p class="signin-status" id="signin-status"></p>
 <a class="back-link" href="/">&larr; Back to URBANO Gaming</a>
 
 <div class="panel">
@@ -182,15 +190,13 @@
     <button type="button" class="juego-info icon-btn" data-juego-reglas="towers" hidden></button>
     <h1>URBANO Towers</h1>
     <p class="sub">Move the whole stack to the target tower. A larger piece can never rest on a smaller one.</p>
-    <div class="scenario-picker">
-      <button class="scenario-btn" data-scenario="towers-001"><strong>Scenario 1 — Classic minimal</strong><span>3 pieces · optimal 7 moves</span></button>
-      <button class="scenario-btn" data-scenario="towers-002"><strong>Scenario 2 — Classic deeper</strong><span>4 pieces · optimal 15 moves</span></button>
-      <button class="scenario-btn" data-scenario="towers-003"><strong>Scenario 3 — Split start</strong><span>Pieces begin on two different towers</span></button>
-    </div>
+    <div id="levels"></div>
+    <p class="lv-start-error" id="start-error" role="alert" hidden></p>
   </div>
 
   <div class="card juego-corner" id="game-card" style="display:none;">
     <button type="button" class="juego-info icon-btn" data-juego-reglas="towers" hidden></button>
+    <h2 class="lv-title" id="level-title"></h2>
     <div class="hud">
       <span>Moves: <strong id="hud-moves">0</strong></span>
       <span>Undos: <strong id="hud-undos">0</strong></span>
@@ -204,39 +210,26 @@
     <div id="terminal-banner">
       Solved! <span id="terminal-detail"></span>
       <span class="optimal-note" id="terminal-optimal"></span>
+      <span class="optimal-note" id="terminal-done"></span>
     </div>
 
     <div class="controls">
       <button class="btn" id="btn-undo" disabled>Undo</button>
       <button class="btn danger-ghost" id="btn-restart">Restart</button>
-      <button class="btn primary" id="btn-change">Change scenario</button>
+      <button class="btn" id="btn-change">All levels</button>
+      <button class="btn primary" id="btn-next" hidden>Next level</button>
     </div>
   </div>
 </div>
 
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/urbanoAuth.js"></script>
+<script src="/puzzleLevels.js"></script>
 <script>
-// Mirrors lib/gaming/towers/scenarios.ts — keep in sync.
-const TOWERS_SCENARIOS = {
-  "towers-001": {
-    scenarioId: "towers-001", scenarioVersion: 1, towerIds: ["T1","T2","T3"],
-    initialStacks: { T1: [3,2,1], T2: [], T3: [] },
-    destinationTowerId: "T3", knownMinimumMoves: 7,
-  },
-  "towers-002": {
-    scenarioId: "towers-002", scenarioVersion: 1, towerIds: ["T1","T2","T3"],
-    initialStacks: { T1: [4,3,2,1], T2: [], T3: [] },
-    destinationTowerId: "T3", knownMinimumMoves: 15,
-  },
-  "towers-003": {
-    scenarioId: "towers-003", scenarioVersion: 1, towerIds: ["T1","T2","T3"],
-    initialStacks: { T1: [3,1], T2: [2], T3: [] },
-    destinationTowerId: "T3", knownMinimumMoves: null,
-  },
-};
-
-const PIECE_COLORS = { 1: "var(--piece-1)", 2: "var(--piece-2)", 3: "var(--piece-3)", 4: "var(--piece-4)", 5: "var(--piece-5)" };
+// The levels are /niveles/towers.json, the same list the server plays; /puzzleLevels.js draws them and keeps the progress.
+const PIECE_COLORS = { 1: "var(--piece-1)", 2: "var(--piece-2)", 3: "var(--piece-3)", 4: "var(--piece-4)", 5: "var(--piece-5)", 6: "var(--piece-6)", 7: "var(--piece-7)" };
 const MIN_PIECE_PCT = 40; // narrowest piece, % of tower's inner width
-const PCT_STEP = 12;      // width added per rank step
+const PCT_STEP = 10;      // width added per rank step (seven pieces reach 100%)
 
 let scenario = null;
 let attemptId = null;
@@ -250,6 +243,7 @@ let undoCount = 0;
 let selectedTower = null;
 let timerInterval = null;
 let illegalBannerTimeout = null;
+let starting = false;
 
 function uuid() {
   if (window.crypto && window.crypto.randomUUID) return window.crypto.randomUUID();
@@ -297,18 +291,20 @@ function applyAttemptSnapshot(attempt) {
   renderBoard();
   updateControls();
   updateTimer();
-  if (outcome === "COMPLETE") showTerminalBanner();
+  if (outcome === "COMPLETE") {
+    levels.solved(scenario.scenarioId, attemptId, moveCount);
+    showTerminalBanner();
+  }
 }
 
 function showTerminalBanner() {
   const banner = document.getElementById("terminal-banner");
-  document.getElementById("terminal-detail").textContent = `in ${moveCount} moves.`;
-  const optimalEl = document.getElementById("terminal-optimal");
-  if (scenario.knownMinimumMoves != null) {
-    optimalEl.textContent = `Optimal for this scenario: ${scenario.knownMinimumMoves} moves.`;
-  } else {
-    optimalEl.textContent = "";
-  }
+  document.getElementById("terminal-detail").textContent = `in ${moveCount} ${moveCount === 1 ? "move" : "moves"}.`;
+  const number = levels.numberOf(scenario.scenarioId);
+  document.getElementById("terminal-optimal").textContent = moveCount <= scenario.knownMinimumMoves
+    ? "★ Solved in the fewest moves possible."
+    : `It can be done in ${scenario.knownMinimumMoves} ${scenario.knownMinimumMoves === 1 ? "move" : "moves"}.`;
+  document.getElementById("terminal-done").textContent = number === levels.total() ? "You solved every level! More are on the way." : "";
   banner.style.display = "block";
 }
 
@@ -317,6 +313,7 @@ function updateControls() {
   const canUndo = outcome === "IN_PROGRESS" && lastAction && lastAction.type === "MOVE";
   document.getElementById("btn-undo").disabled = !canUndo;
   document.getElementById("terminal-banner").style.display = outcome === "COMPLETE" ? "block" : "none";
+  document.getElementById("btn-next").hidden = !(outcome === "COMPLETE" && levels.numberOf(scenario.scenarioId) < levels.total());
 }
 
 function updateTimer() {
@@ -429,27 +426,49 @@ async function refreshAttempt() {
   applyAttemptSnapshot(attempt);
 }
 
-async function startScenario(scenarioId) {
-  scenario = TOWERS_SCENARIOS[scenarioId];
-  const started = await postJson("/api/gaming/towers/attempts", { scenarioId: scenario.scenarioId, scenarioVersion: scenario.scenarioVersion });
-  attemptId = started.attemptId;
-  sessionStorage.setItem("urbano_towers_attempt_id", attemptId);
-  sessionStorage.setItem("urbano_towers_scenario_id", scenarioId);
+function showPlaying(number) {
   document.getElementById("picker-card").style.display = "none";
   document.getElementById("game-card").style.display = "block";
-  applyAttemptSnapshot(started);
+  document.getElementById("level-title").textContent = "Level " + number;
+}
+
+async function startLevel(number) {
+  const level = levels.level(number);
+  if (!level || starting) return;
+  starting = true;
+  document.getElementById("start-error").hidden = true;
+  try {
+    const started = await postJson("/api/gaming/towers/attempts", { scenarioId: level.scenarioId, scenarioVersion: level.scenarioVersion });
+    scenario = level;
+    attemptId = started.attemptId;
+    sessionStorage.setItem("urbano_towers_attempt_id", attemptId);
+    sessionStorage.setItem("urbano_towers_scenario_id", level.scenarioId);
+    showPlaying(number);
+    applyAttemptSnapshot(started);
+    document.getElementById("game-card").scrollIntoView({ block: "start" });
+  } catch {
+    const message = "Could not start the level. Check your connection and try again.";
+    if (document.getElementById("game-card").style.display === "none") {
+      const note = document.getElementById("start-error");
+      note.textContent = message;
+      note.hidden = false;
+    } else {
+      showIllegalBanner(message);
+    }
+  } finally {
+    starting = false;
+  }
 }
 
 async function restoreFromStorage() {
   const storedAttemptId = sessionStorage.getItem("urbano_towers_attempt_id");
-  const storedScenarioId = sessionStorage.getItem("urbano_towers_scenario_id");
-  if (!storedAttemptId || !storedScenarioId || !TOWERS_SCENARIOS[storedScenarioId]) return false;
+  const number = levels.numberOf(sessionStorage.getItem("urbano_towers_scenario_id"));
+  if (!storedAttemptId || !number) return false;
   try {
     const attempt = await getJson(`/api/gaming/towers/attempts/${storedAttemptId}`);
     attemptId = storedAttemptId;
-    scenario = TOWERS_SCENARIOS[storedScenarioId];
-    document.getElementById("picker-card").style.display = "none";
-    document.getElementById("game-card").style.display = "block";
+    scenario = levels.level(number);
+    showPlaying(number);
     applyAttemptSnapshot(attempt);
     return true;
   } catch {
@@ -459,8 +478,17 @@ async function restoreFromStorage() {
   }
 }
 
-document.querySelectorAll(".scenario-btn").forEach((btn) => {
-  btn.addEventListener("click", () => startScenario(btn.dataset.scenario));
+const levels = UrbanoPuzzleLevels.create({
+  game: "towers",
+  root: document.getElementById("levels"),
+  onPlay: (level, number) => startLevel(number),
+});
+if (typeof UrbanoAuth !== "undefined" && UrbanoAuth.attachSignInButton) {
+  UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"), { accountLink: document.getElementById("account-link") });
+}
+
+document.getElementById("btn-next").addEventListener("click", () => {
+  startLevel(levels.numberOf(scenario.scenarioId) + 1);
 });
 
 document.getElementById("btn-undo").addEventListener("click", async () => {
@@ -484,12 +512,13 @@ document.getElementById("btn-change").addEventListener("click", () => {
   attemptId = null; scenario = null;
   document.getElementById("game-card").style.display = "none";
   document.getElementById("picker-card").style.display = "block";
+  levels.refresh();
+  document.getElementById("picker-card").scrollIntoView({ block: "start" });
 });
 
-restoreFromStorage();
+levels.whenReady(restoreFromStorage);
 </script>
 
-<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/puzzleLanguage.js?v=early-20261217"></script>
 <script src="/juegosReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>

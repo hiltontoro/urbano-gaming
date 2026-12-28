@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { MATH_CATEGORY_KEY, findCategory } from "../lib/duel/categories";
 import { DUEL_RULES } from "../lib/duel/rules";
 import { RUTAS_SCENARIOS } from "../lib/gaming/rutas/scenarios";
-import { TOWERS_SCENARIOS } from "../lib/gaming/towers/scenarios";
+import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
 
 /**
  * The (i) of URBANO Race, Rutas, Towers, Votaciones and the Duel, and its "how to play" pop-up
@@ -220,8 +220,9 @@ describe("the words match the games", () => {
     for (const label of quoted(RULES.en.rutas!)) expect(PAGES.rutas, label).toContain(`>${label}</button>`);
   });
 
-  it("Towers: the fewest moves are shown for the first two scenarios, and the names it quotes are the ones on its page", () => {
-    expect(TOWERS_SCENARIOS.map((s) => s.knownMinimumMoves !== null)).toEqual([true, true, false]);
+  it("Towers: every level states its fewest moves, and the names it quotes are the ones on its page", () => {
+    // The rules promise «cuántos eran los mínimos» at the end of any level.
+    expect(TOWERS_LEVELS.every((l) => typeof l.knownMinimumMoves === "number")).toBe(true);
     // The page is written in English and shown in Spanish by puzzleLanguage.js: each set of rules quotes what its reader sees.
     const spanish = read("public/puzzleLanguage.js");
     const es = quoted(RULES.es.towers!);
