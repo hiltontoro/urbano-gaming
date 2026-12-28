@@ -4648,6 +4648,14 @@ if (!activeHostRuntimeType) {
       document.getElementById("host-signin-status"),
       { accountLink: document.getElementById("host-account") }
     );
+    // The sign-up window (and the dimmed page behind it) is drawn right after the button, so inside #host-signin-box, which is put away
+    // once the person is signed in: the window would close the moment the account exists, with its offer to verify the e-mail still
+    // on it. It is a fixed window over the page, so it sits just as well beside the box.
+    (function keepSignInWindowOutOfTheBox() {
+      var box = document.getElementById("host-signin-box");
+      var windows = box.querySelectorAll("[data-urbano-signin-panel], [data-urbano-signin-backdrop]");
+      for (var i = windows.length - 1; i >= 0; i--) box.after(windows[i]);
+    })();
     var followHost = function (state) {
       if (state && state.status) {
         // Only a verified account is put away; an unfinished profile or an error keeps the control, which is its way forward.

@@ -27,7 +27,7 @@ export class UnsupportedSoccerFormatError extends Error {
   constructor() { super("This soccer format is not supported."); this.name = "UnsupportedSoccerFormatError"; }
 }
 
-export const SOCCER_FORMAT_KEYS = Object.freeze(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"] as const);
+export const SOCCER_FORMAT_KEYS = Object.freeze(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"] as const);
 export type SoccerFormatKey = (typeof SOCCER_FORMAT_KEYS)[number];
 
 export interface IntegerRange {
@@ -38,7 +38,7 @@ export interface IntegerRange {
 export interface SoccerFormatRule {
   readonly formatKey: SoccerFormatKey;
   /** Players simultaneously on the field for each team. */
-  readonly playersOnField: 5 | 6 | 7 | 8;
+  readonly playersOnField: 5 | 6 | 7 | 8 | 9 | 10 | 11;
   /** The fewest players a team may field to start or continue a match. */
   readonly minimumToStartOrContinue: number;
   /** The fewest actually-participating rostered members each team needs for a NORMAL (evidence-backed) result. */
@@ -90,9 +90,24 @@ export const SOCCER_FORMAT_RULES: Readonly<Record<SoccerFormatKey, SoccerFormatR
     roster: { defaultMinimum: 8, defaultMaximum: 14, configurableMinimumRange: { low: 8, high: 14 }, configurableMaximumRange: { low: 8, high: 16 }, absoluteMaximum: 16 },
     timing: { halves: 2, minutesPerHalf: 15, halftimeMinutes: 5, pitchTransitionMinutes: 10, minimumTeamRestMinutes: 45, knockoutShootoutReserveMinutes: 15 },
   },
+  SOCCER_9V9: {
+    formatKey: "SOCCER_9V9", playersOnField: 9, minimumToStartOrContinue: 8, minimumActualParticipantsForNormalResult: 8,
+    roster: { defaultMinimum: 9, defaultMaximum: 16, configurableMinimumRange: { low: 9, high: 16 }, configurableMaximumRange: { low: 9, high: 18 }, absoluteMaximum: 18 },
+    timing: { halves: 2, minutesPerHalf: 25, halftimeMinutes: 5, pitchTransitionMinutes: 10, minimumTeamRestMinutes: 60, knockoutShootoutReserveMinutes: 15 },
+  },
+  SOCCER_10V10: {
+    formatKey: "SOCCER_10V10", playersOnField: 10, minimumToStartOrContinue: 9, minimumActualParticipantsForNormalResult: 9,
+    roster: { defaultMinimum: 10, defaultMaximum: 18, configurableMinimumRange: { low: 10, high: 18 }, configurableMaximumRange: { low: 10, high: 20 }, absoluteMaximum: 20 },
+    timing: { halves: 2, minutesPerHalf: 30, halftimeMinutes: 10, pitchTransitionMinutes: 10, minimumTeamRestMinutes: 60, knockoutShootoutReserveMinutes: 15 },
+  },
+  SOCCER_11V11: {
+    formatKey: "SOCCER_11V11", playersOnField: 11, minimumToStartOrContinue: 7, minimumActualParticipantsForNormalResult: 7,
+    roster: { defaultMinimum: 11, defaultMaximum: 23, configurableMinimumRange: { low: 11, high: 23 }, configurableMaximumRange: { low: 11, high: 23 }, absoluteMaximum: 23 },
+    timing: { halves: 2, minutesPerHalf: 45, halftimeMinutes: 10, pitchTransitionMinutes: 10, minimumTeamRestMinutes: 90, knockoutShootoutReserveMinutes: 15 },
+  },
 } satisfies Record<SoccerFormatKey, SoccerFormatRule>);
 
-/** True only for one of the four accepted keys, spelled exactly: no trimming, no case folding, no coercion, nothing inherited. */
+/** True only for one of the accepted keys, spelled exactly: no trimming, no case folding, no coercion, nothing inherited. */
 export function isSoccerFormatKey(value: unknown): value is SoccerFormatKey {
   return typeof value === "string" && (SOCCER_FORMAT_KEYS as readonly string[]).includes(value);
 }
@@ -121,9 +136,9 @@ export function findFormatRuleViolations(rule: unknown): string[] {
   if (rule === null || typeof rule !== "object" || Array.isArray(rule)) return ["the rule is not an object"];
   const r = rule as Record<string, any>;
   const problems: string[] = [];
-  if (!isSoccerFormatKey(r.formatKey)) problems.push("the format key is not one of the four accepted keys");
+  if (!isSoccerFormatKey(r.formatKey)) problems.push("the format key is not one of the accepted keys");
   const players = r.playersOnField;
-  if (!isInteger(players) || players < 5 || players > 8) problems.push("players on field must be a whole number from 5 to 8");
+  if (!isInteger(players) || players < 5 || players > 11) problems.push("players on field must be a whole number from 5 to 11");
   if (isInteger(players) && r.formatKey !== `SOCCER_${players}V${players}`) problems.push("the format key does not match its players on field");
 
   const participation = (name: string, value: unknown) => {

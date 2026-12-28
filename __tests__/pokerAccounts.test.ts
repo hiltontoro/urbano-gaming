@@ -117,6 +117,104 @@ describe("an ordinary table", () => {
   });
 });
 
+describe("an ordinary table, the same account coming back", () => {
+  // A seat at an ordinary table is never tied to an account and its key lives only in the tab that took it: close the tab and the
+  // seat is a stranger's, with the account's name on it. The page locks the name field to the account's own, so without this the
+  // person could not get in at all.
+  it("seats an account whose own name is already seated as «Name 2», «Name 3» …, and still ties the seat to nobody", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    await joinTable(repo, table.roomCode, "Hilton"); // the seat whose key was lost
+    const resolveMember = vi.fn(asMember("m1", "Hilton"));
+    const first = await joinTable(repo, table.roomCode, "Hilton", undefined, undefined, resolveMember);
+    const second = await joinTable(repo, table.roomCode, "hilton", undefined, undefined, resolveMember);
+    expect([first.displayName, second.displayName]).toEqual(["Hilton 2", "hilton 3"]);
+    expect(Object.keys(first).sort()).toEqual(["displayName", "participantToken", "pokerSeatId", "pokerTableId", "seatNumber", "stack"]);
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.gamingMemberId)).toEqual([null, null, null]);
+    expect(first.stack).toBe(table.startingStack);
+  });
+
+  it("asks who is calling only because the name is refused anyway: never when it is free", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    const resolveMember = vi.fn(asMember("m1", "Hilton"));
+    await joinTable(repo, table.roomCode, "Hilton", undefined, undefined, resolveMember);
+    expect(resolveMember).not.toHaveBeenCalled();
+    await joinTable(repo, table.roomCode, "Hilton", undefined, undefined, resolveMember);
+    expect(resolveMember).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the account's name the way names are read, and cuts the number in without going over the limit", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    const long = "x".repeat(40);
+    await joinTable(repo, table.roomCode, "JOSÉ");
+    await joinTable(repo, table.roomCode, long);
+    // the table refuses the very same letters; the account is recognised even though its name is spelled without the accent
+    const accent = await joinTable(repo, table.roomCode, "JOSÉ", undefined, undefined, asMember("m1", "Jose"));
+    const full = await joinTable(repo, table.roomCode, long, undefined, undefined, asMember("m2", `${long}${long}`));
+    expect(accent.displayName).toBe("JOSÉ 2");
+    expect(full.displayName).toHaveLength(40);
+    expect(full.displayName.endsWith(" 2")).toBe(true);
+  });
+
+  it("goes on past a number that is taken too, up to the table's chairs", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    for (const name of ["Hilton", "Hilton 2", "Hilton 3", "Hilton 4"]) await joinTable(repo, table.roomCode, name);
+    const seat = await joinTable(repo, table.roomCode, "Hilton", undefined, undefined, asMember("m1", "Hilton"));
+    expect(seat.displayName).toBe("Hilton 5");
+  });
+
+  it("is only for the account's OWN name: a guest, another account's name, an unfinished profile or no account is still refused", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    await joinTable(repo, table.roomCode, "Ana");
+    const refused = (resolveMember?: () => Promise<PokerMemberIdentity>) => joinTable(repo, table.roomCode, "Ana", undefined, undefined, resolveMember);
+    await expect(refused()).rejects.toBeInstanceOf(PokerDisplayNameTakenError);
+    await expect(refused(async () => ({ status: "guest" }))).rejects.toBeInstanceOf(PokerDisplayNameTakenError);
+    await expect(refused(async () => ({ status: "profile_incomplete" }))).rejects.toBeInstanceOf(PokerDisplayNameTakenError);
+    await expect(refused(asMember("m2", "Beto"))).rejects.toBeInstanceOf(PokerDisplayNameTakenError); // typed Ana, but the account is Beto
+    await expect(refused(async () => { throw new Error("the lookup failed"); })).rejects.toThrow("the lookup failed");
+    expect(await repo.listSeatsForTable(table.pokerTableId)).toHaveLength(1);
+  });
+
+  it("hands the repository no account to tie the seat to, and passes any other failure straight on, at either kind of table", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo);
+    await joinTable(repo, table.roomCode, "Hilton");
+    const spy = vi.spyOn(repo, "joinTable");
+    const seat = await joinTable(repo, table.roomCode, "Hilton", undefined, undefined, asMember("m1", "Hilton"));
+    expect(seat.displayName).toBe("Hilton 2");
+    expect(spy).toHaveBeenCalledTimes(2); // refused as «Hilton», seated as «Hilton 2»
+    for (const [input] of spy.mock.calls) expect(input, "no account in the seat").not.toHaveProperty("gamingMemberId");
+    // a failure that is not a taken name is the answer at once, whoever is asking
+    spy.mockClear();
+    spy.mockRejectedValueOnce(new Error("the database is down"));
+    await expect(joinTable(repo, table.roomCode, "Hilton", undefined, undefined, asMember("m1", "Hilton"))).rejects.toThrow("the database is down");
+    expect(spy).toHaveBeenCalledTimes(1);
+    const history = await createTable(repo, { recordsHistory: true });
+    spy.mockClear();
+    spy.mockRejectedValueOnce(new Error("the database is down"));
+    await expect(joinTable(repo, history.roomCode, undefined, undefined, undefined, asMember("m2", "Beto"))).rejects.toThrow("the database is down");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("changes nothing at a table with history, where the member's own seat comes back as it always did", async () => {
+    const repo = new InMemoryPokerRepository();
+    const table = await createTable(repo, { recordsHistory: true });
+    const a = await joinTable(repo, table.roomCode, undefined, undefined, undefined, asMember("m1", "Hilton"));
+    const again = await joinTable(repo, table.roomCode, undefined, undefined, undefined, asMember("m1", "Hilton"));
+    expect([a.displayName, again.displayName, again.pokerSeatId === a.pokerSeatId]).toEqual(["Hilton", "Hilton", true]);
+    expect(await repo.listSeatsForTable(table.pokerTableId)).toHaveLength(1);
+    // a second member with the same name is numbered as before, and the table asks who is calling once, not again for the name
+    const lookup = vi.fn(asMember("m2", "Hilton"));
+    const other = await joinTable(repo, table.roomCode, undefined, undefined, undefined, lookup);
+    expect(other.displayName).toBe("Hilton 2");
+    expect(lookup).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("a table with history", () => {
   it("refuses a guest, and an account that has not finished its profile", async () => {
     const repo = new InMemoryPokerRepository();
@@ -266,6 +364,24 @@ describe("the routes", () => {
     const body = await res.json();
     expect(body.displayName).toBe("Guest Ana");
     expect(Object.keys(body).sort()).toEqual(["displayName", "participantToken", "pokerSeatId", "pokerTableId", "seatNumber", "stack"]);
+  });
+
+  it("an ordinary table seats the account whose own name is already seated as «Name 2»; a guest, or another account, still gets the 409", async () => {
+    const table = await createTable(repo);
+    expect((await join(table.roomCode, { displayName: "Hilton" })).status).toBe(201); // the seat whose tab was closed
+    const hilton = await signUp("Hilton");
+    const beto = await signUp("Beto");
+    const guest = await join(table.roomCode, { displayName: "Hilton" });
+    expect(guest.status).toBe(409);
+    expect((await join(table.roomCode, { displayName: "Hilton" }, "garbage-token")).status).toBe(409);
+    expect((await join(table.roomCode, { displayName: "Hilton" }, beto.token)).status).toBe(409);
+    const back = await join(table.roomCode, { displayName: "Hilton" }, hilton.token);
+    expect(back.status).toBe(201);
+    const body = await back.json();
+    expect(body.displayName).toBe("Hilton 2");
+    // nothing of the account in the answer, and nothing stored with the seat
+    expect(Object.keys(body).sort()).toEqual(["displayName", "participantToken", "pokerSeatId", "pokerTableId", "seatNumber", "stack"]);
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.gamingMemberId)).toEqual([null, null]);
   });
 
   it("a table with history answers 401 to a guest and to a bad token, 403 to an unfinished profile", async () => {
