@@ -237,6 +237,8 @@ describe("the host page's «Tournament table» switch", () => {
     win.selectGame("poker");
     const doc = win.document as Document;
     const el = <T extends HTMLElement>(id: string) => doc.getElementById(id) as T;
+    // The page as a competition organizer sees it: only they are offered the switch (hostSignIn.test.ts pins who is).
+    el("poker-tournament-option").hidden = false;
     const toggle = (checked: boolean) => {
       const box = el<HTMLInputElement>("cfg-poker-tournament");
       box.checked = checked;
