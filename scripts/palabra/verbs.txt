@@ -1,0 +1,71 @@
+# Infinitives: their five-letter forms are accepted as guesses (the builder conjugates them; the spell checker drops
+# what does not exist). Voseo forms (tenés, cantá) are added from the same list, which the checker does not know.
+amar usar atar arar orar izar aunar asar unir huir reír oír ver ser dar ir leer roer oler caer traer raer
+andar bailar cantar saltar mirar pasar pesar pisar parar tapar lavar secar bajar tirar jalar dejar dudar sumar restar tomar
+domar calar colar volar rodar notar botar votar tocar sonar soñar besar rezar regar negar jurar curar durar cavar cazar
+mojar fijar mudar sudar podar posar gozar rayar picar sacar tejer comer beber meter temer toser ceder coser cocer mecer
+pacer nacer hacer yacer poner tener venir salir vivir decir pedir medir abrir subir pulir gemir freír latir batir lucir
+rugir ungir regir reñir mentir sentir servir hervir vestir partir sufrir reunir fingir curtir urdir zurcir surcir
+saber caber deber mover doler moler romper vender creer querer poder volver soltar contar costar probar mostrar sonar
+jugar rogar colgar pagar apagar llegar cargar largar negar regar segar cegar pegar vagar bogar juzgar tragar ahogar
+trazar cruzar rezar cazar gozar izar alzar calzar danzar lanzar mecer vencer torcer cocer
+entrar salir llamar llenar llevar llorar hallar callar fallar rallar sellar brillar pillar
+armar sanar sonar soldar saldar mimar rimar sisar tasar velar vedar vetar zafar pujar vejar mimar
+hilar remar nadar girar virar marcar arcar cercar secar pecar mecer pelar colar pulsar pulir
+cenar lijar tallar rapar raspar amasar picar pinchar pintar plantar podar ganar gastar gritar guardar guiar gustar
+hablar juntar lamer lograr luchar mandar matar meter morder morir nadar narrar notar nublar obrar ocupar odiar
+orinar pactar parir pedir peinar pelear pensar perder pesar pintar pisar poblar portar posar primar probar
+quemar quitar rabiar radiar rajar ramar rapar rasar ratar rayar razonar rebajar reclamar regalar reglar reinar
+remar rendir renovar rentar reptar resbalar rescatar retar rezar rifar rimar rizar robar rodar rogar rondar
+rotar rozar rugir rumiar sacar saciar sajar salar saldar saltar salvar sanar secar sellar sembrar sentar
+serrar sitiar sobar sobrar socavar soldar soler soltar sonar sondar soplar sorber subir sudar sumar surtir
+tachar tajar talar tallar tapar tardar tasar techar tejer temer templar tender tener teñir tirar tocar tomar
+topar torcer torear toser trabar traer tragar tramar trazar trepar tronar trotar trozar truncar tumbar turbar
+ubicar untar urgir usar vaciar vadear vagar valer vallar variar vedar velar vencer vender vengar venir ventar
+ver verter vestir viajar vibrar vigilar violar virar visar vivir volar volcar volver votar yerrar zafar zarpar
+zumbar zurrar abonar abrir acabar acatar acudir adorar agotar agitar aguar ahumar aislar alabar alegar alejar
+alentar aliar aliviar allanar alojar alterar aludir alumbrar amagar amainar amarrar amasar anclar andar anidar
+animar anotar anular apelar apilar apoyar aprender apretar aprobar apuntar arañar arder armar arrojar asear
+asentar asir asistir asomar aspirar astillar atacar atajar atender atinar atizar atorar atraer atrapar
+atrever aullar avalar avanzar avisar avivar ayudar ayunar azotar
+buscar evitar exigir existir explicar expresar faltar fijar firmar flotar fluir formar forzar fraguar frenar frotar
+fundir girar gozar golpear gobernar grabar graduar hablar hacer helar heredar herir hervir hincar hojear honrar huir
+hundir hurtar husmear ideal igualar imitar impedir implicar imponer iniciar insistir instar integrar intentar invadir inventar
+invitar juntar jurar juzgar labrar lacrar ladrar lamentar lanzar latir lavar legar leer levantar librar ligar limar limitar
+limpiar lisiar llamar llegar llenar llevar llorar llover lograr luchar lucir madurar majar malgastar mamar manar manchar
+mandar manejar mantener marcar marchar marear mascar matar mecer medir mejorar mencionar menear merecer meter mezclar mimar
+minar mirar mojar moler molestar montar morar morder morir mostrar mover mudar mugir multar nacer nadar narrar necesitar
+negar nevar nombrar notar nublar obedecer obligar obrar observar obtener ocultar ocupar ocurrir odiar ofender ofrecer
+ofrendar oler olvidar omitir ondear operar opinar oponer optar orar ordenar orear osar oscurecer ostentar pacer pactar
+padecer pagar paliar palpar parar parecer parir parlar partir pasar pasear pastar pecar pedir pegar peinar pelar pelear
+penar pender pensar perder perdonar perdurar perecer permitir pesar pescar piar picar pillar pinchar pintar pisar pitar
+placer planchar planear plantar plasmar plegar poblar podar poder polvorear poner portar posar poseer postrar precisar
+predecir preferir preguntar premiar prender preparar presentar presumir pretender prevenir prever primar privar probar
+proceder producir profesar prohibir prometer pronunciar propiciar proponer proseguir proteger proveer provocar publicar
+pudrir pugnar pujar pulir pulsar punzar purgar purificar quebrar quedar quejar quemar querer quitar rabiar radicar raer
+rajar ralear rapar raptar rasar rascar rasgar raspar rastrear ratear rayar razonar reaccionar realizar reanudar rebajar
+rebanar rebasar rebotar recabar recaer recalcar recargar recelar recetar rechazar rechinar recibir reciclar recitar reclamar
+reclinar recobrar recoger recomendar reconocer recordar recorrer recortar recostar recrear recurrir redactar redimir reducir
+reemplazar referir reflejar reflexionar reformar reforzar refrescar refugiar regalar regañar regar regir registrar reglar
+regresar regular rehacer rehuir reinar reintegrar reír reiterar rejuvenecer relajar relamer relatar relegar relevar relucir
+relumbrar remachar remangar remar rematar remedar remediar remendar remitir remojar remontar remorder remover renacer rendir
+renegar renovar renquear rentar renunciar reñir reorganizar reparar repartir repasar repeler repensar repetir repicar replicar
+repoblar reponer reportar reposar repostar reprender representar reprimir reprobar reprochar reproducir reptar repudiar repugnar
+repujar reputar requerir requisar resaltar resarcir resbalar rescatar rescindir resecar reseñar reservar resfriar resguardar
+residir resignar resistir resolver resollar resonar resoplar respaldar respetar respirar responder restablecer restar restaurar
+restituir restregar restringir resucitar resultar resumir resurgir retar retardar retener retirar retocar retoñar retorcer
+retornar retozar retractar retraer retrasar retratar retribuir retroceder retumbar reunir revalidar revelar reventar
+reverdecer reverenciar revertir revestir revisar revivir revocar revolcar revolver rezagar rezar rezongar rezumar ribetear
+rifar rimar rizar robar rociar rodar rodear roer rogar rolar romper roncar rondar ronronear rotar rotular roturar rozar
+rugir rumiar rumorear saber saborear sacar saciar sacrificar sacudir sajar salar saldar salir salpicar saltar saludar salvar
+sanar sancionar sanear sangrar satirizar satisfacer saturar sazonar secar seccionar secretar secuestrar secundar sedar seducir
+segar seguir seleccionar sellar sembrar semejar sentar sentenciar sentir señalar separar sepultar ser serenar serpentear serrar
+servir sesear sesgar sestear signar significar silbar silenciar silenciar simbolizar simpatizar simplificar simular sincronizar
+sindicar sintetizar sintonizar sisar sisear sitiar situar sobar sobornar sobrar sobrecoger sobrellevar sobrepasar sobreponer
+sobresalir sobresaltar sobrevenir sobrevivir socarrar socavar socializar socorrer sofocar sofreír sofrenar sojuzgar solapar
+solazar soldar solear solemnizar soler solfear solicitar soliviantar sollozar soltar solucionar solventar sombrear someter
+sonar sondar sondear sonorizar sonreír sonrojar sonsacar soñar sopesar soplar soportar sorber sorprender sortear sosegar
+sospechar sostener soterrar subastar subir sublevar subrayar subsanar subscribir subsistir subvencionar subyugar succionar
+suceder sucumbir sudar sufragar sufrir sugerir sugestionar suicidar sujetar sumar sumergir suministrar sumir supeditar
+superar superponer supervisar suplantar suplicar suplir suponer suprimir supurar surcar surgir surtir suscitar suscribir
+suspender suspirar sustanciar sustentar sustituir sustraer susurrar suturar
