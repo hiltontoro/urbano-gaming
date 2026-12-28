@@ -2042,6 +2042,7 @@ describe("how do you want to play", () => {
       ["4 en línea", "", "/linea.html?juego=cuatro", 0],
       ["URBANO Rutas", "", "/rutas.html", 0],
       ["URBANO Towers", "", "/towers.html", 0],
+      ["URBANO Sumazo", "", "/sumazo.html", 0],
     ]);
     expect(home.words(home.$('.game a[href="/sala.html?juego=papelitos"]'))).toBe("Jugar: URBANO Papelitos");
     expect(home.words(home.$('.game a[href="/sala.html?juego=confesiones"]'))).toBe("Jugar: URBANO Confesiones");

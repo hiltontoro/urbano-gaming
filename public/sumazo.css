@@ -1,5 +1,6 @@
 /*
- * URBANO Sumazo — styles of the game's screens inside the Sala. Cards, buttons and the member rows come from sala.css. Phone first:
+ * URBANO Sumazo — styles of the game's screens inside the Sala, and of its board on the page for one player (.sz-solo,
+ * public/sumazo.html). Cards, buttons and the member rows of the Sala come from sala.css. Phone first:
  * five squares across the narrowest phone are still far larger than a finger needs.
  */
 /* names are typed by people: none of them may widen the page */
@@ -34,32 +35,32 @@
 .sz-boardwrap { position: relative; max-width: 420px; margin: 0 auto; }
 .sz-boardwrap[hidden] { display: none; }
 .sz-board { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; }
-.sala .sz-cell {
+:is(.sala, .sz-solo) .sz-cell {
   display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 0; aspect-ratio: 1 / 1;
   margin: 0; padding: 0; border-radius: 13px; border: 1px solid rgba(255, 255, 255, 0.09); color: #f5f1e8;
   font-family: inherit; font-size: clamp(20px, 7vw, 30px); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1;
   cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
 }
 /* a square that cannot be tapped right now still reads as clearly as one that can */
-.sala .sz-cell:disabled { opacity: 1; cursor: default; }
-.sala .sz-cell--long { font-size: clamp(15px, 4.8vw, 22px); }
+:is(.sala, .sz-solo) .sz-cell:disabled { opacity: 1; cursor: default; }
+:is(.sala, .sz-solo) .sz-cell--long { font-size: clamp(15px, 4.8vw, 22px); }
 /* the bigger the number, the brighter: violet up to 32, then pink, and gold at the top */
-.sala .sz-v0 { background: var(--surface-2); }
-.sala .sz-v1 { background: #241d38; color: #cdc3e8; }
-.sala .sz-v2 { background: #35285c; }
-.sala .sz-v4 { background: #4a3187; }
-.sala .sz-v8 { background: #6537b4; }
-.sala .sz-v16 { background: #8340cf; box-shadow: 0 0 14px rgba(131, 64, 207, 0.4); }
-.sala .sz-v32 { background: #a63fbd; box-shadow: 0 0 16px rgba(166, 63, 189, 0.45); }
-.sala .sz-v64 { background: #c23d8a; box-shadow: 0 0 18px rgba(194, 61, 138, 0.5); }
-.sala .sz-v128, .sala .sz-vbig { background: linear-gradient(150deg, #ffeba8, #d4af37 55%, #a8861f); color: #1a1404; box-shadow: 0 0 22px rgba(212, 175, 55, 0.55); }
+:is(.sala, .sz-solo) .sz-v0 { background: var(--surface-2); }
+:is(.sala, .sz-solo) .sz-v1 { background: #241d38; color: #cdc3e8; }
+:is(.sala, .sz-solo) .sz-v2 { background: #35285c; }
+:is(.sala, .sz-solo) .sz-v4 { background: #4a3187; }
+:is(.sala, .sz-solo) .sz-v8 { background: #6537b4; }
+:is(.sala, .sz-solo) .sz-v16 { background: #8340cf; box-shadow: 0 0 14px rgba(131, 64, 207, 0.4); }
+:is(.sala, .sz-solo) .sz-v32 { background: #a63fbd; box-shadow: 0 0 16px rgba(166, 63, 189, 0.45); }
+:is(.sala, .sz-solo) .sz-v64 { background: #c23d8a; box-shadow: 0 0 18px rgba(194, 61, 138, 0.5); }
+:is(.sala, .sz-solo) .sz-v128, :is(.sala, .sz-solo) .sz-vbig { background: linear-gradient(150deg, #ffeba8, #d4af37 55%, #a8861f); color: #1a1404; box-shadow: 0 0 22px rgba(212, 175, 55, 0.55); }
 
-.sala .sz-cell--on { outline: 3px solid var(--gold); outline-offset: 1px; transform: scale(1.06); }
+:is(.sala, .sz-solo) .sz-cell--on { outline: 3px solid var(--gold); outline-offset: 1px; transform: scale(1.06); }
 /* the neighbours that can take the chosen number */
-.sala .sz-cell--near { border-color: var(--exp-purple-soft); box-shadow: 0 0 0 2px var(--exp-purple-soft), 0 0 16px var(--exp-purple-glow); }
-.sala .sz-cell--pop { animation: sz-pop 0.22s ease-out; }
+:is(.sala, .sz-solo) .sz-cell--near { border-color: var(--exp-purple-soft); box-shadow: 0 0 0 2px var(--exp-purple-soft), 0 0 16px var(--exp-purple-glow); }
+:is(.sala, .sz-solo) .sz-cell--pop { animation: sz-pop 0.22s ease-out; }
 @keyframes sz-pop { 40% { transform: scale(1.14); filter: brightness(1.35); } }
-@media (prefers-reduced-motion: reduce) { .sala .sz-cell--pop { animation: none; } .sala .sz-cell--on { transform: none; } }
+@media (prefers-reduced-motion: reduce) { :is(.sala, .sz-solo) .sz-cell--pop { animation: none; } :is(.sala, .sz-solo) .sz-cell--on { transform: none; } }
 
 .sz-count {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; pointer-events: none;

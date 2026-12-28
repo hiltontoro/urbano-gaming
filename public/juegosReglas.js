@@ -1,9 +1,9 @@
 // URBANO Gaming — the (i) button and the pop-up with how it is played, for URBANO Race, URBANO Rutas, URBANO Towers,
-// Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
+// URBANO Sumazo for one player, Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
 // The words follow what each engine does; a number that changes in an engine changes here too:
 // __tests__/juegosReglas.test.ts reads them from the engines and looks for every button name the text quotes on its page.
 //
-// A page puts a <button data-juego-reglas="race|rutas|towers|voting"> where the (i) goes, plus /juegosReglas.css and
+// A page puts a <button data-juego-reglas="race|rutas|towers|sumazo-solo|voting"> where the (i) goes, plus /juegosReglas.css and
 // this script. A page that draws its cards from script (the Duel) calls UrbanoJuegoReglas.corner(card, "duelo").
 // Votaciones has no rules written here: its pop-up repeats the page's own "Cómo funciona", so the two cannot disagree.
 (function (root) {
@@ -86,6 +86,27 @@
             "Se abren uno por uno y se van poniendo más difíciles.",
             "Si resolvés uno en el mínimo de movimientos, lleva una estrella ★.",
             "Iniciá sesión y tu progreso queda en tu perfil para seguir otro día."
+          ] }
+        ]
+      },
+      "sumazo-solo": {
+        name: "URBANO Sumazo",
+        lead: "Un juego para una persona: juntá números iguales hasta llegar a la meta.",
+        sections: [
+          { title: "Los movimientos", lines: [
+            "Tocá un número y después uno igual que esté justo al lado: arriba, abajo, a la izquierda o a la derecha.",
+            "Los dos se juntan en la segunda casilla y el número se duplica.",
+            "La primera casilla queda libre: lo de arriba cae y entra un número nuevo por esa columna."
+          ] },
+          { title: "Los niveles", lines: [
+            "Cada nivel pide llegar a un número, la «Meta», sin pasarte de sus movimientos.",
+            "Se pierde si se acaban los movimientos o no quedan parejas. Con «Deshacer» volvés un movimiento atrás y con «Reiniciar» empezás de nuevo.",
+            "Arriba del tablero ves con cuántos movimientos ganás la estrella ★.",
+            "Se abren uno por uno y se van poniendo más difíciles. Iniciá sesión y tu progreso queda en tu perfil."
+          ] },
+          { title: "Modo sin fin", lines: [
+            "Con «Jugar sin fin» seguís hasta que no queden parejas. Cada suma da tantos puntos como el número que formás.",
+            "Tu mejor puntaje queda guardado."
           ] }
         ]
       },
@@ -178,6 +199,27 @@
             "They open one at a time and get harder.",
             "Solve one in the fewest moves and it gets a star ★.",
             "Sign in and your progress stays in your profile, to go on another day."
+          ] }
+        ]
+      },
+      "sumazo-solo": {
+        name: "URBANO Sumazo",
+        lead: "A game for one person: join equal numbers until you reach the target.",
+        sections: [
+          { title: "Your moves", lines: [
+            "Tap a number and then an equal one right beside it: up, down, left or right.",
+            "The two join in the second square and the number doubles.",
+            "The first square empties: what is above falls and a new number comes in at the top of that column."
+          ] },
+          { title: "Levels", lines: [
+            "Each level asks you to reach a number, the “Target”, within its moves.",
+            "You lose when the moves run out or no pairs are left. “Undo” takes back a move and “Restart” begins again.",
+            "Above the board you see how few moves win the star ★.",
+            "They open one at a time and get harder. Sign in and your progress stays in your profile."
+          ] },
+          { title: "Endless mode", lines: [
+            "“Play endless” goes on until no pairs are left. Each join scores as many points as the number it makes.",
+            "Your best score is kept."
           ] }
         ]
       }

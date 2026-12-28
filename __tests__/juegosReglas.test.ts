@@ -10,7 +10,7 @@ import { RUTAS_SCENARIOS } from "../lib/gaming/rutas/scenarios";
 import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
 
 /**
- * The (i) of URBANO Race, Rutas, Towers, Votaciones and the Duel, and its "how to play" pop-up
+ * The (i) of URBANO Race, Rutas, Towers, Sumazo for one player, Votaciones and the Duel, and its "how to play" pop-up
  * (public/juegosReglas.js, juegosReglas.css).
  *
  * The words are checked against what the games really do: the numbers against the engines, and every button or screen name the
@@ -23,12 +23,13 @@ const PAGES = {
   race: read("public/race.html"),
   rutas: read("public/rutas.html"),
   towers: read("public/towers.html"),
+  "sumazo-solo": read("public/sumazo.html"),
   voting: read("public/voting.html"),
   duelo: read("public/duelo.html"),
 };
 
 type Lang = "es" | "en";
-type Game = "race" | "rutas" | "towers" | "duelo";
+type Game = "race" | "rutas" | "towers" | "sumazo-solo" | "duelo";
 type Section = { title: string; numbered?: boolean; lines: string[] };
 type RuleSet = { name: string; lead: string; sections: Section[] };
 
@@ -80,6 +81,7 @@ describe("where the (i) is", () => {
     ["race", ["landing-card", "setup-card", "ready-card", "game-card"]],
     ["rutas", ["picker-card", "game-card"]],
     ["towers", ["picker-card", "game-card"]],
+    ["sumazo-solo", ["picker-card", "game-card"]],
   ] as const)("%s: a button in the corner of each card a person stops at", async (game, cards) => {
     const p = await page(game);
     expect(buttons(p).map((b) => b.parentElement!.id)).toEqual([...cards]);
@@ -107,7 +109,7 @@ describe("where the (i) is", () => {
   });
 
   it("stays out of sight until the script has given it its shape", () => {
-    for (const name of ["race", "rutas", "towers", "voting"] as const) {
+    for (const name of ["race", "rutas", "towers", "sumazo-solo", "voting"] as const) {
       const doc = new JSDOM(PAGES[name], { virtualConsole: quiet() }).window.document;
       for (const button of doc.querySelectorAll<HTMLButtonElement>("[data-juego-reglas]")) {
         expect(button.hidden, name).toBe(true);
@@ -118,7 +120,7 @@ describe("where the (i) is", () => {
 });
 
 describe("the pop-up", () => {
-  it.each(["race", "rutas", "towers"] as const)("%s: opens with the game's name and rules, in Spanish by default and in English when chosen", async (game) => {
+  it.each(["race", "rutas", "towers", "sumazo-solo"] as const)("%s: opens with the game's name and rules, in Spanish by default and in English when chosen", async (game) => {
     for (const [lang, start] of [["es", "Cómo se juega"], ["en", "How to play"]] as const) {
       const p = await page(game, { lang });
       const rules = RULES[lang][game]!;
@@ -231,6 +233,18 @@ describe("the words match the games", () => {
     expect(en.length).toBeGreaterThan(1);
     for (const label of es) expect(spanish, label).toContain(`:'${label}'`);
     for (const label of en) expect(PAGES.towers, label).toContain(label);
+  });
+
+  it("Sumazo alone: the names it quotes are the ones on its page", () => {
+    const spanish = read("public/puzzleLanguage.js");
+    const es = quoted(RULES.es["sumazo-solo"]!);
+    const en = quoted(RULES.en["sumazo-solo"]!);
+    expect(es.length).toBeGreaterThan(3);
+    expect(en.length).toBeGreaterThan(3);
+    for (const label of es) expect(spanish, label).toContain(`:'${label}'`);
+    // The words of the board's counters are set by the page's script; the buttons are in the page.
+    const english = PAGES["sumazo-solo"] + read("public/sumazo-solo.js");
+    for (const label of en) expect(english, label).toContain(label);
   });
 
   it("the Duel: questions to choose, seconds each, the written answer and the names it quotes", () => {
