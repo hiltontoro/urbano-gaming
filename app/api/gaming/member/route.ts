@@ -5,7 +5,7 @@ import {
   SupabaseAuthUserVerifier,
 } from "@/lib/gaming/auth";
 import { createGamingMember } from "@/lib/gaming/createGamingMember";
-import { cleanDisplayName, isShowableName } from "@/lib/gaming/displayName";
+import { cleanDisplayName, displayNameKey, isShowableName } from "@/lib/gaming/displayName";
 import { NAME_PROBLEM_MESSAGE, usernameProblem } from "@/lib/gaming/nameRules";
 import {
   EmptyGamingDisplayNameError,
@@ -65,10 +65,18 @@ export async function GET(request: Request) {
     return NextResponse.json({ gamingMember: null }, { status: 200 });
   }
 
-  return NextResponse.json(
-    { gamingMember: authState.gamingMember },
-    { status: 200 }
-  );
+  // An account keeps working with the name it has; this only tells the sign-in window to ask for one that follows the rules.
+  const { holdsNoNameKey, ...gamingMember } = authState.gamingMember;
+  const name = cleanDisplayName(gamingMember.displayName);
+  const repeated = holdsNoNameKey === true && (await repo.isDisplayNameShared(gamingMember));
+  // A repeated name comes first, even if it also breaks the rule: the database would take the same name written another way
+  // («José» as «Jose») without making it unique, so the window is told which one it must not accept.
+  const problem = usernameProblem(name);
+  // A reserved or refused name is told apart from a badly written one: the window says why.
+  const asked = repeated ? { usernameRequired: "REPEATED", repeatedNameKey: displayNameKey(name) }
+    : problem ? { usernameRequired: problem === "NAME_NOT_ALLOWED" ? "NOT_ALLOWED" : "RULE" } : null;
+
+  return NextResponse.json({ gamingMember: { ...gamingMember, ...asked } }, { status: 200 });
 }
 
 /**

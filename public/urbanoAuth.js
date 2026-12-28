@@ -119,8 +119,20 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "signup.nameRuleInfo": "Reglas del nombre de usuario",
   "signup.codeNote": "Mandamos un código a {email}. Escribilo acá (el enlace de ese correo no verifica). Puede tardar un minuto; revisá también el correo no deseado.",
   "signup.verified": "¡Correo verificado!",
-  "signup.verifiedNote": "Ya está todo listo."
+  "signup.verifiedNote": "Ya está todo listo.",
+  "signup.askTitle": "Elegí tu nombre de usuario",
+  "signup.askNote": "Ahora cada nombre de usuario es único, tiene de 3 a 30 caracteres y no lleva espacios, tildes ni ñ. El tuyo, «{name}», hay que cambiarlo.",
+  "signup.askNotAllowed": "Tu nombre de usuario, «{name}», no está permitido. Elegí otro.",
+  "signup.askSave": "Guardar",
+  "signup.askLater": "Ahora no",
+  "signup.askSame": "Ese nombre ya no se puede usar. Escribí uno distinto.",
+  "signup.askFailed": "No pudimos guardar tu nombre. Probá de nuevo."
 });
+
+// Where an account whose name no longer follows the rules is asked for a new one as soon as it is read: calm pages only, never
+// over a game. «Ahora no» keeps it away for this tab; the next visit asks again.
+const USERNAME_PAGES = ["/", "/index.html", "/profile.html", "/rewards.html", "/tickets.html", "/leaderboards.html"];
+const USERNAME_LATER_KEY = "urbanoUsernameLater";
 
 function urbanoAuthText(key, fallback, vars) {
   const i18n = typeof window !== "undefined" ? window.UrbanoI18n : undefined;
@@ -673,7 +685,14 @@ const UrbanoAuth = (() => {
       authUserId: session.user.id,
       gamingMemberId: member.gamingMemberId,
       displayName: member.displayName,
+      ...usernameAsk(member),
     };
+  }
+
+  // What the server says about an older account's username, if anything: it is only passed along to the sign-in window.
+  function usernameAsk(member) {
+    if (!member.usernameRequired) return {};
+    return { usernameRequired: member.usernameRequired, ...(member.repeatedNameKey ? { repeatedNameKey: member.repeatedNameKey } : {}) };
   }
 
   // ---- phone numbers -------------------------------------------------
@@ -885,7 +904,8 @@ const UrbanoAuth = (() => {
       const member = await memberFor(session);
       if (!(await stillSignedInAs(client, verifiedUserId))) return identityChangedResult();
       if (!member) return { status: "profile_incomplete", email: identifier, authUserId: verifiedUserId };
-      return { status: "authenticated", email: identifier, gamingMemberId: member.gamingMemberId, displayName: member.displayName };
+      return { status: "authenticated", email: identifier, gamingMemberId: member.gamingMemberId, displayName: member.displayName,
+        ...usernameAsk(member) };
     } catch (_) {
       try {
         if (!(await stillSignedInAs(client, verifiedUserId))) return identityChangedResult();
@@ -1318,7 +1338,10 @@ const UrbanoAuth = (() => {
         const body = await response.json();
         const p = body && body.profile;
         if (!p || typeof p.displayName !== "string" || !Number.isInteger(p.revision)) throw new Error("Invalid profile response");
-        if (method === "PATCH") memberEntry = { userId, promise:Promise.resolve({...member,displayName:p.displayName}),abort:null,settled:true };
+        if (method === "PATCH") {
+          const { usernameRequired, repeatedNameKey, ...kept } = member; // a new name is no longer asked about
+          memberEntry = { userId, promise:Promise.resolve({...(p.displayName === member.displayName ? member : kept),displayName:p.displayName}),abort:null,settled:true };
+        }
         return {ok:true,status:response.status,profile:p};
       });
     },
@@ -1717,6 +1740,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   let backdropQuietUntil = 0;
   backdrop.addEventListener("click", (event) => {
     if (event.detail > 1 || (event.isTrusted && Date.now() < backdropQuietUntil)) { event.stopPropagation(); return; }
+    if (step === "username") return; // that window opened by itself: a stray tap outside does not count as «Ahora no»
     if (panelOpen) closePanel();
   });
 
@@ -1768,6 +1792,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   let signupDocs = null; // [{ key, version, sha256 }] as the site publishes them
   let signupEmail = "";
   let signupOwner = null;
+  let rename = null; // the account being asked for a new username: { memberId, current, reason, repeatedKey }
 
   function emptySignupDraft() {
     return { name: "", sex: "", birthDate: "", accepted: false };
@@ -1937,7 +1962,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // email/number" and the mode switch stay usable: the person can always leave a slow request, and its late answer is ignored.
   function setBusy(value) {
     busy = value;
-    panel.querySelectorAll("[data-send], [data-verify], [data-continue], [data-password-submit], [data-retry-code-profile], [data-register-password], [data-signup-send], [data-signup-verify]").forEach((b) => {
+    panel.querySelectorAll("[data-send], [data-verify], [data-continue], [data-password-submit], [data-retry-code-profile], [data-register-password], [data-signup-send], [data-signup-verify], [data-username-save]").forEach((b) => {
       b.disabled = value;
     });
     refreshResendLabel();
@@ -2003,6 +2028,10 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function closePanel() {
+    // Put away while asking for a new username: not asked again in this tab.
+    if (step === "username" && rename) {
+      try { window.sessionStorage.setItem(USERNAME_LATER_KEY, rename.memberId); } catch (_) { /* no storage: ask again */ }
+    }
     // Hiding a busy panel is not abandoning the request. Explicit back/change-address actions invalidate it; a hidden
     // verification still resolves against its original identity. Preserve Home's in-flight journey when its menu opens.
     panelOpen = false;
@@ -2621,7 +2650,101 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     );
     panel.querySelector("[data-welcome-continue]").addEventListener("click", () => {
       closePanel();
+      step = "entry";
+      // After this press is over: on the Home, Escape presses this button and the same key would put the question away at once.
+      setTimeout(() => offerUsername(state), 0);
     });
+  }
+
+  // ---- an older account whose username no longer follows the rules -----------------
+
+  // Their name as it could be written under the rules: no accents or spaces. Only a starting point; the server decides.
+  const suggestedUsername = (name) => String(name || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().replace(/\s+/g, ".")
+    .replace(/[^A-Za-z0-9._]/g, "").replace(/\.{2,}/g, ".").replace(/^\.+/, "").slice(0, 30).replace(/\.+$/, "");
+
+  function offerUsername(state) {
+    const reason = state && state.usernameRequired;
+    if (!reason || loginOnly || !state.gamingMemberId || !USERNAME_PAGES.includes(window.location.pathname)) return;
+    if (signupVerifying() || step === "welcomeBack" || (panelOpen && step === "username")) return;
+    try { if (window.sessionStorage.getItem(USERNAME_LATER_KEY) === state.gamingMemberId) return; } catch (_) { /* no storage: ask */ }
+    rename = { memberId: state.gamingMemberId, current: state.displayName, reason, repeatedKey: state.repeatedNameKey };
+    panelOpen = true;
+    justOpened = true;
+    backdropQuietUntil = Date.now() + 350;
+    setTimeout(() => { justOpened = false; }, 0);
+    setPanelVisible(true);
+    goTo("username");
+  }
+
+  function renderUsername() {
+    const input = node("input", { attrs: { "data-username": "", type: "text", maxlength: "30", autocomplete: "nickname", autocapitalize: "none", spellcheck: "false", "aria-label": tr("signup.name", "Username") } });
+    const proposed = suggestedUsername(rename.current);
+    input.value = rename.reason === "RULE" && proposed !== rename.current && proposed.length >= 3 ? proposed : "";
+    const save = button(tr("signup.askSave", "Save"), "data-username-save");
+    save.setAttribute("data-signup-step", ""); // the Home leaves this window open for someone who is signed in
+    show(
+      title(tr("signup.askTitle", "Choose your username")),
+      note(rename.reason === "NOT_ALLOWED"
+        ? tr("signup.askNotAllowed", "Your username, “{name}”, isn't allowed. Choose another one.", { name: rename.current })
+        : tr("signup.askNote", "Usernames are now unique, 3 to 30 characters, with no spaces, accents or ñ. Yours, “{name}”, needs to change.", { name: rename.current })),
+      withNameRule(field(tr("signup.name", "Username"), "username", input), input),
+      save,
+      centered(linkButton(tr("signup.askLater", "Not now"), "data-signup-skip")),
+      messageLine()
+    );
+    save.addEventListener("click", () => saveUsername(input));
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        saveUsername(input);
+      }
+    });
+    panel.querySelector("[data-signup-skip]").addEventListener("click", closePanel);
+    input.focus();
+  }
+
+  async function saveUsername(input) {
+    if (busy || !rename) return;
+    const asked = rename;
+    const name = input.value.trim();
+    if (!name) { setPanelMessage(msg("auth.msg.nameEmpty", "Enter a display name."), true); return; }
+    // A repeated name may not come back with other capitals: the database would take it and leave it repeated.
+    if (name === asked.current || name.toLowerCase() === asked.repeatedKey) {
+      setPanelMessage(msg("signup.askSame", "That name can't be used any more. Type a different one."), true);
+      return;
+    }
+    const myFlow = flowId;
+    setBusy(true);
+    setPanelMessage(msg("auth.msg.saving", "Saving..."));
+    let result;
+    try {
+      result = await auth.profilePreferences("GET", null, asked.memberId);
+      // Changed meanwhile in another tab or on another device: nothing is saved over it.
+      if (result.ok && result.profile.displayName === asked.current) {
+        const p = result.profile; // saved back as it was read, with only the name changed (as the profile page saves)
+        result = await auth.profilePreferences("PATCH", { displayName: name, phone: p.phone, sex: p.sex, birthDate: p.birthDate,
+          favoriteTeams: p.favoriteTeams || [], favoriteFoods: p.favoriteFoods || [], otherFood: p.otherFood, orderConfirmed: false,
+          musicGenres: p.musicGenres || [], gameCategories: p.gameCategories || [], favoriteGames: p.favoriteGames, revision: p.revision }, asked.memberId);
+      }
+    } catch (_) {
+      result = { ok: false };
+    }
+    if (myFlow !== flowId || rename !== asked) return;
+    setBusy(false);
+    if (result.ok) {
+      rename = null;
+      closePanel();
+      shownDisplayName = result.profile.displayName;
+      paintSignedInLabel();
+      window.location.reload(); // every place on the page that shows the name
+      return;
+    }
+    const refusals = {
+      DISPLAY_NAME_TAKEN: ["signup.nameTaken", "That username is already taken. Try another."],
+      DISPLAY_NAME_FORMAT: ["signup.nameFormat", "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces."],
+      NAME_NOT_ALLOWED: ["signup.nameNotAllowed", "That username isn't allowed. Try another."],
+    };
+    setPanelMessage(msg(...(refusals[result.code] || ["signup.askFailed", "We couldn't save your name. Try again."])), true);
   }
 
   function renderStep() {
@@ -2643,6 +2766,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     else if (step === "verifyOffer") renderVerifyOffer();
     else if (step === "verifyCode") renderVerifyCode();
     else if (step === "verifyDone") renderVerifyDone();
+    else if (step === "username" && rename) renderUsername();
   }
 
   // ---- actions --------------------------------------------------------------
@@ -2784,8 +2908,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       // A registration for a contact that already had an account is a
       // login: say so instead of pretending a new account was made.
       shownStatus = "authenticated";
+      step = "welcomeBack"; // set first: nothing else may take the window while it is up
       renderSignedIn(result);
-      step = "welcomeBack";
       renderWelcomeBack(result);
       return;
     }
@@ -2928,10 +3052,12 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       statusEl.style.display = "none";
     }
     hideLinkError(); // a signed-in person has no use for a message about a link that did not work
+    offerUsername(state);
   }
 
   function renderSignedOut(profileIncomplete, authUserId) {
     leaveUnverified();
+    rename = null;
     shownAuthUserId = authUserId || null;
     formOwner = profileIncomplete ? authUserId || null : null;
     profileWriteUncertain = false;
@@ -2983,7 +3109,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const path = typeof e.composedPath === "function" ? e.composedPath() : [];
     const inside = path.includes(panel) || panel.contains(e.target);
     const onLanguageSelector = !!(e.target && typeof e.target.closest === "function" && e.target.closest("[data-lang]"));
-    if (panelOpen && !inside && e.target !== buttonEl && !onLanguageSelector) {
+    if (panelOpen && step !== "username" && !inside && e.target !== buttonEl && !onLanguageSelector) {
       closePanel();
     }
   });
@@ -3075,6 +3201,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const nameEl = panel.querySelector("[data-display-name]");
     const contactEl = panel.querySelector("[data-contact]");
     const signupCodeEl = panel.querySelector("[data-signup-code]");
+    const usernameEl = panel.querySelector("[data-username]");
     const typed = { code: codeEl ? codeEl.value : "", name: nameEl ? nameEl.value : "", signupCode: signupCodeEl ? signupCodeEl.value : "" };
     const secrets = ["[data-password]", "[data-new-password]", "[data-new-password-confirm]"].map((selector) => [selector, (panel.querySelector(selector) || {}).value || ""]);
     if (contactEl) typedIdentifier = contactEl.value;
@@ -3086,6 +3213,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     if (nameNow && typed.name) nameNow.value = typed.name;
     const signupCodeNow = panel.querySelector("[data-signup-code]");
     if (signupCodeNow && typed.signupCode) signupCodeNow.value = typed.signupCode;
+    const usernameNow = panel.querySelector("[data-username]");
+    if (usernameNow && usernameEl) usernameNow.value = usernameEl.value;
     secrets.forEach(([selector, value]) => { const field = panel.querySelector(selector); if (field && value) field.value = value; });
     setBusy(busy);
   }
@@ -3168,6 +3297,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       if (result.status === "unauthenticated") renderSignedOut(false);
       else if (statusEl) statusEl.textContent = result.message;
     };
+    rename = null; // closing it here is not the person putting it off
     closePanel();
   }
 
@@ -3177,11 +3307,17 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       renderSignedIn(state);
       return;
     }
+    // The same person read again while they are being asked for a new username: the window stays as it is.
+    if (state.status === "authenticated" && panelOpen && step === "username" && rename && state.gamingMemberId === rename.memberId && state.usernameRequired) {
+      renderSignedIn(state);
+      return;
+    }
     if (state.status === "authenticated") {
       // A different person than the one the panel was serving: end any
       // half-finished journey rather than let it finish under the wrong name.
       abandonFlow();
       incompleteProfile = false;
+      rename = null; // closing it here is not the person putting it off
       if (panelOpen && step !== "welcomeBack") closePanel();
       renderSignedIn(state);
     } else if (state.status === "profile_incomplete") {
@@ -3223,6 +3359,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
           welcomeState = null;
           verifiedCodeUserId = null;
           typedName = "";
+          rename = null;
           step = "entry";
           mode = null;
           panel.replaceChildren();
