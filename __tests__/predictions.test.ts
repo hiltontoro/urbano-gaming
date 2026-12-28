@@ -2098,12 +2098,12 @@ describe("Predictions routes — admin qualification details and public list", (
     await cancelMatch(repo, cancelled.match.matchId);
     useRepo(repo);
 
-    const teamSpy = vi.spyOn(repo, "getTeamById");
-    const playersSpy = vi.spyOn(repo, "listPlayersForTeam");
-    const activationsSpy = vi.spyOn(repo, "listVenueActivationsForMatch");
-    const venueSpy = vi.spyOn(repo, "getVenueById");
-    const tiersSpy = vi.spyOn(repo, "listPrizeTiersForActivation");
-    const resultSpy = vi.spyOn(repo, "getCurrentFinalizedMatchResult");
+    const teamSpy = vi.spyOn(repo, "getTeamsByIds");
+    const playersSpy = vi.spyOn(repo, "listPlayersForTeams");
+    const activationsSpy = vi.spyOn(repo, "listVenueActivationsForMatches");
+    const venueSpy = vi.spyOn(repo, "getVenuesByIds");
+    const tiersSpy = vi.spyOn(repo, "listPrizeTiersForActivations");
+    const resultSpy = vi.spyOn(repo, "getCurrentFinalizedMatchResults");
 
     const res = await GET();
     const body = await res.json();
@@ -2113,18 +2113,17 @@ describe("Predictions routes — admin qualification details and public list", (
     expect(JSON.stringify(body)).not.toContain(cancelled.match.matchId);
 
     const cancelledTeamIds = [cancelled.home.teamId, cancelled.away.teamId];
-    expect(teamSpy).toHaveBeenCalledTimes(4);
-    expect(playersSpy).toHaveBeenCalledTimes(4);
+    // one request each, however many matches, and none of them names anything of the cancelled match
+    for (const spy of [teamSpy, playersSpy, activationsSpy, venueSpy, tiersSpy, resultSpy]) expect(spy).toHaveBeenCalledTimes(1);
     for (const id of cancelledTeamIds) {
-      expect(teamSpy.mock.calls.map(([teamId]) => teamId)).not.toContain(id);
-      expect(playersSpy.mock.calls.map(([teamId]) => teamId)).not.toContain(id);
+      expect(teamSpy.mock.calls[0][0]).not.toContain(id);
+      expect(playersSpy.mock.calls[0][0]).not.toContain(id);
     }
-    expect(activationsSpy.mock.calls.map(([matchId]) => matchId)).toEqual([liveA.match.matchId, liveB.match.matchId]);
-    expect(venueSpy).toHaveBeenCalledTimes(2);
-    expect(venueSpy.mock.calls.map(([venueId]) => venueId)).not.toContain(cancelled.venue.venueId);
-    expect(tiersSpy).toHaveBeenCalledTimes(2);
-    expect(resultSpy).toHaveBeenCalledTimes(2);
-    expect(resultSpy.mock.calls.map(([matchId]) => matchId)).not.toContain(cancelled.match.matchId);
+    expect(activationsSpy.mock.calls[0][0]).toEqual([liveA.match.matchId, liveB.match.matchId]);
+    expect(venueSpy.mock.calls[0][0]).toHaveLength(2);
+    expect(venueSpy.mock.calls[0][0]).not.toContain(cancelled.venue.venueId);
+    expect(tiersSpy.mock.calls[0][0]).toHaveLength(2);
+    expect(resultSpy.mock.calls[0][0]).not.toContain(cancelled.match.matchId);
 
     const adminView = await repo.listMatches();
     expect(adminView.map((m) => m.matchId)).toContain(cancelled.match.matchId);

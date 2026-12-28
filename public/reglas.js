@@ -14,8 +14,7 @@
     IMPOSTOR: ["im-idle", "im-config"],
     PIZARRAZO: ["pz-idle", "pz-config"],
     CONFESIONES: ["cf-idle", "cf-config"],
-    PURA_PAJA: ["pj-idle", "pj-config"],
-    SUMAZO: ["sz-idle", "sz-config"]
+    PURA_PAJA: ["pj-idle", "pj-config"]
   };
 
   var ALL = "ALL"; // the button at the door: the list, not one game
@@ -26,8 +25,7 @@
     IMPOSTOR: "/impostor-mark.svg",
     PIZARRAZO: "/pizarrazo-mark.svg",
     CONFESIONES: "/confesiones-mark.svg",
-    PURA_PAJA: "/purapaja-mark.svg",
-    SUMAZO: "/sumazo-mark.svg"
+    PURA_PAJA: "/purapaja-mark.svg"
   };
 
   // Each section: a heading and its lines; `numbered` when the order matters.
@@ -146,26 +144,6 @@
             "Gana quien tenga más puntos cuando hayan pasado todos. Puede haber empate."
           ] }
         ]
-      },
-      SUMAZO: {
-        name: "Sumazo",
-        lead: "De 2 a 20 personas, todos con el mismo tablero al mismo tiempo.",
-        sections: [
-          { title: "Cómo se juega", lines: [
-            "Tocá un número y después uno igual que esté al lado (arriba, abajo, izquierda o derecha): se juntan en su suma, en la segunda casilla.",
-            "Los números de arriba caen y entran nuevos. A todos les salen los mismos."
-          ] },
-          { title: "Cada ronda", lines: [
-            "Dura 30 jugadas o 2 minutos, lo que pase primero.",
-            "Si te quedás sin parejas, tu ronda termina antes.",
-            "Mientras jugás solo ves tus puntos. Al terminar la ronda sale la tabla."
-          ] },
-          { title: "Cómo se gana", lines: [
-            "Cada número que formás vale lo que es: hacer un 8 vale 8 puntos.",
-            "Son 3 rondas, cada una con un tablero nuevo.",
-            "Gana quien sume más puntos. Puede haber empate."
-          ] }
-        ]
       }
     },
     en: {
@@ -280,26 +258,6 @@
             "If you spot the lie, you get 1 point.",
             "Whoever told it gets 1 point for each person fooled.",
             "Most points after everyone has had a turn wins. There can be a tie."
-          ] }
-        ]
-      },
-      SUMAZO: {
-        name: "Sumazo",
-        lead: "2 to 20 people, all on the same board at the same time.",
-        sections: [
-          { title: "How to play", lines: [
-            "Tap a number and then an equal one right beside it (up, down, left or right): they join into their sum, on the second square.",
-            "The numbers above fall and new ones come in. Everyone gets the same ones."
-          ] },
-          { title: "Each round", lines: [
-            "It lasts 30 moves or 2 minutes, whichever comes first.",
-            "With no pair left, your round ends early.",
-            "While you play you only see your own points. The table comes up when the round ends."
-          ] },
-          { title: "How to win", lines: [
-            "Each number you make is worth itself: making an 8 is 8 points.",
-            "There are 3 rounds, each on a new board.",
-            "Most points wins. There can be a tie."
           ] }
         ]
       }

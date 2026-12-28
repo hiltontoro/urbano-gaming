@@ -1,5 +1,5 @@
 // URBANO Gaming — Sala (Party Room) screen. ADR-038; rules in Product/Papelitos_Minigame.md (PR-1…PR-8).
-// The room offers its games (Papelitos, Impostor, Pizarrazo, Confesiones, Pura Paja, Sumazo); each one's screens live in its own file.
+// The room offers its games (Papelitos, Impostor, Pizarrazo, Confesiones, Pura Paja); each one's screens live in its own file.
 //
 // What this phone keeps, and why:
 //   localStorage "urbano.party.v1": the seat credential per room code. It survives locking the phone, closing the tab and scanning the
@@ -32,8 +32,7 @@
     IMPOSTOR: { slug: "impostor", mark: "/impostor-mark.svg" },
     PIZARRAZO: { slug: "pizarrazo", mark: "/pizarrazo-mark.svg" },
     CONFESIONES: { slug: "confesiones", mark: "/confesiones-mark.svg" },
-    PURA_PAJA: { slug: "pura-paja", mark: "/purapaja-mark.svg" },
-    SUMAZO: { slug: "sumazo", mark: "/sumazo-mark.svg" }
+    PURA_PAJA: { slug: "pura-paja", mark: "/purapaja-mark.svg" }
   };
 
   var STRINGS = {
@@ -56,9 +55,6 @@
       "head.PURA_PAJA.page": "Pura Paja — URBANO Gaming",
       "head.PURA_PAJA.title": "URBANO Pura Paja",
       "head.PURA_PAJA.lead": "Dos verdades y una mentira: ¿cuál es la pura paja? Se juega en persona, de 3 a 20 personas.",
-      "head.SUMAZO.page": "Sumazo — URBANO Gaming",
-      "head.SUMAZO.title": "URBANO Sumazo",
-      "head.SUMAZO.lead": "Juntá números iguales y sumá más que los demás. Se juega en persona, de 2 a 20 personas.",
       loading: "Cargando…",
       offline: "Sin conexión. Reintentando…",
       "join.title": "Unirme a una sala",
@@ -156,9 +152,6 @@
       "head.PURA_PAJA.page": "Pura Paja — URBANO Gaming",
       "head.PURA_PAJA.title": "URBANO Pura Paja",
       "head.PURA_PAJA.lead": "Two truths and a lie: which one is the tall tale? Played in person, by 3 to 20 people.",
-      "head.SUMAZO.page": "Sumazo — URBANO Gaming",
-      "head.SUMAZO.title": "URBANO Sumazo",
-      "head.SUMAZO.lead": "Join equal numbers and add up more than anybody. Played in person, by 2 to 20 people.",
       loading: "Loading…",
       offline: "No connection. Retrying…",
       "join.title": "Join a room",
@@ -1242,6 +1235,11 @@
     try {
       var query = new root.URLSearchParams(root.location.search);
       linkCode = normalizeCode(query.get("sala"));
+      // Sumazo is played alone now: an old link to it as a room game goes to its own page.
+      if (query.get("juego") === "sumazo" && !linkCode && recoveryCode === null) {
+        root.location.replace("/sumazo.html");
+        return;
+      }
       Object.keys(GAMES).forEach(function (name) {
         if (query.get("juego") === GAMES[name].slug) state.wanted = name;
       });
@@ -1277,7 +1275,7 @@
       refresh: poll,
       seatLost: seatLost
     };
-    var games = [root.UrbanoPapelitos, root.UrbanoImpostor, root.UrbanoPizarrazo, root.UrbanoConfesiones, root.UrbanoPuraPaja, root.UrbanoSumazo].filter(Boolean).map(function (module) {
+    var games = [root.UrbanoPapelitos, root.UrbanoImpostor, root.UrbanoPizarrazo, root.UrbanoConfesiones, root.UrbanoPuraPaja].filter(Boolean).map(function (module) {
       return module.create(api);
     });
     // To the room they are one thing: every game hears the same, and each decides what of it is its own.
