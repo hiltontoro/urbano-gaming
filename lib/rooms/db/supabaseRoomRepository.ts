@@ -3,7 +3,7 @@ import type { RoomRepository } from "./roomRepository";
 import type { RoomRecord, RoomRuntimeType } from "../types";
 
 function mapRoom(row: Record<string, unknown>): RoomRecord {
-  // Exactly one of the seven is set (rooms_exactly_one_runtime).
+  // Exactly one of the eight is set (rooms_exactly_one_runtime).
   const runtimeType: RoomRuntimeType = row.session_id
     ? "SESSION"
     : row.poker_table_id
@@ -16,8 +16,10 @@ function mapRoom(row: Record<string, unknown>): RoomRecord {
             ? "RADAR_ROOM"
             : row.linea_room_id
               ? "LINEA_ROOM"
-              : "CHESS_ROOM";
-  const runtimeId = (row.session_id ?? row.poker_table_id ?? row.party_room_id ?? row.duel_room_id ?? row.radar_room_id ?? row.linea_room_id ?? row.chess_room_id) as string;
+              : row.chess_room_id
+                ? "CHESS_ROOM"
+                : "CRUZA_ROOM";
+  const runtimeId = (row.session_id ?? row.poker_table_id ?? row.party_room_id ?? row.duel_room_id ?? row.radar_room_id ?? row.linea_room_id ?? row.chess_room_id ?? row.cruza_room_id) as string;
   return {
     roomId: row.room_id as string,
     roomCode: row.room_code as string,

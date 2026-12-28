@@ -18,6 +18,9 @@ const nextConfig = {
       // Chess, the same way.
       { source: "/ajedrez", destination: "/ajedrez.html" },
       { source: "/ajedrez/:code", destination: "/ajedrez.html" },
+      // URBANO Cruza, the same way.
+      { source: "/cruza", destination: "/cruza.html" },
+      { source: "/cruza/:code", destination: "/cruza.html" },
     ];
   },
   // Retire only Halloween's public entry points. Other contest IDs and the
