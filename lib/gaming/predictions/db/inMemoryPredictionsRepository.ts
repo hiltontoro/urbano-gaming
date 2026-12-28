@@ -21,7 +21,7 @@ import type {
 } from "../types";
 import {
   LEGACY_PREDICTION_CONTRACT,
-  PROGRESSIVE_PREDICTION_CONTRACT, THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, maxLadderLevel,
+  PROGRESSIVE_PREDICTION_CONTRACT, THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, hasLadderPrizes, maxLadderLevel,
   attemptedLevelOf,
   categoryOutcome,
   computeLadderOffer,
@@ -32,6 +32,9 @@ import {
   wonLevelOf,
   type ProgressiveAnswers,
 } from "../prizeLadder";
+import { NBA_PREDICTION_CONTRACT, evaluateNbaPrediction, parseNbaAnswers, nbaAnswersOf, sameNbaAnswers } from "../nbaLadder";
+import { TeamSportMismatchError, NbaResultTiedError, NbaCorrectionNotAvailableError, type TeamSport } from "../types";
+import type { NbaPredictionWrite } from "./predictionsRepository";
 import { attachQualificationDetails } from "../qualificationDetails";
 import {
   assertPrizeQualificationShape,
@@ -199,10 +202,11 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     this.progressionRulePoints.set(ruleKey, points);
   }
 
-  async createTeam(input: { name: string }): Promise<TeamRecord> {
+  async createTeam(input: { name: string; sport?: TeamSport }): Promise<TeamRecord> {
     const record: TeamRecord = {
       teamId: randomUUID(),
       name: input.name,
+      sport: input.sport ?? "SOCCER",
       createdAt: new Date().toISOString(),
     };
     this.teams.set(record.teamId, record);
@@ -275,6 +279,11 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     kickoffAt: string;
     predictionContract?: PredictionContract;
   }): Promise<MatchRecord> {
+    const sport = input.predictionContract === NBA_PREDICTION_CONTRACT ? "BASKETBALL" : "SOCCER";
+    for (const teamId of [input.homeTeamId, input.awayTeamId]) {
+      const team = this.teams.get(teamId);
+      if (team && (team.sport ?? "SOCCER") !== sport) throw new TeamSportMismatchError();
+    }
     const record: MatchRecord = {
       matchId: randomUUID(),
       homeTeamId: input.homeTeamId,
@@ -503,7 +512,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     prizeLabel: string;
   }): Promise<PrizeTierRecord> {
     // A count-keyed tier belongs to a COMPLETE_COUNT_V1 Match only.
-    if (isProgressiveContract(this.contractOfActivation(input.venueActivationId))) {
+    if (hasLadderPrizes(this.contractOfActivation(input.venueActivationId))) {
       throw new TierKeyContractMismatchError();
     }
     const record: PrizeTierRecord = {
@@ -526,7 +535,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     if (!Number.isInteger(input.ladderLevel) || input.ladderLevel < 1 || input.ladderLevel > maxLadderLevel(this.contractOfActivation(input.venueActivationId) ?? PROGRESSIVE_PREDICTION_CONTRACT)) {
       throw new InvalidPrizeTierLadderLevelError();
     }
-    if (!isProgressiveContract(this.contractOfActivation(input.venueActivationId))) {
+    if (!hasLadderPrizes(this.contractOfActivation(input.venueActivationId))) {
       throw new TierKeyContractMismatchError();
     }
     this.assertOfferNotFrozen(input.venueActivationId);
@@ -554,7 +563,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
 
   /** prize_tiers_offer_guard: a progressive offer cannot change once any prediction exists for the activation. */
   private assertOfferNotFrozen(venueActivationId: string): void {
-    if (!isProgressiveContract(this.contractOfActivation(venueActivationId))) return;
+    if (!hasLadderPrizes(this.contractOfActivation(venueActivationId))) return;
     const accepted = [...this.predictions.values()].some((p) => p.venueActivationId === venueActivationId);
     if (accepted) throw new OfferFrozenError();
   }
@@ -924,6 +933,10 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
 
       // Build the candidate, validate it, and only then commit: a
       // rejected save leaves the prior draft exactly as it was.
+      const isNba = match.predictionContract === NBA_PREDICTION_CONTRACT;
+      if (isNba && supersedes) throw new NbaCorrectionNotAvailableError();
+      if (isNba && input.officialGoalEvents.length > 0) throw new InvalidMatchResultEventsError("An NBA result has no goal events.");
+
       const record: MatchResultRecord = draft
         ? { ...draft, homeScore: input.homeScore, awayScore: input.awayScore }
         : {
@@ -947,7 +960,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
         ordinal: index + 1,
       }));
 
-      assertMatchResultIntegrity({
+      if (!isNba) assertMatchResultIntegrity({
         homeTeamId: match.homeTeamId,
         awayTeamId: match.awayTeamId,
         homeScore: record.homeScore,
@@ -964,6 +977,128 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
         contentDigest: this.digestFor(record.matchResultId),
         isCorrection: supersedes !== null,
       };
+    });
+  }
+
+  /** finalize_nba_result_atomically: the won level and its one prize. No XP or experience yet. */
+  private finalizeNba(matchResultId: string, result: MatchResultRecord, finalizedByGamingMemberId: string, reason: string | null) {
+    if (result.homeScore === result.awayScore) throw new NbaResultTiedError();
+    const finalizedAt = new Date().toISOString();
+    this.matchResults.set(matchResultId, { ...result, finalizedAt, finalizedByGamingMemberId });
+    this.auditStore.record({
+      actionType: "FINALIZE_RESULT",
+      actorKind: "GAMING_MEMBER",
+      actorId: finalizedByGamingMemberId,
+      authorityClassUsed: "CONSEQUENTIAL_FINALIZER",
+      targetType: "match_results",
+      targetId: matchResultId,
+      previousReference: null,
+      resultingReference: { table: "match_results", id: matchResultId },
+      outcome: "SUCCESS",
+      reason,
+    });
+    for (const prediction of [...this.predictions.values()].filter((p) => p.matchId === result.matchId)) {
+      const outcome = evaluateNbaPrediction(nbaAnswersOf(prediction), { home: result.homeScore, away: result.awayScore });
+      const correct = [outcome.winnerCorrect, outcome.marginCorrect, outcome.totalCorrect].filter((value) => value === true).length;
+      const evaluation: EvaluationRecord = {
+        evaluationId: randomUUID(),
+        predictionId: prediction.predictionId,
+        matchResultId,
+        predictionContract: prediction.predictionContract,
+        scorelineCorrect: null,
+        goalscorerCorrect: null,
+        goalMinuteCorrect: null,
+        firstTeamToScoreCorrect: null,
+        nbaWinnerCorrect: outcome.winnerCorrect,
+        nbaMarginCorrect: outcome.marginCorrect,
+        nbaTotalCorrect: outcome.totalCorrect,
+        correctDimensionCount: correct,
+        attemptedLevel: outcome.attemptedLevel,
+        ladderLevel: outcome.wonLevel,
+        evaluatedAt: new Date().toISOString(),
+      };
+      this.evaluations.set(evaluation.evaluationId, evaluation);
+      const tier = this.findPrizeTier(prediction, { correctDimensionCount: correct, ladderLevel: outcome.wonLevel });
+      if (tier) {
+        this.storeNewQualification(
+          this.newQualification({
+            evaluationId: evaluation.evaluationId,
+            gamingMemberId: prediction.gamingMemberId,
+            venueActivationId: prediction.venueActivationId,
+            prizeTierId: tier.prizeTierId,
+            lineageOrdinal: this.lineageOf(matchResultId),
+          })
+        );
+      }
+    }
+    return { matchResultId, finalizedAt, alreadyFinalized: false };
+  }
+
+  /** upsert_nba_prediction_atomically: one participation per member and match, editable until tip-off. */
+  async upsertNbaPrediction(input: NbaPredictionWrite): Promise<PredictionRecord> {
+    return this.serialize(async () => {
+      const match = this.matches.get(input.matchId);
+      if (!match) throw new MatchNotFoundError();
+      if (match.predictionContract !== NBA_PREDICTION_CONTRACT) throw new ContractMismatchError();
+      const answers = parseNbaAnswers(input.answers);
+      const existing = [...this.predictions.values()].find(
+        (p) => p.matchId === input.matchId && p.gamingMemberId === input.gamingMemberId
+      );
+      if (
+        existing && existing.venueActivationId === input.venueActivationId && input.offerDigest !== null &&
+        existing.acceptedOfferDigest === input.offerDigest && sameNbaAnswers(nbaAnswersOf(existing), answers)
+      ) {
+        return existing;
+      }
+      if (match.cancelledAt) throw new MatchCancelledError();
+      if (!match.activityClassification) throw new MatchNotClassifiedError();
+      if (Date.now() >= new Date(match.kickoffAt).getTime()) throw new KickoffPassedError();
+      if (this.currentFinalizedFor(input.matchId)) throw new ResultAlreadyFinalizedError();
+      const activation = this.activations.get(input.venueActivationId);
+      if (!activation) throw new VenueActivationNotFoundError();
+      if (activation.matchId !== input.matchId) throw new VenueActivationMatchMismatchError();
+      if (!activation.enabled) throw new VenueActivationDisabledError();
+      if (!input.geoEligible) throw new GeoNotEligibleError();
+      const offer = computeLadderOffer(
+        [...this.prizeTiers.values()].filter((t) => t.venueActivationId === input.venueActivationId), match.predictionContract
+      );
+      if (!offer.available) throw new OfferNotAvailableError();
+      if (answers.attemptedLevel > offer.maxLevel) throw new LevelNotOfferedError();
+      if (!input.offerDigest) throw new OfferDigestRequiredError();
+      if (input.offerDigest !== offer.digest) throw new OfferChangedError();
+      if (existing && existing.venueActivationId !== input.venueActivationId) throw new VenueActivationImmutableError();
+
+      const now = new Date().toISOString();
+      const record: PredictionRecord = {
+        predictionId: existing?.predictionId ?? randomUUID(),
+        matchId: input.matchId,
+        gamingMemberId: input.gamingMemberId,
+        venueActivationId: input.venueActivationId,
+        predictedHomeScore: null,
+        predictedAwayScore: null,
+        predictedGoalscorerPlayerId: null,
+        predictedGoalMinuteRegulation: null,
+        predictedGoalMinuteStoppage: null,
+        predictedFirstTeamToScore: null,
+        nbaWinner: answers.winner,
+        nbaMarginBand: answers.marginBand ?? null,
+        nbaTotalBand: answers.totalBand ?? null,
+        predictionContract: match.predictionContract,
+        firstTeamState: null,
+        goalscorerState: null,
+        goalMinuteState: null,
+        attemptedLevel: answers.attemptedLevel,
+        acceptedOfferDigest: offer.digest,
+        acceptedOfferMaxLevel: offer.maxLevel,
+        geoVerifiedAt: input.geoVerifiedAt,
+        measuredDistanceMeters: input.measuredDistanceMeters,
+        reportedAccuracyMeters: input.reportedAccuracyMeters,
+        geoEligible: input.geoEligible,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      this.predictions.set(record.predictionId, record);
+      return record;
     });
   }
 
@@ -1219,7 +1354,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
     prediction: PredictionRecord,
     evaluated: { correctDimensionCount: number; ladderLevel: number | null }
   ): PrizeTierRecord | undefined {
-    if (isProgressiveContract(prediction.predictionContract)) {
+    if (hasLadderPrizes(prediction.predictionContract)) {
       if (evaluated.ladderLevel === null || evaluated.ladderLevel < 1) return undefined;
       return [...this.prizeTiers.values()].find(
         (t) => t.venueActivationId === prediction.venueActivationId && t.ladderLevel === evaluated.ladderLevel
@@ -1301,6 +1436,10 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
       if (match.cancelledAt) throw new MatchCancelledError();
 
       if (expectedDigest !== this.digestFor(matchResultId)) throw new MatchResultDigestMismatchError();
+
+      if (match.predictionContract === NBA_PREDICTION_CONTRACT) {
+        return this.finalizeNba(matchResultId, result, finalizedByGamingMemberId, reason);
+      }
 
       assertMatchResultIntegrity({
         homeTeamId: match.homeTeamId,

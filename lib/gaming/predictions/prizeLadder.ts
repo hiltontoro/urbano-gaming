@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 
 import type { CategoryState, PredictionContract, PredictionRecord } from "./types";
 import { InvalidAttemptShapeError, IncoherentAnswersError } from "./types";
+import { NBA_PREDICTION_CONTRACT } from "./nbaLadder";
 import type { IncoherenceCode } from "./types";
 
 /**
@@ -38,8 +39,12 @@ export const THREE_LEVEL_PREDICTION_CONTRACT = "SCORE_SCORER_MINUTE_V1" as const
 export function isProgressiveContract(contract: PredictionContract | null): boolean {
   return contract === PROGRESSIVE_PREDICTION_CONTRACT || contract === THREE_LEVEL_PREDICTION_CONTRACT;
 }
+/** Prizes keyed by ladder level: the progressive football contracts and the NBA one. */
+export function hasLadderPrizes(contract: PredictionContract | null): boolean {
+  return isProgressiveContract(contract) || contract === NBA_PREDICTION_CONTRACT;
+}
 export function maxLadderLevel(contract: PredictionContract): number {
-  return contract === THREE_LEVEL_PREDICTION_CONTRACT ? 3 : 4;
+  return contract === THREE_LEVEL_PREDICTION_CONTRACT || contract === NBA_PREDICTION_CONTRACT ? 3 : 4;
 }
 export const MAX_LADDER_LEVEL = 4;
 
@@ -467,7 +472,7 @@ export function progressivePredictionView(record: PredictionRecord): Progressive
     venueActivationId: record.venueActivationId,
     predictionContract: record.predictionContract,
     attemptedLevel: record.attemptedLevel as number,
-    scoreline: { home: record.predictedHomeScore, away: record.predictedAwayScore },
+    scoreline: { home: record.predictedHomeScore as number, away: record.predictedAwayScore as number },
     acceptedOffer: {
       maxLevel: record.acceptedOfferMaxLevel as number,
       digest: record.acceptedOfferDigest as string,

@@ -4,6 +4,7 @@ import { VenueActivationNotFoundError, GeoUnavailableError, MatchNotFoundError }
 import { evaluateGeoEligibility } from "./geolocation";
 import { parseProgressiveAnswers, assertCoherentAnswers, isExactProgressiveReplay } from "./prizeLadder";
 import type { ProgressiveAnswers, ScorerSide } from "./prizeLadder";
+import { parseNbaAnswers, nbaAnswersOf, sameNbaAnswers } from "./nbaLadder";
 import type { AdmissionGate } from "../legal/requirements";
 
 /**
@@ -180,4 +181,46 @@ async function scorerSideOf(repo: PredictionsRepository, matchId: string, answer
   if (player.teamId === match.homeTeamId) return "HOME";
   if (player.teamId === match.awayTeamId) return "AWAY";
   return null;
+}
+
+/**
+ * SUBMIT_PREDICTION for an NBA match: the single write path for a first entry and every change before tip-off.
+ * Same geolocation rule as football. An exact repeat of the stored entry is not a new admission.
+ */
+export async function submitNbaPrediction(
+  repo: PredictionsRepository,
+  input: {
+    matchId: string;
+    gamingMemberId: string;
+    venueActivationId: string;
+    answers: unknown;
+    offerDigest: string | null;
+    geo: GeoSubmission | null;
+  },
+  gate?: AdmissionGate
+): Promise<PredictionRecord> {
+  if (!input.geo) throw new GeoUnavailableError();
+  const answers = parseNbaAnswers(input.answers);
+
+  const stored = await repo.getPredictionForMember(input.matchId, input.gamingMemberId);
+  const replay = stored !== null && stored.venueActivationId === input.venueActivationId &&
+    input.offerDigest !== null && stored.acceptedOfferDigest === input.offerDigest && sameNbaAnswers(nbaAnswersOf(stored), answers);
+  if (!replay && gate) await gate.assertConditions();
+
+  const activation = await repo.getVenueActivationById(input.venueActivationId);
+  const venue = activation ? await repo.getVenueById(activation.venueId) : null;
+  if (!activation || !venue) throw new VenueActivationNotFoundError();
+  const geoResult = evaluateGeoEligibility(input.geo.latitude, input.geo.longitude, venue.latitude, venue.longitude, venue.radiusMeters);
+
+  return repo.upsertNbaPrediction({
+    matchId: input.matchId,
+    gamingMemberId: input.gamingMemberId,
+    venueActivationId: input.venueActivationId,
+    answers,
+    offerDigest: input.offerDigest,
+    geoVerifiedAt: new Date().toISOString(),
+    measuredDistanceMeters: geoResult.measuredDistanceMeters,
+    reportedAccuracyMeters: input.geo.accuracyMeters,
+    geoEligible: geoResult.eligible,
+  });
 }

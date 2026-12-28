@@ -5,10 +5,11 @@ import {
   requireGamingMember,
   statusForPredictionsError,
 } from "@/lib/gaming/predictions/httpAuth";
-import { submitPrediction, submitProgressivePrediction } from "@/lib/gaming/predictions/submitPrediction";
+import { submitPrediction, submitProgressivePrediction, submitNbaPrediction } from "@/lib/gaming/predictions/submitPrediction";
 import { assertParticipationOpen } from "@/lib/gaming/predictions/participationWindow";
 import { ContractMismatchError, InvalidAttemptShapeError } from "@/lib/gaming/predictions/types";
 import { PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
+import { NBA_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/nbaLadder";
 import { makeAdmissionGate, type AdmissionGate } from "@/lib/gaming/legal/requirements";
 import { buildLegalRepo, currentLegalRegistry, legalErrorResponse } from "@/lib/gaming/legal/httpLegal";
 
@@ -102,6 +103,10 @@ export async function POST(
       gamingMemberId: authResult.gamingMemberId,
     });
 
+    if (match.predictionContract === NBA_PREDICTION_CONTRACT) {
+      return await submitNba(repo, params.matchId, authResult.gamingMemberId, body, gate);
+    }
+
     if (isProgressiveContract(match.predictionContract)) {
       return await submitProgressive(repo, params.matchId, authResult.gamingMemberId, body, gate);
     }
@@ -133,6 +138,48 @@ function geoOf(body: Record<string, unknown>) {
         accuracyMeters: typeof accuracyMeters === "number" ? accuracyMeters : null,
       }
     : null;
+}
+
+const NBA_ANSWER_FIELDS = ["attemptedLevel", "winner", "marginBand", "totalBand"];
+
+async function submitNba(
+  repo: ReturnType<typeof buildPredictionsRepo>,
+  matchId: string,
+  gamingMemberId: string,
+  body: Record<string, unknown>,
+  gate: AdmissionGate
+) {
+  for (const key of Object.keys(body)) {
+    if (!["venueActivationId", "latitude", "longitude", "accuracyMeters", "offerDigest", ...NBA_ANSWER_FIELDS].includes(key)) {
+      throw new InvalidAttemptShapeError(`The request carries an unexpected field "${key}".`);
+    }
+  }
+  if (typeof body.venueActivationId !== "string") {
+    throw new InvalidAttemptShapeError("venueActivationId must be a venue activation id.");
+  }
+  const answers: Record<string, unknown> = {};
+  for (const field of NBA_ANSWER_FIELDS) if (field in body) answers[field] = body[field];
+
+  const prediction = await submitNbaPrediction(repo, {
+    matchId,
+    gamingMemberId,
+    venueActivationId: body.venueActivationId,
+    answers,
+    offerDigest: typeof body.offerDigest === "string" ? body.offerDigest : null,
+    geo: geoOf(body),
+  }, gate);
+  return NextResponse.json({
+    prediction: {
+      predictionId: prediction.predictionId,
+      matchId: prediction.matchId,
+      venueActivationId: prediction.venueActivationId,
+      predictionContract: prediction.predictionContract,
+      attemptedLevel: prediction.attemptedLevel,
+      winner: prediction.nbaWinner,
+      ...(prediction.nbaMarginBand ? { marginBand: prediction.nbaMarginBand } : {}),
+      ...(prediction.nbaTotalBand ? { totalBand: prediction.nbaTotalBand } : {}),
+    },
+  }, { status: 201 });
 }
 
 async function submitProgressive(
