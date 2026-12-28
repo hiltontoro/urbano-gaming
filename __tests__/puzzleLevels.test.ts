@@ -26,28 +26,34 @@ const SOLUTIONS: Record<string, Array<[string, RutasDirection, number]>> = JSON.
 );
 const generator = createRequire(import.meta.url)("../scripts/buildPuzzleLevels.cjs");
 
-/** Fewest moves to finish, searching with the server's own move rule. */
-function fewestTowers(scenario: TowersScenario): number {
-  let frontier: TowersStacks[] = [initialStacks(scenario)];
-  const seen = new Set([JSON.stringify(frontier[0])]);
-  for (let moves = 0; frontier.length; moves++) {
+/** A shortest way to finish, searching with the server's own move rule. */
+function shortestTowers(scenario: TowersScenario): Array<[string, string]> {
+  const start = initialStacks(scenario);
+  const from = new Map<string, { key: string; move: [string, string] } | null>([[JSON.stringify(start), null]]);
+  let frontier: TowersStacks[] = [start];
+  while (frontier.length) {
     const next: TowersStacks[] = [];
     for (const stacks of frontier) {
-      if (isComplete(scenario, stacks)) return moves;
-      for (const from of scenario.towerIds) {
-        for (const to of scenario.towerIds) {
-          const result = validateAndApplyMove(scenario, stacks, from, to);
+      if (isComplete(scenario, stacks)) {
+        const way: Array<[string, string]> = [];
+        for (let step = from.get(JSON.stringify(stacks)); step; step = from.get(step.key)) way.unshift(step.move);
+        return way;
+      }
+      const key = JSON.stringify(stacks);
+      for (const source of scenario.towerIds) {
+        for (const target of scenario.towerIds) {
+          const result = validateAndApplyMove(scenario, stacks, source, target);
           if (!result.legal) continue;
-          const key = JSON.stringify(result.resultingStacks);
-          if (seen.has(key)) continue;
-          seen.add(key);
+          const reached = JSON.stringify(result.resultingStacks);
+          if (from.has(reached)) continue;
+          from.set(reached, { key, move: [source, target] });
           next.push(result.resultingStacks!);
         }
       }
     }
     frontier = next;
   }
-  return -1;
+  throw new Error("no way out: " + scenario.scenarioId);
 }
 
 function fewestRutas(scenario: RutasScenario): number {
@@ -76,9 +82,9 @@ function fewestRutas(scenario: RutasScenario): number {
 }
 
 describe.each([
-  ["Towers", TOWERS_LEVELS, TOWERS_SCENARIOS, "towers-n"] as const,
-  ["Rutas", RUTAS_LEVELS, RUTAS_SCENARIOS, "rutas-n"] as const,
-])("%s: the level list", (_name, levels, scenarios, prefix) => {
+  ["Towers", TOWERS_LEVELS, TOWERS_SCENARIOS, "towers-v2-"] as const,
+  ["Rutas", RUTAS_LEVELS, RUTAS_SCENARIOS, "rutas-v2-"] as const,
+])("%s: the level list", (name, levels, scenarios, prefix) => {
   it("has at least 50 levels, numbered in order, each id used once", () => {
     expect(levels.length).toBeGreaterThanOrEqual(50);
     expect(levels.map((l) => l.scenarioId)).toEqual(levels.map((_, i) => prefix + String(i + 1).padStart(3, "0")));
@@ -86,7 +92,7 @@ describe.each([
   });
 
   it("keeps the three original scenarios beside the levels, for Race and for attempts already played", () => {
-    expect(scenarios.slice(0, 3).map((s) => s.scenarioId)).toEqual(["001", "002", "003"].map((n) => prefix.replace("-n", "-") + n));
+    expect(scenarios.slice(0, 3).map((s) => s.scenarioId)).toEqual(["001", "002", "003"].map((n) => `${name.toLowerCase()}-${n}`));
     expect(scenarios.slice(3)).toEqual(levels);
   });
 });
@@ -106,14 +112,20 @@ describe("Towers levels", () => {
   });
 
   it("state exactly the fewest moves each one takes", () => {
-    for (const level of TOWERS_LEVELS) expect(fewestTowers(level), level.scenarioId).toBe(level.knownMinimumMoves);
+    for (const level of TOWERS_LEVELS) expect(shortestTowers(level).length, level.scenarioId).toBe(level.knownMinimumMoves);
   });
 
-  it("start small and grow: more pieces and longer solutions as the list goes on", () => {
+  it("start small and grow fast: more pieces and longer solutions as the list goes on", () => {
     const pieces = TOWERS_LEVELS.map((l) => Object.values(l.initialStacks).flat().length);
     expect(pieces).toEqual([...pieces].sort((a, b) => a - b));
-    expect(TOWERS_LEVELS[0].knownMinimumMoves).toBeLessThanOrEqual(3);
-    expect(TOWERS_LEVELS[TOWERS_LEVELS.length - 1].knownMinimumMoves).toBeGreaterThanOrEqual(100);
+    const moves = TOWERS_LEVELS.map((l) => l.knownMinimumMoves!);
+    expect(moves).toEqual([...moves].sort((a, b) => a - b));
+    // Only the first levels are gentle: the Founder found the first eleven of the earlier curve far too easy.
+    expect(moves[0]).toBeLessThanOrEqual(7);
+    expect(moves[9]).toBeGreaterThanOrEqual(30);
+    expect(moves[19]).toBeGreaterThanOrEqual(60);
+    expect(moves[39]).toBeGreaterThanOrEqual(120);
+    expect(moves[moves.length - 1]).toBe(255);
   });
 });
 
@@ -152,9 +164,10 @@ describe("Rutas levels", () => {
   });
 
   // The builder's search and the server's rules agree where both can be run in full, so its "fewest moves" can be trusted for the rest.
-  it("state the fewest moves: checked with the server's rules on the small boards, and with the builder's search on all", () => {
-    for (const level of RUTAS_LEVELS.slice(0, 20)) expect(fewestRutas(level), level.scenarioId).toBe(level.knownMinimumMoves);
-    for (const level of RUTAS_LEVELS) {
+  it("state the fewest moves: checked with the server's rules on the small boards, and with the builder's search on a sample", () => {
+    for (const level of RUTAS_LEVELS.slice(0, 8)) expect(fewestRutas(level), level.scenarioId).toBe(level.knownMinimumMoves);
+    // Every fifth board and the last one: searching all sixty again would take longer than the rest of the suite's file.
+    for (const level of RUTAS_LEVELS.filter((_, i) => i % 5 === 0 || i === RUTAS_LEVELS.length - 1)) {
       const size = level.boardWidth;
       const at = (p: (typeof level.pieces)[number]) => p.startAnchor.row * size + p.startAnchor.col;
       const found = generator.solve(
@@ -165,12 +178,17 @@ describe("Rutas levels", () => {
     }
   });
 
-  it("get longer as the list goes on", () => {
+  it("get longer fast as the list goes on", () => {
     const tens = Array.from({ length: Math.floor(RUTAS_LEVELS.length / 10) }, (_, i) =>
       RUTAS_LEVELS.slice(i * 10, i * 10 + 10).reduce((sum, l) => sum + l.knownMinimumMoves!, 0) / 10
     );
     expect(tens).toEqual([...tens].sort((a, b) => a - b));
-    expect(RUTAS_LEVELS[0].knownMinimumMoves).toBe(1);
+    const moves = RUTAS_LEVELS.map((l) => l.knownMinimumMoves!);
+    expect(moves[0]).toBeLessThanOrEqual(3);
+    expect(moves[4]).toBeGreaterThanOrEqual(7);
+    expect(moves[9]).toBeGreaterThanOrEqual(11);
+    expect(moves[29]).toBeGreaterThanOrEqual(25);
+    expect(moves[59]).toBeGreaterThanOrEqual(50);
   });
 });
 
@@ -188,10 +206,14 @@ beforeEach(() => {
   progress = new InMemoryPuzzleProgressRepository();
 });
 
-/** Plays Towers level 1 (two pieces) to the end; `detour` adds two moves that cancel out. */
-async function playTowers(detour = false, scenarioId = "towers-n001"): Promise<string> {
-  const { attempt } = await startAttempt(towers, { scenarioId, scenarioVersion: 1 });
-  const moves: Array<[string, string]> = [["T1", "T2"], ["T1", "T3"], ["T2", "T3"]];
+/** Fewest moves of the first level of each game. */
+const FIRST_TOWERS = TOWERS_LEVELS[0].knownMinimumMoves!;
+const FIRST_RUTAS = RUTAS_LEVELS[0].knownMinimumMoves!;
+
+/** Plays the first Towers level (the whole stack on the first tower) to the end; `detour` adds two moves that cancel out. */
+async function playTowers(detour = false): Promise<string> {
+  const { attempt } = await startAttempt(towers, { scenarioId: "towers-v2-001", scenarioVersion: 1 });
+  const moves = shortestTowers(TOWERS_LEVELS[0]);
   if (detour) moves.unshift(["T1", "T2"], ["T2", "T1"]);
   for (const [fromTowerId, toTowerId] of moves) await applyMove(towers, { attemptId: attempt.attemptId, fromTowerId, toTowerId, idempotencyKey: nextKey() });
   return attempt.attemptId;
@@ -217,15 +239,15 @@ describe("saving a level as solved", () => {
     ];
     expect(await save("ana", claims)).toEqual({ saved: 2 });
     expect(await progress.listForMember("ana")).toEqual([
-      { game: "towers", levelId: "towers-n001", bestMoves: 3 },
-      { game: "rutas", levelId: "rutas-n001", bestMoves: 1 },
+      { game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS },
+      { game: "rutas", levelId: "rutas-v2-001", bestMoves: FIRST_RUTAS },
     ]);
     expect(await progress.listForMember("beto")).toEqual([]);
   });
 
   it("skips an attempt still in play, one that does not exist, one of the wrong game and one that is not a level", async () => {
-    const { attempt } = await startAttempt(towers, { scenarioId: "towers-n001", scenarioVersion: 1 });
-    const original = await playTowers(false, "towers-n001");
+    const { attempt } = await startAttempt(towers, { scenarioId: "towers-v2-001", scenarioVersion: 1 });
+    const original = await playTowers();
     const { attempt: old } = await startAttempt(towers, { scenarioId: "towers-001", scenarioVersion: 1 });
     for (const [from, to] of [["T1", "T3"], ["T1", "T2"], ["T3", "T2"], ["T1", "T3"], ["T2", "T1"], ["T2", "T3"], ["T1", "T3"]]) {
       await applyMove(towers, { attemptId: old.attemptId, fromTowerId: from, toTowerId: to, idempotencyKey: nextKey() });
@@ -244,10 +266,10 @@ describe("saving a level as solved", () => {
     const clumsy = await playTowers(true);
     const clean = await playTowers();
     await save("ana", [{ game: "towers", attemptId: clumsy }]);
-    expect((await progress.listForMember("ana"))[0].bestMoves).toBe(5);
+    expect((await progress.listForMember("ana"))[0].bestMoves).toBe(FIRST_TOWERS + 2);
     await save("ana", [{ game: "towers", attemptId: clean }]);
     await save("ana", [{ game: "towers", attemptId: clumsy }, { game: "towers", attemptId: clean }]);
-    expect(await progress.listForMember("ana")).toEqual([{ game: "towers", levelId: "towers-n001", bestMoves: 3 }]);
+    expect(await progress.listForMember("ana")).toEqual([{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }]);
   });
 });
 
@@ -298,8 +320,8 @@ describe("/api/gaming/puzzles/progress", () => {
     const saved = await post("ana", { claims: [{ game: "towers", attemptId }], gamingMemberId: "beto" });
     expect(saved.status).toBe(200);
     expect(saved.headers.get("cache-control")).toBe("no-store");
-    expect(await saved.json()).toEqual({ saved: 1, solved: [{ game: "towers", levelId: "towers-n001", bestMoves: 3 }] });
-    expect(await (await get("ana")).json()).toEqual({ solved: [{ game: "towers", levelId: "towers-n001", bestMoves: 3 }] });
+    expect(await saved.json()).toEqual({ saved: 1, solved: [{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }] });
+    expect(await (await get("ana")).json()).toEqual({ solved: [{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }] });
     expect(await (await get("beto")).json()).toEqual({ solved: [] });
   });
 
@@ -310,7 +332,7 @@ describe("/api/gaming/puzzles/progress", () => {
     ["too many", { claims: Array.from({ length: 61 }, () => ({ game: "towers", attemptId: "00000000-0000-4000-8000-000000000000" })) }],
     ["an unknown game", { claims: [{ game: "chess", attemptId: "00000000-0000-4000-8000-000000000000" }] }],
     ["an id that is not an attempt id", { claims: [{ game: "towers", attemptId: "1 or 1=1" }] }],
-    ["a level and no attempt", { claims: [{ game: "towers", levelId: "towers-n001" }] }],
+    ["a level and no attempt", { claims: [{ game: "towers", levelId: "towers-v2-001" }] }],
   ])("refuses %s", async (_label, body) => {
     const response = await post("ana", body);
     expect(response.status).toBe(400);

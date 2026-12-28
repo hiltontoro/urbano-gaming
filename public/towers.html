@@ -55,6 +55,7 @@
     --piece-5: #7c6bab;
     --piece-6: #a89a48;
     --piece-7: #438f8b;
+    --piece-8: #9aa3ad;
     --illegal-bg: #3a1f1f;
     --illegal-border: #7a3b3b;
     --illegal-ink: #e39b9b;
@@ -227,9 +228,9 @@
 <script src="/puzzleLevels.js"></script>
 <script>
 // The levels are /niveles/towers.json, the same list the server plays; /puzzleLevels.js draws them and keeps the progress.
-const PIECE_COLORS = { 1: "var(--piece-1)", 2: "var(--piece-2)", 3: "var(--piece-3)", 4: "var(--piece-4)", 5: "var(--piece-5)", 6: "var(--piece-6)", 7: "var(--piece-7)" };
-const MIN_PIECE_PCT = 40; // narrowest piece, % of tower's inner width
-const PCT_STEP = 10;      // width added per rank step (seven pieces reach 100%)
+const PIECE_COLORS = { 1: "var(--piece-1)", 2: "var(--piece-2)", 3: "var(--piece-3)", 4: "var(--piece-4)", 5: "var(--piece-5)", 6: "var(--piece-6)", 7: "var(--piece-7)", 8: "var(--piece-8)" };
+const MIN_PIECE_PCT = 37; // narrowest piece, % of tower's inner width
+const PCT_STEP = 9;       // width added per rank step (eight pieces reach 100%)
 
 let scenario = null;
 let attemptId = null;
