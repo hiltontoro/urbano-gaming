@@ -479,7 +479,8 @@ async function loadPredictions(opts: PredOpts = {}) {
   closers.push(() => dom.window.close());
   const win = dom.window as any;
   const doc = win.document as Document;
-  for (let i = 0; i < 100 && !doc.querySelector("#content .card, #content .empty-state:not([data-i18n='pred.loading'])"); i += 1) await tick(5);
+  const drawn = () => !!doc.querySelector("#content .card, #content .empty-state:not([data-i18n='pred.loading'])") && !doc.querySelector("[data-card-loading]");
+  for (let i = 0; i < 100 && !drawn(); i += 1) await tick(5);
   await tick(20);
   const q = (sel: string) => doc.querySelector(sel) as HTMLElement | null;
   const text = (sel: string) => (q(sel)?.textContent ?? "").replace(/\s+/g, " ").trim();

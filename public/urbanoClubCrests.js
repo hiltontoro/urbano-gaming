@@ -46,9 +46,9 @@
         club: "AFC Bournemouth",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/349.png",
         page: "https://www.espn.com/soccer/club/_/id/349/afc-bournemouth",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "0383002b303b31fd4672b7823672c472660be4f2175d84ac480a26e1a06e61bb",
-        fileSha256: "0383002b303b31fd4672b7823672c472660be4f2175d84ac480a26e1a06e61bb",
+        fileSha256: "ef9f309aede6539ce7b76e2c86349fc5db12a4528d983912ad7dff5e1e8e98f0",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -63,9 +63,9 @@
         club: "Ararat-Armenia",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/20024.png",
         page: "https://www.espn.com/soccer/club/_/id/20024/ararat-armenia",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "c685db9a8d743becce59cde0c0e35dcebfa37fa3d1b3ccad02f06e550f965b57",
-        fileSha256: "c685db9a8d743becce59cde0c0e35dcebfa37fa3d1b3ccad02f06e550f965b57",
+        fileSha256: "1e1d7ee469c589f7a204cd7b3ccd555bc687a33160bc830de0133fc80e91bd2c",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -98,9 +98,9 @@
         club: "Aston Villa",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/362.png",
         page: "https://www.espn.com/soccer/club/_/id/362/aston-villa",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "aad2e636ade60b485855deacfe74f831c8dcae46de72079c7f521b06c1b5865b",
-        fileSha256: "aad2e636ade60b485855deacfe74f831c8dcae46de72079c7f521b06c1b5865b",
+        fileSha256: "e80b0b00b56a9d93ce81bbf5425f41e7248ec4714c27a410a6cd766cb563cbab",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -115,9 +115,9 @@
         club: "Atalanta",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/105.png",
         page: "https://www.espn.com/soccer/club/_/id/105/atalanta",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "d3626b9d4f0fd313cc101ab5013c4d872713786d1ece24361329059ea37134f6",
-        fileSha256: "d3626b9d4f0fd313cc101ab5013c4d872713786d1ece24361329059ea37134f6",
+        fileSha256: "e30526db7f3d5b96fce905253a60d10aacc5eda694ffb0050b2030aeb2db26b6",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -133,9 +133,9 @@
         club: "Bodø/Glimt",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/2980.png",
         page: "https://www.espn.com/soccer/club/_/id/2980/bodoglimt",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "0f1cbbe6cdcb0c3b670c806bc7e1b9f72f4ee00e0e89f9c4ce802600a6d4e6ae",
-        fileSha256: "0f1cbbe6cdcb0c3b670c806bc7e1b9f72f4ee00e0e89f9c4ce802600a6d4e6ae",
+        fileSha256: "0bf9ca7733b79dc83e189b06e254deca85e74c6a2d274b4b137f2e8bb53cfb28",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -150,9 +150,9 @@
         club: "Bologna",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/107.png",
         page: "https://www.espn.com/soccer/club/_/id/107/bologna",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "b7e9f6c4b3bec908c40315995fcf54dcc2d61997dd1daa2cc1263259f3aa231e",
-        fileSha256: "b7e9f6c4b3bec908c40315995fcf54dcc2d61997dd1daa2cc1263259f3aa231e",
+        fileSha256: "435d02c7f2dcde11aede35c5b8d25dcdb7380314d5f86f738a886686eb4c2c7a",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -167,9 +167,9 @@
         club: "Bradford City",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/387.png",
         page: "https://www.espn.com/soccer/club/_/id/387/bradford-city",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "977d279d78255b2a669671c2eb62194370f934c3dc01c50d930a1d48a15e35e8",
-        fileSha256: "977d279d78255b2a669671c2eb62194370f934c3dc01c50d930a1d48a15e35e8",
+        fileSha256: "68acfe5b5e03413cfca93ea2b0dc51b5337c91f170e23e05956cf050089b1c22",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -184,9 +184,9 @@
         club: "Brentford",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/337.png",
         page: "https://www.espn.com/soccer/club/_/id/337/brentford",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "7104e162e0e5158336ac94dd895435c66f9c4cbf1a66719b6d1948eb11c2fbb3",
-        fileSha256: "7104e162e0e5158336ac94dd895435c66f9c4cbf1a66719b6d1948eb11c2fbb3",
+        fileSha256: "e109d1430d6b81a49c0c28580bac4bd521c2c27410daa1ea13a61da382c33408",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -201,9 +201,9 @@
         club: "Brighton & Hove Albion",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/331.png",
         page: "https://www.espn.com/soccer/club/_/id/331/brighton-hove-albion",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "b1a7041908644caca2c328a329aa8494d6c531cc32f4b11b7fceba43bc93e484",
-        fileSha256: "b1a7041908644caca2c328a329aa8494d6c531cc32f4b11b7fceba43bc93e484",
+        fileSha256: "974ea758f2983c3b546db4ff5d7ffa650a27675c45b6fdbdc8d9f1c5be7cb433",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -219,9 +219,9 @@
         club: "CA Osasuna",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/97.png",
         page: "https://www.espn.com/soccer/club/_/id/97/osasuna",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "e1d53ac19501c51bad348bce766cfa42d4f0660ca7d14ae972ca9cc0bff4de6c",
-        fileSha256: "e1d53ac19501c51bad348bce766cfa42d4f0660ca7d14ae972ca9cc0bff4de6c",
+        fileSha256: "469a26d7aff8363d4bc62af8b96e62d3060de33c752ed4ec924bb3bb118ba75d",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -236,9 +236,9 @@
         club: "Cagliari",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/2925.png",
         page: "https://www.espn.com/soccer/club/_/id/2925/cagliari",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "29153286c972211ea64319d226a169774cd9f6f24692dbb6ee59015855a3accc",
-        fileSha256: "29153286c972211ea64319d226a169774cd9f6f24692dbb6ee59015855a3accc",
+        fileSha256: "cfd50d4eb2754dca3ba5cd004e523f184b10759a3d1c4e42182ec0a47b965793",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -254,9 +254,9 @@
         club: "Celta de Vigo",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/85.png",
         page: "https://www.espn.com/soccer/club/_/id/85/celta-vigo",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "3b539c13d57dd1e21c1c2c7f7347e5b3433cb03ed966eceec381ff4c1ff1e434",
-        fileSha256: "3b539c13d57dd1e21c1c2c7f7347e5b3433cb03ed966eceec381ff4c1ff1e434",
+        fileSha256: "a487870d91e9d465b6417a4a669a690cd9eec9601aae150861de1ee52777a763",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -271,9 +271,9 @@
         club: "Como",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/2572.png",
         page: "https://www.espn.com/soccer/club/_/id/2572/como",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "5dd64170e48010d6a4089175e4391a86e86d6479eb188e86d3442cf0ef14b08f",
-        fileSha256: "5dd64170e48010d6a4089175e4391a86e86d6479eb188e86d3442cf0ef14b08f",
+        fileSha256: "d453982167132c189f0949f36e24d553c82602b70502715b2387755cd5f9c34d",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -288,9 +288,9 @@
         club: "Coventry City",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/388.png",
         page: "https://www.espn.com/soccer/club/_/id/388/coventry-city",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "6959102823b1b8e3bad688a23bc24efed5cc02c606ff65a66a10c6ec15aa9b57",
-        fileSha256: "6959102823b1b8e3bad688a23bc24efed5cc02c606ff65a66a10c6ec15aa9b57",
+        fileSha256: "29d5e77eeaaa9444efd772b2f7fbccc2715632abee0d037f7c2d8259f8a9daaf",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -305,9 +305,9 @@
         club: "Crystal Palace",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/384.png",
         page: "https://www.espn.com/soccer/club/_/id/384/crystal-palace",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "bc829f12cbd54aa1116888d68fda2cfe8bf4c16adea80033af748ca54a153920",
-        fileSha256: "bc829f12cbd54aa1116888d68fda2cfe8bf4c16adea80033af748ca54a153920",
+        fileSha256: "006613315d33c6610573b7ecd25e6ea077720bf976802f09c0ddc5c0322870fe",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -323,9 +323,9 @@
         club: "Deportivo Alavés",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/96.png",
         page: "https://www.espn.com/soccer/club/_/id/96/alaves",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "0aff431593b58fbf7b7bb5da90be267dbe211e4e68db1f5a1a11e262685db1e7",
-        fileSha256: "0aff431593b58fbf7b7bb5da90be267dbe211e4e68db1f5a1a11e262685db1e7",
+        fileSha256: "da3ec74aac09edfe840c870acd5bbe84b26d33d70f6aa97b806c2f9263f38b6a",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -341,9 +341,9 @@
         club: "Elche CF",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/3751.png",
         page: "https://www.espn.com/soccer/club/_/id/3751/elche",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "2712d99239ae99768630326e29998ed57da381cc4e2c4acb25cde8d1d7299f8a",
-        fileSha256: "2712d99239ae99768630326e29998ed57da381cc4e2c4acb25cde8d1d7299f8a",
+        fileSha256: "d0eaa70742bcab4830a4345c6ee79479152c4327e3ebc417d80263a657b243c4",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -358,9 +358,9 @@
         club: "Everton",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/368.png",
         page: "https://www.espn.com/soccer/club/_/id/368/everton",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "eaedbe5e3b18ddef08c09d07fdca62bcac65165b7bb9af4780acce36841aee20",
-        fileSha256: "eaedbe5e3b18ddef08c09d07fdca62bcac65165b7bb9af4780acce36841aee20",
+        fileSha256: "c6ab0b3c03f575f0ccc5d1ad75a018f5e9b76472a4d7bebee5f41c07289b88a6",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -375,9 +375,9 @@
         club: "Exeter City",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/324.png",
         page: "https://www.espn.com/soccer/club/_/id/324/exeter-city",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "0831691cdfe0b56b15a729434a7fd04fc11dd26f7df9b4442aee6bb4d81b05e0",
-        fileSha256: "0831691cdfe0b56b15a729434a7fd04fc11dd26f7df9b4442aee6bb4d81b05e0",
+        fileSha256: "66c481651bc3924f77580370bbcc087531ce9e63556e5ab47d66db8f4328b757",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -392,9 +392,9 @@
         club: "Fenerbahçe",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/436.png",
         page: "https://www.espn.com/soccer/club/_/id/436/fenerbahce",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "a623d5d01f6edb1319536be793617ac6d7d4a9a2aa37acf3f3428afb9e6d5fa4",
-        fileSha256: "a623d5d01f6edb1319536be793617ac6d7d4a9a2aa37acf3f3428afb9e6d5fa4",
+        fileSha256: "1a55f3729e34baf11376b367af08df1a204c855e6eb357e4d4ed44efd4c44b48",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -409,9 +409,9 @@
         club: "Ferencváros",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/622.png",
         page: "https://www.espn.com/soccer/club/_/id/622/ferencvaros",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "9fd25e65620012226183737ee8470b2a53c1d5d5abf4249eecb6d1d51dce235e",
-        fileSha256: "9fd25e65620012226183737ee8470b2a53c1d5d5abf4249eecb6d1d51dce235e",
+        fileSha256: "37263fdb1b306ddd4b70b5c11586c7ffd75a2865a98dd30e409d17f7e1fe3b21",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -426,9 +426,9 @@
         club: "Fiorentina",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/109.png",
         page: "https://www.espn.com/soccer/club/_/id/109/fiorentina",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "df0a545d8a7a51b6a8f7377c9fee771aea608ca0a98cad5fda114c2043a36b85",
-        fileSha256: "df0a545d8a7a51b6a8f7377c9fee771aea608ca0a98cad5fda114c2043a36b85",
+        fileSha256: "fe469ff6e33d07d50c3b9b314482b8cc02906d72c680dc30e0cd9f2ffc20a4c0",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -443,9 +443,9 @@
         club: "Frosinone",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/4057.png",
         page: "https://www.espn.com/soccer/club/_/id/4057/frosinone",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "2db80a1a58ec56eca422f861b1be12d1c6fc3f89da4a987f20aef6c048aeb669",
-        fileSha256: "2db80a1a58ec56eca422f861b1be12d1c6fc3f89da4a987f20aef6c048aeb669",
+        fileSha256: "be8bac95abd26c8b867995171a899050ac9b0a2b7ba3b476ae867766dd43b9fb",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -460,9 +460,9 @@
         club: "Fulham",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/370.png",
         page: "https://www.espn.com/soccer/club/_/id/370/fulham",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "b9148eac6e2150c0498eca2924e755ae710d04d3fce66993050cf45942ca4a19",
-        fileSha256: "b9148eac6e2150c0498eca2924e755ae710d04d3fce66993050cf45942ca4a19",
+        fileSha256: "8d43c1e42b88f9947e601e7a5d3f64e40cee4c50fdc023095e6257cd11522765",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -477,9 +477,9 @@
         club: "Genoa",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/3263.png",
         page: "https://www.espn.com/soccer/club/_/id/3263/genoa",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "a696eac5d0cb3de16effd38280997078876fd5a563b767838f88b983e70bcc27",
-        fileSha256: "a696eac5d0cb3de16effd38280997078876fd5a563b767838f88b983e70bcc27",
+        fileSha256: "877e4095960ff8b64af3641642bb0ed7943e14bf5199a40cc42ed407b419ba36",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -495,9 +495,9 @@
         club: "Getafe CF",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/2922.png",
         page: "https://www.espn.com/soccer/club/_/id/2922/getafe",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "24aa11bf23482930aa446cc8a60961dc2fa1a8efb21c89f51b0b866c6bd68ff8",
-        fileSha256: "24aa11bf23482930aa446cc8a60961dc2fa1a8efb21c89f51b0b866c6bd68ff8",
+        fileSha256: "83ae5b9e5ad01127a6d02e5176236a081832788a6632ed0882aa98f21c244740",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -512,9 +512,9 @@
         club: "Hull City",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/306.png",
         page: "https://www.espn.com/soccer/club/_/id/306/hull-city",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "8147c0d4c418e56f133dcc79e38120cd742aab84e7ce72fa3c873f872100ab65",
-        fileSha256: "8147c0d4c418e56f133dcc79e38120cd742aab84e7ce72fa3c873f872100ab65",
+        fileSha256: "a7b85fb9b6f8b044c5106393d0161ee99872908064f9aac91e9cc96c3dd9ecd6",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -529,9 +529,9 @@
         club: "Ipswich Town",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/373.png",
         page: "https://www.espn.com/soccer/club/_/id/373/ipswich-town",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "e253aeaf39ff7c9d19f91ce78464de947b275fdbea4bf595e602d42367cea1b7",
-        fileSha256: "e253aeaf39ff7c9d19f91ce78464de947b275fdbea4bf595e602d42367cea1b7",
+        fileSha256: "ac534881443a59e71ce8d590569befa3972d0907dad3ac69bcaacaaad4af9ef0",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -547,9 +547,9 @@
         club: "LASK",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/4411.png",
         page: "https://www.espn.com/soccer/club/_/id/4411/lask-linz",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "c828f6585ea31fbe024a7e9e6038b77fec71e9280e02749fd62eb841a18517c0",
-        fileSha256: "c828f6585ea31fbe024a7e9e6038b77fec71e9280e02749fd62eb841a18517c0",
+        fileSha256: "334dde6eab6ae4ba81caab17143c3283f6136fbaf2e88475dba36b15d23a620b",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -564,9 +564,9 @@
         club: "Lazio",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/112.png",
         page: "https://www.espn.com/soccer/club/_/id/112/lazio",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "774df8a00d798e0647dd8198ab0bdc27fda7daf3ca5ffbea0870f2b653d3cfe1",
-        fileSha256: "774df8a00d798e0647dd8198ab0bdc27fda7daf3ca5ffbea0870f2b653d3cfe1",
+        fileSha256: "c09c94e6faa8d7c204df81fb48ccda2006cf8f7834ba41715d3dc43c8fb1ce68",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -581,9 +581,9 @@
         club: "Lecce",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/113.png",
         page: "https://www.espn.com/soccer/club/_/id/113/lecce",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "17e9596761336c277f9f78253ae7b0ac2cdc324715a61ed53d12650b123bf8a6",
-        fileSha256: "17e9596761336c277f9f78253ae7b0ac2cdc324715a61ed53d12650b123bf8a6",
+        fileSha256: "05d88836d9773a0550183e2d1b9d2b62936fef0b2b28bcd1f8c3000e93eb8463",
         retrievedAtUtc: "2026-12-17T02:29:39Z"
       }
     },
@@ -598,9 +598,9 @@
         club: "Leeds United",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/357.png",
         page: "https://www.espn.com/soccer/club/_/id/357/leeds-united",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "69d5d4251e740fc8d525c3c967e817575b0ac2e2af7be03f23e40d494c383790",
-        fileSha256: "69d5d4251e740fc8d525c3c967e817575b0ac2e2af7be03f23e40d494c383790",
+        fileSha256: "4b775c99d3be183c7e266af974aa0e704ea8c914eda9a250b864da7bc30f1190",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -615,9 +615,9 @@
         club: "Lens",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/175.png",
         page: "https://www.espn.com/soccer/club/_/id/175/lens",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "4f4ba6f0e63826c16f62a4753e0874e54cc30077c62b8c19790cd4f4d01e0e20",
-        fileSha256: "4f4ba6f0e63826c16f62a4753e0874e54cc30077c62b8c19790cd4f4d01e0e20",
+        fileSha256: "ca3e9424d989cdb6feae40b44037c0d7036e62e642e5d11869b1da0003bb4e7d",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -633,9 +633,9 @@
         club: "Levante UD",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/1538.png",
         page: "https://www.espn.com/soccer/club/_/id/1538/levante",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "2e50213517306c537d11929055c7bd01eb8d809854a63f78e0a29a0d09ae8de8",
-        fileSha256: "2e50213517306c537d11929055c7bd01eb8d809854a63f78e0a29a0d09ae8de8",
+        fileSha256: "a1686b8f4ae909cf9b4330e61824e513f97d82ff85a5ee8a3a1b72cd2189fa3a",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -650,9 +650,9 @@
         club: "Levski Sofia",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/490.png",
         page: "https://www.espn.com/soccer/club/_/id/490/levski-sofia",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "7b844e2b7d69b8fcc4adb1238c9b81121d53ca28edb5d887ce907a8dd051cadc",
-        fileSha256: "7b844e2b7d69b8fcc4adb1238c9b81121d53ca28edb5d887ce907a8dd051cadc",
+        fileSha256: "663c4c20b56c9f1086079454c70d11b5c7d00e91014f80ca192ca4c5a860f144",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -667,9 +667,9 @@
         club: "Monza",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/4007.png",
         page: "https://www.espn.com/soccer/club/_/id/4007/monza",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "f7cf3e763787e4a3ca8d5d0dda906ec72f37adcfe2c28b23a5f751425b20ff00",
-        fileSha256: "f7cf3e763787e4a3ca8d5d0dda906ec72f37adcfe2c28b23a5f751425b20ff00",
+        fileSha256: "45c045ecb8a1d7e656d173fb819aa1cb50f3e13e42413edccb1c2117f75b0b81",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -685,9 +685,9 @@
         club: "Málaga CF",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/99.png",
         page: "https://www.espn.com/soccer/club/_/id/99/malaga",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "70c57c651fd431e97019c1c65234ce15e28a52a25abf9d11516eede56bb450a4",
-        fileSha256: "70c57c651fd431e97019c1c65234ce15e28a52a25abf9d11516eede56bb450a4",
+        fileSha256: "c71f60a51fe2f1ff48b69a205321045bbd08898f442bc2e22065013a3049032f",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -702,9 +702,9 @@
         club: "Newcastle United",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/361.png",
         page: "https://www.espn.com/soccer/club/_/id/361/newcastle-united",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "5e926d9f8c18b1b20e2e86a830ad56d4a9094673f172c0f8fabf617917e1910d",
-        fileSha256: "5e926d9f8c18b1b20e2e86a830ad56d4a9094673f172c0f8fabf617917e1910d",
+        fileSha256: "41ff78caca80dc63cb811f01f01eb4a474eea689586d1ffc6423ceacdbf2acf0",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -719,9 +719,9 @@
         club: "Nottingham Forest",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/393.png",
         page: "https://www.espn.com/soccer/club/_/id/393/nottingham-forest",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "766868d667069609a8904ba1ec6a66f09fccfe9fbad21300791bf778dd9ddaae",
-        fileSha256: "766868d667069609a8904ba1ec6a66f09fccfe9fbad21300791bf778dd9ddaae",
+        fileSha256: "8a364d3fed5027db795b6ec8f8897c48d4101282391c54eb79567f6f72d61007",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -736,9 +736,9 @@
         club: "Parma",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/115.png",
         page: "https://www.espn.com/soccer/club/_/id/115/parma",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "844f97f605c596103b56b9734b5c932b2f1598b82bd2023e1d50e721a34cb744",
-        fileSha256: "844f97f605c596103b56b9734b5c932b2f1598b82bd2023e1d50e721a34cb744",
+        fileSha256: "e79053a2d1cac5be5e4934ec88247cc83d2dab1e96e0ab9aa8ae5e6521f5d545",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -754,9 +754,9 @@
         club: "RC Deportivo",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/90.png",
         page: "https://www.espn.com/soccer/club/_/id/90/deportivo",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "5f4255c6a0e0773c29fe1291390bb4ed4548f67e5f3fa249340d87af49967ccb",
-        fileSha256: "5f4255c6a0e0773c29fe1291390bb4ed4548f67e5f3fa249340d87af49967ccb",
+        fileSha256: "8ee36b8a2eca02b6eee4abc81ecfe8618fe9e66686c4d8e425155928cec8fdf4",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -772,9 +772,9 @@
         club: "RCD Espanyol",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/88.png",
         page: "https://www.espn.com/soccer/club/_/id/88/espanyol",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "1b176c3f83401de41dc550160132b4cc777f9b5d74e68b52cd23e487277f5349",
-        fileSha256: "1b176c3f83401de41dc550160132b4cc777f9b5d74e68b52cd23e487277f5349",
+        fileSha256: "dfa991695af96ff63dcb6415ff3be8dfe531d7e673d9b3524c8f1c405e5e0e86",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -790,9 +790,9 @@
         club: "Racing de Santander",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/87.png",
         page: "https://www.espn.com/soccer/club/_/id/87/racing-santander",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "52370c21a13a57593801b63c3aa23e826b2b3a397130a270479b2b5ca52b83cb",
-        fileSha256: "52370c21a13a57593801b63c3aa23e826b2b3a397130a270479b2b5ca52b83cb",
+        fileSha256: "77062f5f70c11206bcca45cc890c5f7c4788d1db8c0fe2f110eaa0cfab00f3ba",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -807,9 +807,9 @@
         club: "Rayo Vallecano",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/101.png",
         page: "https://www.espn.com/soccer/club/_/id/101/rayo-vallecano",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "66aee2a6712de83310002c53c7b361a816b0d325f3944bbf3b9d728d6ed04251",
-        fileSha256: "66aee2a6712de83310002c53c7b361a816b0d325f3944bbf3b9d728d6ed04251",
+        fileSha256: "0f769a50e7690b0f6fbc32a9cc24a46adf82c51a812fbb8d1a4c5dcf3230ea25",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -824,9 +824,9 @@
         club: "Real Betis",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/244.png",
         page: "https://www.espn.com/soccer/club/_/id/244/real-betis",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "8a2e9a3db45280f3aa8be1737e140333493828c94c98283a5bcad458529369a6",
-        fileSha256: "8a2e9a3db45280f3aa8be1737e140333493828c94c98283a5bcad458529369a6",
+        fileSha256: "f4db50f853d8aaabe07b95b2ee9d03a873929d47663a16cc8b06b378cbdc028e",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -841,9 +841,9 @@
         club: "Real Sociedad",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/89.png",
         page: "https://www.espn.com/soccer/club/_/id/89/real-sociedad",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "87b985ea790b3155b84fd5f09fdbc38b0da7853c4c61942eeaadbe2aa1db2d9c",
-        fileSha256: "87b985ea790b3155b84fd5f09fdbc38b0da7853c4c61942eeaadbe2aa1db2d9c",
+        fileSha256: "3402df216f5ba40dfec21a1c03bf8cf230c41d163bb8c7856f71a97accb8dd62",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -858,9 +858,9 @@
         club: "Real Zaragoza",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/91.png",
         page: "https://www.espn.com/soccer/club/_/id/91/real-zaragoza",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "ce0eaefd13d0240a09fda14ef7d9322ac69a7d53701fb8db546379e2bb5e100f",
-        fileSha256: "ce0eaefd13d0240a09fda14ef7d9322ac69a7d53701fb8db546379e2bb5e100f",
+        fileSha256: "8d6af1a435a90e18614f2aaae028217f3de4a9292e6290cad44f770f470ca609",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -876,9 +876,9 @@
         club: "Real Ávila CF",
         from: "https://thumb.wikimedia.org/wikipedia/en/thumb/3/3a/Real_%C3%81vila_CF_logo.svg/250px-Real_%C3%81vila_CF_logo.svg.png?utm_source=en.wikipedia.org&utm_campaign=parser&utm_content=thumbnail",
         page: "https://en.wikipedia.org/wiki/Real_%C3%81vila_CF",
-        what: "Unmodified club crest as served by Wikimedia; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by Wikimedia; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "a0249ad0f1b0320df908010a5a668ece104c7d65965293cd3c454f3416320965",
-        fileSha256: "a0249ad0f1b0320df908010a5a668ece104c7d65965293cd3c454f3416320965",
+        fileSha256: "b40cbdeb738db10b9c75a27a432fe30200af03d0288b5fc2c2173b95f534130a",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -894,9 +894,9 @@
         club: "Sabah",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/21922.png",
         page: "https://www.espn.com/soccer/club/_/id/21922/sabah-fk",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "da8be4bf65f591463dd892aaf3e6761925a77b4f33b90010c20636e47b98b9c4",
-        fileSha256: "da8be4bf65f591463dd892aaf3e6761925a77b4f33b90010c20636e47b98b9c4",
+        fileSha256: "5ca89167edd9157770530a2347142a6c1d71fa1c27396d9d1a54bb3a0489f630",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -911,9 +911,9 @@
         club: "Sassuolo",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/3997.png",
         page: "https://www.espn.com/soccer/club/_/id/3997/sassuolo",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "8b941afda4d138ffcc751c3cac8ac568c82430b7a880968dda0dc92b02428121",
-        fileSha256: "8b941afda4d138ffcc751c3cac8ac568c82430b7a880968dda0dc92b02428121",
+        fileSha256: "bc7074a2e9842d3a2f1e86cff98462afaf7bf6ecf5ddb0f31514f6e6ea2e7df4",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -928,9 +928,9 @@
         club: "Shakhtar Donetsk",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/493.png",
         page: "https://www.espn.com/soccer/club/_/id/493/shakhtar-donetsk",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "9107eb55861559eee0b065d7727bb3b712ee182122c6f1924845229190ed1949",
-        fileSha256: "9107eb55861559eee0b065d7727bb3b712ee182122c6f1924845229190ed1949",
+        fileSha256: "3b5d40f8b2d6ef8ebe71a101143a55aed007568d03268e50690258dffae62b01",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -945,9 +945,9 @@
         club: "Slovan Bratislava",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/521.png",
         page: "https://www.espn.com/soccer/club/_/id/521/slovan-bratislava",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "7f56b2dc3d801914d94bbe30bf310a31e7fdae76505714fc0b386f8e24c2db2d",
-        fileSha256: "7f56b2dc3d801914d94bbe30bf310a31e7fdae76505714fc0b386f8e24c2db2d",
+        fileSha256: "e2801fb847c7e4ebb7324d02c81cd184c90c6ef690df4fa5f5680b3c2879174f",
         retrievedAtUtc: "2026-12-17T02:29:40Z"
       }
     },
@@ -962,9 +962,9 @@
         club: "Sporting CP",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/2250.png",
         page: "https://www.espn.com/soccer/club/_/id/2250/sporting-cp",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "86fe536a68f5f6aecf29bd039af1319562fbb7a9b574b64c1269ac28449626bb",
-        fileSha256: "86fe536a68f5f6aecf29bd039af1319562fbb7a9b574b64c1269ac28449626bb",
+        fileSha256: "2bc5dccfa54ebd07c2e531b1e7313a3809fb1c9ac97d89fffeaf28ecce70e0fa",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -979,9 +979,9 @@
         club: "Sunderland",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/366.png",
         page: "https://www.espn.com/soccer/club/_/id/366/sunderland",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "aee718a79be592a8bb36ab68b0960a1dbb5763692f4d91c3f4249f95edbf19af",
-        fileSha256: "aee718a79be592a8bb36ab68b0960a1dbb5763692f4d91c3f4249f95edbf19af",
+        fileSha256: "53110fcc65094c9a7753e45137ff90c8dd1169698df4b748db79e7e811c0d19b",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -996,9 +996,9 @@
         club: "Torino",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/239.png",
         page: "https://www.espn.com/soccer/club/_/id/239/torino",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "24bacdd110ee8a4a3599c120e81db8b002c375c5c08c95cd3d7bd41e93f84046",
-        fileSha256: "24bacdd110ee8a4a3599c120e81db8b002c375c5c08c95cd3d7bd41e93f84046",
+        fileSha256: "baeccf745727bc5c422d8332987128b50123e0ef5f2be397fbc487386964684d",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -1013,9 +1013,9 @@
         club: "Udinese",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/118.png",
         page: "https://www.espn.com/soccer/club/_/id/118/udinese",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "f9acfd56f4ffb566c583319cd9e2cfd0d66d2c77fa5a8cbfd96f1301b4a29ce7",
-        fileSha256: "f9acfd56f4ffb566c583319cd9e2cfd0d66d2c77fa5a8cbfd96f1301b4a29ce7",
+        fileSha256: "3458c51982691ee05386c9b0065669c8940a4513dda977d3de6b467b10e7c7f7",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -1031,9 +1031,9 @@
         club: "Valencia",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/94.png",
         page: "https://www.espn.com/soccer/club/_/id/94/valencia",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "4961f443b5d247b7a1ba5e2cc51bdea51633c4c0fe50a78f260e6f03b438b134",
-        fileSha256: "4961f443b5d247b7a1ba5e2cc51bdea51633c4c0fe50a78f260e6f03b438b134",
+        fileSha256: "1f325c9b0e7a34e3b3a9a3c6a0e8ae360b81b4d5ac0db04d9791427c26285a37",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -1048,9 +1048,9 @@
         club: "Venezia",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/17530.png",
         page: "https://www.espn.com/soccer/club/_/id/17530/venezia",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "0607a31c4b325feb0f07ae7b6067c4bcccb902643141f026f3626b539ea99b7a",
-        fileSha256: "0607a31c4b325feb0f07ae7b6067c4bcccb902643141f026f3626b539ea99b7a",
+        fileSha256: "b1e0e0b512a55565325fbefa6ece7e908dc9364bf4f084c3f16c6e5d0e0aab31",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -1066,9 +1066,9 @@
         club: "Viking",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/510.png",
         page: "https://www.espn.com/soccer/club/_/id/510/viking-fk",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "6326c43acbf2af6d4ecb19e7e15165cef0210b36dc6811f1844c3e9932638cf5",
-        fileSha256: "6326c43acbf2af6d4ecb19e7e15165cef0210b36dc6811f1844c3e9932638cf5",
+        fileSha256: "6f7d7f3a3bc03d938ff60d04656ffe46c0474a9122a6ddaa6d671261cb553210",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -1083,9 +1083,9 @@
         club: "Villarreal",
         from: "https://a.espncdn.com/i/teamlogos/soccer/500/102.png",
         page: "https://www.espn.com/soccer/club/_/id/102/villarreal",
-        what: "Unmodified club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16)",
+        what: "Club crest as served by ESPN; licence NOT established; drawn by decision of the Founder (2026-12-16); resized to fit 128 px on 2026-12-28",
         sourceSha256: "69c1768ac26ad66621c5133c1ad5788cec94fc3ab7ad5645c23db16c37617539",
-        fileSha256: "69c1768ac26ad66621c5133c1ad5788cec94fc3ab7ad5645c23db16c37617539",
+        fileSha256: "24c4259a6a29ae2d6deb4a9113e9486e492385b23d60e91b8cac5a411302044a",
         retrievedAtUtc: "2026-12-17T02:29:41Z"
       }
     },
@@ -1969,6 +1969,7 @@
     img.setAttribute("width", "24");
     img.setAttribute("height", "24");
     img.setAttribute("decoding", "async");
+    img.setAttribute("loading", "lazy"); // a crest inside a closed part, or far down the list, is not downloaded until it is near the screen
     img.setAttribute("data-crest", entry.key);
     img.addEventListener("error", function () {
       if (img.parentNode) img.parentNode.removeChild(img);
