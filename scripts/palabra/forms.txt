@@ -1,0 +1,13 @@
+# Irregular forms the conjugator cannot make. Accepted as guesses when the spell checker knows them.
+tengo vengo pongo salgo valgo caigo oigo digo sigo doy voy soy estoy somos eres sois era eras eran éramos iba ibas iban
+sea seas sean fui fue fuera fuese fuiste fuimos vamos vayan vayas sepa sepas sepan quepo quepa veo ves ven vea veas vean
+viste vio vimos vieron veía veías veían dé des den diste dimos dieron daba dabas daban
+tuve tuvo puse puso pude pudo supe supo vine vino quise quiso hice hizo dije dijo traje trajo cupe cupo anduve
+haya hayas hayan hubo hube habré haría hará harás harán haré diré dirá dirás dirán iré irás irán
+irías ande andes anden oyes oye oyen oímos oíste cayó cayó leyó creyó huyó rió río ríes ríen
+sé sos vas van va he has ha han hay
+tiene viene dice pide sigue sirve mide gime ríe fríe
+puedo puede quiero quiere muero muere duele huele huelo juego juega cuento cuesto muevo mueve vuelo vuela
+suelo suele suena sueño muela rueda ruedo pienso piensa cierro cierra siento siente mienta miento
+# irregular participles
+dicho dicha hecho hecha puesto visto vista vuelto vuelta roto rota muerto abierto escrito frito frita impreso preso presa suelto suelta electo

@@ -1,0 +1,56 @@
+# URBANO Palabra: the pool the word of the day is picked from. Everyday five-letter words, friendly to everyone.
+# One or more words per line, with their accents. scripts/buildPalabraWords.cjs checks length and spelling.
+
+# animals
+perro tigre cebra burro cerdo oveja cabra pollo gallo ganso tucán pulga mosca abeja araña piojo ratón zorro koala panda
+pulpo ostra bagre morsa cisne garza lince hiena llama yegua potro cobra erizo mirlo tordo carpa ñandú
+
+# food
+arroz queso huevo leche carne pasta salsa dulce torta pizza fruta mango melón fresa limón trigo avena crema tamal atole
+nopal jamón caldo guiso arepa tarta berro menta cacao elote ejote cocoa hongo olivo sidra licor panal pulpa clara bollo
+
+# things
+silla libro papel lápiz pluma regla reloj llave techo pared suelo patio cerca balde trapo jabón peine radio video cable
+tecla bolsa cajón bolso cinta aguja botón falda blusa traje gorra gorro media cojín manta sobre carta sello banco barco
+avión carro rueda motor freno vagón globo balón ficha naipe disco piano micro lente tabla hacha molde tazón grifo ducha
+cofre barco canal timón ancla arete aroma farol cirio poste broche cofia tuerca perno polea rampa cuero felpa hebra
+jarro jarra cesta cesto trono manto copia horno bidón
+
+# places and nature
+campo monte cerro valle costa playa arena selva árbol pasto nieve hielo brisa fuego barro polvo marea cueva plata cobre
+acero metal plomo ámbar perla aldea calle plaza torre hotel museo salón finca jaula senda acera solar norte oeste mundo
+prado llano pampa fango musgo liana tallo polen fruto savia oasis delta bahía golfo villa feria circo bazar local presa
+noria zanja surco parra cielo astro llano cima lago playa
+
+# body
+brazo pierna talón muslo nariz labio muela oreja pecho barba riñón pulso lunar sudor tórax tibia axila palma tripa hueso
+
+# people
+amigo amiga padre madre nieto nieta primo prima nuera yerno novio novia señor gente grupo reina duque héroe bruja ángel
+santo monja actor poeta autor viejo joven chico chica socio socia dueño dueña chofer tutor líder banda tribu coro
+
+# play, art and parties
+juego tenis boxeo salto punto marca turno pausa final bingo baile canto ritmo rumba samba tango verso prosa texto letra
+frase ópera danza drama farsa cuadro busto trazo justa sorteo
+
+# ideas
+miedo ánimo calma furia celos deseo sueño magia truco trato pacto clave pista señal aviso firma multa deuda gasto costo
+venta cuota favor ayuda apoyo broma error falla logro rival duelo lucha pelea noche tarde siglo lunes enero marzo abril
+junio julio fecha época etapa ciclo clima calor otoño nivel grado línea curva recta punta borde fondo forma óvalo color
+valor honor poder culpa dicha tedio pudor temor susto anhelo credo fábula viaje paseo retiro carga envío sitio
+parte vista mitad doble medio orden junta clase curso tarea labor faena cargo audio virus dolor golpe salud dieta cifra
+suma resta saldo total monto tasa renta lucro norma plano asunto causa razón fallo queja ruego himno altar gesto mueca
+guiño grito ruido trozo pieza hueco bache gusto vapor sabor tacto lapso plazo ocaso tanda ronda ramo dupla pauta
+
+# describing words
+flaco largo corto ancho suave veloz débil feliz bravo manso listo sabio bueno lindo bello noble justo recto serio
+tibio lleno vacío nuevo pobre fácil común único junto libre firme torpe rubio crudo agrio ácido sucio hondo denso
+breve mucho tanto enano chato tenso flojo loco necio harto sobrio terco cruel feroz digno capaz hábil sagaz audaz lerdo
+lento arduo móvil opaco gélido fresco macizo curvo agudo grave ronco ajeno mutuo falso veraz beige verde claro
+
+# actions
+comer beber vivir decir hacer poner tener venir saber caber mirar jugar andar tirar mover pedir medir abrir subir bajar
+lavar secar pesar pasar besar rezar regar negar jurar curar durar parar tapar cavar coser cocer cazar pisar rodar volar
+notar botar votar tocar sonar soñar dejar dudar sumar domar tomar calar colar moler deber meter temer toser ceder pulir
+salir gemir freír latir batir lucir picar sacar rayar podar posar gozar mojar fijar mudar sudar tejer lamer creer traer
+jalar pelar lijar cenar remar nadar girar virar armar sanar soldar mimar rimar velar rugir nacer mecer hilar

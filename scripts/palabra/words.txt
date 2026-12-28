@@ -1,0 +1,32 @@
+# Accepted as a guess, never picked as the word of the day. Base forms; the builder adds plurals and feminines.
+# three and four letters (their plurals are five)
+ala ave col sol sal pan pez voz paz rey ley bar gas res red sed don son ron tos fin gol rol mes mar luz tul
+cal gel mol sur ola ojo oso uso uña uva ajo año día pie tío tía casa cosa gato mesa boca codo mano dedo cama vaca toro lobo
+pato pavo sapo rana loro lora búho mono puma foca rata gata pera higo kiwi coco papa yuca miel masa nata sopa taco vino
+jugo agua café copa taza vaso olla tina vela foco caja ropa saco capa velo lazo moño bota bata gafa lima lata bala bola
+cubo cono aro dado hilo nudo soga pala lupa imán cuna baúl tubo remo faro reja tapa loza yeso lana seda lino tela pana
+cazo roca lago isla río hoja rama flor nube luna pozo duna cima loma viña silo ruta aula club nido aro arco foto moto bici
+tren bote auto bebé niño niña hada mago cura dama jefe jefa juez clan amo ama guía chef mozo dúo trío rifa mimo arte obra
+idea plan duda risa amor odio pago bono beso hola chao reto boda cita gira zona área base meta tipo modo tema nota dato
+acto aire tasa mito pena asco afán rezo misa cruz rito seña tono cuna olor leña baba moco gota hoyo poro raja tajo ocio rato
+ayer hoy alba vez fila cola pila ramo par vía cerro lado borla mapa este país mina oro cine tina chal gema joya cuyo boa topo
+alce buey mula mulo asno gamo lapa mero raya atún cría reno orca kilo litro metro grupo pico poro rulo piel pelo nuca
+ceja cara puño iris yema bilis codo ceja moda boina bolo bulto bledo bicho dengue gripe fiebre yoga spa app chat blog foro
+# five letters that are not picked
+perra zorra pisto guaro chele vicio tumba droga bomba armas herir morir matar parir robar preso lepra peste celda ciego
+sordo cojos manco viudo ebrio cabrón bolos cheque maje mamás papás bebés cafés sofás menús
+pájaro gusano cuervo búfalo ardilla paloma conejo venado ciervo camello caballo gallina becerro novillo ternero
+saber antes ahora luego nunca quizá lejos según entre hasta desde hacia donde jamás acaso abajo aquel estos estas
+esos esas aquí allí allá acá tras ante bajo como cuyo cual quien cuán tanta todos todas otros otras ambos ambas cada
+mismo misma nadie nada algo poco muy más menos bien mal así aún ya sí no tal
+propio cierto exacto oscuro blanco dorado morado rosado marrón violeta celeste grises azules rojos verdes
+tierra cielo nieve lluvia viento trueno rocío niebla bosque jardín huerto parque puente muelle puerto tienda escuela
+iglesia teatro barrio pueblo región nación ciudad camino esquina cocina cuarto sala comal horno estufa nevera
+prado otero risco peñas roble encino pinos palma sauce álamo cedro caoba ceiba nogal abeto olmos acacia junco caña
+dátil coles nabos apios ajíes chile frijol maíces azúcar tocino chorizo jamón queso yogur batido sorbo trago bocado
+migas tragos sabor fécula sémola harina manteca aceite vinagre canela clavo anís orégano comino laurel tomillo romero
+pimienta mostaza ketchup salsas cremas natas panes tartas pastel galleta rosca bizcocho dulces helado paleta nieve
+calzón camisa chaqueta suéter abrigo bufanda guante media zapato bota sandalia chancla gorra casco anillo pulsera
+collar arete reloj lentes bolsillo botones cierre hebilla correa mochila cartera maleta valija paraguas
+# kept out of the word of the day on purpose
+pozos mapas negro gordo calvo pacer pujar
