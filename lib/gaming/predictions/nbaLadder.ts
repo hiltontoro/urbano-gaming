@@ -119,6 +119,29 @@ export function sameNbaAnswers(a: NbaAnswers, b: NbaAnswers): boolean {
   return a.attemptedLevel === b.attemptedLevel && a.winner === b.winner && a.marginBand === b.marginBand && a.totalBand === b.totalBand;
 }
 
+/** What a member reads back of their own NBA participation: no location evidence, no empty categories. */
+export function nbaPredictionView(stored: {
+  predictionId: string;
+  matchId: string;
+  venueActivationId: string;
+  attemptedLevel: number | null;
+  nbaWinner?: NbaSide | null;
+  nbaMarginBand?: string | null;
+  nbaTotalBand?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}) {
+  return {
+    predictionId: stored.predictionId,
+    matchId: stored.matchId,
+    venueActivationId: stored.venueActivationId,
+    predictionContract: NBA_PREDICTION_CONTRACT,
+    ...nbaAnswersOf(stored),
+    createdAt: stored.createdAt,
+    updatedAt: stored.updatedAt,
+  };
+}
+
 export function nbaBandOf(value: number, bands: readonly NbaBand[]): string {
   const band = bands.find((candidate) => value >= candidate.min && (candidate.max === null || value <= candidate.max));
   if (!band) throw new NbaAnswerError(`No range holds ${value}.`);

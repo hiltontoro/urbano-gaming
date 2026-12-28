@@ -2,9 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildPredictionsRepo } from "@/lib/gaming/predictions/httpAuth";
 import { selectPublicMatches } from "@/lib/gaming/predictions/publicMatchList";
 import { excludeFixtures } from "@/lib/gaming/predictions/fixtureExclusion";
-import { PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, computeLadderOffer } from "@/lib/gaming/predictions/prizeLadder";
+import { PROGRESSIVE_PREDICTION_CONTRACT, hasLadderPrizes, computeLadderOffer } from "@/lib/gaming/predictions/prizeLadder";
 import { hasProvisionalPrizes, provisionalPrizeMatchIds } from "@/lib/gaming/predictions/provisionalPrizes";
-import { NBA_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/nbaLadder";
 import { participationOpensAt } from "@/lib/gaming/predictions/participationWindow";
 
 // This route has no dynamic path segment and never reads the request
@@ -40,9 +39,8 @@ export async function GET() {
   // TEMPORARY, exact-id exclusion of the verified contract-test fixtures (see fixtureExclusionManifest.ts). It runs on the rows just read and
   // before the per-match fan-out below, so an excluded match costs no team, roster, activation, venue, tier or result query. Nothing is
   // deleted, and no match is ever excluded by name, date or age. Per-match routes (mine, predict, result) are not affected.
-  // NBA matches stay out of the member list until the Score page can show them.
   const matches = excludeFixtures(
-    selectPublicMatches((await repo.listMatches()).filter((match) => match.predictionContract !== NBA_PREDICTION_CONTRACT)),
+    selectPublicMatches(await repo.listMatches()),
     "matches",
     (match) => match.matchId
   );
@@ -87,7 +85,7 @@ export async function GET() {
               prizeLabel: tier.prizeLabel,
             })),
             offer:
-              isProgressiveContract(match.predictionContract)
+              hasLadderPrizes(match.predictionContract)
                 ? computeLadderOffer(prizeTiers, match.predictionContract)
                 : null,
           };

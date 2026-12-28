@@ -1,7 +1,7 @@
 import type { PredictionsRepository } from "./db/predictionsRepository";
 import type { PredictionContract, PredictionRecord } from "./types";
 import { NBA_PREDICTION_CONTRACT } from "./nbaLadder";
-import { LADDER_LEVELS, PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, computeLadderOffer } from "./prizeLadder";
+import { LADDER_LEVELS, PROGRESSIVE_PREDICTION_CONTRACT, hasLadderPrizes, isProgressiveContract, computeLadderOffer } from "./prizeLadder";
 
 /**
  * MY PARTICIPATIONS — a member's own history in URBANO Score, built for one member and for nobody else.
@@ -49,7 +49,10 @@ export interface ParticipationView {
   /** The level that was sent; null for a participation under the historical contract. NOT a prize that was won. */
   attemptedLevel: number | null;
   answers: {
-    scoreline: { home: number; away: number };
+    /** Football only. */
+    scoreline?: { home: number; away: number };
+    /** NBA only: the winner and the ranges that were sent. */
+    nba?: { winner: "HOME" | "AWAY"; marginBand: string | null; totalBand: string | null };
     firstTeam?: { kind: "NONE" } | { kind: "PICKED"; team: "HOME" | "AWAY" };
     goalscorer?: { kind: "NONE" } | { kind: "PICKED"; playerName: string | null; jerseyNumber: number | null };
     goalMinute?: { kind: "NONE" } | { kind: "PICKED"; regulation: number; stoppage: number | null };
@@ -85,11 +88,11 @@ export async function buildMemberParticipations(
   // Belt and braces: whatever the repository returned, only this member's own rows are used, and the ids of the batch reads below come
   // from those rows alone — an id of anyone else's never leaves this function.
   const own = fetched.filter((prediction) => prediction.gamingMemberId === gamingMemberId);
-  // NBA entries join this history when the member page can show them.
-  const shown = own.slice(0, cap).filter((prediction) => prediction.predictionContract !== NBA_PREDICTION_CONTRACT);
+  const shown = own.slice(0, cap);
   if (shown.length === 0) return { participations: [], limit: cap, truncated: false };
 
   const isProgressive = (prediction: PredictionRecord) => isProgressiveContract(prediction.predictionContract);
+  const hasLevels = (prediction: PredictionRecord) => hasLadderPrizes(prediction.predictionContract);
   const scorerIds = shown
     .filter((prediction) => isProgressive(prediction) && prediction.goalscorerState === "PICKED" && prediction.predictedGoalscorerPlayerId !== null)
     .map((prediction) => prediction.predictedGoalscorerPlayerId as string);
@@ -101,7 +104,7 @@ export async function buildMemberParticipations(
     repo.getCurrentEvaluationsForPredictions(shown.map((prediction) => prediction.predictionId)),
     scorerIds.length > 0 ? repo.getPlayersByIds(scorerIds) : Promise.resolve([]),
   ]);
-  const progressiveActivationIds = shown.filter(isProgressive).map((prediction) => prediction.venueActivationId);
+  const progressiveActivationIds = shown.filter(hasLevels).map((prediction) => prediction.venueActivationId);
   const [teams, venues, tiers] = await Promise.all([
     repo.getTeamsByIds(matches.flatMap((match) => [match.homeTeamId, match.awayTeamId])),
     repo.getVenuesByIds(activations.map((activation) => activation.venueId)),
@@ -127,7 +130,7 @@ export async function buildMemberParticipations(
     const cancelled = match.cancelledAt !== null;
     const started = now.getTime() >= new Date(match.kickoffAt).getTime();
     const state: ParticipationState = cancelled ? "CANCELLED" : started ? "CLOSED" : "OPEN";
-    const offerAvailable = !progressive || computeLadderOffer(tiers.filter((tier) => tier.venueActivationId === prediction.venueActivationId), prediction.predictionContract).available;
+    const offerAvailable = !hasLevels(prediction) || computeLadderOffer(tiers.filter((tier) => tier.venueActivationId === prediction.venueActivationId), prediction.predictionContract).available;
 
     // The order is the order the reasons are explained in: the match first, then what has been evaluated, then the venue's side.
     const editBlockedReason: EditBlockedReason | null = cancelled
@@ -144,7 +147,9 @@ export async function buildMemberParticipations(
                 ? "OFFER_UNAVAILABLE"
                 : null;
 
-    const answers: ParticipationView["answers"] = { scoreline: { home: prediction.predictedHomeScore as number, away: prediction.predictedAwayScore as number } };
+    const answers: ParticipationView["answers"] = prediction.predictionContract === NBA_PREDICTION_CONTRACT
+      ? { nba: { winner: prediction.nbaWinner as "HOME" | "AWAY", marginBand: prediction.nbaMarginBand ?? null, totalBand: prediction.nbaTotalBand ?? null } }
+      : { scoreline: { home: prediction.predictedHomeScore as number, away: prediction.predictedAwayScore as number } };
     if (progressive) {
       if (prediction.firstTeamState === "NONE") answers.firstTeam = { kind: "NONE" };
       else if (prediction.firstTeamState === "PICKED" && prediction.predictedFirstTeamToScore !== null) answers.firstTeam = { kind: "PICKED", team: prediction.predictedFirstTeamToScore };
@@ -167,7 +172,7 @@ export async function buildMemberParticipations(
       match: { competition: match.competition, homeTeam: home ? home.name : null, awayTeam: away ? away.name : null, kickoffAt: match.kickoffAt, cancelled },
       venueName: venue ? venue.name : null,
       contract: prediction.predictionContract,
-      attemptedLevel: progressive && LADDER_LEVELS.some((entry) => entry.level === prediction.attemptedLevel) ? prediction.attemptedLevel : null,
+      attemptedLevel: hasLevels(prediction) && LADDER_LEVELS.some((entry) => entry.level === prediction.attemptedLevel) ? prediction.attemptedLevel : null,
       answers,
       sentAt: prediction.createdAt,
       lastChangedAt: edited ? prediction.updatedAt : null,
