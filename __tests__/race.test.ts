@@ -1750,4 +1750,16 @@ describe("public/race.html — disabled-state UI and polling containment (Race D
       expect(timers.intervalCount).toBe(0);
     });
   });
+
+  describe("the screen is handed back when the race is about to start", () => {
+    it("takes the account popup (public/siteShell.js) off the screen at the countdown, and only then", () => {
+      const { context, elements } = createRaceSandbox();
+      const close = vi.fn();
+      (elements as Record<string, unknown>)["ug-account-popup"] = { close };
+      context.showOnly("ready-card");
+      expect(close).not.toHaveBeenCalled();
+      context.showOnly("countdown-card");
+      expect(close).toHaveBeenCalledTimes(1);
+    });
+  });
 });
