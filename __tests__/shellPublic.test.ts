@@ -131,7 +131,7 @@ type HomePage = Awaited<ReturnType<typeof loadHome>>;
  *  address, and the other buttons show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/host.html?experience=duel", "/ajedrez.html", "/linea.html?juego=tictactoe", "/duelo.html", "/radar.html", "/linea.html?juego=cuatro", "/cruza.html", "/palabra.html", "/rutas.html", "/towers.html", "/sumazo.html", "/tickets.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/duelo.html?categoria=matematicas", "/ajedrez.html", "/linea.html?juego=tictactoe", "/duelo.html", "/radar.html", "/linea.html?juego=cuatro", "/cruza.html", "/palabra.html", "/rutas.html", "/towers.html", "/sumazo.html", "/tickets.html"]);
   expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual([]);
   expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["past", "comp-organizer", "btn btn-secondary", "btn btn-secondary", "tab-mini", "tab-duel", "tab-solo"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
@@ -323,7 +323,7 @@ describe("Home — honest panels", () => {
       expect(panel.querySelector(".status-pill"), panel.className).toBeNull();
       expect(panel.textContent, panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
     }
-    // In the VS tab the two are «Math» (its button opens a duel room) and «Quiz»; neither is called a duel in English.
+    // In the VS tab the two are «Math» (its button opens a duel of arithmetic) and «Quiz»; neither is called a duel in English.
     expect(visibleStrings(page.doc).join(" ")).not.toMatch(/\bDuel\b/);
     expect(page.doc.querySelector('a[href*="quiz"], a[href*="community-voting"]')).toBeNull();
     // Competitions: how it works and applying have an address (applying sits inside the organizer's answer, hidden); Organizer Access has none

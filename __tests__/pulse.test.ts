@@ -5,10 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // boundary module) — this mock exists solely to prove, for the Pulse
 // Production Containment Security Correction's own disabled-mode
 // coverage below, that the repository is never even constructed when
-// the guard blocks a request. Bare constructor spy only; the shared
-// duel/start route's own MULTIPLE_CHOICE/MATH_DUEL enabled-mode checks
-// use InMemorySessionRepository exclusively elsewhere in this file and
-// are unaffected by this mock.
+// the guard blocks a request. Bare constructor spy only; the domain
+// tests elsewhere in this file use InMemorySessionRepository and are
+// unaffected by this mock.
 vi.mock("@/lib/session/db/supabaseSessionRepository", () => ({
   SupabaseSessionRepository: vi.fn(),
 }));
@@ -889,96 +888,30 @@ describe("Pulse HTTP routes are guarded (UG-CR-GATE-050)", () => {
   });
 });
 
-describe("Shared Duel start route: the PULSE branch is guarded; Multiple Choice and Math Duel are unaffected (UG-CR-GATE-050)", () => {
+describe("The hosted Duel's start route is retired (ADR-040)", () => {
   const START_ROUTE = "../app/api/sessions/[identifier]/duel/start/route";
-  const ORIGINAL_READY = process.env.PULSE_SCHEMA_READY;
-  const ORIGINAL_URL = process.env.SUPABASE_URL;
-  const ORIGINAL_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
   beforeEach(() => {
     vi.mocked(SupabaseSessionRepository).mockClear();
   });
   afterEach(() => {
-    if (ORIGINAL_READY === undefined) delete process.env.PULSE_SCHEMA_READY; else process.env.PULSE_SCHEMA_READY = ORIGINAL_READY;
-    if (ORIGINAL_URL === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = ORIGINAL_URL;
-    if (ORIGINAL_KEY === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY; else process.env.SUPABASE_SERVICE_ROLE_KEY = ORIGINAL_KEY;
+    vi.unstubAllEnvs();
   });
 
-  it("mechanicKey PULSE with readiness disabled returns 503 without constructing a repository for the Pulse operation", async () => {
-    delete process.env.PULSE_SCHEMA_READY;
-    process.env.SUPABASE_URL = "http://fake";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-key";
+  it.each([
+    ["Multiple Choice", { hostToken: "h1", competitorAParticipantId: "a1", competitorBParticipantId: "b1", promptText: "Q?", options: ["x", "y"], correctOptionIndex: 0 }],
+    ["Math Duel", { mechanicKey: "MATH_DUEL", hostToken: "h1", competitorAParticipantId: "a1", competitorBParticipantId: "b1" }],
+    ["Pulse", { mechanicKey: "PULSE", hostToken: "h1", competitorAParticipantId: "a1", competitorBParticipantId: "b1" }],
+  ])("a complete %s request is refused and nothing is read or written, with the server fully configured", async (_name, body) => {
+    vi.stubEnv("PULSE_SCHEMA_READY", "true");
+    vi.stubEnv("SUPABASE_URL", "http://fake");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "fake-service-role-key");
     const { POST } = (await import(START_ROUTE)) as { POST: (req: Request, ctx?: unknown) => Promise<Response> };
 
-    const request = new Request("http://localhost/probe", {
-      method: "POST",
-      body: JSON.stringify({
-        mechanicKey: "PULSE",
-        hostToken: "h1",
-        competitorAParticipantId: "a1",
-        competitorBParticipantId: "b1",
-      }),
-    });
+    const request = new Request("http://localhost/probe", { method: "POST", body: JSON.stringify(body) });
     const res = await POST(request, { params: { identifier: "s1" } });
-    expect(res.status).toBe(503);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body.error).toBe(
-      "Pulse is temporarily unavailable while its database schema is being prepared. Try again later."
-    );
-    // The repository IS constructed earlier in this shared route (before
-    // mechanic dispatch, for every mechanic) — the guard's own contract is
-    // that no Pulse REPOSITORY METHOD is ever invoked, not that construction
-    // itself never happens; startPulseDuel (the only call that would reach
-    // Postgres) is never given the chance to run because the 503 returns
-    // before it is called.
-  });
-
-  it("mechanicKey MATH_DUEL with Pulse readiness disabled is completely unaffected — it never even consults the Pulse guard", async () => {
-    delete process.env.PULSE_SCHEMA_READY;
-    process.env.SUPABASE_URL = "http://fake";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-key";
-    const { POST } = (await import(START_ROUTE)) as { POST: (req: Request, ctx?: unknown) => Promise<Response> };
-
-    const request = new Request("http://localhost/probe", {
-      method: "POST",
-      body: JSON.stringify({ mechanicKey: "MATH_DUEL", hostToken: "h1" }),
-    });
-    const res = await POST(request, { params: { identifier: "s1" } });
-    // Reaches its own MATH_DUEL validation/logic (a 400 for the missing
-    // competitor ids here) rather than the Pulse guard's 503.
-    expect(res.status).not.toBe(503);
-  });
-
-  it("no mechanicKey (Multiple Choice, the default) with Pulse readiness disabled is completely unaffected", async () => {
-    delete process.env.PULSE_SCHEMA_READY;
-    process.env.SUPABASE_URL = "http://fake";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-key";
-    const { POST } = (await import(START_ROUTE)) as { POST: (req: Request, ctx?: unknown) => Promise<Response> };
-
-    const request = new Request("http://localhost/probe", {
-      method: "POST",
-      body: JSON.stringify({ hostToken: "h1" }),
-    });
-    const res = await POST(request, { params: { identifier: "s1" } });
-    expect(res.status).not.toBe(503);
-  });
-
-  it("mechanicKey PULSE with readiness enabled proceeds past the guard to its own downstream logic", async () => {
-    process.env.PULSE_SCHEMA_READY = "true";
-    process.env.SUPABASE_URL = "http://fake";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "fake-service-role-key";
-    const { POST } = (await import(START_ROUTE)) as { POST: (req: Request, ctx?: unknown) => Promise<Response> };
-
-    const request = new Request("http://localhost/probe", {
-      method: "POST",
-      body: JSON.stringify({
-        mechanicKey: "PULSE",
-        hostToken: "h1",
-        competitorAParticipantId: "a1",
-        competitorBParticipantId: "b1",
-      }),
-    });
-    const res = await POST(request, { params: { identifier: "s1" } });
-    expect(res.status).not.toBe(503);
+    expect(res.status).toBe(410);
+    expect((await res.json()) as Record<string, unknown>).toMatchObject({ code: "HOSTED_DUEL_RETIRED" });
+    expect(SupabaseSessionRepository).not.toHaveBeenCalled();
   });
 });

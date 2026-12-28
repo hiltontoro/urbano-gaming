@@ -79,8 +79,8 @@ const HOST_TOGGLED_IDS = [
   "btn-lock-lobby-compact", "primaryActionBar", "turnTypeSelector", "triviaFinalResultsBanner", "quizFinalResultsBanner",
   "btn-turn-type-open-response", "btn-turn-type-trivia", "btn-turn-type-quiz", "btn-turn-type-voting", "votingCandidatesInput",
   "promptCard", "progressCard", "resultsCard", "votingResultsCard", "standingsCard", "winnerBanner", "quizCard", "pokerTableEndedBanner",
-  "btn-poker-open", "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "btn-poker-new-table", "duelCard", "duelSetupState", "duelActiveState", "duelLastResult",
-  "duelMultipleChoiceFields", "duelMathDuelFields", "duelPulseFields", "syncDebugPanel", "devInfoCard", "debugOutputDetails",
+  "btn-poker-open", "btn-poker-start-hand", "btn-poker-end-table", "btn-change-game-poker", "btn-poker-new-table", "duelCard", "duelActiveState",
+  "syncDebugPanel", "devInfoCard", "debugOutputDetails",
 ];
 const PARTICIPANT_TOGGLED_IDS = [
   "status-banner", "join-panel", "game-panels", "poker-panels", "poker-seat-panel", "state-card", "promptCard", "quizCard", "quizCompleteCard", "duelCard",
@@ -244,8 +244,6 @@ describe("host controls dock", () => {
     "progressCard",
     "turnTypeSelector",
     "duelDock",
-    "btn-start-duel",
-    "duelSetupHint",
     "btn-resolve-duel",
     "duelExceptionalControls",
   ])("holds #%s, so the lifecycle controls share one place", (id) => {
