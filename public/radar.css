@@ -26,9 +26,13 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 .boat .deck, .pieces .deck { fill: var(--deck); }
 .boat .line, .pieces .line { fill: none; stroke: var(--edge); stroke-width: 5; stroke-linecap: round; }
 .boat .dash, .pieces .dash { fill: none; stroke: var(--deck); stroke-width: 6; stroke-dasharray: 20 14; }
+.boat .sail, .pieces .sail { fill: #f5f1e8; }
 .board .is-miss { color: var(--muted); }
 .board .is-hit { background: var(--wrong-bg); border-color: var(--wrong); color: var(--wrong); }
 .board .is-found { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
+/* On your own board: a hit on your boat stands out over it, and a boat you lost is red, not gold. */
+.board .is-ship.is-hit { color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #000; }
+.board .is-ship.is-found { background: var(--wrong-bg); border-color: var(--wrong); }
 .board .is-selected { outline: 3px solid var(--gold); outline-offset: -1px; }
 .board.small { max-width: 260px; margin-left: auto; margin-right: auto; gap: 2px; }
 .board.small .cell { font-size: 11px; border-radius: 3px; }
@@ -38,9 +42,12 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 .pieces button, .tools button { margin: 0; min-height: 44px; padding: 4px; font-size: 12px; }
 /* The button class is named so this outweighs siteShell.css, which paints every secondary button alike. */
 .pieces button.btn-secondary[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
+/* Four in a row on a 375 px phone: little side padding, and the tick sits on the corner so the name keeps one line. */
+.pieces button { position: relative; padding: 5px 1px; }
 .pieces svg { display: block; max-width: 100%; margin: 0 auto 3px; overflow: visible; }
-.pieces .boat-name { display: block; font-size: 10px; }
+.pieces .boat-name { display: block; font-size: 9.5px; white-space: nowrap; }
 .pieces .placed { color: var(--done); }
+.pieces .tick { position: absolute; top: -5px; right: -2px; width: 16px; height: 16px; border-radius: 50%; background: var(--done); color: #0a0a0a; font-size: 10px; font-weight: 800; line-height: 16px; }
 
 .turn { text-align: center; font-weight: 800; font-size: 17px; margin: 10px 0 0; overflow-wrap: anywhere; }
 .turn.mine { color: var(--gold); }

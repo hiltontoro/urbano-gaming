@@ -282,8 +282,8 @@
     ],
     velero: [
       ["hull", "M8 50 Q34 24 104 25 Q168 30 196 50 Q168 70 104 75 Q34 76 8 50 Z"],
-      ["deck", "M112 50 Q76 8 26 28 Q74 30 112 50 Z"],
-      ["deck", "M112 50 H182 Q146 32 112 50 Z"],
+      ["sail", "M112 50 Q76 8 26 28 Q74 30 112 50 Z"],
+      ["sail", "M112 50 H182 Q146 26 112 50 Z"],
       ["line", "M112 50 L26 28"],
       ["deck", "M105 50 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 Z"],
     ],
@@ -518,7 +518,8 @@
               },
             },
             picture,
-            el("span", { class: "boat-name" + (draft.cells[i] ? " placed" : ""), "aria-hidden": "true" }, (draft.cells[i] ? "✓ " : "") + boat.name)
+            el("span", { class: "boat-name" + (draft.cells[i] ? " placed" : ""), "aria-hidden": "true" }, boat.name),
+            draft.cells[i] ? el("span", { class: "tick", "aria-hidden": "true" }, "✓") : null
           );
         })
       ),
@@ -665,7 +666,7 @@
           return { form: form, tone: "boat-sunk" };
         })
       ),
-      el("p", { class: "legend" }, "• agua   ✕ tocado   El barco aparece al hundirlo"),
+      el("p", { class: "legend" }, "• agua  ·  ✕ tocado  ·  al hundirlo, el barco aparece"),
       button(
         target ? "Disparar en " + cellName(target.row, target.col) : mine ? "Elige una casilla" : "Espera tu turno",
         "btn-primary",
