@@ -510,6 +510,19 @@ export class PokerTableAccessDeniedError extends Error {
   }
 }
 
+/** A seat can be left only until the table's first hand is dealt; after that it is part of a game. */
+export class PokerSeatLockedError extends Error {
+  constructor() {
+    super("The first hand has been dealt, so this seat can no longer be left.");
+    this.name = "PokerSeatLockedError";
+  }
+}
+
+/** What leaving a table answers: the chair that is free again. */
+export interface LeaveTableResult {
+  seatNumber: number;
+}
+
 export class PokerHostDealsNextHandError extends Error {
   constructor() {
     super("The host can still deal the next hand.");

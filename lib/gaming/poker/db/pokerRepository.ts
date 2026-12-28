@@ -51,6 +51,14 @@ export interface PokerRepository {
   listSeatsForTable(pokerTableId: string): Promise<PokerSeatRecord[]>;
 
   /**
+   * Atomic: takes the seat this token holds out of the table, so its chair is free for the next player (and, at a table with
+   * history, the member may sit again). The seat is found BY the token, never named, so nobody can remove another's seat. Under the
+   * same lock as joinTable and dealHand, and only until the table has a first hand: PokerTableNotFoundError, PokerTableClosedError,
+   * PokerSeatLockedError (a hand exists), PokerTableAccessDeniedError (the token holds no seat here).
+   */
+  leaveSeat(input: { pokerTableId: string; participantToken: string }): Promise<{ seatNumber: number }>;
+
+  /**
    * Writes where players finished at a table with history. A seat that already has its place keeps it: the first write wins, so
    * the same result may be sent again (and by two requests at once) without changing anything.
    */

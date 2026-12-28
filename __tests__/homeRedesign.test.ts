@@ -2035,6 +2035,7 @@ describe("how do you want to play", () => {
       ["URBANO Pura Paja", "", "/sala.html?juego=pura-paja", 0],
       ["URBANO Sumazo", "", "/sala.html?juego=sumazo", 0],
       ["Math", "", "/host.html?experience=duel", 0],
+      ["Ajedrez", "", "/ajedrez.html", 0],
       ["Tic Tac Toe", "", "/linea.html?juego=tictactoe", 0],
       ["Quiz", "", "/duelo.html", 0],
       ["Radar", "", "/radar.html", 0],
@@ -2051,7 +2052,7 @@ describe("how do you want to play", () => {
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"
     for (const page of ["sala.html", "host.html", "towers.html"]) expect(existsSync(path.join(PUBLIC, page)), page).toBe(true);
     const towers = home.$('.game a[href="/towers.html"]');
-    expect(home.doc.getElementById(towers.getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
+    expect(towers.getAttribute("aria-describedby")).toBeNull(); // the page speaks Spanish now: nothing to warn about
     expect(home.words(towers)).toBe("Jugar: URBANO Towers");
     // Competitions: two buttons, how it works and Organizer Access, whose answer is closed until it is pressed (homeCompetitionsEntries.test.ts)
     expect(home.words(home.$(".comp-actions"))).toBe("Descubrí más: URBANO Competitions Acceso de organizador");

@@ -515,6 +515,8 @@
   function show(section) {
     main.textContent = "";
     main.appendChild(section);
+    // How the duel is played (juegosReglas.js): on the cards that open with their title.
+    if (root.UrbanoJuegoReglas) root.UrbanoJuegoReglas.corner(section, "duelo");
   }
 
   // ------------------------------------------------------------------ before there is a seat
@@ -1164,6 +1166,8 @@
       var key = screenKey(view);
       var heading = main.querySelector("[data-heading]");
       if (key !== app.screen) {
+        // A new question has 15 seconds: whoever is reading the rules gets the screen back.
+        if (screen === "question" && root.UrbanoJuegoReglas) root.UrbanoJuegoReglas.close();
         // Not on the first screen of a visit: the page was just opened. An arithmetic round opens with the field ready to type in.
         var field = screen === "question" ? main.querySelector("#duel-number:not(:disabled)") : null;
         if (app.screen !== null && field) field.focus({ preventScroll: true });

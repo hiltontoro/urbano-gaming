@@ -61,6 +61,8 @@
   .join-card .btn-primary { margin: 4px 0 0; min-height: 54px; font-size: 16px; }
 
   /* ------------------------------------------------------------- game screen */
+  /* Signed in, the name is the account's own and cannot be typed over: it reads as locked, not as an empty field. */
+  #p-displayName[readonly], #ja-displayName[readonly] { opacity: 0.6; cursor: not-allowed; }
   .trivia-info.on-page { display: flex; margin: 0 auto 10px; }
   .trivia-info.on-page[hidden] { display: none; }
   #questionProgressLabel {
@@ -681,6 +683,7 @@
     <input id="p-roomCode" class="code-input" placeholder="e.g. AB23CD" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" />
     <label for="p-displayName">Your name</label>
     <input id="p-displayName" placeholder="e.g. Alex" autocomplete="nickname" />
+    <p class="msg" id="p-name-note" hidden>You join with your account's name.</p>
     <button class="btn-primary" onclick="joinSession()">Join</button>
   </div>
   <!-- Only after a Poker table refused a name: it may be the person's own table, opened from another phone. -->
@@ -863,7 +866,12 @@
        link masquerading as one: nothing here navigates. -->
   <!-- Only on the creator's screen with nobody's cards: they may still take a chair, also after changing phones. -->
   <button type="button" class="btn-secondary" id="btn-sit-at-table" onclick="sitAtOwnTable()" style="display:none; width:100%; margin-top:14px;">Sit at the table</button>
-  <button type="button" class="btn-ghost" onclick="clearRuntimeState()" style="width:100%; margin-top:14px;">← Join a different room</button>
+  <!-- Only once this table is over (drawPokerTable): while it is on, whoever sits at it stays at it. Forgetting the table here
+       never freed the chair, and an account that came back was seated again under its own name. -->
+  <button type="button" class="btn-ghost" id="btn-poker-exit" onclick="clearRuntimeState()" style="display:none; width:100%; margin-top:14px;">← Join a different room</button>
+  <!-- Before the table's first hand is dealt, and not for the creator (who ends the table instead): the player takes their own chair
+       away and is back at the join form. After the first hand the seat is part of a game and the way out is the table's end. -->
+  <button type="button" class="btn-ghost" id="btn-poker-leave" onclick="leavePokerSeat()" style="display:none; width:100%; margin-top:14px;">← Leave the table</button>
 </div>
 
 <!-- Poker: after the code and the name the player picks a chair, on the table PokerParticipant.renderSeatPicker() draws here.
@@ -908,16 +916,37 @@
 // Guest request when this stays null.
 let gamingAccessToken = null;
 
+// Signed in, the name on the join forms is the account's own and is locked (read-only, so it still goes with the form); signed out, or
+// as another person, the fields are free again and a name that was only the account's is taken out of them.
+let lockedAccountName = null;
+function lockAccountName(name) {
+  const previous = lockedAccountName;
+  lockedAccountName = name || null;
+  for (const id of ["p-displayName", "ja-displayName"]) {
+    const input = document.getElementById(id);
+    if (!input) continue;
+    if (lockedAccountName) {
+      input.value = lockedAccountName;
+      input.readOnly = true;
+      input.setAttribute("aria-readonly", "true");
+    } else {
+      if (previous && input.value === previous) input.value = "";
+      input.readOnly = false;
+      input.removeAttribute("aria-readonly");
+    }
+  }
+  const note = document.getElementById("p-name-note");
+  if (note) note.hidden = !lockedAccountName;
+}
 async function initGamingAuthPrefill() {
   if (typeof UrbanoAuth === "undefined") return;
   try {
     const state = await UrbanoAuth.getState();
-    if (state.status === "authenticated") {
+    if (state.status === "authenticated" && typeof state.displayName === "string" && state.displayName.trim()) {
       gamingAccessToken = await UrbanoAuth.getAccessToken();
-      const nameInput = document.getElementById("p-displayName");
-      if (nameInput && !nameInput.value) {
-        nameInput.value = state.displayName;
-      }
+      lockAccountName(state.displayName);
+    } else {
+      lockAccountName(null);
     }
   } catch (e) {
     console.warn("UrbanoAuth: failed to resolve initial state:", e);
@@ -1085,7 +1114,18 @@ function drawPokerTable() {
   const viewer = pokerViewer();
   if (!viewer) return Promise.resolve();
   const container = document.getElementById("poker-container");
+  // The way to another room is offered only where there is no live table to stay at: this one is over, or could not be drawn.
+  // While it is on, whoever sits at it stays at it.
+  const showWayOut = () => {
+    document.getElementById("btn-poker-exit").style.display = container.querySelector(".pk-turn:not(.is-closed)") ? "none" : "";
+    // Before the first hand ("Waiting for the host to deal" is the table's own words for it) a player may take their chair away.
+    // The creator's tab holds the table's key and does not: their way out is to end the table.
+    const key = creatorKey();
+    const mayLeave = !viewer.spectator && !!viewer.participantToken && !(key && key.pokerTableId === viewer.pokerTableId);
+    document.getElementById("btn-poker-leave").style.display = mayLeave && container.querySelector(".pk-turn.is-idle") ? "" : "none";
+  };
   return PokerParticipant.renderPokerTable(container, viewer).then(() => {
+    showWayOut();
     // The table is over (ended here or anywhere else): this tab drops the creator's key.
     if (container.querySelector(".pk-turn.is-closed")) {
       forgetCreator(viewer.pokerTableId);
@@ -1093,7 +1133,31 @@ function drawPokerTable() {
       // Its end is on screen now; remember that, so the page does not open on it again (restoreState).
       if (!viewer.spectator && !viewer.closedSeen) PokerParticipant.savePokerSeat({ ...viewer, closedSeen: true });
     }
+  }, (error) => {
+    showWayOut();
+    throw error;
   });
+}
+
+// "Leave the table": the player's own chair is taken away (server: only until the first hand is dealt) and the join form is back. A table
+// that has dealt in the meantime, or ended, says so and is drawn again; a seat that is already gone is as good as left.
+let leaving = false;
+async function leavePokerSeat() {
+  const viewer = pokerViewer();
+  if (leaving || !viewer || viewer.spectator || !viewer.participantToken) return;
+  const button = document.getElementById("btn-poker-leave");
+  leaving = true;
+  button.disabled = true;
+  let res;
+  try {
+    res = await PokerParticipant.leavePokerTable(viewer);
+  } finally {
+    leaving = false;
+    button.disabled = false;
+  }
+  if (res.status === 200 || res.status === 403 || res.status === 404) return clearRuntimeState(); // gone, or never there to keep
+  renderNotice(classifyPokerError(res));
+  if (res.status === 409) await drawPokerTable(); // dealt or ended meanwhile: the table says which, and the way out follows it
 }
 
 // The creator opens their own table (the address host.html sends them to, or their room code typed again).
@@ -1335,6 +1399,8 @@ function clearRuntimeState() {
   closeSeatPicker();
   document.getElementById("btn-back-to-table-form").style.display = "none";
   document.getElementById("poker-container").innerHTML = "";
+  document.getElementById("btn-poker-exit").style.display = "none"; // the next table starts with no way out until it is over
+  document.getElementById("btn-poker-leave").style.display = "none";
   document.getElementById("poker-panels").style.display = "none";
   document.getElementById("game-panels").style.display = "none";
   document.getElementById("join-panel").style.display = "block";
@@ -1347,6 +1413,9 @@ function clearRuntimeState() {
   // attempt. A fresh reset now always presents a genuinely blank form.
   document.getElementById("p-roomCode").value = "";
   document.getElementById("p-displayName").value = "";
+  // Signed in, the name field starts as the account's own again, as it does when the page opens. (A blank field was an invitation
+  // to type another name, which a table that keeps history then replaced with the account's.)
+  initGamingAuthPrefill();
   renderNotice(null);
 }
 
@@ -1558,6 +1627,11 @@ const KNOWN_POKER_ERRORS = [
   { test: (m) => m === "This table keeps your history: sign in with your URBANO Gaming account to take a seat.", text: "Sign in with your URBANO account to sit at this table." },
   { test: (m) => m === "Finish your URBANO Gaming profile before taking a seat at this table.", text: "Finish your URBANO profile first, then try again." },
   { test: (m) => m === "This table keeps a record and its game has already started: no new players can sit down.", text: "This game has already started, so no new players can sit down." },
+  // Leaving a table (leavePokerSeat): only before the first hand.
+  { test: (m) => m === "The first hand has been dealt, so this seat can no longer be left.", text: "The first hand has been dealt, so you can no longer leave this table." },
+  { test: (m) => m === "This table has ended.", text: "This table has ended." },
+  { test: (m) => m === "Leaving a table is not available yet.", text: "Leaving a table is not available yet." },
+  { test: (m) => m === "Failed to leave the table.", text: "Could not leave the table. Please try again." },
 ];
 
 function translateKnownPokerError(raw) {
@@ -4299,6 +4373,10 @@ async function joinSession() {
     window.location.assign(`/linea/${encodeURIComponent(roomCode)}`);
     return;
   }
+  if (resolved.json.runtimeType === "CHESS_ROOM") {
+    window.location.assign(`/ajedrez/${encodeURIComponent(roomCode)}`);
+    return;
+  }
 
   if (resolved.json.runtimeType === "POKER_TABLE") {
     // The player picks a chair first; the join happens on the tap (openSeatPicker).
@@ -4454,7 +4532,7 @@ let linkedHostView = false;
 initGamingAuthPrefill();
 if (typeof UrbanoAuth !== "undefined") {
   UrbanoAuth.attachSignInButton(document.getElementById("trivia-signin"), document.getElementById("trivia-signin-status"));
-  UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; });
+  UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; lockAccountName(null); });
   UrbanoAuth.onIdentityChange(initGamingAuthPrefill);
   // Whoever signs in (or out) while choosing a seat sees the table's note change at once: who they would sit as.
   UrbanoAuth.onIdentityChange(() => {

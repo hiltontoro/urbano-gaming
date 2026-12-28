@@ -131,7 +131,7 @@ type HomePage = Awaited<ReturnType<typeof loadHome>>;
  *  address, and the other buttons show and hide what is already written. */
 function expectNoCallToPlay(page: HomePage, label: string) {
   expect(visibleStrings(page.doc).filter((t) => /Jugar ahora|Play now/i.test(t)), label).toEqual([]);
-  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo", "/host.html?experience=duel", "/linea.html?juego=tictactoe", "/duelo.html", "/radar.html", "/linea.html?juego=cuatro", "/rutas.html", "/towers.html", "/tickets.html"]);
+  expect(Array.from(page.doc.querySelectorAll("main a[href]")).map((a) => a.getAttribute("href")), label).toEqual(["/score.html", "/trivia.html", "/voting.html", "/halloween-2026.html", "/poker.html", "/competitions.html#como-funciona", "/become-a-host.html", "/level33-info.html", "/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo", "/host.html?experience=duel", "/ajedrez.html", "/linea.html?juego=tictactoe", "/duelo.html", "/radar.html", "/linea.html?juego=cuatro", "/rutas.html", "/towers.html", "/tickets.html"]);
   expect(Array.from(page.doc.querySelectorAll("main a:not([href])")).map((a) => a.getAttribute("data-href")), label).toEqual([]);
   expect(Array.from(page.doc.querySelectorAll("main button")).map((b) => b.id || (b.classList.contains("past-toggle") ? "past" : b.className)), label).toEqual(["past", "comp-organizer", "btn btn-secondary", "btn btn-secondary", "tab-mini", "tab-duel", "tab-solo"]);
   expect(page.doc.querySelectorAll("main form, main input"), label).toHaveLength(0);
@@ -339,7 +339,7 @@ describe("Home — honest panels", () => {
     const towers = page.doc.querySelectorAll('a[href*="towers"]');
     expect(towers).toHaveLength(1);
     expect(towers[0].getAttribute("href")).toBe("/towers.html");
-    expect(page.doc.getElementById(towers[0].getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
+    expect(towers[0].getAttribute("aria-describedby")).toBeNull(); // Towers speaks Spanish too
     expect(towers[0].closest("article.xp")).toBeNull(); // not one of the four experiences
     const room = page.doc.querySelectorAll('a[href*="sala"]');
     expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo"]);

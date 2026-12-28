@@ -115,7 +115,7 @@
   }
   .gate-mark.mismatch-hint { opacity: .55; }
 
-  .controls { display: flex; gap: 8px; margin-top: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
   .btn {
     flex: 1; padding: 12px; border-radius: 10px; font-weight: 700; font-size: 13px;
     border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
@@ -136,6 +136,7 @@
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+<link rel="stylesheet" href="/juegosReglas.css">
 </head>
 <body class="ug-site">
 
@@ -149,7 +150,8 @@
 <a class="back-link" href="/">← Back to URBANO Gaming</a>
 
 <div class="panel">
-  <div class="card" id="picker-card">
+  <div class="card juego-corner" id="picker-card">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="rutas" hidden></button>
     <h1>URBANO Rutas</h1>
     <p class="sub">Slide pieces to their matching exit. Pick a scenario to begin.</p>
     <div class="scenario-picker">
@@ -159,7 +161,8 @@
     </div>
   </div>
 
-  <div class="card" id="game-card" style="display:none; margin-top:16px;">
+  <div class="card juego-corner" id="game-card" style="display:none; margin-top:16px;">
+    <button type="button" class="juego-info icon-btn" data-juego-reglas="rutas" hidden></button>
     <div class="hud">
       <span>Time: <strong id="hud-time">0:00</strong></span>
       <span>Moves: <strong id="hud-moves">0</strong></span>
@@ -560,6 +563,7 @@ restoreFromStorage();
 
 <script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/puzzleLanguage.js?v=early-20261217"></script>
+<script src="/juegosReglas.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
 </body>

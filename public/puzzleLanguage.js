@@ -30,7 +30,15 @@
     'Waiting for your opponent to ready up':'Esperando a que tu oponente esté listo','Both competitors have joined':'Los dos jugadores ya entraron',
     'The countdown starts automatically once both of you are ready.':'La cuenta regresiva comienza cuando los dos estén listos.',"Confirm when you're ready to play.":'Confirmá cuando estés listo para jugar.',
     'Race over':'Carrera terminada','You won!':'¡Ganaste!','You lost.':'Perdiste.','No contest.':'Sin resultado.','Neither competitor finished in time.':'Ninguno terminó dentro del tiempo.',
-    'Race cancelled.':'Carrera cancelada.','TARGET':'META','Left':'Izquierda','Middle':'Centro','Right':'Derecha'
+    'Race cancelled.':'Carrera cancelada.','TARGET':'META','Left':'Izquierda','Middle':'Centro','Right':'Derecha',
+    // URBANO Towers: its page, and the reasons the server gives when a move cannot be made (lib/gaming/towers/moveLogic.ts).
+    'Move the whole stack to the target tower. A larger piece can never rest on a smaller one.':'Mové la pila completa a la torre marcada «META». Una pieza grande nunca puede ir sobre una más chica.',
+    'Scenario 1 — Classic minimal':'Escenario 1 — Clásico corto','Scenario 2 — Classic deeper':'Escenario 2 — Clásico largo','Scenario 3 — Split start':'Escenario 3 — Salida repartida',
+    'Pieces begin on two different towers':'Las piezas empiezan en dos torres distintas',
+    'Undos:':'Deshechos:','Change scenario':'Cambiar escenario','Solved!':'¡Resuelto!',
+    'No such tower exists in this scenario.':'Esa torre no existe en este escenario.','Source and destination towers must be different.':'Elegí dos torres distintas.',
+    'The source tower is empty.':'Esa torre está vacía.','Cannot place a larger piece on top of a smaller piece.':'Una pieza grande no puede ir sobre una más chica.',
+    'This Towers move is not legal.':'Ese movimiento no se puede hacer.'
   };
   var records = new WeakMap(), attrs = new WeakMap();
   function english() { return window.UrbanoI18n && UrbanoI18n.getLang() === 'en'; }
@@ -38,7 +46,9 @@
     if (Object.prototype.hasOwnProperty.call(es, value)) return es[value];
     return value.replace(/^Tower (T[123]), (\d+) pieces?$/,function(_,tower,n){return 'Torre '+tower+', '+n+' piezas';}).replace(/^Competitor ([AB]) — (waiting|joined)$/,function(_,slot,status){return 'Jugador '+slot+' — '+(status==='joined'?'ya entró':'esperando');})
       .replace(/^Competitor ([AB]) won\.$/,'Ganó el jugador $1.')
-      .replace(/^(\d+) pieces(?: · optimal (\d+) moves)?$/,function(_,n,m){return n+' piezas'+(m?' · mínimo '+m+' movimientos':'');});
+      .replace(/^(\d+) pieces(?: · optimal (\d+) moves)?$/,function(_,n,m){return n+' piezas'+(m?' · mínimo '+m+' movimientos':'');})
+      .replace(/^in (\d+) moves\.$/,'en $1 movimientos.').replace(/^Optimal for this scenario: (\d+) moves\.$/,'El mínimo de este escenario son $1 movimientos.')
+      .replace(/^Move failed: [\s\S]*$/,'No se pudo hacer el movimiento. Intentá de nuevo.');
   }
   function text(node) {
     var value=node.nodeValue, record=records.get(node);
