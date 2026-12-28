@@ -9,6 +9,7 @@ import {
 import { createMatch } from "@/lib/gaming/predictions/adminCatalog";
 import { visibleInAdminView } from "@/lib/gaming/predictions/fixtureExclusion";
 import { PROGRESSIVE_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/prizeLadder";
+import { NBA_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/nbaLadder";
 import type { PredictionContract } from "@/lib/gaming/predictions/types";
 
 export async function GET(request: Request) {
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
   // request names the historical one. The contract is frozen from the
   // match's first prediction or result.
   const requested = body.predictionContract;
-  if (requested !== undefined && requested !== "COMPLETE_COUNT_V1" && requested !== "PROGRESSIVE_LADDER_V1" && requested !== "SCORE_SCORER_MINUTE_V1") {
+  if (requested !== undefined && requested !== "COMPLETE_COUNT_V1" && requested !== "PROGRESSIVE_LADDER_V1" && requested !== "SCORE_SCORER_MINUTE_V1" && requested !== NBA_PREDICTION_CONTRACT) {
     return NextResponse.json({ error: "Unknown prediction contract." }, { status: 400 });
   }
   const predictionContract: PredictionContract = requested ?? PROGRESSIVE_PREDICTION_CONTRACT;

@@ -395,6 +395,9 @@
     "profile.part.level.3": "Nivel 3 · Difícil",
     "profile.part.level.4": "Nivel 4 · Legendaria",
     "profile.part.level.legacy": "formato anterior, sin niveles",
+    "profile.part.ans.nbaWinner": "Ganador: {value}",
+    "profile.part.ans.nbaMargin": "Margen: {value} puntos",
+    "profile.part.ans.nbaTotal": "Total: {value} puntos",
     "profile.part.state.open": "Estado: abierta. Podés editarla hasta el inicio del partido.",
     "profile.part.state.closed": "Estado: cerrada, esperando el resultado oficial.",
     "profile.part.state.cancelled": "Estado: el partido fue cancelado.",
@@ -530,8 +533,22 @@ function renderTimeNodes(scope) {
 function validTime(iso) { return typeof iso === "string" && !Number.isNaN(new Date(iso).getTime()); }
 
 // ---- My participations: the member's own history, from the authenticated read-only route. Nothing is sent to it but the session. ----
+// "M4_6" → "4–6", "M16_UP" → "16+", "T_UP_TO_209" → "≤209": the same in every language.
+function nbaRange(key) {
+  const numbers = String(key).match(/\d+/g) || [];
+  if (/_UP_TO_/.test(key)) return "≤" + numbers[0];
+  return /_UP$/.test(key) ? numbers[0] + "+" : numbers.join("–");
+}
+
 function answerLines(part) {
   const a = part.answers;
+  if (a.nba) {
+    const side = a.nba.winner === "HOME" ? (part.match.homeTeam || { $t: "profile.part.home" }) : (part.match.awayTeam || { $t: "profile.part.away" });
+    const picked = [["profile.part.ans.nbaWinner", { value: side }]];
+    if (a.nba.marginBand) picked.push(["profile.part.ans.nbaMargin", { value: nbaRange(a.nba.marginBand) }]);
+    if (a.nba.totalBand) picked.push(["profile.part.ans.nbaTotal", { value: nbaRange(a.nba.totalBand) }]);
+    return picked;
+  }
   const lines = [["profile.part.ans.score", { home: a.scoreline.home, away: a.scoreline.away }]];
   if (a.firstTeam) {
     const team = a.firstTeam.team === "HOME" ? (part.match.homeTeam || { $t: "profile.part.home" }) : (part.match.awayTeam || { $t: "profile.part.away" });

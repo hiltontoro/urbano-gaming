@@ -43,12 +43,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
   }
 
-  const { name } = body;
-  if (typeof name !== "string") {
+  const { name, sport } = body;
+  if (typeof name !== "string" || (sport !== undefined && sport !== "SOCCER" && sport !== "BASKETBALL")) {
     return NextResponse.json({ error: "Invalid team payload." }, { status: 400 });
   }
 
   const repo = buildPredictionsRepo(credentials);
-  const team = await createTeam(repo, { name });
+  const team = await createTeam(repo, { name, ...(sport ? { sport } : {}) });
   return NextResponse.json({ team }, { status: 201 });
 }

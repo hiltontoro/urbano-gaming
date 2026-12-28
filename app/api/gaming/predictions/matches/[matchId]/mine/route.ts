@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildPredictionsRepo, requireGamingMember } from "@/lib/gaming/predictions/httpAuth";
 import { toMemberQualificationView } from "@/lib/gaming/predictions/qualificationDetails";
+import { NBA_PREDICTION_CONTRACT, nbaPredictionView } from "@/lib/gaming/predictions/nbaLadder";
 import { THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
 
 /**
@@ -42,7 +43,9 @@ export async function GET(
 
   return NextResponse.json({
     prediction:
-      isProgressiveContract(prediction.predictionContract)
+      prediction.predictionContract === NBA_PREDICTION_CONTRACT
+        ? nbaPredictionView(prediction)
+        : isProgressiveContract(prediction.predictionContract)
         ? progressivePredictionView(prediction)
         : prediction,
     evaluation,
