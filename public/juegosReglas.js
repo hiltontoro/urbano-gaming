@@ -1,9 +1,9 @@
 // URBANO Gaming — the (i) button and the pop-up with how it is played, for URBANO Palabra, URBANO Race, URBANO Rutas,
-// URBANO Towers, URBANO Sumazo, Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
+// URBANO Towers, URBANO Sumazo, URBANO Sudoku, Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
 // The words follow what each engine does; a number that changes in an engine changes here too:
 // __tests__/juegosReglas.test.ts reads them from the engines and looks for every button name the text quotes on its page.
 //
-// A page puts a <button data-juego-reglas="race|rutas|towers|sumazo-solo|voting"> where the (i) goes, plus /juegosReglas.css and
+// A page puts a <button data-juego-reglas="race|rutas|towers|sumazo-solo|sudoku|voting"> where the (i) goes, plus /juegosReglas.css and
 // this script. A page that draws its cards from script (the Duel) calls UrbanoJuegoReglas.corner(card, "duelo").
 // Votaciones has no rules written here: its pop-up repeats the page's own "Cómo funciona", so the two cannot disagree.
 (function (root) {
@@ -127,6 +127,28 @@
           { title: "Modo sin fin", lines: [
             "Con «Jugar sin fin» seguís hasta que no queden parejas. Cada suma da tantos puntos como el número que formás.",
             "Tu mejor puntaje queda guardado."
+          ] }
+        ]
+      },
+      sudoku: {
+        name: "URBANO Sudoku",
+        lead: "Un juego para una persona: completá el tablero con los números del 1 al 9.",
+        sections: [
+          { title: "Cómo se juega", lines: [
+            "Cada fila, cada columna y cada caja de 3×3 lleva los números del 1 al 9, sin repetir ninguno.",
+            "Tocá una casilla vacía y después un número.",
+            "Con «Notas» anotás en chiquito los números que podrían ir. Con «Borrar» quitás un número equivocado o las notas."
+          ] },
+          { title: "Cómo se gana", lines: [
+            "Se gana al llenar todo el tablero.",
+            "Un número equivocado queda en rojo y cuenta como error. Con 3 errores perdés el nivel.",
+            "Si lo resolvés sin errores, lleva una estrella ★."
+          ] },
+          { title: "Los niveles", lines: [
+            "Se abren uno por uno y se van poniendo más difíciles, desde «Fácil» hasta «Maestro».",
+            "Todos se pueden resolver pensando, sin adivinar.",
+            "Si dejás un nivel a medias, lo seguís después en este mismo teléfono.",
+            "Para jugar necesitás tu cuenta URBANO: ahí quedan tus niveles resueltos."
           ] }
         ]
       },
@@ -260,6 +282,28 @@
           { title: "Endless mode", lines: [
             "“Play endless” goes on until no pairs are left. Each join scores as many points as the number it makes.",
             "Your best score is kept."
+          ] }
+        ]
+      },
+      sudoku: {
+        name: "URBANO Sudoku",
+        lead: "A game for one person: fill the board with the numbers 1 to 9.",
+        sections: [
+          { title: "How to play", lines: [
+            "Every row, every column and every 3×3 box holds the numbers 1 to 9, none of them twice.",
+            "Tap an empty square and then a number.",
+            "With “Notes” you jot down small the numbers that could go there. “Erase” removes a wrong number or the notes."
+          ] },
+          { title: "How to win", lines: [
+            "You win when the whole board is filled.",
+            "A wrong number stays in red and counts as a mistake. With 3 mistakes the level is lost.",
+            "Solve it without mistakes and it gets a star ★."
+          ] },
+          { title: "Levels", lines: [
+            "They open one at a time and get harder, from “Easy” to “Master”.",
+            "Every one can be solved by thinking, without guessing.",
+            "Leave a level half done and you can go on later on this phone.",
+            "You need your URBANO account to play: your solved levels are kept there."
           ] }
         ]
       }

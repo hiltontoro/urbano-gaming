@@ -1,3 +1,4 @@
+import { isEntries } from "../../sudoku/levels";
 import { isPath, isSeed } from "../../sumazo/solo";
 import { MAX_CLAIMS, MAX_LEVEL_MOVES, MAX_RUN_MOVES, type CompletionClaim } from "./types";
 
@@ -7,6 +8,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function readClaim(claim: any): CompletionClaim | null {
   if (claim?.game === "towers" || claim?.game === "rutas") {
     return typeof claim.attemptId === "string" && UUID.test(claim.attemptId) ? { game: claim.game, attemptId: claim.attemptId } : null;
+  }
+  if (claim?.game === "sudoku") {
+    return typeof claim.levelId === "string" && claim.levelId.length <= 40 && isEntries(claim.path, MAX_LEVEL_MOVES)
+      ? { game: "sudoku", levelId: claim.levelId, path: claim.path }
+      : null;
   }
   if (claim?.game !== "sumazo") return null;
   if (claim.levelId !== undefined) {

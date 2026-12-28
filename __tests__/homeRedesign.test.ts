@@ -2042,11 +2042,13 @@ describe("how do you want to play", () => {
       ["URBANO Rutas", "", "/rutas.html", 0],
       ["URBANO Towers", "", "/towers.html", 0],
       ["URBANO Sumazo", "", "/sumazo.html", 0],
+      ["URBANO Sudoku", "", "/sudoku.html", 0],
     ]);
     expect(home.words(home.$('.game a[href="/sala.html?juego=papelitos"]'))).toBe("Jugar: URBANO Papelitos");
     expect(home.words(home.$('.game a[href="/sala.html?juego=confesiones"]'))).toBe("Jugar: URBANO Confesiones");
     expect(home.words(home.$('.game a[href="/sala.html?juego=pura-paja"]'))).toBe("Jugar: URBANO Pura Paja");
     expect(home.words(home.$('.game a[href="/sumazo.html"]'))).toBe("Jugar: URBANO Sumazo");
+    expect(home.words(home.$('.game a[href="/sudoku.html"]'))).toBe("Jugar: URBANO Sudoku");
     expect(home.words(home.$('.game a[href="/host.html?experience=duel"]'))).toBe("Crear sala: Math");
     expect(home.doc.body.textContent).not.toMatch(/Con anfitrión|With a host/);
     expect(home.$("#tab-mini .chip")).toBeNull(); // the group can be played: its tab no longer says "Pronto"

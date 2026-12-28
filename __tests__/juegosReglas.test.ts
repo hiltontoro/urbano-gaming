@@ -8,10 +8,11 @@ import { MATH_CATEGORY_KEY, findCategory } from "../lib/duel/categories";
 import { DUEL_RULES } from "../lib/duel/rules";
 import { RUTAS_SCENARIOS } from "../lib/gaming/rutas/scenarios";
 import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
+import { MAX_MISTAKES, SUDOKU_LEVELS } from "../lib/sudoku/levels";
 import { MAX_GUESSES, WORD_LENGTH } from "../lib/palabra/types";
 
 /**
- * The (i) of URBANO Palabra, Race, Rutas, Towers, Sumazo, Votaciones and the Duel, and its "how to play" pop-up
+ * The (i) of URBANO Palabra, Race, Rutas, Towers, Sumazo, Sudoku, Votaciones and the Duel, and its "how to play" pop-up
  * (public/juegosReglas.js, juegosReglas.css).
  *
  * The words are checked against what the games really do: the numbers against the engines, and every button or screen name the
@@ -26,12 +27,13 @@ const PAGES = {
   rutas: read("public/rutas.html"),
   towers: read("public/towers.html"),
   "sumazo-solo": read("public/sumazo.html"),
+  sudoku: read("public/sudoku.html"),
   voting: read("public/voting.html"),
   duelo: read("public/duelo.html"),
 };
 
 type Lang = "es" | "en";
-type Game = "palabra" | "race" | "rutas" | "towers" | "sumazo-solo" | "duelo";
+type Game = "palabra" | "race" | "rutas" | "towers" | "sumazo-solo" | "sudoku" | "duelo";
 type Section = { title: string; numbered?: boolean; lines: string[] };
 type RuleSet = { name: string; lead: string; sections: Section[] };
 
@@ -85,6 +87,7 @@ describe("where the (i) is", () => {
     ["rutas", ["picker-card", "game-card"]],
     ["towers", ["picker-card", "game-card"]],
     ["sumazo-solo", ["picker-card", "game-card"]],
+    ["sudoku", ["picker-card", "game-card"]],
   ] as const)("%s: a button in the corner of each card a person stops at", async (game, cards) => {
     const p = await page(game);
     expect(buttons(p).map((b) => b.parentElement!.id)).toEqual([...cards]);
@@ -112,7 +115,7 @@ describe("where the (i) is", () => {
   });
 
   it("stays out of sight until the script has given it its shape", () => {
-    for (const name of ["palabra", "race", "rutas", "towers", "sumazo-solo", "voting"] as const) {
+    for (const name of ["palabra", "race", "rutas", "towers", "sumazo-solo", "sudoku", "voting"] as const) {
       const doc = new JSDOM(PAGES[name], { virtualConsole: quiet() }).window.document;
       for (const button of doc.querySelectorAll<HTMLButtonElement>("[data-juego-reglas]")) {
         expect(button.hidden, name).toBe(true);
@@ -123,7 +126,7 @@ describe("where the (i) is", () => {
 });
 
 describe("the pop-up", () => {
-  it.each(["palabra", "race", "rutas", "towers", "sumazo-solo"] as const)("%s: opens with the game's name and rules, in Spanish by default and in English when chosen", async (game) => {
+  it.each(["palabra", "race", "rutas", "towers", "sumazo-solo", "sudoku"] as const)("%s: opens with the game's name and rules, in Spanish by default and in English when chosen", async (game) => {
     for (const [lang, start] of [["es", "Cómo se juega"], ["en", "How to play"]] as const) {
       const p = await page(game, { lang });
       const rules = RULES[lang][game]!;
@@ -257,6 +260,21 @@ describe("the words match the games", () => {
     // The words of the board's counters are set by the page's script; the buttons are in the page.
     const english = PAGES["sumazo-solo"] + read("public/sumazo-solo.js");
     for (const label of en) expect(english, label).toContain(label);
+  });
+
+  it("Sudoku: the mistakes that end a level, its tiers and the names it quotes are the game's", () => {
+    const spanish = read("public/puzzleLanguage.js");
+    const es = wordsOf(RULES.es.sudoku!);
+    const en = wordsOf(RULES.en.sudoku!);
+    expect(es).toContain(`Con ${MAX_MISTAKES} errores perdés el nivel.`);
+    expect(en).toContain(`With ${MAX_MISTAKES} mistakes the level is lost.`);
+    expect(es).toContain("desde «Fácil» hasta «Maestro»");
+    expect([SUDOKU_LEVELS[0].tier, SUDOKU_LEVELS[SUDOKU_LEVELS.length - 1].tier]).toEqual(["easy", "master"]);
+    expect(quoted(RULES.es.sudoku!).length).toBeGreaterThan(3);
+    for (const label of quoted(RULES.es.sudoku!)) expect(spanish, label).toContain(`:'${label}'`);
+    // The tiers are set by the page's script; the buttons are in the page.
+    const english = PAGES.sudoku + read("public/sudoku.js");
+    for (const label of quoted(RULES.en.sudoku!)) expect(english, label).toContain(label);
   });
 
   it("the Duel: questions to choose, seconds each, the written answer and the names it quotes", () => {
