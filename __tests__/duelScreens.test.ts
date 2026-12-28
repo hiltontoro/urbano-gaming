@@ -1352,6 +1352,20 @@ describe("how the duel is played, one tap away", () => {
     }
   });
 
+  it("takes the account popup off the screen too when a question arrives", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], options);
+    // public/siteShell.js draws it; here only its name and its way of closing matter.
+    const popup = home.doc.createElement("dialog") as any;
+    popup.id = "ug-account-popup";
+    let closed = 0;
+    popup.close = () => { closed += 1; };
+    home.doc.body.appendChild(popup);
+    await question(srv, home, away);
+    expect(closed).toBe(1);
+    expect(home.errors).toEqual([]);
+  });
+
   it("closes itself when a question arrives, so nobody loses the fifteen seconds reading", async () => {
     const srv = server();
     const { home, away } = await started(srv, ["Ana", "Luis"], options);

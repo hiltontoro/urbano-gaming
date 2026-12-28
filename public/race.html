@@ -477,8 +477,12 @@ function showOnly(cardId) {
   ["landing-card", "setup-card", "ready-card", "countdown-card", "game-card"].forEach((id) => {
     document.getElementById(id).hidden = id !== cardId;
   });
-  // The race is about to start: whoever is reading the rules gets the screen back.
-  if (cardId === "countdown-card" && window.UrbanoJuegoReglas) window.UrbanoJuegoReglas.close();
+  // The race is about to start: whoever is reading the rules, or looking at their account, gets the screen back.
+  if (cardId === "countdown-card") {
+    if (window.UrbanoJuegoReglas) window.UrbanoJuegoReglas.close();
+    const account = document.getElementById("ug-account-popup"); // public/siteShell.js
+    if (account) account.close();
+  }
 }
 
 // --- Operation status banner: Working / Retry / Recovered / definitive error ---

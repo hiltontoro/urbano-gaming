@@ -1162,8 +1162,12 @@
       var key = screenKey(view);
       var heading = main.querySelector("[data-heading]");
       if (key !== app.screen) {
-        // A new question has 15 seconds: whoever is reading the rules gets the screen back.
-        if (screen === "question" && root.UrbanoJuegoReglas) root.UrbanoJuegoReglas.close();
+        // A new question has 15 seconds: whoever is reading the rules, or looking at their account, gets the screen back.
+        if (screen === "question") {
+          if (root.UrbanoJuegoReglas) root.UrbanoJuegoReglas.close();
+          var account = doc.getElementById("ug-account-popup"); // public/siteShell.js
+          if (account) account.close();
+        }
         // Not on the first screen of a visit: the page was just opened. An arithmetic round opens with the field ready to type in.
         var field = screen === "question" ? main.querySelector("#duel-number:not(:disabled)") : null;
         if (app.screen !== null && field) field.focus({ preventScroll: true });
