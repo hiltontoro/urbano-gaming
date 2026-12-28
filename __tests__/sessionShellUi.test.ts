@@ -678,6 +678,29 @@ describe("participant.html: the seat is chosen before joining", () => {
     expect([signedOut.posts().length, signedOut.display("join-panel")]).toEqual([1, "block"]);
   });
 
+  it("«My poker history» opens the profile in a tab of its own, and the player keeps the seat choice they were looking at", async () => {
+    const server = joinServer();
+    const history: Respond = (url, method) => (url.endsWith("/ABC234/seats") ? { status: 200, json: { maxSeats: 5, seats: server.taken, recordsHistory: true } } : server.respond(url, method));
+    const page = await loadWhole("participant.html", history, { account: account("Maya") });
+    await typeAndJoin(page);
+    const link = page.w.document.querySelector("#poker-seat-picker [data-history-link]") as HTMLButtonElement;
+    expect(link.hidden).toBe(false);
+
+    // The browser lets a new tab through only when it is asked for by the tap itself, so the page asks synchronously from the click.
+    const asked: unknown[][] = [];
+    page.w.open = (...args: unknown[]) => {
+      asked.push(args);
+      return null;
+    };
+    link.click();
+    expect(asked).toEqual([["/profile.html#poker", "_blank", "noopener"]]);
+
+    // This tab is where it was: still the seat choice, nothing joined, nothing left behind.
+    expect([page.display("poker-seat-panel"), page.display("join-panel"), page.posts().length]).toEqual(["block", "none", 0]);
+    expect(page.w.document.querySelector("#poker-seat-picker button[data-seat]")).not.toBeNull();
+    expect(page.w.location.pathname).toBe("/participant.html");
+  });
+
   it("a refused name goes back to the form with what was typed; Join a different room puts the choice away", async () => {
     const server = joinServer();
     const page = await loadWhole("participant.html", server.respond);
