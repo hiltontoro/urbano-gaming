@@ -224,7 +224,7 @@ async function loadScore(opts: LoadOptions = {}) {
       if (Date.now() > deadline) throw new Error("timed out waiting for " + label);
     }
   };
-  await until(() => !!doc.querySelector("#content .card"), "the match card");
+  await until(() => !!doc.querySelector("#content .card") && !doc.querySelector("[data-card-loading]"), "the match card");
   // With something saved the page opens on "My participation"; editing is an explicit action. Most journeys here are about the form,
   // so they press it (openEdit: false stays on the summary, which is what the summary tests do).
   if (opts.openEdit !== false) {
