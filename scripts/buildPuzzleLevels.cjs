@@ -5,6 +5,8 @@
  *
  * APPEND-ONLY. A level that already exists in public/niveles/*.json is never rewritten: players keep their progress under its
  * scenarioId, and old attempts are replayed against it. To add levels, add entries to the plans below and run this again.
+ * Replacing levels that were already published takes a new ID_GENERATION (and deleting the three files), so that nobody's
+ * progress or stars carry over to a different puzzle. v2 is the steeper curve that followed the first day of play.
  *
  * It writes:
  *   public/niveles/towers.json, public/niveles/rutas.json    the levels, read by the server and by the pages
@@ -50,14 +52,20 @@ function shuffled(rnd, list) {
 
 const TOWER_IDS = ["T1", "T2", "T3"];
 
-/** [pieces, fewest moves] by level; "classic" is the whole stack on the first tower. */
+const ID_GENERATION = "v2";
+const levelId = (game, number) => `${game}-${ID_GENERATION}-${String(number).padStart(3, "0")}`;
+
+/**
+ * [pieces, fewest moves] by level; "classic" is the whole stack on the first tower. Only the first few are gentle: the moves
+ * about double every ten to twenty levels, up to the longest an eight-piece puzzle can be.
+ */
 const TOWERS_PLAN = [
-  [2, 3, "classic"], [3, 2], [3, 3], [3, 4], [3, 4], [3, 5], [3, 5], [3, 6], [3, 6], [3, 7, "classic"],
-  [4, 5], [4, 6], [4, 7], [4, 8], [4, 9], [4, 10], [4, 11], [4, 12], [4, 13], [4, 15, "classic"],
-  [5, 10], [5, 12], [5, 13], [5, 15], [5, 16], [5, 18], [5, 20], [5, 22], [5, 26], [5, 31, "classic"],
-  [6, 20], [6, 23], [6, 25], [6, 28], [6, 30], [6, 33], [6, 35], [6, 38], [6, 40], [6, 43],
-  [6, 45], [6, 47], [6, 50], [6, 52], [6, 55], [6, 57], [6, 59], [6, 61], [6, 62], [6, 63, "classic"],
-  [7, 50], [7, 60], [7, 65], [7, 70], [7, 80], [7, 85], [7, 90], [7, 100], [7, 110], [7, 127, "classic"],
+  [3, 7, "classic"], [4, 9], [4, 12], [4, 15, "classic"], [5, 17], [5, 20], [5, 23], [5, 26], [5, 28], [5, 31, "classic"],
+  [6, 33], [6, 36], [6, 39], [6, 42], [6, 45], [6, 48], [6, 51], [6, 55], [6, 59], [6, 63, "classic"],
+  [7, 65], [7, 68], [7, 71], [7, 74], [7, 77], [7, 80], [7, 83], [7, 86], [7, 89], [7, 92],
+  [7, 95], [7, 98], [7, 101], [7, 104], [7, 108], [7, 112], [7, 115], [7, 118], [7, 122], [7, 127, "classic"],
+  [8, 130], [8, 135], [8, 140], [8, 145], [8, 150], [8, 155], [8, 160], [8, 166], [8, 172], [8, 178],
+  [8, 185], [8, 190], [8, 196], [8, 202], [8, 209], [8, 216], [8, 224], [8, 232], [8, 242], [8, 255, "classic"],
 ];
 
 /** A Towers position is which tower each piece is on: piece r (1 = smallest) is digit r-1 in base 3. */
@@ -113,7 +121,7 @@ function buildTower(number, taken) {
     const code = pick(rnd, codes);
     taken.add(`${code}:${pieces}:${goal}`);
     return {
-      scenarioId: "towers-n" + String(number).padStart(3, "0"),
+      scenarioId: levelId("towers", number),
       scenarioVersion: 1,
       towerIds: TOWER_IDS,
       initialStacks: towerStacks(code, pieces),
@@ -131,32 +139,35 @@ const EDGES = ["N", "S", "E", "W"];
 const STEP = { N: [0, -1], S: [0, 1], E: [1, 0], W: [-1, 0] };
 const SEARCH_LIMIT = 600000;
 
-/**
- * Ten levels per row, as [first, last] of the ten. `moves`: fewest moves. `crowd`: how many of them go beyond what each piece
- * would need alone on the board, that is, how much the pieces get in each other's way. `keep`: walls that must matter.
- */
-const RUTAS_STAGES = [
-  { moves: [1, 5], crowd: [0, 0], keep: [0, 1], size: [4, 5], pieces: [1, 2], walls: [0, 5], long: 0 },
-  { moves: [4, 7], crowd: [0, 1], keep: [1, 2], size: [5, 5], pieces: [2, 3], walls: [2, 7], long: 0 },
-  { moves: [6, 9], crowd: [1, 1], keep: [2, 3], size: [5, 5], pieces: [3, 3], walls: [3, 8], long: 0.3 },
-  { moves: [8, 11], crowd: [2, 2], keep: [2, 3], size: [5, 5], pieces: [3, 4], walls: [3, 8], long: 0.3 },
-  { moves: [10, 13], crowd: [2, 3], keep: [3, 4], size: [6, 6], pieces: [4, 4], walls: [5, 11], long: 0.3 },
-  { moves: [13, 16], crowd: [3, 4], keep: [3, 5], size: [6, 6], pieces: [4, 5], walls: [6, 12], long: 0.3 },
+/** Fewest moves by level. Only the first few are gentle; every level asks at least as much as the one before. */
+const RUTAS_MOVES = [
+  2, 4, 6, 7, 8, 9, 10, 11, 12, 13,
+  14, 14, 15, 15, 16, 17, 17, 18, 19, 20,
+  20, 21, 21, 22, 23, 23, 24, 25, 26, 27,
+  27, 28, 28, 29, 30, 30, 31, 32, 33, 34,
+  34, 35, 36, 36, 37, 38, 39, 40, 41, 42,
+  42, 43, 44, 45, 46, 47, 48, 50, 52, 55,
 ];
 
+/**
+ * The board a level is searched on. `moves`: fewest moves. `crowd`: how many of them go beyond what each piece would need
+ * alone on the board, that is, how much the pieces get in each other's way. `keep`: walls that must matter.
+ */
 function rutasSpec(number) {
-  const stage = RUTAS_STAGES[Math.floor((number - 1) / 10)];
-  if (!stage) throw new Error("no plan for Rutas level " + number);
-  const step = (number - 1) % 10; // 0..9 inside its ten
-  const ramp = ([lo, hi]) => Math.round(lo + ((hi - lo) * step) / 9);
+  const moves = RUTAS_MOVES[number - 1];
+  if (!moves) throw new Error("no plan for Rutas level " + number);
+  const size = number <= 3 ? 4 : number <= 20 ? 5 : number % 2 ? 5 : 6;
+  // Five pieces leave less room to shuffle, so the longest levels go back to four.
+  const pieces = number <= 3 ? 2 : number <= 10 ? 3 : number <= 45 && number % 3 === 0 && number > 20 ? 5 : 4;
+  const share = number <= 10 ? 0.3 : 0.45;
   return {
-    moves: ramp(stage.moves),
-    crowd: ramp(stage.crowd),
-    keep: ramp(stage.keep),
-    size: step < 3 ? stage.size[0] : stage.size[1],
-    pieces: step < 4 ? stage.pieces[0] : stage.pieces[1],
-    walls: stage.walls,
-    long: stage.long,
+    moves,
+    crowd: Math.min(moves - pieces, Math.round(moves * share)),
+    keep: number <= 3 ? 0 : number <= 20 ? 1 : 2,
+    size,
+    pieces,
+    walls: number <= 3 ? [0, 4] : size === 5 ? (number <= 10 ? [1, 7] : [2, 9]) : [4, 12],
+    long: number <= 3 ? 0 : 0.35,
   };
 }
 
@@ -407,20 +418,24 @@ function prune(candidate, moves) {
   return { board: { ...candidate.board, walls }, pieces: candidate.pieces };
 }
 
-/** A board with the moves and crowd of `spec` where at least `keep` walls matter, or null after `attempts` starting points. */
-function searchWith(number, spec, keep, attempts) {
+/**
+ * A board with the moves and crowd of `spec` (give or take `slack`) where at least `keep` walls matter, or null after
+ * `attempts` starting points.
+ */
+function searchWith(number, spec, keep, attempts, slack) {
   const finished = (candidate, score) => {
-    if (miss(spec, score) !== 0 || candidate.board.walls.length < keep) return null;
+    if (Math.abs(score.moves - spec.moves) > slack || score.crowd < spec.crowd - slack) return null;
+    if (candidate.board.walls.length < keep) return null;
     const lean = prune(candidate, score.moves);
     return lean.board.walls.length >= keep ? lean : null;
   };
   for (let attempt = 0; attempt < attempts; attempt++) {
-    const rnd = random(31337 + number * 100003 + attempt * 101 + keep * 7);
+    const rnd = random(31337 + number * 100003 + attempt * 101 + keep * 7 + slack * 13);
     let current = randomBoard(rnd, spec);
     let score = current && measure(current);
     if (!score) continue;
     let done = finished(current, score);
-    for (let step = 0, stale = 0; !done && step < 700 && stale < 160; step++, stale++) {
+    for (let step = 0, stale = 0; !done && step < 2500 && stale < 300; step++, stale++) {
       const changed = mutate(rnd, spec, current);
       const next = changed && measure(changed);
       if (!next || miss(spec, next) > miss(spec, score)) continue;
@@ -434,11 +449,10 @@ function searchWith(number, spec, keep, attempts) {
   return null;
 }
 
-/** Asks for fewer walls that matter only when the numbers of a level leave no room for them. */
+/** The exact numbers of the level if they can be found; failing that, one or two moves away. */
 function searchRutas(number, spec) {
-  const room = spec.moves > spec.pieces + 1 ? spec.keep : 0; // a detour round a wall costs moves
-  for (let keep = room; keep >= 0; keep--) {
-    const found = searchWith(number, spec, keep, keep ? 25 : 4000);
+  for (const slack of [0, 1, 2]) {
+    const found = searchWith(number, spec, spec.keep, 120, slack) || searchWith(number, spec, 0, 120, slack);
     if (found) return found;
   }
   throw new Error(`no Rutas board for level ${number}: ${JSON.stringify(spec)}`);
@@ -458,7 +472,7 @@ function buildRutas(number) {
   const solved = solve(final.board, final.pieces, { solution: true });
   return {
     level: {
-      scenarioId: "rutas-n" + String(number).padStart(3, "0"),
+      scenarioId: levelId("rutas", number),
       scenarioVersion: 1,
       boardWidth: size,
       boardHeight: size,
@@ -495,7 +509,7 @@ function main() {
 
   const rutas = read(OUT.rutas, []);
   const solutions = read(OUT.solutions, {});
-  const limit = Number(process.env.RUTAS_UP_TO) || RUTAS_STAGES.length * 10;
+  const limit = Number(process.env.RUTAS_UP_TO) || RUTAS_MOVES.length;
   for (let number = rutas.length + 1; number <= limit; number++) {
     const began = Date.now();
     const { level, solution } = buildRutas(number);
@@ -509,5 +523,5 @@ function main() {
   console.log(`towers: ${towers.length} levels, rutas: ${rutas.length} levels`);
 }
 
-module.exports = { solve };
+module.exports = { solve, buildRutas, buildTower, write, OUT, TOWERS_PLAN, RUTAS_MOVES };
 if (require.main === module) main();

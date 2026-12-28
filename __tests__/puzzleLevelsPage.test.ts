@@ -15,6 +15,7 @@ import { applyMove } from "../lib/gaming/towers/applyMove";
 import { InMemoryTowersRepository } from "../lib/gaming/towers/db/inMemoryTowersRepository";
 import { getAttempt } from "../lib/gaming/towers/getAttempt";
 import { initialStacks, isComplete, validateAndApplyMove } from "../lib/gaming/towers/moveLogic";
+import { RUTAS_LEVELS } from "../lib/gaming/rutas/scenarios";
 import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
 import { startAttempt } from "../lib/gaming/towers/startAttempt";
 import type { TowersScenario, TowersStacks } from "../lib/gaming/towers/types";
@@ -231,7 +232,7 @@ describe("Towers, level by level", () => {
     expect(page.text(".lv-play")).toBe("Play level 3");
     expect(page.levelButtons().filter((b) => !b.disabled).map((b) => b.dataset.level)).toEqual(["1", "2", "3"]);
     expect(page.levelButtons()[0].getAttribute("aria-label")).toBe("Level 1, solved in the fewest moves");
-    expect(Object.keys(page.stored("urbano.puzzles.guest").towers)).toEqual(["towers-n001", "towers-n002"]);
+    expect(Object.keys(page.stored("urbano.puzzles.guest").towers)).toEqual(["towers-v2-001", "towers-v2-002"]);
     // Nothing is sent anywhere for a guest.
     expect(back.state.requests.filter((r) => r.url === "/api/gaming/puzzles/progress")).toEqual([]);
 
@@ -246,7 +247,7 @@ describe("Towers, level by level", () => {
     await startTowers(phone, 1);
     await tapThrough(phone, 1);
     await until(() => (phone.stored("urbano.puzzles.member.ana").pending ?? [{}]).length === 0, "the save");
-    expect(await back.progress.listForMember("ana")).toEqual([{ game: "towers", levelId: "towers-n001", bestMoves: 3 }]);
+    expect(await back.progress.listForMember("ana")).toEqual([{ game: "towers", levelId: "towers-v2-001", bestMoves: TOWERS_LEVELS[0].knownMinimumMoves }]);
     const sent = back.state.requests.filter((r) => r.method === "POST" && r.url === "/api/gaming/puzzles/progress");
     expect(sent.map((r) => [r.auth, Object.keys(r.body), Object.keys(r.body.claims[0])])).toEqual([["Bearer token-ana", ["claims"], ["game", "attemptId"]]]);
 
@@ -264,7 +265,7 @@ describe("Towers, level by level", () => {
 
     page.signIn({ id: "ana" });
     await until(() => Object.keys(page.stored("urbano.puzzles.guest").towers ?? {}).length === 0, "the hand over");
-    expect((await back.progress.listForMember("ana")).map((r) => r.levelId)).toEqual(["towers-n001"]);
+    expect((await back.progress.listForMember("ana")).map((r) => r.levelId)).toEqual(["towers-v2-001"]);
     expect(page.text(".lv-play")).toBe("Play level 2");
 
     page.signIn(null);
@@ -289,13 +290,13 @@ describe("Towers, level by level", () => {
 
   it("is not stopped from saving by a damaged entry on the device", async () => {
     const back = server();
-    const damaged = { towers: { "towers-n009": { moves: 1, attemptId: "not-an-attempt" } }, chess: { x: { moves: 1, attemptId: "y" } } };
+    const damaged = { towers: { "towers-v2-009": { moves: 1, attemptId: "not-an-attempt" } }, chess: { x: { moves: 1, attemptId: "y" } } };
     const page = await open("towers", back, { member: { id: "ana" }, storage: { "urbano.puzzles.guest": JSON.stringify(damaged) } });
     await until(() => page.levelButtons().length > 0, "the list");
     await startTowers(page, 1);
     await tapThrough(page, 1);
     await until(() => (page.stored("urbano.puzzles.member.ana").pending ?? [{}]).length === 0, "the save");
-    expect((await back.progress.listForMember("ana")).map((r) => r.levelId)).toEqual(["towers-n001"]);
+    expect((await back.progress.listForMember("ana")).map((r) => r.levelId)).toEqual(["towers-v2-001"]);
   });
 
   it("keeps a level it could not save, says so, and sends it with the next one", async () => {
@@ -314,7 +315,7 @@ describe("Towers, level by level", () => {
     await until(() => page.text("#level-title") === "Level 2", "level 2");
     await tapThrough(page, 2);
     await until(() => page.stored("urbano.puzzles.member.ana").pending.length === 0, "both saved");
-    expect((await back.progress.listForMember("ana")).map((r) => r.levelId)).toEqual(["towers-n001", "towers-n002"]);
+    expect((await back.progress.listForMember("ana")).map((r) => r.levelId)).toEqual(["towers-v2-001", "towers-v2-002"]);
   });
 
   it("restores the level in play after a reload, and says when the last one is solved", async () => {
@@ -323,7 +324,7 @@ describe("Towers, level by level", () => {
     await startTowers(page, 1);
     const session = {
       urbano_towers_attempt_id: page.win.sessionStorage.getItem("urbano_towers_attempt_id")!,
-      urbano_towers_scenario_id: "towers-n001",
+      urbano_towers_scenario_id: "towers-v2-001",
     };
     const reloaded = await open("towers", back, { session });
     await until(() => reloaded.$("#game-card").style.display === "block", "the restore");
@@ -378,9 +379,9 @@ describe.each(["towers", "rutas"] as const)("%s, read in Spanish", (game) => {
     (page.$(".lv-play") as HTMLButtonElement).click();
     await until(() => page.text("#level-title") === "Nivel 1", "level 1");
     if (game === "towers") await tapThrough(page, 1);
-    else await dragThrough(page, "rutas-n001");
+    else await dragThrough(page, "rutas-v2-001");
     await until(() => page.text("#terminal-optimal") === "★ Resuelto en el mínimo de movimientos.", "the ending");
-    expect(page.text("#terminal-detail")).toBe(game === "towers" ? "en 3 movimientos." : "en 1 movimiento.");
+    expect(page.text("#terminal-detail")).toBe(`en ${(game === "towers" ? TOWERS_LEVELS : RUTAS_LEVELS)[0].knownMinimumMoves} movimientos.`);
     expect(said()).not.toMatch(english);
 
     (page.$("#btn-change") as HTMLButtonElement).click();
@@ -393,8 +394,8 @@ describe.each(["towers", "rutas"] as const)("%s, read in Spanish", (game) => {
 describe("Rutas, level by level", () => {
   it.each([1, 7, 26, 45, 60])("level %i can be dragged to the end, with the server agreeing with every move", async (number) => {
     const back = server();
-    const scenarioId = "rutas-n" + String(number).padStart(3, "0");
-    const before = Object.fromEntries(Array.from({ length: number - 1 }, (_, i) => ["rutas-n" + String(i + 1).padStart(3, "0"), { moves: 99, attemptId: "x" }]));
+    const scenarioId = "rutas-v2-" + String(number).padStart(3, "0");
+    const before = Object.fromEntries(Array.from({ length: number - 1 }, (_, i) => ["rutas-v2-" + String(i + 1).padStart(3, "0"), { moves: 99, attemptId: "x" }]));
     const page = await open("rutas", back, { storage: { "urbano.puzzles.guest": JSON.stringify({ rutas: before }) } });
     (page.$(".lv-play") as HTMLButtonElement).click();
     await until(() => page.text("#level-title") === "Level " + number, "the level");
@@ -419,7 +420,7 @@ describe("Rutas, level by level", () => {
 
   it("keeps each game's progress apart", async () => {
     const back = server();
-    const solved = { towers: { "towers-n001": { moves: 3, attemptId: "x" } } };
+    const solved = { towers: { "towers-v2-001": { moves: 3, attemptId: "x" } } };
     const page = await open("rutas", back, { storage: { "urbano.puzzles.guest": JSON.stringify(solved) } });
     expect(page.text(".lv-play")).toBe("Play level 1");
     expect(page.text(".lv-count")).toBe("0 of 60 levels solved");
