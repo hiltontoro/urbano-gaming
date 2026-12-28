@@ -3,10 +3,19 @@
   'use strict';
   var es = {
     '← Back to URBANO Gaming':'← Volver a URBANO Gaming','Live':'En tiempo real',
-    'Slide pieces to their matching exit. Pick a scenario to begin.':'Deslizá las piezas hasta su salida. Elegí un escenario para empezar.',
-    'Scenario 1':'Escenario 1','Scenario 2':'Escenario 2','Scenario 3':'Escenario 3','Core proof':'Primer desafío','Footprint proof':'Más piezas','Accessibility proof':'Otro desafío',
+    'Slide pieces to their matching exit.':'Deslizá las piezas hasta su salida.',
+    'Ruby':'Rubí','Sapphire':'Zafiro','Emerald':'Esmeralda','Amber':'Ámbar','Amethyst':'Amatista','Topaz':'Topacio',
     'Time:':'Tiempo:','Moves:':'Movimientos:','Your moves:':'Tus movimientos:','Time left:':'Tiempo restante:',
-    'Undo':'Deshacer','Restart':'Reiniciar','← Change Scenario':'← Cambiar escenario','Solved! 🎉':'¡Resuelto! 🎉',
+    'Undo':'Deshacer','Restart':'Reiniciar','Solved! 🎉':'¡Resuelto! 🎉',
+    // The level list of Rutas and Towers (public/puzzleLevels.js) and what their pages say around a level.
+    'All levels':'Niveles','Next level':'Siguiente nivel','Loading levels…':'Cargando niveles…','Could not load the levels.':'No se pudieron cargar los niveles.','Try again':'Reintentar','Sign in':'Iniciar sesión',
+    'Your progress is saved in your profile.':'Tu progreso se guarda en tu perfil.',
+    'We could not save to your profile yet. It stays on this device and we will try again.':'Todavía no pudimos guardar en tu perfil. Queda en este teléfono y lo volvemos a intentar.',
+    'Your progress stays on this device. Sign in to keep it in your profile.':'Tu progreso queda en este teléfono. Iniciá sesión para guardarlo en tu perfil.',
+    'Your progress stays on this device. Finish your profile to keep it there.':'Tu progreso queda en este teléfono. Terminá tu perfil para guardarlo ahí.',
+    'You solved every level! More are on the way.':'¡Completaste todos los niveles! Pronto agregamos más.',
+    '★ Solved in the fewest moves possible.':'★ Resuelto en el mínimo de movimientos.',
+    'Could not start the level. Check your connection and try again.':'No se pudo empezar el nivel. Revisá tu conexión e intentá de nuevo.',
     'Two competitors, one Towers scenario, one shared countdown. First to solve it wins.':'Dos jugadores, el mismo tablero y una cuenta regresiva compartida. Gana quien lo resuelva primero.',
     'Create a Race':'Crear carrera','Join':'Entrar','Race event created':'Carrera creada','Share this event id with your opponent so they can join.':'Compartí este código con tu oponente para que entre.',
     'Join as a competitor':'Entrar como jugador','Cancel Race':'Cancelar carrera','Waiting for both competitors':'Esperando a los dos jugadores',
@@ -33,9 +42,7 @@
     'Race cancelled.':'Carrera cancelada.','TARGET':'META','Left':'Izquierda','Middle':'Centro','Right':'Derecha',
     // URBANO Towers: its page, and the reasons the server gives when a move cannot be made (lib/gaming/towers/moveLogic.ts).
     'Move the whole stack to the target tower. A larger piece can never rest on a smaller one.':'Mové la pila completa a la torre marcada «META». Una pieza grande nunca puede ir sobre una más chica.',
-    'Scenario 1 — Classic minimal':'Escenario 1 — Clásico corto','Scenario 2 — Classic deeper':'Escenario 2 — Clásico largo','Scenario 3 — Split start':'Escenario 3 — Salida repartida',
-    'Pieces begin on two different towers':'Las piezas empiezan en dos torres distintas',
-    'Undos:':'Deshechos:','Change scenario':'Cambiar escenario','Solved!':'¡Resuelto!',
+    'Undos:':'Deshechos:','Solved!':'¡Resuelto!',
     'No such tower exists in this scenario.':'Esa torre no existe en este escenario.','Source and destination towers must be different.':'Elegí dos torres distintas.',
     'The source tower is empty.':'Esa torre está vacía.','Cannot place a larger piece on top of a smaller piece.':'Una pieza grande no puede ir sobre una más chica.',
     'This Towers move is not legal.':'Ese movimiento no se puede hacer.'
@@ -47,7 +54,10 @@
     return value.replace(/^Tower (T[123]), (\d+) pieces?$/,function(_,tower,n){return 'Torre '+tower+', '+n+' piezas';}).replace(/^Competitor ([AB]) — (waiting|joined)$/,function(_,slot,status){return 'Jugador '+slot+' — '+(status==='joined'?'ya entró':'esperando');})
       .replace(/^Competitor ([AB]) won\.$/,'Ganó el jugador $1.')
       .replace(/^(\d+) pieces(?: · optimal (\d+) moves)?$/,function(_,n,m){return n+' piezas'+(m?' · mínimo '+m+' movimientos':'');})
-      .replace(/^in (\d+) moves\.$/,'en $1 movimientos.').replace(/^Optimal for this scenario: (\d+) moves\.$/,'El mínimo de este escenario son $1 movimientos.')
+      .replace(/^in (\d+) moves?\.$/,function(_,n){return 'en '+n+(n==='1'?' movimiento.':' movimientos.');}).replace(/^It can be done in (\d+) moves?\.$/,function(_,n){return 'Se puede en '+n+(n==='1'?' movimiento.':' movimientos.');})
+      .replace(/^Level (\d+)$/,'Nivel $1').replace(/^Play level (\d+)$/,'Jugar nivel $1').replace(/^Levels (\d+)–(\d+)$/,'Niveles $1–$2').replace(/^(\d+) of (\d+) levels solved$/,'$1 de $2 niveles resueltos')
+      .replace(/^Level (\d+), (solved in the fewest moves|solved|next|locked)$/,function(_,n,state){return 'Nivel '+n+', '+{'solved in the fewest moves':'resuelto en el mínimo',solved:'resuelto',next:'el siguiente',locked:'bloqueado'}[state];})
+      .replace(/^(Ruby|Sapphire|Emerald|Amber|Amethyst|Topaz) exit$/,function(_,gem){return 'Salida '+es[gem];})
       .replace(/^Move failed: [\s\S]*$/,'No se pudo hacer el movimiento. Intentá de nuevo.');
   }
   function text(node) {

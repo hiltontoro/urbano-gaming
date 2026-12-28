@@ -12,6 +12,14 @@
  */
 
 import type { RutasScenario } from "./types";
+import levels from "../../../public/niveles/rutas.json";
+
+/**
+ * The level list the page plays, in order. Built by scripts/buildPuzzleLevels.cjs (which solves every board before writing it)
+ * and only ever appended to: progress is kept under each scenarioId. The same file is what the browser draws from, so there is
+ * no second copy to keep in step. The three scenarios below are the original ones; old attempts still resolve against them.
+ */
+export const RUTAS_LEVELS = levels as RutasScenario[];
 
 export const RUTAS_SCENARIOS: RutasScenario[] = [
   // Scenario 1 — core proof. Free partial-distance movement, multiple
@@ -104,6 +112,7 @@ export const RUTAS_SCENARIOS: RutasScenario[] = [
       { gateId: "g2", edge: "E", position: 2, identity: "TOPAZ" },
     ],
   },
+  ...RUTAS_LEVELS,
 ];
 
 export function findScenario(scenarioId: string, scenarioVersion: number): RutasScenario | null {

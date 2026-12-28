@@ -12,8 +12,15 @@
  */
 
 import type { TowersScenario } from "./types";
+import levels from "../../../public/niveles/towers.json";
 
 const TOWER_IDS = ["T1", "T2", "T3"];
+
+/**
+ * The level list the page plays, in order. Built by scripts/buildPuzzleLevels.cjs and only ever appended to: progress is kept
+ * under each scenarioId. The same file is what the browser draws from, so there is no second copy to keep in step.
+ */
+export const TOWERS_LEVELS: TowersScenario[] = levels;
 
 export const TOWERS_SCENARIOS: TowersScenario[] = [
   // Scenario 1 — classic minimal. Full 3-piece stack starts on T1;
@@ -74,6 +81,7 @@ export const TOWERS_SCENARIOS: TowersScenario[] = [
     destinationTowerId: "T3",
     knownMinimumMoves: null,
   },
+  ...TOWERS_LEVELS,
 ];
 
 export function findScenario(scenarioId: string, scenarioVersion: number): TowersScenario | null {

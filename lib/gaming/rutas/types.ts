@@ -64,6 +64,8 @@ export interface RutasScenario {
   boardHeight: number;
   pieces: RutasScenarioPiece[];
   gates: RutasScenarioGate[];
+  /** Fewest moves that clear the board, for the levels of the list (the original three do not state one). */
+  knownMinimumMoves?: number;
 }
 
 // --- Runtime attempt state ------------------------------------------------
