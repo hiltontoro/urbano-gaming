@@ -1783,8 +1783,12 @@ function openSeatPicker(roomCode, displayName) {
     signIn: () => {
       if (typeof UrbanoAuth !== "undefined" && typeof UrbanoAuth.openSignIn === "function") UrbanoAuth.openSignIn({ mode: "login" });
     },
-    // The player's own record of the tables they have played (a table that keeps history shows the way to it).
-    openHistory: () => window.location.assign("/profile.html#poker"), // «Mis participaciones» → Póker, in the member's profile
+    // The player's own record of the tables they have played (a table that keeps history shows the way to it). «Mis participaciones» →
+    // Póker, in the member's profile. It opens in a tab of its own, called straight from the tap so the browser lets it through: leaving
+    // this tab would lose the table (the seat being chosen, and the seat key that lives in this tab).
+    openHistory: () => {
+      window.open("/profile.html#poker", "_blank", "noopener");
+    },
     // The module ignores further taps until this promise settles.
     onPick: async (seatNumber) => {
       renderNotice(null);
