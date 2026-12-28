@@ -186,6 +186,15 @@ describe("URBANO Radar screens", () => {
     expect(home.errors).toEqual([]);
   });
 
+  it("marks the chosen figure over the site's own secondary-button style", async () => {
+    // These tests load no CSS, so the choice was registered and could not be seen. This holds the two things that make it
+    // show: the figures are secondary buttons, and the chosen rule names that class to outweigh the site's.
+    const srv = server();
+    const { home } = await pair(srv);
+    expect(home.doc.querySelector('.pieces [aria-checked="true"]')!.classList.contains("btn-secondary")).toBe(true);
+    expect(read("public/radar.css")).toContain('.pieces button.btn-secondary[aria-checked="true"]');
+  });
+
   it("arranges at random a layout the server accepts", async () => {
     const srv = server();
     const { home } = await pair(srv);
