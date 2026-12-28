@@ -23,17 +23,18 @@ import { CruzaService } from "../lib/cruza/service";
 import { resolveRoom } from "../lib/rooms/resolveRoom";
 import { InMemoryRoomRepository, InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
 import { samplePuzzles } from "./helpers/cruzaSamplePuzzles";
+import { signedAs, testPlayers } from "./helpers/players";
 
 function setup(puzzles = samplePuzzles()) {
   const registry = new InMemoryRoomStore();
   const clock = { now: Date.UTC(2030, 0, 1) };
   // random() is 0: HOME starts, the first puzzle is picked and hands draw the first letter.
   const repo = new InMemoryCruzaRepository(registry, { now: () => clock.now, random: () => 0, puzzles });
-  const env: CruzaHttpEnv = { service: new CruzaService({ repo, random: () => 0 }), logError: () => {} };
+  const env: CruzaHttpEnv = { service: new CruzaService({ repo, random: () => 0 }), player: testPlayers, logError: () => {} };
   const post = (body: unknown, token?: string) =>
     new Request("http://cruza.test", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { [CRUZA_TOKEN_HEADER]: token } : {}) },
+      headers: { "Content-Type": "application/json", ...signedAs(body), ...(token ? { [CRUZA_TOKEN_HEADER]: token } : {}) },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
   const get = (token?: string) =>

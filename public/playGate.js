@@ -1,0 +1,161 @@
+// Nobody plays without an account (Founder, 2026-12-27).
+//
+// Where a game used to ask for a name, this block says who you play as, or takes you through the sign-in window that
+// urbanoAuth.js draws. The server asks for the same account and uses its name, so what is shown here is what the rival
+// sees. Load it after /urbanoAuth.js and before the page's own script; its style is /playGate.css.
+(function (root) {
+  "use strict";
+
+  var TOKEN_TIMEOUT_MS = 8000;
+  var doc = root.document;
+  var who = null; // null until it is read; then { signedIn, name } or { signedIn: false, incomplete, unavailable }
+  var boxes = []; // { box, paint }
+  var started = false;
+
+  function auth() {
+    return typeof UrbanoAuth === "undefined" ? null : UrbanoAuth;
+  }
+
+  function el(tag, className, text) {
+    var node = doc.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(className, text, press) {
+    var node = el("button", className, text);
+    node.type = "button";
+    node.addEventListener("click", press);
+    return node;
+  }
+
+  function of(state) {
+    if (state && state.status === "authenticated") return { signedIn: true, name: state.displayName || "" };
+    return { signedIn: false, incomplete: !!state && state.status === "profile_incomplete" };
+  }
+
+  function set(next) {
+    who = next;
+    boxes.forEach(function (one) {
+      one.paint();
+    });
+  }
+
+  function read() {
+    var a = auth();
+    if (!a) return set({ signedIn: false, unavailable: true });
+    a.getState().then(
+      function (state) {
+        set(of(state));
+      },
+      function () {
+        set({ signedIn: false, unavailable: true });
+      }
+    );
+  }
+
+  /** The sign-in window hangs from a button urbanoAuth.js owns: ours stays out of sight and only opens it. */
+  function start() {
+    if (started) return;
+    started = true;
+    var a = auth();
+    if (a) {
+      var holder = el("div", "pg-holder");
+      var own = el("button", "pg-own", "URBANO");
+      own.type = "button";
+      var status = el("p", "pg-status");
+      status.setAttribute("role", "status");
+      holder.appendChild(own);
+      holder.appendChild(status);
+      doc.body.appendChild(holder);
+      try {
+        a.attachSignInButton(own, status);
+        Promise.resolve(
+          a.onIdentityChange(function (state) {
+            set(of(state));
+          })
+        ).catch(function () {});
+      } catch (err) {
+        if (root.console) root.console.warn("PlayGate: sign-in is not available");
+      }
+    }
+    read();
+  }
+
+  function open() {
+    var a = auth();
+    if (a && typeof a.openSignIn === "function") a.openSignIn();
+    else read();
+  }
+
+  function draw(box, action) {
+    box.textContent = "";
+    if (action) action.hidden = !(who && who.signedIn);
+    if (!who) {
+      box.appendChild(el("p", "pg-text", "Comprobando tu cuenta…"));
+    } else if (who.signedIn) {
+      var line = el("p", "pg-who", "Juegas como ");
+      line.appendChild(el("strong", "", who.name));
+      box.appendChild(line);
+    } else if (who.unavailable) {
+      box.appendChild(el("p", "pg-text", "No pudimos comprobar tu cuenta. Revisa tu conexión."));
+      box.appendChild(button("btn-ghost wide", "Reintentar", read));
+    } else {
+      box.appendChild(el("p", "pg-text", "Para jugar necesitas tu cuenta URBANO."));
+      box.appendChild(button("btn-primary wide", who.incomplete ? "Terminar de crear mi cuenta" : "Iniciar sesión o crear cuenta", open));
+    }
+  }
+
+  /**
+   * Stands where a name used to be asked. `action` (the button that creates or joins, or the bar that holds it) is in
+   * sight only when there is an account to do it with.
+   */
+  function block(action) {
+    boxes = boxes.filter(function (one) {
+      return one.box.isConnected;
+    });
+    var box = el("div", "pg-box");
+    var paint = function () {
+      draw(box, action);
+    };
+    boxes.push({ box: box, paint: paint });
+    start();
+    paint();
+    return box;
+  }
+
+  /** The account's token, for creating and joining, or null. A sign-in that is stuck does not hold the game forever. */
+  function token() {
+    var a = auth();
+    if (!a) return Promise.resolve(null);
+    var slow = new Promise(function (resolve) {
+      root.setTimeout(function () {
+        resolve(null);
+      }, TOKEN_TIMEOUT_MS);
+    });
+    var value = Promise.resolve()
+      .then(function () {
+        return a.getAccessToken();
+      })
+      .then(
+        function (t) {
+          return t || null;
+        },
+        function () {
+          return null;
+        }
+      );
+    return Promise.race([value, slow]);
+  }
+
+  root.PlayGate = {
+    block: block,
+    signedIn: function () {
+      return !!who && who.signedIn;
+    },
+    token: token,
+    open: open,
+    refresh: read,
+  };
+})(window);

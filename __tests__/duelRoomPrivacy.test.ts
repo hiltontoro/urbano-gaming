@@ -5,6 +5,7 @@ import { DUEL_TOKEN_HEADER, answerDuelRound, readDuelRoom, type DuelHttpEnv } fr
 import { DuelService } from "../lib/duel/service";
 import { InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
 import { evaluateStatement } from "./helpers/duelMathStatements";
+import { testPlayers } from "./helpers/players";
 
 /**
  * Twin worlds. Two duels that are identical in every way except ONE secret are
@@ -72,7 +73,7 @@ async function world({
     newRoomCode: () => "GEMELA",
     newToken: () => `token-${++tokens}`,
   });
-  const env: DuelHttpEnv = { service };
+  const env: DuelHttpEnv = { service, player: testPlayers };
   const home = await service.createRoom({ displayName: "Ana", category });
   const away = await service.joinRoom({ roomCode: "GEMELA", displayName: "Luis" });
   await service.confirm(home.token);

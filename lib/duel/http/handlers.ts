@@ -1,3 +1,4 @@
+import { playerOrRefusal, type ResolvePlayer } from "../../gaming/playerAccount";
 import type { DuelService } from "../service";
 import { DuelError, type DuelErrorCode } from "../types";
 
@@ -7,7 +8,8 @@ import { DuelError, type DuelErrorCode } from "../types";
  * translate. The routes under app/api/duel are one-line wrappers, so all of
  * this is testable without a server.
  *
- * No account. After create and join, the caller is whoever holds the token in
+ * Create and join need a signed-in account (lib/gaming/playerAccount.ts), which plays
+ * under its own name. After that, the caller is whoever holds the token in
  * the X-Duel-Token header; it never travels in a URL.
  */
 
@@ -15,6 +17,8 @@ export const DUEL_TOKEN_HEADER = "x-duel-token";
 
 export interface DuelHttpEnv {
   service: DuelService;
+  /** The account behind create and join. */
+  player: ResolvePlayer;
   logError?: (message: string, error: unknown) => void;
 }
 
@@ -78,13 +82,15 @@ export async function listCategories(env: DuelHttpEnv): Promise<Response> {
   }
 }
 
-/** POST /api/duel/rooms { displayName, category, questionCount? } */
+/** POST /api/duel/rooms { category, questionCount? }, signed in */
 export async function createDuelRoom(env: DuelHttpEnv, request: Request): Promise<Response> {
   const body = await readBody(request);
   if (!body) return fail("INVALID_BODY", 400);
   try {
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return fail(player.error, player.status);
     const entry = await env.service.createRoom({
-      displayName: body.displayName,
+      displayName: player.displayName,
       category: body.category,
       questionCount: body.questionCount,
     });
@@ -103,12 +109,14 @@ export async function previewDuelRoom(env: DuelHttpEnv, roomCode: string): Promi
   }
 }
 
-/** POST /api/duel/rooms/[code]/join { displayName } */
+/** POST /api/duel/rooms/[code]/join, signed in */
 export async function joinDuelRoom(env: DuelHttpEnv, request: Request, roomCode: string): Promise<Response> {
   const body = await readBody(request);
   if (!body) return fail("INVALID_BODY", 400);
   try {
-    const entry = await env.service.joinRoom({ roomCode, displayName: body.displayName });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return fail(player.error, player.status);
+    const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   } catch (err) {
     return errorResponse(env, "JOIN_DUEL_ROOM", err);
