@@ -15,7 +15,6 @@ import {
   TURN_SECONDS_OPTIONS,
 } from "../lib/pizarrazo/types";
 import { MAX_PLAYERS as PJ_MAX, MIN_PLAYERS as PJ_MIN } from "../lib/purapaja/types";
-import { MAX_PLAYERS as SZ_MAX, MIN_PLAYERS as SZ_MIN, MOVES_PER_ROUND, ROUND_MS, ROUNDS } from "../lib/sumazo/types";
 import { closePages, guestJoins, hostWithRoom, open, SALA_HTML, server, until, type Page } from "./helpers/salaHarness";
 
 /** The (i) of each minigame and its rules pop-up (public/reglas.js), on the real Sala screen. */
@@ -28,7 +27,6 @@ const GAMES: Array<[game: string, idle: string, setup: string, name: string]> = 
   ["PIZARRAZO", "pz-idle", "pz-config", "Pizarrazo"],
   ["CONFESIONES", "cf-idle", "cf-config", "Confesiones"],
   ["PURA_PAJA", "pj-idle", "pj-config", "Pura Paja"],
-  ["SUMAZO", "sz-idle", "sz-config", "Sumazo"],
 ];
 
 const info = (page: Page, card: string) => page.$(card).querySelector<HTMLButtonElement>(":scope > .sala-info")!;
@@ -113,7 +111,7 @@ describe("the (i) of each game", () => {
       expect(title(page)).toBe("Cómo se juega");
       expect(page.doc.activeElement).toBe(row(game));
     }
-    row("SUMAZO").click();
+    row("PURA_PAJA").click();
     page.click("reglas-x"); // closed on a game, it opens at the list again
     headerInfo(page).click();
     expect(title(page)).toBe("Cómo se juega");
@@ -131,7 +129,10 @@ describe("the (i) of each game", () => {
     const door = open(server());
     await until(() => door.view() === "entry", "entry");
     headerInfo(door).click();
-    for (const slug of ["papelitos", "impostor", "pizarrazo", "confesiones", "pura-paja", "sumazo"]) {
+    const listed = Array.from(door.doc.querySelectorAll(".reglas-game")).map((one) => one.getAttribute("data-game"));
+    expect(listed).toEqual(GAMES.map(([game]) => game)); // Sumazo is a solo game, not one of the room's
+    expect(door.doc.documentElement.innerHTML).not.toMatch(/sumazo/i);
+    for (const slug of ["papelitos", "impostor", "pizarrazo", "confesiones", "pura-paja"]) {
       const page = open(server(), { url: `/sala.html?juego=${slug}` });
       await until(() => page.view() === "entry", "entry");
       const game = headerInfo(page).getAttribute("data-rules");
@@ -168,7 +169,7 @@ describe("the (i) of each game", () => {
 
   it("closes with its button, the ×, Escape or a tap beside it, and gives the focus back", async () => {
     const host = await hostWithRoom(server());
-    const button = info(host, "sz-idle");
+    const button = info(host, "pj-idle");
     const escape = () => host.doc.dispatchEvent(new host.win.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     for (const close of [() => host.click("reglas-ok"), () => host.click("reglas-x"), escape, () => host.click("reglas")]) {
       button.click();
@@ -192,7 +193,6 @@ describe("the (i) of each game", () => {
     expect(body(host)).toContain("Two truths and a lie.");
     expect(host.$("reglas-ok").textContent).toBe("Got it");
     expect(headerInfo(host).getAttribute("aria-label")).toBe("How to play Pura Paja");
-    expect(info(host, "sz-idle").getAttribute("aria-label")).toBe("How to play Sumazo");
     expect(host.errors).toEqual([]);
   });
 });
@@ -228,12 +228,6 @@ describe("what the rules say", () => {
       [`${CF_MIN} to ${CF_MAX} people`, `${ANSWER_SECONDS} seconds`, PENALTY_WORD, `all ${PENALTY_WORD.length} letters`, `${PHRASES_PER_MATCH} phrases`]
     );
     says("PURA_PAJA", [`${PJ_MIN} a ${PJ_MAX} personas`], [`${PJ_MIN} to ${PJ_MAX} people`]);
-    const minutes = ROUND_MS / 60_000;
-    says(
-      "SUMAZO",
-      [`${SZ_MIN} a ${SZ_MAX} personas`, `${MOVES_PER_ROUND} jugadas o ${minutes} minutos`, `${ROUNDS} rondas`],
-      [`${SZ_MIN} to ${SZ_MAX} people`, `${MOVES_PER_ROUND} moves or ${minutes} minutes`, `${ROUNDS} rounds`]
-    );
   });
 
   it("never names a host (D-11)", async () => {
@@ -249,3 +243,21 @@ describe("what the rules say", () => {
     expect(srcs.indexOf("/reglas.js")).toBeLessThan(srcs.indexOf("/sala.js"));
   });
 });
+
+describe("Sumazo, a solo game since 2026-12-28", () => {
+  // jsdom does not navigate: it reports each attempt. Where it lands is seen in a browser.
+  const leaves = (page: Page) => page.errors.some((error) => error.includes("navigation"));
+
+  it("sends an old link to it as a room game to its own page, without asking the room anything", () => {
+    const page = open(server(), { url: "/sala.html?juego=sumazo" });
+    expect(leaves(page)).toBe(true);
+    expect(page.calls).toEqual([]);
+  });
+
+  it("keeps an invitation to a room, whatever game it names", async () => {
+    const page = open(server(), { url: "/sala.html?sala=ABC234&juego=sumazo" });
+    await until(() => page.view() === "entry", "entry");
+    expect(leaves(page)).toBe(false);
+  });
+});
+

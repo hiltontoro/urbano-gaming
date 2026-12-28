@@ -29,15 +29,28 @@ async function signedIn(request: Request) {
   };
 }
 
+/** A member's endless records. A failure here never keeps a player from their levels: they are only left out. */
+async function records(progress: SupabasePuzzleProgressRepository, gamingMemberId: string) {
+  try {
+    return await progress.listRecords(gamingMemberId);
+  } catch (err) {
+    console.error("LIST_PUZZLE_RECORDS failed:", err);
+    return [];
+  }
+}
+
 /**
- * GET /api/gaming/puzzles/progress — the levels of Towers and Rutas the SIGNED-IN member has solved.
- * Whose list it is comes from the verified session only; nothing the client sends can name another member.
+ * GET /api/gaming/puzzles/progress — the levels of Towers, Rutas and Sumazo the SIGNED-IN member has solved, and their
+ * endless records. Whose list it is comes from the verified session only; nothing the client sends can name another member.
  */
 export async function GET(request: Request) {
   const who = await signedIn(request);
   if (who.response) return who.response;
   try {
-    return answer({ solved: await who.progress.listForMember(who.gamingMemberId) });
+    return answer({
+      solved: await who.progress.listForMember(who.gamingMemberId),
+      records: await records(who.progress, who.gamingMemberId),
+    });
   } catch (err) {
     console.error("LIST_PUZZLE_PROGRESS failed:", err);
     return answer({ error: "Failed to load your progress." }, 500);
@@ -45,15 +58,16 @@ export async function GET(request: Request) {
 }
 
 /**
- * POST /api/gaming/puzzles/progress { claims: [{ game, attemptId }] } — saves the levels behind completed attempts.
- * The server reads each attempt itself; the browser never states a level or a move count. Answers with the whole list.
+ * POST /api/gaming/puzzles/progress { claims } — saves what each claim proves (lib/gaming/puzzles/types.ts): a completed
+ * Towers or Rutas attempt the server reads itself, or Sumazo moves it plays again. The browser never states a result.
+ * Answers with the whole list.
  */
 export async function POST(request: Request) {
   const who = await signedIn(request);
   if (who.response) return who.response;
 
   const claims = readClaims(await request.json().catch(() => null));
-  if (!claims) return answer({ error: `claims must be 1 to ${MAX_CLAIMS} entries of { game, attemptId }.` }, 400);
+  if (!claims) return answer({ error: `claims must be 1 to ${MAX_CLAIMS} well-formed entries.` }, 400);
 
   const { url, serviceKey } = who.credentials;
   try {
@@ -65,7 +79,11 @@ export async function POST(request: Request) {
       who.gamingMemberId,
       claims
     );
-    return answer({ saved, solved: await who.progress.listForMember(who.gamingMemberId) });
+    return answer({
+      saved,
+      solved: await who.progress.listForMember(who.gamingMemberId),
+      records: await records(who.progress, who.gamingMemberId),
+    });
   } catch (err) {
     console.error("RECORD_PUZZLE_PROGRESS failed:", err);
     return answer({ error: "Failed to save your progress." }, 500);
