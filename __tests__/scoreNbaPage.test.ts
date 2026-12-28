@@ -19,11 +19,12 @@ const match = (id: string, contract: string, home: string, away: string) => ({
 const soccer = match("s", "PROGRESSIVE_LADDER_V1", "Olimpia", "Motagua");
 const nba = match("n", NBA_PREDICTION_CONTRACT, "Lakers", "Celtics");
 
-async function open(matches: unknown[], mine: unknown = { prediction: null, evaluation: null, qualification: null }) {
+async function open(matches: unknown[], mine: unknown = { prediction: null, evaluation: null, qualification: null }, extra: string[] = []) {
   const posts: any[] = [];
   const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
   const scripts = SCRIPTS.map((file) => "<script>" + read(file) + "</script>");
   let html = HTML.replace(/<script src="\/urbanoI18n\.js[^"]*"><\/script>/, () => scripts[0]).replace('<script src="/scoreReglas.js"></script>', () => scripts[1]);
+  for (const file of extra) html = html.replace(`<script src="/${file}"></script>`, () => "<script>" + read(file) + "</script>");
   html = html.replace(/<script src="[^"]*"><\/script>/g, "");
   const dom = new JSDOM(html, {
     url: "http://localhost/soccer-predictions.html",
@@ -68,6 +69,19 @@ describe("URBANO Score: the NBA screen", () => {
     const page = await open([soccer]);
     expect(page.tile("basketball").disabled).toBe(true);
     expect(page.tile("basketball").querySelector<HTMLElement>(".sport-soon")!.hidden).toBe(false);
+  });
+
+  it("opens Básquetbol for the announced January games, listed apart from football's and never as open", async () => {
+    const page = await open([soccer], undefined, ["nbaUpcomingData.js", "urbanoClubCrests.js", "homeUpcoming.js"]);
+    await page.until(() => page.doc.querySelectorAll("#score-upcoming-nba li.upcoming-item").length > 0);
+    expect(page.tile("basketball").disabled).toBe(false);
+    const rows = page.doc.querySelectorAll("#score-upcoming-nba li.upcoming-item");
+    expect(rows).toHaveLength(236);
+    expect(page.doc.querySelectorAll("#score-upcoming li.upcoming-item")).toHaveLength(0);
+    expect(page.doc.querySelectorAll("#score-upcoming-nba img.club-crest")).toHaveLength(472); // every team has its logo
+    page.tile("basketball").click();
+    expect(page.doc.getElementById("content")!.getAttribute("data-sport")).toBe("basketball");
+    expect(page.doc.getElementById("lineup-upcoming-nba")!.hidden).toBe(false);
   });
 
   it("opens Básquetbol when there is an NBA match, and shows each sport's matches and rules apart", async () => {

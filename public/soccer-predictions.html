@@ -128,7 +128,7 @@
   [data-nba-form] ul, [data-nba-summary] ul { margin: 0; padding-left: 18px; }
   [data-nba-form] p { margin: 0; font-size: 13px; }
   [data-nba-summary] { text-align: left; }
-  .content[data-sport="basketball"] #lineup-upcoming { display: none; }
+  .content[data-sport="basketball"] #lineup-upcoming, .content[data-sport="soccer"] #lineup-upcoming-nba { display: none; }
   .sport-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   .sport-name { overflow-wrap: anywhere; }
   .sport-soon { font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
@@ -514,6 +514,7 @@
 <script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoClubCrests.js"></script>
 <script src="/homeUpcomingData.js"></script>
+<script src="/nbaUpcomingData.js"></script>
 <script src="/homeUpcoming.js"></script>
 <script id="i18n-fallback">
 /* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js?v=early-20261217; __tests__/i18nModuleFailure.test.ts fails if it drifts.
@@ -2993,7 +2994,8 @@ function renderNba(card, body, match, mine, authState, kickoffPassed) {
   return card;
 }
 
-// --- Sports: the two that can be chosen. Basketball opens only when the server lists an NBA match. --------------------------------
+// --- Sports: the two that can be chosen. Basketball opens when the server lists an NBA match or an NBA game is announced. --------
+const nbaAnnounced = () => (window.UrbanoNbaUpcomingData || {}).matches || [];
 const sportOf = (match) => (match.predictionContract === NBA_CONTRACT ? "basketball" : "soccer");
 let chosenSport = "soccer";
 function applySport() {
@@ -3020,7 +3022,9 @@ function chooseSport(sport) {
 }
 function offerSports(matches) {
   const basketball = document.querySelector('.sport-tile[data-sport="basketball"]');
-  const listed = matches.some((match) => !match.cancelledAt && sportOf(match) === "basketball");
+  // ... or while there is an NBA game still to come in the list of announced ones.
+  const listed = matches.some((match) => !match.cancelledAt && sportOf(match) === "basketball")
+    || nbaAnnounced().some((entry) => Date.parse(entry.kickoffAt) > Date.now());
   basketball.disabled = !listed;
   basketball.querySelector(".sport-soon").hidden = listed;
   if (!listed) { basketball.removeAttribute("aria-pressed"); chosenSport = "soccer"; }
@@ -3508,8 +3512,8 @@ async function refresh() {
   offerSports(matches);
   content.replaceChildren(buildLineup(lineupCards), buildHistory(historyCards), buildCrestsNote());
   applySport();
-  // The preselection is football's; NBA matches never enter it.
-  startUpcoming(matches.filter((match) => sportOf(match) === "soccer"));
+  // Each sport has its own preselection; neither ever lists the other's matches.
+  startUpcoming(matches);
   goToHashSection();
   return true;
 }
@@ -3613,7 +3617,19 @@ function buildLineup(cards) {
     el(`<p class="score-section-intro" ${ix("pred.lineup.upcomingNote")}>${tx("pred.lineup.upcomingNote")}</p>`),
     el(`<ul class="upcoming-list upcoming-agenda" id="score-upcoming" role="list" aria-label="${tx("pred.lineup.upcomingLabel")}" data-i18n-attr="aria-label:pred.lineup.upcomingLabel"></ul>`),
   );
-  section.append(cartelera, upcoming);
+  // The NBA games that are announced, under Básquetbol.
+  const nbaUpcoming = buildPanel("upcoming-nba", {
+    level: 3, titleKey: "pred.lineup.upcomingTitle", openByDefault: !cards.some((card) => card.getAttribute("data-card-sport") === "basketball"),
+    badge: `<span class="upcoming-chip upcoming-soon" ${ix("upcoming.state.next")}>${tx("upcoming.state.next")}</span>`,
+  });
+  nbaUpcoming.id = "lineup-upcoming-nba";
+  nbaUpcoming.classList.add("lineup-upcoming");
+  nbaUpcoming.hidden = true;
+  nbaUpcoming.querySelector(".panel-body").append(
+    el(`<p class="score-section-intro" ${ix("pred.lineup.upcomingNote")}>${tx("pred.lineup.upcomingNote")}</p>`),
+    el(`<ul class="upcoming-list upcoming-agenda" id="score-upcoming-nba" role="list" aria-label="${tx("pred.lineup.upcomingLabel")}" data-i18n-attr="aria-label:pred.lineup.upcomingLabel"></ul>`),
+  );
+  section.append(cartelera, upcoming, nbaUpcoming);
   return section;
 }
 
@@ -3638,23 +3654,28 @@ function buildHistory(cards) {
 
 // The preselection list is the same module as the Home card's (/homeUpcoming.js) and is handed what this page has already read: it makes no
 // request of its own. Without the module (or without the language table) the block simply stays hidden.
-let upcomingHandle = null;
+let upcomingHandles = [];
 function stopUpcoming() {
-  if (upcomingHandle) upcomingHandle.stop();
-  upcomingHandle = null;
+  for (const handle of upcomingHandles) handle.stop();
+  upcomingHandles = [];
 }
-function startUpcoming(serverMatches) {
-  const host = document.getElementById("score-upcoming");
-  const block = document.getElementById("lineup-upcoming");
-  if (!host || !block || !window.UrbanoHomeUpcoming) return;
-  // The preselection is information and fails alone: if it cannot start, the lineup and the history (the person's prizes) stay as they are.
-  // Only matches the server does not have are listed (hideTwins): the server's own card, in the lineup above, is the one that counts.
-  try {
-    upcomingHandle = window.UrbanoHomeUpcoming.init({ host, serverMatches, only: ["next"], hideTwins: true, limit: Infinity, monthsKey: "pred.lineup.months", agenda: { tbcKey: "pred.lineup.agendaTbc", roundKey: "pred.lineup.agendaRound" }, onPaint: (items) => { block.hidden = items.length === 0; } }) || null;
-  } catch (err) {
-    console.error("Soccer Predictions: the preselection did not start:", err);
-    upcomingHandle = null;
-    block.hidden = true;
+function startUpcoming(matches) {
+  if (!window.UrbanoHomeUpcoming) return;
+  const lists = [["score-upcoming", "lineup-upcoming", "soccer", undefined], ["score-upcoming-nba", "lineup-upcoming-nba", "basketball", window.UrbanoNbaUpcomingData]];
+  for (const [hostId, blockId, sport, data] of lists) {
+    const host = document.getElementById(hostId);
+    const block = document.getElementById(blockId);
+    if (!host || !block || (sport === "basketball" && !data)) continue;
+    const serverMatches = matches.filter((match) => sportOf(match) === sport);
+    // The preselection is information and fails alone: if it cannot start, the lineup and the history (the person's prizes) stay as they are.
+    // Only matches the server does not have are listed (hideTwins): the server's own card, in the lineup above, is the one that counts.
+    try {
+      const handle = window.UrbanoHomeUpcoming.init({ host, data, serverMatches, only: ["next"], hideTwins: true, limit: Infinity, monthsKey: "pred.lineup.months", agenda: { tbcKey: "pred.lineup.agendaTbc", roundKey: "pred.lineup.agendaRound" }, onPaint: (items) => { block.hidden = items.length === 0; } });
+      if (handle) upcomingHandles.push(handle);
+    } catch (err) {
+      console.error("Soccer Predictions: the preselection did not start:", err);
+      block.hidden = true;
+    }
   }
 }
 
