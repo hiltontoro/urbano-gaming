@@ -11,6 +11,8 @@
  * a licence from, or any sponsorship, partnership or affiliation with, any club, league or competition.
  *
  * Full cartelera coverage was requested on 2026-12-16; later entries record ESPN and club/encyclopedia sources individually.
+ * The thirty NBA team logos were added at Founder request on 2026-12-28, from ESPN, resized to 160 px. Same terms: trademarks of the
+ * teams, no licence on record.
  * Marathón was added at Founder request on 2026-12-16 from the Liga Nacional club page.
  * Only crests: no photograph of a player, no kit, no other club asset is used anywhere.
  *
@@ -1383,6 +1385,547 @@
         sourceSha256: "a73a541183594f8b8176154e86ce697220d023bd0a943a23477e23f02eb4b2d3",
         fileSha256: "f4651591cb3fd290b0024333cc280c397b0c96f2a85caff10ccafafdbb30b1e5",
         retrievedAtUtc: "2026-10-29T03:00:00Z"
+      }
+    },
+    {
+      key: "nba-atlanta-hawks",
+      status: "founder-directed",
+      names: [
+        "atlanta hawks",
+        "hawks"
+      ],
+      src: "/assets/clubs/nba-atlanta-hawks.png",
+      provenance: {
+        club: "Atlanta Hawks",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/atl.png",
+        page: "https://www.espn.com/nba/team/_/name/atl",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "aacfe9bb2e3f69321bcd0b415a72d860fc97609c6c1f25985c6e70b78bd7f3cc",
+        fileSha256: "90a058218405bca6fdfaaf40a7774681669a9f63c788fb4f8929cd2329854aed",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-boston-celtics",
+      status: "founder-directed",
+      names: [
+        "boston celtics",
+        "celtics"
+      ],
+      src: "/assets/clubs/nba-boston-celtics.png",
+      provenance: {
+        club: "Boston Celtics",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/bos.png",
+        page: "https://www.espn.com/nba/team/_/name/bos",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "0d0d6b85971b1d18428ba1161772b8c2f7e3ee103846ec4b4763bf0cc849ece0",
+        fileSha256: "f8519be8b9aef4ec782ff35fdb76d15dba13c4f89701b77a83f009b97273df81",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-brooklyn-nets",
+      status: "founder-directed",
+      names: [
+        "brooklyn nets",
+        "nets"
+      ],
+      src: "/assets/clubs/nba-brooklyn-nets.png",
+      provenance: {
+        club: "Brooklyn Nets",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/bkn.png",
+        page: "https://www.espn.com/nba/team/_/name/bkn",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "a407016d7c6a93b8b7b580b0de3f76caf80801bfd4fa66dc5badecc031164779",
+        fileSha256: "12d0a1ee0139c876ce44393b8496ea416f4b5b5a5a3d7a9c825b8d302b7f42f5",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-charlotte-hornets",
+      status: "founder-directed",
+      names: [
+        "charlotte hornets",
+        "hornets"
+      ],
+      src: "/assets/clubs/nba-charlotte-hornets.png",
+      provenance: {
+        club: "Charlotte Hornets",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/cha.png",
+        page: "https://www.espn.com/nba/team/_/name/cha",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "95b3fe42c24e262fb5ce4f52c50f634ba9b7daeae88d090555f1ef301aa0a451",
+        fileSha256: "9ebbc552d8fecfa8f68fa31057f5a0337bb9331ad6952bf335c491a9f1e00e5a",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-chicago-bulls",
+      status: "founder-directed",
+      names: [
+        "chicago bulls",
+        "bulls"
+      ],
+      src: "/assets/clubs/nba-chicago-bulls.png",
+      provenance: {
+        club: "Chicago Bulls",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/chi.png",
+        page: "https://www.espn.com/nba/team/_/name/chi",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "3d70e58419859b30a8f2599f930ca502b175f9110c7cc1b2ab496787b8d445c2",
+        fileSha256: "1accacb340d8aa040069a7375f88dd38405f4315ae3172a372100feb03b01dba",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-cleveland-cavaliers",
+      status: "founder-directed",
+      names: [
+        "cleveland cavaliers",
+        "cavaliers"
+      ],
+      src: "/assets/clubs/nba-cleveland-cavaliers.png",
+      provenance: {
+        club: "Cleveland Cavaliers",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/cle.png",
+        page: "https://www.espn.com/nba/team/_/name/cle",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "f6eeede7fb286c450b80436ad8c21e430ff1eec73adb187d285cb2b8f681e063",
+        fileSha256: "7b264169da38318643e418875848af2283631f4b6144aac8f676aa351e713cb4",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-dallas-mavericks",
+      status: "founder-directed",
+      names: [
+        "dallas mavericks",
+        "mavericks"
+      ],
+      src: "/assets/clubs/nba-dallas-mavericks.png",
+      provenance: {
+        club: "Dallas Mavericks",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/dal.png",
+        page: "https://www.espn.com/nba/team/_/name/dal",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "d0d526f5400b7266883476071df0d24cdea0655a1641f0e5a2ea212e6c1b2b09",
+        fileSha256: "739e6ba0cacb155e041ab2a2b05c182976f1f89351b8a1059556120ad3b88af5",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-denver-nuggets",
+      status: "founder-directed",
+      names: [
+        "denver nuggets",
+        "nuggets"
+      ],
+      src: "/assets/clubs/nba-denver-nuggets.png",
+      provenance: {
+        club: "Denver Nuggets",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/den.png",
+        page: "https://www.espn.com/nba/team/_/name/den",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "33f295fabf1bc3ddb60dfcbefb35ab9a3a91c865752e4539778495aab27f535d",
+        fileSha256: "d70a0b22483a675f9eb5723b826e1b8b9901308818882d7f43e6f9119dbeb86b",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-detroit-pistons",
+      status: "founder-directed",
+      names: [
+        "detroit pistons",
+        "pistons"
+      ],
+      src: "/assets/clubs/nba-detroit-pistons.png",
+      provenance: {
+        club: "Detroit Pistons",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/det.png",
+        page: "https://www.espn.com/nba/team/_/name/det",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "e5bcfd905add9ef97e06a9cc6bfdde49864fe91731625501c14bf861e84b8853",
+        fileSha256: "2ac63cc0e6a6d373d7f2e77ad409c68a95f9350a5140fec2d36dbdb95d319f6e",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-golden-state-warriors",
+      status: "founder-directed",
+      names: [
+        "golden state warriors",
+        "warriors"
+      ],
+      src: "/assets/clubs/nba-golden-state-warriors.png",
+      provenance: {
+        club: "Golden State Warriors",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/gs.png",
+        page: "https://www.espn.com/nba/team/_/name/gs",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "b623681ece167224ad4f51aef1ffa5a6f9e072af1cf1d6a6c158fd796e8d33ab",
+        fileSha256: "afab918536b5e9ccfb42bc84c842f8b8649d9961987ede15ae8f8b1db13788d5",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-houston-rockets",
+      status: "founder-directed",
+      names: [
+        "houston rockets",
+        "rockets"
+      ],
+      src: "/assets/clubs/nba-houston-rockets.png",
+      provenance: {
+        club: "Houston Rockets",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/hou.png",
+        page: "https://www.espn.com/nba/team/_/name/hou",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "720e35c0d3b39af8d57ae66f00ae1058bd0f32b41fba1137f779af5bc439e011",
+        fileSha256: "ba272464ab20c9c54359bde52699708f827619240c01e03bc63dfd9e56b8f700",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-indiana-pacers",
+      status: "founder-directed",
+      names: [
+        "indiana pacers",
+        "pacers"
+      ],
+      src: "/assets/clubs/nba-indiana-pacers.png",
+      provenance: {
+        club: "Indiana Pacers",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/ind.png",
+        page: "https://www.espn.com/nba/team/_/name/ind",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "8dc8165d842c4b0d3b6f607ac9494a68189b2b06f48a3d820cd5b3997ae7c9da",
+        fileSha256: "f8a61d2e5b0c9615b9b66ee3128a62ac0760d1445412dd6fa434d409c1270a1d",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-la-clippers",
+      status: "founder-directed",
+      names: [
+        "la clippers",
+        "clippers",
+        "los angeles clippers"
+      ],
+      src: "/assets/clubs/nba-la-clippers.png",
+      provenance: {
+        club: "LA Clippers",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/lac.png",
+        page: "https://www.espn.com/nba/team/_/name/lac",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "d43253c0630f0d3d3a4c3c50ce92c9dbe8d5bf21e3bfd5326920c9487b26dbec",
+        fileSha256: "fec981a20ca7c6ee2e83e711849ed4473706e985ef672ca2e5623baf8a1fa77c",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-los-angeles-lakers",
+      status: "founder-directed",
+      names: [
+        "los angeles lakers",
+        "lakers"
+      ],
+      src: "/assets/clubs/nba-los-angeles-lakers.png",
+      provenance: {
+        club: "Los Angeles Lakers",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/lal.png",
+        page: "https://www.espn.com/nba/team/_/name/lal",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "82fda3df51058c5aad8a52123868f43959017be0c39c886e9aefbb77e6c69c89",
+        fileSha256: "3d4954969c0ae462eadd99a96a5a6ade30a37f278bd68e2c9b8f030edd02147c",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-memphis-grizzlies",
+      status: "founder-directed",
+      names: [
+        "memphis grizzlies",
+        "grizzlies"
+      ],
+      src: "/assets/clubs/nba-memphis-grizzlies.png",
+      provenance: {
+        club: "Memphis Grizzlies",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/mem.png",
+        page: "https://www.espn.com/nba/team/_/name/mem",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "eb3f14246f67bccd4d8dd44be2f431992115beac8837c4b1be51d098b0a388bd",
+        fileSha256: "6e848b9f2e27d09bf5a0c4bf990cefd9551cd9adc407f405900ebba37eb83945",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-miami-heat",
+      status: "founder-directed",
+      names: [
+        "miami heat",
+        "heat"
+      ],
+      src: "/assets/clubs/nba-miami-heat.png",
+      provenance: {
+        club: "Miami Heat",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/mia.png",
+        page: "https://www.espn.com/nba/team/_/name/mia",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "3ba9ff33e65ea12cef33cbf445163a8ec4063b4cbd42c6d2c63109b6d438575f",
+        fileSha256: "e82c3f395eb81e54f6431c4425571dd689cedc2964befa7952a8b530e0a994c5",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-milwaukee-bucks",
+      status: "founder-directed",
+      names: [
+        "milwaukee bucks",
+        "bucks"
+      ],
+      src: "/assets/clubs/nba-milwaukee-bucks.png",
+      provenance: {
+        club: "Milwaukee Bucks",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/mil.png",
+        page: "https://www.espn.com/nba/team/_/name/mil",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "84fbddec67f59fa143f4fde9c2745ca15f3ad03594da4e677a4a1034aefa6f33",
+        fileSha256: "8e764640223d62dee8275a86cbad7a3fc653d4222a71c499845e21a790cb558d",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-minnesota-timberwolves",
+      status: "founder-directed",
+      names: [
+        "minnesota timberwolves",
+        "timberwolves"
+      ],
+      src: "/assets/clubs/nba-minnesota-timberwolves.png",
+      provenance: {
+        club: "Minnesota Timberwolves",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/min.png",
+        page: "https://www.espn.com/nba/team/_/name/min",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "ff53859dd29fb795e2f9c0a7fbaf808548731526d3fbcbb2fdfb842224c36979",
+        fileSha256: "4eaec6d58c826ad5639f03e897d4a34a2a53431ef2fdd3eb3a01f52aae2c5682",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-new-orleans-pelicans",
+      status: "founder-directed",
+      names: [
+        "new orleans pelicans",
+        "pelicans"
+      ],
+      src: "/assets/clubs/nba-new-orleans-pelicans.png",
+      provenance: {
+        club: "New Orleans Pelicans",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/no.png",
+        page: "https://www.espn.com/nba/team/_/name/no",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "2c2bf09a59358e024c442d80f16707cd8b705863df9b6aa0ee478346561dc18a",
+        fileSha256: "475fce02da127612de4e0e311e14e14a74ae255141ee32c2ab678eeda970f1b0",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-new-york-knicks",
+      status: "founder-directed",
+      names: [
+        "new york knicks",
+        "knicks"
+      ],
+      src: "/assets/clubs/nba-new-york-knicks.png",
+      provenance: {
+        club: "New York Knicks",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/ny.png",
+        page: "https://www.espn.com/nba/team/_/name/ny",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "35d2cc3780d172d427ed9bec8300bdcb91dd1065a3e1b6b015d46bb065ea35f5",
+        fileSha256: "1623869455c42aa07d8f94535b7d585d3e7e68771b30f81108f8eec8d11c97ad",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-oklahoma-city-thunder",
+      status: "founder-directed",
+      names: [
+        "oklahoma city thunder",
+        "thunder"
+      ],
+      src: "/assets/clubs/nba-oklahoma-city-thunder.png",
+      provenance: {
+        club: "Oklahoma City Thunder",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/okc.png",
+        page: "https://www.espn.com/nba/team/_/name/okc",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "6b4801ae99c7dac7240d3b6ab3fbd4249a371473fc06517384e891834164a76e",
+        fileSha256: "467c059ee94512608aede053a542d6cd53183a8a463dc3b94ef8818a03b2d8c4",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-orlando-magic",
+      status: "founder-directed",
+      names: [
+        "orlando magic",
+        "magic"
+      ],
+      src: "/assets/clubs/nba-orlando-magic.png",
+      provenance: {
+        club: "Orlando Magic",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/orl.png",
+        page: "https://www.espn.com/nba/team/_/name/orl",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "ccb08b4b69603f4d41e6494b4a35dba8fd2e6a2a75012559d6844c2fc93e0963",
+        fileSha256: "6eb43987122d2b5becd34e8803ecfe745403ed75518c7907a8f1a4f875f96456",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-philadelphia-sixers",
+      status: "founder-directed",
+      names: [
+        "philadelphia 76ers",
+        "76ers"
+      ],
+      src: "/assets/clubs/nba-philadelphia-sixers.png",
+      provenance: {
+        club: "Philadelphia 76ers",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/phi.png",
+        page: "https://www.espn.com/nba/team/_/name/phi",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "3b96bf98838e3ea9e5d4fcccda3a98b69636346d2e50aabf1a5a4ba5aad7585e",
+        fileSha256: "93d4e2fd2a2034ec559ce18f08f169a61ac23e04ac498101bde00a425c8a0ff6",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-phoenix-suns",
+      status: "founder-directed",
+      names: [
+        "phoenix suns",
+        "suns"
+      ],
+      src: "/assets/clubs/nba-phoenix-suns.png",
+      provenance: {
+        club: "Phoenix Suns",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/phx.png",
+        page: "https://www.espn.com/nba/team/_/name/phx",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "5f8932efdb7595069610b11ec2f417d78a9213691c2ba21e2bd491c172397ead",
+        fileSha256: "fff4b81acdf40b2d515254c12245a15fe293a9f053e3c1d36e8cd1923b342c1d",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-portland-trail-blazers",
+      status: "founder-directed",
+      names: [
+        "portland trail blazers",
+        "trail blazers"
+      ],
+      src: "/assets/clubs/nba-portland-trail-blazers.png",
+      provenance: {
+        club: "Portland Trail Blazers",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/por.png",
+        page: "https://www.espn.com/nba/team/_/name/por",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "635515bc924cef7432e9b362da558c41032daf6f4c41be2e1dc80a34360b6f18",
+        fileSha256: "eb327a7fc4c3272e666a253b92de36ab1bc13fcdaa32df5c99f17ce37cc4c172",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-sacramento-kings",
+      status: "founder-directed",
+      names: [
+        "sacramento kings",
+        "kings"
+      ],
+      src: "/assets/clubs/nba-sacramento-kings.png",
+      provenance: {
+        club: "Sacramento Kings",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/sac.png",
+        page: "https://www.espn.com/nba/team/_/name/sac",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "38728eaaf98d73d00363ee570601d64a4caa7fe2590fb0df5afb1b9129d6e20b",
+        fileSha256: "ed1db9e83babe3e1a25d8c9541d842b28020b5554c0309242191bbcc585597f7",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-san-antonio-spurs",
+      status: "founder-directed",
+      names: [
+        "san antonio spurs",
+        "spurs"
+      ],
+      src: "/assets/clubs/nba-san-antonio-spurs.png",
+      provenance: {
+        club: "San Antonio Spurs",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/sa.png",
+        page: "https://www.espn.com/nba/team/_/name/sa",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "cc3d33fa8faf34874258b10a8e0377d70b80c7900b4d90698f35edba9952fa1c",
+        fileSha256: "bc0f5e8e98b55551b6e9d7f9d88f6e71743f996e61a4d9586bed825181cea87a",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-toronto-raptors",
+      status: "founder-directed",
+      names: [
+        "toronto raptors",
+        "raptors"
+      ],
+      src: "/assets/clubs/nba-toronto-raptors.png",
+      provenance: {
+        club: "Toronto Raptors",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/tor.png",
+        page: "https://www.espn.com/nba/team/_/name/tor",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "9b466dfc1c47b22d6692569ea7f6cb1075a5bb3a35296b5053d6562842850b13",
+        fileSha256: "169afddf94f9eb70a73369bf83c87f71866fce6d5e12e2333db272203959e823",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-utah-jazz",
+      status: "founder-directed",
+      names: [
+        "utah jazz",
+        "jazz"
+      ],
+      src: "/assets/clubs/nba-utah-jazz.png",
+      provenance: {
+        club: "Utah Jazz",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/utah.png",
+        page: "https://www.espn.com/nba/team/_/name/utah",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "eb20ed36a17b49f65fa30627a2ab2aae5c6e3ee31ab9f03983c15c05270016e1",
+        fileSha256: "e4d6f53257b17d03d5b1906ec8c799f8fd680fe455a64fcc59174c63a183b46a",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
+      }
+    },
+    {
+      key: "nba-washington-wizards",
+      status: "founder-directed",
+      names: [
+        "washington wizards",
+        "wizards"
+      ],
+      src: "/assets/clubs/nba-washington-wizards.png",
+      provenance: {
+        club: "Washington Wizards",
+        from: "https://a.espncdn.com/i/teamlogos/nba/500/wsh.png",
+        page: "https://www.espn.com/nba/team/_/name/wsh",
+        what: "Team logo as served by ESPN, resized to 160 px; licence NOT established; drawn by decision of the Founder (2026-12-28)",
+        sourceSha256: "33977129ba2139eaee1611f55570c347c9ce4223fbeef413294cbdf66497bc55",
+        fileSha256: "e79c69eeb466ef464688cea5c387a44714778855e86087914273cb9d91b3f5ab",
+        retrievedAtUtc: "2026-12-28T08:26:05Z"
       }
     }
   ];
