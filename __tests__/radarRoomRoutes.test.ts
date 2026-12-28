@@ -23,16 +23,17 @@ import { RadarService } from "../lib/radar/service";
 import { resolveRoom } from "../lib/rooms/resolveRoom";
 import { InMemoryRoomRepository, InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
 import { LAYOUT } from "./helpers/radarRoomRepositoryContract";
+import { signedAs, testPlayers } from "./helpers/players";
 
 function setup() {
   const registry = new InMemoryRoomStore();
   const clock = { now: Date.UTC(2030, 0, 1) };
   const repo = new InMemoryRadarRepository(registry, { now: () => clock.now, random: () => 0 });
-  const env: RadarHttpEnv = { service: new RadarService({ repo }), logError: () => {} };
+  const env: RadarHttpEnv = { service: new RadarService({ repo }), player: testPlayers, logError: () => {} };
   const post = (body: unknown, token?: string) =>
     new Request("http://radar.test", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { [RADAR_TOKEN_HEADER]: token } : {}) },
+      headers: { "Content-Type": "application/json", ...signedAs(body), ...(token ? { [RADAR_TOKEN_HEADER]: token } : {}) },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
   const get = (token?: string) =>

@@ -18,6 +18,7 @@ import {
   type ChessHttpEnv,
 } from "../lib/chess/http/handlers";
 import { ChessService } from "../lib/chess/service";
+import { fakeUrbanoAuth, testPlayers } from "./helpers/players";
 
 /**
  * The chess screens. The ACTUAL shipped page and script run in jsdom, one window per phone, against the real route handlers,
@@ -27,13 +28,15 @@ import { ChessService } from "../lib/chess/service";
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const PAGE = read("public/ajedrez.html");
 const SCRIPT = read("public/ajedrez.js");
+// The code field and the QR, loaded by the page before its own script.
+const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js") + "\n;" + read("public/playGate.js");
 const ORIGIN = "http://chess.test";
 
 function server() {
   const clock = { now: Date.UTC(2030, 0, 1) };
   // random() is 0: HOME, who creates the room, plays white.
   const repo = new InMemoryChessRepository(undefined, { now: () => clock.now, random: () => 0 });
-  const env: ChessHttpEnv = { service: new ChessService({ repo }), logError: () => {} };
+  const env: ChessHttpEnv = { service: new ChessService({ repo }), player: testPlayers, logError: () => {} };
 
   async function handle(url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
     const request = new Request(ORIGIN + url, { method: init.method ?? "GET", headers: init.headers, body: init.body });
@@ -93,6 +96,8 @@ function open(srv: Server, address = "/ajedrez") {
   windows.push(dom.window);
   const win = dom.window as any;
   const doc: Document = dom.window.document;
+  const auth = fakeUrbanoAuth(win);
+  win.eval(SHARED);
   win.eval(SCRIPT);
 
   const screen = () => (doc.querySelector("#screen")?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -106,22 +111,24 @@ function open(srv: Server, address = "/ajedrez") {
   const marked = (kind: string) => [...doc.querySelectorAll(`.chess-board .${kind}`)].map((s) => s.getAttribute("data-square")).sort();
   const clocks = () => [...doc.querySelectorAll(".chess-clock")].map((c) => c.textContent);
   const look = () => doc.dispatchEvent(new win.Event("visibilitychange"));
-  const type = (value: string) => {
-    doc.querySelector<HTMLInputElement>("#chess-name")!.value = value;
-  };
+  /** Signs this phone in with another account: the player's name is the account's. */
+  const type = (value: string) => auth.signInAs(value);
   const code = () => win.location.pathname.split("/")[2] as string;
   const token = () => win.localStorage.getItem("urbano.chess.v1:" + code()) as string;
-  return { win, doc, errors, screen, button, square, label, marked, clocks, look, type, code, token };
+  return { win, doc, errors, auth, screen, button, square, label, marked, clocks, look, type, code, token };
 }
 type Phone = ReturnType<typeof open>;
 
 async function pair(srv: Server, names: [string, string] = ["Ana", "Luis"], minutes = 10) {
   const home = open(srv);
-  await until(() => expect(home.doc.querySelector("#chess-name")).not.toBeNull());
+  await until(() => expect(home.screen()).toContain("Juegas como"));
   home.type(names[0]);
   if (minutes !== 10) home.button(`${minutes} min`).click();
+  expect(home.doc.querySelector("#rs-code")).not.toBeNull();
   home.button("Crear partida").click();
   await until(() => expect(home.screen()).toContain("Partida creada"));
+  expect(home.doc.querySelector(".rs-code")!.textContent).toBe(home.code());
+  expect(home.doc.querySelector("svg.rs-qr path")!.getAttribute("d")).toContain("h1v1h-1z");
   const away = open(srv, `/ajedrez/${home.code()}`);
   await until(() => expect(away.screen()).toContain("te retó en Ajedrez"));
   expect(away.screen()).toContain(`${minutes} minutos por jugador`);

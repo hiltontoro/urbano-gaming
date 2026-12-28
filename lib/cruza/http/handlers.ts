@@ -1,3 +1,4 @@
+import { playerOrRefusal, type ResolvePlayer } from "../../gaming/playerAccount";
 import type { CruzaService } from "../service";
 import { CruzaError, type CruzaErrorCode } from "../types";
 
@@ -5,7 +6,8 @@ import { CruzaError, type CruzaErrorCode } from "../types";
  * The HTTP face of Cruza. Transport only: the routes under app/api/cruza are
  * one-line wrappers.
  *
- * No account. After create and join, the caller is whoever holds the token in
+ * Create and join need a signed-in account (lib/gaming/playerAccount.ts), which plays
+ * under its own name. After that, the caller is whoever holds the token in
  * the X-Cruza-Token header; it never travels in a URL.
  */
 
@@ -13,6 +15,8 @@ export const CRUZA_TOKEN_HEADER = "x-cruza-token";
 
 export interface CruzaHttpEnv {
   service: CruzaService;
+  /** The account behind create and join. */
+  player: ResolvePlayer;
   logError?: (message: string, error: unknown) => void;
 }
 
@@ -75,10 +79,12 @@ async function withBody(
 
 const tokenOf = (request: Request) => request.headers.get(CRUZA_TOKEN_HEADER);
 
-/** POST /api/cruza/rooms { displayName, turnSeconds } */
+/** POST /api/cruza/rooms { turnSeconds }, signed in */
 export async function createCruzaRoom(env: CruzaHttpEnv, request: Request): Promise<Response> {
   return withBody(env, "CREATE_CRUZA_ROOM", request, async (body) => {
-    const entry = await env.service.createRoom({ displayName: body.displayName, turnSeconds: body.turnSeconds });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.createRoom({ displayName: player.displayName, turnSeconds: body.turnSeconds });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }
@@ -88,10 +94,12 @@ export async function previewCruzaRoom(env: CruzaHttpEnv, roomCode: string): Pro
   return answer(env, "PREVIEW_CRUZA_ROOM", async () => jsonResponse(await env.service.preview(roomCode), 200));
 }
 
-/** POST /api/cruza/rooms/[code]/join { displayName } */
+/** POST /api/cruza/rooms/[code]/join, signed in */
 export async function joinCruzaRoom(env: CruzaHttpEnv, request: Request, roomCode: string): Promise<Response> {
   return withBody(env, "JOIN_CRUZA_ROOM", request, async (body) => {
-    const entry = await env.service.joinRoom({ roomCode, displayName: body.displayName });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }

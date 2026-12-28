@@ -1,3 +1,4 @@
+import { playerOrRefusal, type ResolvePlayer } from "../../gaming/playerAccount";
 import type { ChessService } from "../service";
 import { ChessError, type ChessErrorCode } from "../types";
 
@@ -5,7 +6,8 @@ import { ChessError, type ChessErrorCode } from "../types";
  * The HTTP face of chess. Transport only: the routes under app/api/chess are
  * one-line wrappers.
  *
- * No account. After create and join, the caller is whoever holds the token in
+ * Create and join need a signed-in account (lib/gaming/playerAccount.ts), which plays
+ * under its own name. After that, the caller is whoever holds the token in
  * the X-Chess-Token header; it never travels in a URL.
  */
 
@@ -13,6 +15,8 @@ export const CHESS_TOKEN_HEADER = "x-chess-token";
 
 export interface ChessHttpEnv {
   service: ChessService;
+  /** The account behind create and join. */
+  player: ResolvePlayer;
   logError?: (message: string, error: unknown) => void;
 }
 
@@ -76,10 +80,12 @@ async function withBody(
 
 const tokenOf = (request: Request) => request.headers.get(CHESS_TOKEN_HEADER);
 
-/** POST /api/chess/rooms { displayName, minutes } */
+/** POST /api/chess/rooms { minutes }, signed in */
 export async function createChessRoom(env: ChessHttpEnv, request: Request): Promise<Response> {
   return withBody(env, "CREATE_CHESS_ROOM", request, async (body) => {
-    const entry = await env.service.createRoom({ displayName: body.displayName, minutes: body.minutes });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.createRoom({ displayName: player.displayName, minutes: body.minutes });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }
@@ -89,10 +95,12 @@ export async function previewChessRoom(env: ChessHttpEnv, roomCode: string): Pro
   return answer(env, "PREVIEW_CHESS_ROOM", async () => jsonResponse(await env.service.preview(roomCode), 200));
 }
 
-/** POST /api/chess/rooms/[code]/join { displayName } */
+/** POST /api/chess/rooms/[code]/join, signed in */
 export async function joinChessRoom(env: ChessHttpEnv, request: Request, roomCode: string): Promise<Response> {
   return withBody(env, "JOIN_CHESS_ROOM", request, async (body) => {
-    const entry = await env.service.joinRoom({ roomCode, displayName: body.displayName });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }

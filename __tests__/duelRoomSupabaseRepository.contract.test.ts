@@ -25,6 +25,14 @@ import { evaluateStatement, suddenDeathForm } from "./helpers/duelMathStatements
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { describeDuelRepositoryContract, duelCode, liveRoundOf, seatKeys } from "./helpers/duelRoomRepositoryContract";
 import { fictitiousImageQuestions, fictitiousQuestions } from "./helpers/duelRoomMemory";
+import { signedAs, testPlayers } from "./helpers/players";
+
+// Creating and joining ask for an account. These tests exercise the routes against the database, not the sign-in,
+// which has its own tests (playRequiresAccount): the accounts here are stand-ins.
+vi.mock("../lib/gaming/playerAccount", async (original) => ({
+  ...(await original<typeof import("../lib/gaming/playerAccount")>()),
+  supabasePlayerResolver: () => testPlayers,
+}));
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -247,9 +255,9 @@ describe("duel room storage backstops (constraints under the rules)", () => {
     expect((await admin.from("duel_questions").insert(base)).error?.code).toBe("23505");
   });
 
-  it("keeps a room to 5 or 10 questions, whoever writes to the table", async () => {
+  it("keeps a room to 5, 10, 15 or 20 questions, whoever writes to the table", async () => {
     const { roomId } = await playingRoom();
-    for (const count of [0, 4, 7, 11]) {
+    for (const count of [0, 4, 7, 11, 16, 25]) {
       const update = await admin.from("duel_rooms").update({ question_count: count }).eq("duel_room_id", roomId);
       expect(update.error?.code, String(count)).toBe("23514");
       const insert = await admin
@@ -257,8 +265,10 @@ describe("duel room storage backstops (constraints under the rules)", () => {
         .insert({ room_code: duelCode(), category: MATH_CATEGORY_KEY, question_count: count });
       expect(insert.error?.code, String(count)).toBe("23514");
     }
-    ok(await admin.from("duel_rooms").update({ question_count: 10 }).eq("duel_room_id", roomId));
-    expect((await repo.readRoom(roomId)).room.questionCount).toBe(10);
+    for (const count of [10, 15, 20]) {
+      ok(await admin.from("duel_rooms").update({ question_count: count }).eq("duel_room_id", roomId));
+      expect((await repo.readRoom(roomId)).room.questionCount).toBe(count);
+    }
   });
 
   it("keeps a picture to an opaque file name, in the bank and in a round", async () => {
@@ -489,7 +499,7 @@ describe("the arithmetic through the routes against the database", () => {
   const request = (method: "GET" | "POST", token?: string, body?: unknown) =>
     new Request("http://localhost/api/duel", {
       method,
-      headers: { "content-type": "application/json", ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
+      headers: { "content-type": "application/json", ...signedAs(body), ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   const json = async (response: Response) => ({ status: response.status, body: (await response.json()) as any });
@@ -554,7 +564,7 @@ describe("the routes against the database", () => {
   const request = (method: string, token?: string, body?: unknown) =>
     new Request("http://localhost/api/duel", {
       method,
-      headers: token ? { [DUEL_TOKEN_HEADER]: token } : {},
+      headers: { ...signedAs(body), ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   const json = async (response: Response) => ({ status: response.status, body: (await response.json()) as any });

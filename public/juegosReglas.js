@@ -132,11 +132,11 @@
       },
       duelo: {
         name: "el Duelo de preguntas",
-        lead: "Dos personas, cada una en su teléfono. No hace falta cuenta.",
+        lead: "Dos personas, cada una en su teléfono y con su cuenta URBANO.",
         sections: [
           { title: "Antes de empezar", numbered: true, lines: [
-            "Quien crea el duelo elige la categoría y cuántas preguntas: 5 o 10.",
-            "Envía el enlace a su rival, que entra, escribe su nombre y toca «Aceptar el reto».",
+            "Quien crea el duelo elige la categoría y cuántas preguntas: 5, 10, 15 o 20.",
+            "Envía el enlace a su rival, que entra con su cuenta y toca «Aceptar el reto».",
             "Cuando los dos tocan «¡Vamos!», empieza."
           ] },
           { title: "Cada pregunta", lines: [

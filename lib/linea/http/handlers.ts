@@ -1,3 +1,4 @@
+import { playerOrRefusal, type ResolvePlayer } from "../../gaming/playerAccount";
 import type { LineaService } from "../service";
 import { LineaError, type LineaErrorCode } from "../types";
 
@@ -5,7 +6,8 @@ import { LineaError, type LineaErrorCode } from "../types";
  * The HTTP face of the line games. Transport only: the routes under
  * app/api/linea are one-line wrappers.
  *
- * No account. After create and join, the caller is whoever holds the token in
+ * Create and join need a signed-in account (lib/gaming/playerAccount.ts), which plays
+ * under its own name. After that, the caller is whoever holds the token in
  * the X-Linea-Token header; it never travels in a URL.
  */
 
@@ -13,6 +15,8 @@ export const LINEA_TOKEN_HEADER = "x-linea-token";
 
 export interface LineaHttpEnv {
   service: LineaService;
+  /** The account behind create and join. */
+  player: ResolvePlayer;
   logError?: (message: string, error: unknown) => void;
 }
 
@@ -74,10 +78,12 @@ async function withBody(
 
 const tokenOf = (request: Request) => request.headers.get(LINEA_TOKEN_HEADER);
 
-/** POST /api/linea/rooms { displayName, game } */
+/** POST /api/linea/rooms { game }, signed in */
 export async function createLineaRoom(env: LineaHttpEnv, request: Request): Promise<Response> {
   return withBody(env, "CREATE_LINEA_ROOM", request, async (body) => {
-    const entry = await env.service.createRoom({ displayName: body.displayName, game: body.game });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.createRoom({ displayName: player.displayName, game: body.game });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }
@@ -87,10 +93,12 @@ export async function previewLineaRoom(env: LineaHttpEnv, roomCode: string): Pro
   return answer(env, "PREVIEW_LINEA_ROOM", async () => jsonResponse(await env.service.preview(roomCode), 200));
 }
 
-/** POST /api/linea/rooms/[code]/join { displayName } */
+/** POST /api/linea/rooms/[code]/join, signed in */
 export async function joinLineaRoom(env: LineaHttpEnv, request: Request, roomCode: string): Promise<Response> {
   return withBody(env, "JOIN_LINEA_ROOM", request, async (body) => {
-    const entry = await env.service.joinRoom({ roomCode, displayName: body.displayName });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }
