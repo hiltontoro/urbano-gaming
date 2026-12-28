@@ -34,5 +34,7 @@ export async function GET() {
     );
   }
 
-  return NextResponse.json({ supabaseUrl, supabaseAnonKey, ...(process.env.URBANO_QUICK_ENTRY === "enabled" ? { quickRegistration: true } : {}) }, { headers: { "Cache-Control": "no-store" } });
+  // These are public values that change only with a deployment, so the browser (and the edge) may keep them for ten minutes: moving
+  // from one page to another then does not wait for this answer again. The error above is never kept.
+  return NextResponse.json({ supabaseUrl, supabaseAnonKey, ...(process.env.URBANO_QUICK_ENTRY === "enabled" ? { quickRegistration: true } : {}) }, { headers: { "Cache-Control": "public, max-age=600, s-maxage=600" } });
 }

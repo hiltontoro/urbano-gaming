@@ -4263,7 +4263,13 @@ if (!activeHostRuntimeType) {
     // Another person, or signed out: the tables listed for the one before go at once.
     if (UrbanoAuth.onIdentityReset) UrbanoAuth.onIdentityReset(function () { clearMyTables(); showHostSignIn(true); refreshTournamentOption(null); }).catch(function () {});
     UrbanoAuth.onIdentityChange(followHost).catch(function () {});
-    UrbanoAuth.getState().then(followHost).catch(function () {});
+    UrbanoAuth.getState({ remembered: true }).then(followHost).catch(function () {});
+    // What was answered from this tab's memory did not hold: ask again, and if the account cannot be read, bring the sign-in back.
+    if (UrbanoAuth.onRememberedMemberWrong) {
+      UrbanoAuth.onRememberedMemberWrong(function () {
+        UrbanoAuth.getState().then(followHost, function () { document.getElementById("host-signin-box").hidden = false; });
+      });
+    }
   }
 </script>
 <script src="/pokerReglas.js"></script>

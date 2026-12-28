@@ -38,6 +38,17 @@ describe("GET /api/gaming/config — service_role exposure boundary", () => {
     expect(rawBody.toLowerCase()).not.toContain("servicerole");
   });
 
+  it("lets the browser keep the public values for ten minutes, and never keeps an error", async () => {
+    process.env.SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_ANON_KEY = "anon-key-value";
+    expect((await GET()).headers.get("cache-control")).toBe("public, max-age=600, s-maxage=600");
+
+    delete process.env.SUPABASE_ANON_KEY;
+    const refused = await GET();
+    expect(refused.status).toBe(500);
+    expect(refused.headers.get("cache-control") ?? "").not.toMatch(/max-?age/);
+  });
+
   it("returns 500 and no config fields when browser-safe configuration is unset", async () => {
     delete process.env.SUPABASE_URL;
     delete process.env.SUPABASE_ANON_KEY;

@@ -61,11 +61,14 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
 
   let member = options.member ?? null;
   const watchers: Array<(state: unknown) => void> = [];
+  const wrongs: Array<() => void> = [];
+  let readable = true;
   const identity = () =>
     member ? { status: "authenticated", gamingMemberId: member } : { status: options.profileUnfinished ? "profile_incomplete" : "unauthenticated" };
   const attached: string[] = [];
   win.__auth = {
-    getState: async () => identity(),
+    getState: async () => { if (!readable) throw new Error("unreadable"); return identity(); },
+    onRememberedMemberWrong: (callback: () => void) => { wrongs.push(callback); },
     onIdentityChange: async (callback: (state: unknown) => void) => { watchers.push(callback); },
     onIdentityReset: async () => {},
     getAccessToken: async () => (member ? "token-" + member : null),
@@ -115,6 +118,11 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
       page.enter();
       await until(() => doc.querySelectorAll("#board .pl-row .pl-tile.hit, #board .pl-row .pl-tile.near, #board .pl-row .pl-tile.miss").length > before, "the marks of " + word);
     },
+    /** What the page was told from memory cannot be confirmed: asking again fails. */
+    rememberedWrong() {
+      readable = false;
+      wrongs.forEach((callback) => callback());
+    },
     signIn(id: string | null) {
       member = id;
       watchers.forEach((watcher) => watcher(identity()));
@@ -141,6 +149,15 @@ describe("URBANO Palabra, signed out", () => {
     page.doc.getElementById("btn-signin")!.addEventListener("click", () => { pressed += 1; });
     page.node("btn-gate").click();
     expect(pressed).toBe(1);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("asks for the account again when what was remembered cannot be confirmed", async () => {
+    const page = await open({ member: "ana" });
+    await page.ready();
+    page.rememberedWrong();
+    await until(() => !page.node("gate").hidden, "the gate");
+    expect(page.node("keys").hidden).toBe(true);
     expect(page.errors).toEqual([]);
   });
 

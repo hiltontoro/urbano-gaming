@@ -108,9 +108,12 @@ async function open(game: "towers" | "rutas", back: Server, options: { member?: 
   let member: Member = options.member ?? null;
   const watchers: Array<(state: unknown) => void> = [];
   const resets: Array<() => void> = [];
+  const wrongs: Array<() => void> = [];
+  let readable = true;
   const identity = () => (member ? { status: "authenticated", gamingMemberId: member.id } : { status: "unauthenticated" });
   win.UrbanoAuth = {
-    getState: async () => identity(),
+    getState: async () => { if (!readable) throw new Error("unreadable"); return identity(); },
+    onRememberedMemberWrong: (callback: () => void) => { wrongs.push(callback); },
     onIdentityChange: async (callback: (state: unknown) => void) => { watchers.push(callback); },
     onIdentityReset: async (callback: () => void) => { resets.push(callback); },
     getAccessToken: async () => (member ? "token-" + member.id : null),
@@ -141,6 +144,11 @@ async function open(game: "towers" | "rutas", back: Server, options: { member?: 
     /** The person changed and who is here now is not known yet. */
     personChanged() {
       resets.forEach((callback) => callback());
+    },
+    /** What the page was told from memory cannot be confirmed: asking again fails. */
+    rememberedWrong() {
+      readable = false;
+      wrongs.forEach((callback) => callback());
     },
     signIn(next: Member) {
       member = next;
@@ -286,6 +294,14 @@ describe("Towers, level by level", () => {
     page.personChanged();
     expect(page.text(".lv-play")).toBe("Play level 1");
     expect(page.text(".lv-account")).toContain("Sign in to keep it in your profile.");
+  });
+
+  it("stops treating someone as signed in when the account told from memory cannot be read", async () => {
+    const back = server();
+    const page = await open("towers", back, { member: { id: "ana" } });
+    expect(page.text(".lv-account")).toContain("Your progress is saved in your profile.");
+    page.rememberedWrong();
+    await until(() => page.text(".lv-account").includes("Sign in to keep it in your profile."), "the signed-out line");
   });
 
   it("is not stopped from saving by a damaged entry on the device", async () => {
