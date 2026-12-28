@@ -37,7 +37,8 @@ import { resolveGamingAuth, SupabaseAuthUserVerifier } from "@/lib/gaming/auth";
  * A table with history (poker_tables.records_history) seats only signed-in members: the caller's Authorization bearer token
  * is read for THOSE tables only, the seat carries the member's own name (displayName may be left out), and a member who
  * already holds a seat there is answered with that same seat. An ordinary table looks at the Authorization header only when
- * it would refuse the name, to let an account sit down under its own; the seat is never tied to the account.
+ * it would refuse the name, to let an account sit down under its own or, when the refused name is the account's own and is already
+ * seated (a closed tab lost the key of that seat), as "Name 2"; the seat is never tied to the account.
  */
 export async function POST(
   request: Request,
