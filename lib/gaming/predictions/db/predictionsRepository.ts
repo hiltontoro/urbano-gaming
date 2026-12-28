@@ -16,6 +16,7 @@ import type {
   PrizeQualificationDetailRecord,
   LeaderboardEntry,
   PredictionContract,
+  TeamSport,
 } from "../types";
 import type { ProgressiveAnswers } from "../prizeLadder";
 
@@ -23,11 +24,25 @@ import type { ProgressiveAnswers } from "../prizeLadder";
  * Soccer Predictions persistence boundary — its own interface, parallel
  * to lib/session/db/sessionRepository.ts, never merged with it.
  */
+export interface NbaPredictionWrite {
+  matchId: string;
+  gamingMemberId: string;
+  venueActivationId: string;
+  answers: unknown;
+  offerDigest: string | null;
+  geoVerifiedAt: string;
+  measuredDistanceMeters: number;
+  reportedAccuracyMeters: number | null;
+  geoEligible: boolean;
+}
+
 export interface PredictionsRepository {
+  upsertNbaPrediction(input: NbaPredictionWrite): Promise<PredictionRecord>;
+
   // Teams + Players (roster model — smallest v1 capability, no league
   // management, no sports-data-provider integration; a future provider
   // seam maps into these same stable internal ids, never becomes them)
-  createTeam(input: { name: string }): Promise<TeamRecord>;
+  createTeam(input: { name: string; sport?: TeamSport }): Promise<TeamRecord>;
   getTeamById(teamId: string): Promise<TeamRecord | null>;
   listTeams(): Promise<TeamRecord[]>;
 

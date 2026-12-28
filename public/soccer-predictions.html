@@ -120,6 +120,15 @@
   .sport-tile[aria-pressed="true"] { border-color: var(--exp-purple); background: rgba(124, 58, 237, 0.18); box-shadow: 0 0 22px rgba(124, 58, 237, 0.45); }
   .sport-tile[aria-pressed="true"] svg { color: #c4b5fd; }
   .sport-tile:disabled { color: #7d786e; }
+  [data-nba-form] fieldset { border: 0; margin: 14px 0 0; padding: 0; display: grid; gap: 14px; text-align: left; }
+  [data-nba-form] label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; }
+  [data-nba-form] label[hidden] { display: none; }
+  [data-nba-form] select { width: 100%; min-height: 46px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(124, 58, 237, 0.45); background: #141218; color: inherit; font: inherit; font-size: 16px; font-weight: 400; }
+  [data-nba-form] select:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  [data-nba-form] ul, [data-nba-summary] ul { margin: 0; padding-left: 18px; }
+  [data-nba-form] p { margin: 0; font-size: 13px; }
+  [data-nba-summary] { text-align: left; }
+  .content[data-sport="basketball"] #lineup-upcoming { display: none; }
   .sport-tile:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
   .sport-name { overflow-wrap: anywhere; }
   .sport-soon { font-size: 9px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
@@ -2806,6 +2815,220 @@ function threeLegalBlocks(host, blocks) {
     } else throw new Error("Unknown legal block");
   }
 }
+// The conditions of a match's forms: shown in full, accepted with the sending. `open()` says whether the form itself can send.
+function matchConditions(match, conditions, submit, open) {
+  let legal = null, textReady = false, checks = [], ageChecks = [];
+  const ready = () => open() && textReady && !!legal && legal.published === true && checks.every(x => x.checked) && ageChecks.every(x => x.checked);
+  async function load() {
+    legal = null; textReady = false; checks = []; ageChecks = []; submit.disabled = true; conditions.replaceChildren();
+    setText(conditions, "legal.loading");
+    try {
+      const r = await authedFetch("/api/gaming/legal/acceptances?matchId=" + encodeURIComponent(match.matchId));
+      conditions.removeAttribute("data-i18n"); conditions.replaceChildren();
+      if (r.status !== 200 || !r.json || !Array.isArray(r.json.documents)) throw new Error("legal");
+      legal = r.json;
+      if (!legal.published) { setText(conditions, "legal.notPublished"); return; }
+      const fullDocuments = await Promise.all(legal.documents.map(async d => {
+        const query = new URLSearchParams({ version: d.version });
+        if (d.scope && d.scope.kind === "EVENT") query.set("kickoffAt", d.scope.kickoffAt);
+        const full = await authedFetch("/api/gaming/legal/documents/" + encodeURIComponent(d.key) + "?" + query.toString());
+        const doc = full.json && full.json.document;
+        if (full.status !== 200 || !doc || doc.key !== d.key || doc.version !== d.version || doc.sha256 !== d.sha256 || !Array.isArray(doc.blocks) || doc.blocks.length === 0) throw new Error("Legal text mismatch");
+        return doc;
+      }));
+      for (const [index, d] of legal.documents.entries()) {
+        const row = document.createElement("div"), link = document.createElement("a");
+        link.textContent = d.title; link.target = "_blank"; link.rel = "noopener";
+        link.href = "/legal.html?doc=" + encodeURIComponent(d.key) + "&version=" + encodeURIComponent(d.version) + (d.scope && d.scope.kind === "EVENT" ? "&kickoffAt=" + encodeURIComponent(d.scope.kickoffAt) : "");
+        row.appendChild(link);
+        const fullText = document.createElement("article"); fullText.setAttribute("data-three-legal-document", d.key);
+        threeLegalBlocks(fullText, fullDocuments[index].blocks); row.appendChild(fullText);
+        if (!d.accepted) {
+          const label = document.createElement("label"), tick = document.createElement("input"), text = document.createElement("span"); tick.type = "checkbox";
+          setText(text, d.actType === "READ_ACKNOWLEDGMENT" ? "legal.ack" : "legal.accept", { title: d.title }); label.append(tick, text); row.appendChild(label); checks.push(tick);
+          tick.addEventListener("change", () => { submit.disabled = !ready(); });
+          if (d.needsAgeDeclaration) { const label = document.createElement("label"), age = document.createElement("input"), text = document.createElement("span"); age.type = "checkbox"; setText(text, "legal.age"); label.append(age, text); row.appendChild(label); ageChecks.push(age); age.addEventListener("change", () => { submit.disabled = !ready(); }); }
+        }
+        conditions.appendChild(row);
+      }
+      textReady = true; submit.disabled = !ready();
+    } catch (_) { legal = null; textReady = false; submit.disabled = true; conditions.removeAttribute("data-i18n"); conditions.replaceChildren(); const note = document.createElement("p"); setText(note, "legal.loadFailed"); const retry = threeNode("button", "Reintentar", "Retry"); retry.type = "button"; retry.addEventListener("click", load); conditions.append(note, retry); }
+  }
+  async function accept(message) {
+    const missing = legal.documents.filter(d => !d.accepted);
+    if (!missing.length) return true;
+    const accepted = await authedFetch("/api/gaming/legal/acceptances", { method: "POST", body: JSON.stringify({ matchId: match.matchId, acceptances: missing.map(d => Object.assign({ documentKey: d.key, documentVersion: d.version, contentSha256: d.sha256 }, d.needsAgeDeclaration ? { ageDeclared18: true } : {})) }) });
+    if (![200, 201].includes(accepted.status) || !accepted.json || !Array.isArray(accepted.json.documents)) { setText(message, "legal.saveFailed"); await load(); return false; }
+    legal = accepted.json;
+    if (legal.published !== true || legal.documents.some(d => !d.accepted)) { setText(message, "legal.needAll"); await load(); return false; }
+    return true;
+  }
+  return { ready, load, accept };
+}
+
+// --- NBA -------------------------------------------------------------------------------------------------------------------
+// The ranges mirror lib/gaming/predictions/nbaLadder.ts (a test compares them).
+const NBA_CONTRACT = "SCORE_NBA_WINNER_MARGIN_TOTAL_V1";
+const NBA_MARGINS = [["M1_3", "1–3"], ["M4_6", "4–6"], ["M7_9", "7–9"], ["M10_12", "10–12"], ["M13_15", "13–15"], ["M16_UP", "16+"]];
+const NBA_TOTALS = [["T_UP_TO_209", "≤209"], ["T210_219", "210–219"], ["T220_229", "220–229"], ["T230_239", "230–239"], ["T240_UP", "240+"]];
+const NBA_LEVELS = [["Ganador", "Winner"], ["Margen de victoria", "Winning margin"], ["Total de puntos", "Total points"]];
+const nbaRangeLabel = (list, key) => (list.find((entry) => entry[0] === key) || [key, key])[1];
+
+function nbaTeamNames(match) {
+  return { HOME: match.homeTeam ? match.homeTeam.name : t("pred.home"), AWAY: match.awayTeam ? match.awayTeam.name : t("pred.away") };
+}
+
+// What was sent, and once there is a final result, which levels were right and what was won.
+function nbaSummary(match, mine) {
+  const saved = mine.prediction;
+  const box = document.createElement("div");
+  box.className = "mine-summary";
+  box.setAttribute("data-nba-summary", "");
+  if (!saved) { const note = document.createElement("p"); note.className = "msg"; setText(note, "pred.missed"); box.appendChild(note); return box; }
+  const names = nbaTeamNames(match);
+  const ev = mine.evaluation;
+  box.appendChild(threeNode("h3", "Tu participación", "Your entry"));
+  const rows = [["Ganador: " + names[saved.winner], "Winner: " + names[saved.winner], ev && ev.nbaWinnerCorrect]];
+  if (saved.attemptedLevel >= 2) rows.push(["Margen: " + nbaRangeLabel(NBA_MARGINS, saved.marginBand) + " puntos", "Margin: " + nbaRangeLabel(NBA_MARGINS, saved.marginBand) + " points", ev && ev.nbaMarginCorrect]);
+  if (saved.attemptedLevel >= 3) rows.push(["Total: " + nbaRangeLabel(NBA_TOTALS, saved.totalBand) + " puntos", "Total: " + nbaRangeLabel(NBA_TOTALS, saved.totalBand) + " points", ev && ev.nbaTotalCorrect]);
+  const list = document.createElement("ul");
+  list.className = "ladder-offers";
+  for (const [es, en, right] of rows) {
+    const mark = right === true ? "✓ " : right === false ? "✗ " : "";
+    list.appendChild(threeNode("li", mark + es, mark + en));
+  }
+  box.appendChild(list);
+  if (ev) {
+    const won = ev.ladderLevel;
+    const line = won >= 1 ? threeNode("p", "Ganaste el nivel " + won + " de " + saved.attemptedLevel + ".", "You won level " + won + " of " + saved.attemptedLevel + ".")
+      : threeNode("p", "Esta vez no acertaste.", "Not this time.");
+    line.className = won >= 1 ? "msg success" : "msg";
+    box.appendChild(line);
+    if (mine.qualification) box.appendChild(buildPrizeQualifiedLine(match, mine.qualification));
+  }
+  return box;
+}
+
+function renderNba(card, body, match, mine, authState, kickoffPassed) {
+  const saved = mine.prediction && mine.prediction.predictionContract === NBA_CONTRACT ? mine.prediction : null;
+  if (kickoffPassed || match.finalized) {
+    body.appendChild(nbaSummary(match, mine));
+    if (mine.qualification) markWinnerCard(card, match, mine.qualification);
+    return card;
+  }
+  const activations = (match.venueActivations || []).filter(a => a.enabled && a.venue && a.venue.active && a.offer && a.offer.available && a.offer.maxLevel <= 3);
+  if (saved) body.appendChild(nbaSummary(match, mine));
+  if (!activations.length) { const note = document.createElement("p"); note.className = "msg"; setText(note, "pred.ladder.noOffer"); body.appendChild(note); return card; }
+  const names = nbaTeamNames(match);
+  const form = document.createElement("form");
+  form.setAttribute("data-nba-form", "");
+  const fields = document.createElement("fieldset");
+  fields.style.minWidth = "0";
+  const pick = (name, es, en) => {
+    const label = threeNode("label", es, en), select = document.createElement("select");
+    select.name = name; label.appendChild(select); return { label, select };
+  };
+  const option = (select, value, node) => { node.value = value; select.appendChild(node); };
+  const plain = (text) => { const node = document.createElement("option"); node.textContent = text; return node; };
+  const venue = pick("venue", "Sede", "Venue");
+  for (const a of activations) option(venue.select, a.venueActivationId, plain(a.venue.name));
+  if (saved) { venue.select.value = saved.venueActivationId; venue.select.disabled = true; }
+  const offerList = document.createElement("ul");
+  const level = pick("attemptedLevel", "Hasta qué nivel querés participar", "Highest level you want to attempt");
+  const winner = pick("winner", "Nivel 1 · ¿Quién gana?", "Level 1 · Who wins?");
+  const margin = pick("marginBand", "Nivel 2 · ¿Por cuántos puntos?", "Level 2 · By how many points?");
+  const total = pick("totalBand", "Nivel 3 · Puntos entre los dos equipos", "Level 3 · Points of both teams together");
+  for (const [select, entries] of [[winner.select, [["HOME", names.HOME], ["AWAY", names.AWAY]]], [margin.select, NBA_MARGINS], [total.select, NBA_TOTALS]]) {
+    option(select, "", threeNode("option", "Elegí", "Choose"));
+    for (const [value, text] of entries) option(select, value, plain(text));
+    select.required = true;
+  }
+  if (saved) { winner.select.value = saved.winner; margin.select.value = saved.marginBand || ""; total.select.value = saved.totalBand || ""; }
+  fields.append(venue.label, offerList,
+    threeNode("p", "Ganás solo el premio del nivel más alto que aciertes en orden. La prórroga cuenta. Al enviar se comprueba que estés en la sede.", "You win only the prize of the highest level you get right in order. Overtime counts. Sending checks that you are at the venue."),
+    level.label, winner.label, margin.label, total.label);
+  const conditions = document.createElement("div"), message = document.createElement("p"), submit = threeNode("button", saved ? "Guardar cambios" : "Enviar predicción", saved ? "Save changes" : "Send prediction");
+  message.setAttribute("role", "status"); message.className = "msg"; submit.type = "submit"; submit.className = "btn-primary"; submit.disabled = true;
+  fields.append(conditions, submit); form.append(fields, message); body.appendChild(form);
+  let busy = false;
+  const current = () => activations.find(a => a.venueActivationId === venue.select.value);
+  function updateLevel() {
+    const n = Number(level.select.value);
+    margin.label.hidden = n < 2; margin.select.disabled = n < 2;
+    total.label.hidden = n < 3; total.select.disabled = n < 3;
+  }
+  function updateOffer() {
+    const a = current(); offerList.replaceChildren(); level.select.replaceChildren();
+    if (!a) return;
+    for (const item of a.offer.levels) {
+      const [es, en] = NBA_LEVELS[item.level - 1];
+      offerList.appendChild(threeNode("li", item.level + " · " + es + ": " + item.label, item.level + " · " + en + ": " + item.label));
+      option(level.select, String(item.level), threeNode("option", "Nivel " + item.level + " · " + es, "Level " + item.level + " · " + en));
+    }
+    level.select.value = String(saved && saved.attemptedLevel <= a.offer.maxLevel ? saved.attemptedLevel : 1);
+    updateLevel();
+  }
+  venue.select.addEventListener("change", updateOffer); level.select.addEventListener("change", updateLevel); updateOffer();
+  const gate = matchConditions(match, conditions, submit, () => !busy && !!current());
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault(); if (!gate.ready() || !form.reportValidity()) return;
+    const n = Number(level.select.value);
+    const payload = { attemptedLevel: n, winner: winner.select.value };
+    if (n >= 2) payload.marginBand = margin.select.value;
+    if (n >= 3) payload.totalBand = total.select.value;
+    busy = true; fields.disabled = true; setText(message, "pred.submitting");
+    try {
+      if (!(await gate.accept(message))) return;
+      const measured = await measurePosition();
+      if (!measured.ok) { setText(message, GEO_REASON_KEYS[measured.reason]); return; }
+      const activation = current();
+      const result = await authedFetch(`/api/gaming/predictions/matches/${match.matchId}/predict`, { method: "POST", body: JSON.stringify(Object.assign(payload, { venueActivationId: activation.venueActivationId, offerDigest: activation.offer.digest }, measured.position)) });
+      if (result.status === 201 && result.json && result.json.prediction) { await refresh(); return; }
+      if (result.json && result.json.error) setServerMessage(message, String(result.json.error)); else setText(message, "pred.failed");
+      if (result.json && String(result.json.code || "").startsWith("LEGAL_")) await gate.load();
+    } catch (_) { setText(message, "pred.failed"); }
+    finally { busy = false; fields.disabled = false; venue.select.disabled = !!saved; updateLevel(); submit.disabled = !gate.ready(); }
+  });
+  gate.load();
+  return card;
+}
+
+// --- Sports: the two that can be chosen. Basketball opens only when the server lists an NBA match. --------------------------------
+const sportOf = (match) => (match.predictionContract === NBA_CONTRACT ? "basketball" : "soccer");
+let chosenSport = "soccer";
+function applySport() {
+  const tiles = document.querySelectorAll(".sport-tile");
+  for (const tile of tiles) if (!tile.disabled) tile.setAttribute("aria-pressed", String(tile.dataset.sport === chosenSport));
+  content.setAttribute("data-sport", chosenSport);
+  const lineup = document.getElementById("cartelera-body");
+  if (!lineup) return;
+  const cards = [...lineup.querySelectorAll("[data-match-id]")];
+  for (const card of cards) card.hidden = card.getAttribute("data-card-sport") !== chosenSport;
+  // The "nothing here" line exists only while the chosen sport has no card among those of the other sport.
+  const none = lineup.querySelector("[data-sport-empty]");
+  const empty = cards.length > 0 && cards.every((card) => card.hidden);
+  if (none && !empty) none.remove();
+  if (!none && empty) {
+    const line = emptyState("pred.empty");
+    line.setAttribute("data-sport-empty", "");
+    lineup.appendChild(line);
+  }
+}
+function chooseSport(sport) {
+  chosenSport = sport;
+  applySport();
+}
+function offerSports(matches) {
+  const basketball = document.querySelector('.sport-tile[data-sport="basketball"]');
+  const listed = matches.some((match) => !match.cancelledAt && sportOf(match) === "basketball");
+  basketball.disabled = !listed;
+  basketball.querySelector(".sport-soon").hidden = listed;
+  if (!listed) { basketball.removeAttribute("aria-pressed"); chosenSport = "soccer"; }
+}
+for (const tile of document.querySelectorAll('.sport-tile[data-sport="soccer"], .sport-tile[data-sport="basketball"]')) {
+  tile.addEventListener("click", () => chooseSport(tile.dataset.sport));
+}
+
 function renderThreeQuestion(card, body, match, mine, authState, kickoffPassed) {
   const saved = mine.prediction && mine.prediction.predictionContract === THREE_QUESTION_CONTRACT ? mine.prediction : null;
   if (kickoffPassed || match.finalized) {
@@ -2854,7 +3077,7 @@ function renderThreeQuestion(card, body, match, mine, authState, kickoffPassed) 
   const conditions = document.createElement("div"), message = document.createElement("p"), submit = threeNode("button", saved ? "Guardar cambios" : "Enviar predicción", saved ? "Save changes" : "Send prediction");
   message.setAttribute("role", "status"); message.className = "msg"; submit.type = "submit"; submit.className = "btn-primary"; submit.disabled = true;
   fields.append(conditions, submit); form.append(fields, message); body.appendChild(form);
-  let legal = null, legalTextReady = false, busy = false, checks = [], ageChecks = [];
+  let busy = false;
   const currentActivation = () => activations.find(a => a.venueActivationId === venue.value);
   function updateLevel() {
     const n = Number(level.value); scorerGroup.hidden = n < 2; minuteGroup.hidden = n < 3;
@@ -2869,67 +3092,26 @@ function renderThreeQuestion(card, body, match, mine, authState, kickoffPassed) 
     updateLevel();
   }
   venue.addEventListener("change", updateOffer); level.addEventListener("change", updateLevel); updateOffer();
-  function ready() { return !busy && legalTextReady && currentActivation() && legal && legal.published === true && checks.every(x => x.checked) && ageChecks.every(x => x.checked); }
-  async function loadLegal() {
-    legal = null; legalTextReady = false; checks = []; ageChecks = []; submit.disabled = true; conditions.replaceChildren();
-    setText(conditions, "legal.loading");
-    try {
-      const r = await authedFetch("/api/gaming/legal/acceptances?matchId=" + encodeURIComponent(match.matchId));
-      conditions.removeAttribute("data-i18n"); conditions.replaceChildren();
-      if (r.status !== 200 || !r.json || !Array.isArray(r.json.documents)) throw new Error("legal");
-      legal = r.json;
-      if (!legal.published) { setText(conditions, "legal.notPublished"); return; }
-      const fullDocuments = await Promise.all(legal.documents.map(async d => {
-        const query = new URLSearchParams({ version: d.version });
-        if (d.scope && d.scope.kind === "EVENT") query.set("kickoffAt", d.scope.kickoffAt);
-        const full = await authedFetch("/api/gaming/legal/documents/" + encodeURIComponent(d.key) + "?" + query.toString());
-        const doc = full.json && full.json.document;
-        if (full.status !== 200 || !doc || doc.key !== d.key || doc.version !== d.version || doc.sha256 !== d.sha256 || !Array.isArray(doc.blocks) || doc.blocks.length === 0) throw new Error("Legal text mismatch");
-        return doc;
-      }));
-      for (const [index, d] of legal.documents.entries()) {
-        const row = document.createElement("div"), link = document.createElement("a");
-        link.textContent = d.title; link.target = "_blank"; link.rel = "noopener";
-        link.href = "/legal.html?doc=" + encodeURIComponent(d.key) + "&version=" + encodeURIComponent(d.version) + (d.scope && d.scope.kind === "EVENT" ? "&kickoffAt=" + encodeURIComponent(d.scope.kickoffAt) : "");
-        row.appendChild(link);
-        const fullText = document.createElement("article"); fullText.setAttribute("data-three-legal-document", d.key);
-        threeLegalBlocks(fullText, fullDocuments[index].blocks); row.appendChild(fullText);
-        if (!d.accepted) {
-          const label = document.createElement("label"), tick = document.createElement("input"), text = document.createElement("span"); tick.type = "checkbox";
-          setText(text, d.actType === "READ_ACKNOWLEDGMENT" ? "legal.ack" : "legal.accept", { title: d.title }); label.append(tick, text); row.appendChild(label); checks.push(tick);
-          tick.addEventListener("change", () => { submit.disabled = !ready(); });
-          if (d.needsAgeDeclaration) { const label = document.createElement("label"), age = document.createElement("input"), text = document.createElement("span"); age.type = "checkbox"; setText(text, "legal.age"); label.append(age, text); row.appendChild(label); ageChecks.push(age); age.addEventListener("change", () => { submit.disabled = !ready(); }); }
-        }
-        conditions.appendChild(row);
-      }
-      legalTextReady = true; submit.disabled = !ready();
-    } catch (_) { legal = null; legalTextReady = false; submit.disabled = true; conditions.removeAttribute("data-i18n"); conditions.replaceChildren(); const note = document.createElement("p"); setText(note, "legal.loadFailed"); const retry = threeNode("button", "Reintentar", "Retry"); retry.type = "button"; retry.addEventListener("click", loadLegal); conditions.append(note, retry); }
-  }
+  const gate = matchConditions(match, conditions, submit, () => !busy && !!currentActivation());
   form.addEventListener("submit", async event => {
-    event.preventDefault(); if (!ready() || !form.reportValidity()) return;
+    event.preventDefault(); if (!gate.ready() || !form.reportValidity()) return;
     let payload;
     try { payload = threeQuestionPayload({ home: home.value, away: away.value, scorer: scorer.value, minute: minute.value, stoppage: stoppage.value }, Number(level.value), match); }
     catch (_) { threeText(message, "Revisá el marcador, el goleador y el minuto. Para niveles 2 y 3 debe haber goles y el jugador debe pertenecer a un equipo al que le pronosticás al menos uno.", "Check the score, goalscorer and minute. Levels 2 and 3 require goals and a player whose team you predict to score."); return; }
     busy = true; fields.disabled = true; setText(message, "pred.submitting");
     try {
-      const missing = legal.documents.filter(d => !d.accepted);
-      if (missing.length) {
-        const accepted = await authedFetch("/api/gaming/legal/acceptances", { method: "POST", body: JSON.stringify({ matchId: match.matchId, acceptances: missing.map(d => Object.assign({ documentKey: d.key, documentVersion: d.version, contentSha256: d.sha256 }, d.needsAgeDeclaration ? { ageDeclared18: true } : {})) }) });
-        if (![200, 201].includes(accepted.status) || !accepted.json || !Array.isArray(accepted.json.documents)) { setText(message, "legal.saveFailed"); await loadLegal(); return; }
-        legal = accepted.json;
-        if (legal.published !== true || legal.documents.some(d => !d.accepted)) { setText(message, "legal.needAll"); await loadLegal(); return; }
-      }
+      if (!(await gate.accept(message))) return;
       const measured = await measurePosition();
       if (!measured.ok) { setText(message, GEO_REASON_KEYS[measured.reason]); return; }
       const activation = currentActivation();
       const result = await authedFetch(`/api/gaming/predictions/matches/${match.matchId}/predict`, { method: "POST", body: JSON.stringify(Object.assign(payload, { venueActivationId: activation.venueActivationId, offerDigest: activation.offer.digest }, measured.position)) });
       if (result.status === 201 && result.json && result.json.prediction) { await refresh(); return; }
       if (result.json && result.json.error) setServerMessage(message, String(result.json.error)); else setText(message, "pred.failed");
-      if (result.json && String(result.json.code || "").startsWith("LEGAL_")) await loadLegal();
+      if (result.json && String(result.json.code || "").startsWith("LEGAL_")) await gate.load();
     } catch (_) { setText(message, "pred.failed"); }
-    finally { busy = false; fields.disabled = false; venue.disabled = !!saved; updateLevel(); submit.disabled = !ready(); }
+    finally { busy = false; fields.disabled = false; venue.disabled = !!saved; updateLevel(); submit.disabled = !gate.ready(); }
   });
-  loadLegal();
+  gate.load();
   return card;
 }
 
@@ -2954,7 +3136,7 @@ async function renderMatch(match) {
   const homeClub = match.homeTeam ? ` data-club="${homeTeamName}"` : "";
   const awayClub = match.awayTeam ? ` data-club="${awayTeamName}"` : "";
 
-  const card = el(`<div class="card accent" data-match-id="${esc(match.matchId)}">
+  const card = el(`<div class="card accent" data-match-id="${esc(match.matchId)}" data-card-sport="${sportOf(match)}">
     <div class="match-teams"><span class="team-label" data-side="home"${homeClub}>${homeTeamName}</span><span class="match-vs" ${ix("pred.vs")}>${tx("pred.vs")}</span><span class="team-label" data-side="away"${awayClub}>${awayTeamName}</span></div>
     <div class="match-meta"><span>${esc(match.competition)}</span></div>
     <div class="match-times" data-match-times></div>
@@ -3032,6 +3214,11 @@ async function renderMatch(match) {
   if (match.predictionContract === THREE_QUESTION_CONTRACT) {
     if (!mineRead) { body.appendChild(loadErrorBlock("pred.err.mine", false)); return card; }
     return renderThreeQuestion(card, body, match, mine, authState, kickoffPassed);
+  }
+
+  if (match.predictionContract === NBA_CONTRACT) {
+    if (!mineRead) { body.appendChild(loadErrorBlock("pred.err.mine", false)); return card; }
+    return renderNba(card, body, match, mine, authState, kickoffPassed);
   }
 
   if (match.predictionContract === "PROGRESSIVE_LADDER_V1") {
@@ -3318,8 +3505,11 @@ async function refresh() {
   if (generation !== renderGeneration) return false;
 
   stopUpcoming();
+  offerSports(matches);
   content.replaceChildren(buildLineup(lineupCards), buildHistory(historyCards), buildCrestsNote());
-  startUpcoming(matches);
+  applySport();
+  // The preselection is football's; NBA matches never enter it.
+  startUpcoming(matches.filter((match) => sportOf(match) === "soccer"));
   goToHashSection();
   return true;
 }
@@ -3413,7 +3603,7 @@ function buildLineup(cards) {
   // The preselection (matches that are only announced). It stays hidden until the list has something to say, and it only ever lists matches the
   // server does not have open: the others are cards above.
   const upcoming = buildPanel("upcoming", {
-    level: 3, titleKey: "pred.lineup.upcomingTitle", openByDefault: !cards.length, // nothing open to predict: the coming matches are what there is to see
+    level: 3, titleKey: "pred.lineup.upcomingTitle", openByDefault: !cards.some((card) => card.getAttribute("data-card-sport") === "soccer"), // nothing open to predict: the coming matches are what there is to see
     badge: `<span class="upcoming-chip upcoming-soon" ${ix("upcoming.state.next")}>${tx("upcoming.state.next")}</span>`,
   });
   upcoming.id = "lineup-upcoming";
@@ -3524,6 +3714,7 @@ function resumeIntent(state) {
   if (!intent || (intent.kind !== "predict" && intent.kind !== "view")) return;
   const card = [...content.querySelectorAll("[data-match-id]")].find((c) => c.getAttribute("data-match-id") === String(intent.matchId));
   if (!card) return;
+  if (card.closest("#cartelera")) chooseSport(card.getAttribute("data-card-sport"));
   const part = card.closest("section");
   if (part) setPanel(part.id, true); // the match they came for is not left inside a closed card
   if (typeof card.scrollIntoView === "function") card.scrollIntoView({ block: "center" });

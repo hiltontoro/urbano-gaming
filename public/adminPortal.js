@@ -471,6 +471,7 @@
           homeId: value.homeTeamId,
           awayId: value.awayTeamId,
           competition: clean(value.competition),
+          nba: value.predictionContract === "SCORE_NBA_WINNER_MARGIN_TOTAL_V1",
           kickoff: Date.parse(value.kickoffAt),
           cancelled: !!value.cancelledAt,
           finalized: value.finalized === true,
@@ -682,6 +683,7 @@
     const goalsInput = (id, label) => node("input", null, { id, type: "text", inputmode: "numeric", autocomplete: "off", "aria-label": label, class: "goals-input" });
     const homeInput = goalsInput("r-home", "Goles del local");
     const awayInput = goalsInput("r-away", "Goles del visitante");
+    const resultNote = node("p", "", { id: "result-note", class: "muted" });
     const scoreRow = node("div", null, { class: "scoreline" });
     scoreRow.append(homeName, homeInput, node("span", "–"), awayInput, awayName);
     const goalsList = node("div", null, { id: "goals" });
@@ -696,7 +698,7 @@
     const resultMessage = live("result-message", { tabindex: "-1" });
     resultBox.append(
       node("h2", "2. Resultado y goleadores", { id: "result-title" }),
-      node("p", "Marcador a los 90 minutos más el tiempo agregado.", { class: "muted" }),
+      resultNote,
       resultState,
       scoreRow,
       goalsList,
@@ -827,6 +829,7 @@
       say(resultState, "Cargando resultado…");
       paint();
 
+      if (current.nba) roster = []; // an NBA result is only the final points
       if (!roster) {
         const rosters = [];
         for (const teamId of [current.homeId, current.awayId]) {
@@ -871,7 +874,7 @@
       const parts = [];
       if (result.finalized) parts.push("Resultado finalizado: " + scoreline(match, result.finalized) + ".");
       if (result.draft) parts.push("Hay un borrador guardado" + (result.draft.correction ? " que corrige el resultado" : "") + ": " + scoreline(match, result.draft) + ".");
-      else if (result.finalized) parts.push("Para corregirlo, cambia los datos, escribe el motivo y finaliza.");
+      else if (result.finalized) parts.push(match.nba ? "Por ahora un resultado finalizado de la NBA no se puede corregir." : "Para corregirlo, cambia los datos, escribe el motivo y finaliza.");
       else parts.push("Todavía no hay resultado.");
       say(resultState, parts.join(" "));
     }
@@ -949,7 +952,9 @@
         form.goals.push(goal);
       });
       // The goals up to minute 90 (plus added time) must add up to the score; an own goal counts for the other team.
-      if (!form.problem) {
+      if (match.nba) {
+        if (!form.problem && form.home === form.away) fail("Un juego de la NBA no termina empatado. Escribe el marcador final, con la prórroga.");
+      } else if (!form.problem) {
         const credited = { [match.homeId]: 0, [match.awayId]: 0 };
         form.goals.forEach((goal) => {
           const scorer = roster.find((p) => p.id === goal.scorer);
@@ -983,15 +988,21 @@
       if (!match) return;
       homeName.textContent = teamName(match.homeId);
       awayName.textContent = teamName(match.awayId);
-      const editable = !!result && !!roster && canWrite && !doubtful;
+      // A closed NBA result stays as it is: there is no correction yet.
+      const closed = match.nba && !!(result && result.finalized);
+      const editable = !!result && !!roster && canWrite && !doubtful && !closed;
+      resultBox.querySelector("#result-title").textContent = match.nba ? "2. Resultado" : "2. Resultado y goleadores";
+      resultNote.textContent = match.nba ? "Puntos finales, contando la prórroga." : "Marcador a los 90 minutos más el tiempo agregado.";
+      homeInput.setAttribute("aria-label", match.nba ? "Puntos del local" : "Goles del local");
+      awayInput.setAttribute("aria-label", match.nba ? "Puntos del visitante" : "Goles del visitante");
       resultBox.querySelectorAll(".scoreline input, #goals input, #goals select, #r-reason").forEach((field) => (field.disabled = !editable || writing));
       resultBox.querySelectorAll(".goal-remove").forEach((remove) => (remove.hidden = !editable));
       scoreRow.hidden = !result;
-      goalsList.hidden = !result;
-      addGoal.hidden = !editable;
+      goalsList.hidden = !result || match.nba;
+      addGoal.hidden = !editable || match.nba;
       block(addGoal, writing);
       const correcting = !!(result && result.finalized);
-      reasonBox.hidden = !(correcting && canFinalize && !doubtful);
+      reasonBox.hidden = !(correcting && canFinalize && !doubtful && !match.nba);
       saveButton.hidden = !editable;
       finalizeButton.hidden = !(editable && canFinalize);
       finalizeButton.textContent = correcting ? "Finalizar corrección" : "Finalizar resultado";
@@ -1153,7 +1164,8 @@
           ? draft.goals.slice().sort((a, b) => a.minute - b.minute).map((g) => "  " + minuteText(g) + " " + playerName(g.scorer) + (g.own ? " (autogol)" : "")).join("\n")
           : "  Sin goles";
         const question =
-          (correction ? "¿Finalizar esta CORRECCIÓN?" : "¿Finalizar este resultado?") + "\n\n" + scoreline(current, draft) + "\n" + goals + "\n\n" +
+          (correction ? "¿Finalizar esta CORRECCIÓN?" : "¿Finalizar este resultado?") + "\n\n" + scoreline(current, draft) + "\n" +
+          (current.nba ? "Un resultado de la NBA no se puede corregir después." : goals) + "\n\n" +
           (correction ? "Motivo: " + reason + "\n\n" : "") + prizeNote() + "Los pronósticos se califican y los ganadores se crean en el momento.";
         if (!window.confirm(question)) return say(resultMessage, "No se finalizó nada. El borrador quedó guardado.");
 
