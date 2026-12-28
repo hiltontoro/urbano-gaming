@@ -303,6 +303,7 @@
     root: $('levels'),
     onPlay: function (unused, number) { startLevel(number); },
     onDraw: drawEndless,
+    aside: $('endless'),
   });
   drawEndless();
   $('btn-endless').addEventListener('click', startEndless);

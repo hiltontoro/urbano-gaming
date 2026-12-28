@@ -173,6 +173,10 @@ describe("a guest", () => {
     expect(page.node("btn-undo").disabled).toBe(true);
     expect(stored(page.win, "urbano.puzzles.guest")).toEqual({ sumazo: { [FIRST.scenarioId]: { moves: SOLUTION.length, path: SOLUTION } } });
     expect(page.doc.querySelector(".lv-count")!.textContent).toBe("1 of 60 levels solved");
+    // the endless game stays above the numbered levels through every redraw of the list, once
+    expect(page.doc.querySelectorAll("#btn-endless")).toHaveLength(1);
+    const firstGroup = page.doc.querySelector("#levels .lv-group")!;
+    expect(page.node("endless").compareDocumentPosition(firstGroup) & page.win.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     page.node("btn-next").click();
     expect(page.text("level-title")).toBe("Level 2");
     expect(page.node("banner").hidden).toBe(true);

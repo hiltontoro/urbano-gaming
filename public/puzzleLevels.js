@@ -66,7 +66,10 @@
     return node;
   }
 
-  /** options: { game: 'towers' | 'rutas' | 'sumazo', root: element to draw the list in, onPlay: function (level, number), onDraw: function () } */
+  /**
+   * options: { game: 'towers' | 'rutas' | 'sumazo', root: element to draw the list in, onPlay: function (level, number),
+   *            onDraw: function (), aside: element of the page's own, shown above the numbered levels }
+   */
   function create(options) {
     var game = options.game;
     var root = options.root;
@@ -319,6 +322,11 @@
       if (options.onDraw) options.onDraw();
     }
 
+    /** Something of the page's own (Sumazo's endless mode), kept where it is seen without passing the whole list. */
+    function drawAside() {
+      if (options.aside) root.appendChild(options.aside);
+    }
+
     function drawList() {
       root.textContent = '';
       if (load === 'failed') {
@@ -327,10 +335,12 @@
         retry.type = 'button';
         retry.setAttribute('data-retry', '');
         root.appendChild(retry);
+        drawAside();
         return;
       }
       if (load === 'loading' || member === undefined) {
         root.appendChild(element('p', 'lv-note', 'Loading levels…'));
+        drawAside();
         return;
       }
       var solved = solvedMap();
@@ -353,6 +363,7 @@
         root.appendChild(element('p', 'lv-done', 'You solved every level! More are on the way.'));
       }
       root.appendChild(accountLine());
+      drawAside();
 
       for (var first = 1; first <= levels.length; first += PER_GROUP) {
         var last = Math.min(first + PER_GROUP - 1, levels.length);

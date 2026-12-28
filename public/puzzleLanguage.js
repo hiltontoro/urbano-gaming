@@ -48,7 +48,7 @@
     'This Towers move is not legal.':'Ese movimiento no se puede hacer.',
     // URBANO Sumazo for one player (public/sumazo.html).
     'Join equal numbers until you reach the target.':'Juntá números iguales hasta llegar a la meta.',
-    'Endless mode':'Modo sin fin','Join equal numbers until no pairs are left. How far can you get?':'Juntá números iguales hasta que no queden parejas. ¿Hasta dónde llegás?',
+    'Endless mode':'Modo sin fin','Play until no pairs are left.':'Jugás hasta que no queden parejas.',
     'Play endless':'Jugar sin fin','Continue your game':'Seguir tu partida','Endless':'Sin fin',
     'Target':'Meta','Score':'Puntos','Moves':'Movimientos','Biggest':'Mayor','Best':'Récord','Sumazo board':'Tablero de Sumazo',
     'Tap a number, then an equal one right beside it.':'Tocá un número y después uno igual que esté al lado.',

@@ -76,11 +76,12 @@
   #game-card, #picker-card { scroll-margin-top: 84px; }
   #game-card[hidden] { display: none; }
 
-  .endless { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); text-align: center; }
-  .endless h2 { margin: 0 0 4px; font-size: 16px; }
-  .endless p { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
+  /* The endless game, between the next level and the numbered ones. */
+  .endless { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+  .endless h2 { margin: 0; font-size: 15px; }
+  .endless p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
   .endless .endless-best { color: var(--ink); font-weight: 700; }
-  .endless .btn { width: 100%; }
+  .endless .btn { flex: none; }
 
   .goal-line { margin: 8px 0 10px; min-height: 1.4em; color: var(--muted); font-size: 12.5px; text-align: center; }
   .say { margin: 10px 0 0; min-height: 2.6em; color: var(--muted); font-size: 13px; text-align: center; }
@@ -143,10 +144,12 @@
     <h1>URBANO Sumazo</h1>
     <p class="sub">Join equal numbers until you reach the target.</p>
     <div id="levels"></div>
-    <section class="endless" aria-labelledby="endless-title">
-      <h2 id="endless-title">Endless mode</h2>
-      <p>Join equal numbers until no pairs are left. How far can you get?</p>
-      <p class="endless-best" id="endless-best" hidden></p>
+    <section class="endless" id="endless" aria-labelledby="endless-title">
+      <div>
+        <h2 id="endless-title">Endless mode</h2>
+        <p>Play until no pairs are left.</p>
+        <p class="endless-best" id="endless-best" hidden></p>
+      </div>
       <button type="button" class="btn" id="btn-endless">Play endless</button>
     </section>
   </div>
