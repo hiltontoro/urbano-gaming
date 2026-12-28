@@ -18,6 +18,13 @@ export class InMemoryGamingRepository implements GamingRepository {
     return this.membersByAuthUserId.get(authUserId) ?? null;
   }
 
+  async isDisplayNameShared(member: GamingMemberRecord): Promise<boolean> {
+    const key = displayNameKey(member.displayName);
+    return [...this.membersByAuthUserId.values()].some(
+      (other) => other.gamingMemberId !== member.gamingMemberId && displayNameKey(other.displayName) === key
+    );
+  }
+
   async createGamingMember(
     authUserId: string,
     displayName: string

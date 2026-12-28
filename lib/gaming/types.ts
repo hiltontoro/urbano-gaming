@@ -12,6 +12,8 @@ export interface GamingMemberRecord {
   authUserId: string;
   displayName: string;
   createdAt: string;
+  /** An older account that did not get its name's key (20261224120000), so another may have the name too. Set only then. */
+  holdsNoNameKey?: boolean;
 }
 
 /**
