@@ -18,7 +18,7 @@ import { localSettlementDatabaseUrl, purgeSettlementEvidence } from "./helpers/l
 import { uniqueName } from "./helpers/uniqueName";
 
 /**
- * URBANO Score NBA against the real database (migration 20261227220000):
+ * URBANO Score NBA against the real database (migration 20261228200000):
  * the entry rules, the won level (the same cases as the pure rules), one
  * prize per participation, and the refusals that keep the two sports apart.
  */
