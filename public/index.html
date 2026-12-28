@@ -1725,7 +1725,7 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
       }
       function read() {
         var mine = ++reads;
-        UrbanoAuth.getState().then(
+        UrbanoAuth.getState({ remembered: true }).then(
           function (next) { if (mine === reads) show(next); },
           function () { if (mine === reads) { show({ status: "unauthenticated" }); unread = true; } });
       }
@@ -1826,6 +1826,8 @@ html[data-account="pending"] .enter-btn, html[data-account="pending"] .account-b
         if (state && state.status === "authenticated") show({ status: "authenticated", displayName: "…" });
       }).catch(ignore);
       UrbanoAuth.onIdentityChange(show).catch(ignore);
+      // What was drawn from this tab's memory did not hold: read again.
+      if (UrbanoAuth.onRememberedMemberWrong) UrbanoAuth.onRememberedMemberWrong(read);
       // A read that failed (a dropped connection) is tried again at the next thing the client hears: the client does not tell the page
       // about a change that its own panel has already seen.
       UrbanoAuth.onAuthStateChange(function () { if (unread) read(); }).catch(ignore);

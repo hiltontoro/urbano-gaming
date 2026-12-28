@@ -160,6 +160,18 @@ describe("without an account", () => {
     expect(page.errors).toEqual([]);
   });
 
+  it("brings a board left half done back when the same account can be read again", async () => {
+    const page = await open(server());
+    page.start().click();
+    const [cell] = empties();
+    page.put(cell, right(cell));
+    page.signIn(null); // signed out, or the account could not be read
+    expect(page.playing()).toBe(false);
+    page.signIn("ana");
+    await until(() => page.playing(), "the board again");
+    expect(page.square(cell).textContent).toBe(String(right(cell)));
+  });
+
   it("takes the board away on signing out, and never hands one person's board to another", async () => {
     const page = await open(server());
     page.start().click();

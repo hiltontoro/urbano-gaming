@@ -298,6 +298,8 @@
 
   /** Signed out, or somebody else signed in: the board on screen was the other person's. */
   function signedOut() {
+    // The account may only be unreadable for a moment: a level left half done comes back when it can be read again.
+    if (game && level && list.locked()) list.whenPlayable(restore);
     game = null;
     level = null;
     show(false);
