@@ -1,8 +1,10 @@
 // Builds URBANO Palabra's two word files from the lists in scripts/palabra/:
 //   lib/palabra/answers.json  the words the word of the day is picked from, with their accents
 //   lib/palabra/allowed.json  every word accepted as a guess, without accents (ñ is its own letter)
-// The guesses are the answers and the other listed words, their plurals and feminines, and the verbs conjugated.
-// Spelling is checked with the Spanish checker of macOS, so what the conjugator invents is dropped. macOS only.
+// The guesses are every five-letter form in the es_HN dictionary (see its NOTICE.md), plus the answers and the other
+// listed words, their plurals and feminines, and the verbs conjugated, for what the dictionary lacks. Spelling of the
+// listed and conjugated ones is checked with the Spanish checker of macOS, so what the conjugator invents is dropped.
+// macOS only.
 //
 //   node scripts/buildPalabraWords.cjs
 "use strict";
@@ -11,6 +13,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const { execFileSync } = require("child_process");
+const { expand } = require("./palabra/hunspell.cjs");
 
 const ROOT = path.join(__dirname, "..");
 const SOURCES = path.join(__dirname, "palabra");
@@ -125,7 +128,9 @@ function main() {
       answers.push(word);
     }
   }
-  const allowed = [...new Set([...candidates].filter((w) => !unknown.has(w)).concat(voseo).map(plain))].sort();
+  const readDictionary = (name) => fs.readFileSync(path.join(SOURCES, "es_HN", name), "utf8");
+  const dictionary = [...expand(readDictionary("es_HN.aff"), readDictionary("es_HN.dic"))].filter(fits);
+  const allowed = [...new Set([...candidates].filter((w) => !unknown.has(w)).concat(voseo, dictionary).map(plain))].sort();
 
   const out = path.join(ROOT, "lib", "palabra");
   fs.mkdirSync(out, { recursive: true });
@@ -133,6 +138,8 @@ function main() {
   write("answers.json", answers);
   write("allowed.json", allowed);
   console.log("answers:", answers.length, "allowed:", allowed.length);
+  const known = new Set(dictionary.map(plain));
+  console.log("answers the dictionary does not have:", answers.filter((w) => !known.has(plain(w))).join(" ") || "none");
   console.log("left out of the answers (not five letters, or unknown to the checker):", dropped.join(" ") || "none");
   console.log("words ending like a verb that the checker does not know:", badVerbs.size);
 }

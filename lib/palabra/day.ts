@@ -3,7 +3,7 @@ export const TIME_ZONE = "America/Tegucigalpa"; // UTC−6 all year, no summer t
 const UTC_OFFSET_HOURS = 6;
 
 /** Word number 1. Days before it (a rehearsal) count backwards from it. */
-export const FIRST_DAY = "2026-12-27";
+export const FIRST_DAY = "2026-12-28";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const format = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });

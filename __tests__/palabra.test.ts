@@ -16,6 +16,7 @@ import { ANSWERS, isAllowed, plain } from "../lib/palabra/words";
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const ALLOWED: string[] = JSON.parse(read("lib/palabra/allowed.json"));
 const builder = createRequire(import.meta.url)("../scripts/buildPalabraWords.cjs");
+const hunspell = createRequire(import.meta.url)("../scripts/palabra/hunspell.cjs");
 
 /** Noon in Honduras on a given day. */
 const at = (day: string) => new Date(`${day}T18:00:00Z`);
@@ -34,12 +35,19 @@ describe("the word lists", () => {
     expect(new Set(ANSWERS.map(plain)).size).toBe(ANSWERS.length);
   });
 
-  it("accepts a few thousand words, written without accents, with ñ as its own letter", () => {
-    expect(ALLOWED.length).toBeGreaterThan(4000);
+  it("accepts every five-letter word of the dictionary, without accents, with ñ as its own letter", () => {
+    expect(ALLOWED.length).toBeGreaterThan(8000);
+    for (const word of ["ameno", "chavo", "estar", "elfos", "domos", "guiro"]) expect(isAllowed(word), word).toBe(true);
     expect(ALLOWED.every((word) => /^[a-zñ]{5}$/.test(word))).toBe(true);
     expect([...new Set(ALLOWED)].sort()).toEqual(ALLOWED);
     for (const word of ["arbol", "niños", "tengo", "tenes", "canta", "casas", "meses", "jugue", "limon"]) expect(isAllowed(word), word).toBe(true);
     for (const word of ["xxxxx", "perrp", "árbol", "perros"]) expect(isAllowed(word), word).toBe(false);
+  });
+
+  it("reads the dictionary's suffix and prefix rules, one on top of the other, and leaves names out", () => {
+    const rules = ["SFX A Y 1", "SFX A r s/B ar", "SFX B Y 1", "SFX B 0 te .", "PFX P Y 1", "PFX P 0 re [^r]"].join("\n");
+    const entries = ["2", "cantar/AP", "Juana/AP"].join("\n");
+    expect([...hunspell.expand(rules, entries)].sort()).toEqual(["cantar", "cantas", "cantaste", "recantar", "recantas"]);
   });
 
   it("keeps words that could hurt out of the word of the day, while still accepting them as a try", () => {
@@ -86,7 +94,7 @@ describe("the day", () => {
 
   it("numbers the words from the first day", () => {
     expect(dayNumber(FIRST_DAY)).toBe(1);
-    expect(dayNumber(TODAY)).toBe(15);
+    expect(dayNumber(TODAY)).toBe(14);
   });
 });
 
@@ -130,7 +138,7 @@ describe("the game on the server", () => {
     picked = 7;
     const theirs = await service.view("beto");
     expect(await answerOf()).toBe(ANSWERS[0]);
-    expect([mine.number, theirs.number, mine.status, mine.rows]).toEqual([15, 15, "playing", []]);
+    expect([mine.number, theirs.number, mine.status, mine.rows]).toEqual([14, 14, "playing", []]);
     expect(mine).not.toHaveProperty("answer");
     expect(JSON.stringify(mine)).not.toContain(plain(ANSWERS[0]));
     expect(mine.nextAt).toBe("2027-01-11T06:00:00.000Z");
