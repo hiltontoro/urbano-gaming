@@ -33,7 +33,7 @@ export const DUEL_RULES = {
   /** Time to see the answer before the next round opens. */
   revealMs: 4_000,
   /** The questions per match the creator may choose, before sudden death. The first is the default. */
-  questionCounts: [5, 10],
+  questionCounts: [5, 10, 15, 20],
   idleRoomMs: 24 * 60 * 60 * 1000,
   maxNameLength: 40,
   /** A written answer must fit the 32-bit integer the database keeps it in. */

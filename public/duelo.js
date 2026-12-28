@@ -16,7 +16,7 @@
   var TOKEN_HEADER = "x-duel-token";
   var ROOM_CODE = /^[A-Z0-9]{1,12}$/;
   // How many questions a match may have; the first is the default. The server refuses anything else.
-  var QUESTION_COUNTS = [5, 10];
+  var QUESTION_COUNTS = [5, 10, 15, 20];
   // A question's picture is only a file name of this shape (lib/duel/images.ts): nothing else is ever put in an address.
   var IMAGE_NAME = /^(?=[a-z]*[0-9])[a-z0-9]{8,64}\.(?:svg|png|webp)$/;
   var IMAGE_PATH = "/duel/img/";
@@ -40,7 +40,7 @@
     PLAYER_NOT_FOUND: "Tu lugar en este duelo ya no es válido.",
     CATEGORY_UNAVAILABLE: "Esa categoría ya no está disponible. Elige otra.",
     INVALID_CATEGORY: "Esa categoría ya no está disponible. Elige otra.",
-    INVALID_QUESTION_COUNT: "Elige 5 o 10 preguntas.",
+    INVALID_QUESTION_COUNT: "Elige 5, 10, 15 o 20 preguntas.",
     INVALID_ANSWER: "Esa respuesta no es válida. Escribe un número entero.",
     CATEGORY_CHANGED: "La categoría cambió. Mira la nueva y decide.",
     ROUND_CLOSED: "Se acabó el tiempo para esa pregunta.",
@@ -656,7 +656,7 @@
         "Cuántas preguntas",
         "counts",
         QUESTION_COUNTS.map(function (count) {
-          return { key: String(count), text: count + " preguntas" };
+          return { key: String(count), text: String(count) };
         }),
         String(app.questionCount),
         function (key) {

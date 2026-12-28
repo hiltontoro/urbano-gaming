@@ -155,7 +155,7 @@ async function created(srv: Server, name = "Ana", category = "Historia", options
   const phone = open(srv, options);
   await until(() => expect(phone.screen()).toContain("Juegas como"));
   phone.type(name);
-  if (options.count) phone.button(`${options.count} preguntas`).click();
+  if (options.count) phone.button(String(options.count)).click();
   phone.button(category).click();
   expect(phone.doc.querySelector("#rs-code")).not.toBeNull();
   phone.button("Crear duelo").click();
@@ -1050,27 +1050,39 @@ function press(phone: Phone, key: string) {
 }
 
 describe("choosing how many questions and which category", () => {
-  it("offers 5 (chosen) or 10 on the same screen as the categories", async () => {
+  it("offers 5 (chosen), 10, 15 or 20 on the same screen as the categories", async () => {
     const srv = server();
     const phone = open(srv);
     await until(() => expect(phone.screen()).toContain("Juegas como"));
-    expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5 preguntas", "10 preguntas"]);
-    expect(checked(phone, ".counts")).toEqual(["5 preguntas"]);
+    expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5", "10", "15", "20"]);
+    expect(checked(phone, ".counts")).toEqual(["5"]);
     expect(phone.doc.querySelector(".counts")!.getAttribute("role")).toBe("radiogroup");
     expect(phone.doc.querySelector(".counts")!.getAttribute("aria-label")).toBe("Cuántas preguntas");
     expect(phone.doc.querySelector(".cats")!.getAttribute("role")).toBe("radiogroup");
 
     phone.type("Ana");
-    phone.button("10 preguntas").click();
-    expect(checked(phone, ".counts")).toEqual(["10 preguntas"]);
+    phone.button("20").click();
+    expect(checked(phone, ".counts")).toEqual(["20"]);
     phone.button("Crear duelo").click();
     await until(() => expect(phone.screen()).toContain("Duelo creado"));
     expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
       category: "sorprendeme",
-      questionCount: 10,
+      questionCount: 20,
     });
-    expect((await srv.view(phone.token())).questionCount).toBe(10);
+    expect((await srv.view(phone.token())).questionCount).toBe(20);
+    expect(phone.screen()).toContain("20 preguntas"); // the waiting room says it in words
   }, 30_000);
+
+  it("marks the chosen tile over the site's own ghost-button style", async () => {
+    // These tests load no CSS, so the choice was registered and could not be seen (2026-12-28). This holds the two
+    // things that make it show: the tiles are ghost buttons, and the chosen rule names that class to outweigh the site's.
+    const phone = open(server());
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    for (const group of ["counts", "cats"]) {
+      expect(phone.doc.querySelector(`.${group} [role="radio"]`)!.classList.contains("btn-ghost")).toBe(true);
+      expect(read("public/duelo.css")).toContain(`.${group} button.btn-ghost[aria-checked="true"]`);
+    }
+  });
 
   it("lists all seventeen categories, each group one tab stop that the arrows move and choose", async () => {
     const srv = server({ bank: EVERY_BANK });
@@ -1091,13 +1103,19 @@ describe("choosing how many questions and which category", () => {
 
     radios(phone, ".counts")[0].focus();
     expect(press(phone, "ArrowRight")).toBe(true);
-    expect(checked(phone, ".counts")).toEqual(["10 preguntas"]);
-    expect(phone.doc.activeElement!.textContent).toBe("10 preguntas");
-    press(phone, "ArrowDown"); // around to the first
-    expect(checked(phone, ".counts")).toEqual(["5 preguntas"]);
-    press(phone, "ArrowLeft");
-    expect(checked(phone, ".counts")).toEqual(["10 preguntas"]);
-    expect(tabStops(phone, ".counts")).toEqual(["10 preguntas"]);
+    expect(checked(phone, ".counts")).toEqual(["10"]);
+    expect(phone.doc.activeElement!.textContent).toBe("10");
+    press(phone, "ArrowDown");
+    expect(checked(phone, ".counts")).toEqual(["15"]);
+    press(phone, "End");
+    press(phone, "ArrowRight"); // around to the first
+    expect(checked(phone, ".counts")).toEqual(["5"]);
+    press(phone, "ArrowLeft"); // and back around
+    expect(checked(phone, ".counts")).toEqual(["20"]);
+    expect(tabStops(phone, ".counts")).toEqual(["20"]);
+    press(phone, "ArrowUp");
+    press(phone, "ArrowUp");
+    expect(checked(phone, ".counts")).toEqual(["10"]);
 
     radios(phone, ".cats")[0].focus();
     press(phone, "End");

@@ -157,9 +157,9 @@ describe("duel routes", () => {
     expect(handed).toEqual([2 ** 31 - 1, -(2 ** 31), 0, -0, -1]);
   });
 
-  it("takes 5 or 10 questions, 5 when none is named, and shows the number before joining", async () => {
+  it("takes 5, 10, 15 or 20 questions, 5 when none is named, and shows the number before joining", async () => {
     const { env } = setup();
-    for (const [sent, kept] of [[undefined, 5], [5, 5], [10, 10]] as const) {
+    for (const [sent, kept] of [[undefined, 5], [5, 5], [10, 10], [15, 15], [20, 20]] as const) {
       const body = { displayName: "Ana", category: "historia", ...(sent === undefined ? {} : { questionCount: sent }) };
       const created = await read(await createDuelRoom(env, post(body)));
       expect(created.status).toBe(201);
@@ -168,7 +168,7 @@ describe("duel routes", () => {
     }
   });
 
-  it("never hands the repository a number of questions that is not 5 or 10", async () => {
+  it("never hands the repository a number of questions that is not one of those offered", async () => {
     const world = memoryDuelWorld();
     const handed: unknown[] = [];
     const spy = new Proxy(world.repo, {
@@ -188,7 +188,7 @@ describe("duel routes", () => {
     const env: DuelHttpEnv = { service, player: testPlayers, logError: () => {} };
     const input = { displayName: "Ana", category: "matematicas" };
 
-    for (const questionCount of [0, 1, 4, 6, 7, 11, 20, -5, 5.5, "5", "10", "", null, true, [], [10], {}, NaN]) {
+    for (const questionCount of [0, 1, 4, 6, 7, 11, 16, 25, -5, 5.5, "5", "10", "", null, true, [], [10], {}, NaN]) {
       await expect(service.createRoom({ ...input, questionCount }), String(questionCount)).rejects.toMatchObject({
         code: "INVALID_QUESTION_COUNT",
       });

@@ -235,7 +235,8 @@ describe("the words match the games", () => {
 
   it("the Duel: questions to choose, seconds each, the written answer and the names it quotes", () => {
     const text = wordsOf(RULES.es.duelo!);
-    expect(text).toContain(`cuántas preguntas: ${DUEL_RULES.questionCounts.join(" o ")}.`);
+    const counts = DUEL_RULES.questionCounts;
+    expect(text).toContain(`cuántas preguntas: ${counts.slice(0, -1).join(", ")} o ${counts[counts.length - 1]}.`);
     expect(text).toContain(`${DUEL_RULES.roundMs / 1000} segundos`);
     expect(text).toContain(`en ${findCategory(MATH_CATEGORY_KEY)!.label} se escribe el número`);
     const script = read("public/duelo.js");

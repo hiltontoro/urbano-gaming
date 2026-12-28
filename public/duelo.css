@@ -21,7 +21,12 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 /* How many questions, and which category: two radio groups drawn as tiles. */
 .cats, .counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 4px; }
 .cats button, .counts button { margin: 0; min-height: 44px; padding: 6px 8px; font-size: 12.5px; overflow-wrap: anywhere; }
-.cats button[aria-checked="true"], .counts button[aria-checked="true"] { border-color: var(--gold); color: var(--ink); background: var(--gold-bg); }
+/* The four numbers fit in one row, under «Cuántas preguntas». */
+.counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.counts button { font-size: 16px; }
+/* siteShell.css paints every ghost button (body.ug-site :is(… .btn-ghost …)) and outweighs a plain
+   «group button[aria-checked]» rule: without .btn-ghost here the chosen tile looked like the others. */
+.cats button.btn-ghost[aria-checked="true"], .counts button.btn-ghost[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
 /* Room for the foot below: a tile reached with the keyboard is brought out from behind it. */
 .cats button { scroll-margin-bottom: 130px; }
 /* The button that acts on the list stays at the foot of the screen while the list is long, and sits at its end otherwise. */

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
 import { describe, expect, it } from "vitest";
 
 import { BANK_CATEGORIES, DUEL_CATEGORIES, MATH_CATEGORY_KEY, MIX_CATEGORY_KEY, offeredCategories } from "../lib/duel/categories";
@@ -54,7 +57,7 @@ describe("duel timings, to the millisecond", () => {
       roundMs: 15_000,
       graceMs: 1_000,
       revealMs: 4_000,
-      questionCounts: [5, 10],
+      questionCounts: [5, 10, 15, 20],
       idleRoomMs: 86_400_000,
     });
   });
@@ -94,12 +97,18 @@ describe("duel timings, to the millisecond", () => {
 });
 
 describe("the number of questions", () => {
-  it("is 5 unless another is chosen, and only 5 or 10", () => {
+  it("is 5 unless another is chosen, and only 5, 10, 15 or 20", () => {
     expect(DEFAULT_QUESTION_COUNT).toBe(5);
-    for (const count of [5, 10]) expect(() => assertQuestionCount(count)).not.toThrow();
-    for (const count of [0, 4, 6, 7, 11, "5", "10", null, undefined, 10.5]) {
+    for (const count of [5, 10, 15, 20]) expect(() => assertQuestionCount(count)).not.toThrow();
+    for (const count of [0, 4, 6, 7, 11, 16, 25, "5", "10", null, undefined, 10.5]) {
       expect(() => assertQuestionCount(count), String(count)).toThrowError(refusal("INVALID_QUESTION_COUNT"));
     }
+  });
+
+  it("is the same list in the database, in its guard and in the function that creates the room", () => {
+    const sql = readFileSync(resolve(__dirname, "../supabase/migrations/20261230120000_duel_rooms_15_20_questions.sql"), "utf8");
+    const lists = [...sql.matchAll(/question_count (?:not )?in \(([\d, ]+)\)/g)].map((m) => m[1].split(", ").map(Number));
+    expect(lists).toEqual([[...DUEL_RULES.questionCounts], [...DUEL_RULES.questionCounts]]);
   });
 });
 
