@@ -28,9 +28,11 @@
   var TIMEOUT_MS = 8000;
 
   var MESSAGES = {
-    INVALID_NAME: "Escribe un nombre de 1 a 40 caracteres.",
-    NAME_NOT_ALLOWED: "Ese nombre no está permitido. Elige otro.",
-    NAME_TAKEN: "Ese nombre ya está en uso en este duelo. Elige otro.",
+    INVALID_NAME: "Tu nombre de usuario no se puede usar en este juego. Cámbialo en tu perfil.",
+    NAME_NOT_ALLOWED: "Tu nombre de usuario no se puede usar en los juegos. Cámbialo en tu perfil.",
+    NAME_TAKEN: "Con esa cuenta ya estás en el duelo. Tu rival tiene que entrar con la suya.",
+    SIGN_IN_REQUIRED: "Inicia sesión para jugar.",
+    PROFILE_INCOMPLETE: "Termina de crear tu cuenta para jugar.",
     ROOM_FULL: "Esta sala ya está llena.",
     ROOM_NOT_FOUND: "No existe un duelo con ese código.",
     ROOM_CLOSED: "Esta sala ya se cerró.",
@@ -66,7 +68,6 @@
     numberError: null, // {roundId, text}: why the number typed was not sent
     reported: {}, // roundId -> "sending" | "done"
     picker: null, // choosing another category for a rematch
-    name: "",
     categories: [],
     category: null,
     questionCount: QUESTION_COUNTS[0],
@@ -140,9 +141,10 @@
   }
 
   /** Resolves to {status, body}; status 0 means the server was not reached. */
-  function api(method, path, body) {
+  function api(method, path, body, account) {
     var headers = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (account) headers.Authorization = "Bearer " + account;
     if (app.token) headers[TOKEN_HEADER] = app.token;
     var abort = typeof root.AbortController === "function" ? new root.AbortController() : null;
     var timer = abort
@@ -626,14 +628,6 @@
     return choiceGroup("category", "Categoría", "cats", options, chosen, onChoose);
   }
 
-  function nameField() {
-    var input = el("input", { id: "duel-name", class: "wide-input", maxlength: "40", autocomplete: "nickname", value: app.name });
-    input.addEventListener("input", function () {
-      app.name = input.value;
-    });
-    return input;
-  }
-
   function startCreate() {
     loadCategories(function (categories) {
       app.categories = categories;
@@ -650,13 +644,12 @@
       renderMessage("Duelo de preguntas", ["Todavía no hay preguntas disponibles. Vuelve más tarde."], false);
       return;
     }
-    var name = nameField();
     var submit = el("button", { type: "submit", class: "btn-primary wide" }, "Crear duelo");
+    var foot = el("div", { class: "foot" }, submit);
     var form = el(
       "form",
       { novalidate: true, "data-form": "create" },
-      el("label", { for: "duel-name" }, "Tu nombre"),
-      name,
+      root.PlayGate.block(foot),
       meta("Cuántas preguntas", "15 s cada una", true),
       choiceGroup(
         "count",
@@ -675,27 +668,35 @@
         app.category = key;
       }),
       // Stays in sight however long the list of categories is.
-      el("div", { class: "foot" }, submit)
+      foot
     );
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      create(name, submit);
+      create(submit);
     });
     show(card("", title("Duelo de preguntas"), root.RoomShare.codeEntry(), form));
     app.screen = "before"; // so the next screen takes the focus
   }
 
-  function create(input, submit) {
+  /** Creating and joining carry the account: the server takes the player's name from it. */
+  function asPlayer(path, body) {
+    return root.PlayGate.token()
+      .then(function (account) {
+        return api("POST", path, body, account);
+      })
+      .then(function (result) {
+        if (result.status === 401 || result.status === 403) root.PlayGate.refresh();
+        return result;
+      });
+  }
+
+  function create(submit) {
     if (app.busy) return;
-    if (!input.value.trim()) {
-      notify("INVALID_NAME");
-      input.focus();
-      return;
-    }
+    if (!root.PlayGate.signedIn()) return root.PlayGate.open();
     app.busy = "create";
     submit.disabled = true;
     var sentAt = monotonic();
-    api("POST", "/api/duel/rooms", { displayName: input.value, category: app.category, questionCount: app.questionCount }).then(function (result) {
+    asPlayer("/api/duel/rooms", { category: app.category, questionCount: app.questionCount }).then(function (result) {
       app.busy = null;
       submit.disabled = false;
       if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
@@ -731,12 +732,11 @@
   }
 
   function renderChallenge(preview) {
-    var name = nameField();
     var submit = el("button", { type: "submit", class: "btn-primary wide" }, "Aceptar el reto");
-    var form = el("form", { novalidate: true, "data-form": "join" }, el("label", { for: "duel-name" }, "Tu nombre"), name, submit);
+    var form = el("form", { novalidate: true, "data-form": "join" }, root.PlayGate.block(submit), submit);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      join(name, submit);
+      join(submit);
     });
     show(
       card(
@@ -751,17 +751,13 @@
     app.screen = "before";
   }
 
-  function join(input, submit) {
+  function join(submit) {
     if (app.busy) return;
-    if (!input.value.trim()) {
-      notify("INVALID_NAME");
-      input.focus();
-      return;
-    }
+    if (!root.PlayGate.signedIn()) return root.PlayGate.open();
     app.busy = "join";
     submit.disabled = true;
     var sentAt = monotonic();
-    api("POST", "/api/duel/rooms/" + encodeURIComponent(app.code) + "/join", { displayName: input.value }).then(function (result) {
+    asPlayer("/api/duel/rooms/" + encodeURIComponent(app.code) + "/join", {}).then(function (result) {
       app.busy = null;
       submit.disabled = false;
       if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
@@ -773,7 +769,6 @@
       }
       if (code === "ROOM_NOT_FOUND" || code === "ROOM_CLOSED") return leave(code);
       notify(code);
-      if (code === "NAME_TAKEN" || code === "NAME_NOT_ALLOWED") input.focus();
     });
   }
 
@@ -829,7 +824,7 @@
         { "data-focus": "copy" }
       ),
       status,
-      hint("Empieza cuando tu amigo entre y los dos confirmen. No hace falta cuenta.")
+      hint("Empieza cuando tu amigo entre y los dos confirmen.")
     );
   }
 

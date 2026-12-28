@@ -16,6 +16,7 @@ import {
   type LineaHttpEnv,
 } from "../lib/linea/http/handlers";
 import { LineaService } from "../lib/linea/service";
+import { fakeUrbanoAuth, testPlayers } from "./helpers/players";
 
 /**
  * The screens of Tic Tac Toe and 4 en línea. The ACTUAL shipped page and script run in jsdom, one window per phone, against the real
@@ -26,13 +27,13 @@ const read = (relative: string) => readFileSync(path.join(process.cwd(), relativ
 const PAGE = read("public/linea.html");
 const SCRIPT = read("public/linea.js");
 // The code field and the QR, loaded by the page before its own script.
-const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js");
+const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js") + "\n;" + read("public/playGate.js");
 const ORIGIN = "http://linea.test";
 
 function server() {
   const clock = { now: Date.UTC(2030, 0, 1) };
   const repo = new InMemoryLineaRepository(undefined, { now: () => clock.now, random: () => 0 });
-  const env: LineaHttpEnv = { service: new LineaService({ repo }), logError: () => {} };
+  const env: LineaHttpEnv = { service: new LineaService({ repo }), player: testPlayers, logError: () => {} };
 
   async function handle(url: string, init: { method?: string; headers?: Record<string, string>; body?: string } = {}) {
     const request = new Request(ORIGIN + url, { method: init.method ?? "GET", headers: init.headers, body: init.body });
@@ -83,6 +84,7 @@ function open(srv: Server, address = "/tictactoe") {
   windows.push(dom.window);
   const win = dom.window as any;
   const doc: Document = dom.window.document;
+  const auth = fakeUrbanoAuth(win);
   win.eval(SHARED);
   win.eval(SCRIPT);
 
@@ -99,19 +101,18 @@ function open(srv: Server, address = "/tictactoe") {
       return label === name || label.startsWith(name + ",");
     })!;
   const look = () => doc.dispatchEvent(new win.Event("visibilitychange"));
-  const type = (value: string) => {
-    doc.querySelector<HTMLInputElement>("#linea-name")!.value = value;
-  };
+  /** Signs this phone in with another account: the player's name is the account's. */
+  const type = (value: string) => auth.signInAs(value);
   const code = () => win.location.pathname.split("/")[2] as string;
   const token = () => win.localStorage.getItem("urbano.linea.v1:" + code()) as string;
-  return { win, doc, errors, screen, button, cell, look, type, code, token };
+  return { win, doc, errors, auth, screen, button, cell, look, type, code, token };
 }
 type Phone = ReturnType<typeof open>;
 
 async function pair(srv: Server, game: "tictactoe" | "cuatro" = "tictactoe", names: [string, string] = ["Ana", "Luis"]) {
   const title = game === "cuatro" ? "4 en línea" : "Tic Tac Toe";
   const home = open(srv, `/${game}`);
-  await until(() => expect(home.doc.querySelector("#linea-name")).not.toBeNull());
+  await until(() => expect(home.screen()).toContain("Juegas como"));
   expect(home.screen()).toContain(title);
   home.type(names[0]);
   expect(home.doc.querySelector("#rs-code")).not.toBeNull();

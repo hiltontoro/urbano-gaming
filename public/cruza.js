@@ -38,8 +38,10 @@
   var TIMEOUT_MS = 8000;
 
   var MESSAGES = {
-    INVALID_NAME: "Escribe un nombre de 1 a 40 caracteres.",
-    NAME_TAKEN: "Ese nombre ya está en uso en esta partida. Elige otro.",
+    INVALID_NAME: "Tu nombre de usuario no se puede usar en este juego. Cámbialo en tu perfil.",
+    NAME_TAKEN: "Con esa cuenta ya estás en la partida. Tu rival tiene que entrar con la suya.",
+    SIGN_IN_REQUIRED: "Inicia sesión para jugar.",
+    PROFILE_INCOMPLETE: "Termina de crear tu cuenta para jugar.",
     ROOM_FULL: "Esta sala ya está llena.",
     ROOM_NOT_FOUND: "No existe una partida con ese código.",
     ROOM_CLOSED: "Esta sala ya se cerró.",
@@ -142,9 +144,10 @@
   }
 
   /** Resolves to {status, body}; status 0 means the server was not reached. */
-  function api(method, path, body) {
+  function api(method, path, body, account) {
     var headers = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (account) headers.Authorization = "Bearer " + account;
     if (app.token) headers[TOKEN_HEADER] = app.token;
     var abort = typeof root.AbortController === "function" ? new root.AbortController() : null;
     var timer = abort
@@ -802,13 +805,13 @@
 
   // ------------------------------------------------------------------ before the room
 
-  function nameForm(action, submitText, run, extra) {
-    var name = el("input", { id: "cruza-name", class: "wide-input", type: "text", maxlength: "40", autocomplete: "nickname", "data-focus": "name" });
+  /** Where a seat is taken: who plays (public/playGate.js) and, with an account, the button. */
+  function seatForm(action, submitText, run, extra) {
     var submit = el("button", { type: "submit", class: "btn-primary wide" }, submitText);
-    var form = el("form", { novalidate: true, "data-form": action }, el("label", { for: "cruza-name" }, "Tu nombre"), name, extra || null, submit);
+    var form = el("form", { novalidate: true, "data-form": action }, extra || null, root.PlayGate.block(submit), submit);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      run(name, submit);
+      run(submit);
     });
     return form;
   }
@@ -827,7 +830,7 @@
     return seconds === 60 ? "1 minuto" : seconds / 60 + " minutos";
   }
 
-  /** How long each turn lasts: three choices, marked without redrawing the form so the name stays typed. */
+  /** How long each turn lasts: three choices, marked without redrawing the form. */
   function timeChoice() {
     var group = el("div", { class: "cz-times", role: "radiogroup", "aria-label": "Tiempo por turno" });
     function choose(index) {
@@ -870,22 +873,29 @@
   }
 
   function startCreate() {
-    show(card("card-glow", title(NAME), root.RoomShare.codeEntry(), rules(), nameForm("create", "Crear partida", create, timeChoice()), hint("No hace falta cuenta.")));
+    show(card("card-glow", title(NAME), root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create, timeChoice())));
     app.screen = "before";
   }
 
-  function takeSeat(input, submit, path, body, onError) {
+  /** Creating and joining carry the account: the server takes the player's name from it. */
+  function asPlayer(path, body) {
+    return root.PlayGate.token()
+      .then(function (account) {
+        return api("POST", path, body, account);
+      })
+      .then(function (result) {
+        if (result.status === 401 || result.status === 403) root.PlayGate.refresh();
+        return result;
+      });
+  }
+
+  function takeSeat(submit, path, body, onError) {
     if (app.busy) return;
-    if (!input.value.trim()) {
-      notify("INVALID_NAME");
-      input.focus();
-      return;
-    }
+    if (!root.PlayGate.signedIn()) return root.PlayGate.open();
     app.busy = "enter";
     submit.disabled = true;
     var sentAt = monotonic();
-    body.displayName = input.value;
-    api("POST", path, body).then(function (result) {
+    asPlayer(path, body).then(function (result) {
       app.busy = null;
       submit.disabled = false;
       if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
@@ -893,12 +903,12 @@
     });
   }
 
-  function create(input, submit) {
-    takeSeat(input, submit, "/api/cruza/rooms", { turnSeconds: app.seconds }, notify);
+  function create(submit) {
+    takeSeat(submit, "/api/cruza/rooms", { turnSeconds: app.seconds }, notify);
   }
 
-  function join(input, submit) {
-    takeSeat(input, submit, "/api/cruza/rooms/" + encodeURIComponent(app.code) + "/join", {}, function (code) {
+  function join(submit) {
+    takeSeat(submit, "/api/cruza/rooms/" + encodeURIComponent(app.code) + "/join", {}, function (code) {
       if (code === "ROOM_FULL") {
         // Another tab of this browser may have taken the seat.
         if (savedToken(app.code)) return resume();
@@ -906,7 +916,6 @@
       }
       if (code === "ROOM_NOT_FOUND" || code === "ROOM_CLOSED") return leave(code);
       notify(code);
-      if (code === "NAME_TAKEN") input.focus();
     });
   }
 
@@ -932,7 +941,7 @@
             arena(result.body.challenger, "Tú", null, null, null),
             hint(minutesText(result.body.turnSeconds) + " por turno."),
             rules(),
-            nameForm("join", "Aceptar el reto", join)
+            seatForm("join", "Aceptar el reto", join)
           )
         );
         app.screen = "before";

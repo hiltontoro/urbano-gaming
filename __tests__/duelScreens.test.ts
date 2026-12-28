@@ -21,6 +21,7 @@ import {
 import { DuelService } from "../lib/duel/service";
 import { evaluateStatement } from "./helpers/duelMathStatements";
 import { fictitiousImageQuestions, fictitiousQuestions, memoryDuelWorld } from "./helpers/duelRoomMemory";
+import { fakeUrbanoAuth, testPlayers } from "./helpers/players";
 
 /**
  * The screens of the host-less duel (/duelo). The ACTUAL shipped page and script run in jsdom, one window per phone, against the
@@ -32,7 +33,7 @@ const read = (relative: string) => readFileSync(path.join(process.cwd(), relativ
 const PAGE = read("public/duelo.html");
 const SCRIPT = read("public/duelo.js");
 // The code field and the QR, loaded by the page before its own script.
-const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js");
+const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js") + "\n;" + read("public/playGate.js");
 const ORIGIN = "http://duelo.test";
 const STORE = "urbano.duel.v1:";
 
@@ -51,7 +52,7 @@ function server(options: { bank?: ReturnType<typeof fictitiousQuestions> } = {})
     world.repo.addQuestions(fictitiousQuestions("ciencia", 10));
     world.repo.addQuestions(fictitiousQuestions("musica", 3)); // not enough to be offered
   }
-  const env: DuelHttpEnv = { service: new DuelService({ repo: world.repo }), logError: () => {} };
+  const env: DuelHttpEnv = { service: new DuelService({ repo: world.repo }), player: testPlayers, logError: () => {} };
   const calls: Call[] = [];
   const network = { down: false, failOnce: new Set<string>() };
 
@@ -95,6 +96,8 @@ const settle = async (times = 8) => {
 };
 
 interface Options {
+  /** The account signed in on this phone; null for none. */
+  account?: string | null;
   address?: string;
   storage?: Record<string, string>;
   script?: string;
@@ -125,6 +128,7 @@ function open(srv: Server, options: Options = {}) {
   windows.push(dom.window);
   const win = dom.window as any;
   const doc: Document = dom.window.document;
+  const auth = fakeUrbanoAuth(win, options.account === undefined ? "Jugador" : options.account);
   win.eval(SHARED);
   win.eval(options.script ?? SCRIPT); // what the script tag would load
 
@@ -139,20 +143,17 @@ function open(srv: Server, options: Options = {}) {
   const optionButtons = () => [...doc.querySelectorAll<HTMLButtonElement>(".option-btn")];
   /** Comes back to the tab: the page looks again at once. */
   const look = () => doc.dispatchEvent(new win.Event("visibilitychange"));
-  const type = (value: string) => {
-    const input = doc.querySelector<HTMLInputElement>("#duel-name")!;
-    input.value = value;
-    input.dispatchEvent(new win.Event("input"));
-  };
+  /** Signs this phone in with another account: the player's name is the account's. */
+  const type = (value: string) => auth.signInAs(value);
   const code = () => win.location.pathname.split("/")[2] as string;
   const token = () => win.localStorage.getItem(STORE + code()) as string;
-  return { win, doc, errors, text, screen, buttons, button, optionButtons, look, type, code, token };
+  return { win, doc, errors, auth, text, screen, buttons, button, optionButtons, look, type, code, token };
 }
 type Phone = ReturnType<typeof open>;
 
 async function created(srv: Server, name = "Ana", category = "Historia", options: Options = {}) {
   const phone = open(srv, options);
-  await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+  await until(() => expect(phone.screen()).toContain("Juegas como"));
   phone.type(name);
   if (options.count) phone.button(`${options.count} preguntas`).click();
   phone.button(category).click();
@@ -228,18 +229,28 @@ async function finished(srv: Server, names: [string, string] = ["Ana", "Luis"]) 
 }
 
 describe("creating a duel (/duelo)", () => {
-  it("offers only the categories the server offers, and asks for a name first", async () => {
+  it("offers only the categories the server offers, and asks for an account first", async () => {
     const srv = server();
-    const phone = open(srv);
-    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    const phone = open(srv, { account: null });
+    await until(() => expect(phone.screen()).toContain("Para jugar necesitas tu cuenta URBANO."));
+    await until(() => expect(phone.doc.querySelector(".cats")).not.toBeNull());
     const categories = [...phone.doc.querySelectorAll(".cats button")].map((b) => [b.textContent, b.getAttribute("aria-checked")]);
     expect(categories).toEqual([["Sorpréndeme", "true"], ["Matemáticas", "false"], ["Historia", "false"], ["Ciencia", "false"]]);
-    expect(phone.doc.querySelector('label[for="duel-name"]')!.textContent).toBe("Tu nombre");
+    const foot = () => phone.doc.querySelector<HTMLElement>('form[data-form="create"] .foot')!;
+    expect(foot().hidden).toBe(true);
+    expect(phone.doc.querySelector("#duel-name")).toBeNull();
 
-    phone.button("Crear duelo").click();
+    phone.button("Iniciar sesión o crear cuenta").click();
+    expect(phone.auth.asked).toBe(1);
+    // A form sent all the same asks for the sign-in again and creates nothing.
+    phone.doc.querySelector('form[data-form="create"]')!.dispatchEvent(new phone.win.Event("submit", { cancelable: true }));
     await settle();
-    expect(phone.text("#status-banner")).toBe("Escribe un nombre de 1 a 40 caracteres.");
+    expect(phone.auth.asked).toBe(2);
     expect(srv.count("POST", "/api/duel/rooms")).toBe(0);
+
+    phone.auth.signInAs("Ana");
+    expect(phone.screen()).toContain("Juegas como Ana");
+    expect(foot().hidden).toBe(false);
     expect(phone.errors).toEqual([]);
   });
 
@@ -247,7 +258,7 @@ describe("creating a duel (/duelo)", () => {
     const srv = server();
     const copied: string[] = [];
     const phone = open(srv, { clipboard: async (value) => void copied.push(value) });
-    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
     phone.type("Ana");
     phone.button("Historia").click();
     const submit = phone.button("Crear duelo");
@@ -284,7 +295,7 @@ describe("creating a duel (/duelo)", () => {
   it("says there is no connection, creates nothing twice and works when the connection returns", async () => {
     const srv = server();
     const phone = open(srv);
-    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
     phone.type("Ana");
     srv.network.down = true;
     phone.button("Crear duelo").click();
@@ -309,7 +320,7 @@ describe("entering by the link (/duelo/CODE)", () => {
 
     away.type("aNA");
     away.button("Aceptar el reto").click();
-    await until(() => expect(away.text("#status-banner")).toBe("Ese nombre ya está en uso en este duelo. Elige otro."));
+    await until(() => expect(away.text("#status-banner")).toBe("Con esa cuenta ya estás en el duelo. Tu rival tiene que entrar con la suya."));
     away.type("Luis");
     const accept = away.button("Aceptar el reto");
     accept.click();
@@ -345,7 +356,7 @@ describe("entering by the link (/duelo/CODE)", () => {
       const phone = open(srv, { address });
       await until(() => expect(phone.screen()).toContain(message));
       expect(phone.doc.querySelector('a[href="/duelo"]')!.textContent).toBe("Crear otro duelo");
-      expect(phone.doc.querySelector("#duel-name")).toBeNull();
+      expect(phone.doc.querySelector(".pg-box")).toBeNull();
     }
     srv.world.advance(25 * 60 * 60 * 1000);
     const late = open(srv, { address: `/duelo/${home.code()}` });
@@ -595,7 +606,7 @@ async function walkWithHostileText(script: string) {
   };
 
   const home = open(srv, { script });
-  await until(() => expect(home.doc.querySelector("#duel-name")).not.toBeNull());
+  await until(() => expect(home.screen()).toContain("Juegas como"));
   home.type(HOSTILE_NAMES[0]);
   home.button("Historia").click();
   home.button("Crear duelo").click();
@@ -603,7 +614,7 @@ async function walkWithHostileText(script: string) {
   check("waiting", home);
 
   const away = open(srv, { address: `/duelo/${home.code()}`, script });
-  await until(() => expect(away.doc.querySelector("#duel-name")).not.toBeNull());
+  await until(() => expect(away.screen()).toContain("Juegas como"));
   check("challenge", away);
   const challengeTitle = away.text("h2");
   away.type(HOSTILE_NAMES[1]);
@@ -670,7 +681,7 @@ describe("text from people is text", () => {
     const unsafe = SCRIPT.replace(asText, 'else node.insertAdjacentHTML("beforeend", String(child));');
     const srv = server({ bank: HOSTILE_BANK });
     const home = open(srv, { script: unsafe });
-    await until(() => expect(home.doc.querySelector("#duel-name")).not.toBeNull());
+    await until(() => expect(home.screen()).toContain("Juegas como"));
     home.type(HOSTILE_NAMES[0]);
     home.button("Historia").click();
     home.button("Crear duelo").click();
@@ -734,7 +745,7 @@ describe("arithmetic rounds (Matemáticas)", () => {
   it("is offered, and starts without a question of the bank behind it", async () => {
     const srv = server({ bank: [] });
     const phone = open(srv);
-    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
     expect([...phone.doc.querySelectorAll(".cats button")].map((b) => b.textContent)).toEqual(["Matemáticas"]);
     expect(phone.errors).toEqual([]);
   });
@@ -1042,7 +1053,7 @@ describe("choosing how many questions and which category", () => {
   it("offers 5 (chosen) or 10 on the same screen as the categories", async () => {
     const srv = server();
     const phone = open(srv);
-    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
     expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5 preguntas", "10 preguntas"]);
     expect(checked(phone, ".counts")).toEqual(["5 preguntas"]);
     expect(phone.doc.querySelector(".counts")!.getAttribute("role")).toBe("radiogroup");
@@ -1055,7 +1066,6 @@ describe("choosing how many questions and which category", () => {
     phone.button("Crear duelo").click();
     await until(() => expect(phone.screen()).toContain("Duelo creado"));
     expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
-      displayName: "Ana",
       category: "sorprendeme",
       questionCount: 10,
     });
@@ -1065,7 +1075,7 @@ describe("choosing how many questions and which category", () => {
   it("lists all seventeen categories, each group one tab stop that the arrows move and choose", async () => {
     const srv = server({ bank: EVERY_BANK });
     const phone = open(srv);
-    await until(() => expect(phone.doc.querySelector("#duel-name")).not.toBeNull());
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
     expect(radios(phone, ".cats")).toHaveLength(17);
     expect(radios(phone, ".cats").map((r) => r.textContent)).toContain("Banderas");
     expect(radios(phone, ".cats").map((r) => r.textContent)).toContain("Cine y series");
@@ -1106,7 +1116,6 @@ describe("choosing how many questions and which category", () => {
     phone.button("Crear duelo").click();
     await until(() => expect(phone.screen()).toContain("Duelo creado · Matemáticas"));
     expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
-      displayName: "Ana",
       category: "matematicas",
       questionCount: 10,
     });
@@ -1257,9 +1266,9 @@ describe("the way in", () => {
     const local = [...PAGE.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://"));
     // The page's own files plus the header every page shares; "/" is the header's way home.
     expect(local).toEqual([
-      "/session-shell.css", "/glow.css", "/duelo.css", "/roomShare.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217", "/juegosReglas.css",
+      "/session-shell.css", "/glow.css", "/duelo.css", "/roomShare.css", "/playGate.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217", "/juegosReglas.css",
       "/urbano-mark.svg", "/",
-      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/juegosReglas.js", "/triviaScreenQr.js", "/roomShare.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
+      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/juegosReglas.js", "/triviaScreenQr.js", "/roomShare.js", "/playGate.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
     ]);
     for (const file of local.filter((u) => u !== "/")) expect(() => read(`public${file.split("?")[0]}`), file).not.toThrow();
   });

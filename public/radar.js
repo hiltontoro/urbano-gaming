@@ -27,8 +27,10 @@
   var TIMEOUT_MS = 8000;
 
   var MESSAGES = {
-    INVALID_NAME: "Escribe un nombre de 1 a 40 caracteres.",
-    NAME_TAKEN: "Ese nombre ya está en uso en esta partida. Elige otro.",
+    INVALID_NAME: "Tu nombre de usuario no se puede usar en este juego. Cámbialo en tu perfil.",
+    NAME_TAKEN: "Con esa cuenta ya estás en la partida. Tu rival tiene que entrar con la suya.",
+    SIGN_IN_REQUIRED: "Inicia sesión para jugar.",
+    PROFILE_INCOMPLETE: "Termina de crear tu cuenta para jugar.",
     ROOM_FULL: "Esta sala ya está llena.",
     ROOM_NOT_FOUND: "No existe una partida con ese código.",
     ROOM_CLOSED: "Esta sala ya se cerró.",
@@ -126,9 +128,10 @@
   }
 
   /** Resolves to {status, body}; status 0 means the server was not reached. */
-  function api(method, path, body) {
+  function api(method, path, body, account) {
     var headers = {};
     if (body !== undefined) headers["Content-Type"] = "application/json";
+    if (account) headers.Authorization = "Bearer " + account;
     if (app.token) headers[TOKEN_HEADER] = app.token;
     var abort = typeof root.AbortController === "function" ? new root.AbortController() : null;
     var timer = abort
@@ -630,17 +633,13 @@
 
   // ------------------------------------------------------------------ before the room
 
-  function nameField() {
-    return el("input", { id: "radar-name", class: "wide-input", type: "text", maxlength: "40", autocomplete: "nickname", "data-focus": "name" });
-  }
-
-  function nameForm(action, submitText, run) {
-    var name = nameField();
+  /** Where a seat is taken: who plays (public/playGate.js) and, with an account, the button. */
+  function seatForm(action, submitText, run) {
     var submit = el("button", { type: "submit", class: "btn-primary wide" }, submitText);
-    var form = el("form", { novalidate: true, "data-form": action }, el("label", { for: "radar-name" }, "Tu nombre"), name, submit);
+    var form = el("form", { novalidate: true, "data-form": action }, root.PlayGate.block(submit), submit);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      run(name, submit);
+      run(submit);
     });
     return form;
   }
@@ -662,21 +661,29 @@
   }
 
   function startCreate() {
-    show(card("card-glow", title("URBANO Radar"), root.RoomShare.codeEntry(), rules(), nameForm("create", "Crear partida", create), hint("No hace falta cuenta.")));
+    show(card("card-glow", title("URBANO Radar"), root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create)));
     app.screen = "before";
   }
 
-  function takeSeat(input, submit, path, onError) {
+  /** Creating and joining carry the account: the server takes the player's name from it. */
+  function asPlayer(path, body) {
+    return root.PlayGate.token()
+      .then(function (account) {
+        return api("POST", path, body, account);
+      })
+      .then(function (result) {
+        if (result.status === 401 || result.status === 403) root.PlayGate.refresh();
+        return result;
+      });
+  }
+
+  function takeSeat(submit, path, onError) {
     if (app.busy) return;
-    if (!input.value.trim()) {
-      notify("INVALID_NAME");
-      input.focus();
-      return;
-    }
+    if (!root.PlayGate.signedIn()) return root.PlayGate.open();
     app.busy = "enter";
     submit.disabled = true;
     var sentAt = monotonic();
-    api("POST", path, { displayName: input.value }).then(function (result) {
+    asPlayer(path, {}).then(function (result) {
       app.busy = null;
       submit.disabled = false;
       if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
@@ -684,12 +691,12 @@
     });
   }
 
-  function create(input, submit) {
-    takeSeat(input, submit, "/api/radar/rooms", notify);
+  function create(submit) {
+    takeSeat(submit, "/api/radar/rooms", notify);
   }
 
-  function join(input, submit) {
-    takeSeat(input, submit, "/api/radar/rooms/" + encodeURIComponent(app.code) + "/join", function (code) {
+  function join(submit) {
+    takeSeat(submit, "/api/radar/rooms/" + encodeURIComponent(app.code) + "/join", function (code) {
       if (code === "ROOM_FULL") {
         // Another tab of this browser may have taken the seat.
         if (savedToken(app.code)) return resume();
@@ -697,7 +704,6 @@
       }
       if (code === "ROOM_NOT_FOUND" || code === "ROOM_CLOSED") return leave(code);
       notify(code);
-      if (code === "NAME_TAKEN") input.focus();
     });
   }
 
@@ -722,7 +728,7 @@
             title(result.body.challenger + " te retó en URBANO Radar"),
             arena(result.body.challenger, "Tú", null, null),
             rules(),
-            nameForm("join", "Aceptar el reto", join)
+            seatForm("join", "Aceptar el reto", join)
           )
         );
         app.screen = "before";

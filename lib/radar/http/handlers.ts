@@ -1,3 +1,4 @@
+import { playerOrRefusal, type ResolvePlayer } from "../../gaming/playerAccount";
 import type { RadarService } from "../service";
 import { RadarError, type RadarErrorCode } from "../types";
 
@@ -6,7 +7,8 @@ import { RadarError, type RadarErrorCode } from "../types";
  * app/api/radar are one-line wrappers, so all of this is testable without a
  * server.
  *
- * No account. After create and join, the caller is whoever holds the token in
+ * Create and join need a signed-in account (lib/gaming/playerAccount.ts), which plays
+ * under its own name. After that, the caller is whoever holds the token in
  * the X-Radar-Token header; it never travels in a URL.
  */
 
@@ -14,6 +16,8 @@ export const RADAR_TOKEN_HEADER = "x-radar-token";
 
 export interface RadarHttpEnv {
   service: RadarService;
+  /** The account behind create and join. */
+  player: ResolvePlayer;
   logError?: (message: string, error: unknown) => void;
 }
 
@@ -76,10 +80,12 @@ async function withBody(
 
 const tokenOf = (request: Request) => request.headers.get(RADAR_TOKEN_HEADER);
 
-/** POST /api/radar/rooms { displayName } */
+/** POST /api/radar/rooms, signed in */
 export async function createRadarRoom(env: RadarHttpEnv, request: Request): Promise<Response> {
   return withBody(env, "CREATE_RADAR_ROOM", request, async (body) => {
-    const entry = await env.service.createRoom({ displayName: body.displayName });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.createRoom({ displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }
@@ -89,10 +95,12 @@ export async function previewRadarRoom(env: RadarHttpEnv, roomCode: string): Pro
   return answer(env, "PREVIEW_RADAR_ROOM", async () => jsonResponse(await env.service.preview(roomCode), 200));
 }
 
-/** POST /api/radar/rooms/[code]/join { displayName } */
+/** POST /api/radar/rooms/[code]/join, signed in */
 export async function joinRadarRoom(env: RadarHttpEnv, request: Request, roomCode: string): Promise<Response> {
   return withBody(env, "JOIN_RADAR_ROOM", request, async (body) => {
-    const entry = await env.service.joinRoom({ roomCode, displayName: body.displayName });
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
   });
 }

@@ -25,6 +25,14 @@ import { evaluateStatement, suddenDeathForm } from "./helpers/duelMathStatements
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 import { describeDuelRepositoryContract, duelCode, liveRoundOf, seatKeys } from "./helpers/duelRoomRepositoryContract";
 import { fictitiousImageQuestions, fictitiousQuestions } from "./helpers/duelRoomMemory";
+import { signedAs, testPlayers } from "./helpers/players";
+
+// Creating and joining ask for an account. These tests exercise the routes against the database, not the sign-in,
+// which has its own tests (playRequiresAccount): the accounts here are stand-ins.
+vi.mock("../lib/gaming/playerAccount", async (original) => ({
+  ...(await original<typeof import("../lib/gaming/playerAccount")>()),
+  supabasePlayerResolver: () => testPlayers,
+}));
 
 const env = loadEnv("development", process.cwd(), "");
 const supabaseUrl = env.SUPABASE_URL;
@@ -489,7 +497,7 @@ describe("the arithmetic through the routes against the database", () => {
   const request = (method: "GET" | "POST", token?: string, body?: unknown) =>
     new Request("http://localhost/api/duel", {
       method,
-      headers: { "content-type": "application/json", ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
+      headers: { "content-type": "application/json", ...signedAs(body), ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   const json = async (response: Response) => ({ status: response.status, body: (await response.json()) as any });
@@ -554,7 +562,7 @@ describe("the routes against the database", () => {
   const request = (method: string, token?: string, body?: unknown) =>
     new Request("http://localhost/api/duel", {
       method,
-      headers: token ? { [DUEL_TOKEN_HEADER]: token } : {},
+      headers: { ...signedAs(body), ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   const json = async (response: Response) => ({ status: response.status, body: (await response.json()) as any });

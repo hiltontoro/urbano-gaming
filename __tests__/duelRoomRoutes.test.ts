@@ -29,6 +29,7 @@ import {
 import { hashPlayerToken } from "../lib/duel/playerToken";
 import { DuelService } from "../lib/duel/service";
 import { fictitiousQuestions, memoryDuelWorld } from "./helpers/duelRoomMemory";
+import { signedAs, testPlayers } from "./helpers/players";
 
 function setup(options: { codes?: string[] } = {}) {
   const world = memoryDuelWorld();
@@ -38,14 +39,14 @@ function setup(options: { codes?: string[] } = {}) {
   const codes = options.codes ? [...options.codes] : undefined;
   const service = new DuelService({ repo: world.repo, newRoomCode: codes ? () => codes.shift()! : undefined });
   const logged: string[] = [];
-  const env: DuelHttpEnv = { service, logError: (message) => logged.push(message) };
+  const env: DuelHttpEnv = { service, player: testPlayers, logError: (message) => logged.push(message) };
   return { world, service, env, logged };
 }
 
 const post = (body?: unknown, token?: string) =>
   new Request("http://localhost/api/duel", {
     method: "POST",
-    headers: token ? { [DUEL_TOKEN_HEADER]: token } : {},
+    headers: { ...signedAs(body), ...(token ? { [DUEL_TOKEN_HEADER]: token } : {}) },
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   });
 const get = (token?: string) =>
@@ -80,7 +81,7 @@ describe("duel routes", () => {
 
   it("offers the arithmetic with an empty bank", async () => {
     const world = memoryDuelWorld();
-    const env: DuelHttpEnv = { service: new DuelService({ repo: world.repo }), logError: () => {} };
+    const env: DuelHttpEnv = { service: new DuelService({ repo: world.repo }), player: testPlayers, logError: () => {} };
     expect(await read(await listCategories(env))).toEqual({
       status: 200,
       body: { categories: [{ key: "matematicas", label: "Matemáticas" }] },
@@ -184,7 +185,7 @@ describe("duel routes", () => {
       },
     });
     const service = new DuelService({ repo: spy });
-    const env: DuelHttpEnv = { service, logError: () => {} };
+    const env: DuelHttpEnv = { service, player: testPlayers, logError: () => {} };
     const input = { displayName: "Ana", category: "matematicas" };
 
     for (const questionCount of [0, 1, 4, 6, 7, 11, 20, -5, 5.5, "5", "10", "", null, true, [], [10], {}, NaN]) {
