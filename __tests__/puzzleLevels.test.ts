@@ -320,9 +320,9 @@ describe("/api/gaming/puzzles/progress", () => {
     const saved = await post("ana", { claims: [{ game: "towers", attemptId }], gamingMemberId: "beto" });
     expect(saved.status).toBe(200);
     expect(saved.headers.get("cache-control")).toBe("no-store");
-    expect(await saved.json()).toEqual({ saved: 1, solved: [{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }] });
-    expect(await (await get("ana")).json()).toEqual({ solved: [{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }] });
-    expect(await (await get("beto")).json()).toEqual({ solved: [] });
+    expect(await saved.json()).toEqual({ saved: 1, solved: [{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }], records: [] });
+    expect(await (await get("ana")).json()).toEqual({ solved: [{ game: "towers", levelId: "towers-v2-001", bestMoves: FIRST_TOWERS }], records: [] });
+    expect(await (await get("beto")).json()).toEqual({ solved: [], records: [] });
   });
 
   it.each([

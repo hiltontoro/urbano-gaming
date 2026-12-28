@@ -58,6 +58,13 @@ describe("shared menu", () => {
     expect(existsSync(path.join(process.cwd(), "public/assets/brand/urbano-horizontal.png"))).toBe(true);
   });
 
+  // The logo is on every page. It was 4824 px wide and 895 KB; it is never drawn wider than 192 CSS px.
+  it("keeps the logo file light and still sharp on a 3x phone screen", () => {
+    const png = readFileSync(path.join(process.cwd(), "public/assets/brand/urbano-horizontal.png"));
+    expect(png.length).toBeLessThan(60_000);
+    expect(png.readUInt32BE(16)).toBeGreaterThanOrEqual(576); // the width field of the PNG header
+  });
+
   it("adds a menu only where the page has none", async () => {
     expect((await load({})).q(".ug-burger")).not.toBeNull();
     expect((await load({ ownMenu: true })).q(".ug-burger")).toBeNull();

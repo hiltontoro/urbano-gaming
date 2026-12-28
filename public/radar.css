@@ -24,7 +24,8 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 .pieces, .tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 6px 0; }
 .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pieces button, .tools button { margin: 0; min-height: 44px; padding: 4px; font-size: 12px; }
-.pieces button[aria-checked="true"] { border-color: var(--gold); color: var(--ink); background: var(--gold-bg); }
+/* The button class is named so this outweighs siteShell.css, which paints every secondary button alike. */
+.pieces button.btn-secondary[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
 .pieces .blocks { display: block; letter-spacing: 1px; font-size: 13px; }
 .pieces .placed { display: block; font-size: 10px; color: var(--done); }
 

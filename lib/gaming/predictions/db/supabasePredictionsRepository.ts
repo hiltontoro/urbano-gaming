@@ -893,6 +893,44 @@ export class SupabasePredictionsRepository implements PredictionsRepository {
     return (await this.readByIds("matches", "match_id", matchIds)).map(mapMatch);
   }
 
+  // Every row for the ids, in pages: a list cut at the server's row limit would silently lose players or results.
+  private async readEveryByIds(table: string, column: string, ids: string[], order: string[], only?: (query: any) => any): Promise<any[]> {
+    const unique = [...new Set(ids)];
+    const chunks: string[][] = [];
+    for (let i = 0; i < unique.length; i += 100) chunks.push(unique.slice(i, i + 100));
+    const pages = await Promise.all(
+      chunks.map(async (chunk) => {
+        const rows: any[] = [];
+        for (;;) {
+          let query: any = this.client.from(table).select("*").in(column, chunk);
+          if (only) query = only(query);
+          for (const name of order) query = query.order(name);
+          const { data, error } = await query.range(rows.length, rows.length + 999);
+          if (error) throw error;
+          rows.push(...(data ?? []));
+          if (!data || data.length < 1000) return rows;
+        }
+      })
+    );
+    return pages.flat();
+  }
+
+  async listPlayersForTeams(teamIds: string[]): Promise<PlayerRecord[]> {
+    return (await this.readEveryByIds("players", "team_id", teamIds, ["name", "player_id"])).map(mapPlayer);
+  }
+
+  async listVenueActivationsForMatches(matchIds: string[]): Promise<VenueActivationRecord[]> {
+    return (await this.readEveryByIds("venue_activations", "match_id", matchIds, ["venue_activation_id"])).map(mapActivation);
+  }
+
+  async getCurrentFinalizedMatchResults(matchIds: string[]): Promise<MatchResultRecord[]> {
+    const rows = await this.readEveryByIds("match_results", "match_id", matchIds, ["match_result_id"], (q) => q.not("finalized_at", "is", null));
+    const finalized = rows.map(mapMatchResult);
+    // the same supersession rule as getCurrentFinalizedMatchResult
+    const superseded = new Set(finalized.map((r) => r.supersedesMatchResultId));
+    return finalized.filter((r) => !superseded.has(r.matchResultId));
+  }
+
   async getTeamsByIds(teamIds: string[]): Promise<TeamRecord[]> {
     return (await this.readByIds("teams", "team_id", teamIds)).map(mapTeam);
   }

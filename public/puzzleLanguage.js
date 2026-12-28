@@ -10,6 +10,8 @@
     // The level list of Rutas and Towers (public/puzzleLevels.js) and what their pages say around a level.
     'All levels':'Niveles','Next level':'Siguiente nivel','Loading levels…':'Cargando niveles…','Could not load the levels.':'No se pudieron cargar los niveles.','Try again':'Reintentar','Sign in':'Iniciar sesión',
     'Your progress is saved in your profile.':'Tu progreso se guarda en tu perfil.',
+    'To play you need your URBANO account. Your progress is kept in your profile.':'Para jugar necesitás tu cuenta URBANO. Tu progreso queda en tu perfil.',
+    'Finish your profile to play.':'Terminá tu perfil para jugar.','Sign in or create account':'Iniciar sesión o crear cuenta','Finish my profile':'Terminar mi perfil',
     'We could not save to your profile yet. It stays on this device and we will try again.':'Todavía no pudimos guardar en tu perfil. Queda en este teléfono y lo volvemos a intentar.',
     'Your progress stays on this device. Sign in to keep it in your profile.':'Tu progreso queda en este teléfono. Iniciá sesión para guardarlo en tu perfil.',
     'Your progress stays on this device. Finish your profile to keep it there.':'Tu progreso queda en este teléfono. Terminá tu perfil para guardarlo ahí.',
@@ -45,7 +47,16 @@
     'Undos:':'Deshechos:','Solved!':'¡Resuelto!',
     'No such tower exists in this scenario.':'Esa torre no existe en este escenario.','Source and destination towers must be different.':'Elegí dos torres distintas.',
     'The source tower is empty.':'Esa torre está vacía.','Cannot place a larger piece on top of a smaller piece.':'Una pieza grande no puede ir sobre una más chica.',
-    'This Towers move is not legal.':'Ese movimiento no se puede hacer.'
+    'This Towers move is not legal.':'Ese movimiento no se puede hacer.',
+    // URBANO Sumazo for one player (public/sumazo.html).
+    'Join equal numbers until you reach the target.':'Juntá números iguales hasta llegar a la meta.',
+    'Endless mode':'Modo sin fin','Play until no pairs are left.':'Jugás hasta que no queden parejas.',
+    'Play endless':'Jugar sin fin','Continue your game':'Seguir tu partida','Endless':'Sin fin',
+    'Target':'Meta','Score':'Puntos','Moves':'Movimientos','Biggest':'Mayor','Best':'Récord','Sumazo board':'Tablero de Sumazo',
+    'Tap a number, then an equal one right beside it.':'Tocá un número y después uno igual que esté al lado.',
+    '★ You beat our best mark!':'★ ¡Superaste nuestra mejor marca!','★ You matched our best mark!':'★ ¡Igualaste nuestra mejor marca!',
+    'Out of moves.':'Se acabaron los movimientos.','No pairs left.':'No quedan parejas.','Try again, or undo a move.':'Probá de nuevo o deshacé un movimiento.',
+    'New record!':'¡Nuevo récord!','New game':'Nueva partida','Tap again to start over':'Tocá otra vez para empezar de nuevo'
   };
   var records = new WeakMap(), attrs = new WeakMap();
   function english() { return window.UrbanoI18n && UrbanoI18n.getLang() === 'en'; }
@@ -58,7 +69,10 @@
       .replace(/^Level (\d+)$/,'Nivel $1').replace(/^Play level (\d+)$/,'Jugar nivel $1').replace(/^Levels (\d+)–(\d+)$/,'Niveles $1–$2').replace(/^(\d+) of (\d+) levels solved$/,'$1 de $2 niveles resueltos')
       .replace(/^Level (\d+), (solved in the fewest moves|solved|next|locked)$/,function(_,n,state){return 'Nivel '+n+', '+{'solved in the fewest moves':'resuelto en el mínimo',solved:'resuelto',next:'el siguiente',locked:'bloqueado'}[state];})
       .replace(/^(Ruby|Sapphire|Emerald|Amber|Amethyst|Topaz) exit$/,function(_,gem){return 'Salida '+es[gem];})
-      .replace(/^Move failed: [\s\S]*$/,'No se pudo hacer el movimiento. Intentá de nuevo.');
+      .replace(/^Move failed: [\s\S]*$/,'No se pudo hacer el movimiento. Intentá de nuevo.')
+      .replace(/^★ in (\d+) moves or fewer\.$/,'★ con $1 movimientos o menos.').replace(/^You reached (\d+)!$/,'¡Llegaste a $1!')
+      .replace(/^No pairs left: (\d+) points\.$/,'No quedan parejas: $1 puntos.').replace(/^Your best: (\d+)$/,'Tu récord: $1')
+      .replace(/^(\d+), row (\d+), column (\d+)$/,'$1, fila $2, columna $3');
   }
   function text(node) {
     var value=node.nodeValue, record=records.get(node);

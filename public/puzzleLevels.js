@@ -1,11 +1,16 @@
 /**
- * The level list of URBANO Towers and URBANO Rutas, and the progress through it.
+ * The level list of URBANO Towers, URBANO Rutas and URBANO Sumazo, and the progress through it.
  *
  * Levels come from /niveles/<game>.json and open one at a time: every solved level, and the first one not solved yet.
  *
  * Progress lives in the player's profile when they are signed in (/api/gaming/puzzles/progress), and on this device until
- * then. What travels to the profile is the attemptId of a level played to the end: the server reads that attempt itself, so
- * the browser never states a result. A claim that cannot be sent yet is kept and sent again later.
+ * then. What travels to the profile is the proof of a level played to the end, so the browser never states a result: for
+ * Towers and Rutas the attemptId, which the server reads itself; for Sumazo, played on the phone, the moves, which the
+ * server plays again. Sumazo's best endless game travels the same way. A claim that cannot be sent yet is kept and sent
+ * again later.
+ *
+ * A game with `needsAccount` (Sumazo: nobody plays without an account, Founder 2026-12-27) shows no levels and nothing of
+ * its own until somebody is signed in.
  *
  * The words are written in English; /puzzleLanguage.js shows them in Spanish.
  */
@@ -17,7 +22,11 @@
   var ACCOUNT_WAIT_MS = 5000;
   var ATTEMPT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   var GUEST_KEY = 'urbano.puzzles.guest';
+  var GUEST_RUN_KEY = 'urbano.puzzles.guest.run';
   var MEMBER_KEY = 'urbano.puzzles.member.';
+  // The server's limits (lib/gaming/puzzles/types.ts): a claim over them is never sent.
+  var MAX_LEVEL_MOVES = 400;
+  var MAX_RUN_MOVES = 20000;
 
   function readStore(key) {
     try {
@@ -31,6 +40,28 @@
   function keepFewest(map, levelId, moves) {
     if (!(levelId in map) || moves < map[levelId]) map[levelId] = moves;
   }
+  function isPath(path, max) {
+    var cell = function (v) { return typeof v === 'number' && v % 1 === 0 && v >= 0 && v < 25; };
+    return Array.isArray(path) && path.length >= 1 && path.length <= max && path.every(function (move) {
+      return Array.isArray(move) && move.length === 2 && cell(move[0]) && cell(move[1]);
+    });
+  }
+  /** The claim the server reads for a level kept in this browser, or for an endless game. */
+  function levelClaim(game, levelId, entry) {
+    return game === 'sumazo' ? { game: game, levelId: levelId, path: entry.path } : { game: game, attemptId: entry.attemptId };
+  }
+  function runClaim(run) { return { game: 'sumazo', seed: run.seed, path: run.path }; }
+  function claimKey(claim) {
+    if (claim.attemptId !== undefined) return String(claim.attemptId);
+    return claim.game + ':' + (claim.levelId !== undefined ? claim.levelId : claim.seed) + ':' + String(claim.path);
+  }
+  // The server refuses a whole batch for one entry it cannot read, so a damaged one is never sent.
+  function sendable(claim) {
+    if (claim.game === 'towers' || claim.game === 'rutas') return ATTEMPT_ID.test(claim.attemptId);
+    if (claim.game !== 'sumazo') return false;
+    if (claim.levelId !== undefined) return typeof claim.levelId === 'string' && claim.levelId.length <= 40 && isPath(claim.path, MAX_LEVEL_MOVES);
+    return typeof claim.seed === 'number' && claim.seed % 1 === 0 && claim.seed >= 0 && claim.seed <= 4294967295 && isPath(claim.path, MAX_RUN_MOVES);
+  }
   function element(tag, className, text) {
     var node = document.createElement(tag);
     if (className) node.className = className;
@@ -38,7 +69,11 @@
     return node;
   }
 
-  /** options: { game: 'towers' | 'rutas', root: element to draw the list in, onPlay: function (level, number) } */
+  /**
+   * options: { game: 'towers' | 'rutas' | 'sumazo', root: element to draw the list in, onPlay: function (level, number),
+   *            onDraw: function (), aside: element of the page's own, shown above the numbered levels,
+   *            needsAccount: true when only signed-in players may play }
+   */
   function create(options) {
     var game = options.game;
     var root = options.root;
@@ -50,7 +85,11 @@
     var again = false;
     var saveFailed = false;
     var memory = {}; // what could not be written to storage still counts for this visit
+    var memoryRun = null;
     var listeners = [];
+    var players = []; // waiting for the levels and somebody allowed to play them
+
+    function locked() { return !!options.needsAccount && !member; }
 
     // ---- progress -----------------------------------------------------------------------------------------------------------
 
@@ -85,25 +124,60 @@
       return !!level && (level.scenarioId in solved || number === nextUnsolved(solved));
     }
 
-    /** A level was played to the end. Safe to call again for the same attempt. */
-    function record(levelId, attemptId, moves) {
+    /**
+     * A level was played to the end. `proof` is what the server checks: the attemptId (Towers, Rutas) or the moves (Sumazo).
+     * Safe to call again for the same play.
+     */
+    function record(levelId, proof, moves) {
       if (!numberOf(levelId)) return;
       keepFewest(memory, levelId, moves);
+      var entry = game === 'sumazo' ? { moves: moves, path: proof } : { moves: moves, attemptId: proof };
       if (member) {
         var mine = readStore(MEMBER_KEY + member);
-        var pending = (mine.pending || []).filter(function (claim) { return claim.attemptId !== attemptId; });
-        pending.push({ game: game, levelId: levelId, attemptId: attemptId, moves: moves });
+        var key = claimKey(levelClaim(game, levelId, entry));
+        var pending = (mine.pending || []).filter(function (claim) { return claimKey(levelClaim(claim.game, claim.levelId, claim)) !== key; });
+        pending.push(Object.assign({ game: game, levelId: levelId }, entry));
         mine.pending = pending;
         writeStore(MEMBER_KEY + member, mine);
       } else {
         var guest = readStore(GUEST_KEY);
         guest[game] = guest[game] || {};
         var known = guest[game][levelId];
-        if (!known || moves < known.moves) guest[game][levelId] = { moves: moves, attemptId: attemptId };
+        if (!known || moves < known.moves) guest[game][levelId] = entry;
         writeStore(GUEST_KEY, guest);
       }
       draw();
       sync();
+    }
+
+    /** The best endless game known on this device or in the profile: { score, top }, or null. */
+    function best() {
+      var found = [memoryRun, readStore(GUEST_RUN_KEY)];
+      if (member) {
+        var mine = readStore(MEMBER_KEY + member);
+        found.push(mine.run);
+        (mine.records || []).forEach(function (row) { if (row.game === game) found.push({ score: row.bestScore, top: row.bestTile }); });
+      }
+      return found.reduce(function (most, one) {
+        if (!one || !(one.score > 0)) return most;
+        return !most || one.score > most.score ? { score: one.score, top: one.top } : most;
+      }, null);
+    }
+
+    /** An endless game ended or was left: kept when it beats the best one known. */
+    function run(seed, path, score, top) {
+      var known = best();
+      if (!(score > 0) || (known && score <= known.score)) return false;
+      var entry = { seed: seed, path: path.slice(), score: score, top: top };
+      memoryRun = entry;
+      if (member) {
+        var mine = readStore(MEMBER_KEY + member);
+        mine.run = entry;
+        writeStore(MEMBER_KEY + member, mine);
+      } else writeStore(GUEST_RUN_KEY, entry);
+      draw();
+      sync();
+      return true;
     }
 
     // ---- the profile --------------------------------------------------------------------------------------------------------
@@ -118,31 +192,38 @@
 
     /** Everything not yet in the profile of the signed-in person, from this device. */
     function waiting() {
-      var claims = (readStore(MEMBER_KEY + member).pending || []).map(function (c) { return { game: c.game, attemptId: c.attemptId }; });
+      var mine = readStore(MEMBER_KEY + member);
+      var claims = (mine.pending || []).map(function (c) { return levelClaim(c.game, c.levelId, c); });
       var guest = readStore(GUEST_KEY);
       Object.keys(guest).forEach(function (name) {
-        Object.keys(guest[name]).forEach(function (id) { claims.push({ game: name, attemptId: guest[name][id].attemptId }); });
+        Object.keys(guest[name]).forEach(function (id) { claims.push(levelClaim(name, id, guest[name][id])); });
       });
-      // The server refuses a whole batch for one entry it cannot read, so a damaged one is never sent.
-      return claims.filter(function (claim) { return (claim.game === 'towers' || claim.game === 'rutas') && ATTEMPT_ID.test(claim.attemptId); });
+      [mine.run, readStore(GUEST_RUN_KEY)].forEach(function (one) {
+        if (one && one.seed !== undefined) claims.push(runClaim(one));
+      });
+      return claims.filter(sendable);
     }
 
-    function keep(who, list, sent) {
+    function keep(who, body, sent) {
       var solved = {};
-      list.forEach(function (row) {
+      (body.solved || []).forEach(function (row) {
         solved[row.game] = solved[row.game] || {};
         solved[row.game][row.levelId] = row.bestMoves;
       });
       var mine = readStore(MEMBER_KEY + who);
       mine.solved = solved;
-      mine.pending = (mine.pending || []).filter(function (claim) { return !sent[claim.attemptId]; });
+      if (body.records) mine.records = body.records;
+      mine.pending = (mine.pending || []).filter(function (claim) { return !sent[claimKey(levelClaim(claim.game, claim.levelId, claim))]; });
+      if (mine.run && sent[claimKey(runClaim(mine.run))]) delete mine.run;
       writeStore(MEMBER_KEY + who, mine);
       // Handed over: a guest's level now belongs to this profile, and to no one who signs in here later.
       var guest = readStore(GUEST_KEY);
       Object.keys(guest).forEach(function (name) {
-        Object.keys(guest[name]).forEach(function (id) { if (sent[guest[name][id].attemptId]) delete guest[name][id]; });
+        Object.keys(guest[name]).forEach(function (id) { if (sent[claimKey(levelClaim(name, id, guest[name][id]))]) delete guest[name][id]; });
       });
       writeStore(GUEST_KEY, guest);
+      var guestRun = readStore(GUEST_RUN_KEY);
+      if (guestRun.seed !== undefined && sent[claimKey(runClaim(guestRun))]) writeStore(GUEST_RUN_KEY, {});
     }
 
     function sync() {
@@ -167,8 +248,8 @@
         }).then(function (body) {
           if (member !== who) return;
           var sent = {};
-          claims.forEach(function (claim) { sent[claim.attemptId] = true; });
-          keep(who, body.solved || [], sent);
+          claims.forEach(function (claim) { sent[claimKey(claim)] = true; });
+          keep(who, body, sent);
           saveFailed = false;
           more = all.length > claims.length;
         });
@@ -185,7 +266,7 @@
       var id = state && state.status === 'authenticated' ? state.gamingMemberId : null;
       var unfinished = !!state && state.status === 'profile_incomplete';
       if (id === member && unfinished === unfinishedProfile) return;
-      if (member && id !== member) memory = {}; // the last person's levels are not the next one's
+      if (member && id !== member) { memory = {}; memoryRun = null; } // the last person's levels are not the next one's
       member = id;
       unfinishedProfile = unfinished;
       saveFailed = false;
@@ -244,6 +325,19 @@
     }
 
     function draw() {
+      drawList();
+      if (options.onDraw) options.onDraw();
+      if (load === 'ready' && !locked()) players.splice(0).forEach(function (play) { play(); });
+    }
+
+    /** Something of the page's own (Sumazo's endless mode), kept where it is seen without passing the whole list. */
+    function drawAside() {
+      if (!options.aside) return;
+      options.aside.hidden = locked(); // out of sight but still on the page, where its own code finds it
+      root.appendChild(options.aside);
+    }
+
+    function drawList() {
       root.textContent = '';
       if (load === 'failed') {
         root.appendChild(element('p', 'lv-note', 'Could not load the levels.'));
@@ -251,10 +345,23 @@
         retry.type = 'button';
         retry.setAttribute('data-retry', '');
         root.appendChild(retry);
+        drawAside();
         return;
       }
       if (load === 'loading' || member === undefined) {
         root.appendChild(element('p', 'lv-note', 'Loading levels…'));
+        drawAside();
+        return;
+      }
+      if (locked()) {
+        root.appendChild(element('p', 'lv-note', unfinishedProfile
+          ? 'Finish your profile to play.'
+          : 'To play you need your URBANO account. Your progress is kept in your profile.'));
+        var enter = element('button', 'btn primary lv-play', unfinishedProfile ? 'Finish my profile' : 'Sign in or create account');
+        enter.type = 'button';
+        enter.setAttribute('data-signin', '');
+        root.appendChild(enter);
+        drawAside(); // hides it
         return;
       }
       var solved = solvedMap();
@@ -277,6 +384,7 @@
         root.appendChild(element('p', 'lv-done', 'You solved every level! More are on the way.'));
       }
       root.appendChild(accountLine());
+      drawAside();
 
       for (var first = 1; first <= levels.length; first += PER_GROUP) {
         var last = Math.min(first + PER_GROUP - 1, levels.length);
@@ -297,7 +405,7 @@
         return;
       }
       var number = Number(button.getAttribute('data-level'));
-      if (number && isOpen(number, solvedMap())) options.onPlay(levels[number - 1], number);
+      if (number && !locked() && isOpen(number, solvedMap())) options.onPlay(levels[number - 1], number);
     });
 
     function fetchLevels() {
@@ -323,10 +431,17 @@
     return {
       /** Runs once the list has arrived (at once if it already has). */
       whenReady: function (callback) { if (load === 'ready') callback(); else listeners.push(callback); },
+      /** Runs once the list has arrived and somebody may play it (at once if both are so). */
+      whenPlayable: function (callback) { if (load === 'ready' && !locked()) callback(); else players.push(callback); },
+      locked: locked,
+      /** The signed-in Gaming Member's id, or null. */
+      who: function () { return member || null; },
       level: function (number) { return levels[number - 1] || null; },
       numberOf: numberOf,
       total: function () { return levels.length; },
       solved: record,
+      run: run,
+      best: best,
       refresh: draw,
     };
   }

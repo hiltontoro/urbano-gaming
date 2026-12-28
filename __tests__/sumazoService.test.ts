@@ -190,3 +190,12 @@ async function answerWithoutSeat(env: PartyHttpEnv) {
   const response = await readSumazo(env, new Request("http://sala.test/api/party/sumazo"));
   return response.status;
 }
+
+describe("a new group match", () => {
+  it("is refused by the route: Sumazo is a solo game now", async () => {
+    const { POST } = await import("../app/api/party/sumazo/route");
+    const response = await POST();
+    expect(response.status).toBe(410);
+    expect(await response.json()).toEqual({ error: "GAME_RETIRED" });
+  });
+});

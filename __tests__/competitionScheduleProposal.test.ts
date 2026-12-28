@@ -334,7 +334,7 @@ describe("[8][9] the timing is derived from the format registry: reserved occupa
 
   it("an unknown or malformed format has no timing (never a default, never an echo)", async () => {
     const { scheduleTimingFor } = await loadSp();
-    for (const bad of ["SOCCER_9V9", "soccer_5v5", "", null, undefined, 5, {}]) expect(() => scheduleTimingFor(bad as never), String(bad)).toThrow();
+    for (const bad of ["SOCCER_12V12", "soccer_5v5", "", null, undefined, 5, {}]) expect(() => scheduleTimingFor(bad as never), String(bad)).toThrow();
   });
 });
 
@@ -719,7 +719,7 @@ describe("a stored proposal reproduces itself from its own evidence, and evidenc
     ["status CURRENT while the draw digest does not match", { drawDigestMatches: false }],
     ["status STALE while both facts hold", { status: "STALE" }],
     ["a malformed creation instant", { createdAt: "2026-11-05T17:00:00Z" }],
-    ["an unknown format", { formatKey: "SOCCER_9V9" }],
+    ["an unknown format", { formatKey: "SOCCER_12V12" }],
     ["a time zone that is not an IANA name", { timeZone: "UTC+2" }],
     ["a capacity of 0", { simultaneousMatchCapacity: 0 }],
     ["a capacity above 16", { simultaneousMatchCapacity: 17 }],
@@ -1345,12 +1345,12 @@ describe("[20] no page offers a schedule proposal — except the organizer page 
     }
   });
 
-  it("the registry still knows the same four formats, legacy draw and schedule logic stay independent of creation, and the new module and route name none of them", () => {
-    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+  it("the registry still knows the same seven formats, legacy draw and schedule logic stay independent of creation, and the new module and route name none of them", () => {
+    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
     expect(read("lib/gaming/competitions/createCompetition.ts")).not.toMatch(/formats|SOCCER_FORMAT|planning|draw|schedule/i);
     expect(read("app/api/gaming/host/competition/route.ts")).not.toMatch(/draw|schedule/i);
     expect(read("app/api/gaming/competitions/route.ts")).not.toMatch(/planning|formats|draw|schedule/i);
-    for (const file of SURFACE) expect(strip(read(file)), file).not.toMatch(/SOCCER_[5-8]V[5-8]/);
+    for (const file of SURFACE) expect(strip(read(file)), file).not.toMatch(/SOCCER_\d+V\d+/);
   });
 
   it("no discovery read, no creation function and no administration function mentions schedule proposals (the legacy publication module says it is closed to them: pinned in competitionSchedulePublication.test.ts)", () => {
@@ -1483,7 +1483,7 @@ describe("the migration (static contract): exactly one new, append-only migratio
     expect(sql).not.toMatch(/(insert into|update|delete from)\s+(competition_fixtures|competitions|competition_draws|competition_draw_entries|competition_planning_\w+|competition_format_rules|competition_registration_\w+|competition_plan_change_\w+)\b/i);
     expect(sql).not.toMatch(/publish_competition_atomically|reschedul|notif|appeal|adjudicat|webhook|email/i);
     expect(sql).not.toMatch(/set\s+state\s*=|'(DRAFT|TEAM_REGISTRATION_OPEN|PUBLISHED|COMPLETE|CANCELLED)'/);
-    expect(sql).not.toMatch(/SOCCER_[5-8]V[5-8]/);
+    expect(sql).not.toMatch(/SOCCER_\d+V\d+/);
   });
 
   it("every comparison of a member identifier is null-safe: none uses a bare <> or != (the repository-wide authorization rule the live catalog scan also enforces)", () => {

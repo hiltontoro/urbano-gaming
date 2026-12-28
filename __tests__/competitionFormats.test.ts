@@ -22,6 +22,9 @@ const ACCEPTED = {
   SOCCER_6V6: { playersOnField: 6, start: 5, normal: 5, defMin: 6, defMax: 10, minRange: [6, 10], maxRange: [6, 12], absMax: 12, half: 12, halftime: 3, transition: 10, rest: 30, reserve: 15 },
   SOCCER_7V7: { playersOnField: 7, start: 6, normal: 6, defMin: 7, defMax: 12, minRange: [7, 12], maxRange: [7, 14], absMax: 14, half: 15, halftime: 5, transition: 10, rest: 45, reserve: 15 },
   SOCCER_8V8: { playersOnField: 8, start: 7, normal: 7, defMin: 8, defMax: 14, minRange: [8, 14], maxRange: [8, 16], absMax: 16, half: 15, halftime: 5, transition: 10, rest: 45, reserve: 15 },
+  SOCCER_9V9: { playersOnField: 9, start: 8, normal: 8, defMin: 9, defMax: 16, minRange: [9, 16], maxRange: [9, 18], absMax: 18, half: 25, halftime: 5, transition: 10, rest: 60, reserve: 15 },
+  SOCCER_10V10: { playersOnField: 10, start: 9, normal: 9, defMin: 10, defMax: 18, minRange: [10, 18], maxRange: [10, 20], absMax: 20, half: 30, halftime: 10, transition: 10, rest: 60, reserve: 15 },
+  SOCCER_11V11: { playersOnField: 11, start: 7, normal: 7, defMin: 11, defMax: 23, minRange: [11, 23], maxRange: [11, 23], absMax: 23, half: 45, halftime: 10, transition: 10, rest: 90, reserve: 15 },
 } as const;
 const KEYS = Object.keys(ACCEPTED) as Array<keyof typeof ACCEPTED>;
 
@@ -32,11 +35,11 @@ function migrationFile(): string {
   return path.join(dir, matches[0]);
 }
 
-describe("the registry holds exactly the four accepted formats and their exact accepted values", () => {
-  it("has exactly SOCCER_5V5, SOCCER_6V6, SOCCER_7V7 and SOCCER_8V8 — nothing else, in this order", async () => {
+describe("the registry holds exactly the seven accepted formats and their exact accepted values", () => {
+  it("has exactly the seven formats 5v5 to 11v11 — nothing else, in this order", async () => {
     const { SOCCER_FORMAT_KEYS, SOCCER_FORMAT_RULES } = await loadFormats();
-    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
-    expect(Object.keys(SOCCER_FORMAT_RULES)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
+    expect(Object.keys(SOCCER_FORMAT_RULES)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
   });
 
   it.each(KEYS)("%s carries exactly the accepted players-on-field, participation, roster and timing values", async (key) => {
@@ -98,7 +101,7 @@ describe("the registry holds exactly the four accepted formats and their exact a
     const rule = getSoccerFormatRule("SOCCER_5V5") as unknown as Record<string, any>;
     expect(() => { rule.playersOnField = 11; }).toThrow();
     expect(() => { rule.roster.absoluteMaximum = 99; }).toThrow();
-    expect(() => { (SOCCER_FORMAT_RULES as Record<string, unknown>).SOCCER_11V11 = {}; }).toThrow();
+    expect(() => { (SOCCER_FORMAT_RULES as Record<string, unknown>).SOCCER_12V12 = {}; }).toThrow();
     expect(getSoccerFormatRule("SOCCER_5V5").playersOnField).toBe(5);
   });
 });
@@ -107,7 +110,7 @@ describe("unknown, missing and malformed formats fail closed", () => {
   const BAD: unknown[] = [
     undefined, null, 5, 5.5, true, false, {}, [], ["SOCCER_5V5"], { formatKey: "SOCCER_5V5" }, () => "SOCCER_5V5", Symbol("SOCCER_5V5"),
     "", " ", "5v5", "5V5", "SOCCER", "SOCCER_", "SOCCER_5V5 ", " SOCCER_5V5", "SOCCER_5V5\n", "SOCCER_5V5\u0000", "soccer_5v5", "Soccer_5V5", "SOCCER-5V5",
-    "SOCCER_4V4", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11", "SOCCER_5V6", "SOCCER_05V05", "SOCCER_5V5_EXTRA", "FUTSAL_5V5", "SOCCER_5V5;DROP TABLE competitions",
+    "SOCCER_4V4", "SOCCER_12V12", "SOCCER_9V8", "SOCCER_11V11 ", "SOCCER_5V6", "SOCCER_05V05", "SOCCER_5V5_EXTRA", "FUTSAL_5V5", "SOCCER_5V5;DROP TABLE competitions",
     "__proto__", "constructor", "prototype", "toString", "valueOf", "hasOwnProperty", "isPrototypeOf",
   ];
 
@@ -123,7 +126,7 @@ describe("unknown, missing and malformed formats fail closed", () => {
   it("the refusal is the dedicated typed error, and never echoes the rejected value", async () => {
     const { getSoccerFormatRule, UnsupportedSoccerFormatError } = await loadFormats();
     let caught: unknown;
-    try { getSoccerFormatRule("SOCCER_11V11 <script>alert(1)</script>"); } catch (err) { caught = err; }
+    try { getSoccerFormatRule("SOCCER_12V12 <script>alert(1)</script>"); } catch (err) { caught = err; }
     expect(caught).toBeInstanceOf(UnsupportedSoccerFormatError);
     expect((caught as Error).message).not.toContain("script");
     expect((caught as Error).message).not.toContain("11V11");
@@ -189,7 +192,7 @@ describe("numeric invariants: playersOnField ≤ roster minimum ≤ roster maxim
       expect(checkRosterConfiguration("SOCCER_5V5", bad as number, 8).valid, String(bad)).toBe(false);
       expect(checkRosterConfiguration("SOCCER_5V5", 5, bad as number).valid, String(bad)).toBe(false);
     }
-    expect(checkRosterConfiguration("SOCCER_11V11", 11, 14).valid).toBe(false);
+    expect(checkRosterConfiguration("SOCCER_12V12", 12, 14).valid).toBe(false);
     expect(checkRosterConfiguration(undefined, 5, 8).valid).toBe(false);
   });
 
@@ -219,7 +222,7 @@ describe("numeric invariants: playersOnField ≤ roster minimum ≤ roster maxim
     const base = JSON.parse(JSON.stringify(getSoccerFormatRule("SOCCER_7V7")));
     const mutate = (fn: (r: any) => void) => { const copy = JSON.parse(JSON.stringify(base)); fn(copy); return copy; };
     const corruptions: Array<[string, any]> = [
-      ["players on field outside 5–8", mutate((r) => { r.playersOnField = 9; })],
+      ["players on field outside 5–11", mutate((r) => { r.playersOnField = 12; })],
       ["players on field not matching the key", mutate((r) => { r.playersOnField = 6; })],
       ["minimum range low below players on field", mutate((r) => { r.roster.configurableMinimumRange.low = 6; })],
       ["default minimum below its range", mutate((r) => { r.roster.defaultMinimum = 6; })],
@@ -247,17 +250,26 @@ describe("numeric invariants: playersOnField ≤ roster minimum ≤ roster maxim
 
 describe("TypeScript registry ↔ migration seed parity (static, no database)", () => {
   function parseSeed() {
-    const sql = readFileSync(migrationFile(), "utf8").replace(/--.*$/gm, "");
-    const match = /insert\s+into\s+competition_format_rules\s*\(([^)]*)\)\s*values\s*([\s\S]*?);/i.exec(sql);
-    if (!match) throw new Error("the seed insert was not found in the migration");
-    const columns = match[1].split(",").map((c) => c.trim());
-    const tuples = [...match[2].matchAll(/\(([^()]*)\)/g)].map((m) => m[1].split(",").map((v) => v.trim()));
+    const dir = path.join(REPO_ROOT, "supabase/migrations");
+    const later = readdirSync(dir).filter((f) => /soccer_formats_9_to_11/.test(f));
+    expect(later).toHaveLength(1);
+    let columns: string[] = [];
+    const tuples: string[][] = [];
+    for (const file of [migrationFile(), path.join(dir, later[0])]) {
+      const sql = readFileSync(file, "utf8").replace(/--.*$/gm, "");
+      const match = /insert\s+into\s+competition_format_rules\s*\(([^)]*)\)\s*values\s*([\s\S]*?)(?:\s+on\s+conflict[^;]*)?;/i.exec(sql);
+      if (!match) throw new Error("the seed insert was not found in " + file);
+      const these = match[1].split(",").map((c) => c.trim());
+      if (columns.length) expect(these).toEqual(columns);
+      columns = these;
+      tuples.push(...[...match[2].matchAll(/\(([^()]*)\)/g)].map((m) => m[1].split(",").map((v) => v.trim())));
+    }
     return { columns, rows: tuples.map((t) => Object.fromEntries(columns.map((c, i) => [c, t[i]]))) as Array<Record<string, string>> };
   }
 
-  it("the migration seeds exactly four rows, with exactly the accepted keys", () => {
+  it("the migration seeds exactly seven rows, with exactly the accepted keys", () => {
     const { rows } = parseSeed();
-    expect(rows.map((r) => r.format_key)).toEqual(["'SOCCER_5V5'", "'SOCCER_6V6'", "'SOCCER_7V7'", "'SOCCER_8V8'"]);
+    expect(rows.map((r) => r.format_key)).toEqual(["'SOCCER_5V5'", "'SOCCER_6V6'", "'SOCCER_7V7'", "'SOCCER_8V8'", "'SOCCER_9V9'", "'SOCCER_10V10'", "'SOCCER_11V11'"]);
   });
 
   it("every seeded column of every row equals the TypeScript registry", async () => {
@@ -384,7 +396,7 @@ describe("the participation error tells the truth about each format's own thresh
 });
 
 describe("registry presence does not make 6v6–8v8 selectable, creatable or advertised", () => {
-  const NEW_FORMAT = /SOCCER_[678]V[678]|\b[678]v[678]\b/i;
+  const NEW_FORMAT = /SOCCER_(?:6V6|7V7|8V8|9V9|10V10|11V11)|\b(?:6v6|7v7|8v8|9v9|10v10|11v11)\b/i;
 
   function walk(dir: string, accept: (file: string) => boolean, out: string[] = []): string[] {
     for (const entry of readdirSync(dir)) {
@@ -397,10 +409,10 @@ describe("registry presence does not make 6v6–8v8 selectable, creatable or adv
   }
 
   it.each([["competitions-admin.html", "c-activity"], ["become-a-host.html", "host-activity"]])(
-    "%s offers the four registry formats at creation", (file, id) => {
+    "%s offers the seven registry formats at creation", (file, id) => {
       const html = readFileSync(path.join(REPO_ROOT, "public", file), "utf8");
       const select = html.split('<select id="' + id + '">')[1]?.split("</select>")[0];
-      expect(select?.match(/SOCCER_[5-8]V[5-8]/g)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+      expect(select?.match(/SOCCER_\d+V\d+/g)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
     },
   );
 
