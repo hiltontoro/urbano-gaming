@@ -88,19 +88,21 @@ async function open(back: Server, options: Options = {}) {
   let member = options.member === undefined ? "ana" : options.member;
   const watchers: Array<(state: unknown) => void> = [];
   const identity = () => (member ? { status: "authenticated", gamingMemberId: member } : { status: "unauthenticated" });
-  win.UrbanoAuth = {
+  const attached: string[] = [];
+  win.__auth = {
     getState: async () => identity(),
     onIdentityChange: async (callback: (state: unknown) => void) => { watchers.push(callback); },
     onIdentityReset: async () => {},
     getAccessToken: async () => (member ? "token-" + member : null),
-    attachSignInButton: () => {},
+    attachSignInButton: (button: HTMLElement) => { attached.push(button.id); },
   };
   win.fetch = async (url: string, init?: any) => {
     const [status, body] = await back.answer(url, init);
     return { ok: status < 300, status, json: async () => JSON.parse(JSON.stringify(body)) };
   };
   win.Element.prototype.scrollIntoView = () => {};
-  for (const script of SCRIPTS) win.eval(script);
+  // As in a browser: urbanoAuth.js declares `const UrbanoAuth`, which is a global name and NOT a property of window.
+  win.eval(["const UrbanoAuth = window.__auth;", ...SCRIPTS].join("\n;\n"));
   if (options.spanish) {
     win.UrbanoI18n = { getLang: () => "es", onChange: () => {} };
     win.eval(LANGUAGE);
@@ -111,6 +113,7 @@ async function open(back: Server, options: Options = {}) {
     win,
     doc,
     errors,
+    attached,
     node,
     text: (id: string) => node(id).textContent ?? "",
     squares: () => [...doc.querySelectorAll<HTMLButtonElement>("#board button")],
@@ -178,6 +181,11 @@ describe("without an account", () => {
     page.start().click();
     expect(page.playing()).toBe(true);
     expect(page.errors).toEqual([]);
+  });
+
+  it("hangs the sign-in button in the header, so there is a way in", async () => {
+    const page = await open(server(), { member: null });
+    expect(page.attached).toEqual(["btn-signin"]);
   });
 
   it("takes the board away on signing out, and never hands one person's game to another", async () => {

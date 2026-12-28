@@ -63,12 +63,13 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
   const watchers: Array<(state: unknown) => void> = [];
   const identity = () =>
     member ? { status: "authenticated", gamingMemberId: member } : { status: options.profileUnfinished ? "profile_incomplete" : "unauthenticated" };
-  win.UrbanoAuth = {
+  const attached: string[] = [];
+  win.__auth = {
     getState: async () => identity(),
     onIdentityChange: async (callback: (state: unknown) => void) => { watchers.push(callback); },
     onIdentityReset: async () => {},
     getAccessToken: async () => (member ? "token-" + member : null),
-    attachSignInButton: () => {},
+    attachSignInButton: (button: HTMLElement) => { attached.push(button.id); },
   };
   const requests: string[] = [];
   win.fetch = async (url: string, init: any = {}) => {
@@ -82,13 +83,15 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
   win.UrbanoI18n = { getLang: () => language, onChange: (callback: () => void) => { listeners.push(callback); } };
   let confetti = 0;
   win.ugConfetti = () => { confetti += 1; };
-  win.eval(SCRIPT);
+  // As in a browser: urbanoAuth.js declares `const UrbanoAuth`, which is a global name and NOT a property of window.
+  win.eval("const UrbanoAuth = window.__auth;\n" + SCRIPT);
 
   const node = (id: string) => doc.getElementById(id) as HTMLButtonElement;
   const page = {
     win,
     doc,
     errors,
+    attached,
     requests,
     node,
     confetti: () => confetti,
@@ -139,6 +142,12 @@ describe("URBANO Palabra, signed out", () => {
     page.node("btn-gate").click();
     expect(pressed).toBe(1);
     expect(page.errors).toEqual([]);
+  });
+
+  it("hangs the sign-in button in the header, so there is a way in", async () => {
+    const page = await open();
+    await until(() => !page.node("gate").hidden, "the gate");
+    expect(page.attached).toEqual(["btn-signin"]);
   });
 
   it("asks to finish the profile when that is what is missing", async () => {
