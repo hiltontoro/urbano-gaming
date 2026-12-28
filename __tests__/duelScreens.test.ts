@@ -5,6 +5,8 @@ import vm from "node:vm";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import nextConfig from "../next.config.mjs";
+
 import {
   DUEL_TOKEN_HEADER,
   answerDuelRound,
@@ -1072,6 +1074,35 @@ describe("choosing how many questions and which category", () => {
     expect((await srv.view(phone.token())).questionCount).toBe(20);
     expect(phone.screen()).toContain("20 preguntas"); // the waiting room says it in words
   }, 30_000);
+
+  it("opened from the Math card (/duelo?categoria=matematicas) asks only how many, and creates an arithmetic duel", async () => {
+    const srv = server();
+    const phone = open(srv, { address: "/duelo?categoria=matematicas" });
+    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    expect(phone.screen()).toContain("Duelo de matemáticas");
+    expect(phone.screen()).not.toContain("Elige categoría");
+    expect(phone.doc.querySelector(".cats")).toBeNull();
+    expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5", "10", "15", "20"]);
+
+    phone.type("Ana");
+    phone.button("10").click();
+    phone.button("Crear duelo").click();
+    await until(() => expect(phone.screen()).toContain("Duelo creado · Matemáticas"));
+    expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
+      category: "matematicas",
+      questionCount: 10,
+    });
+    expect(phone.win.location.href).toBe(`${ORIGIN}/duelo/${phone.code()}`);
+  }, 30_000);
+
+  it("is where the hosted Duel's old address goes (ADR-040)", async () => {
+    expect(await nextConfig.redirects!()).toContainEqual({
+      source: "/host.html",
+      has: [{ type: "query", key: "experience", value: "duel" }],
+      destination: "/duelo",
+      permanent: false,
+    });
+  });
 
   it("marks the chosen tile over the site's own ghost-button style", async () => {
     // These tests load no CSS, so the choice was registered and could not be seen (2026-12-28). This holds the two

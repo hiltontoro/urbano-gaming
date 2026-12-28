@@ -109,7 +109,6 @@ describe("host page: the games are chosen on the Home", () => {
     ["poker", "Host Poker", "Create Poker Table"],
     ["trivia", "Host Trivia", "Create Trivia Session"],
     ["quiz", "Host Quiz", "Create Quiz Session"],
-    ["duel", "Host Duel", "Create Duel Session"],
   ])("opened for %s it shows that game's setup and stays", (game, title, button) => {
     const page = openHostPage("?experience=" + game);
     expect(page.byId("pre-create").style.display).toBe("block");
@@ -118,7 +117,7 @@ describe("host page: the games are chosen on the Home", () => {
     expect(page.left).toEqual([]);
   });
 
-  it.each(["", "?experience=nope"])("with no game in the address (%j) and no room to restore it goes to the Home", (search) => {
+  it.each(["", "?experience=nope", "?experience=duel"])("with no game in the address (%j) and no room to restore it goes to the Home", (search) => {
     expect(openHostPage(search).left).toEqual(["home"]);
   });
 

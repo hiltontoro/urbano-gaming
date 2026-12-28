@@ -628,9 +628,13 @@
     return choiceGroup("category", "Categoría", "cats", options, chosen, onChoose);
   }
 
+  // The Math card of the home page asks for arithmetic only: /duelo?categoria=matematicas.
+  var mathOnly = /[?&]categoria=matematicas(&|$)/.test(root.location.search);
+
   function startCreate() {
     loadCategories(function (categories) {
       app.categories = categories;
+      if (mathOnly) app.category = "matematicas";
       var stillThere = categories.some(function (c) {
         return c.key === app.category;
       });
@@ -663,10 +667,12 @@
           app.questionCount = Number(key);
         }
       ),
-      meta("Elige categoría", null, true),
-      categoryGrid(app.categories, app.category, function (key) {
-        app.category = key;
-      }),
+      mathOnly ? null : meta("Elige categoría", null, true),
+      mathOnly
+        ? null
+        : categoryGrid(app.categories, app.category, function (key) {
+            app.category = key;
+          }),
       // Stays in sight however long the list of categories is.
       foot
     );
@@ -674,7 +680,7 @@
       event.preventDefault();
       create(submit);
     });
-    show(card("", title("Duelo de preguntas"), root.RoomShare.codeEntry(), form));
+    show(card("", title(mathOnly ? "Duelo de matemáticas" : "Duelo de preguntas"), root.RoomShare.codeEntry(), form));
     app.screen = "before"; // so the next screen takes the focus
   }
 

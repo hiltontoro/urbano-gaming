@@ -65,14 +65,6 @@
       steps: ["Compartir el código de la sala", "Preparar las preguntas", "Cerrar el quiz y mostrar los resultados"],
     },
     {
-      id: "duel",
-      title: "Duelos",
-      link: "Abrir pantalla de anfitrión de Duelos",
-      href: "/host.html?experience=duel&from=admin",
-      detail: "Retos uno contra uno entre dos personas de la sala.",
-      steps: ["Compartir el código de la sala", "Elegir a los dos competidores", "Lanzar el duelo y resolverlo"],
-    },
-    {
       id: "minigames",
       title: "Minijuegos",
       link: "Abrir la sala de Minijuegos",
