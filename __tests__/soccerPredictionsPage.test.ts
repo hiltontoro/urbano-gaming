@@ -108,8 +108,8 @@ async function loadPage(over: Overrides = {}) {
   const win = dom.window as unknown as Window & Record<string, any>;
   const doc = win.document;
   const deadline = Date.now() + 3000;
-  // a card is appended only after renderMatch has finished, including the member's own-prediction request
-  while (!doc.querySelector("#content .card")) {
+  // a card is drawn at once and completed afterwards with the member's own part: wait until nothing is still loading
+  while (!doc.querySelector("#content .card") || doc.querySelector("[data-card-loading]")) {
     await new Promise((r) => setTimeout(r, 0));
     if (Date.now() > deadline) throw new Error("page did not render");
   }
@@ -396,7 +396,7 @@ async function loadInteractive(mineByToken: Record<string, Record<string, unknow
     const deadline = Date.now() + 3000;
     while (!predicate()) { await new Promise((r) => setTimeout(r, 0)); if (Date.now() > deadline) throw new Error(`timed out waiting for: ${label}`); }
   };
-  await waitFor(() => !!doc.querySelector("#content .card"), "first render");
+  await waitFor(() => !!doc.querySelector("#content .card") && !doc.querySelector("[data-card-loading]"), "first render");
   const changeTo = async (identity: Identity, settleMs = 0) => {
     auth.identity = identity;
     const state = identity.status === "authenticated" ? { status: "authenticated", displayName: identity.name } : { status: identity.status };
@@ -752,6 +752,8 @@ const inHours = (h: number) => new Date(Date.now() + h * HOUR).toISOString();
 const SRC = { source: "Fuente de ensayo", verifiedAt: "2020-01-01" };
 
 interface ScoreOptions {
+  accountGate?: Promise<void>; // the account does not answer until this resolves
+  mineGate?: Promise<void>; // nor does "my participation"
   matches: Array<Record<string, unknown>>;
   mine?: Record<string, Record<string, unknown>>;
   authenticated?: boolean;
@@ -822,7 +824,7 @@ async function loadScore(opts: ScoreOptions) {
       };
       w.UrbanoAuth = {
         attachSignInButton: () => {},
-        getState: async () => (auth.who.status === "authenticated" ? { status: "authenticated", email: "m@example.com", gamingMemberId: (auth.who as any).gamingMemberId, displayName: (auth.who as any).displayName } : { status: "unauthenticated" }),
+        getState: async () => (await opts.accountGate, auth.who.status === "authenticated" ? { status: "authenticated", email: "m@example.com", gamingMemberId: (auth.who as any).gamingMemberId, displayName: (auth.who as any).displayName } : { status: "unauthenticated" }),
         openSignIn: () => true,
         consumeIntent: () => null,
         getAccessToken: async () => "stub-token",
@@ -844,6 +846,7 @@ async function loadScore(opts: ScoreOptions) {
         } else {
           const m = u.match(/\/matches\/([^/]+)\/mine$/);
           if (m) {
+            await opts.mineGate;
             mineRequests[m[1]] = (mineRequests[m[1]] ?? 0) + 1;
             const answer = opts.mineAnswer?.(m[1], mineRequests[m[1]]);
             if (answer === "reject") throw new TypeError("fetch failed");
@@ -858,7 +861,7 @@ async function loadScore(opts: ScoreOptions) {
   const win = dom.window as unknown as Window & Record<string, any>;
   const doc = win.document;
   const deadline = Date.now() + 3000;
-  const ready = opts.ready ?? ((d: Document) => !!d.getElementById("historial"));
+  const ready = opts.ready ?? ((d: Document) => !!d.getElementById("historial") && !d.querySelector("[data-card-loading]"));
   while (!ready(doc)) {
     await new Promise((r) => setTimeout(r, 0));
     if (Date.now() > deadline) throw new Error("page did not render");
@@ -2113,6 +2116,46 @@ describe("P. The cards open and close", () => {
     page.win.UrbanoAuth.consumeIntent = () => ({ kind: "view", matchId: "clasico" });
     await page.changeTo(MEMBER);
     expect(cards(page).historial).toBe(true);
+    page.close();
+  });
+});
+
+describe("Q. The matches do not wait for the account", () => {
+  const team = (d: Document) => d.querySelector("#content .match-teams")?.textContent ?? "";
+  const later = () => { let open!: () => void; const gate = new Promise<void>((resolve) => { open = resolve; }); return { gate, open }; };
+  const loadingLines = (d: Document) => d.querySelectorAll("[data-card-loading]").length;
+
+  it("the cards are drawn with their teams while the account has not answered, and nothing personal is asked for yet", async () => {
+    const { gate, open } = later();
+    const page = await loadScore({
+      matches: [CLASICO], mine: { clasico: MINE_CLASICO },
+      accountGate: gate,
+      ready: (d) => !!d.querySelector("#content .card"),
+    });
+    expect(team(page.doc)).toContain(CLASICO.homeTeam!.name);
+    expect(loadingLines(page.doc)).toBe(1);
+    expect(page.calls.some((url) => url.endsWith("/mine"))).toBe(false);
+    open();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(loadingLines(page.doc)).toBe(0);
+    expect(page.calls.some((url) => url.endsWith("/mine"))).toBe(true);
+    page.close();
+  });
+
+  it("while the person's own participation is on its way the card is there, and the history opens once it shows a prize waiting", async () => {
+    const { gate, open } = later();
+    const page = await loadScore({
+      matches: [CLASICO], mine: { clasico: MINE_CLASICO }, mineGate: gate,
+      ready: (d) => !!d.querySelector("#content .card"),
+    });
+    const history = () => page.doc.querySelector('[aria-controls="historial-body"]')!.getAttribute("aria-expanded");
+    expect(team(page.doc)).toContain(CLASICO.homeTeam!.name);
+    expect(loadingLines(page.doc)).toBe(1);
+    expect(history()).toBe("false");
+    open();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(loadingLines(page.doc)).toBe(0);
+    expect(history()).toBe("true");
     page.close();
   });
 });

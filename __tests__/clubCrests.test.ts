@@ -1133,3 +1133,17 @@ describe("the preview-only status still holds a crest back (proven on a modified
     for (const { team } of TEN_TEAMS) expect(crests.forTeam(team), team).toBeNull();
   });
 });
+
+describe("Crest files stay light: nothing draws one larger than 42 CSS px", () => {
+  it("no PNG is wider or taller than 256 px or heavier than 70 KB", () => {
+    for (const file of readdirSync(CLUBS_DIR).filter((name) => name.endsWith(".png"))) {
+      const bytes = readFileSync(path.join(CLUBS_DIR, file));
+      expect(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)), file).toBeLessThanOrEqual(256);
+      expect(bytes.length, file).toBeLessThanOrEqual(70_000);
+    }
+  });
+
+  it("a crest is downloaded only when it is near the screen", () => {
+    expect(MODULE_SOURCE).toContain('img.setAttribute("loading", "lazy")');
+  });
+});
