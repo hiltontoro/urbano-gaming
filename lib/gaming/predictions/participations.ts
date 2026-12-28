@@ -1,5 +1,6 @@
 import type { PredictionsRepository } from "./db/predictionsRepository";
 import type { PredictionContract, PredictionRecord } from "./types";
+import { NBA_PREDICTION_CONTRACT } from "./nbaLadder";
 import { LADDER_LEVELS, PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, computeLadderOffer } from "./prizeLadder";
 
 /**
@@ -84,7 +85,8 @@ export async function buildMemberParticipations(
   // Belt and braces: whatever the repository returned, only this member's own rows are used, and the ids of the batch reads below come
   // from those rows alone — an id of anyone else's never leaves this function.
   const own = fetched.filter((prediction) => prediction.gamingMemberId === gamingMemberId);
-  const shown = own.slice(0, cap);
+  // NBA entries join this history when the member page can show them.
+  const shown = own.slice(0, cap).filter((prediction) => prediction.predictionContract !== NBA_PREDICTION_CONTRACT);
   if (shown.length === 0) return { participations: [], limit: cap, truncated: false };
 
   const isProgressive = (prediction: PredictionRecord) => isProgressiveContract(prediction.predictionContract);
@@ -142,7 +144,7 @@ export async function buildMemberParticipations(
                 ? "OFFER_UNAVAILABLE"
                 : null;
 
-    const answers: ParticipationView["answers"] = { scoreline: { home: prediction.predictedHomeScore, away: prediction.predictedAwayScore } };
+    const answers: ParticipationView["answers"] = { scoreline: { home: prediction.predictedHomeScore as number, away: prediction.predictedAwayScore as number } };
     if (progressive) {
       if (prediction.firstTeamState === "NONE") answers.firstTeam = { kind: "NONE" };
       else if (prediction.firstTeamState === "PICKED" && prediction.predictedFirstTeamToScore !== null) answers.firstTeam = { kind: "PICKED", team: prediction.predictedFirstTeamToScore };

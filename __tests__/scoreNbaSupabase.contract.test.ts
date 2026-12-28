@@ -204,4 +204,39 @@ describe("URBANO Score NBA on the database", () => {
     });
     expect(error?.message).toMatch(/permission denied/);
   });
+
+  it("goes through the repository the server uses: create, enter, close", async () => {
+    const home = await repo.createTeam({ name: `NBA repo ${randomUUID().slice(0, 8)}`, sport: "BASKETBALL" });
+    const away = await repo.createTeam({ name: `NBA repo ${randomUUID().slice(0, 8)}`, sport: "BASKETBALL" });
+    expect(home.sport).toBe("BASKETBALL");
+    const soccer = await repo.createTeam({ name: `FC ${randomUUID().slice(0, 8)}` });
+    expect(soccer.sport).toBe("SOCCER");
+    const match = await repo.createMatch({
+      homeTeamId: home.teamId, awayTeamId: away.teamId, competition: "NBA",
+      kickoffAt: new Date(Date.now() + 3600_000).toISOString(), predictionContract: NBA_PREDICTION_CONTRACT,
+    });
+    matchIds.push(match.matchId);
+    await expect(repo.createMatch({
+      homeTeamId: soccer.teamId, awayTeamId: away.teamId, competition: "Mixed",
+      kickoffAt: new Date(Date.now() + 3600_000).toISOString(), predictionContract: NBA_PREDICTION_CONTRACT,
+    })).rejects.toThrow(/sport/);
+    await repo.setMatchActivityClassification(match.matchId, "TRAINING", finalizerId, null);
+    const venue = await repo.createVenue({ name: `NBA venue ${randomUUID().slice(0, 8)}`, latitude: 10, longitude: 10, radiusMeters: 100 });
+    const activation = await repo.createVenueActivation({ matchId: match.matchId, venueId: venue.venueId });
+    await repo.createLadderPrizeTier({ venueActivationId: activation.venueActivationId, ladderLevel: 1, prizeLabel: "One" });
+    const offer = computeLadderOffer(await repo.listPrizeTiersForActivation(activation.venueActivationId), NBA_PREDICTION_CONTRACT);
+    const id = await member("NbaRepo");
+    const entry = await repo.upsertNbaPrediction({
+      matchId: match.matchId, gamingMemberId: id, venueActivationId: activation.venueActivationId,
+      answers: { attemptedLevel: 1, winner: "AWAY" }, offerDigest: offer.digest, geoVerifiedAt: new Date().toISOString(),
+      measuredDistanceMeters: 1, reportedAccuracyMeters: 5, geoEligible: true,
+    });
+    expect(entry).toMatchObject({ nbaWinner: "AWAY", attemptedLevel: 1, predictedHomeScore: null });
+    const draft = await repo.saveDraftMatchResult({
+      matchId: match.matchId, homeScore: 99, awayScore: 101, officialGoalEvents: [], enteredByGamingMemberId: finalizerId, saveBase: "NONE",
+    });
+    const closed = await repo.finalizeMatchResult(draft.matchResultId, finalizerId, null, draft.contentDigest);
+    expect(closed.alreadyFinalized).toBe(false);
+    expect((await prizesOf(activation.venueActivationId)).get(id)).toBe(1);
+  });
 });

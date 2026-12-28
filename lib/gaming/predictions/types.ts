@@ -25,7 +25,9 @@
  *     tier of the WON level (the consecutive correct prefix), and only
  *     levels the activation offers can be attempted.
  */
-export type PredictionContract = "COMPLETE_COUNT_V1" | "PROGRESSIVE_LADDER_V1" | "SCORE_SCORER_MINUTE_V1";
+export type PredictionContract = "COMPLETE_COUNT_V1" | "PROGRESSIVE_LADDER_V1" | "SCORE_SCORER_MINUTE_V1" | "SCORE_NBA_WINNER_MARGIN_TOTAL_V1";
+
+export type TeamSport = "SOCCER" | "BASKETBALL";
 
 /**
  * State of one optional category in a progressive prediction. Distinct
@@ -39,6 +41,8 @@ export type CategoryState = "NOT_ATTEMPTED" | "NONE" | "PICKED";
 export interface TeamRecord {
   teamId: string;
   name: string;
+  /** Absent means SOCCER: every team that existed before basketball. */
+  sport?: TeamSport;
   createdAt: string;
 }
 
@@ -162,12 +166,16 @@ export interface PredictionRecord {
   matchId: string;
   gamingMemberId: string;
   venueActivationId: string;
-  predictedHomeScore: number;
-  predictedAwayScore: number;
+  predictedHomeScore: number | null;
+  predictedAwayScore: number | null;
   predictedGoalscorerPlayerId: string | null;
   predictedGoalMinuteRegulation: number | null;
   predictedGoalMinuteStoppage: number | null;
   predictedFirstTeamToScore: "HOME" | "AWAY" | null;
+  /** The NBA answers; present only under the NBA contract, where the predicted_* above are null. */
+  nbaWinner?: "HOME" | "AWAY" | null;
+  nbaMarginBand?: string | null;
+  nbaTotalBand?: string | null;
   /**
    * Contract of the Match this prediction was made under. For
    * COMPLETE_COUNT_V1 the three states and the accepted offer are null
@@ -265,7 +273,11 @@ export interface EvaluationRecord {
   predictionId: string;
   matchResultId: string;
   predictionContract: PredictionContract;
-  scorelineCorrect: boolean;
+  /** null under the NBA contract, whose outcomes are the nba* fields. */
+  scorelineCorrect: boolean | null;
+  nbaWinnerCorrect?: boolean | null;
+  nbaMarginCorrect?: boolean | null;
+  nbaTotalCorrect?: boolean | null;
   goalscorerCorrect: boolean | null;
   goalMinuteCorrect: boolean | null;
   firstTeamToScoreCorrect: boolean | null;
@@ -789,5 +801,28 @@ export class RaffleEntryNotRedeemableError extends Error {
   constructor() {
     super("RAFFLE_ENTRY_NOT_REDEEMABLE: The organizer must verify the draw; an entry is not a prize.");
     this.name = "RaffleEntryNotRedeemableError";
+  }
+}
+
+// --- NBA ---------------------------------------------------------------
+
+export class TeamSportMismatchError extends Error {
+  constructor() {
+    super("Both teams must play the sport of this match.");
+    this.name = "TeamSportMismatchError";
+  }
+}
+
+export class NbaResultTiedError extends Error {
+  constructor() {
+    super("An NBA game cannot end tied: enter the final score with overtime.");
+    this.name = "NbaResultTiedError";
+  }
+}
+
+export class NbaCorrectionNotAvailableError extends Error {
+  constructor() {
+    super("A finalized NBA result cannot be corrected yet.");
+    this.name = "NbaCorrectionNotAvailableError";
   }
 }

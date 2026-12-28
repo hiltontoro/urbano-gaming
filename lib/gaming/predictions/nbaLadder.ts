@@ -100,6 +100,25 @@ export function parseNbaAnswers(input: unknown): NbaAnswers {
   return answers;
 }
 
+/** The answers of a stored NBA participation. */
+export function nbaAnswersOf(stored: {
+  attemptedLevel: number | null;
+  nbaWinner?: NbaSide | null;
+  nbaMarginBand?: string | null;
+  nbaTotalBand?: string | null;
+}): NbaAnswers {
+  return parseNbaAnswers({
+    attemptedLevel: stored.attemptedLevel,
+    winner: stored.nbaWinner,
+    ...(stored.nbaMarginBand ? { marginBand: stored.nbaMarginBand } : {}),
+    ...(stored.nbaTotalBand ? { totalBand: stored.nbaTotalBand } : {}),
+  });
+}
+
+export function sameNbaAnswers(a: NbaAnswers, b: NbaAnswers): boolean {
+  return a.attemptedLevel === b.attemptedLevel && a.winner === b.winner && a.marginBand === b.marginBand && a.totalBand === b.totalBand;
+}
+
 export function nbaBandOf(value: number, bands: readonly NbaBand[]): string {
   const band = bands.find((candidate) => value >= candidate.min && (candidate.max === null || value <= candidate.max));
   if (!band) throw new NbaAnswerError(`No range holds ${value}.`);

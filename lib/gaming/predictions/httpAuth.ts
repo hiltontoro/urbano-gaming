@@ -63,7 +63,11 @@ import {
   ResultAlreadyFinalizedError,
   TierKeyContractMismatchError,
   InvalidPrizeTierLadderLevelError,
+  NbaResultTiedError,
+  NbaCorrectionNotAvailableError,
+  TeamSportMismatchError,
 } from "./types";
+import { NbaAnswerError } from "./nbaLadder";
 import { ResultChangedWhileLoadingError } from "./resultView";
 import { LegalConditionsError } from "../legal/types";
 
@@ -109,6 +113,7 @@ export function statusForPredictionsError(err: unknown): number | null {
     err instanceof OfferChangedError ||
     err instanceof OfferFrozenError ||
     err instanceof ResultAlreadyFinalizedError ||
+    err instanceof NbaCorrectionNotAvailableError ||
     err instanceof ResultChangedWhileLoadingError
   ) {
     return 409;
@@ -123,6 +128,9 @@ export function statusForPredictionsError(err: unknown): number | null {
     err instanceof InvalidGoalscorerSelectionError ||
     err instanceof InvalidPrizeTierDimensionCountError ||
     err instanceof InvalidAttemptShapeError ||
+    err instanceof NbaAnswerError ||
+    err instanceof NbaResultTiedError ||
+    err instanceof TeamSportMismatchError ||
     err instanceof LevelNotOfferedError ||
     err instanceof OfferDigestRequiredError ||
     err instanceof TierKeyContractMismatchError ||
