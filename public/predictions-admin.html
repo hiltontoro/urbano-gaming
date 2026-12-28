@@ -115,6 +115,7 @@
   <h2>Teams &amp; Rosters</h2>
   <div class="row" data-requires="OPERATIONAL">
     <input id="t-name" placeholder="Team name" />
+    <select id="t-sport" aria-label="Sport"><option value="SOCCER">Football</option><option value="BASKETBALL">Basketball (NBA)</option></select>
     <button id="btn-create-team">Create Team</button>
   </div>
   <p class="msg" id="msg-team"></p>
@@ -670,7 +671,7 @@ function renderTeams() {
   teamSelects.forEach((s) => (s.innerHTML = ""));
   for (const t of cachedTeams) {
     for (const s of teamSelects) {
-      s.appendChild(h("option", { value: t.teamId, text: t.name }));
+      s.appendChild(h("option", { value: t.teamId, text: t.sport === "BASKETBALL" ? `${t.name} (NBA)` : t.name }));
     }
   }
   teamSelects.forEach((s, i) => {
@@ -1004,7 +1005,7 @@ document.getElementById("btn-create-team").addEventListener("click", (event) => 
   try {
     res = await authedFetch("/api/gaming/predictions/admin/teams", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, ...(document.getElementById("t-sport").value === "BASKETBALL" ? { sport: "BASKETBALL" } : {}) }),
     });
   } catch (err) {
     setMsg("msg-team", createFailureText(err, "team"), "error");
@@ -1175,7 +1176,9 @@ document.getElementById("btn-create-match").addEventListener("click", (event) =>
   try {
     const res = await authedFetch("/api/gaming/predictions/admin/matches", {
       method: "POST",
-      body: JSON.stringify({ homeTeamId, awayTeamId, competition, kickoffAt: new Date(kickoff).toISOString() }),
+      // Basketball teams make an NBA match; the server refuses a mix of sports.
+      body: JSON.stringify({ homeTeamId, awayTeamId, competition, kickoffAt: new Date(kickoff).toISOString(),
+        ...((cachedTeams.find((t) => t.teamId === homeTeamId) || {}).sport === "BASKETBALL" ? { predictionContract: "SCORE_NBA_WINNER_MARGIN_TOTAL_V1" } : {}) }),
     });
     if (res.status === 201) { setMsg("msg-match", "Match created.", "success"); await loadAll(); }
     else setMsg("msg-match", (res.json && res.json.error) || "Failed to create match.", "error");
@@ -1718,7 +1721,10 @@ document.getElementById("btn-save-draft").addEventListener("click", async () => 
 
 const LADDER_NAMES = { 1: "Easy", 2: "Medium", 3: "Hard", 4: "Legendary" };
 function isThreeQuestion(activation) { return !!activation && activation.predictionContract === "SCORE_SCORER_MINUTE_V1"; }
-function isProgressive(activation) { return !!activation && (activation.predictionContract === "PROGRESSIVE_LADDER_V1" || isThreeQuestion(activation)); }
+function isNba(activation) { return !!activation && activation.predictionContract === "SCORE_NBA_WINNER_MARGIN_TOTAL_V1"; }
+// Prizes keyed by level: both football ladders and the NBA one.
+function isProgressive(activation) { return !!activation && (activation.predictionContract === "PROGRESSIVE_LADDER_V1" || isThreeQuestion(activation) || isNba(activation)); }
+const NBA_LADDER_NAMES = { 1: "Winner", 2: "Winning margin", 3: "Total points" };
 const THREE_LADDER_NAMES = { 1: "Scoreline · raffle entry", 2: "Goalscorer · direct prize", 3: "Legendary · any goal minute" };
 const FOUR_TIER_NOTE = document.getElementById("note-tier").textContent;
 // The tiers of an activation as text, and — for a progressive match — what the venue actually offers members.
@@ -1728,7 +1734,7 @@ function describePrizeTiers(activation) {
     return tiers.map((t) => t.correctDimensionCount + "/4: " + t.prizeLabel).join(", ") || "none";
   }
   const ladder = tiers.filter((t) => t.ladderLevel !== null && t.ladderLevel !== undefined).sort((a, b) => a.ladderLevel - b.ladderLevel);
-  const levels = ladder.map((t) => `L${t.ladderLevel} ${(isThreeQuestion(activation) ? THREE_LADDER_NAMES : LADDER_NAMES)[t.ladderLevel]}: ${t.prizeLabel}`).join(", ") || "none";
+  const levels = ladder.map((t) => `L${t.ladderLevel} ${(isNba(activation) ? NBA_LADDER_NAMES : isThreeQuestion(activation) ? THREE_LADDER_NAMES : LADDER_NAMES)[t.ladderLevel]}: ${t.prizeLabel}`).join(", ") || "none";
   const offer = activation.offer;
   let status;
   if (offer && offer.available) status = `takes participations up to level ${offer.maxLevel}`;
@@ -1745,11 +1751,12 @@ function syncTierKeyControls() {
   const previous = levels.value;
   const three = isThreeQuestion(selected);
   levels.replaceChildren();
-  const names = three ? THREE_LADDER_NAMES : LADDER_NAMES;
+  const nba = isNba(selected);
+  const names = nba ? NBA_LADDER_NAMES : three ? THREE_LADDER_NAMES : LADDER_NAMES;
   const categories = { 1: "scoreline", 2: "first team", 3: "goalscorer", 4: "goal minute" };
-  for (let n = 1; n <= (three ? 3 : 4); n++) { const option = document.createElement("option"); option.value = String(n); option.textContent = `Level ${n} · ${names[n]}` + (three ? "" : ` (${categories[n]})`); levels.appendChild(option); }
+  for (let n = 1; n <= (three || nba ? 3 : 4); n++) { const option = document.createElement("option"); option.value = String(n); option.textContent = `Level ${n} · ${names[n]}` + (three || nba ? "" : ` (${categories[n]})`); levels.appendChild(option); }
   if ([...levels.options].some(o => o.value === previous)) levels.value = previous;
-  document.getElementById("note-tier").textContent = three ? "Three-question ladder: exact score, then a goalscorer, then the minute of any goal. Every level requires all earlier ones. Level 1 is eligibility for a separate raffle, NOT an automatically won bucket. Only the highest achieved level applies; direct-prize winners do not enter the raffle. Offer levels must be consecutive from 1, up to 3. The offer freezes after the first prediction." : FOUR_TIER_NOTE;
+  document.getElementById("note-tier").textContent = nba ? "NBA ladder: winner, then winning margin, then total points. Each level requires the earlier ones; overtime counts. A member wins only the prize of the highest level reached. Offer levels must be consecutive from 1, up to 3. The offer freezes after the first prediction." : three ? "Three-question ladder: exact score, then a goalscorer, then the minute of any goal. Every level requires all earlier ones. Level 1 is eligibility for a separate raffle, NOT an automatically won bucket. Only the highest achieved level applies; direct-prize winners do not enter the raffle. Offer levels must be consecutive from 1, up to 3. The offer freezes after the first prediction." : FOUR_TIER_NOTE;
   levels.hidden = !progressive;
   document.getElementById("pt-count").hidden = progressive;
   document.getElementById("note-tier").hidden = !progressive;

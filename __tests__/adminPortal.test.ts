@@ -2056,3 +2056,41 @@ describe("requests for access", () => {
     expect(page.text("#tab-access")).toBe("Solicitudes de acceso");
   });
 });
+
+describe("URBANO Score: an NBA result in the portal", () => {
+  async function nbaMatch() {
+    const home = await createTeam(world.repo, { name: "Lakers", sport: "BASKETBALL" });
+    const away = await createTeam(world.repo, { name: "Celtics", sport: "BASKETBALL" });
+    const match = await createMatch(world.repo, {
+      homeTeamId: home.teamId, awayTeamId: away.teamId, competition: "NBA", kickoffAt: soon(),
+      predictionContract: "SCORE_NBA_WINNER_MARGIN_TOTAL_V1",
+    });
+    await setMatchActivityClassification(world.repo, match.matchId, "TRAINING", "gm-seed");
+    return match.matchId;
+  }
+
+  it("takes only the final points, refuses a tie, and leaves a closed result as it is", async () => {
+    const matchId = await nbaMatch();
+    const page = openPortal({ session: both() });
+    await loaded(page);
+    page.choose(matchId);
+    await ready(page);
+    expect(page.shown("btn-goal-add")).toBe(false);
+    expect(page.text("#result-note")).toBe("Puntos finales, contando la prórroga.");
+
+    page.type("r-home", "100");
+    page.type("r-away", "100");
+    page.control("btn-finalize").click();
+    await saying(page, "result-message", /no termina empatado/);
+
+    page.type("r-home", "112");
+    page.control("btn-finalize").click();
+    await saying(page, "result-message", /^Finalizado/);
+    expect(page.confirms[0]).toContain("Lakers 112 – 100 Celtics");
+    expect(page.confirms[0]).not.toContain("Sin goles");
+    expect(await world.repo.getCurrentFinalizedMatchResult(matchId)).toMatchObject({ homeScore: 112, awayScore: 100 });
+    expect(page.shown("btn-save")).toBe(false);
+    expect(page.shown("btn-finalize")).toBe(false);
+    expect(page.text("#result-state")).toContain("no se puede corregir");
+  });
+});

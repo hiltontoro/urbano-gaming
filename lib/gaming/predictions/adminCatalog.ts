@@ -10,7 +10,7 @@ import type {
   OfficialGoalEventInput,
 } from "./types";
 import { InvalidPrizeTierDimensionCountError, InvalidPrizeTierLadderLevelError } from "./types";
-import type { PredictionContract } from "./types";
+import type { PredictionContract, TeamSport } from "./types";
 import { validateGoalEventInputs, validateResultScores } from "./resultIntegrity";
 
 /**
@@ -35,9 +35,9 @@ import { validateGoalEventInputs, validateResultScores } from "./resultIntegrity
 
 export async function createTeam(
   repo: PredictionsRepository,
-  input: { name: string }
+  input: { name: string; sport?: TeamSport }
 ): Promise<TeamRecord> {
-  return repo.createTeam({ name: input.name.trim() });
+  return repo.createTeam({ name: input.name.trim(), ...(input.sport ? { sport: input.sport } : {}) });
 }
 
 export async function listTeams(repo: PredictionsRepository): Promise<TeamRecord[]> {
