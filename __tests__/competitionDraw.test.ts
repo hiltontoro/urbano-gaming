@@ -1045,13 +1045,13 @@ describe("[28][29] no page offers a draw — except the organizer page (UG-CR-GA
     }
   });
 
-  it("[28] the registry still knows the same four formats, legacy draw and schedule logic stay independent of creation, and the draw module names none of them", () => {
-    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+  it("[28] the registry still knows the same seven formats, legacy draw and schedule logic stay independent of creation, and the draw module names none of them", () => {
+    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
     expect(read("lib/gaming/competitions/createCompetition.ts")).not.toMatch(/formats|SOCCER_FORMAT|planning|draw/i);
     expect(read("app/api/gaming/host/competition/route.ts")).not.toMatch(/draw/i);
     expect(read("app/api/gaming/competitions/route.ts")).not.toMatch(/planning|formats|draw/i);
     for (const file of ["lib/gaming/competitions/draw.ts", "app/api/gaming/competitions/[competitionId]/draw/route.ts"]) {
-      expect(read(file), file).not.toMatch(/SOCCER_[5-8]V[5-8]|SOCCER_FORMAT|formats"/);
+      expect(read(file), file).not.toMatch(/SOCCER_\d+V\d+|SOCCER_FORMAT|formats"/);
     }
   });
 });

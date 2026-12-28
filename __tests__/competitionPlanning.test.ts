@@ -388,11 +388,11 @@ describe("planning rules — venue, pitches and capacity", () => {
 
   it("13. rejects a pitch format that is not one of the four registry keys", async () => {
     const p = (supportedFormats: unknown) => ({ label: "A", usable: true, supportedFormats, restrictionNotes: "" });
-    for (const bad of [["SOCCER_9V9"], ["5v5"], ["soccer_5v5"], [5], [""], ["SOCCER_5V5", "FUTSAL"], "SOCCER_5V5", null]) {
+    for (const bad of [["SOCCER_12V12"], ["5v5"], ["soccer_5v5"], [5], [""], ["SOCCER_5V5", "FUTSAL"], "SOCCER_5V5", null]) {
       const v = await violationsOf(basePlan({ pitches: [p(bad), { label: "B", usable: true, supportedFormats: ["SOCCER_5V5"] }], venue: { ...basePlan().venue } }));
       expect(v.some((x) => x.startsWith("pitches[0].supportedFormats:")), JSON.stringify(bad)).toBe(true);
     }
-    expect(await violationsOf(basePlan({ pitches: [p(["SOCCER_9V9"]), { label: "B", usable: true, supportedFormats: ["SOCCER_5V5"] }] }))).toContain("pitches[0].supportedFormats:UNSUPPORTED_FORMAT_KEY");
+    expect(await violationsOf(basePlan({ pitches: [p(["SOCCER_12V12"]), { label: "B", usable: true, supportedFormats: ["SOCCER_5V5"] }] }))).toContain("pitches[0].supportedFormats:UNSUPPORTED_FORMAT_KEY");
     expect(await violationsOf(basePlan({ pitches: [p([]), { label: "B", usable: true, supportedFormats: ["SOCCER_5V5"] }] }))).toContain("pitches[0].supportedFormats:REQUIRED");
   });
 
@@ -519,7 +519,7 @@ describe("planning rules — roster bounds and fixed timing come from the regist
       expect(await violationsOf(basePlan({ venue: { ...basePlan().venue, [key]: "SOCCER_6V6" } })), `venue.${key}`).toContain(`venue.${key}:FORMAT_NOT_EDITABLE`);
     }
     const { parsePlanningPlan } = await loadPlanning();
-    expect(() => parsePlanningPlan(basePlan(), "SOCCER_9V9" as never)).toThrow();
+    expect(() => parsePlanningPlan(basePlan(), "SOCCER_12V12" as never)).toThrow();
     expect(() => parsePlanningPlan(basePlan(), undefined as never)).toThrow();
   });
 
@@ -899,7 +899,7 @@ describe("availability preservation", () => {
     for (const file of files) {
       if (["competitions-admin.html", "become-a-host.html"].includes(path.basename(file))) continue;
       const text = readFileSync(file, "utf8");
-      expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/SOCCER_[678]V[678]/i);
+      expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/SOCCER_(?:6V6|7V7|8V8|9V9|10V10|11V11)/i);
       if (path.relative(REPO_ROOT, file) !== SPANISH_DATA_FILE) expect(text, path.relative(REPO_ROOT, file)).not.toMatch(/\b[678]\s?v\s?[678]\b/i);
     }
   });
@@ -938,7 +938,7 @@ describe("availability preservation", () => {
     const selects = [...html.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)].map((m) => m[1]).filter((s) => /SOCCER_/.test(s));
     expect(selects).toHaveLength(1);
     expect(selects[0]).toContain("SOCCER_5V5");
-    expect(selects[0].match(/SOCCER_[5-8]V[5-8]/g)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+    expect(selects[0].match(/SOCCER_\d+V\d+/g)).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
   });
 });
 
