@@ -128,13 +128,13 @@ async function pair(srv: Server, names: [string, string] = ["Ana", "Luis"]) {
   await until(() => expect(away.screen()).toContain("te retó en URBANO Radar"));
   away.type(names[1]);
   away.button("Aceptar el reto").click();
-  await until(() => expect(away.screen()).toContain("Esconde tus figuras"));
+  await until(() => expect(away.screen()).toContain("Esconde tus barcos"));
   home.look();
-  await until(() => expect(home.screen()).toContain("Esconde tus figuras"));
+  await until(() => expect(home.screen()).toContain("Esconde tus barcos"));
   return { home, away };
 }
 
-/** The four figures, one per odd row, placed by tapping: A1 (4), A3 (3), A5 and A7 (2). */
+/** The four boats, one per odd row, placed by tapping: A1 (4), A3 (3), A5 and A7 (2). */
 function place(phone: Phone) {
   for (const name of ["A1", "A3", "A5", "A7"]) phone.cell(name).click();
 }
@@ -143,9 +143,9 @@ async function playing(srv: Server) {
   const phones = await pair(srv);
   place(phones.home);
   phones.home.button("¡Listo!").click();
-  await until(() => expect(phones.home.screen()).toContain("Figuras escondidas"));
+  await until(() => expect(phones.home.screen()).toContain("Barcos escondidos"));
   phones.away.look();
-  await until(() => expect(phones.away.screen()).toContain("Ana ya escondió las suyas"));
+  await until(() => expect(phones.away.screen()).toContain("Ana ya escondió los suyos"));
   place(phones.away);
   phones.away.button("¡Listo!").click();
   await until(() => expect(phones.away.screen()).toContain("Sorteando quién empieza"));
@@ -167,12 +167,12 @@ async function shoot(shooter: Phone, watcher: Phone, name: string) {
 }
 
 describe("URBANO Radar screens", () => {
-  it("places by hand: a figure that would stick out is pushed in, overlap is refused, a tap takes it back", async () => {
+  it("places by hand: a boat that would stick out is pushed in, overlap is refused, a tap takes it back", async () => {
     const srv = server();
     const { home } = await pair(srv);
     const ready = () => home.button("¡Listo!");
     home.cell("H1").click(); // four cells from H1 to the right: E1 to H1
-    expect(home.cell("E1").getAttribute("aria-label")).toBe("E1, tu figura");
+    expect(home.cell("E1").getAttribute("aria-label")).toBe("E1, tu barco");
     home.cell("H1").click(); // taken back
     expect(home.cell("E1").getAttribute("aria-label")).toBe("E1");
     home.cell("A1").click(); // the four again
@@ -200,9 +200,30 @@ describe("URBANO Radar screens", () => {
     const { home } = await pair(srv);
     home.button("Acomodar por mí").click();
     home.button("¡Listo!").click();
-    await until(() => expect(home.screen()).toContain("Figuras escondidas"));
+    await until(() => expect(home.screen()).toContain("Barcos escondidos"));
     const view = await srv.view(home.token());
     expect(pulseFormsAreValid(view.match.yourForms)).toBe(true);
+  });
+
+  it("draws each boat over its own cells, lying or standing", async () => {
+    const srv = server();
+    const { home } = await pair(srv);
+    const boats = () =>
+      [...home.doc.querySelectorAll<HTMLElement>(".board .boat")].map((b) => [b.dataset.boat, b.style.gridRow, b.style.gridColumn]);
+    expect(boats()).toEqual([]);
+    home.cell("H1").click(); // E1 to H1: grid lines start after the letters and the numbers
+    expect(boats()).toEqual([["portaaviones", "2 / 3", "6 / 10"]]);
+    home.button("Horizontal ↔ (cambiar)").click();
+    home.cell("A3").click(); // A3 to A5
+    expect(boats()).toEqual([["portaaviones", "2 / 3", "6 / 10"], ["submarino", "4 / 7", "2 / 3"]]);
+    expect(home.doc.querySelector('.boat[data-boat="submarino"] svg')!.getAttribute("viewBox")).toBe("0 0 100 300");
+    expect([...home.doc.querySelectorAll('.pieces [role="radio"]')].map((b) => b.getAttribute("aria-label"))).toEqual([
+      "Portaaviones, 4 casillas, colocado",
+      "Submarino, 3 casillas, colocado",
+      "Lancha, 2 casillas",
+      "Velero, 2 casillas",
+    ]);
+    expect(home.errors).toEqual([]);
   });
 
   it("a whole game: turns, shots, the winner, the reveal and a rematch", async () => {
@@ -226,20 +247,28 @@ describe("URBANO Radar screens", () => {
       await shoot(away, home, water[i]);
       if (i === 0) {
         // What has been found shows; what has not, does not exist on this phone.
-        expect(home.cell("A1").getAttribute("aria-label")).toBe("A1, tocada");
+        expect(home.cell("A1").getAttribute("aria-label")).toBe("A1, tocado");
+        // A boat that is not sunk yet is nowhere on the shooter's phone.
+        expect(home.doc.querySelector(".boat-sunk")).toBeNull();
         expect(home.cell("B1").getAttribute("aria-label")).toBe("B1");
       }
-      if (i === 3) expect(home.cell("A1").getAttribute("aria-label")).toBe("A1, figura descubierta");
+      if (i === 3) {
+        // The fourth hit sinks the first boat: it shows on the shooter's board, and in red on its owner's.
+        expect(home.cell("A1").getAttribute("aria-label")).toBe("A1, barco hundido");
+        expect([...home.doc.querySelectorAll<HTMLElement>(".boat-sunk")].map((b) => b.dataset.boat)).toEqual(["portaaviones"]);
+        expect([...away.doc.querySelectorAll<HTMLElement>(".boat-lost")].map((b) => b.dataset.boat)).toEqual(["portaaviones"]);
+      }
     }
     await until(() => expect(home.screen()).toContain("¡Ganaste!"));
     await until(() => expect(away.screen()).toContain("Ganó Ana"));
     expect(away.screen()).toContain("Lo que escondió Ana");
+    expect(away.doc.querySelectorAll('.board[aria-label="Barcos de Ana"] .boat')).toHaveLength(4);
     home.button("Revancha").click();
     await until(() => expect(home.screen()).toContain("Revancha pedida"));
     away.look();
     await until(() => expect(away.screen()).toContain("Ana quiere la revancha"));
     away.button("Revancha").click();
-    await until(() => expect(away.screen()).toContain("Esconde tus figuras"));
+    await until(() => expect(away.screen()).toContain("Esconde tus barcos"));
     expect([...home.errors, ...away.errors]).toEqual([]);
   }, 30_000);
 
