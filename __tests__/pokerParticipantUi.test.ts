@@ -2165,9 +2165,12 @@ type PageOptions = {
   leave?: Reply | "offline";
   /** The key host.html keeps in the creator's own tab. */
   creatorKey?: object;
+  /** What the table's seats list answers, and how the join answers (the seat choice). */
+  seats?: object;
+  join?: (call: Call) => Reply;
 };
 
-async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT, auth, leave, creatorKey }: PageOptions) {
+async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT, auth, leave, creatorKey, seats, join }: PageOptions) {
   const calls: Call[] = [];
   const dom = new JSDOM(PARTICIPANT_HTML, {
     url: "http://localhost/participant.html",
@@ -2190,6 +2193,8 @@ async function loadParticipantPage({ runtime, table, sessionReply, seat = SEAT, 
         const call: Call = { url: String(url), method: init.method ?? "GET", headers: init.headers ?? {}, body: init.body ? JSON.parse(init.body) : undefined };
         calls.push(call);
         const reply = (r: Reply) => Promise.resolve({ status: r.status, json: async () => r.json });
+        if (seats && /\/api\/gaming\/poker\/tables\/[^/]+\/seats$/.test(call.url)) return reply({ status: 200, json: seats });
+        if (join && call.method === "POST" && /\/api\/gaming\/poker\/tables\/[^/]+\/join$/.test(call.url)) return reply(join(call));
         if (/\/api\/gaming\/poker\/tables\/[^/]+\/leave$/.test(call.url)) {
           if (leave === "offline") return Promise.reject(new TypeError("offline"));
           return reply(leave ?? { status: 200, json: { seatNumber: 0 } });
@@ -3737,6 +3742,62 @@ describe("a table whose end has been shown is not opened again", () => {
 
     reset(); // somebody else is about to sign in: nothing of this account stays in the form
     expect([name.readOnly, name.value, note.hidden]).toEqual([false, "", true]);
+  });
+
+  describe("an account comes back to an ordinary table whose seat key was lost", () => {
+    // The key of a seat lives only in the tab that took it. Closing the tab leaves the account's own name seated, and the page locks the
+    // name field to the account's own: the only way back in is to send the join once more WITH the account, which the table seats as «Name 2».
+    const TAKEN = { status: 409, json: { error: "This display name is already seated at this table." } };
+    const SEATED = { status: 201, json: { pokerSeatId: "s2", pokerTableId: "t-1", seatNumber: 1, displayName: "Hilton Toro 2", participantToken: "tok-2", stack: 1000 } };
+    const signedIn = {
+      attachSignInButton() {}, onIdentityReset: async () => {}, onIdentityChange: async () => {},
+      getState: async () => ({ status: "authenticated", displayName: "Hilton Toro" }), getAccessToken: async () => "account-token",
+    };
+    const signedOut = { ...signedIn, getState: async () => ({ status: "unauthenticated" }), getAccessToken: async () => null };
+    const joins = (calls: Call[]) => calls.filter((c) => c.method === "POST" && /\/join$/.test(c.url));
+
+    async function pickAChair(auth: object, join: (call: Call) => Reply, typed?: string) {
+      const page = await loadParticipantPage({ runtime: null, auth, seats: { maxSeats: 6, seats: [{ seatNumber: 0, displayName: "Hilton Toro" }] }, join });
+      const name = page.doc.getElementById("p-displayName") as HTMLInputElement;
+      if (typed === undefined) await until(() => name.readOnly, "the account's name, locked");
+      else name.value = typed;
+      page.win.openSeatPicker("ABC234", name.value);
+      await until(() => page.doc.querySelector("#poker-seat-picker button[data-seat]") !== null, "the free chairs");
+      (page.doc.querySelector("#poker-seat-picker button[data-seat]") as HTMLElement).click();
+      return { ...page, name };
+    }
+    const banner = (doc: Document) => doc.getElementById("status-banner") as HTMLElement;
+
+    it("sends the join once more with the account, and keeps the seat the table gives it", async () => {
+      const { win, calls } = await pickAChair(signedIn, (call) => ((call.headers as Record<string, string>).authorization ? SEATED : TAKEN));
+      await until(() => joins(calls).length === 2, "the second join");
+      const [first, second] = joins(calls);
+      expect((first.headers as Record<string, string>).authorization).toBeUndefined();
+      expect((second.headers as Record<string, string>).authorization).toBe("Bearer account-token");
+      expect([first.body.displayName, second.body.displayName]).toEqual(["Hilton Toro", "Hilton Toro"]);
+      await until(() => /tok-2/.test(win.sessionStorage.getItem("urbano_poker_seat") ?? ""), "the new seat kept");
+    });
+
+    it("does not go on forever: if the account is refused too, that is the answer, and there were two joins", async () => {
+      const { doc, calls } = await pickAChair(signedIn, () => TAKEN);
+      await until(() => banner(doc).style.display === "block", "the notice");
+      expect(joins(calls)).toHaveLength(2);
+      expect(banner(doc).textContent).toContain("already seated at this table");
+    });
+
+    it("a guest, whose name is not locked, is told to pick another name and is not sent again", async () => {
+      const { win, doc, calls } = await pickAChair(signedOut, () => TAKEN, "Alex");
+      await until(() => banner(doc).style.display === "block", "the notice");
+      expect(joins(calls)).toHaveLength(1);
+      expect(win.sessionStorage.getItem("urbano_poker_seat")).toBeNull();
+    });
+
+    it("any other refusal (a chair somebody else took first) is not sent again either", async () => {
+      const { calls } = await pickAChair(signedIn, () => ({ status: 409, json: { error: "That seat is already taken." } }));
+      await until(() => joins(calls).length >= 1, "the join");
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(joins(calls)).toHaveLength(1);
+    });
   });
 
   it("a seat at a table that is still open is restored as before, and is not marked", async () => {

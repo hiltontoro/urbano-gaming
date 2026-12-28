@@ -1,7 +1,7 @@
 // Which names may be chosen: the username format and reserved words, the bad-word filter, and the two API routes that
 // create or rename an account. Founder, 2026-12-25: «prohibir malas palabras, espacios y caracteres especiales tipo instagram».
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { hasBlockedWord, isKeptName, usernameProblem } from "@/lib/gaming/nameRules";
+import { hasBlockedWord, isKeptName, isOwnName, usernameProblem } from "@/lib/gaming/nameRules";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), getUser: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
@@ -215,5 +215,23 @@ describe("renaming (PATCH /api/gaming/member/profile)", () => {
     h.rpc.mockResolvedValue({ data: null, error: { code: "57014" } });
     expect((await patch("Jose Perez")).status).toBe(503);
     expect(h.rpc).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the account's own name (a Poker seat that is coming back)", () => {
+  it("is the name the account has, read the way every name is: capitals, accents and extra spaces make no other one", () => {
+    expect(isOwnName("Hilton Toro", "Hilton Toro")).toBe(true);
+    expect(isOwnName("hilton   TORO", "Hilton Toro")).toBe(true);
+    expect(isOwnName("José", "Jose")).toBe(true);
+    expect(isOwnName("x".repeat(40), "x".repeat(80))).toBe(true); // the Sala fills in at most 40 characters
+  });
+
+  it("is never another name, and never anything but two real names", () => {
+    expect(isOwnName("Hilton Tor", "Hilton Toro")).toBe(false);
+    expect(isOwnName("Hilton Toro 2", "Hilton Toro")).toBe(false);
+    expect(isOwnName("Peña", "Pena")).toBe(false); // ñ is a letter of its own
+    for (const bad of [undefined, null, 5, {}, "", "   "]) expect(isOwnName(bad, "Hilton Toro")).toBe(false);
+    for (const bad of [undefined, null]) expect(isOwnName("Hilton Toro", bad)).toBe(false);
+    expect(isOwnName("", "")).toBe(false);
   });
 });

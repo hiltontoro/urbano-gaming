@@ -194,3 +194,14 @@ export function isKeptName(sent: unknown, own: string | null | undefined): boole
   if (key === "" || (key !== displayNameKey(own) && key !== displayNameKey(own.slice(0, 40)))) return false;
   return hasBlockedWord(own);
 }
+
+/**
+ * Is this the very name the account already has? Read the way every name is read (capitals, accents on vowels and extra spaces do
+ * not make another one; the Sala fills in at most 40 characters). At an ordinary Poker table an account whose own name is already
+ * seated there (a closed tab loses the key of the seat) is not a second guest but the same person coming back.
+ */
+export function isOwnName(sent: unknown, own: string | null | undefined): boolean {
+  if (typeof sent !== "string" || typeof own !== "string") return false;
+  const key = displayNameKey(sent);
+  return key !== "" && (key === displayNameKey(own) || key === displayNameKey(own.slice(0, 40)));
+}

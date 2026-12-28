@@ -1,5 +1,5 @@
 import { generateHostToken as generateParticipantToken } from "../../session/hostToken";
-import { hasBlockedWord, isKeptName } from "../nameRules";
+import { hasBlockedWord, isKeptName, isOwnName } from "../nameRules";
 import type { PokerRepository } from "./db/pokerRepository";
 import type { JoinPokerTableResult, PokerMemberIdentity } from "./types";
 import {
@@ -35,6 +35,12 @@ import { isPokerSeatNumber } from "./pokerRules";
  * another person's name in a record that outlives the night. A member who already holds a seat at the table gets that same
  * seat back (another phone, a page that was lost), with the same token, so a member never holds two. Once the first hand is
  * dealt a new member can no longer sit down (the finishing places only mean something among the same people).
+ *
+ * ORDINARY TABLE, SAME ACCOUNT BACK. A seat at an ordinary table is never tied to an account, and the key of the seat lives only in the
+ * tab that took it. A signed-in person who closes the tab and comes back finds their own name already seated, and the name field is
+ * locked to the account's, so they could not get in at all. When the name that is refused is the caller's own account name (and only
+ * then: a guest is still refused, and nobody is looked up unless the name is refused anyway), they are seated as "Name 2", "Name 3" …
+ * like at a table with history. The seat still carries no account.
  */
 
 const MAX_DISPLAY_NAME_LENGTH = 40;
@@ -65,6 +71,12 @@ function normalizeRoomCode(roomCode: string): string {
 async function isAccountsKeptName(name: string, resolveMember?: () => Promise<PokerMemberIdentity>): Promise<boolean> {
   const identity = resolveMember ? await resolveMember() : undefined;
   return identity?.status === "member" && isKeptName(name, identity.displayName);
+}
+
+/** Is the caller an account whose own name is the one being refused? Asked only AFTER an ordinary table has refused the name. */
+async function isAccountsOwnName(name: string, resolveMember?: () => Promise<PokerMemberIdentity>): Promise<boolean> {
+  const identity = resolveMember ? await resolveMember() : undefined;
+  return identity?.status === "member" && isOwnName(name, identity.displayName);
 }
 
 export async function joinTable(
@@ -117,7 +129,11 @@ export async function joinTable(
   // Two different members can carry the same profile name, and a seat name is unique at its table. At a table with history the
   // second one is seated as "Name 2", "Name 3" …, because a refusal there would lock a real member out of an event they entered.
   // An ordinary table keeps its refusal: a guest simply picks another name.
-  const nameAttempts = gamingMemberId === undefined ? 1 : MAX_NAME_ATTEMPTS;
+  //
+  // An ordinary table never ties a seat to an account, so one whose own name is already seated has lost the key of that seat (the key
+  // lives only in the tab that took it, and closing the tab drops it). It is the same person coming back, not a second guest with the
+  // same name: asked only now, when the name is refused anyway, it is seated as "Name 2" too. The old seat stays as it was.
+  let nameAttempts = gamingMemberId === undefined ? 1 : MAX_NAME_ATTEMPTS;
   let seat: Awaited<ReturnType<PokerRepository["joinTable"]>> | undefined;
   for (let attempt = 1; attempt <= nameAttempts; attempt++) {
     const name = attempt === 1 ? trimmedDisplayName : numberedName(trimmedDisplayName, attempt);
@@ -133,7 +149,9 @@ export async function joinTable(
       });
       break;
     } catch (err) {
-      if (!(err instanceof PokerDisplayNameTakenError) || attempt === nameAttempts) throw err;
+      if (!(err instanceof PokerDisplayNameTakenError)) throw err;
+      if (nameAttempts === 1 && (await isAccountsOwnName(trimmedDisplayName, resolveMember))) nameAttempts = MAX_NAME_ATTEMPTS;
+      if (attempt >= nameAttempts) throw err;
     }
   }
   if (!seat) throw new PokerDisplayNameTakenError();
