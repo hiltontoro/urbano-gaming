@@ -3,11 +3,14 @@
  * in-memory repository, the two routes (create and join), the table state, and the calls the Supabase repository makes. The
  * SQL functions themselves need a real database (pokerSupabaseRepository.contract.test.ts).
  *
- * What is pinned here: an ordinary table is untouched (guests, no account looked up, no account stored); a table with history
- * refuses guests, seats a member under the member's own name, gives a member who already sits their own seat back, never
- * lets one member hold two seats, and keeps two different members who share a name apart.
+ * What is pinned here: at the DOMAIN an ordinary table is untouched (no account looked up unless a name is refused, no account
+ * stored), and through the join ROUTE every table needs an account (Founder, 2026-12-27: nobody plays without one), which seats
+ * under its own name; a table with history seats a member under the member's own name, gives a member who already sits their
+ * own seat back, never lets one member hold two seats, and keeps two different members who share a name apart.
  */
 import { randomUUID } from "crypto";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InMemoryPokerRepository } from "../lib/gaming/poker/db/inMemoryPokerRepository";
@@ -357,31 +360,85 @@ describe("the routes", () => {
     expect((await sneaky.json()).recordsHistory).toBe(false);
   });
 
-  it("an ordinary table's join answers a guest exactly as before, whatever Authorization says", async () => {
-    const table = await createTable(repo);
-    const res = await join(table.roomCode, { displayName: "Guest Ana" }, "garbage-token");
-    expect(res.status).toBe(201);
-    const body = await res.json();
-    expect(body.displayName).toBe("Guest Ana");
-    expect(Object.keys(body).sort()).toEqual(["displayName", "participantToken", "pokerSeatId", "pokerTableId", "seatNumber", "stack"]);
+  // Nobody sits down without an account, at any table (Founder, 2026-12-27): the route asks before it looks at anything else.
+  it("every table's join answers 401 to a guest and to a bad token, and 403 to an unfinished profile, before it looks at the room or the body", async () => {
+    const ordinary = await createTable(repo);
+    const history = await createTable(repo, { recordsHistory: true });
+    for (const table of [ordinary, history]) {
+      const guest = await join(table.roomCode, { displayName: "Guest Ana" });
+      expect(guest.status).toBe(401);
+      expect(await guest.json()).toEqual({ code: "POKER_ACCOUNT_REQUIRED", error: "Sign in with your URBANO Gaming account to sit at this table." });
+      for (const token of ["garbage-token", "stale.jwt.token"]) {
+        expect((await join(table.roomCode, { displayName: "Guest Ana" }, token)).status, token).toBe(401);
+      }
+      const noProfile = await join(table.roomCode, { displayName: "Guest Ana" }, `account-${randomUUID()}`);
+      expect(noProfile.status).toBe(403);
+      expect((await noProfile.json()).code).toBe("POKER_PROFILE_INCOMPLETE");
+      expect(await repo.listSeatsForTable(table.pokerTableId)).toHaveLength(0);
+    }
+    // not a bearer token at all
+    const basic = await joinRoute(
+      new Request("http://localhost/join", { method: "POST", headers: { authorization: "Basic abc" }, body: JSON.stringify({ displayName: "Ana" }) }),
+      { params: { identifier: ordinary.roomCode } }
+    );
+    expect(basic.status).toBe(401);
+    // a room that does not exist, and a body that is not JSON, are not looked at before the account
+    expect((await join("ZZZZZZ", { displayName: "Ana" })).status).toBe(401);
+    const broken = await joinRoute(new Request("http://localhost/join", { method: "POST", body: "{nope" }), { params: { identifier: ordinary.roomCode } });
+    expect(broken.status).toBe(401);
+    // and the same account, once signed in, gets the usual answers
+    const ana = await signUp("Ana");
+    expect((await join("ZZZZZZ", {}, ana.token)).status).toBe(404);
+    const noJson = await joinRoute(
+      new Request("http://localhost/join", { method: "POST", headers: { authorization: `Bearer ${ana.token}` }, body: "{nope" }),
+      { params: { identifier: ordinary.roomCode } }
+    );
+    expect(noJson.status).toBe(400);
   });
 
-  it("an ordinary table seats the account whose own name is already seated as «Name 2»; a guest, or another account, still gets the 409", async () => {
+  it("an ordinary table seats the account under its OWN name, whatever name the body carries, and ties the seat to nobody", async () => {
     const table = await createTable(repo);
-    expect((await join(table.roomCode, { displayName: "Hilton" })).status).toBe(201); // the seat whose tab was closed
-    const hilton = await signUp("Hilton");
-    const beto = await signUp("Beto");
-    const guest = await join(table.roomCode, { displayName: "Hilton" });
-    expect(guest.status).toBe(409);
-    expect((await join(table.roomCode, { displayName: "Hilton" }, "garbage-token")).status).toBe(409);
-    expect((await join(table.roomCode, { displayName: "Hilton" }, beto.token)).status).toBe(409);
-    const back = await join(table.roomCode, { displayName: "Hilton" }, hilton.token);
-    expect(back.status).toBe(201);
-    const body = await back.json();
-    expect(body.displayName).toBe("Hilton 2");
-    // nothing of the account in the answer, and nothing stored with the seat
+    const ana = await signUp("Ana Pérez");
+    const res = await join(table.roomCode, { displayName: "Somebody Else", seatNumber: 2 }, ana.token);
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.displayName).toBe("Ana Pérez");
+    expect(body.seatNumber).toBe(2);
     expect(Object.keys(body).sort()).toEqual(["displayName", "participantToken", "pokerSeatId", "pokerTableId", "seatNumber", "stack"]);
-    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => s.gamingMemberId)).toEqual([null, null]);
+    expect((await repo.listSeatsForTable(table.pokerTableId)).map((s) => [s.displayName, s.gamingMemberId])).toEqual([["Ana Pérez", null]]);
+    // no name in the body at all is just as good, and a name that is not even text is not a mistake any more
+    const beto = await signUp("Beto");
+    expect((await (await join(table.roomCode, {}, beto.token)).json()).displayName).toBe("Beto");
+    const caro = await signUp("Caro");
+    expect((await (await join(table.roomCode, { displayName: 7 }, caro.token)).json()).displayName).toBe("Caro");
+  });
+
+  it("an ordinary table cuts a long account name to what a seat holds", async () => {
+    const table = await createTable(repo);
+    const long = await signUp("L".repeat(60));
+    const body = await (await join(table.roomCode, {}, long.token)).json();
+    expect(body.displayName).toBe("L".repeat(40));
+    // the same account coming back is still recognised by its cut name, and is numbered without going over the limit
+    const again = await (await join(table.roomCode, {}, long.token)).json();
+    expect(again.displayName).toHaveLength(40);
+    expect(again.displayName.endsWith(" 2")).toBe(true);
+  });
+
+  it("an account whose seat lost its key (a closed tab) comes back to an ordinary table as «Name 2»", async () => {
+    const table = await createTable(repo);
+    const hilton = await signUp("Hilton");
+    expect((await (await join(table.roomCode, {}, hilton.token)).json()).displayName).toBe("Hilton");
+    const back = await join(table.roomCode, {}, hilton.token);
+    expect(back.status).toBe(201);
+    expect((await back.json()).displayName).toBe("Hilton 2");
+  });
+
+  it("the pages, and the Spanish, know the exact words the server refuses a guest with", () => {
+    const words = new PokerAccountRequiredError().message;
+    expect(words).toBe("Sign in with your URBANO Gaming account to sit at this table.");
+    for (const file of ["public/participant.html", "public/poker-table.html", "public/sessionSpanish.js"]) {
+      expect(readFileSync(path.join(process.cwd(), file), "utf8"), file).toContain(`"${words}"`);
+    }
   });
 
   it("a table with history answers 401 to a guest and to a bad token, 403 to an unfinished profile", async () => {

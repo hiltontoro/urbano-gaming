@@ -20,7 +20,7 @@
       sections: [
         { title: "Antes de empezar", lines: [
           "El anfitrión abre la mesa, elige el stack inicial y las ciegas (por defecto 1000 fichas y ciegas de 5 y 10), y comparte el código.",
-          "Cada persona entra con el código y toca un asiento libre (hay 6). Las fichas valen solo en esa mesa.",
+          "Cada persona entra con el código o escaneando el QR de la mesa, inicia sesión con su cuenta URBANO si todavía no lo hizo, y toca un asiento libre (hay 6). Las fichas valen solo en esa mesa.",
           "El anfitrión puede jugar también («Yo también juego») o dejar la mesa en una pantalla, sin cartas, para que todos la vean.",
           "El anfitrión reparte la primera mano con «Repartir mano»."
         ] },
@@ -76,7 +76,7 @@
       sections: [
         { title: "Before you start", lines: [
           "The host opens the table, picks the starting stack and the blinds (1000 chips and blinds of 5 and 10 unless changed), and shares the code.",
-          "Everyone joins with the code and taps a free seat (there are 6). Chips are only worth something at that table.",
+          "Everyone joins with the code or by scanning the table's QR, signs in with their URBANO account if they have not yet, and taps a free seat (there are 6). Chips are only worth something at that table.",
           "The host can play too («I'm playing too») or leave the table on a screen, without cards, for everyone to see.",
           "The host deals the first hand with «Start Hand»."
         ] },

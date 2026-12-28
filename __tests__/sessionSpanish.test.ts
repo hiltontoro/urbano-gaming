@@ -175,11 +175,19 @@ describe("Spanish at the Poker table", () => {
     }
   });
 
+  // Nobody sits down without an account: the player in these two tests is signed in, or is told to be.
+  const account = (signedIn: boolean) => ({
+    attachSignInButton() {}, onIdentityReset: async () => {}, onIdentityChange: async () => {},
+    getState: async () => (signedIn ? { status: "authenticated", displayName: "Maya" } : { status: "unauthenticated" }),
+    getAccessToken: async () => (signedIn ? "account-token" : null),
+  });
+
   it("shows the seat choice in Spanish, down to the seat somebody else took first", async () => {
     const taken = [{ seatNumber: 1, displayName: "Home" }];
     const dom = new JSDOM(read("participant.html"), {
       url: "https://gaming.example/participant.html", runScripts: "dangerously",
       beforeParse(w: any) {
+        w.UrbanoAuth = account(true);
         w.scrollTo = () => {};
         w.fetch = async (url: string, init?: { method?: string }) => {
           const reply = (status: number, json: unknown) => ({ status, ok: status < 400, json: async () => json });
@@ -203,12 +211,52 @@ describe("Spanish at the Poker table", () => {
     await tick();
     const picker = reading(window.document.getElementById("poker-seat-panel"));
     expect(picker.english()).toEqual([]);
-    for (const said of ["Elegí tu asiento", "Sentate", "Sentate en el asiento 1", "Asiento 2: Home", "← Entrar a otra sala"]) expect(picker.text()).toContain(said);
+    for (const said of ["Elegí tu asiento", "Sentate", "Sentate en el asiento 1", "Asiento 2: Home", "← Entrar a otra sala", "Te sentás como"]) expect(picker.text()).toContain(said);
     expect(picker.panel.querySelector(".pk-spot-name")!.textContent).toBe("Home"); // a typed name stays as typed
     (picker.panel.querySelector('button[data-seat="0"]') as HTMLElement).click();
     await tick();
     expect(picker.english()).toEqual([]);
     expect(picker.text()).toContain("Ese asiento se acaba de ocupar. Elegí otro.");
+    window.close();
+  });
+
+  it("tells somebody who is not signed in, in Spanish, that sitting down needs the account, and sends nothing", async () => {
+    let joins = 0;
+    const dom = new JSDOM(read("participant.html"), {
+      url: "https://gaming.example/participant.html", runScripts: "dangerously",
+      beforeParse(w: any) {
+        w.UrbanoAuth = account(false);
+        w.scrollTo = () => {};
+        w.fetch = async (url: string, init?: { method?: string }) => {
+          const reply = (status: number, json: unknown) => ({ status, ok: status < 400, json: async () => json });
+          if (init?.method === "POST") {
+            joins += 1;
+            return reply(401, { code: "POKER_ACCOUNT_REQUIRED", error: "Sign in with your URBANO Gaming account to sit at this table." });
+          }
+          if (String(url).endsWith("/seats")) return reply(200, { maxSeats: 5, seats: [] });
+          return reply(200, { roomCode: "ABC234", runtimeType: "POKER_TABLE", runtimeId: "t" });
+        };
+        w.eval(read("sessionSync.js"));
+        w.eval(read("pokerParticipant.js"));
+      },
+    });
+    const window = dom.window as any;
+    window.HTMLDialogElement.prototype.showModal = function () {};
+    window.eval(SOURCE);
+    window.document.getElementById("p-roomCode").value = "ABC234";
+    window.document.getElementById("p-displayName").value = "Maya";
+    await window.joinSession();
+    await tick();
+    const picker = reading(window.document.getElementById("poker-seat-panel"));
+    expect(picker.english()).toEqual([]);
+    expect(picker.text()).toContain("Necesitás tu cuenta URBANO para sentarte.");
+    expect(picker.text()).toContain("Iniciar sesión con tu cuenta URBANO");
+    (picker.panel.querySelector('button[data-seat="0"]') as HTMLElement).click();
+    await tick();
+    expect(joins).toBe(0);
+    expect(reading(window.document.body).text()).toContain("Iniciá sesión con tu cuenta URBANO para sentarte en esta mesa.");
+    // the server's own refusal, if it ever reaches the page, has its Spanish too
+    expect(JSON.stringify(window.eval("translateKnownPokerError('Sign in with your URBANO Gaming account to sit at this table.')"))).toContain("Sign in with your URBANO account");
     window.close();
   });
 

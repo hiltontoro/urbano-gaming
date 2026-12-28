@@ -204,9 +204,8 @@
   }
 
   // Without a seatNumber the server gives the lowest free seat. The creator sends their host token, which marks the seat as theirs.
-  // accessToken is the signed-in account's token, sent ONLY for a table that keeps history (the seat then carries the account and
-  // its own name, so a blank typed name is simply left out); an ordinary table is joined as a guest, and is shown the token
-  // only to say that a name it refused is the account's own.
+  // accessToken is the signed-in account's token: nobody sits down without an account, at any table, and the server seats the player
+  // under the account's own name (a typed one is ignored; it is still sent as it always was, so a stale cached page keeps working).
   async function joinPokerTable(roomCode, displayName, seatNumber, hostToken, accessToken) {
     const body = {};
     const named = typeof displayName === "string" ? !accessToken || displayName.trim() !== "" : displayName !== undefined && displayName !== null;
@@ -1204,11 +1203,21 @@
     syncHostControls(container, ctx);
   }
 
-  // Open or shut the creator's room code. Shut, the code is not on the screen at all (hidden, so a screen reader skips it too).
+  // The QR of a table (every table has one), in `slot`: whoever is next to the creator scans it instead of typing the code. Without the
+  // shared QR piece on the page there is none, and the code is all there is.
+  function appendRoomQr(slot, roomCode) {
+    if (!slot || typeof PokerShare === "undefined") return;
+    const qr = PokerShare.qr(roomCode);
+    if (qr) slot.appendChild(qr);
+  }
+
+  // Open or shut the creator's room code. Shut, the code (and its QR) is not on the screen at all (hidden, so a screen reader skips it too).
   function setRoomCodeOpen(panel, open) {
     panel.setAttribute("data-open", open ? "true" : "false");
     panel.querySelector(".pk-code-toggle").setAttribute("aria-expanded", open ? "true" : "false");
     panel.querySelector(".pk-code-value").hidden = !open;
+    const share = panel.querySelector(".pk-share");
+    if (share) share.hidden = !open;
   }
 
   // The creator, seated or not: the room code, large, so people can join from across the room. It is open until the game starts, then
@@ -1229,7 +1238,8 @@
       panel.innerHTML =
         `<button type="button" class="pk-code-toggle" aria-expanded="true" aria-controls="poker-room-code-value">` +
         `<span class="pk-code-label">Room code</span><span class="pk-code-hint"></span><span class="pk-code-chev" aria-hidden="true"></span></button>` +
-        `<div class="pk-code-value" id="poker-room-code-value"></div>`;
+        `<div class="pk-code-value" id="poker-room-code-value"></div><div class="pk-share"></div>`;
+      appendRoomQr(panel.querySelector(".pk-share"), state.roomCode);
       panel.querySelector(".pk-code-toggle").addEventListener("click", () => setRoomCodeOpen(panel, panel.getAttribute("data-open") !== "true"));
       setRoomCodeOpen(panel, true);
       container.insertBefore(panel, container.querySelector("#poker-table"));
@@ -1345,7 +1355,7 @@
       `<div class="pk-table felt pk-picker" role="group" aria-label="Choose your seat">` +
       `<div class="pk-title"><span>Choose your seat</span></div>` +
       (holdsKeyForRoom(roomCode)
-        ? `<div class="pk-code" role="group" aria-label="Room code"><div class="pk-title"><span>Room code</span></div><div class="pk-code-value"></div></div>`
+        ? `<div class="pk-code" role="group" aria-label="Room code"><div class="pk-title"><span>Room code</span></div><div class="pk-code-value"></div><div class="pk-share"></div></div>`
         : "") +
       `<div class="pk-dealer" aria-hidden="true"><div class="pk-dealer-art"></div></div>` +
       `<div class="pk-ring"></div>` +
@@ -1357,6 +1367,7 @@
       `</div>`;
     const code = container.querySelector(".pk-code-value");
     if (code) code.textContent = String(roomCode);
+    appendRoomQr(container.querySelector(".pk-share"), roomCode);
     const picker = { shell: container.firstElementChild, seq: 0, picked: null, choosing: false, drawn: false, options: null, recordsHistory: false };
     picker.shell.addEventListener("click", (event) => {
       const button = event.target.closest("button");
@@ -1390,27 +1401,28 @@
     return picker;
   }
 
-  // The line above the seats at a table that keeps history. All of it is plain text (the name is the account's own, set as text).
+  // The line above the seats: who the player would sit as, or that an account is needed (every table needs one; nobody sits down
+  // without it). A table that keeps history says so too. All of it is plain text (the name is the account's own, set as text).
   function paintHistoryNote(picker, info) {
     const note = picker.shell.querySelector("[data-history-note]");
     const signIn = picker.shell.querySelector("[data-sign-in]");
     const historyLink = picker.shell.querySelector("[data-history-link]");
     note.textContent = "";
-    note.hidden = !info.recordsHistory;
-    signIn.hidden = true;
-    // The way to the player's own record: only at a table that keeps one, and only when the page can take them there.
+    note.hidden = false;
+    // The way to the player's own record of the tables they have played: only at a table that keeps one, and only when the page can take them there.
     historyLink.hidden = !info.recordsHistory || typeof picker.options.openHistory !== "function";
-    if (!info.recordsHistory) return;
-    if (info.started) {
+    if (info.recordsHistory && info.started) {
       note.textContent = "This game has already started. If you were playing, sign in and tap any free seat to come back to yours.";
     } else if (info.accountName) {
-      note.append("This table keeps each player's history. You will sit as ");
+      note.append(info.recordsHistory ? "This table keeps each player's history. You will sit as " : "You will sit as ");
       const name = document.createElement("span");
       name.className = "pk-history-name";
       name.textContent = info.accountName;
       note.append(name);
     } else {
-      note.textContent = "This table keeps each player's history, so you need your URBANO account to sit down.";
+      note.textContent = info.recordsHistory
+        ? "This table keeps each player's history, so you need your URBANO account to sit down."
+        : "You need your URBANO account to sit down.";
     }
     signIn.hidden = !!info.accountName || typeof picker.options.signIn !== "function";
   }
@@ -1439,11 +1451,12 @@
       retry.hidden = false;
       return res;
     }
-    // A table that keeps history seats signed-in members only: say so before anybody taps a seat, and under whose name they would sit.
-    // The page may offer the account's name (accountName) and a way to sign in (signIn); without them the note is only the rule.
+    // Nobody sits down without an account: say so before anybody taps a seat, and under whose name they would sit. The page may offer
+    // the account's name (accountName) and a way to sign in (signIn); without them the note is only the rule. A table that keeps
+    // history says so as well, and tells the player where their record is.
     picker.recordsHistory = res.json.recordsHistory === true;
     let accountName = "";
-    if (picker.recordsHistory && typeof options.accountName === "function") {
+    if (typeof options.accountName === "function") {
       try {
         accountName = String((await options.accountName()) || "").trim();
       } catch (error) {

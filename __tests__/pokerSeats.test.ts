@@ -11,6 +11,7 @@ import { createTable } from "../lib/gaming/poker/createTable";
 import { joinTable } from "../lib/gaming/poker/joinTable";
 import { startHand } from "../lib/gaming/poker/startHand";
 import { applyPlayerAction } from "../lib/gaming/poker/applyPlayerAction";
+import { InMemoryGamingRepository } from "../lib/gaming/db/inMemoryGamingRepository";
 import { closeTable } from "../lib/gaming/poker/closeTable";
 import { getTableState } from "../lib/gaming/poker/getTableState";
 import { getTableSeats } from "../lib/gaming/poker/getTableSeats";
@@ -31,7 +32,7 @@ import * as resumeRoute from "../app/api/gaming/poker/tables/[identifier]/resume
 import { POST as actionRoute } from "../app/api/gaming/poker/tables/[identifier]/action/route";
 
 /** owners: "KIND:id" to the account that opened it. Account tokens that verify are "account-<authUserId>". */
-const world = vi.hoisted(() => ({ repo: null as unknown, owners: new Map<string, string>() }));
+const world = vi.hoisted(() => ({ repo: null as unknown, owners: new Map<string, string>(), members: null as unknown, tokens: new Map<string, string>() }));
 vi.mock("@/lib/gaming/poker/db/supabasePokerRepository", () => ({
   SupabasePokerRepository: function () {
     return world.repo;
@@ -42,7 +43,13 @@ vi.mock("@/lib/gaming/roomOwners", () => ({
     return { owner: async (room: { kind: string; id: string }) => world.owners.get(`${room.kind}:${room.id}`) ?? null };
   },
 }));
-vi.mock("@/lib/gaming/auth", () => ({
+vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({
+  SupabaseGamingRepository: function () {
+    return world.members;
+  },
+}));
+vi.mock("@/lib/gaming/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/gaming/auth")>()),
   SupabaseAuthUserVerifier: function () {
     return {
       verifyAccessToken: async (token: string) => (token.startsWith("account-") ? { authUserId: token.slice(8) } : null),
@@ -51,6 +58,16 @@ vi.mock("@/lib/gaming/auth", () => ({
 }));
 
 type Repo = InMemoryPokerRepository;
+
+/** An account with that name, and the token that signs in as it: nobody sits down at a table without one. */
+async function accountFor(name: string): Promise<string> {
+  const known = world.tokens.get(name); // display names are unique among accounts: the same name is the same account
+  if (known) return known;
+  const authUserId = randomUUID();
+  await (world.members as InMemoryGamingRepository).createGamingMember(authUserId, name);
+  world.tokens.set(name, `account-${authUserId}`);
+  return `account-${authUserId}`;
+}
 
 /** Creates a table and seats one player per [name, chair]; an undefined chair means "no chair asked for". */
 async function seated(repo: Repo, picks: Array<[string, number?]>) {
@@ -287,6 +304,8 @@ describe("the seats and join routes", () => {
   beforeEach(() => {
     repo = new InMemoryPokerRepository();
     world.repo = repo;
+    world.members = new InMemoryGamingRepository();
+    world.tokens = new Map();
     vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:1");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-service-key");
   });
@@ -296,8 +315,13 @@ describe("the seats and join routes", () => {
 
   const at = (roomCode: string) => ({ params: { identifier: roomCode } });
   const seatsOf = (roomCode: string) => seatsRoute.GET(new Request("http://localhost/seats"), at(roomCode));
-  const join = async (roomCode: string, body: object) => {
-    const res = await joinRoute(new Request("http://localhost/join", { method: "POST", body: JSON.stringify(body) }), at(roomCode));
+  // Every join is made by an account, which takes the name of the one typed (the seat carries the account's own name).
+  const join = async (roomCode: string, body: Record<string, unknown>) => {
+    const token = await accountFor(typeof body.displayName === "string" ? body.displayName : "Player");
+    const res = await joinRoute(
+      new Request("http://localhost/join", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }),
+      at(roomCode)
+    );
     return { status: res.status, json: await res.json() };
   };
 
@@ -348,6 +372,8 @@ describe("the creator's chair", () => {
   beforeEach(() => {
     repo = new InMemoryPokerRepository();
     world.repo = repo;
+    world.members = new InMemoryGamingRepository();
+    world.tokens = new Map();
     vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:1");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-service-key");
   });
@@ -357,10 +383,12 @@ describe("the creator's chair", () => {
 
   const hostChairs = async (pokerTableId: string) =>
     (await repo.listSeatsForTable(pokerTableId)).filter((s) => s.isHost).map((s) => s.seatNumber);
-  const join = async (roomCode: string, body: object) => {
-    const res = await joinRoute(new Request("http://localhost/join", { method: "POST", body: JSON.stringify(body) }), {
-      params: { identifier: roomCode },
-    });
+  const join = async (roomCode: string, body: Record<string, unknown>) => {
+    const token = await accountFor(typeof body.displayName === "string" ? body.displayName : "Player");
+    const res = await joinRoute(
+      new Request("http://localhost/join", { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }),
+      { params: { identifier: roomCode } }
+    );
     return { status: res.status, json: await res.json() };
   };
 
@@ -406,6 +434,8 @@ describe("the hand route", () => {
   beforeEach(() => {
     repo = new InMemoryPokerRepository();
     world.repo = repo;
+    world.members = new InMemoryGamingRepository();
+    world.tokens = new Map();
     vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:1");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-service-key");
   });
@@ -474,6 +504,8 @@ describe("the action route", () => {
   beforeEach(() => {
     repo = new InMemoryPokerRepository();
     world.repo = repo;
+    world.members = new InMemoryGamingRepository();
+    world.tokens = new Map();
     vi.stubEnv("SUPABASE_URL", "http://127.0.0.1:1");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "synthetic-service-key");
   });
