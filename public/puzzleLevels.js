@@ -9,6 +9,9 @@
  * server plays again. Sumazo's best endless game travels the same way. A claim that cannot be sent yet is kept and sent
  * again later.
  *
+ * A game with `needsAccount` (Sumazo: nobody plays without an account, Founder 2026-12-27) shows no levels and nothing of
+ * its own until somebody is signed in.
+ *
  * The words are written in English; /puzzleLanguage.js shows them in Spanish.
  */
 (function () {
@@ -68,7 +71,8 @@
 
   /**
    * options: { game: 'towers' | 'rutas' | 'sumazo', root: element to draw the list in, onPlay: function (level, number),
-   *            onDraw: function (), aside: element of the page's own, shown above the numbered levels }
+   *            onDraw: function (), aside: element of the page's own, shown above the numbered levels,
+   *            needsAccount: true when only signed-in players may play }
    */
   function create(options) {
     var game = options.game;
@@ -83,6 +87,9 @@
     var memory = {}; // what could not be written to storage still counts for this visit
     var memoryRun = null;
     var listeners = [];
+    var players = []; // waiting for the levels and somebody allowed to play them
+
+    function locked() { return !!options.needsAccount && !member; }
 
     // ---- progress -----------------------------------------------------------------------------------------------------------
 
@@ -320,11 +327,14 @@
     function draw() {
       drawList();
       if (options.onDraw) options.onDraw();
+      if (load === 'ready' && !locked()) players.splice(0).forEach(function (play) { play(); });
     }
 
     /** Something of the page's own (Sumazo's endless mode), kept where it is seen without passing the whole list. */
     function drawAside() {
-      if (options.aside) root.appendChild(options.aside);
+      if (!options.aside) return;
+      options.aside.hidden = locked(); // out of sight but still on the page, where its own code finds it
+      root.appendChild(options.aside);
     }
 
     function drawList() {
@@ -341,6 +351,17 @@
       if (load === 'loading' || member === undefined) {
         root.appendChild(element('p', 'lv-note', 'Loading levels…'));
         drawAside();
+        return;
+      }
+      if (locked()) {
+        root.appendChild(element('p', 'lv-note', unfinishedProfile
+          ? 'Finish your profile to play.'
+          : 'To play you need your URBANO account. Your progress is kept in your profile.'));
+        var enter = element('button', 'btn primary lv-play', unfinishedProfile ? 'Finish my profile' : 'Sign in or create account');
+        enter.type = 'button';
+        enter.setAttribute('data-signin', '');
+        root.appendChild(enter);
+        drawAside(); // hides it
         return;
       }
       var solved = solvedMap();
@@ -384,7 +405,7 @@
         return;
       }
       var number = Number(button.getAttribute('data-level'));
-      if (number && isOpen(number, solvedMap())) options.onPlay(levels[number - 1], number);
+      if (number && !locked() && isOpen(number, solvedMap())) options.onPlay(levels[number - 1], number);
     });
 
     function fetchLevels() {
@@ -410,6 +431,11 @@
     return {
       /** Runs once the list has arrived (at once if it already has). */
       whenReady: function (callback) { if (load === 'ready') callback(); else listeners.push(callback); },
+      /** Runs once the list has arrived and somebody may play it (at once if both are so). */
+      whenPlayable: function (callback) { if (load === 'ready' && !locked()) callback(); else players.push(callback); },
+      locked: locked,
+      /** The signed-in Gaming Member's id, or null. */
+      who: function () { return member || null; },
       level: function (number) { return levels[number - 1] || null; },
       numberOf: numberOf,
       total: function () { return levels.length; },

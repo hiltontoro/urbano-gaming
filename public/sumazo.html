@@ -24,7 +24,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
 <style>
   /*
-   * URBANO Sumazo for one player. The board and its rules are the group game's (public/sumazo.css, lib/sumazo); the levels are
+   * URBANO Sumazo for one player. The board's looks are public/sumazo.css and its rules are lib/sumazo's; the levels are
    * /niveles/sumazo.json, the file the server reads too. A move is made on the phone at once: what reaches the server is the
    * list of moves of a finished level or endless game, which it plays again (public/puzzleLevels.js).
    */
@@ -78,6 +78,7 @@
 
   /* The endless game, between the next level and the numbered ones. */
   .endless { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 14px 0 0; padding: 12px; border: 1px solid var(--line); border-radius: 12px; }
+  .endless[hidden] { display: none; }
   .endless h2 { margin: 0; font-size: 15px; }
   .endless p { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; }
   .endless .endless-best { color: var(--ink); font-weight: 700; }
@@ -144,7 +145,7 @@
     <h1>URBANO Sumazo</h1>
     <p class="sub">Join equal numbers until you reach the target.</p>
     <div id="levels"></div>
-    <section class="endless" id="endless" aria-labelledby="endless-title">
+    <section class="endless" id="endless" aria-labelledby="endless-title" hidden>
       <div>
         <h2 id="endless-title">Endless mode</h2>
         <p>Play until no pairs are left.</p>

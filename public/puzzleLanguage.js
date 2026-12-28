@@ -10,6 +10,8 @@
     // The level list of Rutas and Towers (public/puzzleLevels.js) and what their pages say around a level.
     'All levels':'Niveles','Next level':'Siguiente nivel','Loading levels…':'Cargando niveles…','Could not load the levels.':'No se pudieron cargar los niveles.','Try again':'Reintentar','Sign in':'Iniciar sesión',
     'Your progress is saved in your profile.':'Tu progreso se guarda en tu perfil.',
+    'To play you need your URBANO account. Your progress is kept in your profile.':'Para jugar necesitás tu cuenta URBANO. Tu progreso queda en tu perfil.',
+    'Finish your profile to play.':'Terminá tu perfil para jugar.','Sign in or create account':'Iniciar sesión o crear cuenta','Finish my profile':'Terminar mi perfil',
     'We could not save to your profile yet. It stays on this device and we will try again.':'Todavía no pudimos guardar en tu perfil. Queda en este teléfono y lo volvemos a intentar.',
     'Your progress stays on this device. Sign in to keep it in your profile.':'Tu progreso queda en este teléfono. Iniciá sesión para guardarlo en tu perfil.',
     'Your progress stays on this device. Finish your profile to keep it there.':'Tu progreso queda en este teléfono. Terminá tu perfil para guardarlo ahí.',

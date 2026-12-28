@@ -121,7 +121,8 @@
             "Cada nivel pide llegar a un número, la «Meta», sin pasarte de sus movimientos.",
             "Se pierde si se acaban los movimientos o no quedan parejas. Con «Deshacer» volvés un movimiento atrás y con «Reiniciar» empezás de nuevo.",
             "Arriba del tablero ves con cuántos movimientos ganás la estrella ★.",
-            "Se abren uno por uno y se van poniendo más difíciles. Iniciá sesión y tu progreso queda en tu perfil."
+            "Se abren uno por uno y se van poniendo más difíciles.",
+            "Para jugar necesitás tu cuenta URBANO: ahí quedan tu progreso y tu mejor puntaje."
           ] },
           { title: "Modo sin fin", lines: [
             "Con «Jugar sin fin» seguís hasta que no queden parejas. Cada suma da tantos puntos como el número que formás.",
@@ -253,7 +254,8 @@
             "Each level asks you to reach a number, the “Target”, within its moves.",
             "You lose when the moves run out or no pairs are left. “Undo” takes back a move and “Restart” begins again.",
             "Above the board you see how few moves win the star ★.",
-            "They open one at a time and get harder. Sign in and your progress stays in your profile."
+            "They open one at a time and get harder.",
+            "You need your URBANO account to play: your progress and your best score are kept there."
           ] },
           { title: "Endless mode", lines: [
             "“Play endless” goes on until no pairs are left. Each join scores as many points as the number it makes.",

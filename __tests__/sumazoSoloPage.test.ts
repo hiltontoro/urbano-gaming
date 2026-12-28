@@ -64,7 +64,7 @@ const beside = (a: number, b: number) => Math.abs(Math.floor(a / 5) - Math.floor
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 interface Options {
-  member?: string;
+  member?: string | null; // ana, unless a test says nobody is signed in
   storage?: Record<string, string>;
   session?: Record<string, string>;
   spanish?: boolean;
@@ -85,7 +85,7 @@ async function open(back: Server, options: Options = {}) {
   for (const [key, value] of Object.entries(options.storage ?? {})) win.localStorage.setItem(key, value);
   for (const [key, value] of Object.entries(options.session ?? {})) win.sessionStorage.setItem(key, value);
 
-  let member = options.member ?? null;
+  let member = options.member === undefined ? "ana" : options.member;
   const watchers: Array<(state: unknown) => void> = [];
   const identity = () => (member ? { status: "authenticated", gamingMemberId: member } : { status: "unauthenticated" });
   win.UrbanoAuth = {
@@ -119,7 +119,7 @@ async function open(back: Server, options: Options = {}) {
     play: (moves: Move[]) => moves.forEach(([from, to]) => { page.tap(from); page.tap(to); }),
     start: () => doc.querySelector<HTMLButtonElement>("#levels .lv-play")!,
     playing: () => !node("game-card").hidden && node("picker-card").style.display === "none",
-    signIn: (id: string) => {
+    signIn: (id: string | null) => {
       member = id;
       watchers.forEach((watcher) => watcher(identity()));
     },
@@ -140,13 +140,65 @@ async function open(back: Server, options: Options = {}) {
       return JSON.parse(JSON.stringify(game.path));
     },
   };
-  await until(() => !!page.start() && !!doc.querySelector(".lv-count"), "the level list");
+  await until(() => !!page.start() && !!doc.querySelector(member ? ".lv-count" : "[data-signin]"), "the level list");
   return page;
 }
 
 const stored = (win: any, key: string) => JSON.parse(win.localStorage.getItem(key) ?? "null");
 
-describe("a guest", () => {
+/** Two equal neighbours on the board being shown. */
+function pairOf(page: { numbers: () => number[] }): Move {
+  const squares = page.numbers();
+  const a = squares.findIndex((v, i) => i % 5 < 4 && v === squares[i + 1]);
+  if (a >= 0) return [a, a + 1];
+  const b = squares.findIndex((v, i) => v === squares[i + 5]);
+  return [b, b + 5];
+}
+
+describe("without an account", () => {
+  it("shows no levels and no endless game, only the way in; signing in opens them", async () => {
+    const back = server();
+    const page = await open(back, { member: null, spanish: true });
+    await tick();
+    const words = () => page.text("levels").replace(/\s+/g, " ");
+    expect(words()).toContain("Para jugar necesitás tu cuenta URBANO.");
+    expect(page.doc.querySelector(".lv-level")).toBeNull();
+    expect(page.node("endless").hidden).toBe(true);
+    let pressed = 0;
+    page.node("btn-signin").addEventListener("click", () => { pressed += 1; });
+    expect(page.start().textContent).toBe("Iniciar sesión o crear cuenta");
+    page.start().click();
+    expect(pressed).toBe(1);
+    expect(page.playing()).toBe(false);
+    expect(back.state.requests.filter((request) => request.url === "/api/gaming/puzzles/progress")).toEqual([]);
+
+    page.signIn("ana");
+    await until(() => !!page.doc.querySelector(".lv-level"), "the levels");
+    expect(page.node("endless").hidden).toBe(false);
+    page.start().click();
+    expect(page.playing()).toBe(true);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("takes the board away on signing out, and never hands one person's game to another", async () => {
+    const page = await open(server());
+    page.node("btn-endless").click();
+    page.play([pairOf(page)]);
+    const board = page.numbers();
+    page.signIn(null);
+    expect(page.playing()).toBe(false);
+    expect(page.node("endless").hidden).toBe(true);
+    page.signIn("beto");
+    await until(() => !page.node("endless").hidden, "beto's list");
+    expect(page.text("btn-endless")).toBe("Play endless");
+    page.signIn("ana");
+    await until(() => page.text("btn-endless") === "Continue your game", "ana's game");
+    page.node("btn-endless").click();
+    expect(page.numbers()).toEqual(board);
+  });
+});
+
+describe("playing", () => {
   it("has sixty levels, the first one open; the board is that level's deal", async () => {
     const page = await open(server());
     expect(page.doc.querySelector(".lv-count")!.textContent).toBe("0 of 60 levels solved");
@@ -161,8 +213,9 @@ describe("a guest", () => {
     expect(page.errors).toEqual([]);
   });
 
-  it("solves a level by tapping: it is marked, kept on the device and the next one opens", async () => {
-    const page = await open(server());
+  it("solves a level by tapping: it is marked, kept in the profile and the next one opens", async () => {
+    const back = server();
+    const page = await open(back);
     page.start().click();
     page.play(SOLUTION);
     expect(page.node("banner").hidden).toBe(false);
@@ -171,8 +224,8 @@ describe("a guest", () => {
     expect(page.text("banner-note")).toBe("★ You matched our best mark!");
     expect(page.squares().every((square) => square.disabled)).toBe(true);
     expect(page.node("btn-undo").disabled).toBe(true);
-    expect(stored(page.win, "urbano.puzzles.guest")).toEqual({ sumazo: { [FIRST.scenarioId]: { moves: SOLUTION.length, path: SOLUTION } } });
     expect(page.doc.querySelector(".lv-count")!.textContent).toBe("1 of 60 levels solved");
+    await until(async () => (await back.progress.listForMember("ana")).length === 1, "the save");
     // the endless game stays above the numbered levels through every redraw of the list, once
     expect(page.doc.querySelectorAll("#btn-endless")).toHaveLength(1);
     const firstGroup = page.doc.querySelector("#levels .lv-group")!;
@@ -199,7 +252,8 @@ describe("a guest", () => {
   });
 
   it("runs out of moves, takes one back, and starts the level again", async () => {
-    const page = await open(server());
+    const back = server();
+    const page = await open(back);
     page.start().click();
     const losing = page.line(FIRST.seed, FIRST.limit);
     expect(losing).toHaveLength(FIRST.limit);
@@ -215,7 +269,8 @@ describe("a guest", () => {
     page.node("btn-restart").click();
     expect(page.text("stat2")).toBe("0/" + FIRST.limit);
     expect(page.numbers()).toEqual(soloStart(FIRST.seed));
-    expect(stored(page.win, "urbano.puzzles.guest")).toBeNull();
+    await tick();
+    expect(await back.progress.listForMember("ana")).toEqual([]); // a lost level is not saved
   });
 
   it("finds a level left half done where it was after a reload", async () => {
@@ -242,34 +297,12 @@ describe("a signed-in member", () => {
     expect(sent.body).toEqual({ claims: [{ game: "sumazo", levelId: FIRST.scenarioId, path: SOLUTION }] });
     await until(() => page.text("levels").includes("saved in your profile"), "the account line");
   });
-
-  it("who signs in after playing keeps the level and the endless record, and the device forgets them", async () => {
-    const back = server();
-    const page = await open(back);
-    page.start().click();
-    page.play(SOLUTION);
-    page.node("btn-change").click();
-    page.node("btn-endless").click();
-    const squares = page.numbers();
-    const first = squares.findIndex((v, i) => i % 5 < 4 && v === squares[i + 1]);
-    const pair: Move = first >= 0 ? [first, first + 1] : [squares.findIndex((v, i) => v === squares[i + 5]), squares.findIndex((v, i) => v === squares[i + 5]) + 5];
-    page.play([pair]);
-    const score = Number(page.text("stat1"));
-    expect(score).toBeGreaterThan(0);
-    page.node("btn-change").click();
-    page.signIn("ana");
-    await until(async () => (await back.progress.listRecords("ana")).length === 1, "the record");
-    expect((await back.progress.listRecords("ana"))[0].bestScore).toBe(score);
-    expect(await back.progress.listForMember("ana")).toHaveLength(1);
-    await until(() => !stored(page.win, "urbano.puzzles.guest.run")?.seed, "the device to forget");
-    expect(stored(page.win, "urbano.puzzles.guest")).toEqual({ sumazo: {} });
-    expect(page.text("endless-best")).toBe("Your best: " + score);
-  });
 });
 
 describe("endless", () => {
   it("scores every join, keeps the record when left, and can be gone on with", async () => {
-    const page = await open(server());
+    const back = server();
+    const page = await open(back);
     expect(page.node("endless-best").hidden).toBe(true);
     expect(page.text("btn-endless")).toBe("Play endless");
     page.node("btn-endless").click();
@@ -298,23 +331,26 @@ describe("endless", () => {
     expect(page.text("btn-restart")).toBe("New game");
     expect(page.text("stat1")).toBe("0");
     expect(stored(page.win, "urbano.sumazo.endless")).toBeNull();
-    expect(stored(page.win, "urbano.puzzles.guest.run").score).toBe(worth);
+    await until(async () => (await back.progress.listRecords("ana")).length === 1, "the record");
+    expect((await back.progress.listRecords("ana"))[0].bestScore).toBe(worth);
   });
 
   it("ends when no pairs are left: says the points and keeps the record", async () => {
-    const page = await open(server());
+    const back = server();
+    const page = await open(back);
     const seed = 5;
     const whole = page.line(seed, 100000);
     const end = replaySolo(seed, whole, { maxMoves: 100000 });
     expect(end.stuck).toBe(true);
-    page.win.localStorage.setItem("urbano.sumazo.endless", JSON.stringify({ seed, path: whole.slice(0, -1) }));
+    page.win.localStorage.setItem("urbano.sumazo.endless", JSON.stringify({ who: "ana", seed, path: whole.slice(0, -1) }));
     page.node("btn-endless").click();
     page.play(whole.slice(-1));
     expect(page.text("banner-title")).toBe(`No pairs left: ${end.score} points.`);
     expect(page.text("banner-note")).toBe("New record!");
     expect(page.numbers()).toEqual(end.cells);
     expect(stored(page.win, "urbano.sumazo.endless")).toBeNull();
-    expect(stored(page.win, "urbano.puzzles.guest.run")).toEqual({ seed, path: whole, score: end.score, top: end.top });
+    await until(async () => (await back.progress.listRecords("ana")).length === 1, "the record");
+    expect((await back.progress.listRecords("ana"))[0]).toMatchObject({ bestScore: end.score, bestTile: end.top });
     page.node("btn-restart").click();
     expect(page.text("stat1")).toBe("0");
   });

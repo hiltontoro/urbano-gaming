@@ -3,6 +3,7 @@
  *
  * The deal and the moves are the server's (lib/sumazo/solo.ts), followed here so the phone moves at once;
  * __tests__/sumazoSolo.test.ts holds the two together. The level list and the progress are /puzzleLevels.js.
+ * It is played with an account: what is left half done on a phone belongs to whoever was signed in.
  * The words are written in English; /puzzleLanguage.js shows them in Spanish.
  */
 (function (root) {
@@ -164,6 +165,12 @@
     $('btn-next').hidden = !(over === 'won' && list.numberOf(level.scenarioId) < list.total());
   }
 
+  /** What this phone keeps under `key` for whoever is signed in, or null. */
+  function mine(store, key) {
+    var kept = read(store, key);
+    return kept && kept.who === list.who() ? kept : null;
+  }
+
   /** What the card of the list says about the endless game. */
   function drawEndless() {
     if (!list) return;
@@ -171,12 +178,13 @@
     var line = $('endless-best');
     line.hidden = !best;
     setText('endless-best', best ? 'Your best: ' + best.score : '');
-    setText('btn-endless', read('localStorage', ENDLESS_KEY) ? 'Continue your game' : 'Play endless');
+    setText('btn-endless', mine('localStorage', ENDLESS_KEY) ? 'Continue your game' : 'Play endless');
   }
 
   function keepGame() {
-    if (level) write('sessionStorage', LEVEL_KEY, over === 'won' ? null : { levelId: level.scenarioId, path: game.path });
-    else write('localStorage', ENDLESS_KEY, over || !game.path.length ? null : { seed: game.seed, path: game.path });
+    var who = list.who();
+    if (level) write('sessionStorage', LEVEL_KEY, over === 'won' ? null : { who: who, levelId: level.scenarioId, path: game.path });
+    else write('localStorage', ENDLESS_KEY, over || !game.path.length ? null : { who: who, seed: game.seed, path: game.path });
   }
 
   /** An endless game is counted when it ends and when it is left, so it is never lost. */
@@ -253,7 +261,8 @@
   }
 
   function startEndless() {
-    var kept = read('localStorage', ENDLESS_KEY);
+    if (list.locked()) return;
+    var kept = mine('localStorage', ENDLESS_KEY);
     var again = kept && Array.isArray(kept.path) ? replay(kept.seed, kept.path) : null;
     enter(again || deal(newSeed()), null);
   }
@@ -287,9 +296,16 @@
     if (back) open(back, level);
   }
 
+  /** Signed out, or somebody else signed in: the board on screen was the other person's. */
+  function signedOut() {
+    game = null;
+    level = null;
+    show(false);
+  }
+
   /** A level left half done in this tab is where it was after a reload. */
   function restore() {
-    var kept = read('sessionStorage', LEVEL_KEY);
+    var kept = mine('sessionStorage', LEVEL_KEY);
     var number = kept ? list.numberOf(kept.levelId) : 0;
     if (!number || !Array.isArray(kept.path)) return;
     var chosen = list.level(number);
@@ -297,12 +313,22 @@
     if (back) enter(back, chosen);
   }
 
+  var player = null; // who the board on screen belongs to
+
+  function listDrawn() {
+    if (!list) return; // the first drawing happens while the list is being made
+    if (list.locked() || (player && list.who() !== player)) signedOut();
+    player = list.who();
+    drawEndless();
+  }
+
   buildBoard();
   list = root.UrbanoPuzzleLevels.create({
     game: 'sumazo',
     root: $('levels'),
+    needsAccount: true,
     onPlay: function (unused, number) { startLevel(number); },
-    onDraw: drawEndless,
+    onDraw: listDrawn,
     aside: $('endless'),
   });
   drawEndless();
@@ -315,5 +341,5 @@
   if (root.UrbanoAuth && root.UrbanoAuth.attachSignInButton) {
     root.UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
   }
-  list.whenReady(restore);
+  list.whenPlayable(restore);
 })(typeof window !== 'undefined' ? window : globalThis);
