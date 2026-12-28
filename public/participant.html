@@ -1802,6 +1802,12 @@ function openSeatPicker(roomCode, displayName) {
         const token = await accountAccessToken();
         if (token && visit === seatVisit) r = await join(token);
       }
+      // The account's own name already sits here (the key of that seat lived in a tab that was closed): sent once more with the
+      // account, which the table then seats as "Name 2". The name field is locked, so there is no other way for the person to get in.
+      if (!keepsHistory && lockedAccountName && r.json?.error === "This display name is already seated at this table." && visit === seatVisit) {
+        const token = await accountAccessToken();
+        if (token && visit === seatVisit) r = await join(token);
+      }
       if (visit !== seatVisit) return;
       back.disabled = toTable.disabled = false;
       show("JOIN_POKER_TABLE (" + r.status + ")", r.json);
