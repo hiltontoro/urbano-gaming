@@ -17,7 +17,16 @@
   var ROOM_CODE = /^[A-Z0-9]{1,12}$/;
   var SIZE = 8;
   var LETTERS = "ABCDEFGH";
-  var LENGTHS = [4, 3, 2, 2];
+  // The four boats, in the order they are sent: the server numbers them f1 to f4 in that order.
+  var BOATS = [
+    { kind: "portaaviones", name: "Portaaviones", the: "el portaaviones", length: 4 },
+    { kind: "submarino", name: "Submarino", the: "el submarino", length: 3 },
+    { kind: "lancha", name: "Lancha", the: "la lancha", length: 2 },
+    { kind: "velero", name: "Velero", the: "el velero", length: 2 },
+  ];
+  var LENGTHS = BOATS.map(function (boat) {
+    return boat.length;
+  });
   var MISSED_TO_LOSE = 3;
   var GRACE_MS = 1000;
   var PLAY_POLL_MS = 1500;
@@ -36,8 +45,8 @@
     ROOM_CLOSED: "Esta sala ya se cerró.",
     INVALID_TOKEN: "Tu lugar en esta partida ya no es válido.",
     PLAYER_NOT_FOUND: "Tu lugar en esta partida ya no es válido.",
-    INVALID_SETUP: "Ese acomodo no es válido. Revisa tus figuras.",
-    SETUP_ALREADY_COMMITTED: "Ya habías escondido tus figuras.",
+    INVALID_SETUP: "Ese acomodo no es válido. Revisa tus barcos.",
+    SETUP_ALREADY_COMMITTED: "Ya habías escondido tus barcos.",
     ALREADY_FIRED: "Ya disparaste en esa casilla.",
     NOT_YOUR_TURN: "Ya no es tu turno.",
     OFFLINE: "Sin conexión. Revisa tu internet e inténtalo de nuevo.",
@@ -247,6 +256,84 @@
     return arena(home ? home.displayName : "", away ? away.displayName : null, view.you, winner);
   }
 
+  // ------------------------------------------------------------------ the boats
+
+  // Each boat seen from above, bow to the right, 100 units per cell. Drawn for this game: [class, path].
+  var SVG_NS = "http://www.w3.org/2000/svg";
+  var ART = {
+    portaaviones: [
+      ["hull", "M8 24 L46 16 H322 L393 41 Q399 50 393 59 L322 84 H46 L8 76 Z"],
+      ["dash", "M36 58 H340"],
+      ["deck", "M114 32 L98 29 L86 19 H80 L86 29 H76 L72 24 H69 L71 32 L69 40 H72 L76 35 H86 L80 45 H86 L98 35 Z"],
+      ["deck", "M180 32 L164 29 L152 19 H146 L152 29 H142 L138 24 H135 L137 32 L135 40 H138 L142 35 H152 L146 45 H152 L164 35 Z"],
+      ["deck", "M236 66 H290 Q298 66 298 72 V80 H228 V72 Q228 66 236 66 Z"],
+    ],
+    submarino: [
+      ["hull", "M44 36 L10 14 H30 L68 32 Z M44 64 L10 86 H30 L68 68 Z"],
+      ["hull", "M14 50 Q20 30 66 28 H232 Q284 30 294 50 Q284 70 232 72 H66 Q20 70 14 50 Z"],
+      ["deck", "M128 50 a40 14 0 1 0 80 0 a40 14 0 1 0 -80 0 Z"],
+      ["line", "M180 50 H198 M6 38 V62"],
+    ],
+    lancha: [
+      ["deck", "M0 40 H12 V60 H0 Z"],
+      ["hull", "M10 24 H112 Q168 27 195 50 Q168 73 112 76 H10 Q6 50 10 24 Z"],
+      ["deck", "M52 36 H94 Q100 36 100 42 V58 Q100 64 94 64 H52 Q46 64 46 58 V42 Q46 36 52 36 Z"],
+      ["line", "M116 32 Q144 50 116 68"],
+    ],
+    velero: [
+      ["hull", "M8 50 Q34 24 104 25 Q168 30 196 50 Q168 70 104 75 Q34 76 8 50 Z"],
+      ["deck", "M112 50 Q76 8 26 28 Q74 30 112 50 Z"],
+      ["deck", "M112 50 H182 Q146 32 112 50 Z"],
+      ["line", "M112 50 L26 28"],
+      ["deck", "M105 50 a7 7 0 1 0 14 0 a7 7 0 1 0 -14 0 Z"],
+    ],
+  };
+
+  /** Which boat a figure is: by its size, and for the two small ones by its number. */
+  function boatOf(form) {
+    if (form.cells.length === 4) return BOATS[0];
+    if (form.cells.length === 3) return BOATS[1];
+    return form.formId === "f4" ? BOATS[3] : BOATS[2];
+  }
+
+  function boatArt(kind, length, vertical) {
+    var svg = doc.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", vertical ? "0 0 100 " + length * 100 : "0 0 " + length * 100 + " 100");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    var group = doc.createElementNS(SVG_NS, "g");
+    if (vertical) group.setAttribute("transform", "translate(100 0) rotate(90)");
+    ART[kind].forEach(function (part) {
+      var path = doc.createElementNS(SVG_NS, "path");
+      path.setAttribute("class", part[0]);
+      path.setAttribute("d", part[1]);
+      group.appendChild(path);
+    });
+    svg.appendChild(group);
+    return svg;
+  }
+
+  /** A boat lying over its cells of a board. `tone` says whose and how it stands. */
+  function boatOn(form, tone) {
+    var boat = boatOf(form);
+    var rows = form.cells.map(function (c) {
+      return c.row;
+    });
+    var cols = form.cells.map(function (c) {
+      return c.col;
+    });
+    var row = Math.min.apply(null, rows);
+    var col = Math.min.apply(null, cols);
+    var vertical = Math.max.apply(null, rows) > row;
+    var length = form.cells.length;
+    var holder = el("span", { class: "boat " + tone, "aria-hidden": "true", "data-boat": boat.kind });
+    // Line 1 of the grid holds the letters and the numbers, so cell (0, 0) starts at line 2.
+    holder.style.gridRow = row + 2 + " / " + (row + 2 + (vertical ? length : 1));
+    holder.style.gridColumn = col + 2 + " / " + (col + 2 + (vertical ? 1 : length));
+    holder.appendChild(boatArt(boat.kind, length, vertical));
+    return holder;
+  }
+
   // ------------------------------------------------------------------ the board
 
   function cellName(row, col) {
@@ -265,13 +352,15 @@
     return set;
   }
 
-  var MARKS = { "is-miss": "•", "is-hit": "✕", "is-found": "★" };
-  var SPOKEN = { "is-miss": "agua", "is-hit": "tocada", "is-found": "figura descubierta", "is-ship": "tu figura" };
+  // A sunk boat shows itself, so its cells carry no mark.
+  var MARKS = { "is-miss": "•", "is-hit": "✕" };
+  var SPOKEN = { "is-miss": "agua", "is-hit": "tocado", "is-found": "barco hundido", "is-ship": "tu barco", "is-theirs": "barco de tu rival" };
 
   /**
    * An 8×8 board. `look(row, col)` names the classes of a cell; `tap` (optional) makes the cells it accepts into buttons.
+   * `boats` (optional) are drawn over their cells, as [{form, tone}].
    */
-  function board(label, look, tap, small) {
+  function board(label, look, tap, small, boats) {
     var grid = el("div", { class: "board" + (small ? " small" : ""), role: "group", "aria-label": label });
     grid.appendChild(el("span", { class: "axis", "aria-hidden": "true" }));
     for (var c = 0; c < SIZE; c++) grid.appendChild(el("span", { class: "axis", "aria-hidden": "true" }, LETTERS.charAt(c)));
@@ -279,6 +368,9 @@
       grid.appendChild(el("span", { class: "axis", "aria-hidden": "true" }, r + 1));
       for (var col = 0; col < SIZE; col++) grid.appendChild(cell(r, col, look(r, col), tap));
     }
+    (boats || []).forEach(function (one) {
+      grid.appendChild(boatOn(one.form, one.tone));
+    });
     return grid;
   }
 
@@ -349,7 +441,7 @@
     }
     var cells = span(row, col, LENGTHS[draft.piece], draft.vertical);
     if (!fits(draft, draft.piece, cells)) {
-      announce("Ahí choca con otra figura.");
+      announce("Ahí choca con otro barco.");
       return;
     }
     draft.cells[draft.piece] = cells;
@@ -367,7 +459,7 @@
       }
     }
     render();
-    announce("Figuras acomodadas. Puedes moverlas o continuar.");
+    announce("Barcos acomodados. Puedes moverlos o continuar.");
   }
 
   function renderSetup(view) {
@@ -376,12 +468,20 @@
       var mine = cellSet(match.yourForms);
       return card(
         "card-glow",
-        title("Figuras escondidas"),
+        title("Barcos escondidos"),
         roomArena(view),
-        el("div", { class: "submitted-note", role: "status" }, "Esperando a que " + rivalName(view) + " esconda las suyas…"),
-        board("Tu tablero", function (row, col) {
-          return mine[keyOf(row, col)] ? ["is-ship"] : [];
-        })
+        el("div", { class: "submitted-note", role: "status" }, "Esperando a que " + rivalName(view) + " esconda los suyos…"),
+        board(
+          "Tu tablero",
+          function (row, col) {
+            return mine[keyOf(row, col)] ? ["is-ship"] : [];
+          },
+          null,
+          false,
+          match.yourForms.map(function (form) {
+            return { form: form, tone: "boat-own" };
+          })
+        )
       );
     }
     var draft = draftFor(match.number);
@@ -390,21 +490,25 @@
     var complete = draft.cells.every(Boolean);
     return card(
       "card-glow",
-      title("Esconde tus figuras"),
+      title("Esconde tus barcos"),
       roomArena(view),
-      rival && rival.ready ? el("div", { class: "submitted-note", role: "status" }, rival.displayName + " ya escondió las suyas ✓") : null,
+      rival && rival.ready ? el("div", { class: "submitted-note", role: "status" }, rival.displayName + " ya escondió los suyos ✓") : null,
       el(
         "div",
-        { class: "pieces", role: "radiogroup", "aria-label": "Figura a colocar" },
-        LENGTHS.map(function (length, i) {
+        { class: "pieces", role: "radiogroup", "aria-label": "Barco a colocar" },
+        BOATS.map(function (boat, i) {
+          var picture = boatArt(boat.kind, boat.length, false);
+          picture.setAttribute("width", boat.length * 17);
+          picture.setAttribute("height", 17);
           return el(
             "button",
             {
               type: "button",
-              class: "btn-secondary",
+              // `tile`: keeps siteShell.css from padding it down to a word button.
+              class: "btn-secondary tile",
               role: "radio",
               "aria-checked": draft.piece === i ? "true" : "false",
-              "aria-label": "Figura de " + length + (draft.cells[i] ? ", colocada" : ""),
+              "aria-label": boat.name + ", " + boat.length + " casillas" + (draft.cells[i] ? ", colocado" : ""),
               "data-focus": "piece-" + i,
               on: {
                 click: function () {
@@ -413,8 +517,8 @@
                 },
               },
             },
-            el("span", { class: "blocks", "aria-hidden": "true" }, new Array(length + 1).join("■")),
-            draft.cells[i] ? el("span", { class: "placed", "aria-hidden": "true" }, "✓ puesta") : null
+            picture,
+            el("span", { class: "boat-name" + (draft.cells[i] ? " placed" : ""), "aria-hidden": "true" }, (draft.cells[i] ? "✓ " : "") + boat.name)
           );
         })
       ),
@@ -448,9 +552,15 @@
           return function () {
             tapSetup(draft, row, col);
           };
-        }
+        },
+        false,
+        draft.cells
+          .map(function (cells, i) {
+            return cells ? { form: { formId: "f" + (i + 1), cells: cells }, tone: "boat-own" } : null;
+          })
+          .filter(Boolean)
       ),
-      hint("Toca una casilla para poner la figura. Toca una figura puesta para quitarla."),
+      hint("Toca una casilla para poner el barco. Toca un barco puesto para quitarlo."),
       button(
         "¡Listo!",
         "btn-primary",
@@ -493,8 +603,14 @@
     var shot = view.match.shots[view.match.shots.length - 1];
     if (!shot) return null;
     var who = shot.side === view.you ? "Disparaste" : rivalName(view) + " disparó";
-    var found = shot.result === "SUNK" ? (shot.side === view.you ? "¡descubriste una figura!" : "descubrió una de tus figuras.") : null;
-    return who + " en " + cellName(shot.row, shot.col) + ": " + (found || (shot.result === "HIT" ? "¡tocada!" : "agua."));
+    var found = null;
+    if (shot.result === "SUNK") {
+      var sunk = view.match.found[shot.side].filter(function (form) {
+        return cellSet([form])[keyOf(shot.row, shot.col)];
+      })[0];
+      found = shot.side === view.you ? "¡hundiste " + boatOf(sunk).the + "!" : "hundió tu " + boatOf(sunk).name.toLowerCase() + ".";
+    }
+    return who + " en " + cellName(shot.row, shot.col) + ": " + (found || (shot.result === "HIT" ? "¡tocado!" : "agua."));
   }
 
   function renderPlay(view) {
@@ -528,7 +644,7 @@
         "div",
         { class: "meta" },
         el("span", {}, "Tablero de " + rivalName(view)),
-        el("span", {}, "Descubiertas " + match.found[view.you].length + " de " + LENGTHS.length)
+        el("span", {}, "Hundidos " + match.found[view.you].length + " de " + LENGTHS.length)
       ),
       board(
         "Tablero de " + rivalName(view),
@@ -543,9 +659,13 @@
             app.target = { row: row, col: col };
             render();
           };
-        }
+        },
+        false,
+        match.found[view.you].map(function (form) {
+          return { form: form, tone: "boat-sunk" };
+        })
       ),
-      el("p", { class: "legend" }, "• agua   ✕ tocada   ★ figura descubierta"),
+      el("p", { class: "legend" }, "• agua   ✕ tocado   El barco aparece al hundirlo"),
       button(
         target ? "Disparar en " + cellName(target.row, target.col) : mine ? "Elige una casilla" : "Espera tu turno",
         "btn-primary",
@@ -559,7 +679,7 @@
         "div",
         { class: "meta" },
         el("span", {}, "Tu tablero"),
-        el("span", {}, "Te descubrieron " + match.found[rivalSide(view)].length + " de " + LENGTHS.length)
+        el("span", {}, "Te hundieron " + match.found[rivalSide(view)].length + " de " + LENGTHS.length)
       ),
       board(
         "Tu tablero",
@@ -569,7 +689,13 @@
           return classes;
         },
         null,
-        true
+        true,
+        match.yourForms.map(function (form) {
+          var lost = form.cells.every(function (c) {
+            return theirFound[keyOf(c.row, c.col)];
+          });
+          return { form: form, tone: lost ? "boat-lost" : "boat-own" };
+        })
       )
     );
   }
@@ -606,14 +732,20 @@
         ? [
             el("div", { class: "meta" }, el("span", {}, "Lo que escondió " + rivalName(view))),
             board(
-              "Figuras de " + rivalName(view),
+              "Barcos de " + rivalName(view),
               function (row, col) {
                 var classes = shotClasses(myShots, myFound, row, col);
-                if (theirForms[keyOf(row, col)]) classes.unshift("is-ship");
+                if (theirForms[keyOf(row, col)]) classes.unshift("is-theirs");
                 return classes;
               },
               null,
-              true
+              true,
+              match.rivalForms.map(function (form) {
+                var sunk = form.cells.every(function (c) {
+                  return myFound[keyOf(c.row, c.col)];
+                });
+                return { form: form, tone: sunk ? "boat-sunk" : "boat-own" };
+              })
             ),
           ]
         : null,
@@ -645,9 +777,9 @@
   }
 
   var RULES = [
-    "Cada uno esconde 4 figuras (de 2, 2, 3 y 4 casillas).",
+    "Cada uno esconde 4 barcos: portaaviones (4 casillas), submarino (3), lancha (2) y velero (2).",
     "Por turnos, disparan a una casilla del otro.",
-    "Gana quien descubra primero las 4 figuras.",
+    "Gana quien hunda primero los 4 barcos.",
     "60 segundos por turno; si dejas pasar 3 seguidos, pierdes.",
   ];
   function rules() {
@@ -802,7 +934,7 @@
         { "data-focus": "copy" }
       ),
       status,
-      hint("Cuando tu amigo entre, los dos esconden sus figuras.")
+      hint("Cuando tu amigo entre, los dos esconden sus barcos.")
     );
   }
 
@@ -817,7 +949,7 @@
 
   function spoken(view, screen) {
     if (screen === "waiting") return "Partida creada. Comparte el enlace con tu amigo.";
-    if (screen === "setup") return "Esconde tus figuras.";
+    if (screen === "setup") return "Esconde tus barcos.";
     if (screen === "result") return verdictOf(view).text;
     if (!started(view)) return "Sorteando quién empieza.";
     var last = lastShotText(view);

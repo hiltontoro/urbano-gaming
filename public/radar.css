@@ -9,11 +9,23 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 /* Radar is not the duel: a plain «vs» between the two names, not its swords. */
 .radar-page .duel-vs { height: auto; font-size: 15px; font-weight: 800; color: var(--muted); background: none; }
 
-.board { display: grid; grid-template-columns: 16px repeat(8, minmax(0, 1fr)); gap: 3px; margin: 6px 0; touch-action: manipulation; }
+.board { position: relative; display: grid; grid-template-columns: 16px repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(9, auto); gap: 3px; margin: 6px 0; touch-action: manipulation; }
 .board .axis { display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--muted); }
 .board button, .board .cell { box-sizing: border-box; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 5px; background: var(--surface-2); color: var(--ink); font-size: 15px; font-weight: 800; line-height: 1; }
 .board button:disabled { opacity: 1; cursor: default; }
-.board .is-ship { background: #5b3fb5; border-color: #b9a4ff; }
+/* A boat lies across its cells, under them: the cells it covers are see-through, so borders and marks stay on top. */
+.board button, .board .cell { position: relative; z-index: 1; }
+.board .boat { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
+.board .boat svg { display: block; width: 100%; height: 100%; }
+.board .is-ship, .board .is-theirs { background: rgba(91, 63, 181, 0.22); border-color: #b9a4ff; }
+/* The boats themselves, on the board and in the picker. */
+.boat-own, .pieces svg { --hull: #7c62d6; --edge: #d9cdff; --deck: #cbbcff; }
+.boat-sunk { --hull: #9c7f22; --edge: var(--gold); --deck: #ecd584; }
+.boat-lost { --hull: #8f3333; --edge: var(--wrong); --deck: #f3b0b0; }
+.boat .hull, .pieces .hull { fill: var(--hull); stroke: var(--edge); stroke-width: 4; }
+.boat .deck, .pieces .deck { fill: var(--deck); }
+.boat .line, .pieces .line { fill: none; stroke: var(--edge); stroke-width: 5; stroke-linecap: round; }
+.boat .dash, .pieces .dash { fill: none; stroke: var(--deck); stroke-width: 6; stroke-dasharray: 20 14; }
 .board .is-miss { color: var(--muted); }
 .board .is-hit { background: var(--wrong-bg); border-color: var(--wrong); color: var(--wrong); }
 .board .is-found { background: var(--gold-bg); border-color: var(--gold); color: var(--gold); }
@@ -26,8 +38,9 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 .pieces button, .tools button { margin: 0; min-height: 44px; padding: 4px; font-size: 12px; }
 /* The button class is named so this outweighs siteShell.css, which paints every secondary button alike. */
 .pieces button.btn-secondary[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
-.pieces .blocks { display: block; letter-spacing: 1px; font-size: 13px; }
-.pieces .placed { display: block; font-size: 10px; color: var(--done); }
+.pieces svg { display: block; max-width: 100%; margin: 0 auto 3px; overflow: visible; }
+.pieces .boat-name { display: block; font-size: 10px; }
+.pieces .placed { color: var(--done); }
 
 .turn { text-align: center; font-weight: 800; font-size: 17px; margin: 10px 0 0; overflow-wrap: anywhere; }
 .turn.mine { color: var(--gold); }
