@@ -274,6 +274,8 @@ describe("cruza screens", () => {
     await until(() => expect(away.status()).toBe("Ahora empiezas tú…"));
     expect(away.screen()).toContain("Muestra dos");
     expect(away.letters()).toEqual({});
+    // Only the clue that is a drawing is shown large.
+    expect([...away.doc.querySelectorAll(".cz-entry .cz-picture")].map((c) => c.textContent)).toEqual(["⭕"]);
     expect([...home.errors, ...away.errors]).toEqual([]);
   }, 30_000);
 

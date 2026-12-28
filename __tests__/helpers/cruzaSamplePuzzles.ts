@@ -31,7 +31,8 @@ export function samplePuzzles(): [CruzaPuzzle, CruzaPuzzle] {
       cols: 3,
       words: [
         { answer: "MAR", clue: "Agua salada", row: 0, col: 0, dir: "H" },
-        { answer: "ARO", clue: "Argolla", row: 0, col: 1, dir: "V" },
+        // A clue that is only a drawing.
+        { answer: "ARO", clue: "⭕", row: 0, col: 1, dir: "V" },
         { answer: "TOS", clue: "Suena con la gripe", row: 2, col: 0, dir: "H" },
       ],
     },

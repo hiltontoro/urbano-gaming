@@ -501,6 +501,11 @@
     return text;
   }
 
+  /** A clue that is only a drawing is shown large: at text size an emoji is hard to make out. */
+  function clueNode(clue) {
+    return /[0-9A-Za-zÁÉÍÓÚÜÑáéíóúüñ]/.test(clue) ? clue : el("span", { class: "cz-picture" }, clue);
+  }
+
   function clueBar(view) {
     var match = view.match;
     var word = currentWord(match);
@@ -533,7 +538,7 @@
           ? [
               el("strong", {}, word.number + (word.dir === "H" ? " →" : " ↓")),
               " ",
-              word.clue,
+              clueNode(word.clue),
               el("span", { class: "cz-length" }, " (" + word.cells.length + ")"),
             ]
           : "Toca una casilla para ver su pista."
@@ -686,7 +691,9 @@
             },
           },
           el("strong", {}, word.number),
-          " " + word.clue + " (" + word.cells.length + ")",
+          " ",
+          clueNode(word.clue),
+          " (" + word.cells.length + ")",
           word.done ? el("span", { class: "sr-only" }, ", completa") : null
         )
       );
@@ -786,7 +793,7 @@
             },
             { disabled: app.busy === "rematch", "data-focus": "rematch" }
           ),
-      el("p", { class: "cz-theme" }, match.title),
+      el("p", { class: "cz-theme cz-after" }, match.title),
       clueBar(view),
       grid(view),
       clueList(view)

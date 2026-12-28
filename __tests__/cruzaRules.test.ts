@@ -116,6 +116,14 @@ describe("what a player is shown", () => {
     const room = { ...state, players: state.players };
     const view = projectCruza({ now: 0, room, puzzle }, "AWAY");
     const match = view.match!;
+    // Every field that leaves, by name: a new one has to be added here on purpose.
+    expect(Object.keys(view).sort()).toEqual(["code", "match", "players", "serverNow", "status", "turnSeconds", "you"]);
+    expect(Object.keys(match).sort()).toEqual(
+      [
+        "cells", "cols", "endReason", "hand", "last", "number", "rivalHand", "rows", "scores", "status", "title",
+        "turn", "turnEndsAt", "turnNumber", "turnOpensAt", "winner", "words",
+      ]
+    );
     expect(match.hand).toBe("SS");
     expect(match.rivalHand).toBe(state.match!.racks.HOME.length);
     expect(match.cells.filter((c) => c.letter).map((c) => [c.cell, c.letter, c.by])).toEqual([[5, "J", "HOME"]]);

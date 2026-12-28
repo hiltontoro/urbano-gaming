@@ -12,6 +12,10 @@ body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
 .cruza-page .duel-vs { height: auto; font-size: 15px; font-weight: 800; color: var(--muted); background: none; }
 
 .cz-theme { margin: 0 0 6px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.cz-theme.cz-after { margin-top: 18px; }
+/* A clue that is only a drawing. */
+.cz-picture { font-size: 28px; line-height: 1; vertical-align: -6px; }
+.cz-list .cz-picture { font-size: 22px; vertical-align: -4px; }
 
 .cz-scores { display: grid; grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); align-items: stretch; gap: 6px; }
 .cz-side { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; border: 1.5px solid; border-radius: 10px; }
