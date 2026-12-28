@@ -32,10 +32,10 @@
             "Empieza con una cuenta de 3 segundos, al mismo tiempo para los dos."
           ] },
           { title: "El tablero", lines: [
-            "Tocá la torre de donde sale la ficha y después la torre donde va.",
-            "Solo se mueve la ficha de arriba, y una grande nunca puede ir sobre una más chica.",
-            "Pasá todas las fichas a la torre marcada «META», la más grande abajo.",
-            "Con «Deshacer» volvés una jugada atrás.",
+            "Tocá la torre de donde sale la pieza y después la torre donde va.",
+            "Solo se mueve la pieza de arriba, y una grande nunca puede ir sobre una más chica.",
+            "Pasá todas las piezas a la torre marcada «META», la más grande abajo.",
+            "Con «Deshacer» volvés un movimiento atrás.",
             "No ves el tablero de la otra persona."
           ] },
           { title: "Cómo se gana", lines: [
@@ -65,17 +65,17 @@
       },
       towers: {
         name: "URBANO Towers",
-        lead: "Un rompecabezas para una persona: pasá todas las fichas a la torre marcada «TARGET».",
+        lead: "Un rompecabezas para una persona: pasá todas las piezas a la torre marcada «META».",
         sections: [
-          { title: "Las jugadas", lines: [
-            "Tocá la torre de donde sale la ficha y después la torre donde va.",
-            "Solo se mueve la ficha de arriba.",
-            "Una ficha grande nunca puede ir sobre una más chica."
+          { title: "Los movimientos", lines: [
+            "Tocá la torre de donde sale la pieza y después la torre donde va.",
+            "Solo se mueve la pieza de arriba.",
+            "Una pieza grande nunca puede ir sobre una más chica."
           ] },
           { title: "Cómo se gana", lines: [
-            "Se resuelve cuando todas las fichas están en la torre «TARGET», la más grande abajo.",
-            "Al final ves en cuántas jugadas lo lograste. En los dos primeros escenarios ves también el mínimo posible.",
-            "No hay límite de tiempo. Con «Undo» volvés una jugada atrás y con «Restart» empezás de nuevo."
+            "Se resuelve cuando todas las piezas están en la torre «META», la más grande abajo.",
+            "Al final ves en cuántos movimientos lo lograste. En los dos primeros escenarios ves también el mínimo posible.",
+            "No hay límite de tiempo. Con «Deshacer» volvés un movimiento atrás y con «Reiniciar» empezás de nuevo."
           ] }
         ]
       },

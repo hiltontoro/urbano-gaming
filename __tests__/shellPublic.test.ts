@@ -339,7 +339,7 @@ describe("Home — honest panels", () => {
     const towers = page.doc.querySelectorAll('a[href*="towers"]');
     expect(towers).toHaveLength(1);
     expect(towers[0].getAttribute("href")).toBe("/towers.html");
-    expect(page.doc.getElementById(towers[0].getAttribute("aria-describedby")!)!.textContent).toBe("En inglés");
+    expect(towers[0].getAttribute("aria-describedby")).toBeNull(); // Towers speaks Spanish too
     expect(towers[0].closest("article.xp")).toBeNull(); // not one of the four experiences
     const room = page.doc.querySelectorAll('a[href*="sala"]');
     expect(Array.from(room).map((a) => a.getAttribute("href"))).toEqual(["/sala.html?juego=papelitos", "/sala.html?juego=impostor", "/sala.html?juego=pizarrazo", "/sala.html?juego=confesiones", "/sala.html?juego=pura-paja", "/sala.html?juego=sumazo"]);
