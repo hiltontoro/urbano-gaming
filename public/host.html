@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/glow.css">
 <link rel="stylesheet" href="/session-shell.css">
 <link rel="stylesheet" href="/pokerReglas.css">
+<link rel="stylesheet" href="/roomShare.css">
 <style>
   /*
    * Host-specific layer. Tokens, brand header, cards, buttons, forms, stepper,
@@ -439,6 +440,7 @@
     <button type="button" data-poker-rules></button>
     <h2>Room Code</h2>
     <div class="room-code" id="pokerRoomCodeDisplay">——————</div>
+    <div id="pokerRoomShare"></div>
     <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
   </div>
 
@@ -797,6 +799,9 @@
 <script src="/triviaClock.js"></script>
 <script src="/triviaCategories.js"></script>
 <script src="/triviaReglas.js"></script>
+<script src="/triviaScreenQr.js"></script>
+<script src="/roomShare.js"></script>
+<script src="/pokerShare.js"></script>
 <script>
 // Developer-harness-only credential persistence, via sessionStorage:
 // survives a refresh of this tab, but never shared with any other tab
@@ -1609,6 +1614,11 @@ function showPokerHostPanels() {
   document.getElementById("session-panels").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "block";
   document.getElementById("pokerRoomCodeDisplay").textContent = pokerHostState.roomCode || "——————";
+  // Every table has its QR: whoever is next to the creator scans it instead of being sent a link or typing the code.
+  const share = document.getElementById("pokerRoomShare");
+  share.textContent = "";
+  const qr = pokerHostState.roomCode && typeof PokerShare !== "undefined" ? PokerShare.qr(pokerHostState.roomCode) : null;
+  if (qr) share.appendChild(qr);
   pokerSync.start();
   pokerHostRefresh();
 }

@@ -318,12 +318,15 @@
     // a table that keeps each player's history: it seats signed-in URBANO accounts only
     "This table keeps each player's history, so you need your URBANO account to sit down.": "Esta mesa guarda el historial de cada jugador: necesitás tu cuenta URBANO para sentarte.",
     "This table keeps each player's history. You will sit as": "Esta mesa guarda el historial de cada jugador. Te sentás como",
+    // every table needs an account: nobody sits down without one
+    "You will sit as": "Te sentás como",
+    "You need your URBANO account to sit down.": "Necesitás tu cuenta URBANO para sentarte.",
     "This game has already started. If you were playing, sign in and tap any free seat to come back to yours.": "Esta partida ya empezó. Si estabas jugando, iniciá sesión y tocá cualquier lugar libre para volver al tuyo.",
     "Sign in with your URBANO account": "Iniciar sesión con tu cuenta URBANO",
     "Sign in with your URBANO account to sit at this table.": "Iniciá sesión con tu cuenta URBANO para sentarte en esta mesa.",
     "Finish your URBANO profile first, then try again.": "Primero completá tu perfil de URBANO y probá de nuevo.",
     "This game has already started, so no new players can sit down.": "Esta partida ya empezó: no se pueden sumar jugadores nuevos.",
-    "This table keeps your history: sign in with your URBANO Gaming account to take a seat.": "Esta mesa guarda tu historial: iniciá sesión con tu cuenta de URBANO Gaming para sentarte.",
+    "Sign in with your URBANO Gaming account to sit at this table.": "Iniciá sesión con tu cuenta de URBANO Gaming para sentarte en esta mesa.",
     "Finish your URBANO Gaming profile before taking a seat at this table.": "Completá tu perfil de URBANO Gaming antes de sentarte en esta mesa.",
     "This table keeps a record and its game has already started: no new players can sit down.": "Esta mesa guarda el registro y su partida ya empezó: no se pueden sumar jugadores nuevos.",
     "This table keeps each player's history. Join it from the main page with your URBANO account.": "Esta mesa guarda el historial de cada jugador. Entrá desde la página principal con tu cuenta URBANO.",

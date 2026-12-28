@@ -637,9 +637,11 @@ const FORM_ERRORS = [
   "Display name cannot exceed 40 characters.",
   "This poker table is closed.",
   "No poker table exists for this id.",
+  "Sign in with your URBANO Gaming account to sit at this table.",
 ];
-// A table that keeps each player's history seats signed-in accounts, and this guest-only page has no sign-in: it sends the player to
-// the main page, where the sign-in lives.
+// Every table seats signed-in accounts only (Founder, 2026-12-27), and this page has no sign-in: a refusal for that reason sends the
+// player to the main page, where the sign-in lives.
+const ACCOUNT_REQUIRED_MESSAGE = "Sign in with your URBANO Gaming account to sit at this table.";
 const HISTORY_TABLE_MESSAGE = "This table keeps each player's history. Join it from the main page with your URBANO account.";
 // Changes every time the seat choice is opened or put away, so a late answer is ignored.
 let seatVisit = 0;
@@ -655,7 +657,7 @@ function showJoinForm(error) {
   msg.textContent = error || "";
   // A name already seated may be their own chair at their own table.
   document.getElementById("poker-own-table").style.display = error === "This display name is already seated at this table." ? "" : "none";
-  document.getElementById("poker-history-entry").style.display = error === HISTORY_TABLE_MESSAGE ? "" : "none";
+  document.getElementById("poker-history-entry").style.display = error === HISTORY_TABLE_MESSAGE || error === ACCOUNT_REQUIRED_MESSAGE ? "" : "none";
 }
 
 async function chooseSeat(roomCode, displayName) {

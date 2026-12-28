@@ -916,6 +916,7 @@ describe("the entry page sends a room code to the Sala", () => {
       classifyPokerError: () => null,
       PokerParticipant: { joinPokerTable: async () => (seen.joined.push("poker"), { status: 400, json: {} }) },
       creatorFor: () => null, // this tab opened no Poker table
+      accountAccessToken: async () => "account-token", // every Poker seat is the account's (a table module without the seat choice joins with it too)
       gamingAccessToken: null,
     });
     vm.runInContext(`${source("joinSession")}\nthis.run = joinSession;`, context);

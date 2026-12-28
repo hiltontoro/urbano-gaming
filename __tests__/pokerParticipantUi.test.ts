@@ -2657,14 +2657,28 @@ describe("choosing a seat", () => {
       return { win, container, calls, draw, table: t };
     }
 
-    it("an ordinary table shows no note and no sign-in, and tells the page the table keeps no history", async () => {
+    it("an ordinary table needs the account too: it says who the player would sit as, and tells the page the table keeps no history", async () => {
       const told: unknown[] = [];
       const { container } = await historyPicker(seatsReply([]), { accountName: async () => "Ana", signIn: () => {} }, (_n, info) => told.push(info));
-      expect(note(container).hidden).toBe(true);
-      expect(note(container).textContent).toBe("");
+      expect(note(container).hidden).toBe(false);
+      expect(note(container).textContent).toBe("You will sit as Ana");
+      expect(note(container).querySelector(".pk-history-name")!.textContent).toBe("Ana");
       expect(signInButton(container).hidden).toBe(true);
       free(container)[0].click();
       expect(told).toEqual([{ recordsHistory: false }]);
+    });
+
+    it("an ordinary table, signed out: says an account is needed (not the history rule) and offers to sign in", async () => {
+      let opened = 0;
+      const { container } = await historyPicker(seatsReply([]), { accountName: async () => "", signIn: () => (opened += 1) });
+      expect(note(container).textContent).toBe("You need your URBANO account to sit down.");
+      expect(signInButton(container).hidden).toBe(false);
+      signInButton(container).click();
+      expect(opened).toBe(1);
+      // without a way to sign in the rule is still said, with no button
+      const bare = await historyPicker(seatsReply([]));
+      expect(note(bare.container).textContent).toBe("You need your URBANO account to sit down.");
+      expect(signInButton(bare.container).hidden).toBe(true);
     });
 
     it("signed out: says the table needs the account, offers to sign in, and the button asks the page to open sign-in", async () => {
@@ -2710,7 +2724,7 @@ describe("choosing a seat", () => {
       expect(signInButton(container).hidden).toBe(true);
     });
 
-    it("a name that cannot be read counts as signed out, and the note is put away when the table is not one with history", async () => {
+    it("a name that cannot be read counts as signed out, and the note changes to the ordinary rule when the table is not one with history", async () => {
       const { container, draw, table } = await historyPicker(historyReply(), {
         accountName: async () => {
           throw new Error("no account");
@@ -2721,8 +2735,8 @@ describe("choosing a seat", () => {
       expect(signInButton(container).hidden).toBe(false);
       table.state = seatsReply([]);
       await draw();
-      expect(note(container).hidden).toBe(true);
-      expect(signInButton(container).hidden).toBe(true);
+      expect(note(container).textContent).toBe("You need your URBANO account to sit down.");
+      expect(signInButton(container).hidden).toBe(false);
     });
 
     it("«My poker history» is offered only at a table with history, and only when the page can open it; a tap opens it", async () => {
@@ -3744,9 +3758,9 @@ describe("a table whose end has been shown is not opened again", () => {
     expect([name.readOnly, name.value, note.hidden]).toEqual([false, "", true]);
   });
 
-  describe("an account comes back to an ordinary table whose seat key was lost", () => {
-    // The key of a seat lives only in the tab that took it. Closing the tab leaves the account's own name seated, and the page locks the
-    // name field to the account's own: the only way back in is to send the join once more WITH the account, which the table seats as «Name 2».
+  describe("nobody sits down at a table without an account", () => {
+    // Every table needs one (Founder, 2026-12-27). The page asks for it before it sends anything; the server seats the account under
+    // its own name, so the second try the page used to make for an account whose name was already seated is the server's job now.
     const TAKEN = { status: 409, json: { error: "This display name is already seated at this table." } };
     const SEATED = { status: 201, json: { pokerSeatId: "s2", pokerTableId: "t-1", seatNumber: 1, displayName: "Hilton Toro 2", participantToken: "tok-2", stack: 1000 } };
     const signedIn = {
@@ -3755,48 +3769,53 @@ describe("a table whose end has been shown is not opened again", () => {
     };
     const signedOut = { ...signedIn, getState: async () => ({ status: "unauthenticated" }), getAccessToken: async () => null };
     const joins = (calls: Call[]) => calls.filter((c) => c.method === "POST" && /\/join$/.test(c.url));
-
-    async function pickAChair(auth: object, join: (call: Call) => Reply, typed?: string) {
-      const page = await loadParticipantPage({ runtime: null, auth, seats: { maxSeats: 6, seats: [{ seatNumber: 0, displayName: "Hilton Toro" }] }, join });
-      const name = page.doc.getElementById("p-displayName") as HTMLInputElement;
-      if (typed === undefined) await until(() => name.readOnly, "the account's name, locked");
-      else name.value = typed;
-      page.win.openSeatPicker("ABC234", name.value);
-      await until(() => page.doc.querySelector("#poker-seat-picker button[data-seat]") !== null, "the free chairs");
-      (page.doc.querySelector("#poker-seat-picker button[data-seat]") as HTMLElement).click();
-      return { ...page, name };
-    }
     const banner = (doc: Document) => doc.getElementById("status-banner") as HTMLElement;
 
-    it("sends the join once more with the account, and keeps the seat the table gives it", async () => {
-      const { win, calls } = await pickAChair(signedIn, (call) => ((call.headers as Record<string, string>).authorization ? SEATED : TAKEN));
-      await until(() => joins(calls).length === 2, "the second join");
-      const [first, second] = joins(calls);
-      expect((first.headers as Record<string, string>).authorization).toBeUndefined();
-      expect((second.headers as Record<string, string>).authorization).toBe("Bearer account-token");
-      expect([first.body.displayName, second.body.displayName]).toEqual(["Hilton Toro", "Hilton Toro"]);
-      await until(() => /tok-2/.test(win.sessionStorage.getItem("urbano_poker_seat") ?? ""), "the new seat kept");
+    async function pickAChair(auth: object, join: (call: Call) => Reply) {
+      const page = await loadParticipantPage({ runtime: null, auth, seats: { maxSeats: 6, seats: [{ seatNumber: 0, displayName: "Hilton Toro" }] }, join });
+      const name = page.doc.getElementById("p-displayName") as HTMLInputElement;
+      page.win.openSeatPicker("ABC234", name.value || "Alex");
+      await until(() => page.doc.querySelector("#poker-seat-picker button[data-seat]") !== null, "the free chairs");
+      return { ...page, name, pick: () => (page.doc.querySelector("#poker-seat-picker button[data-seat]") as HTMLElement).click() };
+    }
+
+    it("signed in, a chair taken sends the join once, with the account, and keeps the seat the server gives", async () => {
+      const { win, calls, pick } = await pickAChair(signedIn, (call) => ((call.headers as Record<string, string>).authorization ? SEATED : TAKEN));
+      pick();
+      await until(() => /tok-2/.test(win.sessionStorage.getItem("urbano_poker_seat") ?? ""), "the seat kept");
+      expect(joins(calls)).toHaveLength(1);
+      expect((joins(calls)[0].headers as Record<string, string>).authorization).toBe("Bearer account-token");
     });
 
-    it("does not go on forever: if the account is refused too, that is the answer, and there were two joins", async () => {
-      const { doc, calls } = await pickAChair(signedIn, () => TAKEN);
+    it("a refusal is the answer: nothing is sent again, whatever it says", async () => {
+      const { doc, calls, pick } = await pickAChair(signedIn, () => TAKEN);
+      pick();
       await until(() => banner(doc).style.display === "block", "the notice");
-      expect(joins(calls)).toHaveLength(2);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(joins(calls)).toHaveLength(1);
       expect(banner(doc).textContent).toContain("already seated at this table");
     });
 
-    it("a guest, whose name is not locked, is told to pick another name and is not sent again", async () => {
-      const { win, doc, calls } = await pickAChair(signedOut, () => TAKEN, "Alex");
+    it("signed out, a tap on a chair asks for the account and sends nothing", async () => {
+      const { win, doc, calls, pick } = await pickAChair(signedOut, () => SEATED);
+      pick();
       await until(() => banner(doc).style.display === "block", "the notice");
-      expect(joins(calls)).toHaveLength(1);
+      expect(banner(doc).textContent).toBe("Sign in with your URBANO account to sit at this table.");
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(joins(calls)).toHaveLength(0);
       expect(win.sessionStorage.getItem("urbano_poker_seat")).toBeNull();
+      // and the chairs can be tapped again once the player has signed in (the join is not left waiting)
+      expect((doc.getElementById("btn-leave-seats") as HTMLButtonElement).disabled).toBe(false);
     });
 
-    it("any other refusal (a chair somebody else took first) is not sent again either", async () => {
-      const { calls } = await pickAChair(signedIn, () => ({ status: 409, json: { error: "That seat is already taken." } }));
-      await until(() => joins(calls).length >= 1, "the join");
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      expect(joins(calls)).toHaveLength(1);
+    it("the seat choice says who the player would sit as, or offers to sign in, and does it at an ordinary table too", async () => {
+      const inPage = await pickAChair(signedIn, () => SEATED);
+      await until(() => /You will sit as/.test(inPage.doc.querySelector("#poker-seat-picker [data-history-note]")?.textContent ?? ""), "the note");
+      expect(inPage.doc.querySelector("#poker-seat-picker [data-history-note]")!.textContent).toBe("You will sit as Hilton Toro");
+      expect((inPage.doc.querySelector("#poker-seat-picker [data-sign-in]") as HTMLElement).hidden).toBe(true);
+      const outPage = await pickAChair(signedOut, () => SEATED);
+      await until(() => /need your URBANO account/.test(outPage.doc.querySelector("#poker-seat-picker [data-history-note]")?.textContent ?? ""), "the note");
+      expect((outPage.doc.querySelector("#poker-seat-picker [data-sign-in]") as HTMLElement).hidden).toBe(false);
     });
   });
 
@@ -3952,5 +3971,80 @@ describe("the creator, while players are away", () => {
     table.state = between([2]);
     await render();
     expect(hint(container)).toBe("");
+  });
+});
+
+describe("the QR of a table, for its creator", () => {
+  // The shared QR pieces, as the page loads them before pokerParticipant.js (triviaScreenQr.js, roomShare.js, pokerShare.js).
+  const QR_JS = ["public/triviaScreenQr.js", "public/roomShare.js", "public/pokerShare.js"].map(read).join("\n;\n");
+  const WITH_QR = `${QR_JS}\n;\n${POKER_JS}`;
+  const picture = (c: Element, within: string) => c.querySelector(`${within} .poker-share svg.rs-qr`);
+
+  async function choosing(stored: string | null, source: string) {
+    const t = newTable({ maxSeats: 5, seats: [] });
+    const dom = new JSDOM('<!doctype html><html><body><div id="c"></div></body></html>', { url: "http://localhost/participant.html", runScripts: "outside-only", virtualConsole: quiet() });
+    windows.push(dom.window);
+    const win = dom.window as any;
+    if (stored !== null) win.sessionStorage.setItem("urbano_poker_host", stored);
+    installFetch(win, t);
+    win.eval(source);
+    const links: string[] = [];
+    if (win.TriviaScreenQr) {
+      const real = win.TriviaScreenQr.matrix;
+      win.TriviaScreenQr.matrix = (link: string) => (links.push(link), real(link));
+    }
+    const container = win.document.getElementById("c") as HTMLElement;
+    await win.PokerParticipant.renderSeatPicker(container, { roomCode: "ABC234", onPick: () => {} });
+    return { win, container, links };
+  }
+
+  it("the creator choosing a seat sees the QR of the entry link under the code, and the code is not said twice", async () => {
+    const { container, links } = await choosing(JSON.stringify({ pokerTableId: TABLE_ID, roomCode: "ABC234", hostToken: HOST_TOKEN }), WITH_QR);
+    expect(picture(container, ".pk-picker .pk-code")).not.toBeNull();
+    expect(links).toEqual(["http://localhost/participant.html?code=ABC234"]);
+    expect(container.querySelector(".pk-picker .pk-code-value")!.textContent).toBe("ABC234");
+    // roomShare also writes the code in large letters: here the code is already on the screen, so only the picture and its line stay
+    expect(Array.from(container.querySelectorAll(".pk-picker .poker-share .rs-code, .pk-picker .poker-share .rs-label")).every((n) => (n as HTMLElement).hidden)).toBe(true);
+    expect(container.querySelector(".pk-picker .poker-share .rs-help")!.textContent).toMatch(/QR/);
+  });
+
+  it.each<[string, string | null]>([
+    ["a guest", null],
+    ["the creator of another room", JSON.stringify({ pokerTableId: TABLE_ID, roomCode: "XYZ789", hostToken: HOST_TOKEN })],
+  ])("%s is not shown the table's QR", async (_label, stored) => {
+    const { container, links } = await choosing(stored, WITH_QR);
+    expect(container.querySelector(".pk-picker .pk-share, .pk-picker .poker-share")).toBeNull();
+    expect(links).toEqual([]);
+  });
+
+  it("a page without the shared QR pieces still shows the code, and nothing breaks", async () => {
+    const { container } = await choosing(JSON.stringify({ pokerTableId: TABLE_ID, roomCode: "ABC234", hostToken: HOST_TOKEN }), POKER_JS);
+    expect(container.querySelector(".pk-picker .pk-code-value")!.textContent).toBe("ABC234");
+    expect(container.querySelector(".pk-picker .pk-share")!.children).toHaveLength(0);
+  });
+
+  it("in the table the QR lives in the creator's room-code panel: shown while it is open, put away with it", async () => {
+    const { container, table, render, win } = await viewing(idleTable(), SEAT, STORED_KEY, WITH_QR);
+    const share = () => container.querySelector<HTMLElement>("#poker-room-code .pk-share")!;
+    expect(picture(container, "#poker-room-code")).not.toBeNull();
+    expect(share().hidden).toBe(false);
+    expect(container.querySelector("#poker-room-code .pk-code-value")!.textContent).toBe("ABC234");
+
+    table.state = turnState();
+    await render(); // a hand begins: the panel shuts itself, and the picture goes with the code
+    expect(share().hidden).toBe(true);
+    expect(container.querySelectorAll("#poker-room-code svg.rs-qr")).toHaveLength(1); // drawn once, not again on every poll
+
+    container.querySelector<HTMLButtonElement>("#poker-room-code .pk-code-toggle")!.click();
+    expect(share().hidden).toBe(false);
+    expect(win.document.querySelectorAll("svg.rs-qr")).toHaveLength(1);
+  });
+
+  it("a player who is not the creator has no room-code panel, so no QR; a page without the pieces shows the code alone", async () => {
+    const guest = await viewing(idleTable(), SEAT, null, WITH_QR);
+    expect(guest.container.querySelector("#poker-room-code, .pk-share, svg.rs-qr")).toBeNull();
+    const bare = await viewing(idleTable(), SEAT, STORED_KEY, POKER_JS);
+    expect(bare.container.querySelector("#poker-room-code .pk-code-value")!.textContent).toBe("ABC234");
+    expect(bare.container.querySelector("#poker-room-code .pk-share")!.children).toHaveLength(0);
   });
 });
