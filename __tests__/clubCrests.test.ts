@@ -390,6 +390,40 @@ const ADDED_TEAMS = [
     "file": "villarreal.png"
   }
 ];
+/** The NBA, added by the Founder's request of 2026-12-28. */
+const NBA_TEAMS = [
+  {"team": "Atlanta Hawks", "key": "nba-atlanta-hawks", "file": "nba-atlanta-hawks.png"},
+  {"team": "Boston Celtics", "key": "nba-boston-celtics", "file": "nba-boston-celtics.png"},
+  {"team": "Brooklyn Nets", "key": "nba-brooklyn-nets", "file": "nba-brooklyn-nets.png"},
+  {"team": "Charlotte Hornets", "key": "nba-charlotte-hornets", "file": "nba-charlotte-hornets.png"},
+  {"team": "Chicago Bulls", "key": "nba-chicago-bulls", "file": "nba-chicago-bulls.png"},
+  {"team": "Cleveland Cavaliers", "key": "nba-cleveland-cavaliers", "file": "nba-cleveland-cavaliers.png"},
+  {"team": "Dallas Mavericks", "key": "nba-dallas-mavericks", "file": "nba-dallas-mavericks.png"},
+  {"team": "Denver Nuggets", "key": "nba-denver-nuggets", "file": "nba-denver-nuggets.png"},
+  {"team": "Detroit Pistons", "key": "nba-detroit-pistons", "file": "nba-detroit-pistons.png"},
+  {"team": "Golden State Warriors", "key": "nba-golden-state-warriors", "file": "nba-golden-state-warriors.png"},
+  {"team": "Houston Rockets", "key": "nba-houston-rockets", "file": "nba-houston-rockets.png"},
+  {"team": "Indiana Pacers", "key": "nba-indiana-pacers", "file": "nba-indiana-pacers.png"},
+  {"team": "LA Clippers", "key": "nba-la-clippers", "file": "nba-la-clippers.png"},
+  {"team": "Los Angeles Lakers", "key": "nba-los-angeles-lakers", "file": "nba-los-angeles-lakers.png"},
+  {"team": "Memphis Grizzlies", "key": "nba-memphis-grizzlies", "file": "nba-memphis-grizzlies.png"},
+  {"team": "Miami Heat", "key": "nba-miami-heat", "file": "nba-miami-heat.png"},
+  {"team": "Milwaukee Bucks", "key": "nba-milwaukee-bucks", "file": "nba-milwaukee-bucks.png"},
+  {"team": "Minnesota Timberwolves", "key": "nba-minnesota-timberwolves", "file": "nba-minnesota-timberwolves.png"},
+  {"team": "New Orleans Pelicans", "key": "nba-new-orleans-pelicans", "file": "nba-new-orleans-pelicans.png"},
+  {"team": "New York Knicks", "key": "nba-new-york-knicks", "file": "nba-new-york-knicks.png"},
+  {"team": "Oklahoma City Thunder", "key": "nba-oklahoma-city-thunder", "file": "nba-oklahoma-city-thunder.png"},
+  {"team": "Orlando Magic", "key": "nba-orlando-magic", "file": "nba-orlando-magic.png"},
+  {"team": "Philadelphia 76ers", "key": "nba-philadelphia-sixers", "file": "nba-philadelphia-sixers.png"},
+  {"team": "Phoenix Suns", "key": "nba-phoenix-suns", "file": "nba-phoenix-suns.png"},
+  {"team": "Portland Trail Blazers", "key": "nba-portland-trail-blazers", "file": "nba-portland-trail-blazers.png"},
+  {"team": "Sacramento Kings", "key": "nba-sacramento-kings", "file": "nba-sacramento-kings.png"},
+  {"team": "San Antonio Spurs", "key": "nba-san-antonio-spurs", "file": "nba-san-antonio-spurs.png"},
+  {"team": "Toronto Raptors", "key": "nba-toronto-raptors", "file": "nba-toronto-raptors.png"},
+  {"team": "Utah Jazz", "key": "nba-utah-jazz", "file": "nba-utah-jazz.png"},
+  {"team": "Washington Wizards", "key": "nba-washington-wizards", "file": "nba-washington-wizards.png"}
+];
+ADDED_TEAMS.push(...NBA_TEAMS);
 const ALL_TEAMS = [...TEN_TEAMS, ...ADDED_TEAMS];
 const IN_PRODUCTION = ["fc-barcelona", "real-madrid-cf"];
 /** Drawn by decision of the Founder (2026-10-29): status "founder-directed". */
@@ -664,7 +698,7 @@ describe("the files and where they came from", () => {
       expect(createHash("sha256").update(file).digest("hex"), entry.key).toBe(entry.provenance.fileSha256);
       expect(entry.provenance.fileSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
       expect(entry.provenance.sourceSha256, entry.key).toMatch(/^[0-9a-f]{64}$/);
-      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /^2026-12-(16|17)T/ : /^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
+      expect(entry.provenance.retrievedAtUtc, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /^2026-12-(16|17|28)T/ : /^2026-10-2\dT\d{2}:\d{2}:\d{2}Z$/);
       expect(entry.provenance.what.length, entry.key).toBeGreaterThan(20);
     }
     // no two crests share a file or a recorded hash
@@ -1029,7 +1063,7 @@ describe("the status of each crest: in production (none), founder-directed, or h
     expect(directed).toHaveLength(FOUNDER_DIRECTED.length + ADDED_TEAMS.length);
     for (const entry of directed) {
       expect(entry.provenance.what, entry.key).toMatch(/licence NOT established/);
-      expect(entry.provenance.what, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /drawn by decision of the Founder \(2026-12-16\)/ : /drawn by decision of the Founder \(2026-10-29\)/);
+      expect(entry.provenance.what, entry.key).toMatch(ADDED_TEAMS.some(t => t.key === entry.key) ? /drawn by decision of the Founder \(2026-12-(16|28)\)/ : /drawn by decision of the Founder \(2026-10-29\)/);
     }
     for (const entry of all()) expect(entry.provenance.what, entry.key).not.toMatch(/licen[cs]ed|licence (is )?granted|authori[sz]ed|official partner/i);
   });
