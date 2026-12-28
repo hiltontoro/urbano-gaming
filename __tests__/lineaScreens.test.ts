@@ -25,6 +25,8 @@ import { LineaService } from "../lib/linea/service";
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const PAGE = read("public/linea.html");
 const SCRIPT = read("public/linea.js");
+// The code field and the QR, loaded by the page before its own script.
+const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js");
 const ORIGIN = "http://linea.test";
 
 function server() {
@@ -81,6 +83,7 @@ function open(srv: Server, address = "/tictactoe") {
   windows.push(dom.window);
   const win = dom.window as any;
   const doc: Document = dom.window.document;
+  win.eval(SHARED);
   win.eval(SCRIPT);
 
   const screen = () => (doc.querySelector("#screen")?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -111,8 +114,11 @@ async function pair(srv: Server, game: "tictactoe" | "cuatro" = "tictactoe", nam
   await until(() => expect(home.doc.querySelector("#linea-name")).not.toBeNull());
   expect(home.screen()).toContain(title);
   home.type(names[0]);
+  expect(home.doc.querySelector("#rs-code")).not.toBeNull();
   home.button("Crear partida").click();
   await until(() => expect(home.screen()).toContain("Partida creada"));
+  expect(home.doc.querySelector(".rs-code")!.textContent).toBe(home.code());
+  expect(home.doc.querySelector("svg.rs-qr path")!.getAttribute("d")).toContain("h1v1h-1z");
   // The shared code entry sends /linea/CODE, which does not say the game: the server does.
   const away = open(srv, `/linea/${home.code()}`);
   await until(() => expect(away.screen()).toContain(`te retó en ${title}`));

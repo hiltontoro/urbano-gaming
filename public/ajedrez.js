@@ -686,7 +686,7 @@
   }
 
   function startCreate() {
-    show(card("card-glow", title(NAME), rules(), nameForm("create", "Crear partida", create, timeChoice()), hint("No hace falta cuenta.")));
+    show(card("card-glow", title(NAME), root.RoomShare.codeEntry(), rules(), nameForm("create", "Crear partida", create, timeChoice()), hint("No hace falta cuenta.")));
     app.screen = "before";
   }
 
@@ -801,6 +801,7 @@
       title("Partida creada"),
       roomArena(view),
       hint(view.minutes + " minutos por jugador."),
+      root.RoomShare.invite(app.code, link),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),
       el(
         "a",

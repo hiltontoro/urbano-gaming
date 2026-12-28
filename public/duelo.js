@@ -681,7 +681,7 @@
       event.preventDefault();
       create(name, submit);
     });
-    show(card("", title("Duelo de preguntas"), form));
+    show(card("", title("Duelo de preguntas"), root.RoomShare.codeEntry(), form));
     app.screen = "before"; // so the next screen takes the focus
   }
 
@@ -807,6 +807,7 @@
       title("Duelo creado · " + view.category.label),
       roomArena(view),
       meta(view.questionCount + " preguntas", "15 s cada una"),
+      root.RoomShare.invite(app.code, link),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),
       el(
         "a",

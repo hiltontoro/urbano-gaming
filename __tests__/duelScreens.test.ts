@@ -31,6 +31,8 @@ import { fictitiousImageQuestions, fictitiousQuestions, memoryDuelWorld } from "
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const PAGE = read("public/duelo.html");
 const SCRIPT = read("public/duelo.js");
+// The code field and the QR, loaded by the page before its own script.
+const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js");
 const ORIGIN = "http://duelo.test";
 const STORE = "urbano.duel.v1:";
 
@@ -123,6 +125,7 @@ function open(srv: Server, options: Options = {}) {
   windows.push(dom.window);
   const win = dom.window as any;
   const doc: Document = dom.window.document;
+  win.eval(SHARED);
   win.eval(options.script ?? SCRIPT); // what the script tag would load
 
   const text = (selector: string) => (doc.querySelector(selector)?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -153,8 +156,11 @@ async function created(srv: Server, name = "Ana", category = "Historia", options
   phone.type(name);
   if (options.count) phone.button(`${options.count} preguntas`).click();
   phone.button(category).click();
+  expect(phone.doc.querySelector("#rs-code")).not.toBeNull();
   phone.button("Crear duelo").click();
   await until(() => expect(phone.screen()).toContain("Duelo creado"));
+  expect(phone.doc.querySelector(".rs-code")!.textContent).toBe(phone.code());
+  expect(phone.doc.querySelector("svg.rs-qr path")!.getAttribute("d")).toContain("h1v1h-1z");
   return phone;
 }
 
@@ -572,7 +578,9 @@ function smuggled(doc: Document): string[] {
   for (const node of doc.body.querySelectorAll("*")) {
     const tag = node.tagName.toLowerCase();
     if (tag === "img" && own.has(node.getAttribute("src") ?? "")) continue;
-    if (["img", "svg", "iframe"].includes(tag) || node.id === "duelB" || (tag === "script" && node.closest("#screen"))) found.push(tag);
+    // The room's own QR is the one drawing the page makes; its attributes are still looked at below.
+    const qr = node.matches(".rs-invite > svg.rs-qr");
+    if ((!qr && ["img", "svg", "iframe"].includes(tag)) || node.id === "duelB" || (tag === "script" && node.closest("#screen"))) found.push(tag);
     for (const attribute of node.attributes) if (attribute.name.startsWith("on")) found.push(`${tag}[${attribute.name}]`);
   }
   return found;
@@ -1067,7 +1075,7 @@ describe("choosing how many questions and which category", () => {
       expect(radios(phone, group).filter((r) => r.getAttribute("tabindex") === "-1")).toHaveLength(radios(phone, group).length - 1);
     }
     // The button that creates is held at the foot of the form, after both groups.
-    const form = phone.doc.querySelector("form")!;
+    const form = phone.doc.querySelector('form[data-form="create"]')!;
     expect(form.lastElementChild!.className).toBe("foot");
     expect(form.lastElementChild!.textContent).toBe("Crear duelo");
 
@@ -1249,9 +1257,9 @@ describe("the way in", () => {
     const local = [...PAGE.matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => m[1]).filter((u) => !u.startsWith("https://"));
     // The page's own files plus the header every page shares; "/" is the header's way home.
     expect(local).toEqual([
-      "/session-shell.css", "/glow.css", "/duelo.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217", "/juegosReglas.css",
+      "/session-shell.css", "/glow.css", "/duelo.css", "/roomShare.css", "/urbanoMenu.css?v=shell-20261217", "/siteShell.css?v=early-20261217", "/juegosReglas.css",
       "/urbano-mark.svg", "/",
-      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/juegosReglas.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
+      "/urbanoI18n.js?v=early-20261217", "/urbanoAuth.js", "/juegosReglas.js", "/triviaScreenQr.js", "/roomShare.js", "/duelo.js", "/siteShell.js?v=early-20261217", "/urbanoMenu.js?v=early-20261217",
     ]);
     for (const file of local.filter((u) => u !== "/")) expect(() => read(`public${file.split("?")[0]}`), file).not.toThrow();
   });

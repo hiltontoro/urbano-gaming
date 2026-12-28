@@ -30,6 +30,8 @@ import { samplePuzzles } from "./helpers/cruzaSamplePuzzles";
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const PAGE = read("public/cruza.html");
 const SCRIPT = read("public/cruza.js");
+// The code field and the QR, loaded by the page before its own script.
+const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js");
 const ORIGIN = "http://cruza.test";
 
 function server() {
@@ -85,6 +87,7 @@ function open(srv: Server, address = "/cruza", stored: Record<string, string> = 
   windows.push(dom.window);
   const win = dom.window as any;
   const doc: Document = dom.window.document;
+  win.eval(SHARED);
   win.eval(SCRIPT);
 
   const text = (selector: string) => (doc.querySelector(selector)?.textContent ?? "").replace(/\s+/g, " ").trim();
@@ -126,8 +129,11 @@ async function pair(srv: Server, names: [string, string] = ["Ana", "Luis"]) {
   const home = open(srv);
   await until(() => expect(home.doc.querySelector("#cruza-name")).not.toBeNull());
   home.type(names[0]);
+  expect(home.doc.querySelector("#rs-code")).not.toBeNull();
   home.button("Crear partida").click();
   await until(() => expect(home.screen()).toContain("Partida creada"));
+  expect(home.doc.querySelector(".rs-code")!.textContent).toBe(home.code());
+  expect(home.doc.querySelector("svg.rs-qr path")!.getAttribute("d")).toContain("h1v1h-1z");
   const away = open(srv, `/cruza/${home.code()}`);
   await until(() => expect(away.screen()).toContain("te retó en URBANO Cruza"));
   expect(away.screen()).toContain("1 minuto por turno.");
