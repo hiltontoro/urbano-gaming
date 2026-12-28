@@ -1,4 +1,4 @@
--- Migration: 20261229130000_sumazo_solo
+-- Migration: 20261230130000_sumazo_solo
 -- URBANO Sumazo for one player: its levels are saved with Towers' and Rutas' (puzzle_level_progress), and each signed-in
 -- Gaming Member keeps their best endless game in a table of its own.
 --

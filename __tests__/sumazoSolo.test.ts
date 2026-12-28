@@ -349,7 +349,7 @@ describe("/api/gaming/puzzles/progress with Sumazo", () => {
 });
 
 describe("the migration", () => {
-  const sql = read("supabase/migrations/20261229130000_sumazo_solo.sql");
+  const sql = read("supabase/migrations/20261230130000_sumazo_solo.sql");
   const code = sql.replace(/^\s*--.*$/gm, "");
 
   it("keeps the record table and its function away from every browser role", () => {
