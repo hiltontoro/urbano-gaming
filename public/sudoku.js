@@ -379,8 +379,9 @@
   $('btn-change').addEventListener('click', leave);
   $('btn-next').addEventListener('click', function () { startLevel(list.numberOf(level.scenarioId) + 1); });
   doc.addEventListener('keydown', keyboard);
-  if (root.UrbanoAuth && root.UrbanoAuth.attachSignInButton) {
-    root.UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
+  // urbanoAuth.js declares UrbanoAuth with `const`: a global name, NOT a property of window (window.UrbanoAuth is undefined).
+  if (typeof UrbanoAuth !== 'undefined' && UrbanoAuth.attachSignInButton) {
+    UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
   }
   list.whenPlayable(restore);
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -89,19 +89,21 @@ async function open(back: Server, options: Options = {}) {
   let member = options.member === undefined ? "ana" : options.member;
   const watchers: Array<(state: unknown) => void> = [];
   const identity = () => (member ? { status: "authenticated", gamingMemberId: member } : { status: "unauthenticated" });
-  win.UrbanoAuth = {
+  const attached: string[] = [];
+  win.__auth = {
     getState: async () => identity(),
     onIdentityChange: async (callback: (state: unknown) => void) => { watchers.push(callback); },
     onIdentityReset: async () => {},
     getAccessToken: async () => (member ? "token-" + member : null),
-    attachSignInButton: () => {},
+    attachSignInButton: (button: HTMLElement) => { attached.push(button.id); },
   };
   win.fetch = async (url: string, init?: any) => {
     const [status, body] = await back.answer(url, init);
     return { ok: status < 300, status, json: async () => JSON.parse(JSON.stringify(body)) };
   };
   win.Element.prototype.scrollIntoView = () => {};
-  for (const script of SCRIPTS) win.eval(script);
+  // As in a browser: urbanoAuth.js declares `const UrbanoAuth`, which is a global name and NOT a property of window.
+  win.eval(["const UrbanoAuth = window.__auth;", ...SCRIPTS].join("\n;\n"));
   if (options.spanish) {
     win.UrbanoI18n = { getLang: () => "es", onChange: () => {} };
     win.eval(LANGUAGE);
@@ -112,6 +114,7 @@ async function open(back: Server, options: Options = {}) {
     win,
     doc,
     errors,
+    attached,
     node,
     text: (id: string) => (node(id).textContent ?? "").replace(/\s+/g, " ").trim(),
     squares: () => [...doc.querySelectorAll<HTMLButtonElement>("#board button")],
@@ -141,6 +144,7 @@ describe("without an account", () => {
     await tick();
     expect(page.text("levels")).toContain("Para jugar necesitás tu cuenta URBANO.");
     expect(page.levels()).toEqual([]);
+    expect(page.attached).toEqual(["btn-signin"]); // the header's own sign-in button is wired up
     let pressed = 0;
     page.node("btn-signin").addEventListener("click", () => { pressed += 1; });
     expect(page.start().textContent).toBe("Iniciar sesión o crear cuenta");
