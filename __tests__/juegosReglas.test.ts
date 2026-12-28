@@ -8,9 +8,10 @@ import { MATH_CATEGORY_KEY, findCategory } from "../lib/duel/categories";
 import { DUEL_RULES } from "../lib/duel/rules";
 import { RUTAS_SCENARIOS } from "../lib/gaming/rutas/scenarios";
 import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
+import { MAX_GUESSES, WORD_LENGTH } from "../lib/palabra/types";
 
 /**
- * The (i) of URBANO Race, Rutas, Towers, Votaciones and the Duel, and its "how to play" pop-up
+ * The (i) of URBANO Palabra, Race, Rutas, Towers, Votaciones and the Duel, and its "how to play" pop-up
  * (public/juegosReglas.js, juegosReglas.css).
  *
  * The words are checked against what the games really do: the numbers against the engines, and every button or screen name the
@@ -20,6 +21,7 @@ import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const SCRIPT = read("public/juegosReglas.js");
 const PAGES = {
+  palabra: read("public/palabra.html"),
   race: read("public/race.html"),
   rutas: read("public/rutas.html"),
   towers: read("public/towers.html"),
@@ -28,7 +30,7 @@ const PAGES = {
 };
 
 type Lang = "es" | "en";
-type Game = "race" | "rutas" | "towers" | "duelo";
+type Game = "palabra" | "race" | "rutas" | "towers" | "duelo";
 type Section = { title: string; numbered?: boolean; lines: string[] };
 type RuleSet = { name: string; lead: string; sections: Section[] };
 
@@ -77,6 +79,7 @@ const nextTick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 describe("where the (i) is", () => {
   it.each([
+    ["palabra", ["card"]],
     ["race", ["landing-card", "setup-card", "ready-card", "game-card"]],
     ["rutas", ["picker-card", "game-card"]],
     ["towers", ["picker-card", "game-card"]],
@@ -107,7 +110,7 @@ describe("where the (i) is", () => {
   });
 
   it("stays out of sight until the script has given it its shape", () => {
-    for (const name of ["race", "rutas", "towers", "voting"] as const) {
+    for (const name of ["palabra", "race", "rutas", "towers", "voting"] as const) {
       const doc = new JSDOM(PAGES[name], { virtualConsole: quiet() }).window.document;
       for (const button of doc.querySelectorAll<HTMLButtonElement>("[data-juego-reglas]")) {
         expect(button.hidden, name).toBe(true);
@@ -118,7 +121,7 @@ describe("where the (i) is", () => {
 });
 
 describe("the pop-up", () => {
-  it.each(["race", "rutas", "towers"] as const)("%s: opens with the game's name and rules, in Spanish by default and in English when chosen", async (game) => {
+  it.each(["palabra", "race", "rutas", "towers"] as const)("%s: opens with the game's name and rules, in Spanish by default and in English when chosen", async (game) => {
     for (const [lang, start] of [["es", "Cómo se juega"], ["en", "How to play"]] as const) {
       const p = await page(game, { lang });
       const rules = RULES[lang][game]!;
@@ -185,6 +188,15 @@ describe("the pop-up", () => {
 });
 
 describe("the words match the games", () => {
+  it("Palabra: the buttons it quotes are the ones its script writes, and its limits are the game's", () => {
+    const script = read("public/palabra.js");
+    for (const set of [RULES.es.palabra!, RULES.en.palabra!]) {
+      expect(quoted(set).length).toBeGreaterThan(1);
+      for (const label of quoted(set)) expect(script, label).toContain(`'${label}'`);
+    }
+    expect([WORD_LENGTH, MAX_GUESSES]).toEqual([5, 6]); // «cinco letras», «seis intentos»
+  });
+
   it("Race: the countdown, the five minutes to be ready and the ten to solve it", () => {
     const projection = read("lib/gaming/race/getProjection.ts");
     const sql = read("supabase/migrations/20260904085843_create_race_functions.sql");
@@ -235,7 +247,8 @@ describe("the words match the games", () => {
 
   it("the Duel: questions to choose, seconds each, the written answer and the names it quotes", () => {
     const text = wordsOf(RULES.es.duelo!);
-    expect(text).toContain(`cuántas preguntas: ${DUEL_RULES.questionCounts.join(" o ")}.`);
+    const counts = DUEL_RULES.questionCounts;
+    expect(text).toContain(`cuántas preguntas: ${counts.slice(0, -1).join(", ")} o ${counts[counts.length - 1]}.`);
     expect(text).toContain(`${DUEL_RULES.roundMs / 1000} segundos`);
     expect(text).toContain(`en ${findCategory(MATH_CATEGORY_KEY)!.label} se escribe el número`);
     const script = read("public/duelo.js");

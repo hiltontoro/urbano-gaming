@@ -20,16 +20,17 @@ import {
 import { LineaService } from "../lib/linea/service";
 import { resolveRoom } from "../lib/rooms/resolveRoom";
 import { InMemoryRoomRepository, InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
+import { signedAs, testPlayers } from "./helpers/players";
 
 function setup() {
   const registry = new InMemoryRoomStore();
   const clock = { now: Date.UTC(2030, 0, 1) };
   const repo = new InMemoryLineaRepository(registry, { now: () => clock.now, random: () => 0 });
-  const env: LineaHttpEnv = { service: new LineaService({ repo }), logError: () => {} };
+  const env: LineaHttpEnv = { service: new LineaService({ repo }), player: testPlayers, logError: () => {} };
   const post = (body: unknown, token?: string) =>
     new Request("http://linea.test", {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(token ? { [LINEA_TOKEN_HEADER]: token } : {}) },
+      headers: { "Content-Type": "application/json", ...signedAs(body), ...(token ? { [LINEA_TOKEN_HEADER]: token } : {}) },
       body: typeof body === "string" ? body : JSON.stringify(body),
     });
   const get = (token?: string) =>

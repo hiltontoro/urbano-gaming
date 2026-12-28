@@ -20,7 +20,11 @@ import type {
   PrizeQualificationDetailRecord,
   LeaderboardEntry,
   PredictionContract,
+  TeamSport,
 } from "../types";
+import { TeamSportMismatchError, NbaResultTiedError, NbaCorrectionNotAvailableError } from "../types";
+import { NBA_PREDICTION_CONTRACT, parseNbaAnswers } from "../nbaLadder";
+import type { NbaPredictionWrite } from "./predictionsRepository";
 import type { ProgressiveAnswers } from "../prizeLadder";
 import { progressiveColumnsOf } from "../prizeLadder";
 import {
@@ -83,6 +87,7 @@ function mapTeam(row: any): TeamRecord {
   return {
     teamId: row.team_id,
     name: row.name,
+    sport: row.sport ?? "SOCCER",
     createdAt: row.created_at,
   };
 }
@@ -163,6 +168,9 @@ function mapPrediction(row: any): PredictionRecord {
     predictedGoalMinuteRegulation: row.predicted_goal_minute_regulation,
     predictedGoalMinuteStoppage: row.predicted_goal_minute_stoppage,
     predictedFirstTeamToScore: row.predicted_first_team_to_score,
+    nbaWinner: row.nba_winner ?? null,
+    nbaMarginBand: row.nba_margin_band ?? null,
+    nbaTotalBand: row.nba_total_band ?? null,
     predictionContract: row.prediction_contract ?? "COMPLETE_COUNT_V1",
     firstTeamState: row.first_team_state ?? null,
     goalscorerState: row.goalscorer_state ?? null,
@@ -213,6 +221,9 @@ function mapEvaluation(row: any): EvaluationRecord {
     matchResultId: row.match_result_id,
     predictionContract: row.prediction_contract ?? "COMPLETE_COUNT_V1",
     scorelineCorrect: row.scoreline_correct,
+    nbaWinnerCorrect: row.nba_winner_correct ?? null,
+    nbaMarginCorrect: row.nba_margin_correct ?? null,
+    nbaTotalCorrect: row.nba_total_correct ?? null,
     goalscorerCorrect: row.goalscorer_correct,
     goalMinuteCorrect: row.goal_minute_correct,
     firstTeamToScoreCorrect: row.first_team_to_score_correct,
@@ -279,6 +290,9 @@ function translateNamedError(error: { code?: string; message?: string }): Error 
   const message = error.message;
   // Longer, more specific codes first: matching is by substring.
   const table: Array<[string, (detail: string | undefined) => Error]> = [
+    ["TEAM_SPORT_MISMATCH", () => new TeamSportMismatchError()],
+    ["NBA_RESULT_TIED", () => new NbaResultTiedError()],
+    ["NBA_CORRECTION_NOT_AVAILABLE", () => new NbaCorrectionNotAvailableError()],
     ["MATCH_RESULT_BASE_REQUIRED", () => new MatchResultBaseRequiredError()],
     ["MATCH_RESULT_BASE_STALE", () => new MatchResultBaseStaleError()],
     ["MATCH_RESULT_DIGEST_REQUIRED", () => new MatchResultDigestRequiredError()],
@@ -362,10 +376,11 @@ export class SupabasePredictionsRepository implements PredictionsRepository {
     });
   }
 
-  async createTeam(input: { name: string }): Promise<TeamRecord> {
+  async createTeam(input: { name: string; sport?: TeamSport }): Promise<TeamRecord> {
     const { data, error } = await this.client
       .from("teams")
-      .insert({ name: input.name })
+      // Football leaves the column to its default, so this also works before the NBA migration is applied.
+      .insert({ name: input.name, ...(input.sport === "BASKETBALL" ? { sport: input.sport } : {}) })
       .select()
       .single();
     if (error) throw error;
@@ -459,7 +474,7 @@ export class SupabasePredictionsRepository implements PredictionsRepository {
       })
       .select()
       .single();
-    if (error) throw error;
+    if (error) throw translateNamedError(error) ?? error;
     return mapMatch(data);
   }
 
@@ -1025,13 +1040,41 @@ export class SupabasePredictionsRepository implements PredictionsRepository {
     return (data ?? []).map(mapGoalEvent);
   }
 
+  async upsertNbaPrediction(input: NbaPredictionWrite): Promise<PredictionRecord> {
+    const answers = parseNbaAnswers(input.answers);
+    const { data, error } = await this.client.rpc("upsert_nba_prediction_atomically", {
+      p_match_id: input.matchId,
+      p_gaming_member_id: input.gamingMemberId,
+      p_venue_activation_id: input.venueActivationId,
+      p_attempted_level: answers.attemptedLevel,
+      p_winner: answers.winner,
+      p_margin_band: answers.marginBand ?? null,
+      p_total_band: answers.totalBand ?? null,
+      p_offer_digest: input.offerDigest,
+      p_geo_verified_at: input.geoVerifiedAt,
+      p_measured_distance_meters: input.measuredDistanceMeters,
+      p_reported_accuracy_meters: input.reportedAccuracyMeters,
+      p_geo_eligible: input.geoEligible,
+    });
+    if (error) {
+      const translated = translateNamedError(error);
+      if (translated) throw translated;
+      throw error;
+    }
+    return mapPrediction(Array.isArray(data) ? data[0] : data);
+  }
+
   async finalizeMatchResult(
     matchResultId: string,
     finalizedByGamingMemberId: string,
     reason: string | null,
     expectedDigest: string
   ): Promise<{ matchResultId: string; finalizedAt: string; alreadyFinalized: boolean }> {
-    const { data, error } = await this.client.rpc("finalize_match_result_atomically", {
+    // Each sport closes through its own database function.
+    const target = await this.getMatchResultById(matchResultId);
+    const match = target ? await this.getMatchById(target.matchId) : null;
+    const closer = match?.predictionContract === NBA_PREDICTION_CONTRACT ? "finalize_nba_result_atomically" : "finalize_match_result_atomically";
+    const { data, error } = await this.client.rpc(closer, {
       p_match_result_id: matchResultId,
       p_finalized_by_gaming_member_id: finalizedByGamingMemberId,
       p_reason: reason,

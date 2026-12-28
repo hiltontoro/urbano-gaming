@@ -1,0 +1,11 @@
+/* The account block (public/playGate.js), where a game used to ask for a name. Colours are the page's own. */
+.pg-box { margin: 8px 0 6px; text-align: center; }
+.pg-who { margin: 0; font-size: 15px; color: var(--muted); }
+.pg-who strong { color: var(--ink); overflow-wrap: anywhere; }
+.pg-text { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+.pg-box .wide { margin-top: 0; }
+/* urbanoAuth.js draws its window beside a button of its own; neither that button nor its "Sign out" belongs here. */
+.pg-holder .pg-own,
+.pg-holder [data-urbano-signout] { display: none !important; }
+.pg-status { margin: 8px 16px; font-size: 13px; text-align: center; color: var(--muted); }
+.pg-status:empty { display: none; }

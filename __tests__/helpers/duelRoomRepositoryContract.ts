@@ -826,15 +826,15 @@ export function describeDuelRepositoryContract(label: string, build: () => Promi
       const EXTRAS: Array<[Move, Move]> = [["right", "right"], ["wrong", "wrong"], ["right", "wrong"]];
 
       it("is kept by the room and shown to whoever holds the code", async () => {
-        for (const questionCount of [5, 10]) {
+        for (const questionCount of [5, 10, 15, 20]) {
           const { roomId, code } = await create({ questionCount });
           expect((await read(roomId)).room.questionCount).toBe(questionCount);
           expect((await repo.previewRoom(code)).questionCount).toBe(questionCount);
         }
       });
 
-      it("is 5 or 10 and nothing else, leaving nothing behind", async () => {
-        for (const questionCount of [0, 1, 4, 6, 9, 11, 15, 20, -5, null]) {
+      it("is one of those offered and nothing else, leaving nothing behind", async () => {
+        for (const questionCount of [0, 1, 4, 6, 9, 11, 16, 25, -5, null]) {
           const code = duelCode();
           const home = seatKeys();
           await expectRefusal(

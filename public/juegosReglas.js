@@ -1,5 +1,5 @@
-// URBANO Gaming — the (i) button and the pop-up with how it is played, for URBANO Race, URBANO Rutas, URBANO Towers,
-// Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
+// URBANO Gaming — the (i) button and the pop-up with how it is played, for URBANO Palabra, URBANO Race, URBANO Rutas,
+// URBANO Towers, Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
 // The words follow what each engine does; a number that changes in an engine changes here too:
 // __tests__/juegosReglas.test.ts reads them from the engines and looks for every button name the text quotes on its page.
 //
@@ -21,6 +21,25 @@
   // its rules are too.
   var RULES = {
     es: {
+      palabra: {
+        name: "URBANO Palabra",
+        lead: "Una palabra de cinco letras por día, la misma para todos. Tenés seis intentos.",
+        sections: [
+          { title: "Cómo se juega", lines: [
+            "Escribí una palabra de cinco letras y tocá «Enviar». Tiene que estar en la lista de palabras.",
+            "Los acentos no cuentan: ÁRBOL se escribe ARBOL. La Ñ es otra letra.",
+            "Dorado: la letra está en su lugar.",
+            "Morado: la palabra tiene esa letra, en otro lugar.",
+            "Oscuro: la palabra no la tiene, o no tantas veces."
+          ] },
+          { title: "Tu cuenta y tu racha", lines: [
+            "Para jugar necesitás tu cuenta URBANO.",
+            "La racha cuenta los días seguidos en que sacaste la palabra. Si un día no la sacás o no jugás, vuelve a empezar.",
+            "La palabra nueva sale a medianoche, hora de Honduras.",
+            "Con «Compartir» mandás tus cuadritos sin contar la palabra."
+          ] }
+        ]
+      },
       race: {
         name: "URBANO Race",
         lead: "Dos personas, cada una en su pantalla, con el mismo tablero de Towers. Gana quien lo resuelva primero.",
@@ -91,11 +110,11 @@
       },
       duelo: {
         name: "el Duelo de preguntas",
-        lead: "Dos personas, cada una en su teléfono. No hace falta cuenta.",
+        lead: "Dos personas, cada una en su teléfono y con su cuenta URBANO.",
         sections: [
           { title: "Antes de empezar", numbered: true, lines: [
-            "Quien crea el duelo elige la categoría y cuántas preguntas: 5 o 10.",
-            "Envía el enlace a su rival, que entra, escribe su nombre y toca «Aceptar el reto».",
+            "Quien crea el duelo elige la categoría y cuántas preguntas: 5, 10, 15 o 20.",
+            "Envía el enlace a su rival, que entra con su cuenta y toca «Aceptar el reto».",
             "Cuando los dos tocan «¡Vamos!», empieza."
           ] },
           { title: "Cada pregunta", lines: [
@@ -113,6 +132,25 @@
       }
     },
     en: {
+      palabra: {
+        name: "URBANO Palabra",
+        lead: "One five-letter Spanish word a day, the same for everybody. You get six tries.",
+        sections: [
+          { title: "How to play", lines: [
+            "Type a five-letter Spanish word and tap «Enter». It has to be in the word list.",
+            "Accents do not count: ÁRBOL is typed ARBOL. Ñ is a letter of its own.",
+            "Gold: the letter is in its place.",
+            "Purple: the word has that letter, somewhere else.",
+            "Dark: the word does not have it, or not that many times."
+          ] },
+          { title: "Your account and your streak", lines: [
+            "You need your URBANO account to play.",
+            "The streak counts the days in a row you got the word. Miss a day, or the word, and it starts over.",
+            "The new word comes at midnight, Honduras time.",
+            "«Share» sends your squares without giving the word away."
+          ] }
+        ]
+      },
       race: {
         name: "URBANO Race",
         lead: "Two people, each on their own screen, with the same Towers board. Whoever solves it first wins.",
