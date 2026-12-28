@@ -241,7 +241,7 @@ describe("become-a-host.html — the program information (test 1: anyone can rea
     expect(info).toMatch(/by application, not automatic/i);
     expect(info).toMatch(/one private, invite-only competition/i);
     expect(info).toMatch(/Known adults only/i);
-    expect(info).toMatch(/Soccer 5v5, 6v6, 7v7 or 8v8/i);
+    expect(info).toMatch(/Soccer from 5v5 to 11v11/i);
     expect(info).toMatch(/Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams/i);
     expect(info).toMatch(/Both teams report each score/i);
     expect(info).toMatch(/invitation links yourself, by hand/i);

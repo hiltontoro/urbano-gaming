@@ -102,6 +102,53 @@ describe("host sign-in", () => {
       dom.window.close();
     }
   });
+  it("the sign-up window is not inside the box that is put away, so it stays open when the account is created", async () => {
+    const html = read("public/host.html");
+    // what the shared control does: a window and the dimmed page behind it, drawn right after the button, so inside the box
+    const auth = read("public/urbanoAuth.js");
+    expect(auth).toContain('buttonEl.insertAdjacentElement("afterend", panel);');
+    expect(auth).toContain('panel.insertAdjacentElement("afterend", backdrop);');
+    for (const status of ["authenticated", "unauthenticated"] as const) {
+      let changed: (state: { status: string }) => void = () => {};
+      const dom = new JSDOM(html, {
+        url: "http://localhost/host.html?experience=poker", runScripts: "dangerously", virtualConsole: new VirtualConsole(),
+        beforeParse(window: any) {
+          window.fetch = async () => ({ status: 404, json: async () => ({}) });
+          window.eval(read("public/sessionSync.js"));
+          window.UrbanoAuth = {
+            attachSignInButton(button: HTMLElement) {
+              // exactly as the shared control does it: the window right after the button, the backdrop right after the window
+              const panel = window.document.createElement("div");
+              panel.setAttribute("data-urbano-signin-panel", "");
+              const backdrop = window.document.createElement("div");
+              backdrop.setAttribute("data-urbano-signin-backdrop", "");
+              button.insertAdjacentElement("afterend", panel);
+              panel.insertAdjacentElement("afterend", backdrop);
+            },
+            onIdentityChange: async (f: typeof changed) => { changed = f; }, onIdentityReset: async () => {},
+            getState: async () => ({ status }), getAccessToken: async () => null,
+          };
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const doc = dom.window.document;
+      const box = doc.getElementById("host-signin-box") as HTMLElement;
+      const pieces = Array.from(doc.querySelectorAll("[data-urbano-signin-panel], [data-urbano-signin-backdrop]"));
+      expect(pieces, status).toHaveLength(2);
+      for (const piece of pieces) expect(box.contains(piece), `${status}: ${piece.getAttribute("data-urbano-signin-panel") === null ? "backdrop" : "window"} outside the box`).toBe(false);
+      // in the order the shared control made them (the window, then the backdrop), right where the box ends
+      expect(pieces.map((piece) => piece.hasAttribute("data-urbano-signin-panel"))).toEqual([true, false]);
+      expect(box.nextElementSibling).toBe(pieces[0]);
+      // putting the box away (signed in) leaves them alone; the greeting and "Sign out" stay inside it
+      changed({ status: "authenticated" });
+      expect(box.hidden).toBe(true);
+      for (const piece of pieces) expect(piece.closest("[hidden]"), "nothing that hides the window").toBeNull();
+      expect(box.querySelector("#btn-host-signin")).not.toBeNull();
+      expect(box.querySelector("#host-account")).not.toBeNull();
+      dom.window.close();
+    }
+  });
+
   describe("the Tournament table option on the Poker form is for competition organizers", () => {
     type Scenario = { status: string; token?: string | null; reply?: () => Promise<{ status: number; json: () => Promise<unknown> }> };
     async function openPoker({ status, token = "tok", reply }: Scenario) {

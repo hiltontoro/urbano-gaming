@@ -1508,13 +1508,13 @@ describe("the schedule waits for the draw: nothing of it is asked for, offered o
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
 describe("legacy draw controls stay isolated from format selection and member pages", () => {
-  it("30. the four format choices appear in creation only, outside the legacy draw section", async () => {
+  it("30. the seven format choices appear in creation only, outside the legacy draw section", async () => {
     const page = await drawPage();
     expect(page.$$("#draw-section [id*='format'], #draw-section [name*='format'], #draw-section [class*='format'], #draw-section select")).toHaveLength(0);
-    expect(section(page).outerHTML).not.toMatch(/SOCCER_|\b[5-8]\s?v\s?[5-8]\b/i);
+    expect(section(page).outerHTML).not.toMatch(/SOCCER_|\b(?:[5-9]|1[01])\s?v\s?(?:[5-9]|1[01])\b/i);
     const selects = [...ADMIN_HTML.matchAll(/<select[^>]*>([\s\S]*?)<\/select>/g)].map((m) => m[1]).filter((s) => /SOCCER_/.test(s));
     expect(selects).toHaveLength(1);
-    expect([...selects[0].matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
+    expect([...selects[0].matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
     page.close();
   });
 

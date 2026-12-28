@@ -701,9 +701,9 @@ describe("no clock, no randomness and no environment in the module: the publicat
     for (const pattern of [/\bDate\.now\b/, /new Date\(\s*\)/, /\bprocess\.env\b/, /Math\.random/, /randomUUID|randomBytes|getRandomValues|crypto\.random/]) expect(source, String(pattern)).not.toMatch(pattern);
   });
 
-  it("neither the module nor the route names a format, and the registry still knows exactly the same four", () => {
-    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8"]);
-    for (const file of SURFACE) expect(strip(read(file)), file).not.toMatch(/SOCCER_[5-8]V[5-8]/);
+  it("neither the module nor the route names a format, and the registry still knows exactly the same seven", () => {
+    expect([...SOCCER_FORMAT_KEYS]).toEqual(["SOCCER_5V5", "SOCCER_6V6", "SOCCER_7V7", "SOCCER_8V8", "SOCCER_9V9", "SOCCER_10V10", "SOCCER_11V11"]);
+    for (const file of SURFACE) expect(strip(read(file)), file).not.toMatch(/SOCCER_\d+V\d+/);
   });
 });
 
@@ -922,7 +922,7 @@ describe("the migration (static contract): exactly one new, append-only migratio
     expect([...new Set([...withoutLegacy.matchAll(/update (\w+)\s+set/g)].map((m) => m[1]))]).toEqual(["competitions"]);
     expect(withoutLegacy).not.toMatch(/delete from/i);
     expect(withoutLegacy).not.toMatch(/reschedul|notif|payment|invoice|standing|bye\b|third_place|group_stage|webhook|email|appeal|adjudicat/i);
-    expect(sql).not.toMatch(/SOCCER_[5-8]V[5-8]/);
+    expect(sql).not.toMatch(/SOCCER_\d+V\d+/);
   });
 
   it("every comparison of a member identifier is null-safe throughout: none uses a bare <> or != (the repository-wide authorization rule the live catalog scan also enforces)", () => {
