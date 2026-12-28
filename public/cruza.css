@@ -1,0 +1,78 @@
+/*
+ * URBANO Gaming — URBANO Cruza. Only what the crossword, the hand and the scores need: the
+ * page, cards, buttons and small text come from session-shell.css and duelo.css.
+ * Phone first: nine columns fit 375 px without sideways scrolling.
+ * Home red, away blue (--duel-home, --duel-away); colour is never the only signal.
+ */
+/* The shared header spans the page; the game column stays narrow. */
+body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
+.cz-mark { width: 28px; height: 28px; vertical-align: -7px; }
+.cruza-page .card { padding: 10px; }
+/* Not the duel: a plain «vs» between the two names, not its swords. */
+.cruza-page .duel-vs { height: auto; font-size: 15px; font-weight: 800; color: var(--muted); background: none; }
+
+.cz-theme { margin: 0 0 6px; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+.cz-scores { display: grid; grid-template-columns: minmax(0, 1fr) 52px minmax(0, 1fr); align-items: stretch; gap: 6px; }
+.cz-side { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; border: 1.5px solid; border-radius: 10px; }
+.cz-side.is-home { border-color: var(--duel-home); background: rgba(229, 72, 77, 0.16); }
+.cz-side.is-away { flex-direction: row-reverse; border-color: var(--duel-away); background: rgba(47, 125, 225, 0.16); }
+.cz-side.is-turn { box-shadow: 0 0 0 2px var(--gold); }
+.cz-name { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.cz-side.is-away .cz-name { text-align: right; }
+.cz-you { display: block; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.cz-score { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cz-clock { display: flex; align-items: center; justify-content: center; font-size: 19px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.cz-clock.is-low { color: var(--wrong); }
+
+.cz-status { margin: 8px 0 0; text-align: center; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+.cz-status.is-mine { color: var(--gold); }
+.cz-last { margin: 2px 0 0; min-height: 1.4em; text-align: center; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
+
+.cz-clue { display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; }
+.cz-clue .cz-step { flex: 0 0 34px; box-sizing: border-box; width: 34px; height: 40px; min-height: 40px; margin: 0; padding: 0; border-radius: 8px; background: var(--surface-2); color: var(--ink); font-size: 22px; line-height: 1; }
+.cz-clue-text { flex: 1 1 auto; min-width: 0; margin: 0; text-align: center; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.cz-clue-text strong { color: var(--gold); white-space: nowrap; }
+.cz-length { color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.cz-grid { display: grid; grid-template-columns: repeat(var(--cz-cols), minmax(0, 1fr)); gap: 2px; width: 100%; max-width: calc(var(--cz-cols) * 42px); margin: 0 auto; touch-action: manipulation; }
+.cz-void { aspect-ratio: 1; }
+.cz-grid .cz-cell { position: relative; box-sizing: border-box; display: flex; align-items: center; justify-content: center; aspect-ratio: 1; width: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid #b9aee0; border-radius: 4px; background: #f4f1ff; color: #16102b; font-size: clamp(14px, 4.8vw, 20px); font-weight: 800; line-height: 1; }
+.cz-grid .cz-cell.in-word { background: #e2d9ff; border-color: #8167bd; }
+.cz-grid .cz-cell.is-home { background: var(--duel-home); border-color: #ffc2c4; color: #fff; }
+.cz-grid .cz-cell.is-away { background: var(--duel-away); border-color: #c4dbff; color: #fff; }
+.cz-grid .cz-cell.is-held { background: #ffd23f; border: 2px dashed #16102b; }
+.cz-grid .cz-cell.is-shown { color: #6b628a; }
+.cz-grid .cz-cell.is-selected { box-shadow: 0 0 0 3px var(--gold); z-index: 1; }
+.cz-grid .cz-cell.is-fresh { animation: czFresh 0.9s ease-out 2; }
+@keyframes czFresh { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .cz-grid .cz-cell.is-fresh { animation: none; } }
+.cz-number { position: absolute; top: 1px; left: 2px; font-size: 8px; font-weight: 800; line-height: 1; opacity: 0.75; pointer-events: none; }
+.cz-letter { pointer-events: none; }
+
+.cz-rack { display: flex; justify-content: center; gap: 6px; margin: 10px 0 0; min-height: 50px; align-items: center; }
+.cz-rack .cz-tile, .cz-slot { box-sizing: border-box; flex: 0 1 50px; width: 50px; height: 50px; margin: 0; border-radius: 10px; }
+.cz-rack .cz-tile { min-height: 50px; padding: 0; border: 0; border-bottom: 4px solid #b8890c; background: #ffd23f; color: #16102b; font-size: 24px; font-weight: 800; line-height: 1; }
+.cz-rack .cz-tile:disabled { opacity: 0.55; }
+.cz-slot { border: 1.5px dashed var(--line-strong); }
+.cz-empty { font-size: 13px; color: var(--muted); }
+.cz-rival { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+
+.cz-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.cz-actions button { width: 100%; margin: 0; }
+.cz-ask { margin-top: 10px; padding: 10px; border: 1px solid var(--gold); border-radius: 10px; text-align: center; }
+.cz-ask p { margin: 0; font-weight: 800; overflow-wrap: anywhere; }
+.cz-resign { font-size: 13px; }
+
+.cruza-page .cz-list { margin-top: 12px; }
+.cz-list summary { font-weight: 800; font-size: 14px; }
+.cz-list h3 { margin: 10px 0 2px; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.cz-list ul { list-style: none; margin: 0; padding: 0; }
+.cz-list .cz-entry { display: block; box-sizing: border-box; width: 100%; min-height: 36px; margin: 0; padding: 7px 8px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; color: var(--ink); font-size: 13.5px; font-weight: 600; line-height: 1.35; text-align: left; }
+.cz-list .cz-entry.is-done { color: var(--muted); text-decoration: line-through; }
+
+.cz-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
+.cz-times button { margin: 0; min-height: 44px; padding: 6px; font-size: 13px; }
+/* `body.cruza-page` so that it outweighs the site shell's rule for outlined buttons. */
+body.cruza-page .cz-times button[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
+.cz-label { display: block; font-size: 13px; font-weight: 700; margin: 8px 0 0; }

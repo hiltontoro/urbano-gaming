@@ -4377,6 +4377,10 @@ async function joinSession() {
     window.location.assign(`/ajedrez/${encodeURIComponent(roomCode)}`);
     return;
   }
+  if (resolved.json.runtimeType === "CRUZA_ROOM") {
+    window.location.assign(`/cruza/${encodeURIComponent(roomCode)}`);
+    return;
+  }
 
   if (resolved.json.runtimeType === "POKER_TABLE") {
     // The player picks a chair first; the join happens on the tap (openSeatPicker).

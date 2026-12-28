@@ -118,9 +118,9 @@ describe("contract-test registry and guard placement (static inventory)", () => 
 
   const registered = extractEntryFiles(packageJson.scripts["test:contract"]);
 
-  it("package.json registers all 81 unique contract entry files", () => {
-    expect(registered.length).toBe(81);
-    expect(new Set(registered).size).toBe(81);
+  it("package.json registers all 83 unique contract entry files", () => {
+    expect(registered.length).toBe(83);
+    expect(new Set(registered).size).toBe(83);
   });
 
   it("the new behavioral/meta test is registered in the ordinary npm test script, not test:contract", () => {
