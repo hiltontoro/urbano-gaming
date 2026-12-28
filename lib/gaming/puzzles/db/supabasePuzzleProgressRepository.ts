@@ -1,6 +1,6 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import type { PuzzleGame, SolvedLevel } from "../types";
+import type { PuzzleGame, ScoreRecord, SolvedLevel } from "../types";
 import type { PuzzleProgressRepository } from "./puzzleProgressRepository";
 
 export class SupabasePuzzleProgressRepository implements PuzzleProgressRepository {
@@ -32,6 +32,29 @@ export class SupabasePuzzleProgressRepository implements PuzzleProgressRepositor
       p_game: input.game,
       p_level_id: input.levelId,
       p_moves: input.bestMoves,
+    });
+    if (error) throw error;
+  }
+
+  async listRecords(gamingMemberId: string): Promise<ScoreRecord[]> {
+    const { data, error } = await this.client
+      .from("solo_score_records")
+      .select("game, best_score, best_tile")
+      .eq("gaming_member_id", gamingMemberId);
+    if (error) throw error;
+    return (data ?? []).map((row: { game: string; best_score: number; best_tile: number }) => ({
+      game: row.game as ScoreRecord["game"],
+      bestScore: row.best_score,
+      bestTile: row.best_tile,
+    }));
+  }
+
+  async recordScore(input: ScoreRecord & { gamingMemberId: string }): Promise<void> {
+    const { error } = await this.client.rpc("record_solo_score", {
+      p_gaming_member_id: input.gamingMemberId,
+      p_game: input.game,
+      p_score: input.bestScore,
+      p_tile: input.bestTile,
     });
     if (error) throw error;
   }
