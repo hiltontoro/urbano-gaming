@@ -299,9 +299,11 @@ describe("the address the table screen opens (/profile.html#poker)", () => {
     expect(HTML).toMatch(/#profile-poker\s*\{\s*scroll-margin-top:\s*\d+px/);
   });
 
-  it("the button on the table screen opens exactly that address", () => {
+  it("the button on the table screen opens exactly that address, in a tab of its own (never in the table's tab)", () => {
     const participant = readFileSync(path.join(ROOT, "public/participant.html"), "utf8");
-    expect(participant).toContain('openHistory: () => window.location.assign("/profile.html#poker")');
+    expect(participant).toContain('window.open("/profile.html#poker", "_blank", "noopener")');
+    expect(participant).not.toContain('window.location.assign("/profile.html#poker")');
+    expect(participant).not.toMatch(/location\.(assign|replace)\(\s*["']\/profile\.html/);
     expect(HTML).toContain('const POKER_HASH = "#poker";');
   });
 });
