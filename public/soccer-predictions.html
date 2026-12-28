@@ -674,6 +674,7 @@
     "pred.history.intro": "Partidos finalizados, con tu participación y tus premios.",
     "pred.history.empty": "Todavía no hay partidos finalizados.",
     "pred.updating": "Actualizando…",
+    "pred.cardLoading": "Cargando…",
     "pred.err.refresh": "No pudimos actualizar los partidos. Intentá de nuevo.",
     "pred.err.load": "No pudimos cargar los partidos. Intentá de nuevo.",
     "pred.err.history": "No pudimos cargar tu historial de participaciones y premios. Intentá de nuevo.",
@@ -3129,8 +3130,9 @@ async function identityForPage() {
   }
 }
 
-async function renderMatch(match) {
-  const authState = await identityForPage();
+// The card is returned at once, with everything that is public; the person's own part is filled in when it has been read (`done`). Nothing
+// personal is asked for or written before `ready`.
+function renderMatch(match, ready) {
   const kickoffPassed = new Date() >= new Date(match.kickoffAt);
 
   // Team names are data. When a team is missing the page falls back to a generic label (translated), never to a guessed name.
@@ -3171,6 +3173,11 @@ async function renderMatch(match) {
     body.appendChild(el(`<span class="status-pill bad" ${ix("pred.locked")}>${tx("pred.locked")}</span>`));
   }
 
+  const loading = el(`<p class="msg" data-card-loading ${ix("pred.cardLoading")}>${tx("pred.cardLoading")}</p>`);
+  body.appendChild(loading);
+  const fill = async () => {
+  const authState = await identityForPage();
+
   // A match with an approved participation window and no enabled venue: nothing can be sent. The card stays, with its action disabled.
   const hasWindow = typeof match.participationOpensAt === "string" && !Number.isNaN(new Date(match.participationOpensAt).getTime());
   const anyEnabledVenue = (match.venueActivations || []).some((a) => a.enabled && a.venue && a.venue.active);
@@ -3182,6 +3189,7 @@ async function renderMatch(match) {
   };
 
   if (authState.status !== "authenticated") {
+    loading.remove();
     if (closedUntilEnabled) { appendNotOpen(); return card; }
     // Not signed in (or signed in but the account is not finished): one clear next step that remembers THIS match, so after
     // logging in the person lands back here, not on a generic page. The words follow the state of the match: only an OPEN match
@@ -3203,6 +3211,7 @@ async function renderMatch(match) {
   }
 
   const mineRes = await authedFetch(`/api/gaming/predictions/matches/${match.matchId}/mine`);
+  loading.remove();
   // On a match that has started or finished, a missing answer would be read as "you sent nothing" ("No enviaste una predicción…") to someone who may
   // have a result and a prize waiting. If the answer to "what did I send?" could not be read, the card says so and offers to try again.
   const mineRead = mineRes.status >= 200 && mineRes.status < 300 && !!mineRes.json && typeof mineRes.json === "object";
@@ -3444,6 +3453,8 @@ async function renderMatch(match) {
   });
 
   return card;
+  };
+  return { card, done: ready.then(fill) };
 }
 
 // Opens the shared account-entry panel and remembers the match, so the journey continues here once the person is in.
@@ -3481,6 +3492,29 @@ async function refresh() {
   const readable = res.ok === true || (typeof res.status === "number" && res.status >= 200 && res.status < 300);
   if (!readable || !data || !Array.isArray(data.matches)) throw new Error("the list of matches could not be read");
 
+  // Two parts, in this order: the LINEUP (everything that is not finished: open, closed, waiting for its result, plus the preselection of the
+  // matches that are only announced) and the HISTORY (finished matches). A finished match — the Clásico of 25 October is one — appears ONLY in the
+  // history, with its result, the person's own participation and the prize line, exactly as its card has always shown them. Both parts exist
+  // whether or not they have matches, so the access under the heading always has somewhere to go.
+  // The cards are drawn as soon as the list is read, and each one is completed with the person's own part afterwards: nobody waits for the
+  // account to see which matches there are.
+  const matches = data.matches || [];
+  let allow;
+  const ready = new Promise((resolve) => { allow = resolve; });
+  const listed = matches.filter((match) => !match.cancelledAt);
+  const drawn = listed.map((match) => renderMatch(match, ready));
+  const lineupCards = [];
+  const historyCards = [];
+  listed.forEach((match, i) => (match.finalized ? historyCards : lineupCards).push(drawn[i].card));
+
+  stopUpcoming();
+  offerSports(matches);
+  content.replaceChildren(buildLineup(lineupCards), buildHistory(historyCards), buildCrestsNote());
+  applySport();
+  // Each sport has its own preselection; neither ever lists the other's matches.
+  startUpcoming(matches);
+  goToHashSection();
+
   // Local drafts belong to the signed-in member only: nobody signed in (or a profile not finished) leaves none, and another person's
   // are removed. A draft for a match that is no longer open is removed as well.
   const identity = await identityForPage();
@@ -3493,27 +3527,19 @@ async function refresh() {
   // An unreadable account is not a signed-out one: its drafts stay.
   if (identity.status !== "unverified") purgeLadderDrafts(draftMember, openMatchIds);
 
-  // Two parts, in this order: the LINEUP (everything that is not finished: open, closed, waiting for its result, plus the preselection of the
-  // matches that are only announced) and the HISTORY (finished matches). A finished match — the Clásico of 25 October is one — appears ONLY in the
-  // history, with its result, the person's own participation and the prize line, exactly as its card has always shown them. Both parts exist
-  // whether or not they have matches, so the access under the heading always has somewhere to go.
-  const matches = data.matches || [];
-  const lineupCards = [];
-  const historyCards = [];
-  // Each card asks for the person's own participation: ask for all of them at once, and keep the order of the list.
-  const listed = matches.filter((match) => !match.cancelledAt);
-  const cards = await Promise.all(listed.map((match) => renderMatch(match)));
   if (generation !== renderGeneration) return false;
-  listed.forEach((match, i) => (match.finalized ? historyCards : lineupCards).push(cards[i]));
+  const topOfTarget = () => { const section = hashTarget ? document.getElementById(hashTarget) : null; return section ? section.getBoundingClientRect().top : null; };
+  const before = topOfTarget();
+  allow();
+  await Promise.all(drawn.map((card) => card.done));
   if (generation !== renderGeneration) return false;
-
-  stopUpcoming();
-  offerSports(matches);
-  content.replaceChildren(buildLineup(lineupCards), buildHistory(historyCards), buildCrestsNote());
-  applySport();
-  // Each sport has its own preselection; neither ever lists the other's matches.
-  startUpcoming(matches);
-  goToHashSection();
+  // Only now is it known whether the history holds something that should not wait behind a closed card.
+  if (!("historial" in panelChoice) && historyNeedsAttention(historyCards)) {
+    setPanel("historial", true);
+    delete panelChoice.historial; // opened by the page, not chosen by the person
+  }
+  // The cards above grew as they were completed: jump again only if that moved the part the person asked for.
+  if (topOfTarget() !== before) goToHashSection();
   return true;
 }
 
@@ -3637,10 +3663,13 @@ function buildCrestsNote() {
   return el(`<p class="score-crests-note" ${ix("upcoming.disclaimer")}>${tx("upcoming.disclaimer")}</p>`);
 }
 
+function historyNeedsAttention(cards) {
+  return cards.some((card) => card.hasAttribute("data-prize-waiting") || card.querySelector(".load-error") !== null);
+}
+
 function buildHistory(cards) {
   const section = el(`<section class="score-section" id="historial" aria-labelledby="historial-title"></section>`);
-  const waiting = cards.some((card) => card.hasAttribute("data-prize-waiting") || card.querySelector(".load-error") !== null);
-  const panel = buildPanel("historial", { level: 2, headingId: "historial-title", titleKey: "pred.history.title", openByDefault: waiting });
+  const panel = buildPanel("historial", { level: 2, headingId: "historial-title", titleKey: "pred.history.title", openByDefault: historyNeedsAttention(cards) });
   const body = panel.querySelector(".panel-body");
   body.appendChild(el(`<p class="score-section-intro" ${ix("pred.history.intro")}>${tx("pred.history.intro")}</p>`));
   if (cards.length) {
