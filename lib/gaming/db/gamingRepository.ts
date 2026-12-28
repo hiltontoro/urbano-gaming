@@ -37,4 +37,7 @@ export interface GamingRepository {
     authUserId: string,
     displayName: string
   ): Promise<GamingMemberRecord>;
+
+  /** Does another account have this member's name too? A failed look says no: it only decides what the sign-in window asks. */
+  isDisplayNameShared(member: GamingMemberRecord): Promise<boolean>;
 }

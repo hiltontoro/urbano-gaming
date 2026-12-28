@@ -8,7 +8,7 @@ import {
   GamingDisplayNameTakenError,
   GamingDisplayNameTooLongError,
 } from "../types";
-import { isDisplayNameTaken } from "../displayName";
+import { displayNameKey, isDisplayNameTaken } from "../displayName";
 
 /**
  * Supabase-backed GamingRepository. Always constructed with the
@@ -44,7 +44,18 @@ export class SupabaseGamingRepository implements GamingRepository {
       authUserId: data.auth_user_id,
       displayName: data.display_name,
       createdAt: data.created_at,
+      ...(data.display_name_key === null ? { holdsNoNameKey: true } : {}),
     };
+  }
+
+  async isDisplayNameShared(member: GamingMemberRecord): Promise<boolean> {
+    const key = displayNameKey(member.displayName);
+    const holder = await this.client.from("gaming_members").select("gaming_member_id").eq("display_name_key", key).maybeSingle();
+    if (holder.data) return holder.data.gaming_member_id !== member.gamingMemberId;
+    // Nobody holds it: the only others that can have it are old repeats without a key, like this one.
+    const rest = await this.client.from("gaming_members").select("display_name").is("display_name_key", null)
+      .neq("gaming_member_id", member.gamingMemberId);
+    return !!rest.data?.some((row) => displayNameKey(row.display_name) === key);
   }
 
   async createGamingMember(
