@@ -247,7 +247,7 @@ describe("creating an account", () => {
   });
 
   it.each([
-    ["DISPLAY_NAME_FORMAT", "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces."],
+    ["DISPLAY_NAME_FORMAT", "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row."],
     ["NAME_NOT_ALLOWED", "That username isn't allowed. Try another."],
   ])("says what is wrong with a name the rules refuse (%s), and keeps everything typed", async (code, said) => {
     const h = harness({ register: { status: 400, body: { code } } }); await h.openForm(); await h.fill(); await h.create();
@@ -265,7 +265,7 @@ describe("creating an account", () => {
     expect([rule.hidden, info.type, info.getAttribute("aria-label")]).toEqual([true, "button", "Username rules"]);
     info.click();
     expect(rule.hidden).toBe(false);
-    expect(rule.textContent).toContain("letters without accents or ñ, numbers, dots and underscores. No spaces.");
+    expect(rule.textContent).toBe("You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row.");
     expect(h.q("[data-signup-name]")!.getAttribute("maxlength")).toBe("30");
     expect(h.q("[data-password-rule]")!.hidden).toBe(true); // one «i» does not open the other's
   });

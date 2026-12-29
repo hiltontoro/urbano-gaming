@@ -175,6 +175,8 @@ describe("the window asks for the new username", () => {
     expect(t.asking()).toBe(true);
     expect(t.panel().textContent).toContain("Elegí tu nombre de usuario");
     expect(t.panel().textContent).toContain("«Juan Pérez»");
+    // What can be used is said first, then what cannot.
+    expect(t.panel().textContent).toContain("Ahora cada nombre de usuario es único. Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total; no se permiten espacios, tildes, ñ, ü ni otros símbolos. El tuyo, «Juan Pérez», hay que cambiarlo.");
     expect(t.q("[data-username]").value).toBe("Juan.Perez");
     // The Home closes a window that is still asking someone who is signed in, unless it carries this mark.
     expect(t.q("[data-username-save]").hasAttribute("data-signup-step")).toBe(true);
@@ -184,7 +186,7 @@ describe("the window asks for the new username", () => {
   it("says a reserved name is not allowed, instead of speaking of spaces and accents", async () => {
     const t = harness({ name: "admin" }); await tick();
     expect(t.panel().textContent).toContain("Tu nombre de usuario, «admin», no está permitido. Elegí otro.");
-    expect(t.panel().textContent).not.toContain("tildes ni ñ.");
+    expect(t.panel().textContent).not.toContain("hay que cambiarlo");
     expect(t.q("[data-username]").value).toBe("");
     await t.save("juanp");
     expect(db.rows["auth-A"].display_name).toBe("juanp");
@@ -228,7 +230,7 @@ describe("the window asks for the new username", () => {
 
   it.each([
     ["juanp", { code: "23505", message: "DISPLAY_NAME_TAKEN" }, "Ese nombre de usuario ya está en uso. Probá con otro."],
-    ["juan perez", null, "Usá de 3 a 30 letras sin tilde ni ñ, números, puntos o guiones bajos, sin espacios."],
+    ["juan perez", null, "Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total. No se permiten espacios, tildes, ñ, ü ni otros símbolos. El punto no va al inicio, al final ni dos seguidos."],
     ["admin", null, "Ese nombre de usuario no está permitido. Probá con otro."],
     ["juanp", { code: "XX000", message: "PRIVATE SERVER DETAIL" }, "No pudimos guardar tu nombre. Probá de nuevo."],
   ])("stays open and says why when the server refuses «%s»", async (typed, failure, message) => {

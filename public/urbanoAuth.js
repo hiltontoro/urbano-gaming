@@ -113,15 +113,15 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "signup.verifyNote": "Tu cuenta ya está creada. Te podemos mandar un código a {email}, o lo hacés después.",
   "signup.sendCode": "Enviar código",
   "signup.skip": "Omitir por ahora",
-  "signup.nameFormat": "Usá de 3 a 30 letras sin tilde ni ñ, números, puntos o guiones bajos, sin espacios.",
+  "signup.nameFormat": "Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total. No se permiten espacios, tildes, ñ, ü ni otros símbolos. El punto no va al inicio, al final ni dos seguidos.",
   "signup.nameNotAllowed": "Ese nombre de usuario no está permitido. Probá con otro.",
-  "signup.nameRule": "De 3 a 30: letras sin tilde ni ñ, números, punto y guion bajo. Sin espacios. El punto no va al inicio, al final ni dos seguidos.",
+  "signup.nameRule": "Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total. No se permiten espacios, tildes, ñ, ü ni otros símbolos. El punto no va al inicio, al final ni dos seguidos.",
   "signup.nameRuleInfo": "Reglas del nombre de usuario",
   "signup.codeNote": "Mandamos un código a {email}. Escribilo acá (el enlace de ese correo no verifica). Puede tardar un minuto; revisá también el correo no deseado.",
   "signup.verified": "¡Correo verificado!",
   "signup.verifiedNote": "Ya está todo listo.",
   "signup.askTitle": "Elegí tu nombre de usuario",
-  "signup.askNote": "Ahora cada nombre de usuario es único, tiene de 3 a 30 caracteres y no lleva espacios, tildes ni ñ. El tuyo, «{name}», hay que cambiarlo.",
+  "signup.askNote": "Ahora cada nombre de usuario es único. Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total; no se permiten espacios, tildes, ñ, ü ni otros símbolos. El tuyo, «{name}», hay que cambiarlo.",
   "signup.askNotAllowed": "Tu nombre de usuario, «{name}», no está permitido. Elegí otro.",
   "signup.askSave": "Guardar",
   "signup.askLater": "Ahora no",
@@ -263,7 +263,7 @@ const UrbanoAuth = (() => {
   const uncertainProfileWrites = new Set();
   // What the server says about a username it will not take, in the words of the two forms that send one.
   const NAME_REFUSALS = {
-    DISPLAY_NAME_FORMAT: ["signup.nameFormat", "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces."],
+    DISPLAY_NAME_FORMAT: ["signup.nameFormat", "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row."],
     NAME_NOT_ALLOWED: ["signup.nameNotAllowed", "That username isn't allowed. Try another."],
   };
   // Recovery never replaces the persisted Gaming session, including in other tabs.
@@ -2009,7 +2009,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     tr("passwordEntry.policy", "Use at least 10 characters, with letters and numbers. Your password must also meet the account's security requirements."),
     tr("passwordEntry.info", "Password requirements"));
   const withNameRule = (wrapper, input) => withRule(wrapper, input, "name",
-    tr("signup.nameRule", "3 to 30 characters: letters without accents or ñ, numbers, dots and underscores. No spaces. A dot can't go first, last or twice in a row."), tr("signup.nameRuleInfo", "Username rules"));
+    tr("signup.nameRule", "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row."), tr("signup.nameRuleInfo", "Username rules"));
   function withRule(wrapper, input, kind, text, about) {
     const rule = node("div", { text, className: "us-tip", attrs: { id: input.id + "-rule", ["data-" + kind + "-rule"]: "" } });
     const info = node("button", { className: "us-info", attrs: { type: "button", ["data-" + kind + "-info"]: "", "aria-label": about, "aria-expanded": "false", "aria-controls": rule.id } });
@@ -2799,7 +2799,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       title(tr("signup.askTitle", "Choose your username")),
       note(rename.reason === "NOT_ALLOWED"
         ? tr("signup.askNotAllowed", "Your username, “{name}”, isn't allowed. Choose another one.", { name: rename.current })
-        : tr("signup.askNote", "Usernames are now unique, 3 to 30 characters, with no spaces, accents or ñ. Yours, “{name}”, needs to change.", { name: rename.current })),
+        : tr("signup.askNote", "Usernames are now unique. You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total; spaces, accents, ñ and other symbols are not allowed. Yours, “{name}”, needs to change.", { name: rename.current })),
       withNameRule(field(tr("signup.name", "Username"), "username", input), input),
       save,
       centered(linkButton(tr("signup.askLater", "Not now"), "data-signup-skip")),
@@ -2854,7 +2854,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     }
     const refusals = {
       DISPLAY_NAME_TAKEN: ["signup.nameTaken", "That username is already taken. Try another."],
-      DISPLAY_NAME_FORMAT: ["signup.nameFormat", "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces."],
+      DISPLAY_NAME_FORMAT: ["signup.nameFormat", "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row."],
       NAME_NOT_ALLOWED: ["signup.nameNotAllowed", "That username isn't allowed. Try another."],
     };
     setPanelMessage(msg(...(refusals[result.code] || ["signup.askFailed", "We couldn't save your name. Try again."])), true);
