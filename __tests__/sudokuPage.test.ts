@@ -326,6 +326,33 @@ describe("playing a level", () => {
     expect(again.errors).toEqual([]);
   });
 
+  it("puts the clock away on a tap: it goes on counting, nothing speaks of time, and the phone remembers", async () => {
+    const back = server();
+    const page = await open(back);
+    page.start().click();
+    const [first] = empties();
+    expect(page.node("clock-line").getAttribute("aria-label")).toBe("Hide the clock");
+    page.node("clock-line").click();
+    expect([page.node("clock-line").classList.contains("off"), page.node("clock-line").getAttribute("aria-label")]).toEqual([true, "Show the clock"]);
+    expect(page.text("say")).toBe("Tap a square, then a number.");
+    page.wait(100);
+    page.put(first, wrong(first));
+    expect(page.text("say")).toBe("That number does not go there.");
+
+    const again = await open(back, { ...page.memory(), clock: page.clock, spanish: true });
+    await until(() => again.playing(), "the board on screen");
+    await until(() => again.node("clock-line").getAttribute("aria-label") === "Mostrar el reloj", "the button's name in Spanish");
+    expect(again.node("clock-line").classList.contains("off")).toBe(true);
+    again.node("clock-line").click();
+    expect(again.node("clock-line").classList.contains("off")).toBe(false);
+    expect(again.time()).toEqual(["2:10", "★ 8:00"]); // the 100 seconds and the 30 of the wrong number
+    again.node("clock-line").click();
+    again.solve();
+    await tick();
+    expect(again.text("banner")).toContain("en 2:10.");
+    expect(again.errors).toEqual([]);
+  });
+
   it("keeps small notes, which a right number removes from its row, column and box", async () => {
     const page = await open(server());
     page.start().click();

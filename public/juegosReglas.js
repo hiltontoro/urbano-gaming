@@ -143,7 +143,8 @@
             "Se gana al llenar todo el tablero.",
             "Cada nivel tiene su tiempo. Si terminás dentro de él, ganás una estrella ★; si además no te equivocaste, dos ★★.",
             "Un número equivocado queda en rojo y suma 30 segundos a tu tiempo.",
-            "El reloj corre mientras tenés el tablero a la vista y se detiene si salís."
+            "El reloj corre mientras tenés el tablero a la vista y se detiene si salís.",
+            "Si no querés ver el reloj, tocalo para ocultarlo: el tiempo sigue contando para la estrella."
           ] },
           { title: "Los niveles", lines: [
             "Se abren uno por uno y se van poniendo más difíciles, desde «Fácil» hasta «Maestro».",
@@ -299,7 +300,8 @@
             "You win when the whole board is filled.",
             "Each level has its time. Finish within it for one star ★; with no mistakes as well, two ★★.",
             "A wrong number stays in red and adds 30 seconds to your time.",
-            "The clock runs while you can see the board and stops when you leave."
+            "The clock runs while you can see the board and stops when you leave.",
+            "If you would rather not see the clock, tap it to hide it: the time still counts for the star."
           ] },
           { title: "Levels", lines: [
             "They open one at a time and get harder, from “Easy” to “Master”.",

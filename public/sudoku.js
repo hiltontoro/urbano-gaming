@@ -5,6 +5,7 @@
  * a right one stays, a wrong one shows in red and adds time to the clock. Each level has a time: solving within it wins a
  * star, and without any wrong number too, a second one. What reaches the server when a level is solved is the numbers put,
  * which it puts again, and the clock's seconds, which it takes as told (lib/sudoku/levels.ts).
+ * Who would rather not see the clock taps it away; it goes on counting for the star.
  * It is played with an account: what is left half done on a phone belongs to whoever was signed in.
  * The words are written in English; /puzzleLanguage.js shows them in Spanish.
  */
@@ -18,6 +19,7 @@
   var TICK_MS = 250;
   var BOARDS_KEY = 'urbano.sudoku.boards.'; // + member id: the levels left half done on this phone
   var OPEN_KEY = 'urbano.sudoku.open'; // sessionStorage: the level on screen, to come back to after a reload
+  var HIDDEN_KEY = 'urbano.sudoku.clockHidden'; // this phone's choice not to see the clock
   var AGAIN_MS = 3000; // how long a second tap of «Restart» is waited for
   var TIERS = { easy: 'Easy', medium: 'Medium', hard: 'Hard', expert: 'Expert', master: 'Master' };
 
@@ -56,6 +58,7 @@
   var since = null; // when it last started; null while it is stopped
   var ticking = null;
   var counted = -1; // the last whole second the board was saved at
+  var hidden = read('localStorage', HIDDEN_KEY) === true; // the clock, by the player's choice
   var selected = null;
   var noting = false;
   var againTimer = null;
@@ -157,6 +160,14 @@
   }
   /** 2 within the level's time with no wrong number, 1 within the time, 0 past it. */
   function starsWon() { return total() > level.starSeconds ? 0 : mistakes ? 1 : 2; }
+
+  function nameClock() { $('clock-line').setAttribute('aria-label', hidden ? 'Show the clock' : 'Hide the clock'); }
+  function toggleClock() {
+    hidden = !hidden;
+    write('localStorage', HIDDEN_KEY, hidden ? true : null);
+    nameClock();
+    draw();
+  }
 
   // ---- what a tap does ------------------------------------------------------------------------------------------------------
 
@@ -296,8 +307,9 @@
   function message() {
     if (over) return '';
     if (noting) return 'Notes on: numbers are written small.';
-    if (selected === null) return 'Tap a square, then a number. Finish in time to win the star ★.';
-    if (wrong[selected]) return 'That number does not go there. +30 seconds.';
+    // With the clock away, nothing talks about time until the board is solved.
+    if (selected === null) return hidden ? 'Tap a square, then a number.' : 'Tap a square, then a number. Finish in time to win the star ★.';
+    if (wrong[selected]) return hidden ? 'That number does not go there.' : 'That number does not go there. +30 seconds.';
     return '';
   }
 
@@ -306,7 +318,7 @@
     var late = total() > level.starSeconds;
     setText($('clock'), clockText(total()));
     setText($('goal'), late ? 'No ★' : '★ ' + clockText(level.starSeconds));
-    $('clock-line').className = 'sd-clock' + (late ? ' late' : '');
+    $('clock-line').className = 'sd-clock tile' + (hidden ? ' off' : late ? ' late' : '');
   }
 
   function banner() {
@@ -448,6 +460,8 @@
   $('btn-restart').addEventListener('click', restart);
   $('btn-change').addEventListener('click', leave);
   $('btn-next').addEventListener('click', function () { startLevel(list.numberOf(level.scenarioId) + 1); });
+  $('clock-line').addEventListener('click', toggleClock);
+  nameClock();
   doc.addEventListener('keydown', keyboard);
   // The clock only runs while the board can be seen.
   doc.addEventListener('visibilitychange', function () {

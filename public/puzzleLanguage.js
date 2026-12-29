@@ -63,6 +63,8 @@
     'Easy':'Fácil','Medium':'Intermedio','Hard':'Difícil','Expert':'Experto','Master':'Maestro',
     'Tap a square, then a number. Finish in time to win the star ★.':'Tocá una casilla y después un número. Terminá a tiempo para ganar la estrella ★.',
     'Notes on: numbers are written small.':'Notas activadas: los números se anotan en chiquito.','That number does not go there. +30 seconds.':'Ese número no va ahí. +30 segundos.',
+    'Clock':'Reloj','Hide the clock':'Ocultar el reloj','Show the clock':'Mostrar el reloj',
+    'Tap a square, then a number.':'Tocá una casilla y después un número.','That number does not go there.':'Ese número no va ahí.',
     'No ★':'Sin ★','★★ Two stars: in time and with no mistakes.':'★★ ¡Dos estrellas! A tiempo y sin errores.',
     '★ One star. With no mistakes you get two.':'★ ¡Una estrella! Sin errores son dos.'
   };
