@@ -15,14 +15,14 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-  async function call(method, body) {
+  async function call(method, body, path) {
     try {
       // The sign-in client is declared with const, so it is a global by name but not a property of window.
       var token = await UrbanoAuth.getAccessToken();
       if (!token) return { status: 401, json: null };
       var options = { method: method, headers: { authorization: "Bearer " + token }, cache: "no-store" };
       if (body) { options.headers["content-type"] = "application/json"; options.body = JSON.stringify(body); }
-      var response = await root.fetch(API, options);
+      var response = await root.fetch(API + (path || ""), options);
       return { status: response.status, json: await response.json().catch(function () { return null; }) };
     } catch (error) {
       return { status: 0, json: null };
@@ -105,20 +105,61 @@
     list();
   }
 
-  // ---------- Players' page: under the tournament list ----------
+  // ---------- Players' page: inside «My competitions» and «Available tournaments» ----------
+
+  function card(tournament, note, action) {
+    var box = el("div", { class: "tournament-card", "data-type": "FIFA" });
+    box.appendChild(el("span", { class: "competition-name" }, tournament.name));
+    box.appendChild(el("span", { class: "tournament-kind" },
+      say("FIFA · 1 v 1") + " · " + tournament.registeredCount + " / " + tournament.playerLimit + " " + say("spots taken")));
+    if (tournament.organizerName) box.appendChild(el("span", { class: "tournament-kind" }, say("Organized by") + ": " + tournament.organizerName));
+    if (note) box.appendChild(el("span", { class: "tournament-kind" }, note));
+    box.appendChild(el("a", { href: "/fifa-torneo.html?codigo=" + encodeURIComponent(tournament.code) }, action));
+    return box;
+  }
+
+  function leaveButton(tournament, box) {
+    var button = el("button", { type: "button", class: "tournament-leave" }, say("Leave the tournament"));
+    button.addEventListener("click", async function () {
+      if (!root.confirm(say("Leave this tournament?") + " " + tournament.name)) return;
+      button.disabled = true;
+      var response = await call("DELETE", null, "/" + encodeURIComponent(tournament.code) + "/register");
+      if (response.status === 200) return root.location.reload();
+      button.disabled = false;
+      box.appendChild(el("span", { class: "tournament-kind", role: "status" }, say("Could not leave. Open the tournament and try again.")));
+    });
+    return button;
+  }
 
   function playerPage() {
     var content = doc.getElementById("content");
     if (!content) return;
     async function mount() {
-      var how = content.querySelector("#como-funciona");
-      if (!how || how.parentNode.querySelector("[data-fifa]")) return;
-      var box = el("div", { "data-fifa": "1" });
-      how.parentNode.appendChild(box);
+      var openBox = content.querySelector("[data-fifa-open]");
+      var mineBox = content.querySelector("[data-fifa-mine]");
+      if (!openBox || !mineBox || openBox.hasAttribute("data-asked")) return;
+      openBox.setAttribute("data-asked", "");
       var response = await call("GET");
-      if (response.status !== 200 || !box.isConnected) return;
-      fill(box, say("FIFA tournaments"), response.json.joined.map(function (t) { return link(t, say("You are signed up")); })
-        .concat(response.json.open.map(function (t) { return link(t, say("Open for registration")); })));
+      if (response.status !== 200 || !openBox.isConnected) return;
+      var lists = response.json;
+      var full = function (t) { return t.registeredCount >= t.playerLimit; };
+      // Leaving is offered until the draw; after that the server refuses it.
+      var joined = lists.joined.map(function (t) {
+        var box = card(t, say("You are signed up"), say("See my tournament"));
+        if (!t.drawn) box.appendChild(leaveButton(t, box));
+        return box;
+      });
+      var organized = lists.organized.map(function (t) { return card(t, say("You organize it"), say("Manage")); });
+      mineBox.replaceChildren.apply(mineBox, joined.concat(organized));
+      if (!joined.length && !organized.length) mineBox.appendChild(el("p", { class: "msg" }, say("You have no FIFA tournaments yet.")));
+      openBox.replaceChildren.apply(openBox, lists.open.map(function (t) {
+        return card(t, full(t) ? say("It is full") : say("Open for registration"), full(t) ? say("View") : say("View and sign up"));
+      }));
+      var section = openBox.parentNode;
+      var chosen = section.getAttribute("data-chosen");
+      if (chosen && chosen !== "ALL" && chosen !== "FIFA") Array.prototype.forEach.call(openBox.children, function (c) { c.hidden = true; });
+      var none = section.querySelector("[data-none]");
+      if (none && lists.open.length) none.remove();
     }
     new root.MutationObserver(mount).observe(content, { childList: true, subtree: true });
     mount();

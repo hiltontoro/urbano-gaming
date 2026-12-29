@@ -64,11 +64,35 @@ describe("FIFA inside Competitions", () => {
 
   it("adds the open tournaments under the players' tournament list, once", async () => {
     const { document, calls } = open('<div id="content"></div>');
-    document.getElementById("content")!.innerHTML = '<div><div id="como-funciona"></div></div>';
+    document.getElementById("content")!.innerHTML = '<div><section data-view="mis"><div data-fifa-mine></div></section><section data-view="torneos"><div data-fifa-open></div></section></div>';
     await settle();
-    const links = document.querySelectorAll("[data-fifa] a");
+    const links = document.querySelectorAll("[data-fifa-open] a");
     expect(links).toHaveLength(1);
     expect(links[0].getAttribute("href")).toBe("/fifa-torneo.html?codigo=XYZ789");
     expect(calls).toHaveLength(1);
+  });
+
+  it("lets a signed-up player leave from My competitions, only before the draw", async () => {
+    const source = SCRIPT;
+    for (const [drawn, buttons] of [[false, 1], [true, 0]] as const) {
+      const w = new JSDOM('<div id="content"></div>', { url: "https://gaming.urbanohn.com/competitions.html", runScripts: "outside-only" }).window as any;
+      const calls: string[] = [];
+      w.fetch = async (url: string, options: { method: string }) => {
+        calls.push(options.method + " " + url);
+        return { status: 200, json: async () => ({ organized: [], open: [], joined: [{ code: "ABC234", name: "Copa", playerLimit: 4, registeredCount: 1, organizerName: "Hilton", drawn }] }) };
+      };
+      w.confirm = () => true;
+      w.CompetitionsI18n = { t: (text: string) => text };
+      w.eval('const UrbanoAuth = { getAccessToken: async () => "t" };\n' + source);
+      w.document.getElementById("content").innerHTML = '<section><div data-fifa-mine></div></section><section><div data-fifa-open></div></section>';
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const leave = w.document.querySelectorAll(".tournament-leave");
+      expect(leave.length).toBe(buttons);
+      if (!drawn) {
+        leave[0].click();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        expect(calls).toContain("DELETE /api/gaming/fifa/tournaments/ABC234/register");
+      }
+    }
   });
 });

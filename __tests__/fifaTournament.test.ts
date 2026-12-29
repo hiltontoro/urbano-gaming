@@ -117,7 +117,7 @@ describe("fifa tournament", () => {
 
   it("lists what is open, what this account joined and what it organizes", async () => {
     const { repo, code } = await tournament(1);
-    const brief = [{ code, name: "Copa" }];
+    const brief = [{ code, name: "Copa", playerLimit: 64, registeredCount: 1, hostAuthUserId: HOST, drawn: false }];
     expect(await listFifaTournaments(repo, { authUserId: "x", gamingMemberId: "m1" })).toEqual({ organized: [], joined: brief, open: [] });
     expect(await listFifaTournaments(repo, { authUserId: HOST, gamingMemberId: null })).toEqual({ organized: brief, joined: [], open: brief });
   });

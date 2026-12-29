@@ -261,9 +261,20 @@ export async function listFifaTournaments(repo: FifaRepository, viewer: { authUs
     viewer.gamingMemberId ? repo.listByMember(viewer.gamingMemberId) : Promise.resolve([]),
     repo.listOpen(),
   ]);
-  const brief = (t: FifaTournamentRecord) => ({ code: t.code, name: t.name });
+  const brief = async (t: FifaTournamentRecord) => ({
+    code: t.code,
+    name: t.name,
+    playerLimit: t.playerLimit,
+    registeredCount: (await repo.listEntries(t.tournamentId)).length,
+    hostAuthUserId: t.hostAuthUserId,
+    drawn: t.drawn,
+  });
   const mine = new Set(joined.map((t) => t.tournamentId));
-  return { organized: organized.map(brief), joined: joined.map(brief), open: open.filter((t) => !mine.has(t.tournamentId)).map(brief) };
+  return {
+    organized: await Promise.all(organized.map(brief)),
+    joined: await Promise.all(joined.map(brief)),
+    open: await Promise.all(open.filter((t) => !mine.has(t.tournamentId)).map(brief)),
+  };
 }
 
 /** What a caller is shown. The organizer and the players see the bracket; anyone else only the numbers. */

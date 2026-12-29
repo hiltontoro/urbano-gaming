@@ -767,6 +767,20 @@ describe("a team's join link (UG-CR-GATE-CFM-016A)", () => {
     none.close();
   });
 
+  it("shows the signed-in page one section at a time, chosen from four cards", async () => {
+    const page = openMemberPage({ auth: signedIn(SAM, "Sam"), transport: transportOf(newWorld(memberBase({ list: [] }))), search: "" });
+    await page.settle(() => page.$$(".hub-card").length === 4, "the cards");
+    const shown = () => (page.$$("#content [data-view]") as HTMLElement[]).filter((n) => !n.hidden).map((n) => n.getAttribute("data-view"));
+    expect(shown()).toEqual(["home", "home"]);
+    for (const [index, view] of ["mis", "torneos", "equipo", "agenda"].entries()) {
+      page.click((page.$$(".hub-card") as HTMLElement[])[index]);
+      expect(shown()).toEqual([view]);
+    }
+    page.click((page.$$("[data-view=agenda] .hub-back") as HTMLElement[])[0]);
+    expect(shown()).toEqual(["home", "home"]);
+    page.close();
+  });
+
   it("37. a session change drops the card with the rest; an answer for the previous member that arrives late is never shown", async () => {
     const world = newWorld(memberBase());
     const gate = defer<any>();

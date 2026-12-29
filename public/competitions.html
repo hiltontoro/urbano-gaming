@@ -474,14 +474,66 @@ function readRegistrationState(competitionId) {
 
 function buildHowItWorks() {
   // The Home's "Descubrí más" points at #como-funciona (signed in or not).
-  return el(`<div class="card" id="como-funciona">
-    <h2>How it works</h2>
+  return el(`<div class="card hub-hero" id="como-funciona">
+    <img class="hub-photo" src="/assets/home/urbano-competitions.webp" alt="" width="1280" height="720" />
+    <h2>Competitions</h2>
+    <p class="msg">Sign up for tournaments, build your team and follow your matches.</p>
     <ol class="how-steps">
-      <li>Join a team, or create your own.</li>
-      <li>Apply with your team to an available tournament.</li>
-      <li>Play your matches and follow the results.</li>
+      <li>Join a team or create one and invite your friends to play in team tournaments.</li>
+      <li>For virtual tournaments, choose your console and gamertag and look for open tournaments to sign up.</li>
+      <li>Once you are signed up, open My competitions to get into your tournaments.</li>
     </ol>
   </div>`);
+}
+
+// The sections of the signed-in page, one at a time, chosen by the address's # so the phone's back button works.
+const HUB_VIEWS = ["mis", "torneos", "equipo", "agenda"];
+function showHubView() {
+  const asked = window.location.hash.slice(1);
+  const view = HUB_VIEWS.indexOf(asked) === -1 ? "home" : asked;
+  for (const node of content.querySelectorAll("[data-view]")) node.hidden = node.getAttribute("data-view") !== view;
+}
+window.addEventListener("hashchange", showHubView);
+window.addEventListener("popstate", showHubView);
+function openHubView(view) {
+  window.history.pushState(null, "", window.location.pathname + window.location.search + (view ? "#" + view : ""));
+  showHubView();
+  window.scrollTo(0, 0);
+}
+
+function buildHubCards() {
+  const nav = el(`<div class="hub-cards" data-view="home">
+    <button type="button" class="hub-card" data-open="mis"><strong>My competitions</strong><span>What you signed up for and what you organize.</span></button>
+    <button type="button" class="hub-card" data-open="torneos"><strong>Available tournaments</strong><span>Find a tournament and sign up.</span></button>
+    <button type="button" class="hub-card" data-open="equipo"><strong>My team</strong><span>Create your team, see the roster, send invitations.</span></button>
+    <button type="button" class="hub-card" data-open="agenda"><strong>Schedule</strong><span>When you play.</span></button>
+  </div>`);
+  for (const card of nav.querySelectorAll("[data-open]")) card.addEventListener("click", () => openHubView(card.getAttribute("data-open")));
+  return nav;
+}
+
+function buildHubSection(view) {
+  const section = el(`<section data-view="${view}"><button type="button" class="hub-back">← Competitions</button></section>`);
+  section.querySelector(".hub-back").addEventListener("click", () => openHubView(""));
+  return section;
+}
+
+/** All / FIFA / Soccer over the tournament cards. FIFA's cards arrive later and read the chosen filter from the section. */
+function buildHubFilters(section) {
+  const bar = el(`<div class="hub-filters">
+    <button type="button" data-filter="ALL" aria-pressed="true">All</button>
+    <button type="button" data-filter="FIFA" aria-pressed="false">FIFA</button>
+    <button type="button" data-filter="SOCCER" aria-pressed="false">Soccer</button>
+  </div>`);
+  for (const chip of bar.querySelectorAll("[data-filter]")) {
+    chip.addEventListener("click", () => {
+      const filter = chip.getAttribute("data-filter");
+      section.setAttribute("data-chosen", filter);
+      for (const other of bar.querySelectorAll("[data-filter]")) other.setAttribute("aria-pressed", other === chip ? "true" : "false");
+      for (const card of section.querySelectorAll("[data-type]")) card.hidden = filter !== "ALL" && card.getAttribute("data-type") !== filter;
+    });
+  }
+  return bar;
 }
 
 async function renderCompetitionList() {
@@ -502,15 +554,41 @@ async function renderCompetitionList() {
   // Founder, 2026-12-14: how it works, then the member's team, then the tournaments. Cancelled ones are not listed (nothing is deleted).
   const competitions = ((res.json && res.json.competitions) || []).filter((c) => c.state !== "CANCELLED_WITHOUT_CHAMPION");
   const wrap = el(`<div></div>`);
-  wrap.appendChild(buildHowItWorks());
+  const hero = buildHowItWorks();
+  hero.setAttribute("data-view", "home");
+  wrap.appendChild(hero);
+  wrap.appendChild(buildHubCards());
+
+  const mine = buildHubSection("mis");
+  mine.appendChild(el(`<h2>My competitions</h2>`));
+  mine.appendChild(el(`<div data-fifa-mine></div>`));
+  mine.appendChild(el(`<p class="msg">Your soccer tournaments are in My team.</p>`));
+  const toTeam = el(`<button type="button" class="btn-secondary">My team</button>`);
+  toTeam.addEventListener("click", () => openHubView("equipo"));
+  mine.appendChild(toTeam);
+  wrap.appendChild(mine);
+
+  const team = buildHubSection("equipo");
+  team.appendChild(el(`<h2>My team</h2>`));
+  team.appendChild(el(`<p class="msg">Only soccer is played in teams. FIFA needs no team.</p>`));
   const teamSlot = el(`<div></div>`);
-  wrap.appendChild(teamSlot);
-  wrap.appendChild(el(`<h2>Available tournaments</h2>`));
+  team.appendChild(teamSlot);
+  wrap.appendChild(team);
+
+  const agenda = buildHubSection("agenda");
+  agenda.appendChild(el(`<h2>Schedule</h2>`));
+  agenda.appendChild(el(`<div class="empty-state">Soon you will see here when you play.</div>`));
+  wrap.appendChild(agenda);
+
+  const open = buildHubSection("torneos");
+  open.appendChild(el(`<h2>Available tournaments</h2>`));
+  open.appendChild(buildHubFilters(open));
+  wrap.appendChild(open);
   // Private, invitation-only tournaments are not listed to people who were not invited, so this speaks only of what is available to this member.
-  if (competitions.length === 0) wrap.appendChild(el(`<div class="empty-state">There are no tournaments available yet.</div>`));
+  if (competitions.length === 0) open.appendChild(el(`<div class="empty-state" data-none>There are no tournaments available yet.</div>`));
   for (const c of competitions) {
-    const row = el(`<button type="button" class="team-row">
-      <span class="competition-name"></span>
+    const row = el(`<button type="button" class="team-row tournament-card" data-type="SOCCER">
+      <span><span class="competition-name"></span><span class="tournament-kind">Soccer · played in teams</span></span>
       <span class="status-pill ${c.state === "COMPLETE" ? "good" : ""}">${humanizeState("competition", c.state)}</span>
     </button>`);
     row.querySelector(".competition-name").textContent = c.name;
@@ -526,11 +604,15 @@ async function renderCompetitionList() {
       setIntentInUrl(c.publicCode, null);
       renderApp();
     });
-    wrap.appendChild(row);
+    open.appendChild(row);
   }
+  open.appendChild(el(`<div data-fifa-open></div>`));
   // A visitor who came by a join link sees the team surface first.
   if (currentJoinCode) mountTeamEntries(wrap, null, wrap.firstChild);
   else mountTeamEntries(teamSlot, null);
+  const asked = window.location.hash.slice(1);
+  const view = HUB_VIEWS.indexOf(asked) === -1 ? "home" : asked;
+  for (const node of wrap.querySelectorAll("[data-view]")) node.hidden = node.getAttribute("data-view") !== view;
   return wrap;
 }
 
@@ -613,7 +695,10 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   wrap.appendChild(el(`<a class="back-link" style="padding:0;margin:0 0 14px;" id="back-to-list">← All competitions</a>`));
   wrap.querySelector("#back-to-list").addEventListener("click", () => {
     currentCompetitionId = null; currentCompetitionCode = null; currentTeamId = null; currentTeamCode = null;
-    clearIntentFromUrl(); renderApp();
+    clearIntentFromUrl();
+    // Back to the list the tournament was opened from, not to the cover.
+    window.history.replaceState(null, "", window.location.pathname + window.location.search + "#torneos");
+    renderApp();
   });
 
   const headerCard = el(`<div class="card accent">

@@ -4,6 +4,7 @@ import { fifaFailure, fifaRequest, jsonBody } from "@/lib/gaming/fifa/http";
 import { mayOpenTournamentTable } from "@/lib/gaming/poker/tournamentOrganizer";
 import { buildCompetitionsRepo, isCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { hasOrganizerAccess } from "@/lib/gaming/competitions/administration";
+import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
 
 export const dynamic = "force-dynamic";
 
@@ -13,9 +14,17 @@ export async function GET(request: Request) {
   if ("refusal" in context) return context.refusal;
   try {
     const member = await context.member();
-    return NextResponse.json(
-      await listFifaTournaments(context.repo, { authUserId: context.authUserId, gamingMemberId: member?.gamingMemberId ?? null })
-    );
+    const lists = await listFifaTournaments(context.repo, { authUserId: context.authUserId, gamingMemberId: member?.gamingMemberId ?? null });
+    // The organizer goes out by display name, never by account id.
+    const members = new SupabaseGamingRepository(context.url, context.serviceKey);
+    const names = new Map<string, Promise<string | null>>();
+    const nameOf = (authUserId: string) => {
+      if (!names.has(authUserId)) names.set(authUserId, members.resolveGamingMemberByAuthUserId(authUserId).then((m) => m?.displayName ?? null));
+      return names.get(authUserId)!;
+    };
+    const shown = (list: typeof lists.open) =>
+      Promise.all(list.map(async ({ hostAuthUserId, ...rest }) => ({ ...rest, organizerName: await nameOf(hostAuthUserId) })));
+    return NextResponse.json({ organized: await shown(lists.organized), joined: await shown(lists.joined), open: await shown(lists.open) });
   } catch (err) {
     return fifaFailure(err, "LIST_FIFA_TOURNAMENTS");
   }
