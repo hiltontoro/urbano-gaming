@@ -77,6 +77,14 @@ describe("GET /api/gaming/member says when the username has to change", () => {
     return (await response.json()).gamingMember;
   };
 
+  it("is private and never cached, signed in or not", async () => {
+    reset("juanp");
+    for (const headers of [{ authorization: "Bearer synthetic-A" }, {}]) {
+      const response = await getMember(request("/api/gaming/member", { headers }));
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+  });
+
   it.each(["Juan Pérez", "Muñoz", "yo", "a..b"])("asks «%s» for another: it breaks the rule", async (name) => {
     expect((await read(name)).usernameRequired).toBe("RULE");
   });

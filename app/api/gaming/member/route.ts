@@ -20,6 +20,9 @@ function getSupabaseCredentials(): { url: string; serviceKey: string } | null {
   return { url, serviceKey };
 }
 
+// One person's answer: no cache keeps it, and two tabs asking at once do not wait for each other.
+const PRIVATE = { "Cache-Control": "private, no-store" };
+
 /**
  * GET /api/gaming/member — RESOLVE_GAMING_MEMBER.
  *
@@ -36,7 +39,7 @@ export async function GET(request: Request) {
   if (!credentials) {
     return NextResponse.json(
       { error: "Server misconfiguration: Supabase credentials not set." },
-      { status: 500 }
+      { status: 500, headers: PRIVATE }
     );
   }
 
@@ -57,12 +60,12 @@ export async function GET(request: Request) {
   if (authState.status === "guest" || authState.status === "invalid_token") {
     return NextResponse.json(
       { error: "A valid Authorization header is required." },
-      { status: 401 }
+      { status: 401, headers: PRIVATE }
     );
   }
 
   if (authState.status === "profile_incomplete") {
-    return NextResponse.json({ gamingMember: null }, { status: 200 });
+    return NextResponse.json({ gamingMember: null }, { status: 200, headers: PRIVATE });
   }
 
   // An account keeps working with the name it has; this only tells the sign-in window to ask for one that follows the rules.
@@ -76,7 +79,7 @@ export async function GET(request: Request) {
   const asked = repeated ? { usernameRequired: "REPEATED", repeatedNameKey: displayNameKey(name) }
     : problem ? { usernameRequired: problem === "NAME_NOT_ALLOWED" ? "NOT_ALLOWED" : "RULE" } : null;
 
-  return NextResponse.json({ gamingMember: { ...gamingMember, ...asked } }, { status: 200 });
+  return NextResponse.json({ gamingMember: { ...gamingMember, ...asked } }, { status: 200, headers: PRIVATE });
 }
 
 /**

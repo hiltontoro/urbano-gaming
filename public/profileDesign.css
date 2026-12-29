@@ -60,6 +60,17 @@ body.ug-site .profile-quiet-button { background:none;color:#e7ddea;border:0;min-
 .profile-status { color:#b5d0bc;font-size:11px;margin:12px 0 0; }
 .profile-account-status:not(:empty) { padding:0 28px 20px; }
 .profile-photo-actions { display:flex;gap:8px;flex-wrap:wrap; }
+/* The username has its own step, apart from the form: see profileEditor.js. */
+.profile-username { padding:24px 28px 0; }
+.profile-username[hidden],.profile-username [hidden] { display:none !important; }
+.profile-username-row { display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid #2a282f; }
+.profile-username-value { font-size:16px;font-weight:700;overflow-wrap:anywhere; }
+.profile-username-locked { color:#a19aa9;font-size:11px;margin:6px 0 0; }
+.profile-username-panel { margin-top:16px;padding:18px;border:1px solid #6d4f91;border-radius:14px;background:#19131f; }
+.profile-username-panel label { font-size:11px;color:#a19aa9;display:block;margin:0 0 6px; }
+.profile-username-hint { color:#a19aa9;font-size:10px;line-height:1.6;margin:8px 0 0; }
+.profile-username-warning { margin:14px 0 16px;padding-left:18px;font-size:12px;line-height:1.7;color:#ead8ff; }
+.profile-username-actions { display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap; }
 .profile-card-inside .msg { font-size:12px;line-height:1.6; }
 .profile-redesign button:focus-visible,.profile-summary:focus-visible,.profile-link-action:focus-visible { outline:2px solid #d2b1fa;outline-offset:4px; }
 .profile-redesign button:disabled { opacity:.5;cursor:default; }
@@ -77,6 +88,8 @@ body.ug-site .profile-quiet-button { background:none;color:#e7ddea;border:0;min-
  .profile-summary { padding:19px 20px; }
  .profile-card-inside { padding:0 20px 20px; }
  .profile-edit-fields { padding:20px;gap:16px;grid-template-columns:1fr; }
+ .profile-username { padding:20px 20px 0; }
+ .profile-username-status:not(:empty) { padding:0 20px 20px; }
  .profile-summary-copy>span { font-size:10px; }
  .profile-text-input { font-size:16px; }
 }
