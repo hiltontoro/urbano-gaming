@@ -1,0 +1,228 @@
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { FifaPhotoStore, FifaRepository } from "./repository";
+import {
+  FifaCodeCollisionError,
+  FifaRegistrationClosedError,
+  FifaTournamentFullError,
+  FifaTournamentNotFoundError,
+  type FifaGamertag,
+  type FifaReport,
+  type FifaResult,
+  type FifaTournamentRecord,
+} from "./types";
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+function toRecord(row: any): FifaTournamentRecord {
+  return {
+    tournamentId: row.tournament_id,
+    code: row.code,
+    hostAuthUserId: row.host_auth_user_id,
+    name: row.name,
+    playerLimit: row.player_limit,
+    drawn: row.drawn,
+    version: row.version,
+    createdAt: row.created_at,
+  };
+}
+
+function known(message: string): Error | null {
+  if (message.includes("FIFA_TOURNAMENT_NOT_FOUND")) return new FifaTournamentNotFoundError();
+  if (message.includes("FIFA_TOURNAMENT_FULL")) return new FifaTournamentFullError();
+  if (message.includes("FIFA_TOURNAMENT_CLOSED")) return new FifaRegistrationClosedError();
+  return null;
+}
+
+/** Server only (service role). The tables are in 20261231140000_fifa_tournaments.sql. */
+export class SupabaseFifaRepository implements FifaRepository {
+  private client: SupabaseClient;
+  constructor(url: string, serviceKey: string) {
+    this.client = createClient(url, serviceKey, { auth: { persistSession: false } });
+  }
+
+  private async rpc(name: string, args: Record<string, unknown>): Promise<any> {
+    const { data, error } = await this.client.rpc(name, args);
+    if (error) throw known(error.message) ?? new Error(`${name} failed: ${error.message}`);
+    return data;
+  }
+
+  async create(record: FifaTournamentRecord) {
+    const { error } = await this.client.from("fifa_tournaments").insert({
+      tournament_id: record.tournamentId,
+      code: record.code,
+      host_auth_user_id: record.hostAuthUserId,
+      name: record.name,
+      player_limit: record.playerLimit,
+    });
+    if (error?.code === "23505") throw new FifaCodeCollisionError();
+    if (error) throw new Error(`create fifa tournament failed: ${error.message}`);
+  }
+
+  async getByCode(code: string) {
+    const { data, error } = await this.client.from("fifa_tournaments").select("*").eq("code", code).maybeSingle();
+    if (error) throw new Error(`read fifa tournament failed: ${error.message}`);
+    return data ? toRecord(data) : null;
+  }
+
+  async listByHost(hostAuthUserId: string) {
+    const { data, error } = await this.client
+      .from("fifa_tournaments")
+      .select("*")
+      .eq("host_auth_user_id", hostAuthUserId)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw new Error(`list fifa tournaments failed: ${error.message}`);
+    return (data ?? []).map(toRecord);
+  }
+
+  async listOpen() {
+    const { data, error } = await this.client
+      .from("fifa_tournaments")
+      .select("*")
+      .eq("drawn", false)
+      .order("created_at", { ascending: false })
+      .limit(20);
+    if (error) throw new Error(`list open fifa tournaments failed: ${error.message}`);
+    return (data ?? []).map(toRecord);
+  }
+
+  async listByMember(gamingMemberId: string) {
+    const { data, error } = await this.client
+      .from("fifa_tournament_entries")
+      .select("fifa_tournaments(*)")
+      .eq("gaming_member_id", gamingMemberId)
+      .order("registered_at", { ascending: false })
+      .limit(20);
+    if (error) throw new Error(`list joined fifa tournaments failed: ${error.message}`);
+    return (data ?? []).map((row: any) => toRecord(row.fifa_tournaments));
+  }
+
+  async listEntries(tournamentId: string) {
+    const { data, error } = await this.client
+      .from("fifa_tournament_entries")
+      .select("gaming_member_id, display_name, registered_at, draw_position")
+      .eq("tournament_id", tournamentId)
+      .order("registered_at", { ascending: true });
+    if (error) throw new Error(`list fifa entries failed: ${error.message}`);
+    return (data ?? []).map((row: any) => ({
+      gamingMemberId: row.gaming_member_id,
+      displayName: row.display_name,
+      registeredAt: row.registered_at,
+      drawPosition: row.draw_position,
+    }));
+  }
+
+  async listResults(tournamentId: string): Promise<FifaResult[]> {
+    const { data, error } = await this.client
+      .from("fifa_tournament_results")
+      .select("round, match_number, goals_a, goals_b, penalties_a, penalties_b")
+      .eq("tournament_id", tournamentId);
+    if (error) throw new Error(`list fifa results failed: ${error.message}`);
+    return (data ?? []).map((row: any) => ({
+      round: row.round,
+      match: row.match_number,
+      goalsA: row.goals_a,
+      goalsB: row.goals_b,
+      penaltiesA: row.penalties_a,
+      penaltiesB: row.penalties_b,
+    }));
+  }
+
+  async getGamertags(gamingMemberIds: string[]) {
+    const found = new Map<string, FifaGamertag>();
+    if (!gamingMemberIds.length) return found;
+    const { data, error } = await this.client.from("fifa_gamertags").select("*").in("gaming_member_id", gamingMemberIds);
+    if (error) throw new Error(`read gamertags failed: ${error.message}`);
+    for (const row of data ?? []) found.set(row.gaming_member_id, { platform: row.platform, gamertag: row.gamertag });
+    return found;
+  }
+  async saveGamertag(gamingMemberId: string, gamertag: FifaGamertag) {
+    const { error } = await this.client
+      .from("fifa_gamertags")
+      .upsert({ gaming_member_id: gamingMemberId, ...gamertag, updated_at: new Date().toISOString() });
+    if (error) throw new Error(`save gamertag failed: ${error.message}`);
+  }
+  async listReports(tournamentId: string): Promise<FifaReport[]> {
+    const { data, error } = await this.client.from("fifa_tournament_reports").select("*").eq("tournament_id", tournamentId);
+    if (error) throw new Error(`list fifa reports failed: ${error.message}`);
+    return (data ?? []).map((row: any) => ({
+      round: row.round,
+      match: row.match_number,
+      gamingMemberId: row.gaming_member_id,
+      opponentMemberId: row.opponent_member_id,
+      goalsA: row.goals_a,
+      goalsB: row.goals_b,
+      penaltiesA: row.penalties_a,
+      penaltiesB: row.penalties_b,
+      photoPath: row.photo_path,
+    }));
+  }
+  async saveReport(input: { tournamentId: string; version: number; report: FifaReport; confirm: boolean }) {
+    const { report } = input;
+    return (await this.rpc("save_fifa_report", {
+      p_tournament_id: input.tournamentId,
+      p_version: input.version,
+      p_round: report.round,
+      p_match: report.match,
+      p_gaming_member_id: report.gamingMemberId,
+      p_opponent_member_id: report.opponentMemberId,
+      p_goals_a: report.goalsA,
+      p_goals_b: report.goalsB,
+      p_penalties_a: report.penaltiesA,
+      p_penalties_b: report.penaltiesB,
+      p_photo_path: report.photoPath,
+      p_confirm: input.confirm,
+    })) === true;
+  }
+
+  async register(input: { tournamentId: string; gamingMemberId: string; displayName: string }) {
+    await this.rpc("register_fifa_tournament", {
+      p_tournament_id: input.tournamentId,
+      p_gaming_member_id: input.gamingMemberId,
+      p_display_name: input.displayName,
+    });
+  }
+  async unregister(input: { tournamentId: string; gamingMemberId: string }) {
+    await this.rpc("unregister_fifa_tournament", { p_tournament_id: input.tournamentId, p_gaming_member_id: input.gamingMemberId });
+  }
+  async saveDraw(input: { tournamentId: string; version: number; memberIds: string[] }) {
+    return (await this.rpc("draw_fifa_tournament", {
+      p_tournament_id: input.tournamentId,
+      p_version: input.version,
+      p_member_ids: input.memberIds,
+    })) === true;
+  }
+  async saveResult(input: { tournamentId: string; version: number; result: FifaResult }) {
+    const { result } = input;
+    return (await this.rpc("save_fifa_result", {
+      p_tournament_id: input.tournamentId,
+      p_version: input.version,
+      p_round: result.round,
+      p_match: result.match,
+      p_goals_a: result.goalsA,
+      p_goals_b: result.goalsB,
+      p_penalties_a: result.penaltiesA,
+      p_penalties_b: result.penaltiesB,
+    })) === true;
+  }
+}
+
+/** Kept in the database (base64 over the wire), where a scheduled job deletes them 30 days after the tournament. */
+export class SupabaseFifaPhotoStore implements FifaPhotoStore {
+  private client: SupabaseClient;
+  constructor(url: string, serviceKey: string) {
+    this.client = createClient(url, serviceKey, { auth: { persistSession: false } });
+  }
+  async save(path: string, jpeg: Uint8Array) {
+    const { error } = await this.client.rpc("save_fifa_photo", { p_path: path, p_data: Buffer.from(jpeg).toString("base64") });
+    if (error) throw new Error(`save fifa photo failed: ${error.message}`);
+  }
+  async load(path: string) {
+    const { data, error } = await this.client.rpc("read_fifa_photo", { p_path: path });
+    if (error) throw new Error(`read fifa photo failed: ${error.message}`);
+    return typeof data === "string" ? new Uint8Array(Buffer.from(data, "base64")) : null;
+  }
+  async remove(path: string) {
+    const { error } = await this.client.from("fifa_report_photos").delete().eq("photo_path", path);
+    if (error) throw new Error(`remove fifa photo failed: ${error.message}`);
+  }
+}

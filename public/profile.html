@@ -187,6 +187,12 @@
 
   /* The shared glow (public/glow.css, Founder 2026-12-13). */
   .card { background-image: var(--ug-glow-bg); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+  .pt-card { border: 1px solid var(--ug-glow-border); border-radius: 16px; padding: 16px; margin: 16px 0 0; }
+  .pt-card h2 { margin: 0 0 8px; font-size: 18px; }
+  .pt-card label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 14px; }
+  .pt-card input, .pt-card select { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ug-glow-border); background: var(--bg-card); color: inherit; }
+  .pt-card button { font: inherit; font-weight: 700; margin: 12px 0 0; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--ug-glow-border); background: var(--bg-card); color: inherit; cursor: pointer; }
+  .pt-note { opacity: .75; font-size: 14px; }
 </style>
 <link rel="stylesheet" href="/publicPages.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
@@ -471,6 +477,7 @@
 </script>
 <script src="/urbanoAuth.js"></script>
 <script src="/profileEditor.js?v=profile-d-20261224"></script>
+<script src="/fifaGamertag.js"></script>
 <script>
 UrbanoAuth.attachSignInButton(
   document.getElementById("btn-signin"),
@@ -828,6 +835,7 @@ function renderProfile(profile, mine) {
   const wantsPoker = window.location.hash === POKER_HASH;
   body.replaceChildren(collapsible(t("profile.heading"),info,true),collapsible(t("profile.part.heading"),participations,wantsPoker));
   if (window.UrbanoProfileEditor) window.UrbanoProfileEditor.mount(editor, profile);
+  if (window.FifaGamertagCard) { const gamertag = document.createElement("div"); body.append(gamertag); window.FifaGamertagCard.mount(gamertag); }
   loadParticipations(participationsHost, mine);
   const pokerLoaded = loadPokerHistory(pokerHost, mine);
   if (wantsPoker) {
