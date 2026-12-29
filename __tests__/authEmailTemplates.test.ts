@@ -3,20 +3,22 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { linkSection } from "../supabase/email-templates/build.mjs";
 
 /**
  * The branded Spanish authentication emails (supabase/email-templates). They are
  * installed by hand in the Supabase dashboard, so this suite pins the contract
- * that a person pasting them in cannot see: the one-time code and the alternate
- * link are present and used the same way in both messages, no code length is
- * promised, the required sentences are there, nothing is claimed before
+ * that a person pasting them in cannot see: the one-time code is there once, the
+ * alternate link is used the same way in the two messages that have one, the
+ * password message has none, no code length is promised, the required sentences are there, nothing is claimed before
  * verification, nothing is promised that this product has not authorized, and the
  * markup is email-safe and survives blocked images.
  */
 
 const ROOT = join(__dirname, "..");
 const DIR = join(ROOT, "supabase", "email-templates");
-const NAMES = ["confirmation", "magic_link"] as const;
+const NAMES = ["confirmation", "magic_link", "recovery"] as const;
+const LINKED = ["confirmation", "magic_link"] as const; // the password message carries the code and no link
 
 const read = (file: string) => readFileSync(join(DIR, file), "utf8");
 const html = (n: (typeof NAMES)[number]) => read(`${n}.html`);
@@ -54,13 +56,6 @@ describe.each(NAMES)("%s: the verification mechanism", (name) => {
     expect(h).toMatch(/\.code \{[^}]*user-select:all/);
   });
 
-  it("keeps the confirmation link as the alternate action, as one real link", () => {
-    const h = html(name);
-    const hrefs = [...h.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
-    expect(hrefs).toEqual(["{{ .ConfirmationURL }}"]);
-    expect(txt(name).split("{{ .ConfirmationURL }}")).toHaveLength(2);
-  });
-
   it("uses only the Supabase variables it is meant to use", () => {
     for (const body of [html(name), txt(name)]) {
       for (const variable of body.match(/\{\{[^}]*\}\}/g) ?? []) expect(ALLOWED_VARIABLES.has(variable), variable).toBe(true);
@@ -68,10 +63,41 @@ describe.each(NAMES)("%s: the verification mechanism", (name) => {
   });
 
   it("never states or limits the code length (the project decides it: 8 digits in Production)", () => {
-    for (const body of [html(name), txt(name), subjects["Confirm sign up"], subjects["Magic Link"]]) {
+    for (const body of [html(name), txt(name), ...Object.values(subjects)]) {
       expect(body).not.toMatch(/\b\d+\s*[- ]?\s*(d[ií]gitos?|digits?|caracteres)\b/i);
       expect(body).not.toMatch(/\b(cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(d[ií]gitos?|n[uú]meros)\b/i);
       expect(body).not.toMatch(/maxlength|pattern=/i);
+    }
+  });
+});
+
+describe.each(LINKED)("%s: the alternate link", (name) => {
+  it("keeps the confirmation link as the alternate action, as one real link", () => {
+    const h = html(name);
+    const hrefs = [...h.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual(["{{ .ConfirmationURL }}"]);
+    expect(txt(name).split("{{ .ConfirmationURL }}")).toHaveLength(2);
+  });
+});
+
+describe("recovery: the code and no link", () => {
+  it("has no link, button or link variable anywhere: the app asks for the code on its own screen", () => {
+    for (const body of [html("recovery"), txt("recovery")]) {
+      expect(body).not.toMatch(/ConfirmationURL|TokenHash|RedirectTo|<a\b|href=/i);
+      expect(body).not.toMatch(/enlace/i);
+      // nor an address written as text, which mail programs turn into a link (the logo's source is the one address)
+      expect(body.replace(/<img\b[^>]*>/g, "")).not.toMatch(/https?:|www\.|\{\{ \.SiteURL \}\}|\.(com|app)\b/i);
+    }
+  });
+
+  it("says it is for a new password, not a sign-up or a sign-in, and that nothing changes by itself", () => {
+    for (const body of [html("recovery"), txt("recovery"), subjects["Reset Password"]]) {
+      expect(body).toMatch(/contraseña/i);
+      expect(body).not.toMatch(/bienvenid|registro|verific|c[oó]digo de acceso|entrar a tu cuenta/i);
+    }
+    for (const body of [html("recovery"), txt("recovery")]) {
+      expect(body).toContain("contraseña nueva");
+      expect(body).toContain("Tu cuenta sigue igual.");
     }
   });
 });
@@ -80,15 +106,15 @@ describe.each(NAMES)("%s: the required wording", (name) => {
   it("includes the required ignore sentence verbatim, the expiry, and the never-share warning", () => {
     for (const body of [html(name), txt(name)]) {
       expect(body).toContain("Si no lo solicitaste, podés ignorar este correo.");
-      expect(body).toContain("vencen en 1 hora");
-      expect(body).toContain("solo se pueden usar una vez");
+      expect(body).toMatch(/vencen? en 1 hora/);
+      expect(body).toMatch(/solo se pueden? usar una vez/);
       expect(body).toContain("Nunca compartás este código con nadie");
     }
   });
 
   it("is transactional: nothing promised that this product has not authorized, no marketing", () => {
     const forbidden = /cup[oó]n|oferta|descuento|gratis|premio|puntos|\bxp\b|recompensa|ganar|ganaste|promoci[oó]n|beneficio|suscr[ií]b|bolet[ií]n|newsletter|consentimiento|marketing|publicidad|sorteo|regalo/i;
-    for (const body of [html(name), txt(name), subjects["Confirm sign up"], subjects["Magic Link"]]) {
+    for (const body of [html(name), txt(name), ...Object.values(subjects)]) {
       expect(body.replace(/<style[\s\S]*?<\/style>/g, "")).not.toMatch(forbidden);
     }
   });
@@ -99,12 +125,13 @@ describe.each(NAMES)("%s: the required wording", (name) => {
   });
 
   it("speaks in voseo throughout, as Brandbook v2.0 requires, with no tú forms left", () => {
-    for (const body of [html(name), txt(name), subjects["Confirm sign up"], subjects["Magic Link"]]) {
+    for (const body of [html(name), txt(name), ...Object.values(subjects)]) {
       expect(body).not.toMatch(/\b(ingresa|usa|prefieres|puedes|compartas|pides|respondas|copia|pega|escribe|verifica|confirma|entra|solicita)\b/i);
       expect(body).not.toMatch(/\b(ingreses|uses|pidas)\b/i); // tú subjunctives
     }
-    for (const body of [html(name), txt(name)]) {
-      for (const form of ["Ingresá", "Preferís", "podés", "compartás", "pedís", "respondás"]) expect(body, form).toContain(form);
+    const forms = ["Ingresá", "podés", "compartás", "pedís", "respondás", ...(name === "recovery" ? ["Usá"] : ["Preferís"])];
+    for (const body of name === "recovery" ? [html(name)] : [html(name), txt(name)]) {
+      for (const form of forms) expect(body, form).toContain(form);
     }
   });
 });
@@ -126,8 +153,8 @@ describe("registration versus returning-user wording", () => {
   });
 
   it("subjects are distinct, short enough for a phone, carry the brand, and map to the two Supabase templates", () => {
-    expect(Object.keys(subjects).sort()).toEqual(["Confirm sign up", "Magic Link"]);
-    expect(subjects["Confirm sign up"]).not.toBe(subjects["Magic Link"]);
+    expect(Object.keys(subjects).sort()).toEqual(["Confirm sign up", "Magic Link", "Reset Password"]);
+    expect(new Set(Object.values(subjects)).size).toBe(3);
     for (const s of Object.values(subjects)) {
       expect(s.length).toBeLessThanOrEqual(48);
       expect(s).toContain("URBANO Gaming");
@@ -135,9 +162,17 @@ describe("registration versus returning-user wording", () => {
     }
   });
 
-  it("both messages share one skeleton: only the words differ", () => {
-    const skeleton = (s: string) => s.replace(/>[^<]+</g, "><").replace(/\s+/g, " ").replace(/<title>.*?<\/title>/, "");
+  const skeleton = (s: string) => s.replace(/>[^<]+</g, "><").replace(/\s+/g, " ").replace(/<title>.*?<\/title>/, "");
+
+  it("the two messages with a link share one skeleton: only the words differ", () => {
     expect(skeleton(html("confirmation"))).toBe(skeleton(html("magic_link")));
+  });
+
+  it("the password message is that same skeleton without the link part", () => {
+    const part = linkSection("confirmation");
+    expect(html("confirmation")).toContain(part);
+    expect(part).toContain("{{ .ConfirmationURL }}");
+    expect(skeleton(html("recovery"))).toBe(skeleton(html("confirmation").replace(part, "")));
   });
 });
 
@@ -164,7 +199,7 @@ describe.each(NAMES)("%s: email-safe markup and blocked images", (name) => {
     const withoutImages = h().replace(/<img\b[^>]*>/g, "");
     expect(withoutImages).toContain(">GAMING<");
     expect(withoutImages).toContain("{{ .Token }}");
-    expect(withoutImages).toContain("{{ .ConfirmationURL }}");
+    if (name !== "recovery") expect(withoutImages).toContain("{{ .ConfirmationURL }}");
     expect(h()).toMatch(/<img[^>]*alt="URBANO"[^>]*color:#F5F1E8/);
   });
 
