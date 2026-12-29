@@ -306,7 +306,7 @@ function expectHomeSnapshotReadsThePage(snapshot: ReturnType<typeof homeSnapshot
   expect(snapshot.panels).toHaveLength(5); // Score, Trivia, Voting, Poker, informational Tickets
   expect(snapshot.play.tabs).toHaveLength(3);
   expect(snapshot.play.lines).toHaveLength(3);
-  expect(snapshot.play.games).toHaveLength(17); // Papelitos, Impostor, Pizarrazo, Confesiones, Pura Paja, Math, Ajedrez, Tic Tac Toe, Quiz, Radar, 4 en línea, Cruza, Palabra, Rutas, Towers, Sumazo, Sudoku
+  expect(snapshot.play.games).toHaveLength(16); // Papelitos, Impostor, Pizarrazo, Confesiones, Pura Paja, Ajedrez, Tic Tac Toe, Quiz, Radar, 4 en línea, Cruza, Palabra, Rutas, Towers, Sumazo, Sudoku
   expect(snapshot.teams).toHaveLength(10);
   expect(snapshot.past.buttons).toHaveLength(1);
   expect(snapshot.menu.length).toBeGreaterThanOrEqual(5);

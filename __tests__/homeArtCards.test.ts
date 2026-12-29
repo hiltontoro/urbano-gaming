@@ -109,7 +109,6 @@ const ASSETS: Record<string, { sourceSha256?: string; sha256: string; maxBytes: 
 const GAME_MARKS: Record<string, string> = {
   "tickets.svg": "fcb840a47e6bba4af728fccd2841b4b3c06d6ce60b271c8b77a3dace14ed8126",
   "competitions.svg": "c2f214ef0789bd82c35955f502efa25a8281a069e7a6d3f0e756e4359cd89f16",
-  "math-duel.svg": "69fbb7ef72eb6b97eded7bf4890f3e7506bca0edd95329f1f1b2f1ea29964f6d",
   "papelitos.svg": "687792b3c34176701458964eb5bf28510a5d86c436a52d4fe8df682da0c79c24",
   "poker.svg": "c722fac7658a7c07a82d2193a45ef22a722a8d4f2585bbd67bea45796667922a",
   "rutas.svg": "c992281a6546c1a5d6583c37a59b0173af09b7c39db78fbc9ccbc4f747e0e6a7",

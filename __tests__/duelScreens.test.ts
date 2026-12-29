@@ -1075,16 +1075,13 @@ describe("choosing how many questions and which category", () => {
     expect(phone.screen()).toContain("20 preguntas"); // the waiting room says it in words
   }, 30_000);
 
-  it("opened from the Math card (/duelo?categoria=matematicas) asks only how many, and creates an arithmetic duel", async () => {
+  it("holds arithmetic too: the Matemáticas category creates an arithmetic duel", async () => {
     const srv = server();
-    const phone = open(srv, { address: "/duelo?categoria=matematicas" });
+    const phone = open(srv);
     await until(() => expect(phone.screen()).toContain("Juegas como"));
-    expect(phone.screen()).toContain("Duelo de matemáticas");
-    expect(phone.screen()).not.toContain("Elige categoría");
-    expect(phone.doc.querySelector(".cats")).toBeNull();
-    expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5", "10", "15", "20"]);
 
     phone.type("Ana");
+    phone.button("Matemáticas").click();
     phone.button("10").click();
     phone.button("Crear duelo").click();
     await until(() => expect(phone.screen()).toContain("Duelo creado · Matemáticas"));
@@ -1092,7 +1089,6 @@ describe("choosing how many questions and which category", () => {
       category: "matematicas",
       questionCount: 10,
     });
-    expect(phone.win.location.href).toBe(`${ORIGIN}/duelo/${phone.code()}`);
   }, 30_000);
 
   it("is where the hosted Duel's old address goes (ADR-040)", async () => {
