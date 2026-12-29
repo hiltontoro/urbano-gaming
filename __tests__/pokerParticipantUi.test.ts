@@ -2711,6 +2711,22 @@ describe("choosing a seat", () => {
       expect(note(container).textContent).toBe("This game has already started. If you were playing, sign in and tap any free seat to come back to yours.");
     });
 
+    it("a full table that has started gives the account that holds a seat a way back to it, and nobody else", async () => {
+      const seats = Array.from({ length: 5 }, (_, n) => ({ seatNumber: n, displayName: n === 2 ? "Ana" : `P${n}` }));
+      const full = { maxSeats: 5, seats, recordsHistory: true, started: true };
+      const picked: number[] = [];
+      const mine = await historyPicker(full, { accountName: async () => "Ana" }, (n) => picked.push(n));
+      const back = mine.container.querySelector<HTMLButtonElement>("[data-recover]")!;
+      expect(back.hidden).toBe(false);
+      expect(mine.container.querySelector(".msg")!.textContent).toBe("");
+      back.click();
+      expect(picked).toEqual([2]);
+
+      const other = await historyPicker(full, { accountName: async () => "Zoe" });
+      expect(other.container.querySelector<HTMLButtonElement>("[data-recover]")!.hidden).toBe(true);
+      expect(other.container.querySelector(".msg")!.textContent).toBe("This Poker table is full.");
+    });
+
     it("tells the page, on a tap, that the table keeps history; drawing again after signing in changes the note", async () => {
       const told: unknown[] = [];
       let name = "";

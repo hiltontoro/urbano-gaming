@@ -14,6 +14,7 @@ import {
   PokerProfileIncompleteError,
   PokerTableStartedError,
   PokerNameNotAllowedError,
+  PokerNotAssignedToTableError,
   type PokerMemberIdentity,
 } from "@/lib/gaming/poker/types";
 import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
@@ -118,6 +119,9 @@ export async function POST(
     }
     if (err instanceof PokerProfileIncompleteError) {
       return NextResponse.json({ code: "POKER_PROFILE_INCOMPLETE", error: err.message }, { status: 403 });
+    }
+    if (err instanceof PokerNotAssignedToTableError) {
+      return NextResponse.json({ code: "POKER_NOT_YOUR_TABLE", error: err.message }, { status: 403 });
     }
     if (err instanceof PokerTableClosedError || err instanceof PokerTableFullError || err instanceof PokerTableStartedError) {
       return NextResponse.json({ error: err.message }, { status: 409 });

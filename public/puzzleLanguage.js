@@ -61,10 +61,12 @@
     'Fill the board so every row, column and box has 1 to 9.':'Completá el tablero: cada fila, columna y caja lleva del 1 al 9.',
     'Sudoku board':'Tablero de Sudoku','Numbers':'Números','Notes':'Notas','Erase':'Borrar','Mistakes':'Errores',
     'Easy':'Fácil','Medium':'Intermedio','Hard':'Difícil','Expert':'Experto','Master':'Maestro',
-    'Tap a square, then a number. No mistakes wins the star ★.':'Tocá una casilla y después un número. Sin errores ganás la estrella ★.',
-    'Notes on: numbers are written small.':'Notas activadas: los números se anotan en chiquito.','That number does not go there.':'Ese número no va ahí.',
-    'Three mistakes.':'Tres errores.','Start the level again.':'Empezá el nivel de nuevo.','with no mistakes.':'sin errores.',
-    '★ You earned the star!':'★ ¡Ganaste la estrella!','Solve it without mistakes to earn the star.':'Resolvelo sin errores para ganar la estrella.'
+    'Tap a square, then a number. Finish in time to win the star ★.':'Tocá una casilla y después un número. Terminá a tiempo para ganar la estrella ★.',
+    'Notes on: numbers are written small.':'Notas activadas: los números se anotan en chiquito.','That number does not go there. +30 seconds.':'Ese número no va ahí. +30 segundos.',
+    'Clock':'Reloj','Hide the clock':'Ocultar el reloj','Show the clock':'Mostrar el reloj',
+    'Tap a square, then a number.':'Tocá una casilla y después un número.','That number does not go there.':'Ese número no va ahí.',
+    'No ★':'Sin ★','★★ Two stars: in time and with no mistakes.':'★★ ¡Dos estrellas! A tiempo y sin errores.',
+    '★ One star. With no mistakes you get two.':'★ ¡Una estrella! Sin errores son dos.'
   };
   var records = new WeakMap(), attrs = new WeakMap();
   function english() { return window.UrbanoI18n && UrbanoI18n.getLang() === 'en'; }
@@ -75,10 +77,10 @@
       .replace(/^(\d+) pieces(?: · optimal (\d+) moves)?$/,function(_,n,m){return n+' piezas'+(m?' · mínimo '+m+' movimientos':'');})
       .replace(/^in (\d+) moves?\.$/,function(_,n){return 'en '+n+(n==='1'?' movimiento.':' movimientos.');}).replace(/^It can be done in (\d+) moves?\.$/,function(_,n){return 'Se puede en '+n+(n==='1'?' movimiento.':' movimientos.');})
       .replace(/^Level (\d+)$/,'Nivel $1').replace(/^Play level (\d+)$/,'Jugar nivel $1').replace(/^Levels (\d+)–(\d+)$/,'Niveles $1–$2').replace(/^(\d+) of (\d+) levels solved$/,'$1 de $2 niveles resueltos')
-      .replace(/^Level (\d+), (solved in the fewest moves|solved without mistakes|solved|next|locked)$/,function(_,n,state){return 'Nivel '+n+', '+{'solved in the fewest moves':'resuelto en el mínimo','solved without mistakes':'resuelto sin errores',solved:'resuelto',next:'el siguiente',locked:'bloqueado'}[state];})
+      .replace(/^Level (\d+), (solved in the fewest moves|two stars|one star|solved|next|locked)$/,function(_,n,state){return 'Nivel '+n+', '+{'solved in the fewest moves':'resuelto en el mínimo','two stars':'dos estrellas','one star':'una estrella',solved:'resuelto',next:'el siguiente',locked:'bloqueado'}[state];})
       .replace(/^Row (\d), column (\d): (\d|empty)(, wrong)?$/,function(_,row,column,value,no){return 'Fila '+row+', columna '+column+': '+(value==='empty'?'vacía':value)+(no?', incorrecto':'');})
       .replace(/^Number (\d), (\d) left$/,function(_,digit,left){return 'Número '+digit+', '+(left==='1'?'queda 1':'quedan '+left);})
-      .replace(/^with (\d) mistakes?\.$/,function(_,n){return 'con '+n+(n==='1'?' error.':' errores.');})
+      .replace(/^in (\d+:\d\d)\.$/,'en $1.').replace(/^No star this time: finish within (\d+:\d\d)\.$/,'Esta vez sin estrella: hay que terminar en $1.')
       .replace(/^(Ruby|Sapphire|Emerald|Amber|Amethyst|Topaz) exit$/,function(_,gem){return 'Salida '+es[gem];})
       .replace(/^Move failed: [\s\S]*$/,'No se pudo hacer el movimiento. Intentá de nuevo.')
       .replace(/^★ in (\d+) moves or fewer\.$/,'★ con $1 movimientos o menos.').replace(/^You reached (\d+)!$/,'¡Llegaste a $1!')

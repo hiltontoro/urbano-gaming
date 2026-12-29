@@ -106,7 +106,15 @@ export function parseTournamentInput(input: unknown, maxSeats: number): PokerTou
     timeLimitMinutes = raw.timeLimitMinutes;
   }
 
-  return { levels, levelMinutes, advanceCount, timeLimitMinutes };
+  let firstLevelMinutes: number | undefined;
+  if (raw.firstLevelMinutes !== undefined && raw.firstLevelMinutes !== null) {
+    if (!isWhole(raw.firstLevelMinutes) || raw.firstLevelMinutes < 1 || raw.firstLevelMinutes > MAX_LEVEL_MINUTES) {
+      fail(`first level length must be a whole number of minutes between 1 and ${MAX_LEVEL_MINUTES}.`);
+    }
+    firstLevelMinutes = raw.firstLevelMinutes;
+  }
+
+  return { levels, levelMinutes, advanceCount, timeLimitMinutes, ...(firstLevelMinutes ? { firstLevelMinutes } : {}) };
 }
 
 /**
@@ -128,7 +136,24 @@ export function readTournamentConfig(value: unknown): PokerTournamentConfig | nu
   if (!isWhole(raw.advanceCount) || raw.advanceCount < 1) return null;
   const timeLimitMinutes = raw.timeLimitMinutes === null || raw.timeLimitMinutes === undefined ? null : raw.timeLimitMinutes;
   if (timeLimitMinutes !== null && (!isWhole(timeLimitMinutes) || timeLimitMinutes < 1)) return null;
-  return { levels, levelMinutes: raw.levelMinutes, advanceCount: raw.advanceCount, timeLimitMinutes };
+  const { firstLevelMinutes, allowedMemberIds } = raw;
+  return {
+    levels,
+    levelMinutes: raw.levelMinutes,
+    advanceCount: raw.advanceCount,
+    timeLimitMinutes,
+    ...(isWhole(firstLevelMinutes) && firstLevelMinutes >= 1 ? { firstLevelMinutes } : {}),
+    // Kept even when it holds something odd: a table meant for some players must never open up to everybody.
+    ...(allowedMemberIds === undefined
+      ? {}
+      : { allowedMemberIds: Array.isArray(allowedMemberIds) ? allowedMemberIds.filter((id): id is string => typeof id === "string") : [] }),
+  };
+}
+
+/** How long after the first hand the step `index` (0 = lowest) ends. */
+function levelEndsAfterMs(config: PokerTournamentConfig, index: number): number {
+  const first = config.firstLevelMinutes ?? config.levelMinutes;
+  return (first + index * config.levelMinutes) * 60_000;
 }
 
 /** Which step of the ladder (0 = lowest) the clock is at, `now`. Before the first hand, and for a clock that cannot be read, the lowest. */
@@ -138,7 +163,9 @@ export function blindLevelIndexAt(config: PokerTournamentConfig, startedAt: stri
   if (!Number.isFinite(started)) return 0;
   const elapsed = now - started;
   if (elapsed <= 0) return 0;
-  return Math.floor(elapsed / (config.levelMinutes * 60_000));
+  const firstEnds = levelEndsAfterMs(config, 0);
+  if (elapsed < firstEnds) return 0;
+  return 1 + Math.floor((elapsed - firstEnds) / (config.levelMinutes * 60_000));
 }
 
 /**
@@ -181,7 +208,7 @@ export function tournamentView(table: PokerTableRecord, now: number): PokerTourn
     level: index + 1,
     pendingBlinds: open && started && clockBlinds.bigBlind > table.bigBlind ? { ...clockBlinds } : null,
     nextLevelBlinds: { ...blindsAtLevelIndex(config, index + 1) },
-    nextLevelInMs: open && started ? Math.max(0, startedMs + (index + 1) * config.levelMinutes * 60_000 - now) : null,
+    nextLevelInMs: open && started ? Math.max(0, startedMs + levelEndsAfterMs(config, index) - now) : null,
     timeLeftMs:
       open && started && config.timeLimitMinutes !== null
         ? Math.max(0, startedMs + config.timeLimitMinutes * 60_000 - now)

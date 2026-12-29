@@ -12,6 +12,7 @@ import {
   PokerDisplayNameTakenError,
   PokerTableStartedError,
   PokerNameNotAllowedError,
+  PokerNotAssignedToTableError,
 } from "./types";
 import { isPokerSeatNumber } from "./pokerRules";
 
@@ -107,6 +108,8 @@ export async function joinTable(
     if (identity.status === "profile_incomplete") throw new PokerProfileIncompleteError();
     if (identity.status !== "member") throw new PokerAccountRequiredError();
     gamingMemberId = identity.gamingMemberId;
+    const allowed = table.tournament?.allowedMemberIds;
+    if (allowed && !allowed.includes(gamingMemberId)) throw new PokerNotAssignedToTableError();
     // The member's own name, cut to what a seat can hold: a long profile name must not lock the member out of the table.
     seatName = identity.displayName.trim().slice(0, MAX_DISPLAY_NAME_LENGTH);
 

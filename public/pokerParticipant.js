@@ -1363,6 +1363,8 @@
       `<button type="button" class="pk-host-btn pk-sign-in" data-sign-in="1" hidden>Sign in with your URBANO account</button>` +
       `<button type="button" class="pk-host-btn pk-sign-in" data-history-link="1" hidden>My poker history</button>` +
       `<p class="msg" role="status"></p>` +
+      // At a full table that keeps history there is no free chair to tap: the account that holds one comes back with this.
+      `<button type="button" class="pk-host-btn pk-sign-in" data-recover="1" hidden>Back to my seat</button>` +
       `<button type="button" class="pk-host-btn pk-retry" data-retry="1" hidden>Try again</button>` +
       `</div>`;
     const code = container.querySelector(".pk-code-value");
@@ -1472,8 +1474,21 @@
     picker.drawn = true;
     retry.hidden = true;
     if (picker.picked !== null && taken.has(picker.picked)) say("That seat was just taken. Pick another one.", true);
-    else if (Array.from({ length: count }, (_, n) => n).every((n) => taken.has(n))) say("This Poker table is full.", true);
-    else say("", false);
+    const full = Array.from({ length: count }, (_, n) => n).every((n) => taken.has(n));
+    // Seat names are the accounts' own at such a table, and no two accounts share one. The server decides whose seat it is.
+    const mine =
+      full && picker.recordsHistory && res.json.started === true && accountName
+        ? res.json.seats.find((s) => s.displayName === accountName.slice(0, 40))
+        : undefined;
+    const recover = picker.shell.querySelector("[data-recover]");
+    recover.hidden = !mine;
+    if (mine) {
+      recover.dataset.seat = String(mine.seatNumber);
+      // The note above tells them to tap a free seat, and there is none: the button says it.
+      picker.shell.querySelector("[data-history-note]").hidden = true;
+    }
+    if (full && !mine && picker.picked === null) say("This Poker table is full.", true);
+    else if (!(picker.picked !== null && taken.has(picker.picked))) say("", false);
     picker.picked = null;
     return res;
   }

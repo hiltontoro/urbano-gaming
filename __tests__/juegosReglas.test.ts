@@ -8,7 +8,7 @@ import { MATH_CATEGORY_KEY, findCategory } from "../lib/duel/categories";
 import { DUEL_RULES } from "../lib/duel/rules";
 import { RUTAS_SCENARIOS } from "../lib/gaming/rutas/scenarios";
 import { TOWERS_LEVELS } from "../lib/gaming/towers/scenarios";
-import { MAX_MISTAKES, SUDOKU_LEVELS } from "../lib/sudoku/levels";
+import { MISTAKE_SECONDS, SUDOKU_LEVELS } from "../lib/sudoku/levels";
 import { MAX_GUESSES, WORD_LENGTH } from "../lib/palabra/types";
 
 /**
@@ -262,12 +262,12 @@ describe("the words match the games", () => {
     for (const label of en) expect(english, label).toContain(label);
   });
 
-  it("Sudoku: the mistakes that end a level, its tiers and the names it quotes are the game's", () => {
+  it("Sudoku: what a wrong number costs, its tiers and the names it quotes are the game's", () => {
     const spanish = read("public/puzzleLanguage.js");
     const es = wordsOf(RULES.es.sudoku!);
     const en = wordsOf(RULES.en.sudoku!);
-    expect(es).toContain(`Con ${MAX_MISTAKES} errores perdés el nivel.`);
-    expect(en).toContain(`With ${MAX_MISTAKES} mistakes the level is lost.`);
+    expect(es).toContain(`suma ${MISTAKE_SECONDS} segundos a tu tiempo.`);
+    expect(en).toContain(`adds ${MISTAKE_SECONDS} seconds to your time.`);
     expect(es).toContain("desde «Fácil» hasta «Maestro»");
     expect([SUDOKU_LEVELS[0].tier, SUDOKU_LEVELS[SUDOKU_LEVELS.length - 1].tier]).toEqual(["easy", "master"]);
     expect(quoted(RULES.es.sudoku!).length).toBeGreaterThan(3);

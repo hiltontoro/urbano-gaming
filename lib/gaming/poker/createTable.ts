@@ -42,6 +42,8 @@ export async function createTable(
     recordsHistory?: boolean;
     /** Makes a TOURNAMENT table (tournament.ts). Anything but undefined/null is checked as the tournament's settings. */
     tournament?: unknown;
+    /** A multi-table tournament's table: the only members who may sit. Server-side only, never taken from a request. */
+    tournamentAllowedMemberIds?: string[];
   } = {}
 ): Promise<CreatePokerTableResult> {
   const maxSeats = input.maxSeats ?? POKER_MAX_SEATS;
@@ -51,8 +53,10 @@ export async function createTable(
 
   // A tournament table is always a table with history (its places only mean something among the same, signed-in people) and
   // starts at the first step of its own ladder: any blinds typed alongside are the ladder's to decide, not the form's.
-  const tournament =
+  const parsed =
     input.tournament === undefined || input.tournament === null ? null : parseTournamentInput(input.tournament, maxSeats);
+  const tournament =
+    parsed && input.tournamentAllowedMemberIds ? { ...parsed, allowedMemberIds: [...input.tournamentAllowedMemberIds] } : parsed;
   // Only an explicit true makes a table with history; anything else leaves it an ordinary table.
   const recordsHistory = tournament !== null || input.recordsHistory === true;
 
@@ -97,7 +101,7 @@ export async function createTable(
         bigBlind: record.bigBlind,
         recordsHistory: record.recordsHistory,
         // Only a tournament table's answer has this key: an ordinary table's keeps exactly the shape it always had.
-        ...(record.tournament ? { tournament: record.tournament } : {}),
+        ...(parsed ? { tournament: parsed } : {}),
       };
     } catch (err) {
       // Room Registry Slice 001: a collision can now also surface as
