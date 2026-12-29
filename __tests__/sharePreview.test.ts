@@ -35,7 +35,7 @@ const JSDOM: typeof jsdomModule.JSDOM = (jsdomModule as any).JSDOM ?? (jsdomModu
 
 const WITH_PREVIEW = [
   "index", "score", "soccer-predictions", "trivia", "voting", "poker", "competitions", "level33", "level33-info",
-  "sala", "towers", "rutas", "race", "participant", "palabra", "sumazo",
+  "sala", "towers", "rutas", "race", "participant", "palabra", "sumazo", "sudoku",
 ] as const;
 
 // Pages that must stay without a preview of their own: staff and administration, the big screen, the station of the venue, the operator and display of
@@ -135,7 +135,7 @@ describe("the preview pictures", () => {
     const games = ["score", "trivia", "voting", "poker", "competitions", "level33"].map(imageOf);
     expect(new Set(games).size).toBe(games.length);
     expect(imageOf("soccer-predictions")).toBe(imageOf("score"));
-    for (const minigame of ["sala", "towers", "rutas", "race", "palabra", "sumazo"]) expect(imageOf(minigame)).toBe("urbano-minigames.jpg");
+    for (const minigame of ["sala", "towers", "rutas", "race", "palabra", "sumazo", "sudoku"]) expect(imageOf(minigame)).toBe("urbano-minigames.jpg");
   });
 });
 

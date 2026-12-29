@@ -61,14 +61,18 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
 
   let member = options.member ?? null;
   const watchers: Array<(state: unknown) => void> = [];
+  const wrongs: Array<() => void> = [];
+  let readable = true;
   const identity = () =>
     member ? { status: "authenticated", gamingMemberId: member } : { status: options.profileUnfinished ? "profile_incomplete" : "unauthenticated" };
-  win.UrbanoAuth = {
-    getState: async () => identity(),
+  const attached: string[] = [];
+  win.__auth = {
+    getState: async () => { if (!readable) throw new Error("unreadable"); return identity(); },
+    onRememberedMemberWrong: (callback: () => void) => { wrongs.push(callback); },
     onIdentityChange: async (callback: (state: unknown) => void) => { watchers.push(callback); },
     onIdentityReset: async () => {},
     getAccessToken: async () => (member ? "token-" + member : null),
-    attachSignInButton: () => {},
+    attachSignInButton: (button: HTMLElement) => { attached.push(button.id); },
   };
   const requests: string[] = [];
   win.fetch = async (url: string, init: any = {}) => {
@@ -82,13 +86,15 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
   win.UrbanoI18n = { getLang: () => language, onChange: (callback: () => void) => { listeners.push(callback); } };
   let confetti = 0;
   win.ugConfetti = () => { confetti += 1; };
-  win.eval(SCRIPT);
+  // As in a browser: urbanoAuth.js declares `const UrbanoAuth`, which is a global name and NOT a property of window.
+  win.eval("const UrbanoAuth = window.__auth;\n" + SCRIPT);
 
   const node = (id: string) => doc.getElementById(id) as HTMLButtonElement;
   const page = {
     win,
     doc,
     errors,
+    attached,
     requests,
     node,
     confetti: () => confetti,
@@ -111,6 +117,11 @@ async function open(options: { member?: string; profileUnfinished?: boolean; eng
       page.tap(word);
       page.enter();
       await until(() => doc.querySelectorAll("#board .pl-row .pl-tile.hit, #board .pl-row .pl-tile.near, #board .pl-row .pl-tile.miss").length > before, "the marks of " + word);
+    },
+    /** What the page was told from memory cannot be confirmed: asking again fails. */
+    rememberedWrong() {
+      readable = false;
+      wrongs.forEach((callback) => callback());
     },
     signIn(id: string | null) {
       member = id;
@@ -139,6 +150,21 @@ describe("URBANO Palabra, signed out", () => {
     page.node("btn-gate").click();
     expect(pressed).toBe(1);
     expect(page.errors).toEqual([]);
+  });
+
+  it("asks for the account again when what was remembered cannot be confirmed", async () => {
+    const page = await open({ member: "ana" });
+    await page.ready();
+    page.rememberedWrong();
+    await until(() => !page.node("gate").hidden, "the gate");
+    expect(page.node("keys").hidden).toBe(true);
+    expect(page.errors).toEqual([]);
+  });
+
+  it("hangs the sign-in button in the header, so there is a way in", async () => {
+    const page = await open();
+    await until(() => !page.node("gate").hidden, "the gate");
+    expect(page.attached).toEqual(["btn-signin"]);
   });
 
   it("asks to finish the profile when that is what is missing", async () => {

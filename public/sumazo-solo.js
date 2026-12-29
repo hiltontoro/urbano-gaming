@@ -298,6 +298,8 @@
 
   /** Signed out, or somebody else signed in: the board on screen was the other person's. */
   function signedOut() {
+    // The account may only be unreadable for a moment: a level left half done comes back when it can be read again.
+    if (game && level && list.locked()) list.whenPlayable(restore);
     game = null;
     level = null;
     show(false);
@@ -338,8 +340,9 @@
   $('btn-restart').addEventListener('click', restart);
   $('btn-change').addEventListener('click', leave);
   root.addEventListener('pagehide', bank);
-  if (root.UrbanoAuth && root.UrbanoAuth.attachSignInButton) {
-    root.UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
+  // urbanoAuth.js declares UrbanoAuth with `const`: a global name, NOT a property of window (window.UrbanoAuth is undefined).
+  if (typeof UrbanoAuth !== 'undefined' && UrbanoAuth.attachSignInButton) {
+    UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
   }
   list.whenPlayable(restore);
 })(typeof window !== 'undefined' ? window : globalThis);

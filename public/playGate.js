@@ -45,7 +45,7 @@
   function read() {
     var a = auth();
     if (!a) return set({ signedIn: false, unavailable: true });
-    a.getState().then(
+    a.getState({ remembered: true }).then(
       function (state) {
         set(of(state));
       },
@@ -76,6 +76,8 @@
             set(of(state));
           })
         ).catch(function () {});
+        // What was answered from this tab's memory did not hold: ask again, so a failure shows «Reintentar» here too.
+        if (a.onRememberedMemberWrong) a.onRememberedMemberWrong(read);
       } catch (err) {
         if (root.console) root.console.warn("PlayGate: sign-in is not available");
       }

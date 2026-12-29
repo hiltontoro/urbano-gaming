@@ -170,11 +170,14 @@
     });
   }
 
+  // urbanoAuth.js declares UrbanoAuth with `const`: a global name, NOT a property of window (window.UrbanoAuth is undefined).
+  function accounts() { return typeof UrbanoAuth === 'undefined' ? null : UrbanoAuth; }
+
   // ---- the server ----------------------------------------------------------------------------------------------------------
 
   function request(options) {
     return Promise.resolve()
-      .then(function () { return root.UrbanoAuth.getAccessToken(); })
+      .then(function () { return accounts().getAccessToken(); })
       .then(function (access) {
         if (!access) return { ok: false, status: 401, body: {} };
         var headers = { Authorization: 'Bearer ' + access };
@@ -240,11 +243,13 @@
   }
 
   function watchAccount() {
-    var auth = root.UrbanoAuth;
+    var auth = accounts();
     if (!auth || typeof auth.getState !== 'function') { identity(null); return; }
     root.setTimeout(function () { if (who === undefined) identity(null); }, ACCOUNT_WAIT_MS);
-    auth.getState().then(identity, function () { identity(null); });
+    auth.getState({ remembered: true }).then(identity, function () { identity(null); });
     if (auth.onIdentityChange) auth.onIdentityChange(identity).catch(function () {});
+    // What was read from this tab's memory did not hold: read again, and ask to sign in if the account cannot be read.
+    if (auth.onRememberedMemberWrong) auth.onRememberedMemberWrong(function () { auth.getState().then(identity, function () { identity(null); }); });
     if (auth.onIdentityReset) auth.onIdentityReset(function () { identity(null); }).catch(function () {});
   }
 
@@ -407,8 +412,8 @@
   if (root.UrbanoI18n && root.UrbanoI18n.onChange) root.UrbanoI18n.onChange(render);
   root.setInterval(function () { if (view && view.status !== 'playing') tick(); else if (view && Date.now() >= Date.parse(view.nextAt)) tick(); }, 1000);
 
-  if (root.UrbanoAuth && root.UrbanoAuth.attachSignInButton) {
-    root.UrbanoAuth.attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
+  if (accounts() && accounts().attachSignInButton) {
+    accounts().attachSignInButton($('btn-signin'), $('signin-status'), { accountLink: $('account-link') });
   }
   render();
   watchAccount();

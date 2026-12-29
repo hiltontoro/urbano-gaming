@@ -1,0 +1,58 @@
+/*
+ * URBANO Sudoku — styles of its board and number pad (public/sudoku.html). Phone first: nine squares across the narrowest
+ * phone (320 px) are still about 30 px each, and the pad's keys are tall enough for a thumb.
+ */
+.sd-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.sd-tier {
+  padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(181, 124, 255, .5); background: rgba(124, 58, 237, .14);
+  color: #d9c2ff; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
+}
+.sd-mistakes { color: var(--muted); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sd-mistakes strong { color: var(--ink); }
+.sd-mistakes.hot strong { color: #ff9a9a; }
+
+/* Lines are the cells' own borders with no gap between them, so the wider ones around the nine boxes run unbroken. */
+.sd-board {
+  display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); max-width: 440px; margin: 0 auto; overflow: hidden;
+  border: 2px solid #8b7ab8; border-radius: 10px; background: #151517; box-shadow: 0 0 28px -12px rgba(124, 58, 237, .8);
+}
+.sd-board .sd-cell {
+  display: flex; align-items: center; justify-content: center; width: 100%; min-width: 0; min-height: 0; aspect-ratio: 1 / 1;
+  margin: 0; padding: 0; border: 0; border-right: 1px solid #34343a; border-bottom: 1px solid #34343a; border-radius: 0;
+  background: #151517; color: #c9a7ff;
+  font-family: inherit; font-size: clamp(17px, 5.6vw, 25px); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1;
+  cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.sd-board .sd-cell:nth-child(9n) { border-right: 0; }
+.sd-board .sd-cell:nth-child(n+73) { border-bottom: 0; }
+/* the nine boxes: a wider, lighter line after every third column and row */
+.sd-board .sd-edge-right { border-right: 2px solid #8b7ab8; }
+.sd-board .sd-edge-bottom { border-bottom: 2px solid #8b7ab8; }
+.sd-board .sd-given { background: #1f1f23; color: #f5f1e8; font-weight: 800; }
+.sd-board .sd-peer { background: #231f31; }
+.sd-board .sd-same { background: #46307a; color: #fff; }
+.sd-board .sd-wrong { background: #4a1f25; color: #ff9a9a; }
+.sd-board .sd-on { background: #5b3aa8; color: #fff; outline: 2px solid var(--gold); outline-offset: -2px; }
+.sd-board .sd-wrong.sd-on { background: #6a2a32; }
+
+.sd-notes { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); width: 100%; height: 100%; padding: 1px; }
+.sd-notes span { display: flex; align-items: center; justify-content: center; color: #b7b0a2; font-size: clamp(8px, 2.3vw, 10.5px); font-weight: 700; line-height: 1; }
+.sd-board .sd-on .sd-notes span, .sd-board .sd-same .sd-notes span { color: #fff; }
+
+.sd-tools { display: flex; gap: 8px; max-width: 440px; margin: 10px auto 0; }
+.sd-tools .btn[aria-pressed="true"] { border-color: var(--exp-purple-soft); background: rgba(124, 58, 237, .32); color: #fff; }
+
+.sd-pad { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; max-width: 440px; margin: 8px auto 0; }
+.sd-pad .sd-key {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; min-width: 0;
+  height: 54px; margin: 0; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--ink);
+  font-family: inherit; line-height: 1; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; user-select: none;
+}
+.sd-pad .sd-key:active:not(:disabled) { background: #4a3187; }
+.sd-pad .sd-key:disabled { opacity: .25; cursor: default; }
+.sd-key-digit { font-size: 22px; font-weight: 800; }
+.sd-key-left { min-height: 10px; color: var(--muted); font-size: 10px; font-weight: 700; line-height: 10px; }
+@media (max-width: 360px) {
+  .sd-pad { gap: 3px; }
+  .sd-key-digit { font-size: 19px; }
+}
