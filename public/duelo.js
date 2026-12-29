@@ -674,7 +674,7 @@
       event.preventDefault();
       create(submit);
     });
-    show(card("", title("Duelo de preguntas"), root.RoomShare.codeEntry(), form));
+    show(card("", title("Duelo de preguntas"), root.OtroJuego ? root.OtroJuego.intro("quiz") : null, root.RoomShare.codeEntry(), form));
     app.screen = "before"; // so the next screen takes the focus
   }
 
@@ -699,7 +699,10 @@
     asPlayer("/api/duel/rooms", { category: app.category, questionCount: app.questionCount }).then(function (result) {
       app.busy = null;
       submit.disabled = false;
-      if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
+      if (result.status === 201 && result.body.token) {
+        if (root.OtroJuego) root.OtroJuego.created("quiz", result.body.state.code);
+        return enter(result.body, sentAt);
+      }
       var code = errorOf(result);
       notify(code);
       if (code === "CATEGORY_UNAVAILABLE") startCreate();
@@ -749,6 +752,7 @@
       )
     );
     app.screen = "before";
+    if (root.OtroJuego) root.OtroJuego.join(app.code, form);
   }
 
   function join(submit) {
@@ -800,6 +804,7 @@
     return card(
       "card-glow",
       title("Duelo creado · " + view.category.label),
+      root.OtroJuego ? root.OtroJuego.waiting(app.code) : null,
       roomArena(view),
       meta(view.questionCount + " preguntas", "15 s cada una"),
       root.RoomShare.invite(app.code, link),
@@ -1021,7 +1026,10 @@
       view.match.resolved.map(function (round) {
         return reviewRow(view, round);
       }),
-      rematchControls(view)
+      rematchControls(view),
+      root.OtroJuego
+        ? root.OtroJuego.result({ family: "duel", token: app.token, current: "quiz", code: app.code, match: view.match.number, rival: player(view, rivalSide(view)).displayName })
+        : null
     );
   }
 

@@ -760,7 +760,10 @@
               command("rematch", "/api/radar/room/rematch", { matchNumber: match.number });
             },
             { disabled: app.busy === "rematch", "data-focus": "rematch" }
-          )
+          ),
+      root.OtroJuego
+        ? root.OtroJuego.result({ family: "radar", token: app.token, current: "radar", code: app.code, match: match.number, rival: rival.displayName })
+        : null
     );
   }
 
@@ -794,7 +797,7 @@
   }
 
   function startCreate() {
-    show(card("card-glow", title("URBANO Radar"), root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create)));
+    show(card("card-glow", title("URBANO Radar"), root.OtroJuego ? root.OtroJuego.intro("radar") : null, root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create)));
     app.screen = "before";
   }
 
@@ -819,7 +822,10 @@
     asPlayer(path, {}).then(function (result) {
       app.busy = null;
       submit.disabled = false;
-      if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
+      if (result.status === 201 && result.body.token) {
+        if (path === "/api/radar/rooms" && root.OtroJuego) root.OtroJuego.created("radar", result.body.state.code);
+        return enter(result.body, sentAt);
+      }
       onError(errorOf(result));
     });
   }
@@ -855,16 +861,18 @@
       if (result.status === 200) {
         setRetrying(null);
         if (!result.body.open) return renderFull();
+        var form = seatForm("join", "Aceptar el reto", join);
         show(
           card(
             "card-glow",
             title(result.body.challenger + " te retó en URBANO Radar"),
             arena(result.body.challenger, "Tú", null, null),
             rules(),
-            seatForm("join", "Aceptar el reto", join)
+            form
           )
         );
         app.screen = "before";
+        if (root.OtroJuego) root.OtroJuego.join(app.code, form);
         return;
       }
       var code = errorOf(result);
@@ -912,6 +920,7 @@
     return card(
       "card-glow",
       title("Partida creada"),
+      root.OtroJuego ? root.OtroJuego.waiting(app.code) : null,
       roomArena(view),
       root.RoomShare.invite(app.code, link),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),

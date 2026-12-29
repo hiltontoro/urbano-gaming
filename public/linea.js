@@ -391,7 +391,10 @@
               command("rematch", "/api/linea/room/rematch", { matchNumber: match.number });
             },
             { disabled: app.busy === "rematch", "data-focus": "rematch" }
-          )
+          ),
+      root.OtroJuego
+        ? root.OtroJuego.result({ family: "linea", token: app.token, current: app.game === "FOUR" ? "cuatro" : "tictactoe", code: app.code, match: match.number, rival: rival.displayName })
+        : null
     );
   }
 
@@ -419,7 +422,7 @@
   }
 
   function startCreate() {
-    show(card("card-glow", title(GAMES[app.game].name), root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create)));
+    show(card("card-glow", title(GAMES[app.game].name), root.OtroJuego ? root.OtroJuego.intro(app.game === "FOUR" ? "cuatro" : "tictactoe") : null, root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create)));
     app.screen = "before";
   }
 
@@ -446,7 +449,10 @@
     asPlayer(path, body).then(function (result) {
       app.busy = null;
       submit.disabled = false;
-      if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
+      if (result.status === 201 && result.body.token) {
+        if (path === "/api/linea/rooms" && root.OtroJuego) root.OtroJuego.created(app.game === "FOUR" ? "cuatro" : "tictactoe", result.body.state.code);
+        return enter(result.body, sentAt);
+      }
       onError(errorOf(result));
     });
   }
@@ -484,16 +490,18 @@
         setRetrying(null);
         if (GAMES[result.body.game]) useGame(result.body.game);
         if (!result.body.open) return renderFull();
+        var form = seatForm("join", "Aceptar el reto", join);
         show(
           card(
             "card-glow",
             title(result.body.challenger + " te retó en " + GAMES[app.game].name),
             arena(result.body.challenger, "Tú", null, null),
             rules(),
-            seatForm("join", "Aceptar el reto", join)
+            form
           )
         );
         app.screen = "before";
+        if (root.OtroJuego) root.OtroJuego.join(app.code, form);
         return;
       }
       var code = errorOf(result);
@@ -541,6 +549,7 @@
     return card(
       "card-glow",
       title("Partida creada"),
+      root.OtroJuego ? root.OtroJuego.waiting(app.code) : null,
       roomArena(view),
       root.RoomShare.invite(app.code, link),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),
