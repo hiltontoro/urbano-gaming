@@ -26,6 +26,13 @@ export interface PokerTournamentConfig {
   advanceCount: number;
   /** The table is over at the end of the hand in which this many minutes have passed since its first hand; null: no limit. */
   timeLimitMinutes: number | null;
+  /** How long the FIRST level lasts, when it is not `levelMinutes` (a round that is calm at first, then speeds up). */
+  firstLevelMinutes?: number;
+  /**
+   * The only members who may sit at this table (a table of a multi-table tournament). Set by the server when it draws the
+   * tables, never from a request, and never part of a table view.
+   */
+  allowedMemberIds?: string[];
 }
 
 export interface PokerTableRecord {
@@ -638,5 +645,13 @@ export class ChipConservationViolationError extends Error {
   constructor() {
     super("Total payouts do not match total committed chips.");
     this.name = "ChipConservationViolationError";
+  }
+}
+
+/** A table of a multi-table tournament seats only the players drawn to it. */
+export class PokerNotAssignedToTableError extends Error {
+  constructor() {
+    super("This tournament table is for other players.");
+    this.name = "PokerNotAssignedToTableError";
   }
 }

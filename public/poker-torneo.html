@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Torneo de póker — URBANO Gaming</title>
+<meta name="description" content="Torneos de URBANO Poker con varias mesas." />
+<link rel="icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/experience.css">
+<link rel="stylesheet" href="/roomShare.css">
+<style>
+  .pt-main { max-width: 640px; margin: 0 auto; padding: 16px; }
+  .pt-card { background: var(--ug-glow-bg), var(--bg-card); border: 1px solid var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); border-radius: 16px; padding: 16px; margin: 0 0 16px; }
+  .pt-card h2 { margin: 0 0 8px; font-size: 18px; }
+  .pt-card label { display: block; margin: 12px 0 4px; font-weight: 600; font-size: 14px; }
+  .pt-card input, .pt-card select { width: 100%; box-sizing: border-box; font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ug-glow-border); background: var(--bg-card); color: inherit; }
+  .pt-card button, .pt-go { display: inline-block; font: inherit; font-weight: 700; margin: 12px 8px 0 0; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--ug-glow-border); background: var(--bg-card); color: inherit; cursor: pointer; text-decoration: none; }
+  .pt-card button:disabled { opacity: .5; cursor: default; }
+  .pt-card ul { padding-left: 18px; margin: 8px 0; }
+  .pt-note { opacity: .75; font-size: 14px; }
+  #pt-status { min-height: 1.4em; font-weight: 600; }
+</style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+</head>
+<body class="ug-site">
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
+</header>
+<p class="signin-status" id="signin-status"></p>
+
+<main class="pt-main" id="content">
+  <h1>Torneo de póker</h1>
+  <p id="pt-status" role="status"></p>
+  <div id="pt-root"></div>
+</main>
+
+<script src="/urbanoAuth.js"></script>
+<script src="/triviaScreenQr.js"></script>
+<script src="/roomShare.js"></script>
+<script src="/poker-torneo.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
+</body>
+</html>
