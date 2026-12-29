@@ -796,6 +796,9 @@
             },
             { disabled: app.busy === "rematch", "data-focus": "rematch" }
           ),
+      root.OtroJuego
+        ? root.OtroJuego.result({ family: "cruza", token: app.token, current: "cruza", code: app.code, match: match.number, rival: rival.displayName })
+        : null,
       el("p", { class: "cz-theme cz-after" }, match.title),
       clueBar(view),
       grid(view),
@@ -873,7 +876,7 @@
   }
 
   function startCreate() {
-    show(card("card-glow", title(NAME), root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create, timeChoice())));
+    show(card("card-glow", title(NAME), root.OtroJuego ? root.OtroJuego.intro("cruza") : null, root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create, timeChoice())));
     app.screen = "before";
   }
 
@@ -898,7 +901,10 @@
     asPlayer(path, body).then(function (result) {
       app.busy = null;
       submit.disabled = false;
-      if (result.status === 201 && result.body.token) return enter(result.body, sentAt);
+      if (result.status === 201 && result.body.token) {
+        if (path === "/api/cruza/rooms" && root.OtroJuego) root.OtroJuego.created("cruza", result.body.state.code);
+        return enter(result.body, sentAt);
+      }
       onError(errorOf(result));
     });
   }
@@ -934,6 +940,7 @@
       if (result.status === 200) {
         setRetrying(null);
         if (!result.body.open) return renderFull();
+        var form = seatForm("join", "Aceptar el reto", join);
         show(
           card(
             "card-glow",
@@ -941,10 +948,11 @@
             arena(result.body.challenger, "Tú", null, null, null),
             hint(minutesText(result.body.turnSeconds) + " por turno."),
             rules(),
-            seatForm("join", "Aceptar el reto", join)
+            form
           )
         );
         app.screen = "before";
+        if (root.OtroJuego) root.OtroJuego.join(app.code, form);
         return;
       }
       var code = errorOf(result);
@@ -993,6 +1001,7 @@
     return card(
       "card-glow",
       title("Partida creada"),
+      root.OtroJuego ? root.OtroJuego.waiting(app.code) : null,
       arena(home.displayName, null, view.you, null, null),
       hint(minutesText(view.turnSeconds) + " por turno."),
       root.RoomShare.invite(app.code, link),

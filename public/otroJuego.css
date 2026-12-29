@@ -1,0 +1,9 @@
+/* «Cambiar de juego» (public/otroJuego.js): what sits under «Revancha» after a match, and on the room it leads to. */
+.oj { display: grid; gap: 8px; margin: 10px 0; scroll-margin: 80px 0 16px; }
+.oj:empty { display: none; }
+/* Full width like the page's own buttons; the base `button` rule would indent them with its margin. */
+.oj button { margin: 0; width: 100%; }
+.oj .submitted-note, .oj .hint { margin: 0; }
+.oj-row { display: flex; gap: 8px; }
+.oj-row > * { flex: 1; }
+.oj-games { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
