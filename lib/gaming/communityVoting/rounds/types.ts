@@ -7,6 +7,32 @@ export interface OperatorContext {
   instanceId: string;
   hostToken: string;
   operatorMemberId: string;
+  /**
+   * Lazily resolves what the operations that depend on the contest's FORMAT need to know about the contest this round belongs to. Set by the HTTP layer
+   * (non-enumerable, so it never travels into a repository call or a comparison) and absent everywhere else, where the format is LEGACY. Nothing is read
+   * until an operation asks.
+   */
+  readonly resolveContest?: () => Promise<ContestFacts>;
+}
+
+/** The two formats of a category contest: the historical four-category contest and a contest configured by data. */
+export type ContestFormat = "LEGACY" | "CONFIGURED";
+
+/**
+ * What a contest's entries are made of, fixed when the contest is created: a person's PHOTOGRAPH (the default, and the only choice of the historical
+ * contest) or a PERFORMANCE — a karaoke turn, a talent-show act — shown as a CARD that carries the person's public name and, if wanted, the song or the
+ * act. A card travels through exactly the same capture, consent, approval, vote and erasure path as a photograph (it is an image that the operator
+ * makes at the station instead of taking a picture); only the words around it change. Named apart from EntryKind (INDIVIDUAL / GROUP / GROUP_MEMBER).
+ */
+export type ContestEntryMedia = "PHOTO" | "PERFORMANCE";
+
+/** What a format-dependent operation needs of the contest: its format, its public name and the prompt of THIS round's category (configured only). */
+export interface ContestFacts {
+  format: ContestFormat;
+  contestName: string | null;
+  categoryPrompt: string | null;
+  /** What the entries are made of; absent (every legacy and older answer) means PHOTO. */
+  entryMedia?: ContestEntryMedia;
 }
 
 export type RoundRole = "PRELIMINARY" | "FINAL";
@@ -132,6 +158,14 @@ export interface PhotoBytes {
   contentType: string;
   bytes: Buffer;
   sha256: string;
+}
+
+/**
+ * The THUMBNAIL of an entry's current photograph, served only to the designated operator and only while the photograph is still pending review
+ * (PENDING_CONSENT or PENDING_REVIEW). It never carries the original, a contact or an identity; `sha256` is the thumbnail's own digest.
+ */
+export interface PendingPhotoThumbnail extends PhotoBytes {
+  photoId: string;
 }
 
 export type PromoDecision = "ACCEPTED" | "DECLINED" | "WITHDRAWN";

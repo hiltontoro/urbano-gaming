@@ -30,8 +30,8 @@
     return node;
   }
 
-  /** The link as a QR, or null when it cannot be drawn (the link and the code still work). */
-  function qr(link) {
+  /** The link as a QR, or null when it cannot be drawn (the link and the code still work). `label` names it for a screen reader. */
+  function qr(link, label) {
     var matrix;
     try {
       matrix = root.TriviaScreenQr.matrix(link);
@@ -48,7 +48,7 @@
     svg.setAttribute("viewBox", "0 0 " + size + " " + size);
     svg.setAttribute("shape-rendering", "crispEdges");
     svg.setAttribute("role", "img");
-    svg.setAttribute("aria-label", "Código QR para entrar a la partida");
+    svg.setAttribute("aria-label", label || "Código QR para entrar a la partida");
     var paper = root.document.createElementNS(SVG, "rect");
     paper.setAttribute("width", String(size));
     paper.setAttribute("height", String(size));
@@ -125,5 +125,5 @@
     return form;
   }
 
-  root.RoomShare = { invite: invite, codeEntry: codeEntry };
+  root.RoomShare = { invite: invite, codeEntry: codeEntry, qr: qr };
 })(typeof window !== "undefined" ? window : globalThis);

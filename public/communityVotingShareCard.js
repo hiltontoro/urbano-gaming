@@ -9,14 +9,27 @@ const CommunityVotingShareCard = (() => {
   const WIDTH = 1080;
   const HEIGHT = 1920;
   const PHOTO_PATH = /^\/api\/gaming\/community-voting\/rounds\/[0-9a-f-]{36}\/photos\/[A-Za-z0-9_-]+$/i;
+  // The words of the card for ANY contest: neutral. A contest's own name replaces the eyebrow; there is no event line and no venue's logo.
   const COPY = Object.freeze({
-    eyebrow: "CONCURSO DE DISFRACES",
+    eyebrow: "CONCURSO",
     title: "ENTRÁ Y VOTÁ POR MÍ",
     instruction: "Buscá mi código en URBANO Gaming",
     code: "MI CÓDIGO",
     cta: "ENTRÁ A URBANO GAMING",
     url: "gaming.urbanohn.com",
+    event: "",
+  });
+  // The words of the FINISHED historical contest (costume night, 2026-10-31). Only the page of that legacy contest passes them, explicitly:
+  // nothing is drawn from them by default, so a contest that is not that one can never carry its venue's name or logo.
+  const HISTORICAL_COPY = Object.freeze({
+    eyebrow: "CONCURSO DE DISFRACES",
     event: "LA ÚLTIMA NOCHE · THE PUB",
+    partner: true,
+  });
+  // The historical contest keeps the colours of its night. Every other contest wears URBANO Gaming's own: purple, an ivory button and no gold (nobody has won yet).
+  const PALETTE = Object.freeze({
+    historical: Object.freeze({ bg: "#08070a", ink: "#f4f0e8", highlight: "#e8b932", frame: "rgba(232,185,50,.9)", codeBorder: "#e8b932", ctaFill: "#e8b932", ctaInk: "#08070a" }),
+    brand: Object.freeze({ bg: "#0a0a0a", ink: "#f5f1e8", highlight: "#b57cff", frame: "#7c3aed", codeBorder: "#7c3aed", ctaFill: "#f5f1e8", ctaInk: "#0a0a0a" }),
   });
   const LAYOUT = Object.freeze({
     photo: Object.freeze({ x: 105, y: 555, width: 870, height: 750, fit: "contain" }),
@@ -44,7 +57,8 @@ const CommunityVotingShareCard = (() => {
     const safe = safeCode(code) || "participante";
     if (kind === "story") return `urbano-gaming-${safe}-story.png`;
     const ext = /png/i.test(contentType || "") ? "png" : /webp/i.test(contentType || "") ? "webp" : "jpg";
-    return `urbano-gaming-${safe}-foto.${ext}`;
+    // the image of a contest of performances is a CARD (name and song), not a photograph: the file says so
+    return `urbano-gaming-${safe}-${kind === "card" ? "tarjeta" : "foto"}.${ext}`;
   }
 
   function saveBlob(blob, name, doc, urlApi) {
@@ -68,7 +82,7 @@ const CommunityVotingShareCard = (() => {
     if (!response.ok) throw new Error("PHOTO_DOWNLOAD_FAILED");
     const blob = await response.blob();
     if (!/^image\//i.test(blob.type || "")) throw new Error("PHOTO_DOWNLOAD_FAILED");
-    saveBlob(blob, filename("photo", code, blob.type), opts.document, opts.urlApi);
+    saveBlob(blob, filename(opts.card === true ? "card" : "photo", code, blob.type), opts.document, opts.urlApi);
   }
 
   function loadImage(src, ImageCtor) {
@@ -116,7 +130,32 @@ const CommunityVotingShareCard = (() => {
     ctx.fillText(text, WIDTH / 2, y);
   }
 
+  /** Centred text that stays inside the card: a long contest name is drawn smaller until it fits. */
+  function fittedText(ctx, text, y, size, weight, color) {
+    let px = size;
+    if (typeof ctx.measureText === "function") {
+      for (; px > 16; px -= 1) {
+        ctx.font = `${weight} ${px}px Montserrat, Arial, sans-serif`;
+        if (!(ctx.measureText(text).width > WIDTH - 120)) break;
+      }
+    }
+    centeredText(ctx, text, y, px, weight, color);
+  }
+
+  /**
+   * The card's words are neutral by default (the defaults above): the eyebrow "CONCURSO", no event line, no venue's logo. A contest passes `copy`:
+   * its own eyebrow (and event line — an empty `event` draws no line). The venue's logo is drawn ONLY when the caller says `partner: true`,
+   * which is what HISTORICAL_COPY does for the finished legacy contest.
+   */
+  function copyFor(opts) {
+    const given = opts && opts.copy && typeof opts.copy === "object" ? opts.copy : {};
+    const text = (key, max) => (typeof given[key] === "string" ? given[key].slice(0, max) : COPY[key]);
+    // the eyebrow carries a contest's whole name (up to 80 characters); the card draws a long one smaller so that it fits
+    return { eyebrow: text("eyebrow", 80), event: text("event", 60), partner: given.partner === true };
+  }
+
   async function renderStory(opts) {
+    const copy = copyFor(opts);
     const code = safeCode(opts && opts.code);
     const photoUrl = approvedPhotoUrl(opts && opts.imageUrl, opts && opts.location);
     if (!code || !photoUrl) throw new Error("PHOTO_NOT_AVAILABLE");
@@ -125,16 +164,17 @@ const CommunityVotingShareCard = (() => {
     const [participantPhoto, gaming, pub] = await Promise.all([
       loadImage(photoUrl, opts.Image),
       loadImage("/community-voting-urbano-gaming-lockup.png", opts.Image),
-      loadImage("/community-voting-the-pub-logo.jpg", opts.Image),
+      copy.partner ? loadImage("/community-voting-the-pub-logo.jpg", opts.Image) : Promise.resolve(null),
     ]);
 
+    const tone = copy.partner ? PALETTE.historical : PALETTE.brand;
     const canvas = opts.document.createElement("canvas");
     canvas.width = WIDTH;
     canvas.height = HEIGHT;
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("CANVAS_UNAVAILABLE");
 
-    ctx.fillStyle = "#08070a";
+    ctx.fillStyle = tone.bg;
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     // The participant remains recognizable without sacrificing the costume: a softened photo supplies depth while
@@ -157,26 +197,29 @@ const CommunityVotingShareCard = (() => {
     purple.addColorStop(0, "rgba(124,58,237,.52)");
     purple.addColorStop(1, "rgba(124,58,237,0)");
     ctx.fillStyle = purple;
-    ctx.fillRect(0, 850, WIDTH, 1070);
+    // the whole card: the gradient is already transparent beyond its radius (680 px), so nothing is cut at a row
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
     // Brand row. The source assets are fixed, approved files shipped with the application.
     contain(ctx, gaming, 58, 58, 150, 212);
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(930, 139, 66, 0, Math.PI * 2);
-    ctx.clip();
-    cover(ctx, pub, 864, 73, 132, 132);
-    ctx.restore();
-    ctx.strokeStyle = "rgba(232,185,50,.9)";
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.arc(930, 139, 68, 0, Math.PI * 2);
-    ctx.stroke();
+    if (pub) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(930, 139, 66, 0, Math.PI * 2);
+      ctx.clip();
+      cover(ctx, pub, 864, 73, 132, 132);
+      ctx.restore();
+      ctx.strokeStyle = "rgba(232,185,50,.9)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(930, 139, 68, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
-    centeredText(ctx, COPY.eyebrow, 300, 28, 700, "#e8b932");
-    centeredText(ctx, "ENTRÁ Y VOTÁ", 385, 66, 800, "#f4f0e8");
-    centeredText(ctx, "POR MÍ", 475, 92, 800, "#e8b932");
-    centeredText(ctx, COPY.instruction, 530, 25, 600, "#f4f0e8");
+    fittedText(ctx, copy.eyebrow, 300, 28, 700, tone.highlight);
+    centeredText(ctx, "ENTRÁ Y VOTÁ", 385, 66, 800, tone.ink);
+    centeredText(ctx, "POR MÍ", 475, 92, 800, tone.highlight);
+    centeredText(ctx, COPY.instruction, 530, 25, 600, tone.ink);
 
     const photo = LAYOUT.photo;
     ctx.save();
@@ -192,7 +235,7 @@ const CommunityVotingShareCard = (() => {
     if (photo.fit === "contain") contain(ctx, participantPhoto, photo.x, photo.y, photo.width, photo.height);
     ctx.restore();
     roundedRect(ctx, photo.x, photo.y, photo.width, photo.height, 38);
-    ctx.strokeStyle = "rgba(232,185,50,.9)";
+    ctx.strokeStyle = tone.frame;
     ctx.lineWidth = 4;
     ctx.stroke();
 
@@ -200,19 +243,19 @@ const CommunityVotingShareCard = (() => {
     roundedRect(ctx, codeBox.x, codeBox.y, codeBox.width, codeBox.height, 42);
     ctx.fillStyle = "rgba(8,7,10,.88)";
     ctx.fill();
-    ctx.strokeStyle = "#e8b932";
+    ctx.strokeStyle = tone.codeBorder;
     ctx.lineWidth = 4;
     ctx.stroke();
-    centeredText(ctx, COPY.code, 1372, 24, 700, "#e8b932");
-    centeredText(ctx, code, 1450, 65, 800, "#f4f0e8");
+    centeredText(ctx, COPY.code, 1372, 24, 700, tone.highlight);
+    centeredText(ctx, code, 1450, 65, 800, tone.ink);
 
     const cta = LAYOUT.cta;
     roundedRect(ctx, cta.x, cta.y, cta.width, cta.height, 52);
-    ctx.fillStyle = "#e8b932";
+    ctx.fillStyle = tone.ctaFill;
     ctx.fill();
-    centeredText(ctx, COPY.cta, 1632, 31, 800, "#08070a");
-    centeredText(ctx, COPY.url, 1748, 24, 600, "#f4f0e8");
-    centeredText(ctx, COPY.event, 1792, 19, 700, "#e8b932");
+    centeredText(ctx, COPY.cta, 1632, 31, 800, tone.ctaInk);
+    centeredText(ctx, COPY.url, 1748, 24, 600, tone.ink);
+    if (copy.event) fittedText(ctx, copy.event, 1792, 19, 700, tone.highlight);
 
     return canvas;
   }
@@ -224,5 +267,5 @@ const CommunityVotingShareCard = (() => {
     saveBlob(blob, filename("story", code), opts.document, opts.urlApi);
   }
 
-  return Object.freeze({ WIDTH, HEIGHT, COPY, LAYOUT, safeCode, approvedPhotoUrl, filename, renderStory, downloadPhoto, downloadStory });
+  return Object.freeze({ WIDTH, HEIGHT, COPY, HISTORICAL_COPY, PALETTE, LAYOUT, safeCode, approvedPhotoUrl, filename, renderStory, downloadPhoto, downloadStory });
 })();

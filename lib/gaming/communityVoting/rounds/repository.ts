@@ -5,6 +5,7 @@ import type {
   FollowupTask,
   GalleryRow,
   OperatorContext,
+  PendingPhotoThumbnail,
   PhotoBytes,
   PhotoDecision,
   PhotoHiddenResult,
@@ -54,6 +55,13 @@ export interface RoundsRepository {
   createRoundEntry(input: OperatorContext & { claimTtlSeconds?: number }): Promise<RoundEntryCreated>;
   removeRoundEntry(input: OperatorContext & { entryId: string }): Promise<void>;
   uploadEntryPhoto(input: OperatorContext & { entryId: string; fullBase64: string; thumbBase64: string; width: number; height: number }): Promise<UploadedPhoto>;
+  /**
+   * The operator's private, audited look at the THUMBNAIL of an entry's current photograph while it is still pending review. The database decides:
+   * the verified member is the Instance's designated operator and holds the host token (a failed proof throws, as for every operator act), the
+   * preparation is open, and the photograph named is the entry's current, pending, un-hidden one with its bytes stored. Anything else after authority
+   * is `null` — one answer for every reason, so it is no oracle for another candidacy.
+   */
+  readPendingPhotoThumbnail(input: OperatorContext & { entryId: string; photoId: string }): Promise<PendingPhotoThumbnail | null>;
   recordEntryConsent(input: OperatorContext & { entryId: string; photoId: string; consentVersion: string; statementSha256: string; ageConfirmed: boolean }): Promise<{ consentId: string; acceptedAt: string }>;
   recordPromoConsent(input: OperatorContext & { entryId: string; decision: PromoDecision; consentVersion: string; statementSha256: string }): Promise<{ promoConsentId: string; entryId: string; decision: PromoDecision; recordedAt: string }>;
   decideEntryPhoto(input: OperatorContext & { entryId: string; photoId: string; decision: PhotoDecision; reason?: string }): Promise<{ entryId: string; photoId: string; decision: PhotoDecision }>;

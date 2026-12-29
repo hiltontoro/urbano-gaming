@@ -4,47 +4,60 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex" />
-<title>Concurso de Disfraces — URBANO Gaming</title>
+<title>Concurso — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   /*
-   * Halloween Community Voting, the four-category contest — the public display (a screen at the venue). Its job is EXPOSURE: every shown costume, in turn,
+   * Community Voting — the public display (a screen at the venue), for the historical contest and for a contest configured by data. Its job is EXPOSURE: every shown costume, in turn,
    * in a fresh random order, with the name and the code its person chose. It receives no count, rank, total or "trending" signal from the server, so it
    * cannot show standing even by accident, and it says only what is true now (registration, voting not yet open, open, closed, the winners).
-   * It needs no sign-in: nothing here is private.
+   * It needs no sign-in: nothing here is private. It has no header either: the whole screen is for the candidacies.
    */
-  :root { --bg-page: #000; --ink: #f5f1e8; --muted: #b5afa0; --halloween: #ff7a1a; }
+  :root { --bg-page: #0a0a0a; --ink: #f5f1e8; --muted: #b5afa0; --accent: #b57cff; --purple: #7c3aed; --gold: #d4af37; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; background: var(--bg-page); color: var(--ink); font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; cursor: none; }
   #stage { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
-  #title { padding: 2.4vh 4vw 0; text-align: center; font-size: clamp(18px, 2.6vw, 40px); font-weight: 800; color: var(--halloween); letter-spacing: 0.02em; }
+  #title { padding: 2.4vh 4vw 0; text-align: center; font-size: clamp(18px, 2.6vw, 40px); font-weight: 800; color: var(--accent); letter-spacing: 0.02em; }
   #photoWrap { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; padding: 1.5vh 4vw 0; min-height: 0; }
-  #photo { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 18px; opacity: 0; transition: opacity 0.6s ease; box-shadow: 0 0 80px rgba(255, 122, 26, 0.25); }
+  #photo { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 18px; opacity: 0; transition: opacity 0.6s ease; box-shadow: var(--ug-glow-shadow); }
   #photo.show { opacity: 1; }
-  #category { align-self: center; margin-top: 1.2vh; max-width: 90vw; text-align: center; border: 2px solid var(--halloween); border-radius: 999px; padding: 0.6vh 1.6vw; font-size: clamp(16px, 2.4vw, 38px); font-weight: 800; }
+  /* gold is for a winner and nothing else */
+  #photo.ug-win { box-shadow: var(--ug-win-shadow); outline: 3px solid var(--ug-win-border); }
+  #category { align-self: center; margin-top: 1.2vh; max-width: 90vw; text-align: center; border: 2px solid var(--purple); border-radius: 999px; padding: 0.6vh 1.6vw; font-size: clamp(16px, 2.4vw, 38px); font-weight: 800; }
+  #category.ug-win { background: var(--ug-win-bg); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); color: var(--gold); }
   #caption { padding: 1.6vh 4vw 0; text-align: center; font-size: clamp(22px, 3.6vw, 60px); font-weight: 800; min-height: 1.3em; }
   #caption small { display: inline-block; margin-left: 0.6em; font-size: 0.55em; color: var(--muted); letter-spacing: 0.1em; font-weight: 700; }
   #when { padding: 1vh 5vw 3vh; text-align: center; font-size: clamp(15px, 2vw, 32px); color: var(--muted); min-height: 1.4em; line-height: 1.35; }
   #empty { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center; padding: 8vw; font-size: clamp(24px, 4vw, 64px); font-weight: 800; line-height: 1.25; }
   #empty.show { display: flex; }
+  /* the way into the contest, in a corner; the texts make room for it */
+  :root { --qr-size: clamp(110px, 20vh, 260px); }
+  #joinQr { position: fixed; right: 2vw; bottom: 2vh; z-index: 2; width: var(--qr-size); text-align: center; font-weight: 700; font-size: clamp(11px, 1.2vw, 20px); }
+  #joinQr[hidden] { display: none; }
+  #joinQr svg { display: block; width: 100%; height: auto; border-radius: 10px; }
+  body.has-qr #caption, body.has-qr #when { padding-left: calc(var(--qr-size) + 3vw); padding-right: calc(var(--qr-size) + 3vw); }
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
 <body class="ug-site ug-presentation">
 <div id="stage" aria-live="off">
-  <div id="title">Concurso de disfraces · The Pub by Beer Box</div>
+  <div id="title"></div>
   <div id="category" hidden></div>
   <div id="photoWrap"><img id="photo" alt="" decoding="async" /></div>
   <div id="caption"></div>
   <div id="when"></div>
   <div id="empty"></div>
 </div>
+<div id="joinQr" hidden></div>
 
 <script src="/communityVotingSlideshow.js"></script>
+<script src="/triviaScreenQr.js"></script>
+<script src="/roomShare.js"></script>
 <script src="/communityVotingRound.js"></script>
 <script>
 (() => {
@@ -113,9 +126,11 @@
     const next = new Image();
     next.onload = () => {
       photo.src = item.imageUrl;
-      photo.alt = item.name || "Disfraz";
+      photo.alt = item.name || R.words().fichaDefaultName();
       categoryEl.textContent = item.winner ? `Ganador · ${item.category}` : item.category;
       categoryEl.hidden = false;
+      categoryEl.classList.toggle("ug-win", !!item.winner);
+      photo.classList.toggle("ug-win", !!item.winner);
       captionEl.textContent = "";
       captionEl.appendChild(document.createTextNode(item.name || ""));
       if (item.code) { const small = document.createElement("small"); small.textContent = item.code; captionEl.appendChild(small); }
@@ -146,7 +161,7 @@
       const reg = info.registration || { phase: "NOT_SCHEDULED" };
       const first = cats[0];
       const opens = first ? R.atTime(first.votingOpensAt) : "";
-      const voteLine = opens ? `La votación abre ${opens} (hora de Honduras).` : "La votación todavía no está abierta.";
+      const voteLine = opens ? `La votación abre ${opens} (${R.zoneWord()}).` : "La votación todavía no está abierta.";
       if (reg.phase === "NOT_OPEN") line = `${R.registrationNotice(reg)} ${voteLine}`;
       else if (reg.phase === "OPEN") line = `${R.registrationNotice(reg)} ${voteLine}`;
       else line = voteLine;
@@ -158,11 +173,33 @@
   function applyContest(next) {
     const before = info ? info.phase : null;
     info = next;
-    document.getElementById("title").textContent = info.mode === "REHEARSAL" ? "ENSAYO · No es el concurso real" : "Concurso de disfraces · The Pub by Beer Box";
+    R.setContest(info); // the contest's format: its zone, its name and its words
+    document.getElementById("title").textContent = info.mode === "REHEARSAL" ? "ENSAYO · No es el concurso real" : R.words().contestTitle();
+    if (R.isConfiguredContest() && info.name) document.title = `${info.name} — URBANO Gaming`;
     fetchedAt = performance.now();
     deadlineAsked = false;
     if (info.phase !== before) phaseSeenAt = performance.now();
     paintWhen();
+    paintJoinQr();
+  }
+
+  /** A QR to the contest while there is still something to take part in. Signing in happens on the person's own phone. */
+  function paintJoinQr() {
+    const box = document.getElementById("joinQr");
+    const registering = !!info.registration && info.registration.phase === "OPEN";
+    const link = `${window.location.origin}/community-voting-round.html?c=${contestId}${registering ? "&participar=1" : ""}`;
+    const wanted = info.phase !== "RESULTS" && window.RoomShare ? link : "";
+    if (box.dataset.link === wanted) return;
+    box.dataset.link = wanted;
+    box.textContent = "";
+    const picture = wanted ? window.RoomShare.qr(wanted, "Código QR para entrar al concurso") : null;
+    if (picture) {
+      const words = document.createElement("div");
+      words.textContent = registering ? "Escaneá y participá" : "Escaneá y entrá";
+      box.append(picture, words);
+    }
+    box.hidden = !picture;
+    document.body.classList.toggle("has-qr", !!picture);
   }
 
   const poller = R.createPoller({
@@ -196,8 +233,8 @@
     const item = rotation.next();
     if (item) { emptyEl.classList.remove("show"); show(item); }
     else {
-      emptyEl.textContent = info && info.registration && info.registration.phase === "OPEN" ? "¡Participá! Inscribite desde tu teléfono." : "Pronto verás aquí los disfraces del concurso.";
-      emptyEl.classList.add("show"); photo.classList.remove("show"); categoryEl.hidden = true; captionEl.textContent = "";
+      emptyEl.textContent = info && info.registration && info.registration.phase === "OPEN" ? "¡Participá! Inscribite desde tu teléfono." : `Pronto verás aquí ${R.isPerformanceContest() ? "las participaciones" : R.isConfiguredContest() ? "las candidaturas" : "los disfraces"} del concurso.`;
+      emptyEl.classList.add("show"); photo.classList.remove("show", "ug-win"); categoryEl.hidden = true; captionEl.textContent = "";
     }
     clearTimeout(timer);
     timer = setTimeout(tick, rotationSeconds * 1000);

@@ -7,7 +7,7 @@ import { CommunityVotingError } from "../types";
 import { SupabaseEmailIdentityVerifier } from "./identity";
 import { resolveOperatorCredentials, toOperatorContext } from "./operatorRequest";
 import { SupabaseContestRepository } from "../contest/supabaseContestRepository";
-import type { OperatorContext } from "./types";
+import type { ContestFacts, OperatorContext } from "./types";
 import type { RoundVoterDeps } from "./voterOperations";
 
 /** Shared glue of the contest's routes (the four-category contest runs on the pilot's rounds). Routes stay thin: header and body extraction, then one domain call. */
@@ -64,7 +64,24 @@ export async function operatorContext(env: RouteEnv, instanceId: string): Promis
     env.request.headers.get("authorization"),
     env.request.headers.get("x-host-token")
   );
-  return toOperatorContext(instanceId, credentials);
+  const ctx = toOperatorContext(instanceId, credentials);
+  // The contest's format is resolved ONLY by the operations that depend on it, and at most once per request: nothing is read here. The resolver is
+  // non-enumerable so it never reaches a repository call, a spread or a comparison of the context.
+  let facts: Promise<ContestFacts> | null = null;
+  Object.defineProperty(ctx, "resolveContest", {
+    enumerable: false,
+    value: (): Promise<ContestFacts> => (facts ??= resolveContestFacts(env.repo, instanceId)),
+  });
+  return ctx;
+}
+
+/** The format of the contest a round belongs to (LEGACY for anything that is not a configured contest's category), its name and this category's prompt. */
+export async function resolveContestFacts(repo: SupabaseContestRepository, instanceId: string): Promise<ContestFacts> {
+  const found = await repo.readContestFormatOf(instanceId);
+  if (!found || found.format === "LEGACY") return { format: "LEGACY", contestName: null, categoryPrompt: null };
+  const [def, category] = await Promise.all([repo.readContestDefinition(found.contestId), repo.readCategoryOf(instanceId)]);
+  const mine = category ? def.categories.find((c) => c.key === category.categoryKey) : undefined;
+  return { format: "CONFIGURED", contestName: def.name, categoryPrompt: mine?.prompt?.es ?? null, entryMedia: def.entryMedia };
 }
 
 export { resolveOperatorCredentials };

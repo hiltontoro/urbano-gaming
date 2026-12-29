@@ -295,6 +295,10 @@ describe("Schema containment and database grants", () => {
         "community_voting_contests",
         "community_voting_member_consents",
         "community_voting_registrations",
+        // the configurable contest (UG-IV-VOTING-NEW-EVENT-002): its configuration, its category definitions, and the ledger of applied captures
+        "community_voting_contest_categories",
+        "community_voting_contest_configs",
+        "community_voting_photo_captures",
       ]
         .sort()
         .map((tablename) => ({ tablename, rowsecurity: true }))

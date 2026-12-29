@@ -1,0 +1,47 @@
+/* Shared operational frame. Home owns the base identity in experience.css;
+   contest layout and status colours stay local to each operational page. */
+.contest-shell {
+  --muted: #9b9689;
+  --radius: 20px;
+  --contest-width: 720px;
+  background: var(--bg-page);
+}
+.contest-shell.contest-operator { --contest-width: 880px; }
+/* The header is the site's own (experience.css + urbanoMenu.js). Under it, this strip says which contest this is. */
+.contest-context {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  min-width: 0;
+  margin: 14px 0 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.contest-context h1 { flex: 1 1 200px; min-width: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.01em; margin: 0; overflow-wrap: anywhere; }
+.contest-title { flex: 1 1 200px; min-width: 0; }
+.contest-name { margin: 2px 0 0; font-size: 13px; font-weight: 700; color: var(--muted); overflow-wrap: anywhere; }
+.contest-status { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; max-width: 100%; }
+.contest-status .who { text-align: left; max-width: min(100%, 36ch); min-width: 0; }
+.contest-status .clockchip { max-width: 100%; font-size: 12px; overflow-wrap: anywhere; }
+.contest-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.contest-back:hover { color: var(--ink); }
+.contest-context .contest-back { flex: 1 1 100%; margin-bottom: -6px; }
+.contest-shell .btn.primary {
+  background: var(--primary-fill);
+  color: var(--primary-ink);
+  border-color: var(--primary-fill);
+  border-radius: 999px;
+}
+.contest-shell .btn.primary:hover:not(:disabled) { background: #e8e3d8; border-color: #e8e3d8; }
+.contest-shell :is(a, button, input, select, textarea, summary):focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
+.contest-shell :is(input, select, textarea)::placeholder { color: var(--muted); opacity: 1; }
+.contest-shell .row > * { min-width: 0; }
+.contest-shell .codechip { overflow-wrap: anywhere; }

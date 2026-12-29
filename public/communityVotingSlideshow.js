@@ -1,4 +1,4 @@
-// URBANO Gaming — Halloween Community Voting: the public display's rotation.
+// URBANO Gaming — Community Voting: the public display's rotation.
 //
 // The display exists for EXPOSURE: every approved contestant is shown once per pass, in a fresh random order, and the rotation
 // carries nothing but an opaque number and a picture. It receives no count, rank or total from the server, so it could not show

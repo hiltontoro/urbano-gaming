@@ -883,8 +883,8 @@ const UrbanoAuth = (() => {
       text.includes("rate limit") ||
       text.includes("only request this after")
     ) {
-      const seconds = retryMatch ? Number(retryMatch[1]) : 60;
-      return seconds > 0
+      const seconds = retryMatch ? Number(retryMatch[1]) : null;
+      return Number.isSafeInteger(seconds) && seconds > 0
         ? {
             kind: "rate_limited",
             retryAfterSeconds: seconds,
@@ -894,9 +894,8 @@ const UrbanoAuth = (() => {
           }
         : {
             kind: "rate_limited",
-            retryAfterSeconds: seconds,
-            messageKey: "auth.err.rateLimitedFew",
-            message: urbanoAuthText("auth.err.rateLimitedFew", "Too many requests. Please wait a few seconds and try again."),
+            messageKey: "auth.err.rateLimitedUnknown",
+            message: urbanoAuthText("auth.err.rateLimitedUnknown", "Too many sign-in requests right now. Try again later; you do not need to change your details."),
           };
     }
 
@@ -925,7 +924,7 @@ const UrbanoAuth = (() => {
       if (channel === "phone" && (code.includes("sms") || code.includes("provider") || text.includes("sms") || text.includes("phone provider"))) {
         return { kind: "unavailable", messageKey: "auth.err.phoneUnavailable", message: urbanoAuthText("auth.err.phoneUnavailable", "Phone sign-in isn't available right now.") };
       }
-      if (code === "validation_failed" || code === "email_address_invalid" || code === "phone_number_invalid" || status === 400) {
+      if (code === "validation_failed" || code === "email_address_invalid" || code === "phone_number_invalid") {
         return channel === "phone"
           ? { kind: "invalid_input", messageKey: "auth.err.invalidPhone", message: urbanoAuthText("auth.err.invalidPhone", "That phone number can't be used.") }
           : { kind: "invalid_input", messageKey: "auth.err.invalidEmail", message: urbanoAuthText("auth.err.invalidEmail", "That email address can't be used.") };
@@ -943,6 +942,16 @@ const UrbanoAuth = (() => {
     }
 
     return { kind: "unknown", messageKey: "auth.err.unknown", message: urbanoAuthText("auth.err.unknown", "Something went wrong. Please try again.") };
+  }
+
+  function publicAuthFailure(result) {
+    const failure = { status: "error", message: result.message };
+    // Carry only classified, user-facing fields across the legacy adapters.
+    // Provider detail is diagnostic data, never display copy.
+    for (const key of ["kind", "messageKey", "messageVars", "retryAfterSeconds"]) {
+      if (result[key] !== undefined) failure[key] = result[key];
+    }
+    return failure;
   }
 
   // ---- intended action ---------------------------------------------------
@@ -1377,7 +1386,7 @@ const UrbanoAuth = (() => {
     async requestOtp(email) {
       const result = await this.requestCode({ channel: "email", identifier: email, mode: "register" });
       if (result.status === "error") {
-        return { status: "error", message: result.detail || result.message };
+        return publicAuthFailure(result);
       }
       return { status: "sent" };
     },
@@ -1388,7 +1397,7 @@ const UrbanoAuth = (() => {
         return { status: "error", kind: "profile_unavailable", message: urbanoAuthText("verifiedCode.profileUnavailable", "Your code was verified. We couldn't load your profile.") };
       }
       if (result.status === "error") {
-        return { status: "error", message: result.detail || result.message };
+        return publicAuthFailure(result);
       }
       return result;
     },
@@ -2915,7 +2924,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     setBusy(false);
     if (result.status === "error") {
       setPanelMessage(resultMessage(result), true);
-      if (result.kind === "rate_limited") startResendCountdown(result.retryAfterSeconds || 60);
+      if (result.kind === "rate_limited" && Number.isSafeInteger(result.retryAfterSeconds) && result.retryAfterSeconds > 0) startResendCountdown(result.retryAfterSeconds);
       return;
     }
     identifier = target;
@@ -2933,7 +2942,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     setBusy(false);
     if (result.status === "error") {
       setPanelMessage(resultMessage(result), true);
-      if (result.kind === "rate_limited") startResendCountdown(result.retryAfterSeconds || 60);
+      if (result.kind === "rate_limited" && Number.isSafeInteger(result.retryAfterSeconds) && result.retryAfterSeconds > 0) startResendCountdown(result.retryAfterSeconds);
       return;
     }
     startResendCountdown(RESEND_COOLDOWN_SECONDS);
@@ -3524,5 +3533,16 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
           renderUnavailable();
         });
     });
+  }
+  // A page's own form can finish this person's profile (writing the member record is not an Auth event): the header follows it,
+  // so that it stops asking to finish an account that is already complete. The window's own journey applies its state itself.
+  if (typeof auth.onIdentityChange === "function") {
+    auth
+      .onIdentityChange((state) => {
+        if (shownStatus !== "profile_incomplete" || state.status !== "authenticated" || panelOpen || checkingCodeFlow !== null) return;
+        panelStateSequence += 1;
+        applyState(state);
+      })
+      .catch(() => {});
   }
 }

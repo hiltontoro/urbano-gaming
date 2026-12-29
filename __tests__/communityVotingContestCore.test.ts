@@ -157,6 +157,7 @@ describe("a public name, a WhatsApp number, a public code, a delivery message", 
     expect(normalizePublicName("Drac\u0007ula")).toBeNull();
     expect(normalizePublicName("línea\nnueva")).toBeNull();
     expect(normalizePublicName("👻👻")).toBe("👻👻"); // characters, not UTF-16 units
+    expect(normalizePublicName("👻")).toBeNull(); // …so ONE emoji is too short, as the database (char_length) says: the error is ours and plain, not a generic one from Postgres
     expect(normalizePublicName(42)).toBeNull();
     expect(normalizePublicName(undefined)).toBeNull();
   });
