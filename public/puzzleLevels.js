@@ -27,6 +27,7 @@
   // The server's limits (lib/gaming/puzzles/types.ts): a claim over them is never sent.
   var MAX_LEVEL_MOVES = 400;
   var MAX_RUN_MOVES = 20000;
+  var MAX_SECONDS = 999999; // lib/sudoku/levels.ts
 
   function readStore(key) {
     try {
@@ -57,17 +58,25 @@
   function playedHere(game) { return game === 'sumazo' || game === 'sudoku'; }
   /** The claim the server reads for a level kept in this browser, or for an endless game. */
   function levelClaim(game, levelId, entry) {
-    return playedHere(game) ? { game: game, levelId: levelId, path: entry.path } : { game: game, attemptId: entry.attemptId };
+    if (!playedHere(game)) return { game: game, attemptId: entry.attemptId };
+    var claim = { game: game, levelId: levelId, path: entry.path };
+    if (entry.seconds !== undefined) claim.seconds = entry.seconds; // a timed solve (Sudoku)
+    return claim;
   }
   function runClaim(run) { return { game: 'sumazo', seed: run.seed, path: run.path }; }
   function claimKey(claim) {
     if (claim.attemptId !== undefined) return String(claim.attemptId);
-    return claim.game + ':' + (claim.levelId !== undefined ? claim.levelId : claim.seed) + ':' + String(claim.path);
+    return claim.game + ':' + (claim.levelId !== undefined ? claim.levelId : claim.seed) + ':' + String(claim.path) +
+      (claim.seconds === undefined ? '' : ':' + claim.seconds);
   }
   // The server refuses a whole batch for one entry it cannot read, so a damaged one is never sent.
   function sendable(claim) {
     if (claim.game === 'towers' || claim.game === 'rutas') return ATTEMPT_ID.test(claim.attemptId);
-    if (claim.game === 'sudoku') return typeof claim.levelId === 'string' && claim.levelId.length <= 40 && isEntries(claim.path, MAX_LEVEL_MOVES);
+    if (claim.game === 'sudoku') {
+      var timed = claim.seconds !== undefined;
+      return typeof claim.levelId === 'string' && claim.levelId.length <= 40 && isEntries(claim.path, MAX_LEVEL_MOVES) &&
+        (!timed || (typeof claim.seconds === 'number' && claim.seconds % 1 === 0 && claim.seconds >= 0 && claim.seconds <= MAX_SECONDS));
+    }
     if (claim.game !== 'sumazo') return false;
     if (claim.levelId !== undefined) return typeof claim.levelId === 'string' && claim.levelId.length <= 40 && isPath(claim.path, MAX_LEVEL_MOVES);
     return typeof claim.seed === 'number' && claim.seed % 1 === 0 && claim.seed >= 0 && claim.seed <= 4294967295 && isPath(claim.path, MAX_RUN_MOVES);
@@ -84,7 +93,7 @@
    *            onPlay: function (level, number), onDraw: function (),
    *            aside: element of the page's own, shown above the numbered levels,
    *            needsAccount: true when only signed-in players may play,
-   *            starLabel: what a level with a star is called, when it is not solved in the fewest moves }
+   *            stars: function (level, moves) giving 0, 1 or 2, for a game whose stars are not about the fewest moves }
    */
   function create(options) {
     var game = options.game;
@@ -138,13 +147,14 @@
 
     /**
      * A level was played to the end. `proof` is what the server checks: the attemptId (Towers, Rutas) or the moves (Sumazo,
-     * Sudoku).
+     * Sudoku). `seconds` is Sudoku's clock.
      * Safe to call again for the same play.
      */
-    function record(levelId, proof, moves) {
+    function record(levelId, proof, moves, seconds) {
       if (!numberOf(levelId)) return;
       keepFewest(memory, levelId, moves);
       var entry = playedHere(game) ? { moves: moves, path: proof } : { moves: moves, attemptId: proof };
+      if (seconds !== undefined) entry.seconds = seconds;
       if (member) {
         var mine = readStore(MEMBER_KEY + member);
         var key = claimKey(levelClaim(game, levelId, entry));
@@ -327,16 +337,17 @@
       var level = levels[number - 1];
       var moves = solved[level.scenarioId];
       var done = moves !== undefined;
-      var best = done && moves <= level.knownMinimumMoves;
+      var stars = done && options.stars ? options.stars(level, moves) : 0;
+      var best = done && (options.stars ? stars > 0 : moves <= level.knownMinimumMoves);
       var open = done || number === current;
       var button = element('button', 'lv-level tile' + (done ? ' solved' : '') + (best ? ' best' : '') + (number === current ? ' current' : ''));
       button.type = 'button';
       button.disabled = !open;
       button.setAttribute('data-level', String(number));
-      var star = options.starLabel || 'solved in the fewest moves';
+      var star = !options.stars ? 'solved in the fewest moves' : stars > 1 ? 'two stars' : 'one star';
       button.setAttribute('aria-label', 'Level ' + number + ', ' + (best ? star : done ? 'solved' : open ? 'next' : 'locked'));
       button.appendChild(element('span', 'lv-number', String(number)));
-      var mark = element('span', 'lv-mark', best ? '★' : done ? '✓' : '');
+      var mark = element('span', 'lv-mark', best ? (stars > 1 ? '★★' : '★') : done ? '✓' : '');
       mark.setAttribute('aria-hidden', 'true');
       button.appendChild(mark);
       return button;

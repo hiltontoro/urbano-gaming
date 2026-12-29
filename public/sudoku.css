@@ -2,14 +2,36 @@
  * URBANO Sudoku — styles of its board and number pad (public/sudoku.html). Phone first: nine squares across the narrowest
  * phone (320 px) are still about 30 px each, and the pad's keys are tall enough for a thumb.
  */
-.sd-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 10px; }
+.sd-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; margin: 0 0 10px; }
 .sd-tier {
   padding: 3px 10px; border-radius: 999px; border: 1px solid rgba(181, 124, 255, .5); background: rgba(124, 58, 237, .14);
   color: #d9c2ff; font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase;
 }
-.sd-mistakes { color: var(--muted); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+/* The clock is the button that hides it. The pill looks small; what takes the tap is taller. */
+.sd-clock {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; margin: 0; padding: 4px 10px; white-space: nowrap;
+  border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 700;
+  font-variant-numeric: tabular-nums; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+}
+.sd-clock::after { content: ''; position: absolute; inset: -9px -3px; }
+.sd-eye { flex: none; width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.sd-clock .sd-eye-off, .sd-clock .sd-clock-name, .sd-clock.off .sd-eye-on, .sd-clock.off .sd-clock-face { display: none; }
+.sd-clock.off .sd-eye-off, .sd-clock.off .sd-clock-name { display: inline; }
+.sd-clock.off { color: var(--muted); font-size: 13px; }
+.sd-clock #goal { margin-left: 4px; color: var(--gold); font-size: 12px; }
+.sd-clock.late strong { color: #ff9a9a; }
+.sd-clock.late #goal { color: var(--muted); }
+.sd-mistakes { margin-left: auto; color: var(--muted); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .sd-mistakes strong { color: var(--ink); }
 .sd-mistakes.hot strong { color: #ff9a9a; }
+/* On the narrowest phones the three still share a line; with long numbers the mistakes drop whole to the next one. */
+@media (max-width: 360px) {
+  .sd-bar { column-gap: 6px; }
+  .sd-tier { padding: 3px 8px; letter-spacing: .03em; }
+  .sd-clock { gap: 4px; padding: 3px 7px; font-size: 13px; }
+  .sd-clock #goal { margin-left: 2px; font-size: 11px; }
+  .sd-mistakes { font-size: 12px; }
+}
 
 /* Lines are the cells' own borders with no gap between them, so the wider ones around the nine boxes run unbroken. */
 .sd-board {

@@ -96,7 +96,6 @@
     margin-top: 12px; padding: 14px; border-radius: 10px; text-align: center; font-weight: 700;
     border: 1px solid #3f6b46; background: rgba(63,107,70,.15); color: #b9e5c0;
   }
-  .banner.lost { border-color: #7a3b3b; background: #3a1f1f; color: #e39b9b; }
   .banner[hidden] { display: none; }
   .banner .note { display: block; font-weight: 500; font-size: 12px; margin-top: 4px; }
 
@@ -145,6 +144,12 @@
     <h2 class="lv-title" id="level-title"></h2>
     <div class="sd-bar">
       <span class="sd-tier" id="tier"></span>
+      <button type="button" class="sd-clock tile" id="clock-line" aria-label="Hide the clock" aria-describedby="clock-face">
+        <svg class="sd-eye sd-eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg class="sd-eye sd-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/><path d="M4 3l16 18"/></svg>
+        <span class="sd-clock-face" id="clock-face" role="timer"><strong id="clock"></strong> <span id="goal"></span></span>
+        <span class="sd-clock-name">Clock</span>
+      </button>
       <span class="sd-mistakes" id="mistakes-line"><span>Mistakes</span> <strong id="mistakes"></strong></span>
     </div>
     <div class="sd-board" id="board" role="group" aria-label="Sudoku board"></div>

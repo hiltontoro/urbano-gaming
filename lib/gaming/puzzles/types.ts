@@ -18,7 +18,7 @@ export type PuzzleGame = (typeof PUZZLE_GAMES)[number];
 export interface SolvedLevel {
   game: PuzzleGame;
   levelId: string;
-  /** Fewest moves this member has solved it in; for Sudoku, 1 plus the fewest mistakes. */
+  /** Fewest moves this member has solved it in; for Sudoku, the best of 1 (two stars), 2 (one star) and 3 (none). */
   bestMoves: number;
 }
 
@@ -46,6 +46,8 @@ export interface SudokuLevelClaim {
   game: "sudoku";
   levelId: string;
   path: SudokuEntry[];
+  /** What the phone's clock ran for this solve, for the star. */
+  seconds?: number;
 }
 /** "This is an endless game I played": its score is worked out by playing the moves. */
 export interface SumazoRunClaim {
