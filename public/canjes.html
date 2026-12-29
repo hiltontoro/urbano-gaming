@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="dark">
+<title>Portal de canjes · URBANO Gaming</title>
+<style>
+  :root { --bg: #0a0a0a; --card: #161616; --ink: #f5f1e8; --muted: #bdb7ac; --line: #2a2a2a; --gold: #d4af37; --ok: #7bd88f; --bad: #ff8a80; --warn: #ffd37a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: Montserrat, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; line-height: 1.45; -webkit-text-size-adjust: 100%; overflow-wrap: anywhere; }
+  main { max-width: 560px; margin: 0 auto; padding: 16px; }
+  .brand img { width: 150px; height: auto; display: block; margin: 4px 0 6px; }
+  h1 { font-size: 1.25rem; margin: 10px 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  h3 { font-size: 1rem; margin: 14px 0 4px; }
+  .muted { color: var(--muted); font-size: .92rem; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 14px 0; }
+  label { display: block; font-weight: 600; margin: 10px 0 4px; }
+  input[type="text"], select { width: 100%; font: inherit; font-size: 1rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #0f0f0f; color: var(--ink); min-height: 48px; }
+  input:disabled { opacity: .6; }
+  input:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+  button { font: inherit; font-weight: 700; min-height: 48px; padding: 11px 20px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--ink); color: #0a0a0a; border-color: transparent; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .row > button { flex: 1 1 140px; }
+  .msg { min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+  .msg.error { color: var(--bad); } .msg.success { color: var(--ok); }
+  .item { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0; background: #121212; }
+  .item p { margin: 0 0 4px; }
+  .item.found { border-color: var(--gold); box-shadow: 0 0 18px rgba(212, 175, 55, .35); }
+  .name { font-size: 1.1rem; font-weight: 700; }
+  .code { font-family: ui-monospace, Menlo, monospace; letter-spacing: 2px; color: var(--gold); }
+  .REDEEMED { color: var(--ok); } .UNAVAILABLE { color: var(--muted); } .PENDING { color: var(--warn); }
+  [hidden] { display: none !important; }
+</style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<link rel="stylesheet" href="/siteShell.css?v=early-20261217">
+</head>
+<body class="ug-site ug-compact">
+<main>
+  <div class="brand"><img src="/email/urbano-lockup-email.png" alt="URBANO" width="150" height="38"></div>
+  <h1>Portal de canjes</h1>
+  <p class="muted">Solo para el personal de comercios autorizados por URBANO.</p>
+
+  <section class="card" aria-label="Cuenta">
+    <button id="signin" type="button">Iniciar sesión</button>
+    <p id="signin-status" class="muted" role="status"></p>
+  </section>
+
+  <p id="status" class="msg" role="status" aria-live="polite"></p>
+
+  <div id="portal" hidden>
+    <label id="venue-label" for="venue">Comercio</label>
+    <select id="venue"></select>
+
+    <section class="card" aria-labelledby="redeem-title">
+      <h2 id="redeem-title">Entregar un premio</h2>
+      <p class="muted">Escanea el QR del ganador con la cámara del teléfono, o escribe su código.</p>
+      <form id="code-form" autocomplete="off">
+        <label for="code">Código del premio</label>
+        <input id="code" type="text" maxlength="12" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="CL-000000">
+        <div class="row"><button class="primary" type="submit">Buscar</button></div>
+      </form>
+      <p id="redeem-msg" class="msg" role="status" aria-live="polite"></p>
+      <div id="found"></div>
+    </section>
+
+    <section class="card" aria-labelledby="prizes-title">
+      <h2 id="prizes-title">Ganadores</h2>
+      <p id="prizes-summary" class="muted"></p>
+      <div id="prizes"></div>
+    </section>
+
+    <section class="card" aria-labelledby="matches-title">
+      <h2 id="matches-title">Premios por partido</h2>
+      <p class="muted">Puedes cambiarlos hasta que llegue la primera participación. Después quedan fijos.</p>
+      <div id="matches"></div>
+    </section>
+
+    <div class="row"><button id="refresh" type="button">Actualizar</button></div>
+  </div>
+</main>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/urbanoAuth.js"></script>
+<script src="/canjes.js"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
+<script src="/urbanoMenu.js?v=early-20261217"></script>
+</body>
+</html>

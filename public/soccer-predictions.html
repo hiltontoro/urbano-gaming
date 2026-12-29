@@ -309,6 +309,9 @@
   .msg { font-size: 13px; color: var(--muted); margin: 10px 0 0; line-height: 1.5; }
   .msg.error { color: var(--bad); }
   .msg.success { color: var(--good); }
+  .prize-code p { font-size: 13px; color: var(--muted); margin: 6px 0; }
+  .prize-code strong { display: block; font-family: ui-monospace, Menlo, monospace; font-size: 22px; letter-spacing: 3px; }
+  .prize-code svg { display: block; width: 180px; max-width: 100%; margin: 10px 0 0; border-radius: 8px; }
 
   .empty-state { text-align: center; color: var(--muted); padding: 40px 20px; }
 
@@ -849,6 +852,7 @@
     "pred.prize.delivered": "ya entregado antes — el resultado corregido no lo cambia.",
     "pred.prize.review": "en revisión por la sede tras una corrección del resultado — consultá con un anfitrión de URBANO antes de retirarlo.",
     "pred.prize.pending": "todavía sin canjear — consultá con un anfitrión de URBANO.",
+    "pred.prize.show": "Mostrá este código o su QR en la sede para recibirlo.",
     "pred.srv.matchNotFound": "No existe un partido con ese identificador.",
     "pred.srv.cancelled": "Este partido fue cancelado.",
     "pred.srv.locked": "Las predicciones están cerradas para este partido.",
@@ -970,6 +974,7 @@
   for (var i = 0; i < groups.length; i++) { groups[i].hidden = true; groups[i].style.display = "none"; }
 })(window);
 </script>
+<script src="/vendor/qrcode-generator-2.0.4.js"></script>
 <script src="/urbanoAuth.js"></script>
 <script>
 UrbanoAuth.attachSignInButton(
@@ -1178,7 +1183,49 @@ function buildPrizeQualifiedLine(match, qualification) {
     line.appendChild(document.createTextNode(qualification.supersededAt ? " " : " — "));
   }
   line.appendChild(i18nSpan(prizeStatusKey(qualification)));
-  return line;
+  if (!qualification.code || match.provisionalPrizes === true) return line;
+  const box = document.createElement("div");
+  box.className = "prize-code";
+  const hint = document.createElement("p");
+  setText(hint, "pred.prize.show");
+  const code = document.createElement("strong");
+  code.textContent = qualification.code;
+  box.append(line, hint, code);
+  const picture = prizeQr(window.location.origin + "/canjes.html#c=" + qualification.code);
+  if (picture) box.appendChild(picture);
+  return box;
+}
+
+// The QR a business scans with its phone camera: it opens the redemption portal with this code. null when it cannot be made.
+function prizeQr(text) {
+  if (typeof window.qrcode !== "function") return null;
+  let qr;
+  try {
+    qr = window.qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+  } catch (error) {
+    return null;
+  }
+  const count = qr.getModuleCount();
+  const margin = 4;
+  let dark = "";
+  for (let r = 0; r < count; r += 1) for (let c = 0; c < count; c += 1) if (qr.isDark(r, c)) dark += "M" + (c + margin) + " " + (r + margin) + "h1v1h-1z";
+  const NS = "http://www.w3.org/2000/svg";
+  const size = count + margin * 2;
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 " + size + " " + size);
+  svg.setAttribute("shape-rendering", "crispEdges");
+  svg.setAttribute("aria-hidden", "true");
+  const paper = document.createElementNS(NS, "rect");
+  paper.setAttribute("width", String(size));
+  paper.setAttribute("height", String(size));
+  paper.setAttribute("fill", "#fff");
+  const ink = document.createElementNS(NS, "path");
+  ink.setAttribute("d", dark);
+  ink.setAttribute("fill", "#000");
+  svg.append(paper, ink);
+  return svg;
 }
 
 async function authedFetch(path, options) {

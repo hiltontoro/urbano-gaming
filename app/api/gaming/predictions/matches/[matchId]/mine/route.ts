@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildPredictionsRepo, requireGamingMember } from "@/lib/gaming/predictions/httpAuth";
 import { toMemberQualificationView } from "@/lib/gaming/predictions/qualificationDetails";
+import { prizePublicCode } from "@/lib/gaming/redemption-station/publicCode";
 import { NBA_PREDICTION_CONTRACT, nbaPredictionView } from "@/lib/gaming/predictions/nbaLadder";
 import { THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
 
@@ -41,6 +42,16 @@ export async function GET(
     ? await repo.getQualificationForEvaluation(evaluation.evaluationId)
     : null;
 
+  // The code a winner shows at the counter: only while there is something to collect. A level-1 entry of the three-level contract is a
+  // raffle ticket, not a prize. The code identifies; it redeems nothing without a signed-in employee of that business.
+  const collectable =
+    qualification !== null &&
+    qualification.redeemedAt === null &&
+    qualification.supersededAt === null &&
+    qualification.fulfilledByPrizeQualificationId === null &&
+    !(qualification.heldAt !== null && qualification.releasedAt === null) &&
+    !(prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT && evaluation?.ladderLevel === 1);
+
   return NextResponse.json({
     prediction:
       prediction.predictionContract === NBA_PREDICTION_CONTRACT
@@ -51,6 +62,7 @@ export async function GET(
     evaluation,
     qualification: qualification ? {
       ...toMemberQualificationView(qualification),
+      ...(collectable ? { code: prizePublicCode(qualification.prizeQualificationId) } : {}),
       ...(prediction.predictionContract === THREE_LEVEL_PREDICTION_CONTRACT
         ? { qualificationKind: evaluation?.ladderLevel === 1 ? "RAFFLE_ENTRY" : "PRIZE" }
         : {}),
