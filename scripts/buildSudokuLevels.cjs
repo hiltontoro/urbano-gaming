@@ -267,6 +267,8 @@ function grade(puzzle) {
 // ---- the list ----------------------------------------------------------------------------------------------------------
 
 const SIZES = { easy: 6, medium: 10, hard: 16, expert: 14, master: 14 };
+// Finishing within this wins the first star: a first guess per tier, to be adjusted by how long people really take.
+const STAR_SECONDS = { easy: 8 * 60, medium: 12 * 60, hard: 18 * 60, expert: 25 * 60, master: 35 * 60 };
 // How many numbers the easy and medium levels start with; the other tiers have as few as their puzzle allows.
 const GIVENS = {
   easy: [38, 37, 36, 35, 34, 33],
@@ -314,7 +316,8 @@ function build(seed = 20261228) {
       tier: made.tier,
       puzzle: made.puzzle.join(""),
       solution: made.solution.join(""),
-      // A solve counts 1 plus its mistakes, so 1 (none) earns the star: the level list reads it as it does the other games'.
+      starSeconds: STAR_SECONDS[made.tier],
+      // What a solve is saved as: 1 two stars, 2 one, 3 none. 1 is the best there is.
       knownMinimumMoves: 1,
     })),
     report: levels.map((made, i) => `${i + 1} ${made.tier} givens=${made.givens} hardest=${made.hardest} score=${made.score}`),
@@ -322,7 +325,7 @@ function build(seed = 20261228) {
   };
 }
 
-module.exports = { board, build, grade, TECHNIQUES, TIERS, SIZES };
+module.exports = { board, build, grade, TECHNIQUES, TIERS, SIZES, STAR_SECONDS };
 
 if (require.main === module) {
   const { levels, report, found } = build();

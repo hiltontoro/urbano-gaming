@@ -67,6 +67,7 @@ interface Options {
   storage?: Record<string, string>;
   session?: Record<string, string>;
   spanish?: boolean;
+  clock?: { now: number }; // the phone's time, moved by hand
 }
 
 const snapshot = (store: any) => Object.fromEntries(Object.keys(store).map((key) => [key, store.getItem(key)])) as Record<string, string>;
@@ -102,6 +103,10 @@ async function open(back: Server, options: Options = {}) {
     return { ok: status < 300, status, json: async () => JSON.parse(JSON.stringify(body)) };
   };
   win.Element.prototype.scrollIntoView = () => {};
+  const clock = options.clock ?? { now: 1_000_000 };
+  win.Date.now = () => clock.now;
+  let hidden = false;
+  Object.defineProperty(doc, "hidden", { configurable: true, get: () => hidden });
   // As in a browser: urbanoAuth.js declares `const UrbanoAuth`, which is a global name and NOT a property of window.
   win.eval(["const UrbanoAuth = window.__auth;", ...SCRIPTS].join("\n;\n"));
   if (options.spanish) {
@@ -132,6 +137,12 @@ async function open(back: Server, options: Options = {}) {
     },
     press: (key: string) => doc.dispatchEvent(new win.KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })),
     memory: () => ({ storage: snapshot(win.localStorage), session: snapshot(win.sessionStorage) }),
+    clock,
+    /** Seconds go by. */
+    wait: (seconds: number) => { clock.now += seconds * 1000; },
+    /** The app is put away, or looked at again. */
+    look: (away: boolean) => { hidden = away; doc.dispatchEvent(new win.Event("visibilitychange")); },
+    time: () => [page.text("clock"), page.text("goal")],
   };
   await until(() => !!page.start() && !!doc.querySelector(member ? ".lv-count" : "[data-signin]"), "the level list");
   return page;
@@ -197,17 +208,21 @@ describe("playing a level", () => {
     const page = await open(back, { spanish: true });
     page.start().click();
     await tick();
-    expect([page.text("level-title"), page.text("tier"), page.text("mistakes")]).toEqual(["Nivel 1", "Fácil", "0 / 3"]);
-    expect(page.text("say")).toBe("Tocá una casilla y después un número. Sin errores ganás la estrella ★.");
+    expect([page.text("level-title"), page.text("tier"), page.text("mistakes")]).toEqual(["Nivel 1", "Fácil", "0"]);
+    expect(page.time()).toEqual(["0:00", "★ 8:00"]);
+    expect(page.text("say")).toBe("Tocá una casilla y después un número. Terminá a tiempo para ganar la estrella ★.");
     expect(page.squares().map((square) => square.textContent).join("")).toBe(ONE.puzzle.replace(/0/g, ""));
     expect(page.squares().every((square) => square.classList.contains("tile"))).toBe(true); // or siteShell.css makes each a pill
     expect(page.keys().every((key) => key.classList.contains("tile"))).toBe(true);
 
+    page.wait(95);
     page.solve();
     await tick();
     expect(page.node("banner").hidden).toBe(false);
-    expect(page.text("banner")).toContain("¡Resuelto! sin errores.");
-    expect(page.text("banner")).toContain("★ ¡Ganaste la estrella!");
+    expect(page.text("banner")).toContain("¡Resuelto! en 1:35.");
+    expect(page.text("banner")).toContain("★★ ¡Dos estrellas! A tiempo y sin errores.");
+    page.wait(100); // the clock has stopped
+    expect(page.text("clock")).toBe("1:35");
     expect(page.node("entry").hidden).toBe(true);
     // the finished board is shown whole: no square stays picked and the hint is gone
     expect([page.squares().some((square) => square.classList.contains("sd-on")), page.node("say").hidden]).toEqual([false, true]);
@@ -215,60 +230,127 @@ describe("playing a level", () => {
     expect(await back.progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: "sudoku-001", bestMoves: 1 }]);
     const sent = back.state.requests.find((request) => request.method === "POST")!.body.claims;
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ game: "sudoku", levelId: "sudoku-001" });
+    expect(sent[0]).toMatchObject({ game: "sudoku", levelId: "sudoku-001", seconds: 95 });
 
     page.node("btn-next").click();
     await tick();
     expect(page.text("level-title")).toBe("Nivel 2");
     expect(page.squares().map((square) => square.textContent).join("")).toBe(TWO.puzzle.replace(/0/g, ""));
     page.node("btn-change").click();
-    await until(() => page.levels()[0].textContent === "1★", "the star");
-    expect(page.levels()[0].getAttribute("aria-label")).toBe("Nivel 1, resuelto sin errores");
+    await until(() => page.levels()[0].textContent === "1★★", "the stars");
+    expect(page.levels()[0].getAttribute("aria-label")).toBe("Nivel 1, dos estrellas");
     expect(page.levels().filter((level) => !level.disabled)).toHaveLength(2);
     expect(page.errors).toEqual([]);
   });
 
-  it("shows a wrong number in red and counts it once; erasing clears it; the third ends the level", async () => {
+  it("never counts less than nothing when the phone's time is set back", async () => {
     const back = server();
     const page = await open(back);
     page.start().click();
-    const [first, second, third] = empties();
-
-    page.put(first, wrong(first));
-    page.put(first, wrong(first));
-    expect([page.square(first).textContent, page.text("mistakes")]).toEqual([String(wrong(first)), "1 / 3"]);
-    expect(page.square(first).classList.contains("sd-wrong")).toBe(true);
-    expect(page.square(first).getAttribute("aria-label")).toMatch(/, wrong$/);
-    expect(page.text("say")).toBe("That number does not go there.");
-    page.node("btn-erase").click();
-    expect([page.square(first).textContent, page.text("mistakes")]).toEqual(["", "1 / 3"]);
-
-    page.put(second, wrong(second));
-    page.put(third, wrong(third));
-    expect(page.text("banner")).toContain("Three mistakes.");
-    expect(page.node("entry").hidden).toBe(true);
-    page.put(first, right(first)); // nothing more goes on a lost board
-    expect(page.square(first).textContent).toBe("");
-
-    page.node("btn-restart").click();
-    expect([page.node("banner").hidden, page.node("entry").hidden, page.text("mistakes")]).toEqual([true, false, "0 / 3"]);
-    expect(page.square(third).textContent).toBe("");
-    expect(await back.progress.listForMember("ana")).toEqual([]);
+    page.wait(-3600);
+    page.solve();
+    expect(page.text("banner")).toContain("in 0:00.");
+    await until(async () => (await back.progress.listForMember("ana")).length === 1, "the save");
+    expect(await back.progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: "sudoku-001", bestMoves: 1 }]);
   });
 
-  it("counts the mistakes of a solve, and a solve with any gets no star", async () => {
+  it("shows a wrong number in red, counts it once and adds 30 seconds; no number of mistakes ends the level", async () => {
+    const back = server();
+    const page = await open(back);
+    page.start().click();
+    const [first, ...others] = empties();
+
+    page.put(first, wrong(first));
+    page.put(first, wrong(first));
+    expect([page.square(first).textContent, page.text("mistakes")]).toEqual([String(wrong(first)), "1"]);
+    expect(page.square(first).classList.contains("sd-wrong")).toBe(true);
+    expect(page.square(first).getAttribute("aria-label")).toMatch(/, wrong$/);
+    expect(page.text("say")).toBe("That number does not go there. +30 seconds.");
+    expect(page.time()).toEqual(["0:30", "★ 8:00"]);
+    page.node("btn-erase").click();
+    expect([page.square(first).textContent, page.text("mistakes")]).toEqual(["", "1"]);
+
+    for (const cell of others.slice(0, 5)) page.put(cell, wrong(cell));
+    expect([page.node("banner").hidden, page.node("entry").hidden, page.text("mistakes"), page.text("clock")]).toEqual([true, false, "6", "3:00"]);
+    page.solve();
+    expect(page.text("banner")).toContain("in 3:00.");
+    expect(page.text("banner")).toContain("★ One star. With no mistakes you get two.");
+    await until(async () => (await back.progress.listForMember("ana")).length === 1, "the save");
+    expect(await back.progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: "sudoku-001", bestMoves: 2 }]);
+    page.node("btn-change").click();
+    await until(() => page.levels()[0].textContent === "1★", "the star");
+    expect(page.levels()[0].getAttribute("aria-label")).toBe("Level 1, one star");
+  });
+
+  it("gives no star past the level's time, and the level still counts as solved", async () => {
+    const back = server();
+    const page = await open(back, { spanish: true });
+    page.start().click();
+    await tick();
+    page.wait(481);
+    await until(() => page.text("clock") === "8:01", "the clock");
+    expect(page.time()).toEqual(["8:01", "Sin ★"]);
+    expect(page.node("clock-line").classList.contains("late")).toBe(true);
+    page.solve();
+    await tick();
+    expect(page.text("banner")).toContain("Esta vez sin estrella: hay que terminar en 8:00.");
+    await until(async () => (await back.progress.listForMember("ana")).length === 1, "the save");
+    expect(await back.progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: "sudoku-001", bestMoves: 3 }]);
+    page.node("btn-change").click();
+    await until(() => page.levels()[0].textContent === "1✓", "the mark");
+    expect(page.levels().filter((level) => !level.disabled)).toHaveLength(2);
+  });
+
+  it("stops the clock while the page is put away or the board is not on screen, and keeps it with the board", async () => {
+    const back = server();
+    const page = await open(back);
+    page.start().click();
+    page.wait(10);
+    page.look(true);
+    page.wait(1000);
+    page.look(false);
+    expect(page.text("clock")).toBe("0:10");
+    page.node("btn-change").click();
+    page.wait(1000);
+    page.start().click();
+    expect(page.text("clock")).toBe("0:10");
+    page.wait(5);
+    await until(() => page.text("clock") === "0:15", "the clock running again");
+    await until(() => Object.values(page.memory().storage).some((value) => value.includes('"ms":15000')), "the time kept");
+
+    const again = await open(back, { ...page.memory(), clock: page.clock });
+    await until(() => again.playing(), "the board on screen");
+    expect(again.text("clock")).toBe("0:15");
+    again.node("btn-restart").click(); // nothing was put yet: one tap
+    expect(again.text("clock")).toBe("0:00");
+    expect(again.errors).toEqual([]);
+  });
+
+  it("puts the clock away on a tap: it goes on counting, nothing speaks of time, and the phone remembers", async () => {
     const back = server();
     const page = await open(back);
     page.start().click();
     const [first] = empties();
+    expect(page.node("clock-line").getAttribute("aria-label")).toBe("Hide the clock");
+    page.node("clock-line").click();
+    expect([page.node("clock-line").classList.contains("off"), page.node("clock-line").getAttribute("aria-label")]).toEqual([true, "Show the clock"]);
+    expect(page.text("say")).toBe("Tap a square, then a number.");
+    page.wait(100);
     page.put(first, wrong(first));
-    page.solve();
-    expect(page.text("banner")).toContain("with 1 mistake.");
-    expect(page.text("banner")).toContain("Solve it without mistakes to earn the star.");
-    await until(async () => (await back.progress.listForMember("ana")).length === 1, "the save");
-    expect(await back.progress.listForMember("ana")).toEqual([{ game: "sudoku", levelId: "sudoku-001", bestMoves: 2 }]);
-    page.node("btn-change").click();
-    await until(() => page.levels()[0].textContent === "1✓", "the mark");
+    expect(page.text("say")).toBe("That number does not go there.");
+
+    const again = await open(back, { ...page.memory(), clock: page.clock, spanish: true });
+    await until(() => again.playing(), "the board on screen");
+    await until(() => again.node("clock-line").getAttribute("aria-label") === "Mostrar el reloj", "the button's name in Spanish");
+    expect(again.node("clock-line").classList.contains("off")).toBe(true);
+    again.node("clock-line").click();
+    expect(again.node("clock-line").classList.contains("off")).toBe(false);
+    expect(again.time()).toEqual(["2:10", "★ 8:00"]); // the 100 seconds and the 30 of the wrong number
+    again.node("clock-line").click();
+    again.solve();
+    await tick();
+    expect(again.text("banner")).toContain("en 2:10.");
+    expect(again.errors).toEqual([]);
   });
 
   it("keeps small notes, which a right number removes from its row, column and box", async () => {
@@ -291,7 +373,7 @@ describe("playing a level", () => {
     expect(page.square(peer).querySelectorAll(".sd-notes span")).toHaveLength(9);
     page.node("btn-notes").click();
     page.put(first, digit);
-    expect(page.text("mistakes")).toBe("0 / 3");
+    expect(page.text("mistakes")).toBe("0");
     expect(page.square(peer).textContent).toBe(String(other));
     expect(page.square(far).textContent).toBe([digit, other].sort().join(""));
     // a note on top of a wrong number takes its place
@@ -315,7 +397,7 @@ describe("playing a level", () => {
     const again = await open(back, page.memory());
     await until(() => again.playing(), "the board on screen");
     expect(again.squares().map((square) => square.textContent)).toEqual(before);
-    expect(again.text("mistakes")).toBe("1 / 3");
+    expect(again.text("mistakes")).toBe("1");
     expect(again.square(second).classList.contains("sd-wrong")).toBe(true);
 
     again.node("btn-change").click();
@@ -343,7 +425,7 @@ describe("playing a level", () => {
     for (let i = 0; i < first % 9; i++) page.press("ArrowRight");
     expect(page.square(first).getAttribute("aria-pressed")).toBe("true");
     page.press(String(wrong(first)));
-    expect(page.text("mistakes")).toBe("1 / 3");
+    expect(page.text("mistakes")).toBe("1");
     page.press("Backspace");
     expect(page.square(first).textContent).toBe("");
     page.press("n");
