@@ -1165,7 +1165,7 @@ describe("routes", () => {
     expect("predictedGoalscorerPlayerId" in body.prediction).toBe(false);
   });
 
-  it("admin: a new match is created progressive unless the historical contract is named; a tier needs exactly one key", async () => {
+  it("admin: a new football match is created with three levels unless another contract is named; a tier needs exactly one key", async () => {
     const { repo } = freshEnv();
     useRepo(repo);
     vi.mocked(httpAuth.requirePlatformAuthorityHttp).mockResolvedValue({ gamingMemberId: FINALIZER } as never);
@@ -1175,7 +1175,9 @@ describe("routes", () => {
     const matchRequest = (extra: object) =>
       new Request("http://localhost/x", { method: "POST", body: JSON.stringify({ homeTeamId: home.teamId, awayTeamId: away.teamId, competition: "C", kickoffAt: new Date(Date.now() + 3600_000).toISOString(), ...extra }) });
     const created = await (await createMatchRoute(matchRequest({}))).json();
-    expect(created.match.predictionContract).toBe("PROGRESSIVE_LADDER_V1");
+    expect(created.match.predictionContract).toBe("SCORE_SCORER_MINUTE_V1");
+    const four = await (await createMatchRoute(matchRequest({ predictionContract: "PROGRESSIVE_LADDER_V1" }))).json();
+    expect(four.match.predictionContract).toBe("PROGRESSIVE_LADDER_V1");
     const historical = await (await createMatchRoute(matchRequest({ predictionContract: "COMPLETE_COUNT_V1" }))).json();
     expect(historical.match.predictionContract).toBe("COMPLETE_COUNT_V1");
     expect((await createMatchRoute(matchRequest({ predictionContract: "SOMETHING_ELSE" }))).status).toBe(400);
@@ -1190,12 +1192,13 @@ describe("routes", () => {
     expect((await tierRequest({ ladderLevel: 2, correctDimensionCount: 2, prizeLabel: "both" })).status).toBe(400);
     expect((await tierRequest({ prizeLabel: "none" })).status).toBe(400);
     expect((await tierRequest({ ladderLevel: 9, prizeLabel: "high" })).status).toBe(400);
+    expect((await tierRequest({ ladderLevel: 4, prizeLabel: "no fourth level" })).status).toBe(400);
 
     const { GET: listActivations } = await import("../app/api/gaming/predictions/admin/activations/route");
     vi.mocked(httpAuth.requireAnyAdminAuthority).mockResolvedValue({ gamingMemberId: FINALIZER } as never);
     const listed = await (await listActivations(new Request("http://localhost/x"))).json();
     const row = listed.activations.find((a: { venueActivationId: string }) => a.venueActivationId === activation.venueActivationId);
-    expect(row.predictionContract).toBe("PROGRESSIVE_LADDER_V1");
+    expect(row.predictionContract).toBe("SCORE_SCORER_MINUTE_V1");
     expect(row.offer).toMatchObject({ available: true, maxLevel: 1 });
     expect(NextResponse).toBeDefined();
   });
