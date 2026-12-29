@@ -21,12 +21,11 @@
         ] },
         { title: "Los niveles", numbered: true, lines: [
           "El marcador exacto.",
-          "En los partidos de cuatro niveles: qué equipo anota primero.",
           "Un jugador que marque un gol.",
           "Un minuto en el que se marque un gol."
         ] },
         { title: "Cuántos niveles", lines: [
-          "Cada partido ofrece tres o cuatro niveles: la pantalla muestra los que tiene, con sus premios.",
+          "Son tres niveles: la pantalla muestra cada uno con su premio.",
           "Podés enviar al completar un nivel o seguir al siguiente."
         ] },
         { title: "Qué cuenta", lines: [
@@ -56,12 +55,11 @@
         ] },
         { title: "The levels", numbered: true, lines: [
           "The exact score.",
-          "In four-level matches: which team scores first.",
           "A player who scores a goal.",
           "A minute in which a goal is scored."
         ] },
         { title: "How many levels", lines: [
-          "Each match offers three or four levels: the screen shows the ones it has, with their prizes.",
+          "There are three levels: the screen shows each one with its prize.",
           "You can send after completing a level or go on to the next."
         ] },
         { title: "What counts", lines: [

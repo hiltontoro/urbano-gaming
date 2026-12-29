@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { maxLadderLevel, PROGRESSIVE_PREDICTION_CONTRACT, THREE_LEVEL_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/prizeLadder";
+import { maxLadderLevel, THREE_LEVEL_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/prizeLadder";
 
 const read = (file: string) => readFileSync(path.join(__dirname, "..", "public", file), "utf8");
 
@@ -49,9 +49,12 @@ describe("the rules of URBANO Score", () => {
     expect(shape()).toEqual(spanish);
   });
 
-  it("says as many levels as the contracts have", () => {
-    expect([maxLadderLevel(THREE_LEVEL_PREDICTION_CONTRACT), maxLadderLevel(PROGRESSIVE_PREDICTION_CONTRACT)]).toEqual([3, 4]);
-    expect(open().byId("reglas-body").textContent).toContain("tres o cuatro niveles");
+  // New football matches have three levels; the four-level ones are not offered any more.
+  it("says the three football levels and nothing about who scores first", () => {
+    expect(maxLadderLevel(THREE_LEVEL_PREDICTION_CONTRACT)).toBe(3);
+    const text = open().byId("reglas-body").textContent!;
+    expect(text).toContain("Son tres niveles");
+    expect(text).not.toMatch(/cuatro|anota primero/);
   });
 
   it("is on the Score page, which loads its script", () => {
