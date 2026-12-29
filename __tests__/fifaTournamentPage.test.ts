@@ -100,4 +100,25 @@ describe("fifa tournament page", () => {
     expect([...page.w.document.querySelectorAll("button")].some((b: any) => b.textContent === "Copiar")).toBe(true);
     page.w.close();
   });
+
+  it("asks to join when the organizer approves, and lets the request be cancelled", async () => {
+    const open_ = { ...view, status: "REGISTRATION", organizer: false, rounds: [], players: null, hasGamertag: true, entryMode: "APPROVAL", requestStatus: null };
+    for (const [requestStatus, label] of [[null, "Pedir inscripción"], ["PENDING", "Cancelar solicitud"]] as const) {
+      const page = await open({ [VIEW]: { ...open_, requestStatus } });
+      expect([...page.w.document.querySelectorAll("#pt-root button")].map((b: any) => b.textContent)).toEqual([label]);
+      page.w.close();
+    }
+  });
+
+  it("lets the organizer answer a request, with names as text", async () => {
+    const asking = { requestId: "r1", name: NASTY, status: "PENDING", console: { platform: "PS5", gamertag: "Yo" } };
+    const at = "POST /api/gaming/fifa/tournaments/ABC234/requests";
+    const page = await open({ [VIEW]: { ...view, status: "REGISTRATION", rounds: [], entryMode: "APPROVAL", requests: [asking] }, [at]: { decided: true } });
+    const document = page.w.document;
+    expect(document.querySelector("#pt-root img")).toBeNull();
+    ([...document.querySelectorAll("button")].find((b: any) => b.textContent === "Aceptar") as any).click();
+    await settle();
+    expect(JSON.parse(page.calls.find((c) => c.at === at)!.body!)).toEqual({ requestId: "r1", accept: true });
+    page.w.close();
+  });
 });

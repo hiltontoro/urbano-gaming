@@ -3,10 +3,12 @@ import type { FifaPhotoStore, FifaRepository } from "./repository";
 import {
   FifaCodeCollisionError,
   FifaRegistrationClosedError,
+  FifaRequestNotFoundError,
   FifaTournamentFullError,
   FifaTournamentNotFoundError,
   type FifaGamertag,
   type FifaReport,
+  type FifaRequestStatus,
   type FifaResult,
   type FifaTournamentRecord,
 } from "./types";
@@ -19,6 +21,7 @@ function toRecord(row: any): FifaTournamentRecord {
     hostAuthUserId: row.host_auth_user_id,
     name: row.name,
     playerLimit: row.player_limit,
+    entryMode: row.entry_mode === "APPROVAL" ? "APPROVAL" : "DIRECT",
     drawn: row.drawn,
     version: row.version,
     createdAt: row.created_at,
@@ -29,6 +32,7 @@ function known(message: string): Error | null {
   if (message.includes("FIFA_TOURNAMENT_NOT_FOUND")) return new FifaTournamentNotFoundError();
   if (message.includes("FIFA_TOURNAMENT_FULL")) return new FifaTournamentFullError();
   if (message.includes("FIFA_TOURNAMENT_CLOSED")) return new FifaRegistrationClosedError();
+  if (message.includes("FIFA_REQUEST_NOT_FOUND")) return new FifaRequestNotFoundError();
   return null;
 }
 
@@ -52,6 +56,7 @@ export class SupabaseFifaRepository implements FifaRepository {
       host_auth_user_id: record.hostAuthUserId,
       name: record.name,
       player_limit: record.playerLimit,
+      entry_mode: record.entryMode,
     });
     if (error?.code === "23505") throw new FifaCodeCollisionError();
     if (error) throw new Error(`create fifa tournament failed: ${error.message}`);
@@ -174,12 +179,39 @@ export class SupabaseFifaRepository implements FifaRepository {
     })) === true;
   }
 
-  async register(input: { tournamentId: string; gamingMemberId: string; displayName: string }) {
-    await this.rpc("register_fifa_tournament", {
+  async join(input: { tournamentId: string; gamingMemberId: string; displayName: string }) {
+    return (await this.rpc("join_fifa_tournament", {
       p_tournament_id: input.tournamentId,
       p_gaming_member_id: input.gamingMemberId,
       p_display_name: input.displayName,
-    });
+    })) as "REGISTERED" | FifaRequestStatus;
+  }
+  async listRequests(tournamentId: string) {
+    const { data, error } = await this.client
+      .from("fifa_tournament_requests")
+      .select("request_id, gaming_member_id, display_name, status")
+      .eq("tournament_id", tournamentId)
+      .order("requested_at", { ascending: true });
+    if (error) throw new Error(`list fifa requests failed: ${error.message}`);
+    return (data ?? []).map((row: any) => ({
+      requestId: row.request_id,
+      gamingMemberId: row.gaming_member_id,
+      displayName: row.display_name,
+      status: row.status as FifaRequestStatus,
+    }));
+  }
+  async listRequestsByMember(gamingMemberId: string) {
+    const { data, error } = await this.client
+      .from("fifa_tournament_requests")
+      .select("status, fifa_tournaments(*)")
+      .eq("gaming_member_id", gamingMemberId)
+      .order("requested_at", { ascending: false })
+      .limit(20);
+    if (error) throw new Error(`list requested fifa tournaments failed: ${error.message}`);
+    return (data ?? []).map((row: any) => ({ tournament: toRecord(row.fifa_tournaments), status: row.status as FifaRequestStatus }));
+  }
+  async decideRequest(input: { tournamentId: string; requestId: string; accept: boolean }) {
+    await this.rpc("decide_fifa_request", { p_tournament_id: input.tournamentId, p_request_id: input.requestId, p_accept: input.accept });
   }
   async unregister(input: { tournamentId: string; gamingMemberId: string }) {
     await this.rpc("unregister_fifa_tournament", { p_tournament_id: input.tournamentId, p_gaming_member_id: input.gamingMemberId });

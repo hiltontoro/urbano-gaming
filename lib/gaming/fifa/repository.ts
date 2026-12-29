@@ -1,4 +1,4 @@
-import type { FifaEntry, FifaGamertag, FifaReport, FifaResult, FifaTournamentRecord } from "./types";
+import type { FifaEntry, FifaGamertag, FifaReport, FifaRequest, FifaRequestStatus, FifaResult, FifaTournamentRecord } from "./types";
 
 /** The photos of final scores. Private: only the server reads and writes them. */
 export interface FifaPhotoStore {
@@ -20,9 +20,18 @@ export interface FifaRepository {
   listEntries(tournamentId: string): Promise<FifaEntry[]>;
   listResults(tournamentId: string): Promise<FifaResult[]>;
 
-  /** Atomic: already in stays in; otherwise FifaRegistrationClosedError after the draw, FifaTournamentFullError at the limit. */
-  register(input: { tournamentId: string; gamingMemberId: string; displayName: string }): Promise<void>;
-  /** Atomic: FifaRegistrationClosedError after the draw. Not being registered is not an error. */
+  /**
+   * Atomic. Signs up (DIRECT) or asks to (APPROVAL) and says where the member stands; asking again changes nothing.
+   * Otherwise FifaRegistrationClosedError after the draw, FifaTournamentFullError at the limit.
+   */
+  join(input: { tournamentId: string; gamingMemberId: string; displayName: string }): Promise<"REGISTERED" | FifaRequestStatus>;
+  /** In the order they asked. */
+  listRequests(tournamentId: string): Promise<FifaRequest[]>;
+  /** The tournaments this member asked to join and is not in, newest first. */
+  listRequestsByMember(gamingMemberId: string): Promise<{ tournament: FifaTournamentRecord; status: FifaRequestStatus }[]>;
+  /** Atomic. FifaRequestNotFoundError, FifaRegistrationClosedError or FifaTournamentFullError. */
+  decideRequest(input: { tournamentId: string; requestId: string; accept: boolean }): Promise<void>;
+  /** Atomic: leaves, or cancels a waiting request. FifaRegistrationClosedError after the draw; neither is not an error. */
   unregister(input: { tournamentId: string; gamingMemberId: string }): Promise<void>;
   /** Atomic. `memberIds` in draw order. false when the tournament is no longer at `version`. */
   saveDraw(input: { tournamentId: string; version: number; memberIds: string[] }): Promise<boolean>;

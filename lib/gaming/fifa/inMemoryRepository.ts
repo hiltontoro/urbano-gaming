@@ -1,17 +1,20 @@
+import { randomUUID } from "crypto";
 import type { FifaPhotoStore, FifaRepository } from "./repository";
 import {
   FifaCodeCollisionError,
   FifaRegistrationClosedError,
+  FifaRequestNotFoundError,
   FifaTournamentFullError,
   FifaTournamentNotFoundError,
   type FifaEntry,
   type FifaGamertag,
   type FifaReport,
+  type FifaRequest,
   type FifaResult,
   type FifaTournamentRecord,
 } from "./types";
 
-type Stored = { record: FifaTournamentRecord; entries: FifaEntry[]; results: FifaResult[]; reports: FifaReport[] };
+type Stored = { record: FifaTournamentRecord; entries: FifaEntry[]; results: FifaResult[]; reports: FifaReport[]; requests: FifaRequest[] };
 
 export class InMemoryFifaPhotoStore implements FifaPhotoStore {
   readonly files = new Map<string, Uint8Array>();
@@ -37,7 +40,7 @@ export class InMemoryFifaRepository implements FifaRepository {
 
   async create(record: FifaTournamentRecord) {
     if ([...this.tournaments.values()].some((t) => t.record.code === record.code)) throw new FifaCodeCollisionError();
-    this.tournaments.set(record.tournamentId, { record: { ...record }, entries: [], results: [], reports: [] });
+    this.tournaments.set(record.tournamentId, { record: { ...record }, entries: [], results: [], reports: [], requests: [] });
   }
   async getByCode(code: string) {
     const found = [...this.tournaments.values()].find((t) => t.record.code === code);
@@ -84,18 +87,51 @@ export class InMemoryFifaRepository implements FifaRepository {
     return true;
   }
 
-  async register(input: { tournamentId: string; gamingMemberId: string; displayName: string }) {
+  private enter(t: Stored, gamingMemberId: string, displayName: string) {
+    t.entries.push({ gamingMemberId, displayName, registeredAt: new Date().toISOString(), drawPosition: null });
+  }
+  async join(input: { tournamentId: string; gamingMemberId: string; displayName: string }) {
     const t = this.stored(input.tournamentId);
-    if (t.entries.some((e) => e.gamingMemberId === input.gamingMemberId)) return;
+    if (t.entries.some((e) => e.gamingMemberId === input.gamingMemberId)) return "REGISTERED" as const;
+    const asked = t.requests.find((r) => r.gamingMemberId === input.gamingMemberId);
+    if (asked) return asked.status;
     if (t.record.drawn) throw new FifaRegistrationClosedError();
     if (t.entries.length >= t.record.playerLimit) throw new FifaTournamentFullError();
-    t.entries.push({ gamingMemberId: input.gamingMemberId, displayName: input.displayName, registeredAt: new Date().toISOString(), drawPosition: null });
+    t.record.version++;
+    if (t.record.entryMode === "APPROVAL") {
+      t.requests.push({ requestId: randomUUID(), gamingMemberId: input.gamingMemberId, displayName: input.displayName, status: "PENDING" });
+      return "PENDING" as const;
+    }
+    this.enter(t, input.gamingMemberId, input.displayName);
+    return "REGISTERED" as const;
+  }
+  async listRequests(tournamentId: string) {
+    return this.stored(tournamentId).requests.map((r) => ({ ...r }));
+  }
+  async listRequestsByMember(gamingMemberId: string) {
+    return [...this.tournaments.values()]
+      .flatMap((t) => t.requests.filter((r) => r.gamingMemberId === gamingMemberId).map((r) => ({ tournament: { ...t.record }, status: r.status })))
+      .reverse();
+  }
+  async decideRequest(input: { tournamentId: string; requestId: string; accept: boolean }) {
+    const t = this.stored(input.tournamentId);
+    if (t.record.drawn) throw new FifaRegistrationClosedError();
+    const asked = t.requests.find((r) => r.requestId === input.requestId);
+    if (!asked) throw new FifaRequestNotFoundError();
+    if (input.accept) {
+      if (t.entries.length >= t.record.playerLimit) throw new FifaTournamentFullError();
+      this.enter(t, asked.gamingMemberId, asked.displayName);
+      t.requests = t.requests.filter((r) => r !== asked);
+    } else {
+      asked.status = "REJECTED";
+    }
     t.record.version++;
   }
   async unregister(input: { tournamentId: string; gamingMemberId: string }) {
     const t = this.stored(input.tournamentId);
     if (t.record.drawn) throw new FifaRegistrationClosedError();
     t.entries = t.entries.filter((e) => e.gamingMemberId !== input.gamingMemberId);
+    t.requests = t.requests.filter((r) => r.gamingMemberId !== input.gamingMemberId || r.status !== "PENDING");
     t.record.version++;
   }
   async saveDraw(input: { tournamentId: string; version: number; memberIds: string[] }) {

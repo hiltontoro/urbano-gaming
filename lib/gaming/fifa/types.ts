@@ -8,11 +8,27 @@ export interface FifaTournamentRecord {
   hostAuthUserId: string;
   name: string;
   playerLimit: number;
+  /** APPROVAL: the organizer accepts each player. DIRECT: signing up is enough. */
+  entryMode: FifaEntryMode;
   /** false while people may still sign up. */
   drawn: boolean;
   /** Moves with every write, so a decision made on an old picture is refused. */
   version: number;
   createdAt: string;
+}
+
+export type FifaEntryMode = "APPROVAL" | "DIRECT";
+export type FifaRequestStatus = "PENDING" | "REJECTED";
+/** Someone who asked and is not in the tournament. It takes no place and is not in the draw. */
+export interface FifaRequest {
+  requestId: string;
+  gamingMemberId: string;
+  displayName: string;
+  status: FifaRequestStatus;
+}
+
+export class FifaRequestNotFoundError extends Error {
+  constructor() { super("That request is no longer there."); this.name = "FifaRequestNotFoundError"; }
 }
 
 export interface FifaEntry {
