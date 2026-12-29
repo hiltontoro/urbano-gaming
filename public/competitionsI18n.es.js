@@ -37,7 +37,7 @@ window.CompetitionsI18nEs = {
   "0 players selected": "0 jugadores seleccionados",
   "1 entry has no decision yet and blocks the freeze: ": "1 inscripción todavía no tiene decisión e impide congelar:",
   "1. Correct result": "1. Resultado correcto",
-  "3–30 letters (no accents or ñ), numbers, dots or underscores. No spaces.": "De 3 a 30 letras sin tilde ni ñ, números, puntos o guiones bajos. Sin espacios.",
+  "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row.": "Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total. No se permiten espacios, tildes, ñ, ü ni otros símbolos. El punto no va al inicio, al final ni dos seguidos.",
   "2. Reason and proof": "2. Motivo y prueba",
   "2–80 characters.": "De 2 a 80 caracteres.",
   "3–80 characters.": "De 3 a 80 caracteres.",

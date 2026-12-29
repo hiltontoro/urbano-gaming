@@ -173,7 +173,7 @@ export type UsernameProblem = "DISPLAY_NAME_FORMAT" | "NAME_NOT_ALLOWED";
 
 /** What an API says about each problem; the pages show their own words, chosen by the code. */
 export const NAME_PROBLEM_MESSAGE: Record<UsernameProblem, string> = {
-  DISPLAY_NAME_FORMAT: "Use 3 to 30 letters without accents or ñ, numbers, dots or underscores, with no spaces.",
+  DISPLAY_NAME_FORMAT: "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row.",
   NAME_NOT_ALLOWED: "That name is not allowed. Choose another.",
 };
 
