@@ -76,7 +76,7 @@ async function createStack(options: StackOptions = {}) {
   const state = {
     session: (options.initialSession ? sessionOf(options.initialSession) : null) as null | { access_token: string; user: Record<string, unknown> },
     listeners: [] as Array<(event: string, session: unknown) => void>,
-    gets: [] as Array<{ token: string; aborted: boolean }>,
+    gets: [] as Array<{ token: string; aborted: boolean; cache?: string }>,
     posts: [] as Array<{ token: string; displayName: string }>,
   };
   const armedGets = new Map<string, Deferred[]>();
@@ -132,7 +132,7 @@ async function createStack(options: StackOptions = {}) {
       members[who] = { gamingMemberId: `gm-new-${who}`, displayName, createdAt: "2026-10-01T00:00:00.000Z" };
       return { ok: true, status: 200, json: async () => ({ gamingMember: members[who] }) };
     }
-    const record = { token, aborted: false };
+    const record = { token, aborted: false, cache: init?.cache };
     state.gets.push(record);
     const gate = armedGets.get(token)?.shift();
     if (gate) {
@@ -217,6 +217,15 @@ async function lateAnswerScenario(stack: Stack): Promise<string[]> {
 }
 
 describe("who the lookup belongs to does not depend on an event having been delivered", () => {
+  it("asks for the member with no-store, so that tabs asking at once do not wait for each other", async () => {
+    const stack = await createStack();
+    await stack.boot();
+    stack.setSession("A");
+    await stack.auth.getProfile();
+    expect(stack.state.gets.length).toBeGreaterThan(0);
+    expect(stack.state.gets.map((g) => g.cache)).toEqual(stack.state.gets.map(() => "no-store"));
+  });
+
   it("a stored lookup for A is never handed to B, even when B's session is visible before any Auth event is delivered", async () => {
     const stack = await createStack();
     await stack.boot();

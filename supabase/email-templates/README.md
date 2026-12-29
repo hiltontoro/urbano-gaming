@@ -1,14 +1,14 @@
 # URBANO Gaming — branded authentication emails (Spanish, voseo)
 
-Status: **prepared for review. Nothing here is installed in Production, and no asset is published.** The templates run only in the
-isolated local rehearsal. Publishing the logo and installing the templates in Production are one proposed release package
-(section 3), and each of its steps needs its own approval.
+Status (2026-12-29): the logo is published (`public/email/`). The templates are installed **by hand** in the Supabase dashboard, and
+this repository cannot tell whether they are. Section 3 is the original release plan for the first two; part B applies to all three.
 
 | File | What it is |
 | --- | --- |
 | `confirmation.html` / `.txt` | Supabase **Confirm sign up**: a NEW address starting registration |
 | `magic_link.html` / `.txt` | Supabase **Magic Link**: an address that already has an account asking for a code |
-| `subjects.json` | The two subject lines, keyed by Supabase template name |
+| `recovery.html` / `.txt` | Supabase **Reset Password**: someone asked for a new password. **The code and no link** |
+| `subjects.json` | The subject lines, keyed by Supabase template name |
 | `build.mjs` | Generates all of the above from one skeleton: `node supabase/email-templates/build.mjs`, `--check`, `--register=tu --out=<dir>` |
 | `assets/urbano-lockup-email.png` | Email-sized PNG of the official lockup (520×133, 20,147 bytes, transparent, SHA-256 `072982b3fd0051557fb87b0e7e0826bd86c5ed1975d8982ac178bf7b7b2d95b5`). Kept here; **not** under `public/` |
 
@@ -37,6 +37,12 @@ sentence reads "Si no lo solicitaste, **podés** ignorar este correo." A *tú* v
 (`build.mjs --register=tu --out=<dir>`); the contract test fails if any *tú* form reaches the committed files.
 
 ## 2. What the messages do
+
+- **Password (`recovery`, added 2026-12-29).** The same layout and security lines with no link: the app asks for the code on its own
+  screen (`verifyOtp` with type `recovery`) and is not built to receive a recovery link. It says the account stays the same, so a
+  message nobody asked for needs no action. Subject `Tu código para la contraseña · URBANO Gaming`. To install it: Authentication →
+  Emails → Templates → **Reset Password**, paste the subject and the whole of `recovery.html`, Save. Save what is there first.
+  The points below were written for the first two.
 
 - **One mechanism, both messages.** `{{ .Token }}` is large, ivory-on-carbón text in a single box (selectable, `user-select:all`, readable
   at 6 to 10 digits, no length written anywhere; Production issues 8). `{{ .ConfirmationURL }}` is the one alternate action (an outlined

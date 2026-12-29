@@ -559,7 +559,10 @@ const UrbanoAuth = (() => {
   }
 
   async function fetchGamingMemberProfile(accessToken, signal) {
+    // no-store: without it the browser makes identical requests wait for each other, and every other open tab of the site
+    // asks this again when a page loads.
     const response = await fetch("/api/gaming/member", {
+      cache: "no-store",
       headers: { Authorization: `Bearer ${accessToken}` },
       ...(signal ? { signal } : {}),
     });

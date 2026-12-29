@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds the URBANO Gaming authentication email templates from one skeleton, so the
-// two messages can only differ in their words (same code, same link, same layout).
+// messages can only differ in their words (same code, same layout; the password one has no link).
 //
 //   node supabase/email-templates/build.mjs            write the committed files here
 //   node supabase/email-templates/build.mjs --check    fail if the committed files are stale
@@ -97,16 +97,55 @@ export const TEMPLATES = {
     instruction: ["Ingresa este código en la pantalla donde pediste el acceso.", "Ingresá este código en la pantalla donde pediste el acceso."],
     button: "Entrar con este enlace",
   },
+  // Supabase "Reset Password": someone asked for a new password. The code and no link: the app asks for the code on its own
+  // screen (verifyOtp, type "recovery") and is not built to receive a recovery link.
+  recovery: {
+    supabaseName: "Reset Password",
+    subject: "Tu código para la contraseña · URBANO Gaming",
+    preheader: ["Usa este código para crear tu contraseña nueva.", "Usá este código para crear tu contraseña nueva."],
+    eyebrow: "Tu contraseña",
+    heading: "Código para tu contraseña nueva",
+    lead: "Se solicitó un código para crear una contraseña nueva en tu cuenta de URBANO Gaming.",
+    codeLabel: "Código de contraseña",
+    instruction: ["Ingresa este código en la pantalla donde pediste la contraseña nueva.", "Ingresá este código en la pantalla donde pediste la contraseña nueva."],
+    button: null,
+    expiry: [
+      "El código vence en 1 hora y solo se puede usar una vez. Si pides otro código, el anterior deja de funcionar.",
+      "El código vence en 1 hora y solo se puede usar una vez. Si pedís otro código, el anterior deja de funcionar.",
+    ],
+    note: "Tu cuenta sigue igual.",
+  },
 };
 
 const text = (reg, v) => pick(reg, v);
+
+const para = (content, extra = "") =>
+  `<p style="margin:0 0 14px 0;font-family:${FONT};font-size:16px;line-height:24px;color:${C.ivory};${extra}">${content}</p>`;
+
+// The alternate way in, under the code. Empty for a message without a link.
+export function linkSection(name, reg = DEFAULT_REGISTER) {
+  const t = TEMPLATES[name];
+  if (!t.button) return "";
+  const s = (k) => text(reg, SHARED[k]);
+  const p = (k) => text(reg, t[k]);
+  return `    <tr><td class="px" style="padding:24px 32px 0 32px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="1" bgcolor="${C.line}" style="height:1px;line-height:1px;font-size:1px;background-color:${C.line};">&nbsp;</td></tr></table>
+    </td></tr>
+    <tr><td class="px" style="padding:20px 32px 0 32px;">
+      ${para(s("linkIntro"), "margin-bottom:10px;")}
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td align="center" style="border:1px solid ${C.ivory};border-radius:8px;">
+          <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:12px 22px;font-family:${FONT};font-size:14px;line-height:20px;font-weight:700;color:${C.ivory};text-decoration:none;">${p("button")}</a>
+        </td>
+      </tr></table>
+    </td></tr>
+`;
+}
 
 function renderHtml(name, reg) {
   const t = TEMPLATES[name];
   const s = (k) => text(reg, SHARED[k]);
   const p = (k) => text(reg, t[k]);
-  const para = (content, extra = "") =>
-    `<p style="margin:0 0 14px 0;font-family:${FONT};font-size:16px;line-height:24px;color:${C.ivory};${extra}">${content}</p>`;
   const small = (content) =>
     `<p style="margin:0 0 8px 0;font-family:${FONT};font-size:14px;line-height:21px;color:${C.muted};">${content}</p>`;
 
@@ -163,21 +202,10 @@ function renderHtml(name, reg) {
       </tr></table>
       <p style="margin:14px 0 0 0;font-family:${FONT};font-size:16px;line-height:24px;color:${C.ivory};">${p("instruction")}</p>
     </td></tr>
-    <tr><td class="px" style="padding:24px 32px 0 32px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="1" bgcolor="${C.line}" style="height:1px;line-height:1px;font-size:1px;background-color:${C.line};">&nbsp;</td></tr></table>
-    </td></tr>
-    <tr><td class="px" style="padding:20px 32px 0 32px;">
-      ${para(s("linkIntro"), "margin-bottom:10px;")}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="center" style="border:1px solid ${C.ivory};border-radius:8px;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:12px 22px;font-family:${FONT};font-size:14px;line-height:20px;font-weight:700;color:${C.ivory};text-decoration:none;">${p("button")}</a>
-        </td>
-      </tr></table>
-    </td></tr>
-    <tr><td class="px" style="padding:24px 32px 0 32px;">
-      ${small(s("expiry"))}
+${linkSection(name, reg)}    <tr><td class="px" style="padding:24px 32px 0 32px;">
+      ${small(text(reg, t.expiry ?? SHARED.expiry))}
       ${small(s("share"))}
-      ${small(s("ignore"))}
+      ${small(t.note ? `${s("ignore")} ${t.note}` : s("ignore"))}
     </td></tr>
     <tr><td class="px" style="padding:20px 32px 28px 32px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="1" bgcolor="${C.line}" style="height:1px;line-height:1px;font-size:1px;background-color:${C.line};">&nbsp;</td></tr></table>
@@ -207,13 +235,10 @@ ${p("lead")}
 ${p("codeLabel").toUpperCase()}: {{ .Token }}
 
 ${p("instruction")}
-
-${s("linkIntro")}
-${p("button")}: {{ .ConfirmationURL }}
-
-- ${s("expiry")}
+${t.button ? `\n${s("linkIntro")}\n${p("button")}: {{ .ConfirmationURL }}\n` : ""}
+- ${text(reg, t.expiry ?? SHARED.expiry)}
 - ${s("share")}
-- ${s("ignore")}
+- ${t.note ? `${s("ignore")} ${t.note}` : s("ignore")}
 
 --
 ${s("footerBrand")}
