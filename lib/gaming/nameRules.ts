@@ -68,13 +68,16 @@ const ALLOWED = new Set(["penne", "therapist", "therapists", "agapornis"]);
 const NAMES_WITH_A_NUMBER = /^((?:naz|mia|jo|dona|ela|thea|tua|penn)[._ ]?)\d{2,}$/i;
 
 // URBANO's own words (usernames only): a name made of one of them, alone or with the words around it below, would pass for the house.
-const HOUSE_WORDS = [
+export const HOUSE_WORDS = [
   "urbano", "tecnomovi", "admin", "administrador", "administradora", "administrator", "soporte", "support", "moderador", "moderadora",
   "moderator", "oficial", "official", "staff", "sistema",
 ];
-const AROUND_A_HOUSE_WORD = ["gaming", "games", "hn", "honduras", "app", "team", "equipo", "tecnico", "ayuda", "help", "premios", "sorteos", "mod"];
-const HOUSE_NAME = new RegExp(`^(?:(?:${HOUSE_WORDS.join("|")})(?:es|s)?|${AROUND_A_HOUSE_WORD.join("|")})+$`);
-const HOUSE_WORD = new RegExp(HOUSE_WORDS.join("|"));
+export const AROUND_A_HOUSE_WORD = ["gaming", "games", "hn", "honduras", "app", "team", "equipo", "tecnico", "ayuda", "help", "premios", "sorteos", "mod"];
+// A vowel written more than once is still that vowel ("urbanoo"), so the patterns allow it. The name itself is not shortened
+// first: that also joined the end of one word to the start of the next, and «urbano_oficial» was no longer read as two words.
+const stretched = (words: string[]) => words.map((word) => word.replace(/[aeiou]/g, "$&+")).join("|");
+const HOUSE_NAME = new RegExp(`^(?:(?:${stretched(HOUSE_WORDS)})(?:e+s|s)?|${stretched(AROUND_A_HOUSE_WORD)})+$`);
+const HOUSE_WORD = new RegExp(stretched(HOUSE_WORDS));
 
 // --- Reading a name the way a person would. ---
 
@@ -164,7 +167,7 @@ export function hasBlockedWord(name: string): boolean {
 function isReserved(name: string): boolean {
   return variants(name).some((variant) =>
     [...readings(splitCapitals(variant)), ...readings(variant)].some((words) => {
-      const joined = words.join("").replace(/([aeiou])\1+/g, "$1");
+      const joined = words.join("");
       return HOUSE_NAME.test(joined) && HOUSE_WORD.test(joined);
     }));
 }
