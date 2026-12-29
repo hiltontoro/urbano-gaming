@@ -99,11 +99,11 @@
       status.focus();
     }
 
-    function labelInputs(prefix, labels, count, disabled) {
+    function labelInputs(prefix, labels, count, disabled, raffle) {
       const inputs = [];
       const parts = [];
       for (let level = 1; level <= count; level += 1) {
-        const one = field(prefix + "-" + level, "Nivel " + level, { maxlength: "80" });
+        const one = field(prefix + "-" + level, "Nivel " + level + (raffle && level === 1 ? " (entrada al sorteo)" : ""), { maxlength: "80" });
         one.input.value = labels[level - 1] || "";
         one.input.disabled = !!disabled;
         inputs.push(one.input);
@@ -165,7 +165,7 @@
         const card = node("div", null, { class: "application" });
         card.append(node("p", match.title + " · " + when(match.kickoffAt)));
         if (match.locked) card.append(node("p", "Ya hay participaciones: premios fijos.", { class: "muted" }));
-        const { inputs, parts } = labelInputs("canjes-" + match.venueActivationId, match.labels, match.maxLevel, match.locked);
+        const { inputs, parts } = labelInputs("canjes-" + match.venueActivationId, match.labels, match.maxLevel, match.locked, match.firstLevelIsRaffle);
         card.append(...parts);
         if (!match.locked) {
           const button = node("button", "Guardar premios del partido", { type: "button" });
