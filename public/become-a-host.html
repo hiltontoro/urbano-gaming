@@ -803,7 +803,7 @@ function renderProfileForm() {
     <form id="profile-form" novalidate>
       <div class="field">
         <label for="display-name">Display name</label>
-        <p class="hint" id="hint-display-name">3–30 letters (no accents or ñ), numbers, dots or underscores. No spaces.</p>
+        <p class="hint" id="hint-display-name">You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row.</p>
         <input id="display-name" name="displayName" type="text" required maxlength="30" autocomplete="nickname" aria-describedby="hint-display-name err-display-name" />
         <p class="field-error" id="err-display-name" hidden></p>
       </div>

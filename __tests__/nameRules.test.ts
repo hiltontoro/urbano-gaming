@@ -1,6 +1,8 @@
 // Which names may be chosen: the username format and reserved words, the bad-word filter, and the two API routes that
 // create or rename an account. Founder, 2026-12-25: «prohibir malas palabras, espacios y caracteres especiales tipo instagram».
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { hasBlockedWord, isKeptName, isOwnName, usernameProblem } from "@/lib/gaming/nameRules";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), getUser: vi.fn(), rpc: vi.fn() }));
@@ -25,6 +27,33 @@ describe("username format", () => {
     "urbano.soporte", "UrbanoSoporte", "urbano_admin", "admin.urbano", "urbanohn", "support", "official", "administrator", "moderator",
     "admins", "mod_urbano", "urbano_ayuda", "urbano_premios", "urbanohonduras", "urbano_games", "soporte_tecnico", "urbanoo"])("keeps %j for URBANO", (name) => {
     expect(usernameProblem(name)).toBe("NAME_NOT_ALLOWED");
+  });
+});
+
+// The instructions say first what a username can have and then what it cannot (Founder, 2026-12-29: the earlier sentence read as if
+// dots and underscores were forbidden). These pin that the sentence is true of the rule and the same everywhere it is shown.
+describe("the instructions for a username", () => {
+  const ES = "Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total. No se permiten espacios, tildes, ñ, ü ni otros símbolos. El punto no va al inicio, al final ni dos seguidos.";
+  const EN = "You can use letters, numbers, dots (.) and underscores (_), 3 to 30 in total. Spaces, accents, ñ and other symbols are not allowed. A dot may not go first, last or twice in a row.";
+
+  it("says nothing the rule does not do", () => {
+    for (const name of ["ana", "Ana7", "a.n.a", "ana_maria", "_ana_", "a".repeat(30)]) expect(usernameProblem(name), name).toBeNull();
+    for (const name of ["ana maria", "Ana\u0301", "José", "Muñoz", "ana-maria", "ana@mail", ".ana", "ana.", "an..a", "an", "a".repeat(31)]) {
+      expect(usernameProblem(name), name).toBe("DISPLAY_NAME_FORMAT");
+    }
+  });
+
+  it.each([
+    ["public/urbanoI18n.js", 2, 2],
+    ["public/urbanoAuth.js", 2, 3],
+    ["public/profileEditor.js", 3, 3],
+    ["public/competitionsI18n.es.js", 1, 1],
+    ["public/become-a-host.html", 0, 1],
+    ["lib/gaming/nameRules.ts", 0, 1],
+  ])("is the same sentence in %s", (file, spanish, english) => {
+    const source = readFileSync(join(__dirname, "..", file), "utf8");
+    expect([source.split(ES).length - 1, source.split(EN).length - 1]).toEqual([spanish, english]);
+    expect(source).not.toMatch(/sin tilde ni ñ, números|without accents or ñ, numbers/);
   });
 });
 
