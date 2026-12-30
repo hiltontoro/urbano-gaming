@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { hasBlockedWord, isKeptName, isOwnName, usernameProblem } from "@/lib/gaming/nameRules";
+import { AROUND_A_HOUSE_WORD, HOUSE_WORDS, hasBlockedWord, isKeptName, isOwnName, usernameProblem } from "@/lib/gaming/nameRules";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), getUser: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
@@ -25,8 +25,25 @@ describe("username format", () => {
 
   it.each(["admin", "Admin", "adm1n", "adm1n1", "admin2", "u.r.b.a.n.o", "urbano_", "URBANO.Gaming", "soporte", "TecnoMovi",
     "urbano.soporte", "UrbanoSoporte", "urbano_admin", "admin.urbano", "urbanohn", "support", "official", "administrator", "moderator",
-    "admins", "mod_urbano", "urbano_ayuda", "urbano_premios", "urbanohonduras", "urbano_games", "soporte_tecnico", "urbanoo"])("keeps %j for URBANO", (name) => {
+    "admins", "mod_urbano", "urbano_ayuda", "urbano_premios", "urbanohonduras", "urbano_games", "soporte_tecnico", "urbanoo",
+    // one word ends with the vowel the next begins with
+    "urbano_oficial", "Urbano.Official", "UrbanoOficial", "urbanooficial", "urbano0ficial", "urbano_oficial_1", "urbanoo_oficial",
+    "equipo_oficial", "sistema_admin", "ayuda_admin", "soporte_equipo"])("keeps %j for URBANO", (name) => {
     expect(usernameProblem(name)).toBe("NAME_NOT_ALLOWED");
+  });
+
+  it("keeps every pair of those words for URBANO, however the two are written together", () => {
+    const words = [...HOUSE_WORDS, ...AROUND_A_HOUSE_WORD];
+    const pairs = words.flatMap((first) => words.map((second) => [first, second]))
+      .filter(([first, second]) => HOUSE_WORDS.includes(first) || HOUSE_WORDS.includes(second));
+    const notKept = pairs.flatMap(([first, second]) => [`${first}_${second}`, `${first}.${second}`, `${first}${second}`])
+      .filter((name) => name.length <= 30 && usernameProblem(name) !== "NAME_NOT_ALLOWED");
+    expect(notKept).toEqual([]);
+  });
+
+  // Names the change must not reach: the same vowels side by side, yet not made of URBANO's words only.
+  it.each(["urbano.oliva", "urbano_ortega", "equipo_olimpia", "sistema_ana", "soporte_elena", "ayuda_app"])("accepts %j", (name) => {
+    expect(usernameProblem(name)).toBeNull();
   });
 });
 

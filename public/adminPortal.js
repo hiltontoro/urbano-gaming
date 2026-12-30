@@ -532,6 +532,48 @@
       panels.set(tab.id, panel);
     });
 
+    // ---- redemptions --------------------------------------------------------------------------------------------------------------
+    // Drawn by canjesAdmin.js; who is asking, and whether anything may still be sent, stays decided here. Only for who may save.
+
+    const CANJES_PATH = "/api/gaming/canjes/admin";
+    if (canWrite && typeof CanjesAdmin !== "undefined") {
+      const canjes = CanjesAdmin.mount({
+        read: async () => {
+          const answer = await requestAs(userId, CANJES_PATH, mine);
+          if (answer === STALE) return null;
+          if (answer.status === 401) {
+            rejectSession();
+            return null;
+          }
+          return answer;
+        },
+        write: async (payload, what) => {
+          let outcome = null;
+          await writeOnce(async () => {
+            const answer = await postAs(userId, CANJES_PATH, payload, mine, () => {
+              sending = what;
+              return true;
+            });
+            if (answer === STALE) return;
+            sending = "";
+            if (answer.status === 401) return rejectSession();
+            outcome = answer;
+          });
+          return outcome;
+        },
+      });
+      const item = node("li");
+      const tabButton = node("button", "Canjes", { type: "button", id: "tab-canjes" });
+      tabButton.addEventListener("click", () => {
+        open("canjes");
+        canjes.load();
+      });
+      item.appendChild(tabButton);
+      list.insertBefore(item, links.get("poker").parentElement);
+      links.set("canjes", tabButton);
+      panels.set("canjes", canjes.box);
+    }
+
     // ---- URBANO Score ------------------------------------------------------------------------------------------------------------
 
     const live = (id, extra) => node("p", "", { id, class: "muted", role: "status", "aria-live": "polite", ...(extra || {}) });
