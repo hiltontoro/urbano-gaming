@@ -24,13 +24,13 @@ export async function GET(request: Request) {
     };
     const shown = (list: typeof lists.open) =>
       Promise.all(list.map(async ({ hostAuthUserId, ...rest }) => ({ ...rest, organizerName: await nameOf(hostAuthUserId) })));
-    return NextResponse.json({ organized: await shown(lists.organized), joined: await shown(lists.joined), open: await shown(lists.open) });
+    return NextResponse.json({ organized: await shown(lists.organized), requested: await shown(lists.requested), joined: await shown(lists.joined), open: await shown(lists.open) });
   } catch (err) {
     return fifaFailure(err, "LIST_FIFA_TOURNAMENTS");
   }
 }
 
-/** POST — a competition organizer opens a tournament. Body: { name, playerLimit }. */
+/** POST — a competition organizer opens a tournament. Body: { name, playerLimit, entryMode? }. */
 export async function POST(request: Request) {
   const context = await fifaRequest(request);
   if ("refusal" in context) return context.refusal;

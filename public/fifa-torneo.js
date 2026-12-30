@@ -18,6 +18,7 @@
     "Add a photo of the final score (JPG, PNG or WebP, up to 4 MB).": "Agregá una foto del marcador final (JPG, PNG o WebP, hasta 4 MB).",
     "There is no photo for that.": "No hay foto.",
     "Save your gamertag before signing up.": "Guardá tu gamertag antes de inscribirte.",
+    "That request is no longer there.": "Esa solicitud ya no está.",
     "Tournament tables are for competition organizers.": "Los torneos los crea quien organiza una competencia.",
     "Tournament tables are not available right now.": "Los torneos no están disponibles en este momento.",
     "Finish creating your account to sign up.": "Terminá de crear tu cuenta para inscribirte.",
@@ -137,13 +138,55 @@
     } else if (view.registered) {
       box.appendChild(el("p", {}, "Ya estás inscrito. Cuando se sorteen las llaves, acá aparece tu partido."));
       button(box, "Salirme", function () { change("DELETE"); });
+    } else if (view.requestStatus === "PENDING") {
+      box.appendChild(el("p", {}, "Tu solicitud está enviada. Falta que la confirme quien organiza."));
+      button(box, "Cancelar solicitud", function () { change("DELETE"); });
+    } else if (view.requestStatus === "REJECTED") {
+      box.appendChild(el("p", {}, "Quien organiza no aceptó tu solicitud."));
     } else if (view.registeredCount >= view.playerLimit) {
       box.appendChild(el("p", {}, "El torneo ya está lleno."));
     } else if (!view.hasGamertag) {
       box.appendChild(el("p", {}, "Para inscribirte, primero guardá tu consola y tu gamertag acá arriba."));
+    } else if (view.entryMode === "APPROVAL") {
+      box.appendChild(el("p", {}, "En este torneo, quien organiza confirma a cada jugador."));
+      button(box, "Pedir inscripción", function () { change("POST"); });
     } else {
       button(box, "Inscribirme", function () { change("POST"); });
     }
+  }
+
+  // Who is waiting for the organizer's answer. Someone not accepted can still be accepted while registration is open.
+  function requestCard(view) {
+    var requests = view.requests || [];
+    if (!requests.length && view.entryMode !== "APPROVAL") return;
+    var waiting = requests.filter(function (r) { return r.status === "PENDING"; });
+    var box = card("Solicitudes por revisar (" + waiting.length + ")");
+    if (!requests.length) box.appendChild(el("p", { class: "pt-note" }, "Acá aparecen quienes piden entrar."));
+    var full = view.registeredCount >= view.playerLimit;
+    if (full && waiting.length) box.appendChild(el("p", { class: "pt-note" }, "El torneo está lleno: ya no se puede aceptar a nadie más."));
+    requests.forEach(function (request) {
+      var line = el("div", { class: "ff-match" });
+      line.appendChild(el("p", {}, request.name + (request.status === "REJECTED" ? " · no aceptado" : "")));
+      if (request.console) {
+        line.appendChild(el("p", { class: "pt-note" }, (request.console.platform === "PS5" ? "PS5" : "Xbox") + ": " + request.console.gamertag));
+      }
+      var accept = button(line, "Aceptar", function () { decide(request, true); });
+      accept.disabled = full;
+      if (request.status === "PENDING") {
+        button(line, "No aceptar", function () {
+          if (root.confirm("No se acepta a " + request.name + ". ¿Seguimos?")) decide(request, false);
+        });
+      }
+      box.appendChild(line);
+    });
+  }
+
+  function decide(request, accept) {
+    act(async function () {
+      var response = await call("POST", API + "/" + code + "/requests", { requestId: request.requestId, accept: accept });
+      if (response.status !== 200) return failure(response);
+      await refresh();
+    });
   }
 
   function change(method) {
@@ -157,7 +200,9 @@
   function registrationCards(view) {
     var share = card("Invitá a los jugadores");
     share.appendChild(root.RoomShare.invite(view.code, signupLink(view.code)));
-    share.appendChild(el("p", { class: "pt-note" }, "Cada jugador escanea el QR o abre " + signupLink(view.code) + " y se inscribe con su cuenta."));
+    share.appendChild(el("p", { class: "pt-note" }, "Cada jugador escanea el QR o abre " + signupLink(view.code) +
+      (view.entryMode === "APPROVAL" ? " y pide inscribirse con su cuenta." : " y se inscribe con su cuenta.")));
+    requestCard(view);
 
     var box = card("Inscritos (" + view.players.length + ")");
     var ul = el("ul");

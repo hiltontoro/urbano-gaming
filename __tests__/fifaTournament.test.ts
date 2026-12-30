@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bracketOrder, buildBracket } from "../lib/gaming/fifa/bracket";
 import {
   createFifaTournament,
+  decideFifaRequest,
   drawFifaTournament,
   leaveFifaTournament,
   listFifaTournaments,
@@ -26,7 +27,7 @@ async function signUp(repo: InMemoryFifaRepository, code: string, n: number) {
 
 async function tournament(players: number, limit = 64) {
   const repo = new InMemoryFifaRepository();
-  const { code } = await createFifaTournament(repo, HOST, { name: "Copa", playerLimit: limit });
+  const { code } = await createFifaTournament(repo, HOST, { name: "Copa", playerLimit: limit, entryMode: "DIRECT" });
   for (let n = 1; n <= players; n++) await signUp(repo, code, n);
   return { repo, code };
 }
@@ -117,9 +118,10 @@ describe("fifa tournament", () => {
 
   it("lists what is open, what this account joined and what it organizes", async () => {
     const { repo, code } = await tournament(1);
-    const brief = [{ code, name: "Copa", playerLimit: 64, registeredCount: 1, hostAuthUserId: HOST, drawn: false }];
-    expect(await listFifaTournaments(repo, { authUserId: "x", gamingMemberId: "m1" })).toEqual({ organized: [], joined: brief, open: [] });
-    expect(await listFifaTournaments(repo, { authUserId: HOST, gamingMemberId: null })).toEqual({ organized: brief, joined: [], open: brief });
+    const brief = [{ code, name: "Copa", playerLimit: 64, registeredCount: 1, hostAuthUserId: HOST, drawn: false, entryMode: "DIRECT" }];
+    expect(await listFifaTournaments(repo, { authUserId: "x", gamingMemberId: "m1" })).toEqual({ organized: [], requested: [], joined: brief, open: [] });
+    const own = [{ ...brief[0], pendingCount: 0 }];
+    expect(await listFifaTournaments(repo, { authUserId: HOST, gamingMemberId: null })).toEqual({ organized: own, requested: [], joined: [], open: brief });
   });
 
   it("refuses a result decided on an old picture", async () => {
@@ -185,7 +187,7 @@ describe("fifa result photos", () => {
 describe("fifa gamertags", () => {
   it("is needed to sign up, and follows the rules of each console", async () => {
     const repo = new InMemoryFifaRepository();
-    const { code } = await createFifaTournament(repo, HOST, { name: "Copa", playerLimit: 2 });
+    const { code } = await createFifaTournament(repo, HOST, { name: "Copa", playerLimit: 2, entryMode: "DIRECT" });
     await expect(registerForFifaTournament(repo, code, member(1))).rejects.toThrow("Save your gamertag");
     for (const bad of [{ platform: "PS4", gamertag: "abc" }, { platform: "PS5", gamertag: "1abc" }, { platform: "PS5", gamertag: "a b" }, { platform: "XBOX", gamertag: "<b>" }]) {
       await expect(saveFifaGamertag(repo, "m1", bad)).rejects.toThrow();
@@ -202,5 +204,70 @@ describe("fifa gamertags", () => {
     const player = await viewFifaTournament(repo, code, { authUserId: "auth-1", gamingMemberId: "m1" });
     expect(player.hasGamertag).toBe(true);
     expect(player.rounds![0].map((m) => m.mine === (m.consoles !== null))).toEqual([true, true]);
+  });
+});
+
+describe("fifa entry with the organizer's approval", () => {
+  async function approval(players: number, limit = 8) {
+    const repo = new InMemoryFifaRepository();
+    const { code } = await createFifaTournament(repo, HOST, { name: "Copa", playerLimit: limit });
+    for (let n = 1; n <= players; n++) await signUp(repo, code, n);
+    return { repo, code };
+  }
+  const as = (n: number) => ({ authUserId: `auth-${n}`, gamingMemberId: `m${n}` });
+  const requests = async (repo: InMemoryFifaRepository, code: string) => (await viewFifaTournament(repo, code, asHost)).requests!;
+
+  it("is how a new tournament works, and a request takes no place until it is accepted", async () => {
+    const { repo, code } = await approval(2);
+    const before = await viewFifaTournament(repo, code, as(1));
+    expect(before).toMatchObject({ entryMode: "APPROVAL", registered: false, requestStatus: "PENDING", registeredCount: 0, players: null, requests: null });
+    await expect(drawFifaTournament(repo, code, HOST)).rejects.toThrow("At least 2");
+    for (const request of await requests(repo, code)) await decideFifaRequest(repo, code, HOST, { requestId: request.requestId, accept: true });
+    expect(await viewFifaTournament(repo, code, as(1))).toMatchObject({ registered: true, requestStatus: null, registeredCount: 2 });
+    expect(await requests(repo, code)).toEqual([]);
+    await drawFifaTournament(repo, code, HOST);
+  });
+
+  it("is answered by the organizer only", async () => {
+    const { repo, code } = await approval(1);
+    const [{ requestId }] = await requests(repo, code);
+    await expect(decideFifaRequest(repo, code, "someone-else", { requestId, accept: true })).rejects.toThrow("Only the organizer");
+    await expect(decideFifaRequest(repo, code, HOST, { requestId: "nope", accept: true })).rejects.toThrow("no longer there");
+    await expect(decideFifaRequest(repo, code, HOST, { requestId, accept: "yes" })).rejects.toThrow("Choose a request");
+  });
+
+  it("can be cancelled by the player, who may ask again", async () => {
+    const { repo, code } = await approval(1);
+    await leaveFifaTournament(repo, code, "m1");
+    expect(await requests(repo, code)).toEqual([]);
+    expect(await registerForFifaTournament(repo, code, member(1))).toBe("PENDING");
+  });
+
+  it("stays not accepted when the player asks or leaves, until the organizer accepts after all", async () => {
+    const { repo, code } = await approval(1);
+    const [{ requestId }] = await requests(repo, code);
+    await decideFifaRequest(repo, code, HOST, { requestId, accept: false });
+    await leaveFifaTournament(repo, code, "m1");
+    expect(await registerForFifaTournament(repo, code, member(1))).toBe("REJECTED");
+    await decideFifaRequest(repo, code, HOST, { requestId, accept: true });
+    expect(await registerForFifaTournament(repo, code, member(1))).toBe("REGISTERED");
+  });
+
+  it("never goes over the limit, and ends at the draw", async () => {
+    const { repo, code } = await approval(4, 3);
+    const all = await requests(repo, code);
+    for (const r of all.slice(0, 3)) await decideFifaRequest(repo, code, HOST, { requestId: r.requestId, accept: true });
+    await expect(decideFifaRequest(repo, code, HOST, { requestId: all[3].requestId, accept: true })).rejects.toThrow("full");
+    await drawFifaTournament(repo, code, HOST);
+    await expect(decideFifaRequest(repo, code, HOST, { requestId: all[3].requestId, accept: true })).rejects.toThrow("closed");
+    expect(await requests(repo, code)).toEqual([]);
+  });
+
+  it("lists a request apart from what is open, and counts it for the organizer", async () => {
+    const { repo, code } = await approval(1);
+    const player = await listFifaTournaments(repo, as(1));
+    expect(player.requested).toMatchObject([{ code, requestStatus: "PENDING", registeredCount: 0 }]);
+    expect(player.open).toEqual([]);
+    expect((await listFifaTournaments(repo, asHost)).organized[0].pendingCount).toBe(1);
   });
 });

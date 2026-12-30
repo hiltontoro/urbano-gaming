@@ -51,7 +51,7 @@ describe("FIFA inside Competitions", () => {
     button.click();
     await settle();
     expect(soccer).toBe(1);
-    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!)).toEqual({ name: "Copa", playerLimit: 8 });
+    expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!)).toEqual({ name: "Copa", playerLimit: 8, entryMode: "APPROVAL" });
     expect(document.getElementById("msg-competition")!.textContent).toContain("competition organizers");
   });
 
@@ -94,5 +94,18 @@ describe("FIFA inside Competitions", () => {
         expect(calls).toContain("DELETE /api/gaming/fifa/tournaments/ABC234/register");
       }
     }
+  });
+});
+
+describe("FIFA requests in My competitions", () => {
+  it("shows a waiting request with a way to cancel it, and a refused one without", async () => {
+    const asked = (code: string, requestStatus: string) => ({ code, name: "Copa " + code, playerLimit: 4, registeredCount: 0, drawn: false, requestStatus });
+    const w = new JSDOM('<div id="content"></div>', { url: "https://gaming.urbanohn.com/competitions.html", runScripts: "outside-only" }).window as any;
+    w.fetch = async () => ({ status: 200, json: async () => ({ organized: [], joined: [], open: [], requested: [asked("ABC234", "PENDING"), asked("XYZ789", "REJECTED")] }) });
+    w.eval('const UrbanoAuth = { getAccessToken: async () => "t" };\n' + SCRIPT);
+    w.document.getElementById("content").innerHTML = '<section><div data-fifa-mine></div></section><section><div data-fifa-open></div></section>';
+    await settle();
+    const cards = [...w.document.querySelectorAll("[data-fifa-mine] .tournament-card")] as Element[];
+    expect(cards.map((c) => c.querySelector(".tournament-leave")?.textContent ?? null)).toEqual(["Cancel request", null]);
   });
 });
