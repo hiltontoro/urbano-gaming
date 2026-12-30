@@ -161,14 +161,14 @@
   #score-panel a { color: var(--ink); font-weight: 700; }
 
   /* ---------- Canjes ---------- */
-  #canjes { display: grid; gap: 18px; }
-  #canjes > * { margin: 0; min-width: 0; }
-  #canjes #canjes-status:empty { display: none; }
-  #canjes #canjes-status { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+  :is(#canjes, #score-venues) { display: grid; gap: 18px; }
+  :is(#canjes, #score-venues) > * { margin: 0; min-width: 0; }
+  :is(#canjes-status, #score-venues-status):empty { display: none; }
+  #canjes #canjes-status, #score-venues #score-venues-status { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
   .cj-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .cj-tools { display: flex; flex-wrap: wrap; gap: 8px; }
-  #canjes label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
-  #canjes input[type="text"], #canjes select { width: 100%; }
+  :is(#canjes, #score-venues) label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  :is(#canjes, #score-venues) input[type="text"], :is(#canjes, #score-venues) select { width: 100%; }
   .cj-venue { max-width: 420px; }
   .cj-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
   .cj-stat { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--bg-page); }
@@ -186,9 +186,9 @@
   .cj-people { list-style: none; margin: 14px 0 0; padding: 0; }
   .cj-person { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px; }
   .cj-person > span { min-width: 0; }
-  #canjes .cj-quiet { flex: none; white-space: nowrap; color: var(--muted); border-color: var(--line); font-size: 13px; padding: 8px 14px; }
+  :is(#canjes, #score-venues) .cj-quiet { flex: none; white-space: nowrap; color: var(--muted); border-color: var(--line); font-size: 13px; padding: 8px 14px; }
   .cj-level { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
-  #canjes .cj-level label { margin: 0; }
+  :is(#canjes, #score-venues) .cj-level label { margin: 0; }
   .cj-level + .cj-level { margin-top: 8px; }
   .cj-add { display: flex; flex-wrap: wrap; gap: 10px; }
   .cj-add select { flex: 1 1 240px; width: auto; }
