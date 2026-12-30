@@ -17,11 +17,15 @@
     const input = node("input", null, { id, type: "text", autocomplete: "off", ...(attributes || {}) });
     return { input, parts: [node("label", label, { for: id }), input] };
   };
-  const row = (...children) => {
-    const element = node("div", null, { class: "row" });
+  const wrap = (tag, className, ...children) => {
+    const element = node(tag, null, className ? { class: className } : {});
     element.append(...children);
     return element;
   };
+  const row = (...children) => wrap("div", "row", ...children);
+  const block = (title, hint, ...children) =>
+    wrap("div", "cj-block", node("h3", title), ...(hint ? [node("p", hint, { class: "muted" })] : []), ...children);
+  const chip = (text, kind) => node("span", text, { class: "cj-chip" + (kind ? " " + kind : "") });
 
   /** read(): Promise<answer|null>. write(payload, what): Promise<answer|null>; null means the screen moved on. */
   function mount({ read, write }) {
@@ -29,7 +33,8 @@
     const status = node("p", "", { id: "canjes-status", class: "muted", role: "status", "aria-live": "polite", tabindex: "-1" });
     const select = node("select", null, { id: "canjes-venue", "aria-label": "Comercio" });
     const detail = node("div", null, { id: "canjes-detail" });
-    const creator = node("details", null, { id: "canjes-new" });
+    const creator = node("details", null, { id: "canjes-new", class: "cj-new" });
+    const stats = node("dl", null, { class: "cj-stats" });
     let data = null;
     let chosen = "";
     let seq = 0;
@@ -59,12 +64,25 @@
       }
       save(payload, "Comercio creado.", () => (name.input.value = lat.input.value = lon.input.value = ""));
     });
-    creator.append(node("summary", "Crear un comercio nuevo"), ...name.parts, ...lat.parts, ...lon.parts, ...radius.parts, row(here, create));
+    const cell = (f, className) => wrap("div", "cj-field" + (className ? " " + className : ""), ...f.parts);
+    creator.append(
+      node("summary", "Nuevo comercio"),
+      wrap("div", "cj-form", cell(name, "wide"), cell(lat), cell(lon), cell(radius)),
+      row(here, create)
+    );
 
     const refresh = node("button", "Actualizar", { type: "button", id: "canjes-refresh" });
     refresh.addEventListener("click", () => load());
-    const open = node("a", "Ver el portal del comercio", { href: "/canjes.html", class: "open-tool" });
-    box.append(node("h2", "Canjes", { id: "canjes-title" }), status, select, detail, creator, row(refresh), open);
+    const open = node("a", "Ver el portal del comercio", { href: "/canjes.html", class: "write-mail" });
+    const picker = wrap("div", "cj-venue", node("label", "Comercio", { for: "canjes-venue" }), select);
+    box.append(
+      wrap("div", "cj-head", node("h2", "Canjes", { id: "canjes-title" }), wrap("div", "cj-tools", open, refresh)),
+      status,
+      picker,
+      stats,
+      detail,
+      creator
+    );
     select.addEventListener("change", () => {
       chosen = select.value;
       draw();
@@ -107,24 +125,21 @@
         one.input.value = labels[level - 1] || "";
         one.input.disabled = !!disabled;
         inputs.push(one.input);
-        parts.push(...one.parts);
+        parts.push(wrap("div", "cj-level", ...one.parts));
       }
       return { inputs, parts };
     }
 
     function staffSection(venue) {
-      const section = node("div", null, { class: "application" });
-      section.append(node("strong", "Quién puede canjear"));
-      if (!venue.staff.length) section.append(node("p", "Nadie todavía.", { class: "muted" }));
-      venue.staff.forEach((person) => {
-        const remove = node("button", "Quitar acceso", { type: "button" });
+      const people = venue.staff.map((person) => {
+        const remove = node("button", "Quitar", { type: "button", class: "cj-quiet", "aria-label": "Quitar acceso a " + person.email });
         remove.addEventListener("click", () => {
           if (!root.confirm("¿Quitar el acceso de " + person.email + " a " + venue.name + "?")) return;
           save({ action: "revoke", venueId: venue.venueId, staffId: person.staffId }, "Acceso quitado.");
         });
-        section.append(row(node("span", person.email), remove));
+        return wrap("li", "cj-person", node("span", person.email), remove);
       });
-      const email = field("canjes-email", "Correo de la cuenta URBANO del empleado", { inputmode: "email", maxlength: "200" });
+      const email = field("canjes-email", "Correo de la cuenta URBANO del empleado", { inputmode: "email", maxlength: "200", placeholder: "nombre@correo.com" });
       const grant = node("button", "Dar acceso", { type: "button", id: "canjes-grant" });
       grant.addEventListener("click", () => {
         const value = email.input.value.trim();
@@ -132,68 +147,91 @@
         if (!root.confirm("¿Dar a " + value + " acceso a los canjes de " + venue.name + "?")) return;
         save({ action: "grant", venueId: venue.venueId, email: value }, "Acceso dado.");
       });
-      section.append(...email.parts, row(grant));
-      return section;
+      return block(
+        "Quién puede canjear",
+        "",
+        people.length ? wrap("ul", "cj-people", ...people) : node("p", "Nadie todavía.", { class: "muted" }),
+        wrap("div", "cj-field", ...email.parts),
+        row(grant)
+      );
     }
 
     function defaultsSection(venue) {
-      const section = node("div", null, { class: "application" });
-      section.append(node("strong", "Premios habituales"), node("p", "Se copian a cada partido donde agregues el comercio.", { class: "muted" }));
       const { inputs, parts } = labelInputs("canjes-default", venue.defaults, 3);
       const button = node("button", "Guardar premios habituales", { type: "button", id: "canjes-defaults" });
       button.addEventListener("click", () => save({ action: "defaults", venueId: venue.venueId, labels: inputs.map((i) => i.value) }, "Premios habituales guardados."));
-      section.append(...parts, row(button));
-      return section;
+      return block("Premios habituales", "Se copian a cada partido donde agregues el comercio.", ...parts, row(button));
+    }
+
+    function matchCard(match) {
+      const card = wrap(
+        "article",
+        "cj-match",
+        wrap("div", "cj-match-head", wrap("div", "", node("strong", match.title), node("span", when(match.kickoffAt), { class: "muted" })), chip(match.locked ? "Premios fijos" : "Se puede editar", match.locked ? "off" : "ok"))
+      );
+      if (match.locked) {
+        const list = [];
+        for (let level = 1; level <= match.maxLevel; level += 1) {
+          const extra = match.firstLevelIsRaffle && level === 1 ? " (entrada al sorteo)" : "";
+          list.push(wrap("li", "", node("span", "Nivel " + level + extra, { class: "muted" }), node("span", match.labels[level - 1] || "Sin premio")));
+        }
+        card.append(wrap("ul", "cj-fixed", ...list), node("p", "Ya hay participaciones: premios fijos.", { class: "muted" }));
+        return card;
+      }
+      const { inputs, parts } = labelInputs("canjes-" + match.venueActivationId, match.labels, match.maxLevel, false, match.firstLevelIsRaffle);
+      const button = node("button", "Guardar premios del partido", { type: "button" });
+      button.addEventListener("click", () =>
+        save({ action: "set_prizes", venueActivationId: match.venueActivationId, labels: inputs.map((i) => i.value) }, "Premios del partido guardados.")
+      );
+      card.append(...parts, row(button));
+      return card;
     }
 
     function matchSection(venue) {
-      const section = node("div", null, { class: "application" });
-      section.append(node("strong", "Partidos"));
       const picker = node("select", null, { id: "canjes-match", "aria-label": "Partido" });
       const taken = new Set(venue.matches.map((m) => m.title + "|" + m.kickoffAt));
       const free = data.matches.filter((m) => !taken.has(m.title + "|" + m.kickoffAt));
       picker.append(node("option", free.length ? "Elige un partido" : "No hay más partidos próximos", { value: "" }));
       picker.append(...free.map((m) => node("option", m.title + " · " + when(m.kickoffAt), { value: m.matchId })));
       const add = node("button", "Agregar al partido", { type: "button", id: "canjes-add" });
+      picker.disabled = !free.length;
+      add.disabled = true;
+      picker.addEventListener("change", () => (add.disabled = !picker.value));
       add.addEventListener("click", () => {
         if (!picker.value) return void (status.textContent = "Elige un partido.");
         if (!root.confirm("¿Agregar " + venue.name + " a este partido? Sus premios se verán en URBANO Score.")) return;
         save({ action: "add_match", venueId: venue.venueId, matchId: picker.value }, "Comercio agregado al partido.");
       });
-      section.append(picker, row(add));
-      venue.matches.forEach((match) => {
-        const card = node("div", null, { class: "application" });
-        card.append(node("p", match.title + " · " + when(match.kickoffAt)));
-        if (match.locked) card.append(node("p", "Ya hay participaciones: premios fijos.", { class: "muted" }));
-        const { inputs, parts } = labelInputs("canjes-" + match.venueActivationId, match.labels, match.maxLevel, match.locked, match.firstLevelIsRaffle);
-        card.append(...parts);
-        if (!match.locked) {
-          const button = node("button", "Guardar premios del partido", { type: "button" });
-          button.addEventListener("click", () =>
-            save({ action: "set_prizes", venueActivationId: match.venueActivationId, labels: inputs.map((i) => i.value) }, "Premios del partido guardados.")
-          );
-          card.append(row(button));
-        }
-        section.append(card);
-      });
+      const section = block("Partidos", "", wrap("div", "cj-add", picker, add));
+      section.append(
+        venue.matches.length ? wrap("div", "cj-matches", ...venue.matches.map(matchCard)) : node("p", "Este comercio todavía no está en ningún partido.", { class: "muted" })
+      );
+      section.classList.add("wide");
       return section;
     }
 
-    function winnersSection(venue) {
-      const pending = venue.prizes.filter((p) => p.status === "PENDING").length;
-      const done = venue.prizes.filter((p) => p.status === "REDEEMED").length;
-      const section = node("div", null, { class: "application" });
-      section.append(node("strong", "Entregas"), node("p", pending + " por entregar · " + done + " entregados.", { class: "muted" }));
-      return section;
+    function drawStats(venue) {
+      stats.hidden = !venue;
+      if (!venue) return;
+      const count = (status_) => venue.prizes.filter((p) => p.status === status_).length;
+      stats.replaceChildren(
+        ...[
+          ["Por entregar", count("PENDING"), "warn"],
+          ["Entregados", count("REDEEMED"), "ok"],
+          ["Con acceso", venue.staff.length, ""],
+          ["Partidos", venue.matches.length, ""],
+        ].map(([label, value, kind]) => wrap("div", "cj-stat " + kind, node("dt", label), node("dd", String(value))))
+      );
     }
 
     function draw() {
       select.replaceChildren(...data.venues.map((v) => node("option", v.name, { value: v.venueId })));
       select.value = chosen;
-      select.hidden = !data.venues.length;
+      picker.hidden = !data.venues.length;
       const venue = data.venues.find((v) => v.venueId === chosen);
-      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios.", { class: "muted" }));
-      detail.replaceChildren(staffSection(venue), defaultsSection(venue), matchSection(venue), winnersSection(venue));
+      drawStats(venue);
+      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Crea el primero abajo.", { class: "muted" }));
+      detail.replaceChildren(wrap("div", "cj-grid", staffSection(venue), defaultsSection(venue), matchSection(venue)));
     }
 
     return { box, load: () => load() };
