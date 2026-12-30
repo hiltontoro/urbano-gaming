@@ -46,7 +46,7 @@ describe("fifa tournament page", () => {
     const page = await open({ [VIEW]: view, [RESULTS]: { recorded: true } });
     const document = page.w.document;
     expect(document.querySelector("#pt-root img")).toBeNull();
-    const inputs = [...document.querySelectorAll("input")] as any[];
+    const inputs = [...document.querySelectorAll("input[type=number]")] as any[];
     const type = (input: any, value: string) => {
       input.value = value;
       input.dispatchEvent(new page.w.Event("input"));
@@ -119,6 +119,27 @@ describe("fifa tournament page", () => {
     ([...document.querySelectorAll("button")].find((b: any) => b.textContent === "Aceptar") as any).click();
     await settle();
     expect(JSON.parse(page.calls.find((c) => c.at === at)!.body!)).toEqual({ requestId: "r1", accept: true });
+    page.w.close();
+  });
+});
+
+describe("fifa round dates on the tournament page", () => {
+  const DEADLINES = "POST /api/gaming/fifa/tournaments/ABC234/deadlines";
+
+  it("shows a player the day and gives them nothing to change", async () => {
+    const page = await open({ [VIEW]: { ...view, organizer: false, registered: true, deadlines: ["2027-01-08"], rounds: [[{ ...match, canRecord: false }]] } });
+    expect(page.text()).toContain("Jueguen antes del viernes, 8 de enero");
+    expect(page.w.document.querySelector("input[type=date]")).toBeNull();
+    page.w.close();
+  });
+
+  it("lets the organizer save the day of a round", async () => {
+    const page = await open({ [VIEW]: { ...view, deadlines: [null] }, [DEADLINES]: { saved: true } });
+    const document = page.w.document;
+    (document.querySelector("input[type=date]") as any).value = "2027-01-08";
+    ([...document.querySelectorAll("button")].find((b: any) => b.textContent === "Guardar fecha") as any).click();
+    await settle();
+    expect(JSON.parse(page.calls.find((c) => c.at === DEADLINES)!.body!)).toEqual({ round: 1, dueOn: "2027-01-08" });
     page.w.close();
   });
 });

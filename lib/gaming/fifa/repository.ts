@@ -1,4 +1,4 @@
-import type { FifaEntry, FifaGamertag, FifaReport, FifaRequest, FifaRequestStatus, FifaResult, FifaTournamentRecord } from "./types";
+import type { FifaDeadline, FifaEntry, FifaGamertag, FifaReport, FifaRequest, FifaRequestStatus, FifaResult, FifaTournamentRecord } from "./types";
 
 /** The photos of final scores. Private: only the server reads and writes them. */
 export interface FifaPhotoStore {
@@ -19,6 +19,9 @@ export interface FifaRepository {
   /** In the order they signed up. */
   listEntries(tournamentId: string): Promise<FifaEntry[]>;
   listResults(tournamentId: string): Promise<FifaResult[]>;
+  listDeadlines(tournamentId: string): Promise<FifaDeadline[]>;
+  /** Replaces the round's date; null takes it away. */
+  saveDeadline(input: { tournamentId: string; round: number; dueOn: string | null }): Promise<void>;
 
   /**
    * Atomic. Signs up (DIRECT) or asks to (APPROVAL) and says where the member stands; asking again changes nothing.

@@ -2,6 +2,15 @@
 // The English sentence is the key; "server" lists the server sentences that carry a value.
 window.CompetitionsI18nEs = {
  "text": {
+  "Once you are signed up, open My competitions to get into your tournaments, and Schedule to see when you play.": "Una vez registrado, buscá Mis competencias para entrar a tus torneos, y Agenda para ver cuándo jugás.",
+  "Waiting for the draw": "Esperando el sorteo",
+  "Round": "Ronda",
+  "Against": "Contra",
+  "Opponent not decided yet": "Rival por definir",
+  "Play before": "Jugá antes del",
+  "The teams agree the date": "La fecha la acuerdan los equipos",
+  "Part of your schedule could not be loaded. Try again.": "No se pudo cargar parte de tu agenda. Intentá de nuevo.",
+  "You have no matches ahead.": "No tenés partidos pendientes.",
   " (not usable)": " (no se puede usar)",
   " (penalties: {0})": " (penales: {0})",
   " (positions {0} and {1}): ": " (posiciones {0} y {1}):",
@@ -939,7 +948,6 @@ window.CompetitionsI18nEs = {
   "Competition type": "Tipo de competencia",
   "Join a team or create one and invite your friends to play in team tournaments.": "Unite a un equipo o creá uno e invitá a tus amigos para participar en torneos por equipos.",
   "For virtual tournaments, choose your console and gamertag and look for open tournaments to sign up.": "Para torneos virtuales, seleccioná tu consola y tu gamertag y buscá torneos disponibles para registrarte.",
-  "Once you are signed up, open My competitions to get into your tournaments.": "Una vez registrado, buscá Mis competencias para entrar a tus torneos.",
   "Find a tournament and sign up.": "Buscá un torneo e inscribite.",
   "Leave the tournament": "Salirme",
   "Leave this tournament?": "¿Salirte de este torneo?",
@@ -956,7 +964,6 @@ window.CompetitionsI18nEs = {
   "All": "Todos",
   "Your soccer tournaments are in My team.": "Tus torneos de fútbol se ven en Mi equipo.",
   "Only soccer is played in teams. FIFA needs no team.": "Solo el fútbol se juega en equipos. FIFA no pide equipo.",
-  "Soon you will see here when you play.": "Pronto vas a ver acá cuándo jugás.",
   "Soccer · played in teams": "Fútbol · por equipos",
   "FIFA · 1 v 1": "FIFA · 1 contra 1",
   "spots taken": "cupos ocupados",

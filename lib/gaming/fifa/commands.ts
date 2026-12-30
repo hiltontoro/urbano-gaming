@@ -113,6 +113,51 @@ export async function decideFifaRequest(repo: FifaRepository, code: string, host
   await repo.decideRequest({ tournamentId: tournament.tournamentId, requestId: input.requestId, accept: input.accept });
 }
 
+/** A real calendar day written YYYY-MM-DD. */
+function isDay(value: string): boolean {
+  if (!/^20\d\d-\d\d-\d\d$/.test(value)) return false;
+  const time = Date.parse(value + "T00:00:00Z");
+  return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+/** The organizer sets, moves or removes the day a round has to be played by. */
+export async function setFifaDeadline(repo: FifaRepository, code: string, hostAuthUserId: string, input: { round?: unknown; dueOn?: unknown }) {
+  const tournament = await ownTournament(repo, code, hostAuthUserId);
+  const rounds = tournament.drawn ? buildBracket((await repo.listEntries(tournament.tournamentId)).length, []).length : 0;
+  const { round, dueOn } = input;
+  if (typeof round !== "number" || !Number.isInteger(round) || round < 1 || round > rounds) throw new FifaInputError("That round does not exist.");
+  if (dueOn !== null && (typeof dueOn !== "string" || !isDay(dueOn))) throw new FifaInputError("Choose a date.");
+  await repo.saveDeadline({ tournamentId: tournament.tournamentId, round, dueOn });
+}
+
+/**
+ * What a player still has ahead in FIFA: the one match waiting for them in each tournament they are in, or that the draw is
+ * still to come. A tournament they are out of, or have won, is not listed.
+ */
+export async function fifaAgenda(repo: FifaRepository, gamingMemberId: string) {
+  const items = await Promise.all(
+    (await repo.listByMember(gamingMemberId)).map(async (t) => {
+      const item = { code: t.code, name: t.name, drawn: t.drawn, round: null as number | null, rounds: 0, opponent: null as string | null, console: null as FifaGamertag | null, dueOn: null as string | null };
+      if (!t.drawn) return item;
+      const [entries, results, deadlines] = await Promise.all([repo.listEntries(t.tournamentId), repo.listResults(t.tournamentId), repo.listDeadlines(t.tournamentId)]);
+      const position = entries.find((e) => e.gamingMemberId === gamingMemberId)?.drawPosition ?? null;
+      const bracket = buildBracket(entries.length, results);
+      const match = bracket.flat().find((m) => !m.bye && !m.result && position !== null && (m.a === position || m.b === position));
+      if (!match) return null;
+      const other = entries.find((e) => e.drawPosition === (match.a === position ? match.b : match.a));
+      return {
+        ...item,
+        round: match.round,
+        rounds: bracket.length,
+        opponent: other?.displayName ?? null,
+        console: other ? (await repo.getGamertags([other.gamingMemberId])).get(other.gamingMemberId) ?? null : null,
+        dueOn: deadlines.find((d) => d.round === match.round)?.dueOn ?? null,
+      };
+    })
+  );
+  return items.filter((item): item is NonNullable<typeof item> => item !== null);
+}
+
 /** Draws the bracket at random and closes registration. Asking again once it is done changes nothing. */
 export async function drawFifaTournament(
   repo: FifaRepository,
@@ -306,6 +351,7 @@ export async function viewFifaTournament(repo: FifaRepository, code: string, vie
   const mine = entries.find((e) => e.gamingMemberId === viewer.gamingMemberId) ?? null;
   const results = tournament.drawn ? await repo.listResults(tournament.tournamentId) : [];
   const reports = tournament.drawn ? await repo.listReports(tournament.tournamentId) : [];
+  const deadlines = tournament.drawn ? await repo.listDeadlines(tournament.tournamentId) : [];
   const ids = new Map(entries.map((e) => [e.drawPosition, e.gamingMemberId]));
   // Gamertags go to the two players of a match and to the organizer, to find each other on the console.
   const asked = await repo.listRequests(tournament.tournamentId);
@@ -339,6 +385,8 @@ export async function viewFifaTournament(repo: FifaRepository, code: string, vie
     organizer: isOrganizer,
     hasGamertag: viewer.gamingMemberId !== null && gamertags.has(viewer.gamingMemberId),
     winnerName: name(champion),
+    // One per round, in order.
+    deadlines: isOrganizer || mine ? bracket.map((_, i) => deadlines.find((d) => d.round === i + 1)?.dueOn ?? null) : null,
     players: isOrganizer || mine ? entries.map((e) => e.displayName) : null,
     rounds:
       isOrganizer || mine

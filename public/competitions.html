@@ -171,6 +171,7 @@
 <script src="/competitionsEntries.js"></script>
 <script src="/competitionCaptainResults.js"></script>
 <script src="/competitionsFifa.js"></script>
+<script src="/competitionsAgenda.js"></script>
 <script>
 // Server sentences are shown in the reader's language; codes, field names and sentences it does not know stay exactly as they are.
 function readable(json) {
@@ -481,7 +482,7 @@ function buildHowItWorks() {
     <ol class="how-steps">
       <li>Join a team or create one and invite your friends to play in team tournaments.</li>
       <li>For virtual tournaments, choose your console and gamertag and look for open tournaments to sign up.</li>
-      <li>Once you are signed up, open My competitions to get into your tournaments.</li>
+      <li>Once you are signed up, open My competitions to get into your tournaments, and Schedule to see when you play.</li>
     </ol>
   </div>`);
 }
@@ -577,7 +578,7 @@ async function renderCompetitionList() {
 
   const agenda = buildHubSection("agenda");
   agenda.appendChild(el(`<h2>Schedule</h2>`));
-  agenda.appendChild(el(`<div class="empty-state">Soon you will see here when you play.</div>`));
+  agenda.appendChild(el(`<div data-agenda></div>`));
   wrap.appendChild(agenda);
 
   const open = buildHubSection("torneos");

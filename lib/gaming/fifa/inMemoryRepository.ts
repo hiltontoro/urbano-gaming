@@ -6,6 +6,7 @@ import {
   FifaRequestNotFoundError,
   FifaTournamentFullError,
   FifaTournamentNotFoundError,
+  type FifaDeadline,
   type FifaEntry,
   type FifaGamertag,
   type FifaReport,
@@ -60,6 +61,17 @@ export class InMemoryFifaRepository implements FifaRepository {
   }
   async listResults(tournamentId: string) {
     return this.stored(tournamentId).results.map((r) => ({ ...r }));
+  }
+
+  private deadlines = new Map<string, Map<number, string>>();
+  async listDeadlines(tournamentId: string): Promise<FifaDeadline[]> {
+    return [...(this.deadlines.get(tournamentId) ?? [])].map(([round, dueOn]) => ({ round, dueOn }));
+  }
+  async saveDeadline(input: { tournamentId: string; round: number; dueOn: string | null }) {
+    const rounds = this.deadlines.get(input.tournamentId) ?? new Map<number, string>();
+    if (input.dueOn === null) rounds.delete(input.round);
+    else rounds.set(input.round, input.dueOn);
+    this.deadlines.set(input.tournamentId, rounds);
   }
 
   private gamertags = new Map<string, FifaGamertag>();
