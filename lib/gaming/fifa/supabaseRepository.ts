@@ -6,6 +6,7 @@ import {
   FifaRequestNotFoundError,
   FifaTournamentFullError,
   FifaTournamentNotFoundError,
+  type FifaDeadline,
   type FifaGamertag,
   type FifaReport,
   type FifaRequestStatus,
@@ -130,6 +131,20 @@ export class SupabaseFifaRepository implements FifaRepository {
       penaltiesA: row.penalties_a,
       penaltiesB: row.penalties_b,
     }));
+  }
+
+  async listDeadlines(tournamentId: string): Promise<FifaDeadline[]> {
+    const { data, error } = await this.client.from("fifa_round_deadlines").select("round, due_on").eq("tournament_id", tournamentId);
+    if (error) throw new Error(`list fifa deadlines failed: ${error.message}`);
+    return (data ?? []).map((row: any) => ({ round: row.round, dueOn: row.due_on }));
+  }
+  async saveDeadline(input: { tournamentId: string; round: number; dueOn: string | null }) {
+    const table = this.client.from("fifa_round_deadlines");
+    const { error } =
+      input.dueOn === null
+        ? await table.delete().eq("tournament_id", input.tournamentId).eq("round", input.round)
+        : await table.upsert({ tournament_id: input.tournamentId, round: input.round, due_on: input.dueOn });
+    if (error) throw new Error(`save fifa deadline failed: ${error.message}`);
   }
 
   async getGamertags(gamingMemberIds: string[]) {

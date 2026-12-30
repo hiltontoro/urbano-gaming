@@ -3,6 +3,8 @@ import { bracketOrder, buildBracket } from "../lib/gaming/fifa/bracket";
 import {
   createFifaTournament,
   decideFifaRequest,
+  fifaAgenda,
+  setFifaDeadline,
   drawFifaTournament,
   leaveFifaTournament,
   listFifaTournaments,
@@ -269,5 +271,39 @@ describe("fifa entry with the organizer's approval", () => {
     expect(player.requested).toMatchObject([{ code, requestStatus: "PENDING", registeredCount: 0 }]);
     expect(player.open).toEqual([]);
     expect((await listFifaTournaments(repo, asHost)).organized[0].pendingCount).toBe(1);
+  });
+});
+
+describe("round dates and each player's schedule", () => {
+  it("lets only the organizer date a round that exists, after the draw, with a real day", async () => {
+    const { repo, code } = await tournament(4);
+    const set = (round: unknown, dueOn: unknown, who = HOST) => setFifaDeadline(repo, code, who, { round, dueOn });
+    await expect(set(1, "2027-01-08")).rejects.toThrow("round");
+    await drawFifaTournament(repo, code, HOST, { pick: identity });
+    await expect(set(1, "2027-01-08", "someone-else")).rejects.toThrow("organizer");
+    await expect(set(3, "2027-01-08")).rejects.toThrow("round");
+    for (const bad of ["2027-02-30", "tomorrow", "2027-1-8", 5, undefined]) await expect(set(1, bad)).rejects.toThrow("date");
+    await set(1, "2027-01-08");
+    await set(2, "2027-01-15");
+    expect((await viewFifaTournament(repo, code, asHost)).deadlines).toEqual(["2027-01-08", "2027-01-15"]);
+    await set(1, null);
+    expect((await viewFifaTournament(repo, code, asHost)).deadlines).toEqual([null, "2027-01-15"]);
+    expect((await viewFifaTournament(repo, code, { authUserId: "other", gamingMemberId: "m99" })).deadlines).toBeNull();
+  });
+
+  it("shows a player the match ahead, then the next one, and nothing once out or champion", async () => {
+    const { repo, code } = await tournament(4);
+    expect(await fifaAgenda(repo, "m1")).toMatchObject([{ code, drawn: false, round: null, opponent: null }]);
+    await drawFifaTournament(repo, code, HOST, { pick: identity });
+    await setFifaDeadline(repo, code, HOST, { round: 1, dueOn: "2027-01-08" });
+    // Sign-up order: 1 plays 4, 2 plays 3.
+    expect(await fifaAgenda(repo, "m1")).toMatchObject([{ round: 1, rounds: 2, opponent: "Player 4", console: { gamertag: "Tag4" }, dueOn: "2027-01-08" }]);
+    await recordFifaResult(repo, code, HOST, { round: 1, match: 1, goalsA: 2, goalsB: 0 });
+    expect(await fifaAgenda(repo, "m4")).toEqual([]);
+    expect(await fifaAgenda(repo, "m1")).toMatchObject([{ round: 2, opponent: null, console: null, dueOn: null }]);
+    await recordFifaResult(repo, code, HOST, { round: 1, match: 2, goalsA: 2, goalsB: 0 });
+    await recordFifaResult(repo, code, HOST, { round: 2, match: 1, goalsA: 1, goalsB: 0 });
+    expect(await fifaAgenda(repo, "m1")).toEqual([]);
+    expect(await fifaAgenda(repo, "m99")).toEqual([]);
   });
 });

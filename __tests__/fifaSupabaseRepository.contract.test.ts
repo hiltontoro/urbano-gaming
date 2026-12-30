@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { loadEnv } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 import { SupabaseGamingRepository } from "../lib/gaming/db/supabaseGamingRepository";
-import { decideFifaRequest, leaveFifaTournament, saveFifaGamertag, createFifaTournament, drawFifaTournament, recordFifaResult, readFifaPhoto, registerForFifaTournament, submitFifaReport, viewFifaTournament } from "../lib/gaming/fifa/commands";
+import { decideFifaRequest, leaveFifaTournament, saveFifaGamertag, createFifaTournament, setFifaDeadline, drawFifaTournament, recordFifaResult, readFifaPhoto, registerForFifaTournament, submitFifaReport, viewFifaTournament } from "../lib/gaming/fifa/commands";
 import { SupabaseFifaPhotoStore, SupabaseFifaRepository } from "../lib/gaming/fifa/supabaseRepository";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 
@@ -109,6 +109,18 @@ describe("fifa tournament on the real database", () => {
     const anon = createClient(url, anonKey, { auth: { persistSession: false } });
     expect((await anon.from("fifa_tournament_requests").select("*")).error).not.toBeNull();
     expect((await anon.rpc("decide_fifa_request", { p_tournament_id: tournamentId, p_request_id: third.requestId, p_accept: true })).error).not.toBeNull();
+  });
+
+  it("keeps one date per round", async () => {
+    const { code, tournamentId } = await createFifaTournament(repo, host, { name: "Contract 5", playerLimit: 2, entryMode: "DIRECT" });
+    for (const member of [await newMember(13), await newMember(14)]) await registerForFifaTournament(repo, code, member);
+    await drawFifaTournament(repo, code, host);
+    for (const dueOn of ["2027-01-08", "2027-01-09"]) await setFifaDeadline(repo, code, host, { round: 1, dueOn });
+    expect(await repo.listDeadlines(tournamentId)).toEqual([{ round: 1, dueOn: "2027-01-09" }]);
+    await setFifaDeadline(repo, code, host, { round: 1, dueOn: null });
+    expect(await repo.listDeadlines(tournamentId)).toEqual([]);
+    const anon = createClient(url, anonKey, { auth: { persistSession: false } });
+    expect((await anon.from("fifa_round_deadlines").select("*")).error).not.toBeNull();
   });
 
   it("keeps client roles out", async () => {

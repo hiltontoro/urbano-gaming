@@ -39,6 +39,13 @@ export interface FifaEntry {
   drawPosition: number | null;
 }
 
+/** The day a round has to be played by, set by the organizer. The two players agree the time; nothing happens on its own when it passes. */
+export interface FifaDeadline {
+  round: number;
+  /** YYYY-MM-DD */
+  dueOn: string;
+}
+
 export interface FifaResult {
   round: number;
   match: number;
