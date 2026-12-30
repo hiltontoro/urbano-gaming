@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { JSDOM } from "./helpers/authBrowser";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -1122,6 +1122,20 @@ describe("Code delivery, resend, change address and failure states (creating an 
     h2.close();
   });
 
+  it("an unspecified resend limit does not start a fabricated sixty-second countdown", async () => {
+    const h = createHarness({ existingUsers: ["ana@example.com"] });
+    await openRegister(h);
+    await sendEmail(h, "ana@example.com");
+    h.state.now += 61_000;
+    await new Promise((r) => setTimeout(r, 1100));
+    h.auth.requestCode = async () => ({ status: "error", kind: "rate_limited", messageKey: "auth.err.rateLimitedUnknown", message: "Try again later." });
+    await h.click("[data-resend]");
+    expect(h.text()).toContain("Try again later");
+    expect(h.text()).not.toContain("Resend code in 60s");
+    expect((h.q("[data-resend]") as HTMLButtonElement).disabled).toBe(false);
+    h.close();
+  });
+
   it("'Use a different email' returns to the address step with what was typed, and the new address is the one used", async () => {
     const h = createHarness({ existingUsers: ["a@example.com", "b@example.com"] });
     await openRegister(h);
@@ -2070,6 +2084,59 @@ describe("The original email-only calls keep their meaning for existing consumer
     h.close();
   });
 
+  it("every page that carries its own Spanish fallback of the window's texts carries the CURRENT rate-limit sentence, never the renamed one", () => {
+    const dictionary = readFileSync(path.join(process.cwd(), "public/urbanoI18n.js"), "utf8");
+    const current = /"auth\.err\.rateLimitedUnknown": "([^"]+)"/.exec(dictionary)?.[1];
+    expect(current, "the dictionary has the key").toBeTruthy();
+    expect(dictionary).not.toMatch(/auth\.err\.rateLimitedFew/);
+    expect(SOURCE).not.toMatch(/auth\.err\.rateLimitedFew/);
+    const pages = readdirSync(path.join(process.cwd(), "public")).filter((f) => f.endsWith(".html"));
+    const carriers = pages.filter((f) => /"auth\.err\.rateLimited"/.test(readFileSync(path.join(process.cwd(), "public", f), "utf8")));
+    expect(carriers.length, "the scan is not vacuous").toBeGreaterThan(10);
+    for (const f of carriers) {
+      const html = readFileSync(path.join(process.cwd(), "public", f), "utf8");
+      expect(html, f).not.toMatch(/auth\.err\.rateLimitedFew/);
+      expect(html, f).toContain(`"auth.err.rateLimitedUnknown": "${current}"`);
+    }
+  });
+
+  it("does not invent a 60-second recovery time for an unspecified rate limit", async () => {
+    const h = createHarness();
+    await h.ready;
+    const failure = h.auth.classifyAuthError({ status: 429, code: "over_email_send_rate_limit", message: "Email rate limit exceeded" }, "request", "register", "email");
+    expect(failure.kind).toBe("rate_limited");
+    expect(failure.retryAfterSeconds).toBeUndefined();
+    expect(failure.messageKey).toBe("auth.err.rateLimitedUnknown");
+    expect(failure.message).not.toMatch(/60|invalid|few seconds/i);
+    h.close();
+  });
+
+  it("an unknown provider 400 is not evidence that the person's email is invalid", async () => {
+    const h = createHarness();
+    await h.ready;
+    expect(h.auth.classifyAuthError({ status: 400, message: "Unable to process request" }, "request", "register", "email").kind).toBe("unknown");
+    expect(h.auth.classifyAuthError({ status: 400, code: "email_address_invalid" }, "request", "register", "email").kind).toBe("invalid_input");
+    h.close();
+  });
+
+  it("the legacy OTP adapter preserves safe classifications but never forwards raw provider detail", async () => {
+    const h = createHarness();
+    await h.ready;
+    h.auth.requestCode = async () => ({ status: "error", kind: "rate_limited", messageKey: "auth.err.rateLimitedUnknown", message: "Try again later.", detail: "private-provider-response" });
+    expect(await h.auth.requestOtp("ana@example.com")).toMatchObject({ status: "error", kind: "rate_limited", messageKey: "auth.err.rateLimitedUnknown", message: "Try again later." });
+    expect(JSON.stringify(await h.auth.requestOtp("ana@example.com"))).not.toContain("private-provider-response");
+    h.close();
+  });
+
+  it("the verification adapter also preserves network errors instead of turning them into a wrong-code message", async () => {
+    const h = createHarness();
+    await h.ready;
+    h.auth.verifyCode = async () => ({ status: "error", kind: "network", messageKey: "auth.err.network", message: "Check your connection.", detail: "private-provider-response" });
+    expect(await h.auth.verifyOtp("ana@example.com", "12345678")).toMatchObject({ status: "error", kind: "network", messageKey: "auth.err.network", message: "Check your connection." });
+    expect(JSON.stringify(await h.auth.verifyOtp("ana@example.com", "12345678"))).not.toContain("private-provider-response");
+    h.close();
+  });
+
   it("requestOtp creates-or-signs-in by email exactly as before; verifyOtp resolves the member; the old surface is intact", async () => {
     const h = createHarness({ existingUsers: ["ana@example.com"], members: { "ana@example.com": { gamingMemberId: "gm-ana", displayName: "Ana" } } });
     await h.ready;
@@ -2531,3 +2598,16 @@ describe('Own-profile editing session fence',()=>{
  it('refuses an old form before sending when a different member is current',async()=>{const h=setup();await h.ready;const original=h.win.fetch;const writes:unknown[]=[];h.win.fetch=async(url:any,init:any)=>{if(String(url).includes('/member/profile'))writes.push(init);return original(url,init);};expect(await h.auth.profilePreferences('PATCH',{displayName:'New'},'member-b')).toMatchObject({ok:false,status:401});expect(await h.auth.profilePhoto('PUT',{type:'image/jpeg'},'member-b')).toMatchObject({ok:false,status:401});expect(writes).toHaveLength(0);h.close();});
  it('binds the request to the captured account and drops a late reply after sign-out',async()=>{const h=setup();await h.ready;const original=h.win.fetch;let answer:any;let sent:any;h.win.fetch=async(url:any,init:any)=>{if(String(url)==='/api/gaming/member/profile'){sent=init;return new Promise(r=>answer=r);}return original(url,init);};const pending=h.auth.profilePreferences('PATCH',{displayName:'New',revision:0},'member-a');for(let i=0;i<5&&!sent;i++)await h.flush();expect(sent.headers.Authorization).toBe('Bearer token-a@example.com');h.state.session=null;answer({ok:true,status:200,json:async()=>({profile:{displayName:'New',revision:1}})});expect(await pending).toMatchObject({ok:false,status:401});h.close();});
 });
+
+describe("a profile completed by a page's own form", () => {
+  it("the header follows it: it stops asking to finish the account and greets the person", async () => {
+    const h = createHarness({ session: { identifier: "new@example.com" }, existingUsers: ["new@example.com"] });
+    await h.ready;
+    expect(h.header().getAttribute("data-urbano-state")).toBe("profile_incomplete");
+    // what the operator's station does with its own "Guardar y continuar": the member record is written, no Auth event follows
+    expect(await h.auth.completeProfile("Nueva Persona")).toMatchObject({ status: "authenticated" });
+    await h.flush();
+    expect(h.header().getAttribute("data-urbano-state")).toBe("authenticated");
+    expect(h.header().textContent).toBe("Hi, Nueva Persona");
+    h.close();
+  });});

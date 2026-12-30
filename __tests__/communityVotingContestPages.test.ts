@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
 
 import {
   CONTEST, CONTESTS, INST, KEYS, ROUNDS, TEXTS, PAGES, REG_OPENS, VOTE_CLOSES,
@@ -25,51 +26,85 @@ describe("a session that is open but whose account cannot be read", () => {
       w.UrbanoAuth.getAccessToken = async () => "stub-access-token";
     } });
     expect(p.$("#stepUnverified")).not.toBeNull();
-    expect(p.$("#retryIdentity")).not.toBeNull();
-    expect(p.$("#email")).toBeNull();
-    expect(p.$("#sendEmail")).toBeNull();
+    expect(p.$("#openSignIn")).toBeNull();
+    await p.clickSel("#retryIdentity");
+    expect(p.$("#stepUnverified")).not.toBeNull();
+    expect(p.identity.opened).toEqual([]);
   });
 });
 
-describe("public pre-opening entry without a configured contest", () => {
-  for (const query of ["?participar=1", ""]) {
-    it(`shows a read-only journey, never captures data or votes (${query || "vote"})`, async () => {
+describe("the operational contest pages wear the site's shared header", () => {
+  for (const [name, html] of [["voter and registration", PAGES.voter], ["operator", PAGES.operator]]) {
+    it(`${name}: the brand links of Home, the account button, the shared menu and glow, and no operational action`, async () => {
+      const p = await loadPage({ html, query: "", local: {}, respond: () => ({ status: 200, json: { featured: null } }) });
+      const home = new p.win.DOMParser().parseFromString(readFileSync("public/index.html", "utf8"), "text/html");
+      expect(p.doc.body.classList.contains("contest-shell")).toBe(true);
+      for (const sheet of ["/glow.css", "/experience.css"]) expect(p.$(`link[rel="stylesheet"][href="${sheet}"]`), sheet).toBeTruthy();
+      const shared = p.$('link[rel="stylesheet"][href="/community-voting-shell.css"]');
+      expect(shared).toBeTruthy();
+      expect(shared!.previousElementSibling?.tagName).toBe("STYLE");
+      for (const selector of [".brand-link", ".brand-badge"]) {
+        expect(p.$(`header.shell-header ${selector}`)?.getAttribute("href")).toBe(home.querySelector(`header ${selector}`)?.getAttribute("href"));
+      }
+      expect(p.$("header.shell-header #btn-signin")).toBeTruthy();
+      expect(p.$("header.shell-header #account-link")).toBeTruthy();
+      expect(p.$("#signin-status")).toBeTruthy();
+      // the published site shell (siteShell.js, then urbanoMenu.js; both carry the cache key of the release that introduced them) frames every Gaming page
+      expect(html).toMatch(/<script src="\/siteShell\.js(?:\?[^"]*)?"><\/script>\s*<script src="\/urbanoMenu\.js(?:\?[^"]*)?"><\/script>/);
+      expect(p.doc.body.classList.contains("ug-site")).toBe(true);
+      for (const sheet of ["/urbanoMenu.css", "/siteShell.css"]) expect(html, sheet).toMatch(new RegExp(`<link rel="stylesheet" href="${sheet.replace(/[./]/g, "\\$&")}(?:\\?[^"]*)?"`));
+      expect(html.match(/<script src="\/urbanoAuth\.js"><\/script>/g)).toHaveLength(1);
+      expect(p.$$("h1")).toHaveLength(1);
+      expect(p.$(".contest-context #clockChip")).toBeTruthy();
+      expect(p.$(".contest-context #who")).toBeTruthy();
+      expect(p.$$("[data-lang]")).toHaveLength(0); // no selector promising unsupported translations
+      expect(p.posts()).toHaveLength(0);
+      p.win.close();
+    });
+  }
+  it("the station links back to the administration portal; the projector wears the shell only as a presentation page and has no account or operational control", async () => {
+    const station = await loadPage({ html: PAGES.operator, query: "", local: {}, respond: () => ({ status: 200, json: { featured: null } }) });
+    expect(station.$("#backToAdmin")?.getAttribute("href")).toBe("/admin.html");
+    // The published shell adds its own header around every page and hides it in full screen (siteShell.css, `ug-presentation`); the page itself
+    // never writes a header, never binds an account (no urbanoAuth.js, no sign-in button) and carries no operational action.
+    expect(PAGES.display).toMatch(/<body class="ug-site ug-presentation">/);
+    expect(PAGES.display).toMatch(/<script src="\/siteShell\.js(?:\?[^"]*)?"><\/script>\s*<script src="\/urbanoMenu\.js(?:\?[^"]*)?"><\/script>/);
+    expect(PAGES.display).not.toMatch(/<header|shell-header|urbanoAuth\.js|btn-signin|account-link/);
+  });
+});
+
+describe("a visit without a contest link", () => {
+  // The old teaser of the finished Halloween night (venue, hours, the four costume categories) is gone: a page without a contest id belongs to no contest.
+  for (const query of ["", "?participar=1"]) {
+    it(`says the contest was not found, shows nothing of the historical night, asks nothing and sends nothing (${query || "no query"})`, async () => {
       const p = await loadPage({ html: PAGES.voter, query, respond: () => ({ status: 200, json: { featured: null } }) });
-      expect(p.$("#preopenEntry")).toBeTruthy();
-      expect(p.text()).toContain("The Pub by Beer Box");
-      expect(p.text()).toContain("8:00–11:00 p. m.");
-      expect(p.text()).toContain("11:00 p. m.–medianoche");
+      expect(p.text("#app")).toContain("No encontramos este concurso. Revisá el enlace.");
+      expect(p.$("#preopenEntry")).toBeNull();
+      expect(p.$("#previewFields")).toBeNull();
+      expect(p.$("#regSubmit")).toBeNull();
+      // what a person can read: the page's text without the code and the generated language table that travel inside its scripts
+      const clone = p.doc.body.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll("script, style, template").forEach(n => n.remove());
+      expect((clone.textContent ?? "").replace(/\s+/g, " ")).not.toMatch(/The Pub|Beer Box|Halloween|disfraz|medianoche|31 de octubre|8:00–11:00|Más Elaborado|Más Sexy|Más Divertido/i);
+      expect(p.calls).toEqual([]);
       expect(p.posts()).toEqual([]);
       expect(p.authed()).toEqual([]);
       expect(p.geo.getCurrentPosition).not.toHaveBeenCalled();
-      expect(p.$("#regSubmit")).toBeNull();
-      if (query) {
-        expect(p.$("#previewName")).toBeTruthy();
-        expect(p.$("#previewWhatsapp")).toBeTruthy();
-        expect(p.$("#previewCategory")!.querySelectorAll("option")).toHaveLength(5);
-        expect(p.$("#previewFields")!.hasAttribute("disabled")).toBe(true);
-        expect(p.$$("#previewFields input[type=checkbox]")).toHaveLength(3);
-        expect(p.$$("#previewFields input[type=checkbox]").every(el => !(el as HTMLInputElement).checked)).toBe(true);
-      }
+      p.win.close();
     });
   }
-  it("keeps the pre-opening entry usable if the provider fails", async () => {
-    const p = await loadPage({ html: PAGES.voter, query: "?participar=1", respond: () => ({ status: 503, json: {} }) });
-    expect(p.$("#preopenEntry")).toBeTruthy();
-    expect(p.posts()).toEqual([]);
+  it("does not even load the Home's featured-contest reader, and makes no request at all", async () => {
+    expect(PAGES.voter).not.toMatch(/featuredContest\.js|UrbanoFeaturedContest|showPublicEntry/);
+    const p = await loadPage({ html: PAGES.voter, query: "", respond: () => ({ status: 200, json: {} }) });
+    expect(p.calls).toEqual([]);
+    p.win.close();
   });
-  for (const external of [false, true]) {
-    it(`only offers a validated local continuation (${external ? "reject external" : "accept local"})`, async () => {
-      const voteUrl = `/community-voting-round.html?c=${CONTEST}`;
-      const p = await loadPage({ html: PAGES.voter, query: "?participar=1", respond: () => ({ status: 200, json: { featured: {
-        voteUrl: external ? `https://evil.example${voteUrl}` : voteUrl,
-        registerUrl: `${voteUrl}&participar=1`, phase: "NOT_OPEN", categories: [{ name: { es: "Categoría", en: "Category" } }],
-      } } }) });
-      expect(p.$("#continueContest")?.getAttribute("href") ?? null).toBe(external ? null : `${voteUrl}&participar=1`);
-      expect(p.posts()).toEqual([]);
-      expect(p.authed()).toEqual([]);
-    });
-  }
+  it("a malformed contest id is the same message, not a request", async () => {
+    const p = await loadPage({ html: PAGES.voter, query: "?c=not-a-contest", respond: () => ({ status: 200, json: {} }) });
+    expect(p.text("#app")).toContain("No encontramos este concurso. Revisá el enlace.");
+    expect(p.posts()).toEqual([]);
+    p.win.close();
+  });
 });
 
 // ---------------------------------------------------------------- the front door
@@ -153,6 +188,11 @@ describe("registration: a person registers THEMSELVES, through their own account
     const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
     expect(p.$("#registerForm")).toBeNull();
     expect(p.$("#stepIdentity")).toBeTruthy();
+    expect(p.text("#signInNotice")).toMatch(/contraseña/); // the shared window asks for one
+    expect(p.text("#signInNotice")).toMatch(/código/i); // …and the notice tells whoever used to enter with only a code how to come back: the window's «Establecer o recuperar mi contraseña» with the same email
+    expect(p.text("#signInNotice")).toMatch(/«Establecer o recuperar mi contraseña».*mismo correo/);
+    expect(p.text("#signInNotice")).not.toMatch(/Crear cuenta[^.]*código/); // «Crear cuenta» is not promised to send a code: with quick entry on it opens an email-and-password form
+    expect(p.text("#signInNotice")).not.toMatch(/SMS|WhatsApp|ubicaci/i);
     expect(p.text()).toContain("Para inscribirte entrás con tu correo y tu perfil de URBANO Gaming.");
     expect(p.text("#stepIdentity")).not.toMatch(/SMS|WhatsApp|ubicaci/i);
   });
@@ -287,6 +327,86 @@ describe("registration: a person registers THEMSELVES, through their own account
     await fillGood(done);
     await done.clickSel("#regSubmit");
     expect(done.win.sessionStorage.getItem(`cv:contest:draft:${CONTEST}`)).toBeNull();
+  });
+
+  it("registration answered after the person left is shown to nobody: neither the success nor the lost answer", async () => {
+    for (const status of [201, 0]) {
+      let registered = false;
+      let release!: () => void;
+      const wait = new Promise<void>((resolve) => { release = resolve; });
+      const p = await voter({
+        mine: () => (registered ? myCandidacy() : null),
+        registerReply: async () => { registered = true; return { status, json: status === 0 ? { code: "NETWORK" } : {} }; },
+        extra: async (call) => { if (registered && /\/mine$/.test(call.url)) await wait; return undefined; }, // the read that follows is still on its way
+      }, { query: `?c=${CONTEST}&participar=1`, auth: signedIn });
+      await fillGood(p);
+      await p.clickSel("#regSubmit");
+      await p.identityBecomes({ status: "unauthenticated" });
+      release();
+      await p.settle();
+      expect(p.markup(), String(status)).not.toContain("quedó inscrita");
+      expect(p.markup(), String(status)).not.toContain("ya estaba inscrita");
+      expect(p.$(".msg.err"), String(status)).toBeNull();
+    }
+  });
+
+  it("a registration answered after somebody else took the phone touches nothing of theirs", async () => {
+    const person = (id: string) => ({ status: "authenticated", email: `${id}@ensayo.invalid`, authUserId: id }) as const;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const p = await voter({ registerReply: async () => { await wait; return { status: 201, json: {} }; } }, { query: `?c=${CONTEST}&participar=1`, auth: person("person-a") });
+    await fillGood(p);
+    await p.clickSel("#regSubmit");
+    await p.identityBecomes({ status: "unauthenticated" });
+    await p.identityBecomes(person("person-b"));
+    await p.clickSel("#entryRegister");
+    await p.type(p.$("#regNumber"), "5544 3322"); // the next person starts their own form: the page keeps it for them
+    const draft = () => p.win.sessionStorage.getItem(`cv:contest:draft:${CONTEST}`) ?? "(no draft kept)";
+    expect(draft()).toContain("5544 3322");
+    release();
+    await p.settle();
+    expect(draft()).toContain("5544 3322"); // the first person's answer did not wipe it
+    expect(p.markup()).not.toContain("quedó inscrita");
+  });
+
+  it("registration answered after the session was merely looked at again is still confirmed", async () => {
+    let registered = false;
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const p = await voter({
+      mine: () => (registered ? myCandidacy() : null),
+      registerReply: async () => { await wait; registered = true; return { status: 201, json: {} }; },
+    }, { query: `?c=${CONTEST}&participar=1`, auth: signedIn });
+    await fillGood(p);
+    await p.clickSel("#regSubmit");
+    await p.identityBecomes({ status: "profile_incomplete", email: signedIn.email });
+    await p.identityBecomes(signedIn);
+    release();
+    await p.settle();
+    expect(p.text(".msg.ok")).toContain("Tu candidatura quedó inscrita");
+  });
+
+  it("a download that finishes after the person left says nothing to whoever is there now — and the person who stays is told", async () => {
+    for (const [leave, type] of [[true, undefined], [true, "image/png"], [false, "image/png"], [false, undefined]] as const) {
+      let release!: () => void;
+      const wait = new Promise<void>((resolve) => { release = resolve; });
+      const p = await voter({
+        mine: () => myCandidacy({ state: "PUBLIC", share: { code: "HAL-K7M2Q", imageUrl: `${ROUNDS}/${INST.MOST_ELABORATE}/photos/4821?v=full` } }),
+        extra: async (call) => { if (/\/photos\/4821/.test(call.url)) { await wait; return { status: 200, text: "bytes", blobType: type }; } return undefined; },
+      }, { query: `?c=${CONTEST}&participar=1`, auth: signedIn });
+      await p.clickSel("#downloadMyPhoto");
+      if (leave) await p.identityBecomes({ status: "unauthenticated" });
+      release();
+      await p.settle();
+      const label = `${leave ? "left" : "stayed"} / ${type ?? "no type"}`;
+      if (leave) {
+        expect(p.markup(), label).not.toContain("No pudimos descargar tu foto");
+        expect(p.markup(), label).not.toContain("Descargamos tu foto");
+      } else {
+        expect(p.text(".msg"), label).toBe(type ? "Descargamos tu foto aprobada." : "No pudimos descargar tu foto. Intentá de nuevo.");
+      }
+      p.win.close();
+    }
   });
 
   it("a lost answer is not a failure: if the registration went through, the person sees their candidacy and nothing is sent twice", async () => {
@@ -554,6 +674,16 @@ describe("voting: names and codes, a search, one vote per category — and no po
     expect(none.text("#announcement-SEXIEST")).toContain("nadie recibió un voto válido");
   });
 
+  it("paints an announcement gold only when there is a winner", async () => {
+    const p = await voter({
+      phases: { MOST_ELABORATE: "CLOSED", SEXIEST: "CLOSED" }, published: { MOST_ELABORATE: true, SEXIEST: true },
+      results: { MOST_ELABORATE: { published: true, kind: "WINNERS", items: [{ alias: "1001", name: "Frankenstein", code: "HAL-22222" }] }, SEXIEST: { published: true, kind: "WINNERS", items: [] } },
+    }, { auth: signedIn });
+    await p.clickSel("#entryVote");
+    expect(p.$("#announcement-MOST_ELABORATE")!.classList.contains("ug-win")).toBe(true);
+    expect(p.$("#announcement-SEXIEST")!.classList.contains("ug-win")).toBe(false);
+  });
+
   it("every request the page makes goes to the contest's own routes: no geofence, no final, no finalists, no policies", async () => {
     const p = await into(open());
     await p.clickSel("#choose");
@@ -593,6 +723,17 @@ describe("the venue display: exposure only, truthful about the moment", () => {
     },
   });
 
+  it("paints gold around a winner's photograph, and around nobody else's", async () => {
+    const won = await display({ phases: { MOST_ELABORATE: "CLOSED" }, published: { MOST_ELABORATE: true }, results: { MOST_ELABORATE: { published: true, kind: "WINNERS", items: [{ alias: "1001", name: "Frankenstein", code: "HAL-22222" }] } } });
+    await won.settle();
+    expect(won.text("#category")).toBe("Ganador · Más Elaborado");
+    expect(won.$$(".ug-win").map((el) => el.id).sort()).toEqual(["category", "photo"]);
+    const before = await display({ gallery: { MOST_ELABORATE: [galleryItem("MOST_ELABORATE", 1)] } });
+    await before.settle();
+    expect(before.text("#category")).toBe("Más Elaborado");
+    expect(before.$$(".ug-win")).toHaveLength(0);
+  });
+
   it("before voting: says when it opens in Honduras time, and shows the costumes without any standing", async () => {
     const world: World = { gallery: { MOST_ELABORATE: [galleryItem("MOST_ELABORATE", 1)] } };
     const p = await display(world);
@@ -619,76 +760,92 @@ describe("the venue display: exposure only, truthful about the moment", () => {
 
 // ---------------------------------------------------------------- identity: the platform's one seam, never replaced behind a person's back
 
-describe("identity: a verified e-mail and a complete profile — through the platform's own seam, and a session is never replaced", () => {
-  it("signs in with an e-mailed code and completes the profile in the page, then continues to the form — no telephone, no other identity", async () => {
+describe("identity: the shared URBANO window — this page draws no sign-in fields of its own, and a session is never replaced", () => {
+  const profileless = { status: "profile_incomplete", email: "persona@ensayo.invalid" } as const;
+  const open = (): World => ({ phases: { SEXIEST: "OPEN" }, gallery: { SEXIEST: [galleryItem("SEXIEST", 1)] } });
+
+  it("signed out, one button opens the window; nothing opens by itself and there is no e-mail, code or name field", async () => {
     const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
-    await p.type(p.$("#email"), "  persona@ensayo.invalid ");
-    await p.clickSel("#sendEmail");
-    expect(p.identity.requested).toEqual(["persona@ensayo.invalid"]);
-    expect(p.text("#stepIdentity")).toContain("Código enviado a persona@ensayo.invalid");
-    await p.type(p.$("#authCode"), " 12345678 ");
-    await p.clickSel("#verifyEmail");
-    expect(p.identity.verified).toEqual([["persona@ensayo.invalid", "12345678"]]);
-    expect(p.$("#stepProfile")).toBeTruthy(); // the e-mail is verified: the profile is next
-    expect(p.text("#profileNotice")).toBe("Para participar necesitás completar tu perfil de URBANO Gaming. Solo te pedimos el nombre con el que querés aparecer.");
-    await p.type(p.$("#displayName"), "  Marta ");
-    await p.clickSel("#saveProfile");
-    expect(p.identity.profiles).toEqual(["Marta"]);
-    expect(p.$("#registerForm")).toBeTruthy();
+    expect(p.$("#stepIdentity")).toBeTruthy();
+    for (const id of ["#email", "#authCode", "#displayName"]) expect(p.$(id), id).toBeNull();
+    expect(p.identity.opened).toEqual([]);
+    await p.clickSel("#openSignIn");
+    expect(p.identity.opened).toEqual([null]); // the window's own first screen: sign in, or create the account
+    expect(p.identity.requested).toEqual([]);
     expect(p.markup()).not.toMatch(/\bSMS\b|tel[eé]fono de contacto/i);
   });
 
-  it("says a username belongs to someone else instead of asking to check it", async () => {
-    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
-    await p.type(p.$("#email"), "persona@ensayo.invalid");
-    await p.clickSel("#sendEmail");
-    await p.type(p.$("#authCode"), "12345678");
-    await p.clickSel("#verifyEmail");
-    p.win.UrbanoAuth.completeProfile = async () => ({ status: "error", kind: "name_taken", message: "Ese nombre de usuario ya está en uso. Probá con otro." });
-    await p.type(p.$("#displayName"), "Marta");
-    await p.clickSel("#saveProfile");
-    expect(p.text()).toContain("Ese nombre de usuario ya está en uso. Probá con otro.");
+  it("choosing a category signed out opens the window, and signing in goes on to that category — entering the contest once", async () => {
+    const p = await voter(open());
+    await p.clickSel("#entryVote");
+    await p.clickSel("#cat-SEXIEST");
+    expect(p.$("#stepIdentity")).toBeTruthy();
+    expect(p.identity.opened).toHaveLength(1);
+    expect(p.authed()).toEqual([]);
+    await p.identityBecomes(signedIn);
+    expect(p.$("#stepIdentity")).toBeNull();
+    expect(p.text("#deckName")).toBe("Frankenstein");
+    expect(p.posts().filter((c) => /binding$/.test(c.url))).toHaveLength(KEYS.length);
   });
 
-  it("an accepted code whose first profile read failed goes on when the second read works", async () => {
-    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
-    await p.type(p.$("#email"), "persona@ensayo.invalid");
-    await p.clickSel("#sendEmail");
-    p.answerVerify({ status: "error", kind: "profile_unavailable", message: "double" }, { status: "profile_incomplete", email: "persona@ensayo.invalid" });
-    await p.type(p.$("#authCode"), "12345678");
-    await p.clickSel("#verifyEmail");
-    expect(p.$("#stepProfile")).toBeTruthy(); // the account was read again and the page carries on
-    expect(p.text()).not.toContain("Tu código fue aceptado, pero no pudimos cargar tu perfil.");
-    expect(p.text()).not.toContain("El código no es correcto");
+  it("an account without a profile finishes it in the window, and the page carries on", async () => {
+    const p = await voter({}, { query: `?c=${CONTEST}&participar=1`, auth: profileless });
+    expect(p.$("#stepProfile")).toBeTruthy();
+    expect(p.text("#profileNotice")).toBe("Para participar necesitás completar tu perfil de URBANO Gaming. Solo te pedimos el nombre con el que querés aparecer.");
+    await p.clickSel("#openSignIn");
+    expect(p.identity.opened).toHaveLength(1);
+    await p.identityBecomes(signedIn); // the same person: only the new state is reported
+    expect(p.$("#stepProfile")).toBeNull();
+    expect(p.$("#registerForm")).toBeTruthy();
   });
 
-  it("an accepted code whose profile cannot be read is never called a wrong code", async () => {
-    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
-    await p.type(p.$("#email"), "persona@ensayo.invalid");
-    await p.clickSel("#sendEmail");
-    p.answerVerify({ status: "error", kind: "profile_unavailable", message: "double" });
-    await p.type(p.$("#authCode"), "12345678");
-    await p.clickSel("#verifyEmail");
-    expect(p.text()).toContain("Tu código fue aceptado, pero no pudimos cargar tu perfil.");
-    expect(p.text()).not.toContain("El código no es correcto");
+  it("signing out from the header or another tab removes what belonged to that person, at once", async () => {
+    const p = await voter({ mine: () => myCandidacy() }, { query: `?c=${CONTEST}&participar=1`, auth: signedIn });
+    expect(p.text()).toContain("Drácula");
+    await p.identityBecomes({ status: "unauthenticated" });
+    expect(p.text()).not.toContain("Drácula");
+    expect(p.text("#who")).toBe("");
+    expect(p.$("#entryRegister")).toBeTruthy(); // back at the front door
   });
 
-  it("a session that appears while the sign-in is open (another tab) is kept: the code is NOT verified over it", async () => {
-    const p = await voter({}, { query: `?c=${CONTEST}&participar=1` });
-    await p.type(p.$("#email"), "persona@ensayo.invalid");
-    await p.clickSel("#sendEmail");
-    p.setAuth({ status: "authenticated", email: "otra@ensayo.invalid" }); // someone signed in, in another tab, meanwhile
-    await p.type(p.$("#authCode"), "12345678");
-    await p.clickSel("#verifyEmail");
-    expect(p.identity.verified).toEqual([]);
-    expect(p.text(".msg.ok")).toContain("Ya hay una sesión abierta en este navegador");
-    expect(p.$("#registerForm")).toBeTruthy(); // the page carries on with the account that is signed in
+  it("on a shared phone another person never gets what the previous one typed; the same person coming back does", async () => {
+    const person = (id: string) => ({ status: "authenticated", email: `${id}@ensayo.invalid`, authUserId: id }) as const;
+    for (const [next, expected] of [["person-b", ""], ["person-a", "9988 7766"]] as const) {
+      const p = await voter({}, { query: `?c=${CONTEST}&participar=1`, auth: person("person-a") });
+      await p.type(p.$("#regNumber"), "9988 7766");
+      await p.identityBecomes({ status: "unauthenticated" });
+      await p.identityBecomes(person(next));
+      await p.clickSel("#entryRegister");
+      expect((p.$("#regNumber") as HTMLInputElement).value, next).toBe(expected);
+      p.win.close();
+    }
+  });
+
+  it("a vote choice that was waiting for sign-in is resumed for the same person, and never for somebody else", async () => {
+    const person = (id: string) => ({ status: "authenticated", email: `${id}@ensayo.invalid`, authUserId: id }) as const;
+    for (const [next, resumes] of [["person-a", true], ["person-b", false]] as const) {
+      let refusing = false;
+      const p = await voter({ ...open(), extra: (c) => (refusing && c.method === "POST" && /binding$/.test(c.url) ? { status: 401, json: { code: "AUTHENTICATION_REQUIRED" } } : undefined) }, { auth: person("person-a") });
+      await p.clickSel("#entryVote");
+      await p.clickSel("#cat-SEXIEST");
+      await p.clickSel("#choose");
+      refusing = true; // the session ends while the person is deciding
+      await p.clickSel("#confirmVote");
+      expect(p.text(".msg.err"), next).toBe("Iniciá sesión con tu correo para continuar.");
+      expect(p.win.sessionStorage.getItem(`cv:contest:lastcat:${CONTEST}`), next).toBe("SEXIEST"); // the choice is kept, for the person who made it
+      refusing = false;
+      await p.identityBecomes({ status: "unauthenticated" });
+      await p.identityBecomes(person(next));
+      expect(!!p.$("#confirmVote"), next).toBe(resumes);
+      expect(p.win.sessionStorage.getItem(`cv:contest:lastcat:${CONTEST}`), next).toBe(resumes ? "SEXIEST" : null); // somebody else's sign-in forgets where the first person was going
+      p.win.close();
+    }
   });
 
   it("a signed-in page never asks for a code, and changing account is the person's explicit, confirmed act", async () => {
     const p = await voter({}, { auth: signedIn });
-    expect(p.$("#email")).toBeNull();
-    expect(p.identity.requested).toEqual([]);
+    expect(p.$("#openSignIn")).toBeNull();
+    expect(p.identity.opened).toEqual([]);
     expect(p.text("#who")).toBe("persona@ensayo.invalid");
     await p.clickSel("#switchAccount");
     expect(p.modal()).toContain("¿Cambiar de cuenta?");
@@ -703,6 +860,15 @@ describe("identity: a verified e-mail and a complete profile — through the pla
     expect(p.text("#who")).toBe("");
   });
 
+  it("a sign-out that fails says so in Spanish and never prints the provider's words", async () => {
+    const p = await voter({}, { auth: signedIn });
+    p.win.UrbanoAuth.signOut = async () => ({ status: "error", message: "private-provider-response" });
+    await p.clickSel("#switchAccount");
+    await p.clickSel("#switchConfirm");
+    expect(p.text(".msg.err")).toBe("No pudimos cerrar la sesión. Intentá de nuevo.");
+    expect(p.text("#who")).toBe("persona@ensayo.invalid");
+  });
+
   it("a refusal about the person sends them back to the right step instead of showing a dead end", async () => {
     const p = await voter({ registerReply: async () => ({ status: 403, json: { code: "PROFILE_INCOMPLETE" } }) }, { query: `?c=${CONTEST}&participar=1`, auth: signedIn });
     await p.clickSel("#cat_SEXIEST");
@@ -711,6 +877,54 @@ describe("identity: a verified e-mail and a complete profile — through the pla
     for (const id of ["#regWaConfirmed", "#regRequirements", "#regDelivery"]) await p.check(p.$(id));
     await p.clickSel("#regSubmit");
     expect(p.text(".msg.err")).toBe("Antes de continuar, completá tu perfil de URBANO Gaming.");
+    expect(p.$("#stepProfile")).toBeTruthy();
+  });
+
+  it("when the contest refuses somebody the site still has signed in, the button tries again instead of doing nothing, and a way out is offered", async () => {
+    // the real shared window does not open for a signed-in person, so the page cannot rely on it here
+    let refusing = true;
+    const p = await voter({ ...open(), extra: (c) => (refusing && /binding$/.test(c.url) ? { status: 401, json: { code: "AUTHENTICATION_REQUIRED" } } : undefined) }, { auth: signedIn });
+    await p.clickSel("#entryVote");
+    await p.clickSel("#cat-SEXIEST");
+    expect(p.$("#stepIdentity")).toBeTruthy();
+    expect(p.text("#switchAccount")).toBe("Cerrar sesión y volver a entrar");
+    refusing = false;
+    await p.clickSel("#openSignIn");
+    expect(p.identity.opened).toEqual([]);
+    expect(p.$("#stepIdentity")).toBeNull();
+    expect(p.text("#deckName")).toBe("Frankenstein");
+  });
+
+  it("a vote answered after the session was merely looked at again is still confirmed to the same person", async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const p = await voter({ ...open(), voteReply: async () => { await wait; return { status: 200, json: { outcome: "APPLIED", candidateId: galleryItem("SEXIEST", 1).candidateId } }; } }, { auth: signedIn });
+    await p.clickSel("#entryVote");
+    await p.clickSel("#cat-SEXIEST");
+    await p.clickSel("#choose");
+    await p.clickSel("#confirmVote");
+    await p.identityBecomes({ status: "profile_incomplete", email: signedIn.email }); // the same person, seen differently for a moment
+    await p.identityBecomes(signedIn);
+    release();
+    await p.settle();
+    expect(p.text(".msg.ok")).toContain("quedó registrado");
+    expect(p.text("#voteStatus")).toBe("Es tu voto en esta categoría.");
+  });
+
+  it("a vote answered after the person signed out is not written onto the screen for whoever holds the phone next", async () => {
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const p = await voter({ ...open(), voteReply: async () => { await wait; return { status: 200, json: { outcome: "APPLIED", candidateId: galleryItem("SEXIEST", 1).candidateId } }; } }, { auth: signedIn });
+    await p.clickSel("#entryVote");
+    await p.clickSel("#cat-SEXIEST");
+    await p.clickSel("#choose");
+    await p.clickSel("#confirmVote");
+    expect(p.posts().filter((c) => /votes$/.test(c.url))).toHaveLength(1); // on its way
+    await p.identityBecomes({ status: "unauthenticated" });
+    release();
+    await p.settle();
+    expect(p.text()).not.toContain("quedó registrado");
+    expect(p.text()).not.toContain("Frankenstein");
   });
 });
 
@@ -758,4 +972,156 @@ describe("live state: the page learns of the opening, the close and the cutoff w
   });
 });
 
+// ---------------------------------------------------------------- a shared phone: what one person leaves behind never reaches the next
+
+describe("a shared phone: late answers, typed text and a sign-out that fails", () => {
+  const person = (id: string) => ({ status: "authenticated", email: `${id}@ensayo.invalid`, authUserId: id }) as const;
+  const opened = (extra: Partial<World> = {}): World => ({
+    phases: { MOST_ELABORATE: "OPEN", SEXIEST: "OPEN", FUNNIEST: "OPEN" },
+    gallery: { MOST_ELABORATE: [1, 2, 3].map((n) => galleryItem("MOST_ELABORATE", n)), SEXIEST: [1, 2].map((n) => galleryItem("SEXIEST", n)), FUNNIEST: [1, 2].map((n) => galleryItem("FUNNIEST", n)) },
+    ...extra,
+  });
+  const claimWorld = (answer: { status: number; json: Json }) => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => { release = r; });
+    const world: World = { phases: {}, extra: async (c) => { if (c.method === "POST" && /\/claims$/.test(c.url)) { await held; return answer; } return undefined; } };
+    return { world, release: () => release() };
+  };
+  const claimCardOf = async (p: Page) => {
+    if (p.$("#entryVote")) await p.clickSel("#entryVote");
+    if (p.$("#cat-SEXIEST")) await p.clickSel("#cat-SEXIEST");
+    if (p.$("#showClaim")) await p.clickSel("#showClaim");
+  };
+
+  for (const [label, answer] of [["its confirmation code", { status: 201, json: { confirmationCode: "ZZZ-999" } }], ["its error", { status: 409, json: { code: "CLAIM_INVALID" } }]] as const) {
+    it(`a claim answer that arrives after the person left shows whoever is there now neither ${label} nor a stuck button`, async () => {
+      const { world, release } = claimWorld(answer);
+      const p = await voter(world, { auth: person("person-a") });
+      await claimCardOf(p);
+      await p.type(p.$("#claimCode"), "ABCD2345");
+      await p.clickSel("#claimGo");
+      expect(p.posts().filter((c) => /\/claims$/.test(c.url))).toHaveLength(1); // on its way, and held
+      await p.identityBecomes({ status: "unauthenticated" });
+      await p.identityBecomes(person("person-b"));
+      release();
+      await p.settle(80);
+      expect(p.$(".msg.err"), "the late answer's error is not shown at once to the next person").toBeNull();
+      await claimCardOf(p);
+      expect(p.$("#claimCard"), "the next person can open the claim card").toBeTruthy();
+      expect(p.$("#confirmationCode")).toBeNull();
+      expect(p.$(".msg.err")).toBeNull();
+      expect((p.$("#claimGo") as HTMLButtonElement).disabled).toBe(false);
+      p.win.close();
+    });
+  }
+
+  it("…and the person who stays still gets their own answer (the guard drops only somebody else's)", async () => {
+    const { world, release } = claimWorld({ status: 201, json: { confirmationCode: "ZZZ-999" } });
+    const p = await voter(world, { auth: person("person-a") });
+    await claimCardOf(p);
+    await p.type(p.$("#claimCode"), "ABCD2345");
+    await p.clickSel("#claimGo");
+    release();
+    await p.settle(80);
+    expect(p.text("#confirmationCode")).toBe("ZZZ-999");
+    p.win.close();
+  });
+
+  it("what the previous person typed in the code box and in the gallery's search box is gone for the next", async () => {
+    const p = await voter(opened(), { auth: person("person-a") });
+    await p.type(p.$("#codeSearch"), "zzz");
+    await p.clickSel("#searchGo"); // an invalid code: the box keeps what was typed, for its person
+    expect((p.$("#codeSearch") as HTMLInputElement).value).toBe("zzz");
+    await p.clickSel("#entryVote");
+    await p.clickSel("#cat-SEXIEST");
+    await p.type(p.$("#gallerySearch"), "fra");
+    expect((p.$("#gallerySearch") as HTMLInputElement).value).toBe("fra");
+    await p.identityBecomes({ status: "unauthenticated" });
+    expect((p.$("#codeSearch") as HTMLInputElement).value, "the front door's box is empty at once").toBe("");
+    await p.identityBecomes(person("person-b"));
+    await p.clickSel("#entryVote");
+    await p.clickSel("#cat-SEXIEST");
+    expect((p.$("#gallerySearch") as HTMLInputElement).value, "the gallery's box is empty for the next person").toBe("");
+    p.win.close();
+  });
+
+  it("with the browser's storage blocked, another person still never gets what the previous one typed — and the same person coming back keeps it", async () => {
+    for (const [next, expected] of [["person-b", ""], ["person-a", "9988 7766"]] as const) {
+      const p = await loadPage({ html: PAGES.voter, query: `?c=${CONTEST}&participar=1`, respond: contestServer({}), auth: person("person-a"),
+        prepare: (w) => { Object.defineProperty(w, "sessionStorage", { get() { throw new Error("storage blocked"); }, configurable: true }); } });
+      await p.type(p.$("#regNumber"), "9988 7766");
+      await p.identityBecomes({ status: "unauthenticated" });
+      await p.identityBecomes(person(next));
+      await p.clickSel("#entryRegister");
+      expect((p.$("#regNumber") as HTMLInputElement).value, next).toBe(expected);
+      p.win.close();
+    }
+  });
+
+  describe("a sign-out that does not happen leaves the person exactly as they were", () => {
+    const switchAccount = async (p: Page) => { await p.clickSel("#switchAccount"); await p.clickSel("#switchConfirm"); };
+    const FAILED = "No pudimos cerrar la sesión. Intentá de nuevo.";
+
+    it("a vote that is on its way still shows its confirmation when the sign-out returns an error", async () => {
+      let release!: (r: { status: number; json: Json }) => void;
+      const held = new Promise<{ status: number; json: Json }>((r) => { release = r; });
+      const p = await voter(opened({ voteReply: () => held }), { auth: person("person-a") });
+      await p.clickSel("#entryVote");
+      await p.clickSel("#cat-SEXIEST");
+      await p.clickSel("#choose");
+      await p.clickSel("#confirmVote");
+      const vote = p.posts().find((c) => /\/votes$/.test(c.url));
+      expect(vote, "the vote is on its way").toBeTruthy();
+      for (let hops = 0; !p.$("#switchAccount") && p.$("#backLink") && hops < 4; hops++) await p.clickSel("#backLink"); // category → the list of categories → the front door
+      p.win.UrbanoAuth.signOut = async () => ({ status: "error", message: "private-provider-response" });
+      await switchAccount(p);
+      expect(p.text(".msg.err")).toBe(FAILED);
+      expect(p.text("#who")).toBe("person-a@ensayo.invalid");
+      release({ status: 200, json: { outcome: "APPLIED", candidateId: (vote!.body as Json).candidateId } });
+      await p.settle(80);
+      expect(p.text("#app"), "the person is still here, so their vote's confirmation arrives").toContain("quedó registrado");
+      p.win.close();
+    });
+
+    it("a sign-out that throws while the person is still signed in keeps everything and says so", async () => {
+      const p = await voter({ mine: () => myCandidacy() }, { auth: person("person-a") });
+      expect(p.$("#mineMini")).toBeTruthy();
+      p.win.UrbanoAuth.signOut = async () => { throw new Error("network down"); };
+      await switchAccount(p);
+      expect(p.text(".msg.err")).toBe(FAILED);
+      expect(p.text("#who")).toBe("person-a@ensayo.invalid");
+      expect(p.$("#mineMini"), "their candidacy is still on screen").toBeTruthy();
+      p.win.close();
+    });
+
+    it("a sign-out that throws AFTER it really happened forgets the person, as a normal one does", async () => {
+      const p = await voter({ mine: () => myCandidacy() }, { auth: person("person-a") });
+      expect(p.$("#mineMini")).toBeTruthy();
+      p.win.UrbanoAuth.signOut = async () => { p.setAuth({ status: "unauthenticated" }); throw new Error("the answer was lost"); };
+      await switchAccount(p);
+      expect(p.text("#who")).toBe("");
+      expect(p.$("#mineMini")).toBeNull();
+      expect(p.$("#entryRegister")).toBeTruthy(); // back at the front door
+      p.win.close();
+    });
+  });
+});
+
 void REG_OPENS; void VOTE_CLOSES; void TEXTS;
+
+describe("the projector's QR goes away when there is nothing left to take part in", () => {
+  it("is not shown once the results are published", async () => {
+    for (const [phase, hidden] of [["CLOSED", false], ["RESULTS", true]] as const) {
+      const server = contestServer({});
+      const respond: typeof server = async (call) => {
+        const reply = await server(call);
+        return /\/contests\/[0-9a-f-]{36}$/.test(call.url) ? { ...reply, json: { ...(reply.json as object), phase } } : reply;
+      };
+      const p = await loadPage({ html: PAGES.display, query: `?c=${CONTEST}`, respond });
+      await p.settle();
+      expect((p.$("#joinQr") as HTMLElement).hidden, phase).toBe(hidden);
+      expect(!!p.$("#joinQr svg"), phase).toBe(!hidden);
+      p.win.close();
+    }
+  });
+});

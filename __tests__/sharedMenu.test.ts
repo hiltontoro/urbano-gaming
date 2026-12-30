@@ -185,8 +185,7 @@ describe("shared menu", () => {
   });
 
   it("is loaded by every page with the shared header, except the frozen Halloween one", () => {
-    for (const page of ["index", "leaderboards", "legal", "poker", "profile", "rewards", "sala", "score", "soccer-predictions", "trivia", "voting", "admin", "become-a-host", "host-applications-admin"]) {
-      expect(read(page + ".html")).toMatch(/<script src="\/urbanoMenu\.js(?:\?[^"]*)?"><\/script>/);
-    }
+    for (const page of ["index", "leaderboards", "legal", "poker", "profile", "rewards", "sala", "score", "soccer-predictions", "trivia", "voting", "admin", "become-a-host", "host-applications-admin", "community-voting-round", "community-voting-round-operator"]) {
+      expect(read(page + ".html")).toMatch(/<script src="\/urbanoMenu\.js(?:\?[^"]*)?"><\/script>/);    }
   });
 });

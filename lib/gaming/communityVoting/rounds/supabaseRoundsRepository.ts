@@ -2,6 +2,7 @@ import { SupabaseCommunityVotingRepository } from "../db/supabaseCommunityVoting
 import type { ClaimedEntry, CommunityVotingErrorCode, ConfirmedEntry } from "../types";
 import { CommunityVotingError } from "../types";
 import type { CastRoundVoteInput, RoundsRepository } from "./repository";
+import type { PhotoCaptureResult } from "./photoCapture";
 import type {
   CastCommunityVoteResult,
   FinalistSelection,
@@ -9,6 +10,7 @@ import type {
   GalleryRow,
   GeofenceTestResult,
   OperatorContext,
+  PendingPhotoThumbnail,
   PhotoBytes,
   PhotoDecision,
   PhotoHiddenResult,
@@ -294,6 +296,45 @@ export class SupabaseRoundsRepository extends SupabaseCommunityVotingRepository 
       p_height: input.height,
     });
     return { photoId: row.photo_id as string, fullSha256: row.full_sha256 as string, thumbSha256: row.thumb_sha256 as string };
+  }
+
+  /**
+   * The capture contract (configured contests only): the photograph is captured with its capture id and the photograph the client believed was current,
+   * and a repeat of an applied capture is answered from the ledger without writing. A concrete-class method: the `RoundsRepository` interface and the
+   * in-memory doubles do not carry it, and the legacy `uploadEntryPhoto` path stays exactly as it was.
+   */
+  async captureEntryPhoto(
+    input: OperatorContext & { entryId: string; captureId: string; expectedPhotoId: string | null; requestSha256: string; fullBase64: string; thumbBase64: string; width: number; height: number }
+  ): Promise<PhotoCaptureResult> {
+    const [row] = await this.rows<Record<string, unknown>>("upload_community_voting_round_photo_idempotent_atomically", {
+      ...operatorArgs(input),
+      p_entry_id: input.entryId,
+      p_capture_id: input.captureId,
+      p_expected_photo_id: input.expectedPhotoId,
+      p_request_sha256: input.requestSha256,
+      p_full_b64: input.fullBase64,
+      p_thumb_b64: input.thumbBase64,
+      p_width: input.width,
+      p_height: input.height,
+    });
+    return {
+      outcome: row.outcome === "REPLAYED" ? "REPLAYED" : "APPLIED",
+      photoId: row.photo_id as string,
+      fullSha256: row.full_sha256 as string,
+      thumbSha256: row.thumb_sha256 as string,
+      isCurrent: row.is_current === true,
+    };
+  }
+
+  async readPendingPhotoThumbnail(input: OperatorContext & { entryId: string; photoId: string }): Promise<PendingPhotoThumbnail | null> {
+    const [row] = await this.rows<Record<string, unknown>>("read_community_voting_pending_photo", {
+      ...operatorArgs(input),
+      p_entry_id: input.entryId,
+      p_photo_id: input.photoId,
+    });
+    // The database answers "served" or "nothing"; anything that is not an explicit, complete "served" is nothing.
+    if (!row || row.r_served !== true || typeof row.r_content_type !== "string" || typeof row.r_thumb_b64 !== "string" || typeof row.r_thumb_sha256 !== "string") return null;
+    return { photoId: input.photoId, contentType: row.r_content_type, bytes: Buffer.from(row.r_thumb_b64, "base64"), sha256: row.r_thumb_sha256 };
   }
 
   async recordEntryConsent(input: OperatorContext & { entryId: string; photoId: string; consentVersion: string; statementSha256: string; ageConfirmed: boolean }): Promise<{ consentId: string; acceptedAt: string }> {

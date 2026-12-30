@@ -160,6 +160,64 @@
   .application input { width: 100%; }
   #score-panel a { color: var(--ink); font-weight: 700; }
 
+  /* ---------- Canjes ---------- */
+  #canjes { display: grid; gap: 18px; }
+  #canjes > * { margin: 0; min-width: 0; }
+  #canjes #canjes-status:empty { display: none; }
+  #canjes #canjes-status { padding: 12px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface-2); }
+  .cj-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+  .cj-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+  #canjes label { display: block; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+  #canjes input[type="text"], #canjes select { width: 100%; }
+  .cj-venue { max-width: 420px; }
+  .cj-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .cj-stat { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--bg-page); }
+  .cj-stat dt { font-size: 12.5px; color: var(--muted); }
+  .cj-stat dd { margin: 2px 0 0; font-size: 28px; font-weight: 800; line-height: 1.1; }
+  .cj-stat.warn dd { color: var(--gold); }
+  .cj-stat.ok dd { color: var(--pitch); }
+  .cj-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .cj-grid > * { min-width: 0; }
+  .cj-grid > .wide { grid-column: 1 / -1; }
+  .cj-block { border: 1px solid var(--line); border-radius: 16px; padding: 18px; background: rgba(10, 10, 10, 0.45); }
+  .cj-block > * + * { margin-top: 14px; }
+  .cj-block h3 { margin: 0; font-size: 17px; font-weight: 700; }
+  .cj-block h3 + .muted { margin-top: 4px; }
+  .cj-people { list-style: none; margin: 14px 0 0; padding: 0; }
+  .cj-person { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-size: 14px; }
+  .cj-person > span { min-width: 0; }
+  #canjes .cj-quiet { flex: none; white-space: nowrap; color: var(--muted); border-color: var(--line); font-size: 13px; padding: 8px 14px; }
+  .cj-level { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; }
+  #canjes .cj-level label { margin: 0; }
+  .cj-level + .cj-level { margin-top: 8px; }
+  .cj-add { display: flex; flex-wrap: wrap; gap: 10px; }
+  .cj-add select { flex: 1 1 240px; width: auto; }
+  .cj-matches { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+  .cj-match { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--bg-card); }
+  .cj-match > * + * { margin-top: 12px; }
+  .cj-match-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .cj-match-head strong, .cj-match-head span.muted { display: block; }
+  .cj-chip { flex: none; font-size: 12px; font-weight: 700; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; }
+  .cj-chip.ok { color: var(--pitch); }
+  .cj-chip.off { color: var(--muted); }
+  .cj-fixed { list-style: none; margin: 0; padding: 0; }
+  .cj-fixed li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .cj-new { border-top: 1px solid var(--line); padding-top: 6px; }
+  .cj-new summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 700; }
+  .cj-new summary { list-style: none; gap: 10px; }
+  .cj-new summary::-webkit-details-marker { display: none; }
+  .cj-new summary::before { content: "+"; display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1px solid var(--line); font-weight: 700; }
+  .cj-new[open] summary::before { content: "\2212"; }
+  .cj-new > * + * { margin-top: 12px; }
+  .cj-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .cj-form .wide { grid-column: 1 / -1; }
+  @media (max-width: 760px) {
+    .cj-grid { grid-template-columns: minmax(0, 1fr); }
+    .cj-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cj-form { grid-template-columns: minmax(0, 1fr); }
+    .cj-level { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  }
+
   @media (max-width: 760px) {
     .goal { grid-template-columns: 1fr 1fr; }
     .winner { grid-template-columns: minmax(0, 1fr); gap: 8px; }

@@ -635,7 +635,7 @@
     "auth.msg.nameEmpty": "Ingresá un nombre para mostrar.",
     "auth.msg.saving": "Guardando...",
     "auth.err.rateLimited": "Demasiadas solicitudes. Esperá {seconds} segundos e intentá de nuevo.",
-    "auth.err.rateLimitedFew": "Demasiadas solicitudes. Esperá unos segundos e intentá de nuevo.",
+    "auth.err.rateLimitedUnknown": "Hay demasiadas solicitudes de acceso. Intentá más tarde; no hace falta cambiar tus datos.",
     "auth.err.codeInvalid": "Ese código no es válido o venció. Revisá el código o pedí uno nuevo.",
     "auth.err.signupClosed": "Por ahora no se pueden crear cuentas nuevas.",
     "auth.err.phoneUnavailable": "El acceso por teléfono no está disponible en este momento.",
@@ -676,6 +676,7 @@
     "pred.history.title": "Historial",
     "pred.history.intro": "Partidos finalizados, con tu participación y tus premios.",
     "pred.history.empty": "Todavía no hay partidos finalizados.",
+    "pred.history.none": "Todavía no participaste en ningún partido finalizado.",
     "pred.updating": "Actualizando…",
     "pred.cardLoading": "Cargando…",
     "pred.err.refresh": "No pudimos actualizar los partidos. Intentá de nuevo.",
@@ -2552,7 +2553,7 @@ function buildLadderForm(match, mine, authState, activations, options) {
           // The offer changed since the page loaded: show the current one on the rebuilt form and say so. The draft was answered under
           // the old offer, so it is not restored there.
           ladderNotices.set(matchId, raw);
-          refresh().catch(() => {});
+          redrawAfterAction();
         }
         // The review stays open: a retry is one tap, and "back to editing" is one tap.
       }
@@ -3032,7 +3033,7 @@ function renderNba(card, body, match, mine, authState, kickoffPassed) {
       if (!measured.ok) { setText(message, GEO_REASON_KEYS[measured.reason]); return; }
       const activation = current();
       const result = await authedFetch(`/api/gaming/predictions/matches/${match.matchId}/predict`, { method: "POST", body: JSON.stringify(Object.assign(payload, { venueActivationId: activation.venueActivationId, offerDigest: activation.offer.digest }, measured.position)) });
-      if (result.status === 201 && result.json && result.json.prediction) { await refresh(); return; }
+      if (result.status === 201 && result.json && result.json.prediction) { await redrawAfterAction(); return; }
       if (result.json && result.json.error) setServerMessage(message, String(result.json.error)); else setText(message, "pred.failed");
       if (result.json && String(result.json.code || "").startsWith("LEGAL_")) await gate.load();
     } catch (_) { setText(message, "pred.failed"); }
@@ -3157,7 +3158,7 @@ function renderThreeQuestion(card, body, match, mine, authState, kickoffPassed) 
       if (!measured.ok) { setText(message, GEO_REASON_KEYS[measured.reason]); return; }
       const activation = currentActivation();
       const result = await authedFetch(`/api/gaming/predictions/matches/${match.matchId}/predict`, { method: "POST", body: JSON.stringify(Object.assign(payload, { venueActivationId: activation.venueActivationId, offerDigest: activation.offer.digest }, measured.position)) });
-      if (result.status === 201 && result.json && result.json.prediction) { await refresh(); return; }
+      if (result.status === 201 && result.json && result.json.prediction) { await redrawAfterAction(); return; }
       if (result.json && result.json.error) setServerMessage(message, String(result.json.error)); else setText(message, "pred.failed");
       if (result.json && String(result.json.code || "").startsWith("LEGAL_")) await gate.load();
     } catch (_) { setText(message, "pred.failed"); }
@@ -3267,6 +3268,9 @@ function renderMatch(match, ready) {
     return card;
   }
   const mine = mineRes.json || {};
+
+  // The history holds only what this person took part in: a finished match they sent nothing for is not part of it.
+  if (match.finalized && !mine.prediction) { card.setAttribute("data-not-mine", ""); return card; }
 
   // Something already saved is still shown (the summary below); only a person with nothing saved meets the disabled action.
   if (closedUntilEnabled && !mine.prediction) { appendNotOpen(); return card; }
@@ -3541,8 +3545,9 @@ async function refresh() {
 
   // Two parts, in this order: the LINEUP (everything that is not finished: open, closed, waiting for its result, plus the preselection of the
   // matches that are only announced) and the HISTORY (finished matches). A finished match — the Clásico of 25 October is one — appears ONLY in the
-  // history, with its result, the person's own participation and the prize line, exactly as its card has always shown them. Both parts exist
-  // whether or not they have matches, so the access under the heading always has somewhere to go.
+  // history, with its result, the person's own participation and the prize line, exactly as its card has always shown them. A member's history
+  // holds only the finished matches they sent something for; a visitor, who has none of their own, sees them all with the way to log in. Both
+  // parts exist whether or not they have matches, so the access under the heading always has somewhere to go.
   // The cards are drawn as soon as the list is read, and each one is completed with the person's own part afterwards: nobody waits for the
   // account to see which matches there are.
   const matches = data.matches || [];
@@ -3553,6 +3558,9 @@ async function refresh() {
   const lineupCards = [];
   const historyCards = [];
   listed.forEach((match, i) => (match.finalized ? historyCards : lineupCards).push(drawn[i].card));
+  // Whether a finished match belongs in this person's history is known only once their own part is read: until then its card stays out of sight, so
+  // that nobody sees a match they did not take part in appear and then go away.
+  for (const card of historyCards) card.hidden = true;
 
   stopUpcoming();
   offerSports(matches);
@@ -3578,7 +3586,15 @@ async function refresh() {
   const topOfTarget = () => { const section = hashTarget ? document.getElementById(hashTarget) : null; return section ? section.getBoundingClientRect().top : null; };
   const before = topOfTarget();
   allow();
-  await Promise.all(drawn.map((card) => card.done));
+  const completed = drawn.map(({ card, done }, i) => done.then(() => { if (listed[i].finalized) settleHistoryCard(card); }));
+  // The history is complete when ITS cards are: a match of the lineup may still be waiting (for the location permission, for one). A failure is
+  // reported by the await below, which every card goes through.
+  Promise.all(completed.filter((_, i) => listed[i].finalized)).then(() => {
+    if (generation !== renderGeneration) return;
+    settleHistory(historyCards);
+    if (jumpFellShort()) goToHashSection(); // the history cards have just given the page the height the first jump lacked
+  }, () => {});
+  await Promise.all(completed);
   if (generation !== renderGeneration) return false;
   // Only now is it known whether the history holds something that should not wait behind a closed card.
   if (!("historial" in panelChoice) && historyNeedsAttention(historyCards)) {
@@ -3588,6 +3604,17 @@ async function refresh() {
   // The cards above grew as they were completed: jump again only if that moved the part the person asked for.
   if (topOfTarget() !== before) goToHashSection();
   return true;
+}
+
+// The redraw the page makes after something the person did: if it fails, the page says so, with the way to try again (unless a newer redraw has
+// taken over meanwhile).
+function redrawAfterAction() {
+  const redraw = refresh();
+  const generation = renderGeneration;
+  return redraw.catch((err) => {
+    console.error("Soccer Predictions: the redraw after an action failed:", err);
+    if (generation === renderGeneration) showLoadError("pred.err.refresh");
+  });
 }
 
 // What a list that could not be loaded looks like: the same two parts the list has (Cartelera and Historial), so the access under the heading still has
@@ -3721,10 +3748,27 @@ function buildHistory(cards) {
   body.appendChild(el(`<p class="score-section-intro" ${ix("pred.history.intro")}>${tx("pred.history.intro")}</p>`));
   if (cards.length) {
     body.classList.add("panel-cards");
-    body.append(...cards);
+    body.append(el(`<p class="score-section-intro" data-history-loading ${ix("pred.cardLoading")}>${tx("pred.cardLoading")}</p>`), ...cards);
   } else body.appendChild(emptyState("pred.history.empty"));
   section.appendChild(panel);
   return section;
+}
+
+// A card of the history, once the person's part of it is read: it leaves if they sent nothing for that match, and is shown otherwise (also when
+// that could not be read, with its way to try again).
+function settleHistoryCard(card) {
+  if (card.hasAttribute("data-not-mine")) card.remove();
+  else card.hidden = false;
+}
+// Once every card is read: the waiting line goes, and a history left with no match says why.
+function settleHistory(cards) {
+  const body = document.getElementById("historial-body");
+  const waiting = body && body.querySelector("[data-history-loading]");
+  if (!waiting) return;
+  waiting.remove();
+  if (body.querySelector("[data-match-id]")) return;
+  body.classList.remove("panel-cards");
+  body.appendChild(emptyState("pred.history.none"));
 }
 
 // The preselection list is the same module as the Home card's (/homeUpcoming.js) and is handed what this page has already read: it makes no
@@ -3764,14 +3808,20 @@ let hashTarget = (() => {
 })();
 if (hashTarget) setPanel(hashTarget, true); // the part the address asks for is drawn open
 for (const type of ["wheel", "touchstart", "keydown", "mousedown"]) window.addEventListener(type, () => { hashTarget = null; }, { passive: true });
+// The history may not be drawn yet, or its cards may still be on their way (they stay out of sight until the person's part is read): the jump is
+// held, so that it is made when they are there.
+function holdJumpToHistory() {
+  if (!document.getElementById("historial") || document.querySelector("[data-history-loading]")) hashTarget = "historial";
+}
 document.getElementById("score-access-history").addEventListener("click", () => {
   setPanel("historial", true); // before the browser jumps there
-  if (!document.getElementById("historial")) hashTarget = "historial";
+  holdJumpToHistory();
 });
 // A link to a part chosen once the page is up (the menu, the back and forward arrows) opens its card too.
 window.addEventListener("hashchange", () => {
   const id = window.location.hash.replace(/^#/, "");
   if (id !== "historial" && id !== "cartelera") return;
+  if (id === "historial") holdJumpToHistory();
   const body = document.getElementById(`${id}-body`);
   const wasClosed = !!body && body.hidden;
   setPanel(id, true);
@@ -3779,6 +3829,11 @@ window.addEventListener("hashchange", () => {
   const section = wasClosed ? document.getElementById(id) : null;
   if (section && typeof section.scrollIntoView === "function") section.scrollIntoView({ block: "start" });
 });
+// Whether the part asked for is still below where a jump would leave it: there was not enough page under its heading when the jump was made.
+function jumpFellShort() {
+  const target = hashTarget ? document.getElementById(hashTarget) : null;
+  return !!target && target.getBoundingClientRect().top > (parseFloat(window.getComputedStyle(target).scrollMarginTop) || 0) + 1;
+}
 function goToHashSection() {
   if (!hashTarget) return;
   const section = document.getElementById(hashTarget);
@@ -3809,7 +3864,15 @@ function resumeIntent(state) {
   const intent = UrbanoAuth.consumeIntent();
   if (!intent || (intent.kind !== "predict" && intent.kind !== "view")) return;
   const card = [...content.querySelectorAll("[data-match-id]")].find((c) => c.getAttribute("data-match-id") === String(intent.matchId));
-  if (!card) return;
+  if (!card) {
+    // They came to consult a match that is not in their history (they sent nothing for it): show them the history they do have.
+    const history = intent.kind === "view" ? document.getElementById("historial") : null;
+    if (history) {
+      setPanel("historial", true);
+      if (typeof history.scrollIntoView === "function") history.scrollIntoView({ block: "start" });
+    }
+    return;
+  }
   if (card.closest("#cartelera")) chooseSport(card.getAttribute("data-card-sport"));
   const part = card.closest("section");
   if (part) setPanel(part.id, true); // the match they came for is not left inside a closed card

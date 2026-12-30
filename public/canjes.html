@@ -8,32 +8,51 @@
 <meta name="color-scheme" content="dark">
 <title>Portal de canjes · URBANO Gaming</title>
 <style>
-  :root { --bg: #0a0a0a; --card: #161616; --ink: #f5f1e8; --muted: #bdb7ac; --line: #2a2a2a; --gold: #d4af37; --ok: #7bd88f; --bad: #ff8a80; --warn: #ffd37a; }
+  :root { --bg: #0a0a0a; --card: #141414; --ink: #f5f1e8; --muted: #a9a397; --line: #2a2a2a; --gold: #d4af37; --purple: #7c3aed; --ok: #7bd88f; --bad: #ff8a80; --warn: #ffd37a; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font-family: Montserrat, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; line-height: 1.45; -webkit-text-size-adjust: 100%; overflow-wrap: anywhere; }
-  main { max-width: 560px; margin: 0 auto; padding: 16px; }
-  h1 { font-size: 1.25rem; margin: 10px 0 4px; }
-  h2 { font-size: 1.05rem; margin: 0 0 8px; }
-  h3 { font-size: 1rem; margin: 14px 0 4px; }
-  .muted { color: var(--muted); font-size: .92rem; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin: 14px 0; }
-  label { display: block; font-weight: 600; margin: 10px 0 4px; }
-  input[type="text"], select { width: 100%; font: inherit; font-size: 1rem; padding: 12px; border-radius: 10px; border: 1px solid var(--line); background: #0f0f0f; color: var(--ink); min-height: 48px; }
-  input:disabled { opacity: .6; }
+  body { margin: 0; background: radial-gradient(900px 440px at 88% -140px, rgba(124, 58, 237, .2), transparent 70%) no-repeat, var(--bg); color: var(--ink); font-family: Montserrat, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif; line-height: 1.45; -webkit-text-size-adjust: 100%; overflow-wrap: anywhere; }
+  main { max-width: 640px; margin: 0 auto; padding: 24px 16px 40px; }
+  .eyebrow { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: #b57cff; }
+  h1 { font-size: 1.9rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; margin: 0 0 8px; }
+  h2 { font-size: 1.1rem; font-weight: 800; margin: 0 0 6px; }
+  .muted { color: var(--muted); font-size: .9rem; margin: 0; }
+  .account { margin-top: 16px; }
+  .account p:empty { display: none; }
+  .account p { margin-top: 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin: 16px 0; }
+  .card.hero { border-color: rgba(124, 58, 237, .45); box-shadow: 0 0 32px rgba(124, 58, 237, .16); }
+  label { display: block; font-size: .82rem; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
+  input[type="text"], select { width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(245, 241, 232, .28); background: var(--bg); color: var(--ink); min-height: 48px; }
+  #code { font-family: ui-monospace, Menlo, monospace; font-size: 1.4rem; letter-spacing: 3px; text-align: center; text-transform: uppercase; }
   input:focus-visible, button:focus-visible, select:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-  button { font: inherit; font-weight: 700; min-height: 48px; padding: 11px 20px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--ink); cursor: pointer; }
+  button { font: inherit; font-size: .92rem; font-weight: 700; min-height: 48px; padding: 11px 20px; border-radius: 999px; border: 1px solid rgba(245, 241, 232, .3); background: transparent; color: var(--ink); cursor: pointer; }
   button.primary { background: var(--ink); color: #0a0a0a; border-color: transparent; }
   button:disabled { opacity: .45; cursor: not-allowed; }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
   .row > button { flex: 1 1 140px; }
   .msg { min-height: 1.4em; margin: 10px 0 0; font-weight: 600; }
+  .msg:empty { display: none; }
   .msg.error { color: var(--bad); } .msg.success { color: var(--ok); }
-  .item { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 10px 0; background: #121212; }
-  .item p { margin: 0 0 4px; }
-  .item.found { border-color: var(--gold); box-shadow: 0 0 18px rgba(212, 175, 55, .35); }
-  .name { font-size: 1.1rem; font-weight: 700; }
-  .code { font-family: ui-monospace, Menlo, monospace; letter-spacing: 2px; color: var(--gold); }
-  .REDEEMED { color: var(--ok); } .UNAVAILABLE { color: var(--muted); } .PENDING { color: var(--warn); }
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 16px; }
+  .stat { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: var(--card); }
+  .stat span { display: block; font-size: .8rem; color: var(--muted); }
+  .stat strong { font-size: 1.8rem; font-weight: 800; }
+  .stat.PENDING strong { color: var(--gold); }
+  .item { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 10px 0 0; background: var(--bg); }
+  .item p { margin: 0; }
+  .item.found { border-color: var(--gold); box-shadow: 0 0 22px rgba(212, 175, 55, .3); margin-top: 14px; }
+  .item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  .item-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-top: 8px; }
+  .item > button { width: 100%; margin-top: 12px; }
+  .name { font-size: 1.02rem; font-weight: 700; }
+  .prize { font-weight: 600; }
+  .code { font-family: ui-monospace, Menlo, monospace; letter-spacing: 2px; color: var(--gold); white-space: nowrap; }
+  .chip { flex: none; font-size: .75rem; font-weight: 700; border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; }
+  .REDEEMED .chip, .chip.ok { color: var(--ok); } .UNAVAILABLE .chip, .chip.off { color: var(--muted); } .PENDING .chip { color: var(--warn); }
+  .level { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 8px; }
+  .level label { margin: 0; }
+  .fixed { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
+  @media (max-width: 520px) { .level { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   [hidden] { display: none !important; }
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
@@ -41,10 +60,11 @@
 </head>
 <body class="ug-site ug-compact">
 <main>
+  <p class="eyebrow">URBANO Score</p>
   <h1>Portal de canjes</h1>
   <p class="muted">Solo para el personal de comercios autorizados por URBANO.</p>
 
-  <section class="card" aria-label="Cuenta">
+  <section class="account" aria-label="Cuenta">
     <button id="signin" type="button">Iniciar sesión</button>
     <p id="signin-status" class="muted" role="status"></p>
   </section>
@@ -54,8 +74,9 @@
   <div id="portal" hidden>
     <label id="venue-label" for="venue">Comercio</label>
     <select id="venue"></select>
+    <div id="stats" class="stats"></div>
 
-    <section class="card" aria-labelledby="redeem-title">
+    <section class="card hero" aria-labelledby="redeem-title">
       <h2 id="redeem-title">Entregar un premio</h2>
       <p class="muted">Escanea el QR del ganador con la cámara del teléfono, o escribe su código.</p>
       <form id="code-form" autocomplete="off">

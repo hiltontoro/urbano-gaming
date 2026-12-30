@@ -15,7 +15,9 @@ import {
 import { resolveRoundVoter, type RoundIdentityDeps } from "./identity";
 import { deadlineRemainingMs, deriveRoundPhase } from "./phase";
 import type { RoundsRepository } from "./repository";
-import type { CastCommunityVoteResult, PhotoBytes, PublicRoundResult, RoundPublicInfo, VoterBindingResult } from "./types";
+import type { CastCommunityVoteResult, ContestFormat, PhotoBytes, PublicRoundResult, RoundPublicInfo, RoundRole, VoterBindingResult } from "./types";
+import { CONFIGURED_TEXTS, textsFor } from "../contest/texts";
+import type { SupabaseContestRepository } from "../contest/supabaseContestRepository";
 
 /**
  * Voter-side and public operations of the two-round pilot. Each takes the identity the Auth boundary derived from the bearer token
@@ -46,6 +48,50 @@ export const PUBLIC_TEXTS = {
   prompts: { PRELIMINARY: PRELIMINARY_PROMPT, FINAL: FINAL_PROMPT },
 } as const;
 
+/**
+ * The shape the public reads serve (`texts`), by the contest's FORMAT. A round of a configured contest serves the neutral texts and the prompt of its own
+ * category; every other round — the historical contest's categories and the two-round pilot's — serves `PUBLIC_TEXTS` exactly as before. The format is
+ * learned through the CONTEST repository when the repository handed in is one (the routes' is); any other repository (a test double, a pilot-only
+ * caller) has no configured contests, so the answer is the historical one. A round's format never changes, so it is remembered.
+ */
+type ContestAware = Partial<Pick<SupabaseContestRepository, "readContestFormatOf" | "readContestDefinition" | "readCategoryOf">>;
+const knownFormats = new Map<string, ContestFormat>();
+const KNOWN_FORMATS_MAX = 2000;
+
+async function configuredTextsOf(repo: RoundsRepository, instanceId: string, roundRole: RoundRole) {
+  const aware = repo as ContestAware;
+  if (typeof aware.readContestFormatOf !== "function") return null;
+  let format = knownFormats.get(instanceId);
+  let contestId: string | null = null;
+  if (format === undefined) {
+    const found = await aware.readContestFormatOf(instanceId);
+    format = found?.format ?? "LEGACY";
+    contestId = found?.contestId ?? null;
+    if (knownFormats.size >= KNOWN_FORMATS_MAX) knownFormats.clear();
+    knownFormats.set(instanceId, format);
+  }
+  if (format !== "CONFIGURED") return null;
+  // the contest's OWN set of words: photographs (the default) or performances
+  let set = CONFIGURED_TEXTS;
+  let prompt: string = set.defaultPrompt;
+  if (typeof aware.readCategoryOf === "function" && typeof aware.readContestDefinition === "function") {
+    const category = await aware.readCategoryOf(instanceId);
+    if (category) {
+      const def = await aware.readContestDefinition(contestId ?? category.contestId);
+      set = textsFor("CONFIGURED", def.entryMedia);
+      prompt = def.categories.find((c) => c.key === category.categoryKey)?.prompt?.es ?? set.defaultPrompt;
+    }
+  }
+  return {
+    texts: {
+      galleryConsent: { version: set.galleryConsent.version, text: set.galleryConsent.text },
+      promoConsent: { version: set.promoConsent.version, text: set.promoConsent.text },
+      prompts: { PRELIMINARY: prompt, FINAL: prompt },
+    },
+    prompt,
+  };
+}
+
 const photoUrl = (instanceId: string, alias: string, variant: "thumb" | "full") =>
   `/api/gaming/community-voting/rounds/${instanceId}/photos/${alias}?v=${variant}`;
 
@@ -67,6 +113,7 @@ function phaseOf(info: RoundPublicInfo) {
  */
 export async function getRoundPublicInfo(repo: RoundsRepository, instanceId: string) {
   const info = await requireRound(repo, instanceId);
+  const configured = await configuredTextsOf(repo, instanceId, info.roundRole);
   return {
     info: {
       roundRole: info.roundRole,
@@ -87,7 +134,7 @@ export async function getRoundPublicInfo(repo: RoundsRepository, instanceId: str
       // A rehearsal says so on every public page, so it can never be read as the real event.
       isTest: info.isTest,
     },
-    texts: PUBLIC_TEXTS,
+    texts: configured ? configured.texts : PUBLIC_TEXTS,
   };
 }
 
@@ -97,6 +144,7 @@ export async function getRoundPublicInfo(repo: RoundsRepository, instanceId: str
  */
 export async function getRoundSlideshow(repo: RoundsRepository, instanceId: string) {
   const info = await requireRound(repo, instanceId);
+  const configured = await configuredTextsOf(repo, instanceId, info.roundRole);
   const gallery = await repo.readRoundGallery(instanceId);
   // a category of the contest shows each candidacy by name and by its public code; the slideshow carries no standing of any kind
   const items = gallery.map((g) => ({ alias: g.alias.slice(1), imageUrl: photoUrl(instanceId, g.alias.slice(1), "full"), name: g.publicName ?? null, code: g.publicCode ?? null }));
@@ -104,7 +152,7 @@ export async function getRoundSlideshow(repo: RoundsRepository, instanceId: stri
     const j = randomInt(0, i + 1);
     [items[i], items[j]] = [items[j], items[i]];
   }
-  return { roundRole: info.roundRole, prompt: PUBLIC_TEXTS.prompts[info.roundRole], rotationSeconds: 8, generatedAt: new Date().toISOString(), items };
+  return { roundRole: info.roundRole, prompt: configured ? configured.prompt : PUBLIC_TEXTS.prompts[info.roundRole], rotationSeconds: 8, generatedAt: new Date().toISOString(), items };
 }
 
 export async function getRoundPhoto(repo: RoundsRepository, instanceId: string, alias: string, variant: string | null): Promise<PhotoBytes | null> {
@@ -193,6 +241,7 @@ export async function getRoundVoterStatus(deps: RoundVoterDeps, authorizationHea
 export async function getRoundGallery(deps: RoundVoterDeps, authorizationHeader: string | null | undefined, instanceId: string) {
   const { authUserId } = await resolveRoundVoter(deps, authorizationHeader);
   const info = await requireRound(deps.repo, instanceId);
+  const configured = await configuredTextsOf(deps.repo, instanceId, info.roundRole);
   const status = await deps.repo.readRoundVoterStatus({ instanceId, authUserId });
   if (!status) throw new CommunityVotingError("NOT_BOUND", "This identity is not bound to the Instance.");
   const rows = await deps.repo.readRoundGallery(instanceId);
@@ -204,7 +253,7 @@ export async function getRoundGallery(deps: RoundVoterDeps, authorizationHeader:
     roundRole: info.roundRole,
     interactionInstanceId: status.interactionInstanceId,
     algorithm: ORDERING_ALGORITHM,
-    prompt: PUBLIC_TEXTS.prompts[info.roundRole],
+    prompt: configured ? configured.prompt : PUBLIC_TEXTS.prompts[info.roundRole],
     items: ordered.map((r) => {
       const alias = r.alias.slice(1);
       return {
