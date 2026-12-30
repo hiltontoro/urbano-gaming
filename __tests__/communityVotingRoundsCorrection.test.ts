@@ -108,7 +108,7 @@ describe("superseded files are not part of the active candidate", () => {
     expect(exists("app/api/gaming/community-voting/instances")).toBe(false);
   });
 
-  it("has exactly fifteen Community Voting migrations, including representative-only groups — additive, none ranked, no historical file edited", () => {
+  it("has exactly eighteen Community Voting migrations, including representative-only groups, the private pending-photo recovery, the configurable contest and the capture contract — additive, none ranked, no historical file edited", () => {
     const mine = readdirSync(path.join(ROOT, "supabase/migrations")).filter((f) => /community_voting|event_bound_opening/.test(f)).sort();
     expect(mine).toEqual([
       "20261020190000_create_community_voting_instances.sql",
@@ -126,6 +126,9 @@ describe("superseded files are not part of the active candidate", () => {
       "20261031234948_community_voting_operator_workspaces.sql",
       "20261101012411_community_voting_seven_day_retention.sql",
       "20261101022329_community_voting_group_representative.sql",
+      "20261221190000_community_voting_pending_photo_recovery.sql",
+      "20261221190100_community_voting_configurable_contests.sql",
+      "20261221190200_community_voting_photo_capture_idempotency.sql",
     ]);
     const sql = mine.map((f) => read(`supabase/migrations/${f}`)).join("\n");
     expect(sql).not.toMatch(/RANKED_TOP_5|community_voting_ballots|ballot_picks|phone_digest|removal_due_at/);

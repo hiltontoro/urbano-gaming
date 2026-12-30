@@ -52,15 +52,20 @@ interface Voter {
   searchGallery(items: Json[], query: string): Json[];
   candidacyTitle(item: Json | null): string;
   shareText(ficha: Json | null): string;
+  setContest(info: Json | null): void;
   COUNTRY_CODES: Array<{ code: string; label: string }>;
   DEFAULT_COUNTRY: string;
   composeWhatsapp(country: string, national: string): string;
   displayWhatsapp(e164: string): string;
-  validateRegistration(v: Json): { ok: boolean; errors: Record<string, string>; whatsapp: string; name: string };
+  validateRegistration(v: Json, categoryKeys?: string[]): { ok: boolean; errors: Record<string, string>; whatsapp: string; name: string };
   registrationStage(registration: Json | null, mine: Json | null): "MINE" | "FORM" | "NOT_OPEN" | "CLOSED" | "NOT_SCHEDULED";
   myCandidacyText(mine: Json | null): string;
   deliveryText(status: string | null): string;
   HOW_TO_PARTICIPATE: string[];
+  howToParticipate(): string[];
+  words(): Record<string, unknown>;
+  isConfiguredContest(): boolean;
+  isPerformanceContest(): boolean;
   computeVirtualWindow(o: Json): Json;
   deckNavigate(index: number, delta: number, total: number): number;
   swipeIntent(o: { dx: number; dy: number; minDistance?: number }): "next" | "prev" | null;
@@ -190,6 +195,16 @@ describe("what the page says: registration, voting, and the states in between", 
     expect(R.registrationNotice({ phase: "OPEN", opensAt: REG_OPENS, closesAt: REG_CLOSES })).toBe("La inscripción de concursantes está abierta hasta las 11:00 p. m. (hora de Honduras).");
     expect(R.registrationNotice({ phase: "NOT_OPEN", opensAt: REG_OPENS, closesAt: REG_CLOSES })).toBe("La inscripción de concursantes abre a las 8:00 p. m. (hora de Honduras).");
     expect(R.registrationNotice({ phase: "CLOSED", opensAt: REG_OPENS, closesAt: REG_CLOSES })).toBe("La inscripción de concursantes terminó. Ya no se aceptan nuevas candidaturas.");
+    // a contest of performances never speaks of candidacies, in this sentence either
+    R.setContest({ format: "CONFIGURED", timeZone: "America/Tegucigalpa", name: "Noche de karaoke", categories: [{}], entryMedia: "PERFORMANCE" });
+    try {
+      expect(R.registrationNotice({ phase: "CLOSED", opensAt: REG_OPENS, closesAt: REG_CLOSES })).toBe("La inscripción de concursantes terminó. Ya no se aceptan nuevas participaciones.");
+    } finally { R.setContest(null); }
+    // a configured contest of photographs keeps the sentence it had
+    R.setContest({ format: "CONFIGURED", timeZone: "America/Tegucigalpa", name: "Concurso", categories: [{}] });
+    try {
+      expect(R.registrationNotice({ phase: "CLOSED", opensAt: REG_OPENS, closesAt: REG_CLOSES })).toBe("La inscripción de concursantes terminó. Ya no se aceptan nuevas candidaturas.");
+    } finally { R.setContest(null); }
     expect(R.registrationNotice({ phase: "NOT_SCHEDULED", opensAt: null, closesAt: null })).toBe("Pronto anunciaremos el horario de inscripción.");
     expect(R.registrationNotice(null)).toBe("Pronto anunciaremos el horario de inscripción.");
   });
@@ -235,6 +250,13 @@ describe("what the page says: registration, voting, and the states in between", 
     expect(R.stepForError("VERIFIED_EMAIL_REQUIRED")).toBe("SIGN_IN");
     expect(R.stepForError("INVALID_REQUEST")).toBeNull();
     expect(R.SIGN_IN_NOTICE).toMatch(/correo/);
+    expect(R.SIGN_IN_NOTICE).toMatch(/contraseña/); // the shared window asks for one
+    // whoever used to enter with only an emailed code is told the way back in: the window's own «Establecer o recuperar mi contraseña» with the same email (a code arrives and they choose a password).
+    // That link is in the login step in BOTH modes of the window. «Crear cuenta» is NOT promised to send a code: when quick entry is enabled it opens an email-and-password form that refuses an existing email.
+    expect(R.SIGN_IN_NOTICE).toMatch(/código/i);
+    expect(R.SIGN_IN_NOTICE).toMatch(/«Establecer o recuperar mi contraseña»/);
+    expect(R.SIGN_IN_NOTICE).toMatch(/mismo correo/);
+    expect(R.SIGN_IN_NOTICE).not.toMatch(/Crear cuenta[^.]*código/);
     expect(R.SIGN_IN_NOTICE).toMatch(/No hace falta teléfono/);
     expect(`${R.SIGN_IN_NOTICE} ${R.PROFILE_NOTICE}`).not.toMatch(/SMS|WhatsApp|ubicaci/i);
   });
@@ -291,6 +313,14 @@ describe("the public code and its search", () => {
     expect(text).toBe("Mirá la candidatura de Capitán Calabaza (código HAL-NX79Z) en el concurso de disfraces de The Pub by Beer Box: https://x.test/c?c=1&codigo=HAL-NX79Z");
     expect(text).not.toMatch(/vot[aá]/i);
     expect(R.shareText(null)).toBe("");
+  });
+
+  it("a configured contest's candidacy without a public name still reads well", () => {
+    R.setContest({ format: "CONFIGURED", timeZone: "America/New_York", name: "Concurso de prueba", categories: [{}, {}] });
+    try {
+      expect(R.shareText({ candidacy: { name: null, code: "VOT-22222", ficheUrl: "https://x.test/f" } })).toBe("Mirá esta candidatura (código VOT-22222) en el concurso Concurso de prueba: https://x.test/f");
+      expect(R.shareText({ candidacy: { name: "Ana", code: "VOT-22222", ficheUrl: "https://x.test/f" } })).toBe("Mirá la candidatura de Ana (código VOT-22222) en el concurso Concurso de prueba: https://x.test/f");
+    } finally { R.setContest(null); }
   });
 });
 
@@ -783,5 +813,169 @@ describe("the venue's rotation: every shown costume once per pass, in a fresh or
     expect(rest).toContain("B:1111");
     expect(rest).not.toContain("A:2222");
     expect(Slideshow.createRotation().next()).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------- a contest of PERFORMANCES: the words
+
+describe("a contest of performances speaks of participations and cards — never of photographs, candidacies or costumes", () => {
+  const configured = (extra: Json = {}) => ({ format: "CONFIGURED", timeZone: "America/Tegucigalpa", name: "Noche de karaoke", categories: [{}, {}, {}], ...extra });
+  const PHOTO_WORDS = /foto|fotograf|candidatur|disfraz|halloween|the pub|beer box|premio|medianoche/i;
+  /** Every sentence a word table can say: each function is called with a name, a code and a number, the way the page calls it. */
+  const sentences = (table: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(table).map(([key, value]) => [key, typeof value === "function" ? String((value as (...a: unknown[]) => unknown)("12", "VOT-K7M2Q")) : String(value)]));
+  const asPerformance = <T,>(fn: () => T): T => { R.setContest(configured({ entryMedia: "PERFORMANCE" })); try { return fn(); } finally { R.setContest(null); } };
+  const asPhotos = <T,>(fn: () => T): T => { R.setContest(configured()); try { return fn(); } finally { R.setContest(null); } };
+
+  it("tells the three apart by what the contest says: only a CONFIGURED contest that says PERFORMANCE is one — the default, an unknown word and the historical contest are photographs", () => {
+    expect(R.isPerformanceContest()).toBe(false); // nothing set: the historical contest
+    R.setContest(configured({ entryMedia: "PERFORMANCE" }));
+    expect([R.isConfiguredContest(), R.isPerformanceContest()]).toEqual([true, true]);
+    for (const media of [undefined, "PHOTO", "photo", "VIDEO", "", null, 7, {}]) {
+      R.setContest(configured({ entryMedia: media }));
+      expect([R.isConfiguredContest(), R.isPerformanceContest()], String(media)).toEqual([true, false]);
+    }
+    // a historical contest cannot be made one by a stray field
+    R.setContest({ format: "LEGACY", entryMedia: "PERFORMANCE" });
+    expect([R.isConfiguredContest(), R.isPerformanceContest()]).toEqual([false, false]);
+    R.setContest({ timeZone: "UTC", entryMedia: "PERFORMANCE" });
+    expect(R.isPerformanceContest()).toBe(false);
+    R.setContest(null);
+    expect(R.isPerformanceContest()).toBe(false);
+  });
+
+  it("not one sentence of its words says photo, photograph, candidacy, costume, venue, prize or midnight", () => {
+    const all = asPerformance(() => sentences(R.words()));
+    expect(Object.keys(all).length).toBeGreaterThan(40);
+    for (const [key, text] of Object.entries(all)) expect(text, key).not.toMatch(PHOTO_WORDS);
+    // the scan can fail: the photograph words of the SAME module do say them
+    const photos = asPhotos(() => sentences(R.words()));
+    expect(Object.values(photos).filter((t) => PHOTO_WORDS.test(t)).length).toBeGreaterThan(15);
+  });
+
+  it("overrides EVERY sentence that says photo or candidacy in the photograph words, so a new one added there cannot slip through", () => {
+    const photos = asPhotos(() => sentences(R.words()));
+    const performance = asPerformance(() => sentences(R.words()));
+    expect(Object.keys(performance).sort()).toEqual(Object.keys(photos).sort());
+    const saysPhoto = Object.entries(photos).filter(([, text]) => /foto|fotograf|candidatur/i.test(text)).map(([key]) => key);
+    expect(saysPhoto.length).toBeGreaterThan(25);
+    for (const key of saysPhoto) expect(performance[key], key).not.toBe(photos[key]);
+  });
+
+  it("the person's own sentences — what their entry is, what was delivered, how to take part, how to share — are about the participation and its card", () => {
+    asPerformance(() => {
+      expect(R.myCandidacyText({ state: "PUBLIC", role: "INDIVIDUAL" })).toBe("Tu participación ya es pública: aparece en la galería con tu tarjeta.");
+      expect(R.myCandidacyText({ state: "REGISTERED", role: "INDIVIDUAL" })).toMatch(/crea tu tarjeta y la hace pública/);
+      expect(R.myCandidacyText({ state: "REGISTERED", role: "MEMBER" })).toMatch(/^Sos parte de esta participación de grupo/); // voseo, like every other sentence
+      expect(R.myCandidacyText({ state: "WITHDRAWN" })).toBe("Esta participación fue retirada.");
+      expect(R.deliveryText("DELIVERED")).toBe("Tu tarjeta y tu código ya te los enviaron por WhatsApp.");
+      expect(R.deliveryText("PENDING")).toMatch(/tu tarjeta y tu código por WhatsApp[\s\S]*tu participación no depende/);
+      expect(R.deliveryText("OTHER")).toBe("");
+      const steps = R.howToParticipate();
+      expect(steps).toHaveLength(6);
+      for (const step of steps) expect(step).not.toMatch(PHOTO_WORDS);
+      expect(steps[1]).toMatch(/tarjeta, con tu nombre y, si querés, el título de tu canción o de tu número/);
+      expect(R.shareText({ candidacy: { name: "Ana", code: "VOT-22222", ficheUrl: "https://x.test/f" } })).toBe("Mirá la participación de Ana (código VOT-22222) en el concurso Noche de karaoke: https://x.test/f");
+      expect(R.shareText({ candidacy: { name: null, code: "VOT-22222", ficheUrl: "https://x.test/f" } })).toBe("Mirá esta participación (código VOT-22222) en el concurso Noche de karaoke: https://x.test/f");
+      expect(R.candidacyTitle({ alias: "1234" })).toBe("Participación #1234");
+      expect(R.candidacyTitle({ name: "Ana" })).toBe("Ana");
+      const form = R.validateRegistration({ name: "Ana", category: "CAT_AAAAAAAAAA", country: "504", number: "99887766", whatsappConfirmed: true, requirementsAccepted: true, deliveryAuthorized: false }, ["CAT_AAAAAAAAAA"]);
+      expect(form.errors.delivery).toBe("Marcá si autorizás que te enviemos tu tarjeta y tu código por WhatsApp.");
+      expect(R.registrationWindowText("2026-11-01T02:00:00.000Z", "2026-11-01T05:00:00.000Z")).toMatch(/^Inscripciones y tarjetas: /);
+    });
+  });
+
+  it("every error the page can show says «participación», and the photograph contest's errors are word for word what they were", () => {
+    const source = readFileSync("public/communityVotingRound.js", "utf-8");
+    const block = source.slice(source.indexOf("const MESSAGES = {"), source.indexOf("\n  };", source.indexOf("const MESSAGES = {")));
+    const codes = [...block.matchAll(/^\s{4}([A-Z][A-Z_0-9]+):/gm)].map((m) => m[1]);
+    expect(codes.length).toBeGreaterThanOrEqual(25);
+    // the words of a configured contest of photographs: the table as every contest but the historical one reads it (that one is pinned word for word in the next test)
+    const photoMessages = asPhotos(() => Object.fromEntries(codes.map((c) => [c, R.describeError(c)])));
+    // every code the scan found is a real entry of the table (none falls back to the generic sentence)
+    for (const code of codes) expect(photoMessages[code], code).not.toBe("No pudimos completar la acción. Intentalo de nuevo.");
+    const withCandidacy = codes.filter((c) => /candidatur/i.test(photoMessages[c]));
+    expect(withCandidacy.length).toBeGreaterThan(5); // there are messages to translate: the scan is not vacuous
+    asPerformance(() => {
+      for (const code of codes) expect(R.describeError(code), code).not.toMatch(/candidatur|foto|disfraz/i);
+      for (const code of withCandidacy) expect(R.describeError(code), code).toMatch(/participaci/);
+      expect(R.describeError("ENTRY_NOT_FOUND")).toBe("No encontramos esa participación. Puede que todavía no sea pública.");
+      expect(R.describeError("SELF_VOTE_NOT_ALLOWED")).toMatch(/tu propia participación ni la de tu grupo|tu propia participación ni por la de tu grupo/);
+      expect(R.describeError("CUTOFF_PASSED")).toMatch(/nuevas participaciones/);
+      expect(R.describeError("NOT_AN_ERROR_CODE")).toBe("No pudimos completar la acción. Intentalo de nuevo.");
+    });
+    // …and the photograph contests (configured or historical) read exactly the same as before
+    expect(R.describeError("ENTRY_NOT_FOUND")).toBe("No encontramos esa candidatura. Puede que todavía no sea pública.");
+    asPhotos(() => expect(R.describeError("ENTRY_NOT_FOUND")).toBe("No encontramos esa candidatura. Puede que todavía no sea pública."));
+  });
+
+  it("the HISTORICAL contest's errors are the very sentences it had on main — two of them said «disfraz» — while a configured contest says «candidatura»", () => {
+    // the whole table, taken word for word from main (17c409f) for the historical contest: the default state of the module is that contest
+    const MAIN: Record<string, string> = {
+      AUTHENTICATION_REQUIRED: "Iniciá sesión con tu correo para continuar.",
+      VERIFIED_EMAIL_REQUIRED: "Necesitás verificar tu correo electrónico para continuar.",
+      PROFILE_INCOMPLETE: "Antes de continuar, completá tu perfil de URBANO Gaming.",
+      INSTANCE_NOT_FOUND: "No encontramos esta votación. Revisá el enlace.",
+      CONTEST_NOT_FOUND: "No encontramos este concurso. Revisá el enlace.",
+      ENTRY_NOT_FOUND: "No encontramos esa candidatura. Puede que todavía no sea pública.",
+      NOT_BOUND: "Primero entrá al concurso con tu correo.",
+      ADMISSION_CLOSED: "Ya no se admiten nuevos votantes en este momento.",
+      NOT_A_ROUND: "Este enlace no corresponde a esta votación.",
+      NOT_A_CATEGORY_ROUND: "Este enlace no corresponde a esta votación.",
+      VOTING_NOT_OPEN: "La votación de esta categoría no está abierta.",
+      VOTING_WINDOW_ELAPSED: "El tiempo de la votación terminó. Tu voto no se pudo registrar ni cambiar.",
+      CANDIDATE_NOT_AVAILABLE: "Ese disfraz ya no está disponible. Elegí otro.",
+      SELF_VOTE_NOT_ALLOWED: "No podés votar por tu propio disfraz ni por el de tu grupo. Elegí otro.",
+      INTERACTION_MISMATCH: "La votación cambió. Recargá la página.",
+      INTENT_UNISSUED: "No pudimos preparar tu voto. Intentalo de nuevo.",
+      INTENT_BINDING_MISMATCH: "No pudimos preparar tu voto. Recargá la página.",
+      INTENT_PAYLOAD_MISMATCH: "Este envío ya se usó para otro voto. Recargá la página.",
+      STALE_INTENT: "Ya enviaste un voto más reciente desde otro lugar. Recargá para ver cuál quedó.",
+      STALE_ACTION: "La pantalla cambió mientras se enviaba tu voto: no se envió ningún voto.",
+      ALREADY_CANDIDATE: "Ya tenés una candidatura en el concurso. Cada persona participa una sola vez, en una sola categoría.",
+      REGISTRATION_NOT_OPEN: "La inscripción todavía no abrió.",
+      CUTOFF_PASSED: "La inscripción terminó. Ya no se aceptan nuevas candidaturas.",
+      SCHEDULE_REQUIRED: "La inscripción todavía no tiene horario. Volvé más tarde.",
+      PREPARATION_CLOSED: "La inscripción terminó. Ya no se aceptan nuevas candidaturas.",
+      CONSENT_REQUIRED: "Marcá las confirmaciones que te pedimos para poder inscribirte.",
+      NETWORK: "No hay conexión. Todavía no se confirmó; intentalo de nuevo.",
+      INVALID_REQUEST: "Algo en lo que escribiste no es válido. Revisalo e intentalo de nuevo.",
+      INTERNAL_ERROR: "Algo salió mal de nuestro lado. Intentalo de nuevo en un momento.",
+    };
+    R.setContest(null);
+    for (const [code, text] of Object.entries(MAIN)) expect(R.describeError(code), code).toBe(text);
+    R.setContest({ format: "LEGACY", entryMedia: "PERFORMANCE" }); // a historical contest never becomes a contest of performances
+    try { for (const [code, text] of Object.entries(MAIN)) expect(R.describeError(code), code).toBe(text); } finally { R.setContest(null); }
+    // a configured contest has no costumes
+    asPhotos(() => {
+      expect(R.describeError("CANDIDATE_NOT_AVAILABLE")).toBe("Esa candidatura ya no está disponible. Elegí otra.");
+      expect(R.describeError("SELF_VOTE_NOT_ALLOWED")).toBe("No podés votar por tu propia candidatura ni por la de tu grupo. Elegí otra.");
+      for (const code of Object.keys(MAIN)) expect(R.describeError(code), code).not.toMatch(/disfraz/i);
+    });
+    asPerformance(() => {
+      expect(R.describeError("CANDIDATE_NOT_AVAILABLE")).toBe("Esa participación ya no está disponible. Elegí otra.");
+      expect(R.describeError("SELF_VOTE_NOT_ALLOWED")).toBe("No podés votar por tu propia participación ni por la de tu grupo. Elegí otra.");
+    });
+  });
+
+  it("the photograph contests' words are the sentences the page always had (the hard-coded ones moved into the table unchanged)", () => {
+    const legacy = sentences(R.words());
+    expect(legacy.mineTitle).toBe("Tu candidatura");
+    expect(legacy.downloadMyPhoto).toBe("Descargar mi foto");
+    expect(legacy.registerIntro).toBe("Son cuatro pasos cortos. Tu candidatura se hace pública solo después de pasar por la estación.");
+    expect(legacy.fichaImageAlt).toBe("Foto de 12");
+    expect(legacy.registrationWindow).toBe("Inscripciones y fotos");
+    expect(legacy.retentionNote).toMatch(/^La plataforma ejecuta el borrado de fotos y WhatsApps cada minuto/);
+    const neutral = asPhotos(() => sentences(R.words()));
+    for (const key of ["mineTitle", "downloadMyPhoto", "registerIntro", "nameHelp", "whatsappHelp", "deliveryCheck", "retentionNote", "registeredNotice", "signInToSee", "rehearsal", "signOutKeeps", "minePublic", "deliveryPending"]) {
+      expect(neutral[key], key).toBe(legacy[key]); // the two photograph formats share these sentences, as the page did
+    }
+  });
+
+  it("the footnote about erasure speaks of the IMAGE of the card and of the WhatsApps, and says that the public name stays with the result", () => {
+    const note = asPerformance(() => String(R.words().retentionNote));
+    expect(note).toMatch(/borrado de las imágenes de las tarjetas y de los WhatsApps/);
+    expect(note).toMatch(/Conserva los registros de participación \(con el nombre público de cada participación\)/);
+    expect(note).not.toMatch(/foto/i);
   });
 });

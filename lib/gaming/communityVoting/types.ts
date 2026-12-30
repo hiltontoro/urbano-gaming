@@ -284,7 +284,17 @@ export type CommunityVotingErrorCode =
   | "ALREADY_CANDIDATE"
   | "OBSOLETE_FOR_CATEGORY"
   // ---- UG-IV-GATE-018 addendum: self-registration
-  | "REGISTRATION_NOT_OPEN";
+  | "REGISTRATION_NOT_OPEN"
+  // ---- UG-IV-VOTING-NEW-EVENT-002: the configurable contest (configuration, zone and local time, completeness, the freeze) and the capture contract
+  | "CONFIG_INVALID"
+  | "ZONE_UNSUPPORTED"
+  | "LOCAL_TIME_NONEXISTENT"
+  | "LOCAL_TIME_AMBIGUOUS"
+  | "CONTEST_INCOMPLETE"
+  | "CONTEST_FROZEN"
+  | "PHOTO_CHANGED"
+  | "CAPTURE_KEY_REUSED"
+  | "TIME_ZONE_CHANGED";
 
 /**
  * What a conflict says about the INTENT itself — kept strictly apart from `current`, the caller's present vote state.

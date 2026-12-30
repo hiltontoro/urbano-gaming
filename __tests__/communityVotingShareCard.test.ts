@@ -6,13 +6,14 @@ interface ShareCard {
   WIDTH: number;
   HEIGHT: number;
   COPY: Record<string, string>;
+  HISTORICAL_COPY: { eyebrow: string; event: string; partner: boolean };
   LAYOUT: {
     photo: { x: number; y: number; width: number; height: number; fit: string };
     code: { x: number; y: number; width: number; height: number };
   };
   safeCode(raw: unknown): string;
   approvedPhotoUrl(raw: unknown, location: { origin: string }): string;
-  filename(kind: "photo" | "story", code: string, contentType?: string): string;
+  filename(kind: "photo" | "card" | "story", code: string, contentType?: string): string;
 }
 
 function load(): ShareCard {
@@ -33,8 +34,16 @@ describe("participant share assets", () => {
       instruction: "Buscá mi código en URBANO Gaming",
       cta: "ENTRÁ A URBANO GAMING",
       url: "gaming.urbanohn.com",
-      event: "LA ÚLTIMA NOCHE · THE PUB",
     });
+  });
+
+  it("is neutral by default: «CONCURSO», no event line; the finished costume night's words exist only as an explicit, frozen copy", () => {
+    expect(S.COPY.eyebrow).toBe("CONCURSO");
+    expect(S.COPY.event).toBe("");
+    expect(Object.values(S.COPY).join("|")).not.toMatch(/THE PUB|ÚLTIMA NOCHE|DISFRACES|HALLOWEEN/i);
+    expect(S.HISTORICAL_COPY).toEqual({ eyebrow: "CONCURSO DE DISFRACES", event: "LA ÚLTIMA NOCHE · THE PUB", partner: true });
+    expect(Object.isFrozen(S.HISTORICAL_COPY)).toBe(true);
+    expect(Object.isFrozen(S.COPY)).toBe(true);
   });
 
   it("preserves the full costume in a large portrait card with the code directly below", () => {
@@ -57,6 +66,11 @@ describe("participant share assets", () => {
     expect(S.safeCode("../../private@email.com")).toBe("");
     expect(S.filename("story", "HAL-K7M2Q")).toBe("urbano-gaming-HAL-K7M2Q-story.png");
     expect(S.filename("photo", "HAL-K7M2Q", "image/webp")).toBe("urbano-gaming-HAL-K7M2Q-foto.webp");
+    // the image of a contest of performances is a card: its file is «tarjeta», never «foto»
+    expect(S.filename("card", "VOT-K7M2Q", "image/jpeg")).toBe("urbano-gaming-VOT-K7M2Q-tarjeta.jpg");
+    expect(S.filename("card", "../x")).toBe("urbano-gaming-participante-tarjeta.jpg");
+    expect(S.filename("card", "VOT-K7M2Q", "image/png")).not.toMatch(/foto/);
+    expect(S.filename("anything else" as "photo", "VOT-K7M2Q")).toBe("urbano-gaming-VOT-K7M2Q-foto.jpg"); // an unknown kind is a photograph, as it always was
   });
 
   it("contains no private identity fields or upload action", () => {

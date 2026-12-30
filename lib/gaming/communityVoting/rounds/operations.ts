@@ -1,16 +1,14 @@
+import { createHash } from "node:crypto";
+
 import { CommunityVotingError, isUuidLike } from "../types";
 import { validateGeofenceConfig, validateLocationClaim } from "../eligibility";
 import { sanitizeJpeg } from "./jpeg";
+import { captureRequestSha256 } from "./photoCapture";
 import { parseOperatorAllowlist } from "./operatorAuth";
-import {
-  FINAL_WINDOW_SECONDS,
-  GALLERY_CONSENT_SHA256,
-  GALLERY_CONSENT_VERSION,
-  PROMO_CONSENT_SHA256,
-  PROMO_CONSENT_VERSION,
-} from "./constants";
+import { FINAL_WINDOW_SECONDS } from "./constants";
 import type { RoundsRepository } from "./repository";
-import type { OperatorContext, PhotoDecision, PolicyKey, PromoDecision, RoundInstanceRecord, RoundRole, ScheduleInput } from "./types";
+import type { ContestEntryMedia, ContestFacts, ContestFormat, OperatorContext, PhotoDecision, PolicyKey, PromoDecision, RoundInstanceRecord, RoundRole, ScheduleInput } from "./types";
+import { textsFor } from "../contest/texts";
 
 /**
  * Operator-side operations of the two-round pilot. Thin by design: each validates the SHAPE of a request, supplies the server-owned
@@ -169,6 +167,69 @@ export async function uploadEntryPhoto(repo: RoundsRepository, ctx: OperatorCont
 }
 
 /**
+ * A station photograph prepared for the CAPTURE contract: both renditions decoded, re-parsed and REBUILT without any EXIF, application or comment segment
+ * (the same rules and limits as the legacy upload), and the fingerprint of what the server RECEIVED — computed before it re-encodes anything, over the
+ * decoded renditions with their lengths, so two different pairs of images can never share it.
+ */
+export function prepareStationPhoto(b: Record<string, unknown>) {
+  const fullIn = decodeImage(b.fullImage);
+  const thumbIn = decodeImage(b.thumbImage);
+  const full = sanitizeJpeg(fullIn, FULL_LIMITS);
+  const thumb = sanitizeJpeg(thumbIn, THUMB_LIMITS);
+  if (!full.ok || !thumb.ok) throw new CommunityVotingError("PHOTO_INVALID", "The photograph is not an acceptable JPEG.");
+  return {
+    fullBase64: Buffer.from(full.bytes).toString("base64"),
+    thumbBase64: Buffer.from(thumb.bytes).toString("base64"),
+    width: full.width,
+    height: full.height,
+    requestSha256: captureRequestSha256(fullIn, thumbIn),
+  };
+}
+
+// ---------------------------------------------------------------- the operator's private look at the current pending photograph
+
+/** One refusal, for every reason after authority: the same code and the very same text as the public route's own "no such photograph". */
+const noSuchPhoto = () => new CommunityVotingError("PHOTO_NOT_FOUND", "No such photograph.");
+
+/** A structurally sound JPEG envelope within the thumbnail limit — the same bounds the database enforced when it stored the bytes. */
+function isJpegWithin(bytes: Buffer, maxBytes: number): boolean {
+  return bytes.length >= 4 && bytes.length <= maxBytes && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9;
+}
+
+/**
+ * «Recuperar foto para revisión»: after a reload or on another device, the designated operator — as an explicit act, with the person still there —
+ * asks for the THUMBNAIL of the entry's CURRENT photograph while it is still pending review. The body is exactly `{ photoId }`: the photograph the
+ * operator is looking at, which the database compares with the entry's current one. Who may ask (the verified member, the Instance's current
+ * designated operator and the host token, together), the preparation window, the state of the photograph and every other rule are the DATABASE's;
+ * this function owns only the shape of the request, the single uniform refusal and a last integrity check of what it is about to hand out.
+ *
+ * Authority failures keep their own meaning (they are about the caller, not about a candidacy). Everything else — a malformed entry id, an entry that
+ * is not this round's, a withdrawn, hidden, replaced, decided or closed candidacy, deleted bytes, bytes that do not match their digest — is the same
+ * PHOTO_NOT_FOUND, so the answer is no oracle for whether another candidacy exists. Nothing is logged here: an image is never written to a log.
+ */
+export async function recoverPendingPhoto(repo: RoundsRepository, ctx: OperatorContext, entryId: unknown, body: unknown) {
+  if (!isUuidLike(entryId)) throw noSuchPhoto();
+  const b = asObject(body);
+  const keys = Object.keys(b);
+  if (keys.length !== 1 || keys[0] !== "photoId") throw invalid("The request takes only a photoId.");
+  const photoId = requireUuid(b.photoId, "photoId");
+
+  const thumb = await repo.readPendingPhotoThumbnail({ ...ctx, entryId, photoId });
+  if (!thumb) throw noSuchPhoto();
+  const bytes = thumb.bytes;
+  if (
+    thumb.photoId !== photoId ||
+    thumb.contentType !== "image/jpeg" ||
+    !Buffer.isBuffer(bytes) ||
+    !isJpegWithin(bytes, THUMB_LIMITS.maxBytes) ||
+    createHash("sha256").update(bytes).digest("hex") !== thumb.sha256
+  ) {
+    throw noSuchPhoto();
+  }
+  return { photoId, contentType: "image/jpeg" as const, thumbnailBase64: bytes.toString("base64") };
+}
+
+/**
  * The GALLERY-AND-CONTEST consent: the contestant has read the statement on the tablet and ticked it, and confirms being of legal age.
  * The statement and its digest are the SERVER's: a request cannot choose a different text, and a stale page is refused rather than
  * recorded. It is the only consent a contestant needs to compete.
@@ -177,33 +238,29 @@ export function recordGalleryConsent(repo: RoundsRepository, ctx: OperatorContex
   const b = asObject(body);
   const id = requireEntryId(entryId);
   const photoId = requireUuid(b.photoId, "photoId");
-  if (b.consentVersion !== GALLERY_CONSENT_VERSION) throw invalid("The consent text has changed; reload the page.");
-  if (b.accepted !== true || b.ageConfirmed !== true) {
-    throw new CommunityVotingError("CONSENT_REQUIRED", "The contestant must confirm being of legal age and accept the statement.");
-  }
-  return repo.recordEntryConsent({
-    ...ctx,
-    entryId: id,
-    photoId,
-    consentVersion: GALLERY_CONSENT_VERSION,
-    statementSha256: GALLERY_CONSENT_SHA256,
-    ageConfirmed: true,
-  });
+  // the statement is the SERVER's, and which statement depends on the contest's format (legacy: the historical text, byte for byte)
+  const record = (format: ContestFormat, entryMedia?: ContestEntryMedia) => {
+    const text = textsFor(format, entryMedia).galleryConsent;
+    if (b.consentVersion !== text.version) throw invalid("The consent text has changed; reload the page.");
+    if (b.accepted !== true || b.ageConfirmed !== true) {
+      throw new CommunityVotingError("CONSENT_REQUIRED", "The contestant must confirm being of legal age and accept the statement.");
+    }
+    return repo.recordEntryConsent({ ...ctx, entryId: id, photoId, consentVersion: text.version, statementSha256: text.sha256, ageConfirmed: true });
+  };
+  return ctx.resolveContest ? ctx.resolveContest().then((facts) => record(facts.format, facts.entryMedia)) : record("LEGACY");
 }
 
 /** The PROMOTIONAL consent: optional, a separate act and statement. ACCEPTED, DECLINED or WITHDRAWN; none of them affects competing. */
 export function recordPromoConsent(repo: RoundsRepository, ctx: OperatorContext, entryId: unknown, body: unknown) {
   const b = asObject(body);
   const id = requireEntryId(entryId);
-  if (b.consentVersion !== PROMO_CONSENT_VERSION) throw invalid("The consent text has changed; reload the page.");
-  if (b.decision !== "ACCEPTED" && b.decision !== "DECLINED" && b.decision !== "WITHDRAWN") throw invalid("decision must be ACCEPTED, DECLINED or WITHDRAWN.");
-  return repo.recordPromoConsent({
-    ...ctx,
-    entryId: id,
-    decision: b.decision as PromoDecision,
-    consentVersion: PROMO_CONSENT_VERSION,
-    statementSha256: PROMO_CONSENT_SHA256,
-  });
+  const record = (format: ContestFormat, entryMedia?: ContestEntryMedia) => {
+    const text = textsFor(format, entryMedia).promoConsent;
+    if (b.consentVersion !== text.version) throw invalid("The consent text has changed; reload the page.");
+    if (b.decision !== "ACCEPTED" && b.decision !== "DECLINED" && b.decision !== "WITHDRAWN") throw invalid("decision must be ACCEPTED, DECLINED or WITHDRAWN.");
+    return repo.recordPromoConsent({ ...ctx, entryId: id, decision: b.decision as PromoDecision, consentVersion: text.version, statementSha256: text.sha256 });
+  };
+  return ctx.resolveContest ? ctx.resolveContest().then((facts) => record(facts.format, facts.entryMedia)) : record("LEGACY");
 }
 
 export function decidePhoto(repo: RoundsRepository, ctx: OperatorContext, entryId: unknown, body: unknown) {
@@ -270,9 +327,17 @@ export function resolveFollowupTask(repo: RoundsRepository, ctx: OperatorContext
 
 export function openRound(repo: RoundsRepository, ctx: OperatorContext, body: unknown) {
   const b = asObject(body);
-  const promptText = typeof b.promptText === "string" ? b.promptText.trim() : "";
-  if (promptText.length === 0 || promptText.length > 1000) throw invalid("The prompt must be 1 to 1000 characters.");
-  return repo.startRound({ ...ctx, promptText });
+  const open = (facts: ContestFacts) => {
+    if (facts.format === "CONFIGURED") {
+      // A configured contest asks what its category's definition says (or the contest's neutral default): never a text the page sends.
+      if (b.promptText !== undefined) throw invalid("The prompt of a configured contest comes from its category definition.");
+      return repo.startRound({ ...ctx, promptText: facts.categoryPrompt ?? textsFor("CONFIGURED", facts.entryMedia).defaultPrompt });
+    }
+    const promptText = typeof b.promptText === "string" ? b.promptText.trim() : "";
+    if (promptText.length === 0 || promptText.length > 1000) throw invalid("The prompt must be 1 to 1000 characters.");
+    return repo.startRound({ ...ctx, promptText });
+  };
+  return ctx.resolveContest ? ctx.resolveContest().then(open) : open({ format: "LEGACY", contestName: null, categoryPrompt: null });
 }
 
 export const closeRound = (repo: RoundsRepository, ctx: OperatorContext) => repo.closeRound(ctx);
