@@ -57,6 +57,12 @@
     var players = el("input", { id: "c-fifa-players", type: "number", min: "2", max: "64", value: "8", inputmode: "numeric" });
     field.append(label, el("br"), players);
     create.parentNode.insertBefore(field, create);
+    var entryField = el("div", { class: "field" });
+    var entry = el("select", { id: "c-fifa-entry" });
+    entry.appendChild(el("option", { value: "APPROVAL" }, say("I approve each player")));
+    entry.appendChild(el("option", { value: "DIRECT" }, say("Direct entry")));
+    entryField.append(el("label", { for: "c-fifa-entry" }, say("How do players get in?")), el("br"), entry);
+    create.parentNode.insertBefore(entryField, create);
     var note = el("p", {}, say("Direct elimination. The bracket is drawn when registration closes."));
     create.parentNode.parentNode.insertBefore(note, create.parentNode.nextSibling);
     var mine = el("div", { id: "fifa-mine" });
@@ -71,6 +77,7 @@
       soccer.forEach(function (node) { node.hidden = fifa; });
       if (preview) preview.hidden = fifa;
       field.hidden = !fifa;
+      entryField.hidden = !fifa;
       note.hidden = !fifa;
     }
     type.addEventListener("change", show);
@@ -84,7 +91,7 @@
       var name = doc.getElementById("c-name").value.trim();
       if (!name) { message.textContent = say("Name is required."); return; }
       create.disabled = true;
-      var response = await call("POST", { name: name, playerLimit: Number(players.value) });
+      var response = await call("POST", { name: name, playerLimit: Number(players.value), entryMode: entry.value });
       create.disabled = false;
       if (response.status === 201) return root.location.assign("/fifa-torneo.html?codigo=" + encodeURIComponent(response.json.code));
       message.textContent = say(response.status === 403
@@ -118,10 +125,11 @@
     return box;
   }
 
-  function leaveButton(tournament, box) {
-    var button = el("button", { type: "button", class: "tournament-leave" }, say("Leave the tournament"));
+  // Leaving the tournament and cancelling a request are the same call; only the words differ.
+  function leaveButton(tournament, box, text, question) {
+    var button = el("button", { type: "button", class: "tournament-leave" }, say(text));
     button.addEventListener("click", async function () {
-      if (!root.confirm(say("Leave this tournament?") + " " + tournament.name)) return;
+      if (!root.confirm(say(question) + " " + tournament.name)) return;
       button.disabled = true;
       var response = await call("DELETE", null, "/" + encodeURIComponent(tournament.code) + "/register");
       if (response.status === 200) return root.location.reload();
@@ -146,14 +154,24 @@
       // Leaving is offered until the draw; after that the server refuses it.
       var joined = lists.joined.map(function (t) {
         var box = card(t, say("You are signed up"), say("See my tournament"));
-        if (!t.drawn) box.appendChild(leaveButton(t, box));
+        if (!t.drawn) box.appendChild(leaveButton(t, box, "Leave the tournament", "Leave this tournament?"));
         return box;
       });
-      var organized = lists.organized.map(function (t) { return card(t, say("You organize it"), say("Manage")); });
-      mineBox.replaceChildren.apply(mineBox, joined.concat(organized));
-      if (!joined.length && !organized.length) mineBox.appendChild(el("p", { class: "msg" }, say("You have no FIFA tournaments yet.")));
+      var requested = (lists.requested || []).map(function (t) {
+        var waiting = t.requestStatus === "PENDING";
+        var note = waiting ? (t.drawn ? say("Registration closed without you") : say("Waiting for the organizer to confirm you")) : say("Your request was not accepted");
+        var box = card(t, note, say("View"));
+        if (waiting && !t.drawn) box.appendChild(leaveButton(t, box, "Cancel request", "Cancel your request for this tournament?"));
+        return box;
+      });
+      var organized = lists.organized.map(function (t) {
+        var note = say("You organize it") + (t.pendingCount ? " · " + say("Requests to review") + ": " + t.pendingCount : "");
+        return card(t, note, say("Manage"));
+      });
+      mineBox.replaceChildren.apply(mineBox, joined.concat(requested, organized));
+      if (!joined.length && !requested.length && !organized.length) mineBox.appendChild(el("p", { class: "msg" }, say("You have no FIFA tournaments yet.")));
       openBox.replaceChildren.apply(openBox, lists.open.map(function (t) {
-        return card(t, full(t) ? say("It is full") : say("Open for registration"), full(t) ? say("View") : say("View and sign up"));
+        return card(t, full(t) ? say("It is full") : say("Open for registration"), full(t) ? say("View") : t.entryMode === "APPROVAL" ? say("View and ask to join") : say("View and sign up"));
       }));
       var section = openBox.parentNode;
       var chosen = section.getAttribute("data-chosen");

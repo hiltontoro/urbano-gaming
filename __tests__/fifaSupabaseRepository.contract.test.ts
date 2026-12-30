@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { loadEnv } from "vite";
 import { afterAll, describe, expect, it } from "vitest";
 import { SupabaseGamingRepository } from "../lib/gaming/db/supabaseGamingRepository";
-import { saveFifaGamertag, createFifaTournament, drawFifaTournament, recordFifaResult, readFifaPhoto, registerForFifaTournament, submitFifaReport, viewFifaTournament } from "../lib/gaming/fifa/commands";
+import { decideFifaRequest, leaveFifaTournament, saveFifaGamertag, createFifaTournament, drawFifaTournament, recordFifaResult, readFifaPhoto, registerForFifaTournament, submitFifaReport, viewFifaTournament } from "../lib/gaming/fifa/commands";
 import { SupabaseFifaPhotoStore, SupabaseFifaRepository } from "../lib/gaming/fifa/supabaseRepository";
 import { requireLocalSupabase } from "./helpers/requireLocalSupabase";
 
@@ -38,7 +38,7 @@ afterAll(async () => {
 
 describe("fifa tournament on the real database", () => {
   it("signs up to the limit, draws, plays with penalties and names the champion", async () => {
-    const { code } = await createFifaTournament(repo, host, { name: "Contract", playerLimit: 3 });
+    const { code } = await createFifaTournament(repo, host, { name: "Contract", playerLimit: 3, entryMode: "DIRECT" });
     const members = [await newMember(1), await newMember(2), await newMember(3)];
     for (const member of members) await registerForFifaTournament(repo, code, member);
     await expect(registerForFifaTournament(repo, code, await newMember(4))).rejects.toThrow("full");
@@ -60,7 +60,7 @@ describe("fifa tournament on the real database", () => {
   });
 
   it("refuses an old version, and a level score without penalties", async () => {
-    const { code, tournamentId } = await createFifaTournament(repo, host, { name: "Contract 2", playerLimit: 2 });
+    const { code, tournamentId } = await createFifaTournament(repo, host, { name: "Contract 2", playerLimit: 2, entryMode: "DIRECT" });
     for (const member of [await newMember(6), await newMember(7)]) await registerForFifaTournament(repo, code, member);
     await drawFifaTournament(repo, code, host);
     const { version } = (await repo.getByCode(code))!;
@@ -71,7 +71,7 @@ describe("fifa tournament on the real database", () => {
 
   it("stores the photos privately and confirms two equal reports", async () => {
     const photos = new SupabaseFifaPhotoStore(url, key);
-    const { code } = await createFifaTournament(repo, host, { name: "Contract 3", playerLimit: 2 });
+    const { code } = await createFifaTournament(repo, host, { name: "Contract 3", playerLimit: 2, entryMode: "DIRECT" });
     const people = [await newMember(8), await newMember(9)];
     for (const member of people) await registerForFifaTournament(repo, code, member);
     await drawFifaTournament(repo, code, host);
@@ -90,6 +90,25 @@ describe("fifa tournament on the real database", () => {
     expect((await anon.rpc("read_fifa_photo", { p_path: report.photoPath })).error).not.toBeNull();
     expect((await anon.from("fifa_tournament_reports").select("*")).error).not.toBeNull();
     for (const r of await repo.listReports(tournamentId)) await photos.remove(r.photoPath);
+  });
+
+  it("waits for the organizer when the tournament asks for approval", async () => {
+    const { code, tournamentId } = await createFifaTournament(repo, host, { name: "Contract 4", playerLimit: 2 });
+    const people = [await newMember(10), await newMember(11), await newMember(12)];
+    for (const member of people) expect(await registerForFifaTournament(repo, code, member)).toBe("PENDING");
+    expect(await repo.listEntries(tournamentId)).toEqual([]);
+    expect((await repo.listRequestsByMember(people[0].gamingMemberId)).map((r) => r.status)).toEqual(["PENDING"]);
+    const [first, second, third] = await repo.listRequests(tournamentId);
+    await decideFifaRequest(repo, code, host, { requestId: third.requestId, accept: false });
+    expect(await registerForFifaTournament(repo, code, people[2])).toBe("REJECTED");
+    for (const r of [first, second]) await decideFifaRequest(repo, code, host, { requestId: r.requestId, accept: true });
+    await expect(decideFifaRequest(repo, code, host, { requestId: third.requestId, accept: true })).rejects.toThrow("full");
+    await leaveFifaTournament(repo, code, people[0].gamingMemberId);
+    await decideFifaRequest(repo, code, host, { requestId: third.requestId, accept: true });
+    expect((await repo.listEntries(tournamentId)).length).toBe(2);
+    const anon = createClient(url, anonKey, { auth: { persistSession: false } });
+    expect((await anon.from("fifa_tournament_requests").select("*")).error).not.toBeNull();
+    expect((await anon.rpc("decide_fifa_request", { p_tournament_id: tournamentId, p_request_id: third.requestId, p_accept: true })).error).not.toBeNull();
   });
 
   it("keeps client roles out", async () => {

@@ -11,6 +11,7 @@ import {
   FifaNotYourMatchError,
   FifaPhotoNotFoundError,
   FifaRegistrationClosedError,
+  FifaRequestNotFoundError,
   FifaTooFewPlayersError,
   FifaTournamentFullError,
   FifaTournamentNotFoundError,
@@ -54,6 +55,7 @@ export async function jsonBody(request: Request): Promise<Record<string, unknown
 
 export function fifaFailure(err: unknown, what: string): NextResponse {
   if (err instanceof FifaPhotoNotFoundError) return NextResponse.json({ error: err.message }, { status: 404 });
+  if (err instanceof FifaRequestNotFoundError) return NextResponse.json({ error: err.message }, { status: 404 });
   if (err instanceof FifaNotYourMatchError) return NextResponse.json({ error: err.message }, { status: 403 });
   if (err instanceof FifaTournamentNotFoundError) return NextResponse.json({ error: err.message }, { status: 404 });
   if (err instanceof FifaAccessDeniedError) return NextResponse.json({ error: err.message }, { status: 403 });

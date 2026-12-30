@@ -11,6 +11,7 @@ import {
   FifaNotYourMatchError,
   FifaGamertagRequiredError,
   FifaPhotoNotFoundError,
+  FifaRequestNotFoundError,
   FifaTooFewPlayersError,
   FifaTournamentNotFoundError,
   type FifaReport,
@@ -26,7 +27,7 @@ const MAX_GOALS = 99;
 export async function createFifaTournament(
   repo: FifaRepository,
   hostAuthUserId: string,
-  input: { name?: unknown; playerLimit?: unknown }
+  input: { name?: unknown; playerLimit?: unknown; entryMode?: unknown }
 ): Promise<FifaTournamentRecord> {
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (name.length === 0 || name.length > MAX_NAME_LENGTH) throw new FifaInputError(`The name is needed, up to ${MAX_NAME_LENGTH} characters.`);
@@ -34,6 +35,8 @@ export async function createFifaTournament(
   if (typeof playerLimit !== "number" || !Number.isInteger(playerLimit) || playerLimit < FIFA_MIN_PLAYERS || playerLimit > FIFA_MAX_PLAYERS) {
     throw new FifaInputError(`Players must be a whole number between ${FIFA_MIN_PLAYERS} and ${FIFA_MAX_PLAYERS}.`);
   }
+  const entryMode = input.entryMode ?? "APPROVAL";
+  if (entryMode !== "APPROVAL" && entryMode !== "DIRECT") throw new FifaInputError("Choose how players get in.");
   for (let attempt = 0; attempt < MAX_CODE_RETRIES; attempt++) {
     const record: FifaTournamentRecord = {
       tournamentId: randomUUID(),
@@ -41,6 +44,7 @@ export async function createFifaTournament(
       hostAuthUserId,
       name,
       playerLimit,
+      entryMode,
       drawn: false,
       version: 0,
       createdAt: new Date().toISOString(),
@@ -83,7 +87,7 @@ export async function saveFifaGamertag(
 export async function registerForFifaTournament(repo: FifaRepository, code: string, member: { gamingMemberId: string; displayName: string }) {
   const tournament = await findFifaTournament(repo, code);
   if (!(await repo.getGamertags([member.gamingMemberId])).has(member.gamingMemberId)) throw new FifaGamertagRequiredError();
-  await repo.register({
+  return repo.join({
     tournamentId: tournament.tournamentId,
     gamingMemberId: member.gamingMemberId,
     displayName: member.displayName.trim().slice(0, 40),
@@ -99,6 +103,14 @@ async function ownTournament(repo: FifaRepository, code: string, hostAuthUserId:
   const tournament = await findFifaTournament(repo, code);
   if (tournament.hostAuthUserId !== hostAuthUserId) throw new FifaAccessDeniedError();
   return tournament;
+}
+
+/** The organizer accepts a request, or does not. */
+export async function decideFifaRequest(repo: FifaRepository, code: string, hostAuthUserId: string, input: { requestId?: unknown; accept?: unknown }) {
+  const tournament = await ownTournament(repo, code, hostAuthUserId);
+  if (typeof input.requestId !== "string" || typeof input.accept !== "boolean") throw new FifaInputError("Choose a request and an answer.");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.requestId)) throw new FifaRequestNotFoundError();
+  await repo.decideRequest({ tournamentId: tournament.tournamentId, requestId: input.requestId, accept: input.accept });
 }
 
 /** Draws the bracket at random and closes registration. Asking again once it is done changes nothing. */
@@ -256,9 +268,10 @@ export async function readFifaPhoto(
 
 /** What Competitions lists: the ones this account organizes, those it signed up for, and the others still taking names. */
 export async function listFifaTournaments(repo: FifaRepository, viewer: { authUserId: string; gamingMemberId: string | null }) {
-  const [organized, joined, open] = await Promise.all([
+  const [organized, joined, asked, open] = await Promise.all([
     repo.listByHost(viewer.authUserId),
     viewer.gamingMemberId ? repo.listByMember(viewer.gamingMemberId) : Promise.resolve([]),
+    viewer.gamingMemberId ? repo.listRequestsByMember(viewer.gamingMemberId) : Promise.resolve([]),
     repo.listOpen(),
   ]);
   const brief = async (t: FifaTournamentRecord) => ({
@@ -268,10 +281,18 @@ export async function listFifaTournaments(repo: FifaRepository, viewer: { authUs
     registeredCount: (await repo.listEntries(t.tournamentId)).length,
     hostAuthUserId: t.hostAuthUserId,
     drawn: t.drawn,
+    entryMode: t.entryMode,
   });
-  const mine = new Set(joined.map((t) => t.tournamentId));
+  const mine = new Set([...joined, ...asked.map((r) => r.tournament)].map((t) => t.tournamentId));
   return {
-    organized: await Promise.all(organized.map(brief)),
+    // How many are waiting for this organizer's answer; none can be answered after the draw.
+    organized: await Promise.all(
+      organized.map(async (t) => ({
+        ...(await brief(t)),
+        pendingCount: t.drawn ? 0 : (await repo.listRequests(t.tournamentId)).filter((r) => r.status === "PENDING").length,
+      }))
+    ),
+    requested: await Promise.all(asked.map(async (r) => ({ ...(await brief(r.tournament)), requestStatus: r.status }))),
     joined: await Promise.all(joined.map(brief)),
     open: await Promise.all(open.filter((t) => !mine.has(t.tournamentId)).map(brief)),
   };
@@ -287,7 +308,15 @@ export async function viewFifaTournament(repo: FifaRepository, code: string, vie
   const reports = tournament.drawn ? await repo.listReports(tournament.tournamentId) : [];
   const ids = new Map(entries.map((e) => [e.drawPosition, e.gamingMemberId]));
   // Gamertags go to the two players of a match and to the organizer, to find each other on the console.
-  const gamertags = await repo.getGamertags([...entries.map((e) => e.gamingMemberId), ...(viewer.gamingMemberId ? [viewer.gamingMemberId] : [])]);
+  const asked = await repo.listRequests(tournament.tournamentId);
+  const myRequest = mine ? null : asked.find((r) => r.gamingMemberId === viewer.gamingMemberId) ?? null;
+  // None can be answered after the draw.
+  const requests = tournament.drawn ? [] : asked;
+  const gamertags = await repo.getGamertags([
+    ...entries.map((e) => e.gamingMemberId),
+    ...requests.map((r) => r.gamingMemberId),
+    ...(viewer.gamingMemberId ? [viewer.gamingMemberId] : []),
+  ]);
   const bracket = tournament.drawn ? buildBracket(entries.length, results) : [];
   const names = new Map(entries.map((e) => [e.drawPosition, e.displayName]));
   const name = (position: number | null) => (position === null ? null : names.get(position) ?? null);
@@ -301,6 +330,12 @@ export async function viewFifaTournament(repo: FifaRepository, code: string, vie
     playerLimit: tournament.playerLimit,
     registeredCount: entries.length,
     registered: mine !== null,
+    entryMode: tournament.entryMode,
+    requestStatus: myRequest?.status ?? null,
+    // Only the organizer sees who is asking.
+    requests: isOrganizer
+      ? requests.map((r) => ({ requestId: r.requestId, name: r.displayName, status: r.status, console: gamertags.get(r.gamingMemberId) ?? null }))
+      : null,
     organizer: isOrganizer,
     hasGamertag: viewer.gamingMemberId !== null && gamertags.has(viewer.gamingMemberId),
     winnerName: name(champion),
