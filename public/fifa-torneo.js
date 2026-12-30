@@ -419,9 +419,39 @@
     return box;
   }
 
+  // A day, read as that day wherever the phone is.
+  function dayText(value) {
+    var p = value.split("-").map(Number);
+    return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString("es-HN", { weekday: "long", day: "numeric", month: "long" });
+  }
+
+  // The day a round has to be played by. The organizer sets it; the two players agree the time.
+  function deadline(box, view, matches, index) {
+    var due = view.deadlines && view.deadlines[index];
+    var pending = matches.some(function (m) { return !m.bye && !m.score; });
+    if (due && pending) box.appendChild(el("p", { class: "pt-note" }, "Jueguen antes del " + dayText(due) + ". La hora la acuerdan entre ustedes."));
+    if (!view.organizer || !pending) return;
+    var input = el("input", { type: "date", id: "ff-due-" + (index + 1) });
+    if (due) input.value = due;
+    var line = el("div", { class: "ff-side ff-due" });
+    line.appendChild(el("label", { for: input.id }, "Fecha límite"));
+    line.appendChild(input);
+    box.appendChild(line);
+    button(box, "Guardar fecha", function () {
+      act(async function () {
+        var response = await call("POST", API + "/" + code + "/deadlines", { round: index + 1, dueOn: input.value || null });
+        if (response.status !== 200) return failure(response);
+        input.blur();
+        await refresh();
+        return input.value ? "Fecha guardada." : "Fecha quitada.";
+      });
+    });
+  }
+
   function bracketCards(view) {
     view.rounds.forEach(function (matches, index) {
       var box = card(roundName(index, view.rounds.length));
+      deadline(box, view, matches, index);
       matches.forEach(function (match) { box.appendChild(matchBox(match)); });
     });
   }
