@@ -369,10 +369,13 @@
     }));
   };
 
+  // Coming from the administrative portal, the station opens where contests are chosen and created.
+  const HOME_TAB = new URLSearchParams(window.location.search).get("from") === "admin" ? "config" : "station";
+
   const state = {
     auth: { status: "unauthenticated", email: "", authUserId: "" }, identityPending: false, authStep: "email", email: "", code: "", name: "",
     keys: Op.parseKeys(store.getItem(Op.STORE_KEY)), publicInfo: null, overviews: {}, loadedOnce: false,
-    tab: "station", search: "", found: null, work: null, previews: {}, recovery: {}, claims: {}, memberClaims: {}, typedCodes: {}, delivery: null, preparationUncertain: {},
+    tab: HOME_TAB, search: "", found: null, work: null, previews: {}, recovery: {}, claims: {}, memberClaims: {}, typedCodes: {}, delivery: null, preparationUncertain: {},
     // captures still waiting for the server's answer, in MEMORY only (never storage): { entryId: { captureId, expectedPhotoId, full, thumb, preview } }
     captures: {},
     // a contest of performances: the card being written for each candidacy ({ name, title, redo }) and the last song typed (a redone card repeats it), in MEMORY only
@@ -572,7 +575,7 @@
     state.claims = {}; state.memberClaims = {}; state.typedCodes = {};
     state.error = null; state.notice = null;
     state.email = ""; state.name = ""; state.code = ""; state.authStep = "email"; // what was typed into this page's own sign-in form
-    state.tab = "station";
+    state.tab = HOME_TAB;
     for (const k of Object.keys(resultCache)) delete resultCache[k];
   }
   function onIdentityReset() {

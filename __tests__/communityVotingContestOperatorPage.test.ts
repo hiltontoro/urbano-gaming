@@ -3873,3 +3873,16 @@ describe("the station shows a QR into the contest", () => {
     p.win.close();
   });
 });
+
+describe("where the station opens", () => {
+  it("on Configuración when it is opened from the administrative portal, on Estación otherwise", async () => {
+    for (const [query, tab] of [["?from=admin", "config"], ["", "station"]] as const) {
+      const server = opServer(readyWorld());
+      const p = await loadPage({ html: PAGES.operator, query, respond: server.responder, auth: operatorAuth, local: { [STORE]: keysJson() }, prepare: (win) => camera(win) });
+      await p.settle();
+      const selected = Array.from(p.doc.querySelectorAll('button[data-tab][aria-selected="true"]')).map((b) => (b as HTMLElement).dataset.tab);
+      expect(selected, query).toEqual([tab]);
+      p.win.close();
+    }
+  });
+});

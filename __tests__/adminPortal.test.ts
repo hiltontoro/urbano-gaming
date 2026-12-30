@@ -1598,7 +1598,7 @@ describe("one tab per experience", () => {
     ["trivia", "/host.html?experience=trivia&from=admin"],
     ["quiz", "/host.html?experience=quiz&from=admin"],
     ["minigames", "/sala.html"],
-    ["voting", "/community-voting-round-operator.html"],
+    ["voting", "/community-voting-round-operator.html?from=admin"],
     ["competitions", "/competitions-admin.html"],
   ];
   const visible = (page: Portal) => Array.from(page.doc.querySelectorAll<HTMLElement>("#portal > :not(nav)")).filter((p) => !p.hidden).map((p) => p.id);
@@ -1611,11 +1611,27 @@ describe("one tab per experience", () => {
       ["hosts", "score", ...TOOLS.map(([id]) => id), "rooms"].map((id) => "tab-" + id)
     );
     expect(page.doc.querySelector("#tab-canje, a[href*='canje']")).toBeNull();
-    for (const [id] of [["score"], ...TOOLS]) {
+    for (const [id] of [["score"], ...TOOLS.filter(([tool]) => tool !== "voting")]) {
       page.click("#tab-" + id);
       expect(visible(page)).toEqual([id]);
       expect(page.doc.querySelector("#tab-" + id)!.getAttribute("aria-current")).toBe("page");
     }
+  });
+
+  it("the voting tab opens its tool at once, with no card in between", async () => {
+    const page = openPortal({ session: both() });
+    await loaded(page);
+    const opened: (string | null)[] = [];
+    page.doc.addEventListener("click", (event: Event) => {
+      const link = (event.target as Element).closest("a");
+      if (!link) return;
+      opened.push(link.getAttribute("href"));
+      event.preventDefault();
+    });
+    const before = visible(page);
+    page.click("#tab-voting");
+    expect(opened).toEqual(["/community-voting-round-operator.html?from=admin"]);
+    expect(visible(page)).toEqual(before); // nothing else was opened on the way out
   });
 
   it("each tab links only to its own tool, which exists, and asks it for nothing", async () => {
