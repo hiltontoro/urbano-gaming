@@ -238,7 +238,23 @@ export async function addVenueToMatch(deps: CanjeDeps, actorId: string, venueId:
     .slice(0, maxLadderLevel(match.predictionContract));
   if (labels.length === 0) throw new CanjeError(409, "Primero guarda los premios habituales del comercio.");
   const existing = (await deps.predictions.listVenueActivationsForMatch(match.matchId)).find((a) => a.venueId === venueId);
-  if (existing) throw new CanjeError(409, "El comercio ya está en ese partido: cambia sus premios abajo.");
-  const activation = await deps.predictions.createVenueActivation({ matchId: match.matchId, venueId });
+  if (existing?.enabled) throw new CanjeError(409, "El comercio ya está en ese partido: cambia sus premios abajo.");
+  // a business that was taken off comes back on the same activation; prizes people already accepted stay as they were
+  const activation = existing
+    ? await deps.predictions.setVenueActivationEnabled(existing.venueActivationId, true)
+    : await deps.predictions.createVenueActivation({ matchId: match.matchId, venueId });
+  if (existing && (await deps.canjes.activationsWithPredictions([activation.venueActivationId])).size > 0) return;
   await deps.canjes.setActivationPrizes(actorId, activation.venueActivationId, labels);
+}
+
+/** Takes a business off a match nobody has played at it yet. */
+export async function removeVenueFromMatch(deps: CanjeDeps, venueActivationId: unknown) {
+  const activation = typeof venueActivationId === "string" ? await deps.predictions.getVenueActivationById(venueActivationId) : null;
+  if (!activation) throw refuse("CANJE_MATCH_NOT_FOUND");
+  const match = await deps.predictions.getMatchById(activation.matchId);
+  if (!match || new Date(match.kickoffAt).getTime() <= nowOf(deps).getTime()) throw new CanjeError(409, "Ese partido ya empezó: el comercio se queda.");
+  if ((await deps.canjes.activationsWithPredictions([activation.venueActivationId])).size > 0) {
+    throw new CanjeError(409, "Ya hay participaciones en este comercio: no se puede quitar del partido.");
+  }
+  await deps.predictions.setVenueActivationEnabled(activation.venueActivationId, false);
 }
