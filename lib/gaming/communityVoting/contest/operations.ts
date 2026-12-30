@@ -1,27 +1,19 @@
 import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "../../nameRules";
 import { CommunityVotingError, isUuidLike } from "../types";
-import { GALLERY_CONSENT_SHA256, GALLERY_CONSENT_TEXT, GALLERY_CONSENT_VERSION } from "../rounds/constants";
 import { resolveRoundVoter } from "../rounds/identity";
 import { parseOperatorAllowlist } from "../rounds/operatorAuth";
 import { deadlineRemainingMs, deriveRoundPhase } from "../rounds/phase";
 import type { OperatorContext } from "../rounds/types";
 import type { RoundVoterDeps } from "../rounds/voterOperations";
-import { CATEGORIES, CATEGORY_KEYS, EVENT_TIME_ZONE, PRIZE_PROMISE, isCategoryKey } from "./categories";
+import { CATEGORIES, CATEGORY_KEYS, isCategoryKey, isConfiguredCategoryKey } from "./categories";
 import type { CategoryKey } from "./categories";
-import {
-  DELIVERY_SHA256,
-  DELIVERY_TEXT,
-  DELIVERY_VERSION,
-  REQUIREMENTS_SHA256,
-  REQUIREMENTS_TEXT,
-  REQUIREMENTS_VERSION,
-  deliveryMessage,
-  normalizePublicCode,
-  normalizePublicName,
-  normalizeWhatsapp,
-  whatsappLink,
-} from "./registration";
+import { parseCategoryPosition, parseContestConfig } from "./contestConfig";
+import { findCategory, legacyDefinition } from "./definitions";
+import type { ContestDefinition } from "./definitions";
+import { normalizePublicCode, normalizePublicName, normalizeWhatsapp, whatsappLink } from "./registration";
 import type { SupabaseContestRepository } from "./supabaseContestRepository";
+import { ALL_TEXT_SETS, textsFor } from "./texts";
+import type { ContestTexts } from "./texts";
 import type { CategoryRoundRecord } from "./types";
 
 /**
@@ -54,6 +46,8 @@ function claimTtl(b: Record<string, unknown>): number | undefined {
  * Registers ONE category round for a Session, designating the CALLER as its operator, and — with the first one — creating the contest.
  * Only a Gaming Member on the configured allow-list may; with no valid allow-list nobody can (fail closed). The body is
  * { sessionId, categoryKey, contestId?, purpose? }: purpose is immutable LIVE/REHEARSAL grouping, not a Session lifecycle or a venue bypass.
+ * The FIRST call of a configured contest carries instead { sessionId, contestConfig, categoryPosition, purpose? }: the configuration names the contest,
+ * its zone, its categories and — inside it, never beside it — `entryMedia` (PHOTO by default, or PERFORMANCE), which is fixed for the contest's whole life.
  */
 export async function registerCommunityVotingCategoryRound(
   repo: SupabaseContestRepository,
@@ -67,7 +61,6 @@ export async function registerCommunityVotingCategoryRound(
 
   const b = asObject(input.body);
   const sessionId = requireUuid(b.sessionId, "sessionId");
-  if (!isCategoryKey(b.categoryKey)) throw invalid(`categoryKey must be one of ${CATEGORY_KEYS.join(", ")}.`);
   const contestId = b.contestId === undefined || b.contestId === null ? null : requireUuid(b.contestId, "contestId");
   const purpose = b.purpose === undefined ? "LIVE" : b.purpose;
   if (purpose !== "LIVE" && purpose !== "REHEARSAL") throw invalid("Unknown contest purpose.");
@@ -76,6 +69,32 @@ export async function registerCommunityVotingCategoryRound(
   for (const forbidden of ["roundRole", "sourceInstanceId", "venue", "testMode", "windowSeconds"]) {
     if (b[forbidden] !== undefined) throw invalid(`${forbidden} does not exist in the contest.`);
   }
+  // What the entries are made of belongs INSIDE the configuration of the first call. A flag beside it would be ignored and the contest would be made for
+  // photographs for good (the media never changes), so it is refused, with the place it belongs in.
+  if (b.entryMedia !== undefined) throw invalid("entryMedia belongs inside contestConfig, in the first call of a contest.");
+
+  // A CONFIGURED contest: the first call carries its configuration, the later ones the contest and the category key. Mixing the two forms, or a
+  // legacy key with a configuration, is refused: a contest is one format for its whole life.
+  if (b.contestConfig !== undefined) {
+    if (b.categoryKey !== undefined || b.contestId !== undefined) throw invalid("The first call of a configured contest carries its configuration, not a contest or a category key.");
+    const config = parseContestConfig(b.contestConfig);
+    const categoryPosition = parseCategoryPosition(b.categoryPosition, config.categories.length);
+    const created = await repo.registerConfiguredCategoryRound({
+      sessionId, hostToken: input.hostToken, operatorMemberId: input.operatorMemberId, ruleVersion,
+      contestId: null, categoryKey: null, purpose, config, categoryPosition,
+    });
+    return configuredRoundBody(created);
+  }
+  if (b.categoryPosition !== undefined) throw invalid("categoryPosition belongs to the first call of a configured contest.");
+  if (isConfiguredCategoryKey(b.categoryKey)) {
+    if (contestId === null) throw invalid("A category of a configured contest names its contest.");
+    const created = await repo.registerConfiguredCategoryRound({
+      sessionId, hostToken: input.hostToken, operatorMemberId: input.operatorMemberId, ruleVersion,
+      contestId, categoryKey: b.categoryKey, purpose, config: null, categoryPosition: null,
+    });
+    return configuredRoundBody(created);
+  }
+  if (!isCategoryKey(b.categoryKey)) throw invalid(`categoryKey must be one of ${CATEGORY_KEYS.join(", ")}, or the key of a category of a configured contest.`);
   return repo.registerCategoryRound({
     sessionId,
     hostToken: input.hostToken,
@@ -85,6 +104,21 @@ export async function registerCommunityVotingCategoryRound(
     categoryKey: b.categoryKey,
     purpose,
   });
+}
+
+/** What a configured registration answers: the round, plus the contest's definition with the keys the database generated. */
+function configuredRoundBody(created: CategoryRoundRecord & { definition: ContestDefinition }) {
+  const { definition, ...round } = created;
+  return {
+    ...round,
+    contest: {
+      contestId: definition.contestId,
+      name: definition.name,
+      timeZone: definition.timeZone,
+      entryMedia: definition.entryMedia,
+      categories: definition.categories.map((c) => ({ categoryKey: c.key, position: c.position, displayName: c.name.es, kind: c.kind, prompt: c.prompt?.es ?? null })),
+    },
+  };
 }
 
 // ---------------------------------------------------------------- group candidacies
@@ -106,11 +140,12 @@ export function createGroupMember(repo: SupabaseContestRepository, ctx: Operator
  * The consent of ONE person in a group photograph, to the group's CURRENT photograph. The statement and its digest are the SERVER's (the same
  * gallery-and-contest statement every contestant accepts): a request cannot choose a different text, and a stale page is refused.
  */
-export function recordMemberConsent(repo: SupabaseContestRepository, ctx: OperatorContext, memberEntryId: unknown, body: unknown) {
+export async function recordMemberConsent(repo: SupabaseContestRepository, ctx: OperatorContext, memberEntryId: unknown, body: unknown) {
   const b = asObject(body);
   if (!isUuidLike(memberEntryId)) throw new CommunityVotingError("ENTRY_NOT_FOUND", "This event has no such entry.");
   const photoId = requireUuid(b.photoId, "photoId");
-  if (b.consentVersion !== GALLERY_CONSENT_VERSION) throw invalid("The consent text has changed; reload the page.");
+  const text = (await textsOfOperator(repo, ctx)).galleryConsent;
+  if (b.consentVersion !== text.version) throw invalid("The consent text has changed; reload the page.");
   if (b.accepted !== true || b.ageConfirmed !== true) {
     throw new CommunityVotingError("CONSENT_REQUIRED", "The person must confirm being of legal age and accept the statement.");
   }
@@ -118,10 +153,37 @@ export function recordMemberConsent(repo: SupabaseContestRepository, ctx: Operat
     ...ctx,
     memberEntryId,
     photoId,
-    consentVersion: GALLERY_CONSENT_VERSION,
-    statementSha256: GALLERY_CONSENT_SHA256,
+    consentVersion: text.version,
+    statementSha256: text.sha256,
     ageConfirmed: true,
   });
+}
+
+/**
+ * The texts of the contest an operator's round belongs to: by the format and by what the entries are made of, as the request's own lazy resolver says;
+ * the historical contest's (photographs) when it has none.
+ */
+async function textsOfOperator(_repo: SupabaseContestRepository, ctx: OperatorContext): Promise<ContestTexts> {
+  if (!ctx.resolveContest) return textsFor("LEGACY");
+  const facts = await ctx.resolveContest();
+  return textsFor(facts.format, facts.entryMedia);
+}
+
+/**
+ * The definition of a contest, knowing the key of one of its categories. A category key tells the format by itself (the four historical keys belong to
+ * the historical contest, a generated `CAT_` key to a configured one), so the historical contest's definition comes from its constants WITHOUT any
+ * database read — exactly as before — and a configured contest's from the database.
+ */
+async function definitionByKey(repo: SupabaseContestRepository, contestId: string, categoryKey: string): Promise<ContestDefinition> {
+  return isCategoryKey(categoryKey) ? legacyDefinition(contestId) : repo.readContestDefinition(contestId);
+}
+
+/** The definition of the contest a round belongs to, with the round's own category key. */
+async function definitionOfRound(repo: SupabaseContestRepository, instanceId: string) {
+  const category = await repo.readCategoryOf(instanceId);
+  if (!category) throw new CommunityVotingError("NOT_A_CATEGORY_ROUND", "This operation applies to a category of the contest only.");
+  const def = await definitionByKey(repo, category.contestId, category.categoryKey);
+  return { def, categoryKey: category.categoryKey, contestId: category.contestId };
 }
 
 /**
@@ -145,7 +207,19 @@ export async function registerAsContestant(
   for (const forbidden of ["location", "latitude", "longitude", "coordinates", "phoneOtp", "otp", "authUserId", "gamingMemberId", "role", "categoryKey"]) {
     if (b[forbidden] !== undefined) throw invalid(`${forbidden} does not exist in the registration.`);
   }
-  if (b.requirementsVersion !== REQUIREMENTS_VERSION || b.deliveryVersion !== DELIVERY_VERSION) throw invalid("The texts have changed; reload the page.");
+  // The page presents the versions of the texts it showed. They must be the CURRENT texts of one format (else it is a stale page, refused before anything
+  // is read). The historical contest's flow is exactly what it was; for a configured contest's texts the contest must really be a configured one, and the
+  // database refuses the historical texts for a configured contest on its own (a configured contest records only its own text versions).
+  const texts = textsPresented(b);
+  if (!texts) throw invalid("The texts have changed; reload the page.");
+  if (texts.format === "CONFIGURED") {
+    const category = await repo.readCategoryOf(instanceId);
+    if (!category || isCategoryKey(category.categoryKey)) throw invalid("The texts have changed; reload the page.");
+    // a contest of photographs and a contest of performances each ask for THEIR OWN words: a page that presents the other set is stale or wrong, refused
+    // before anything is recorded (the contest's media never changes, so this can only be a mix-up)
+    const contest = await repo.readContestDefinition(category.contestId);
+    if (contest.entryMedia !== texts.entryMedia) throw invalid("The texts have changed; reload the page.");
+  }
   const publicName = normalizePublicName(b.publicName);
   if (!publicName) throw invalid("The public name must have 2 to 40 characters.");
   if (hasBlockedWord(publicName)) throw new CommunityVotingError("NAME_NOT_ALLOWED", NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED);
@@ -163,15 +237,23 @@ export async function registerAsContestant(
     authUserId,
     publicName,
     adultConfirmed: true,
-    requirementsVersion: REQUIREMENTS_VERSION,
-    requirementsSha256: REQUIREMENTS_SHA256,
+    requirementsVersion: texts.requirements.version,
+    requirementsSha256: texts.requirements.sha256,
     whatsapp,
     whatsappConfirmed: true,
-    deliveryVersion: DELIVERY_VERSION,
-    deliverySha256: DELIVERY_SHA256,
+    deliveryVersion: texts.whatsappDelivery.version,
+    deliverySha256: texts.whatsappDelivery.sha256,
     deliveryAuthorized: true,
   });
   return { candidacy: { ...registered, state: "REGISTERED" as const, deliveryStatus: "PENDING" as const, ficheUrl: candidacyPageUrl(await contestIdOf(repo, instanceId), registered.publicCode) } };
+}
+
+/** The set of texts whose CURRENT versions the request presents (both the requirements and the delivery), or null for a stale or mixed page. */
+function textsPresented(b: Record<string, unknown>): ContestTexts | null {
+  for (const t of ALL_TEXT_SETS) {
+    if (b.requirementsVersion === t.requirements.version && b.deliveryVersion === t.whatsappDelivery.version) return t;
+  }
+  return null;
 }
 
 async function contestIdOf(repo: SupabaseContestRepository, instanceId: string): Promise<string> {
@@ -186,6 +268,7 @@ export async function getMyCandidacy(repo: SupabaseContestRepository, deps: Roun
   if (!isUuidLike(contestId)) throw new CommunityVotingError("CONTEST_NOT_FOUND", "No contest exists for this id.");
   const mine = await repo.readMyCandidacy(contestId, authUserId);
   if (!mine) return { candidacy: null };
+  const def = await definitionByKey(repo, contestId, mine.categoryKey);
 
   let share: { code: string; imageUrl: string } | null = null;
   if (mine.state === "PUBLIC") {
@@ -203,7 +286,7 @@ export async function getMyCandidacy(repo: SupabaseContestRepository, deps: Roun
   return {
     candidacy: {
       ...mine,
-      categoryName: CATEGORIES[mine.categoryKey].name,
+      categoryName: requireName(def, mine.categoryKey),
       ficheUrl: candidacyPageUrl(contestId, mine.publicCode),
       share,
     },
@@ -227,7 +310,9 @@ export async function getCandidacyFicha(repo: SupabaseContestRepository, contest
   const info = await repo.readRoundPublicInfo(found.instanceId);
   if (!info) throw new CommunityVotingError("STATE_INCONSISTENT");
   const phase = deriveRoundPhase({ sessionState: info.sessionState, interactionState: info.interactionState, closed: info.closed, deadlineAt: info.deadlineAt, serverNow: info.serverNow });
-  const def = CATEGORIES[found.categoryKey];
+  const contest = await definitionByKey(repo, contestId, found.categoryKey);
+  const def = requireCategoryOf(contest, found.categoryKey);
+  const texts = textsFor(contest.format, contest.entryMedia);
   const alias = found.alias.replace(/^#/, "");
   return {
     contestId,
@@ -250,7 +335,8 @@ export async function getCandidacyFicha(repo: SupabaseContestRepository, contest
       tentative: info.scheduleStatus !== "CONFIRMED",
       pageUrl: contestPageUrl(contestId),
     },
-    prizePromise: PRIZE_PROMISE,
+    // a configured contest makes no promise about prizes: the field does not exist in its answer
+    ...(texts.prizePromise ? { prizePromise: texts.prizePromise } : {}),
   };
 }
 
@@ -261,7 +347,16 @@ export async function findStationCandidacy(repo: SupabaseContestRepository, ctx:
   const code = normalizePublicCode(rawCode);
   if (!code) return { valid: false as const, candidacy: null };
   const candidacy = await repo.findCandidacyByCode({ ...ctx, code });
-  return { valid: true as const, candidacy: candidacy ? { ...candidacy, categoryName: CATEGORIES[candidacy.categoryKey].name } : null };
+  if (!candidacy) return { valid: true as const, candidacy: null };
+  // A historical category names itself from the constants and the database is asked NOTHING more, exactly as before configured contests existed:
+  // the station of the finished contest must answer with the reads it always needed (the real-runtime identity test drives it with a database that
+  // knows no category for the round).
+  if (isCategoryKey(candidacy.categoryKey)) {
+    return { valid: true as const, candidacy: { ...candidacy, categoryName: CATEGORIES[candidacy.categoryKey].name } };
+  }
+  // A configured contest names its categories itself: the definition of the contest this round belongs to says how this one is called.
+  const { def } = await definitionOfRound(repo, ctx.instanceId);
+  return { valid: true as const, candidacy: { ...candidacy, categoryName: requireName(def, candidacy.categoryKey) } };
 }
 
 /** The operator, having verified the name and the category with the person in front of them, confirms the association of the account that registered. */
@@ -294,7 +389,8 @@ export async function getDeliveryMaterial(repo: SupabaseContestRepository, ctx: 
   const row = structure.find((r) => r.entryId === entryId);
   if (!row || !row.publicCode || !category) throw new CommunityVotingError("ENTRY_NOT_FOUND", "This event has no such entry.");
   const ficheUrl = new URL(candidacyPageUrl(category.contestId, row.publicCode), origin).toString();
-  const message = deliveryMessage({ publicName: row.publicName, publicCode: row.publicCode, ficheUrl });
+  const contest = await definitionByKey(repo, category.contestId, category.categoryKey);
+  const message = textsFor(contest.format, contest.entryMedia).deliveryMessage({ publicName: row.publicName, publicCode: row.publicCode, ficheUrl, contestName: contest.name });
   return {
     whatsapp: contact.whatsapp,
     deliveryStatus: contact.deliveryStatus,
@@ -319,6 +415,14 @@ export function setContestListing(repo: SupabaseContestRepository, ctx: Operator
   return repo.setContestListing({ ...ctx, listed: b.listed });
 }
 
+/** The category of a contest's definition: its name, or STATE_INCONSISTENT when the definition does not know it. */
+function requireCategoryOf(def: ContestDefinition, key: string) {
+  const found = findCategory(def, key);
+  if (!found) throw new CommunityVotingError("STATE_INCONSISTENT");
+  return found;
+}
+const requireName = (def: ContestDefinition, key: string) => requireCategoryOf(def, key).name;
+
 // ---------------------------------------------------------------- what anyone may see
 
 export type ContestPhase = "NOT_OPEN" | "OPEN" | "CLOSED" | "RESULTS";
@@ -331,18 +435,23 @@ export async function getContestPublicInfo(repo: SupabaseContestRepository, cont
   if (!isUuidLike(contestId)) throw new CommunityVotingError("CONTEST_NOT_FOUND", "No contest exists for this id.");
   const refs = await repo.readContestCategories(contestId);
   if (refs.length === 0) throw new CommunityVotingError("CONTEST_NOT_FOUND", "No contest exists for this id.");
+  const contest = await definitionByKey(repo, contestId, refs[0].categoryKey);
+  const texts = textsFor(contest.format, contest.entryMedia);
+  // the categories in the contest's own order (a configured contest's positions; the four historical ones in their fixed order)
+  const order = new Map(contest.categories.map((c) => [c.key, c.position]));
+  refs.sort((a, b) => (order.get(a.categoryKey) ?? 99) - (order.get(b.categoryKey) ?? 99));
   const infos = await Promise.all(refs.map((r) => repo.readRoundPublicInfo(r.instanceId)));
   const categories = refs.map((r, i) => {
     const info = infos[i];
     if (!info) throw new CommunityVotingError("STATE_INCONSISTENT");
     const phase = deriveRoundPhase({ sessionState: info.sessionState, interactionState: info.interactionState, closed: info.closed, deadlineAt: info.deadlineAt, serverNow: info.serverNow });
-    const def = CATEGORIES[r.categoryKey];
+    const def = requireCategoryOf(contest, r.categoryKey);
     return {
       key: r.categoryKey,
       instanceId: r.instanceId,
       kind: def.kind,
       name: def.name,
-      prompt: def.prompt,
+      prompt: def.prompt ?? { es: texts.defaultPrompt, en: texts.defaultPrompt },
       phase,
       published: info.published,
       deadlineAt: info.deadlineAt,
@@ -358,10 +467,12 @@ export async function getContestPublicInfo(repo: SupabaseContestRepository, cont
   });
   return {
     contestId,
+    // a configured contest says so and carries its name; the historical contest's answer has neither field, exactly as before
+    ...(contest.format === "CONFIGURED" ? { format: "CONFIGURED" as const, name: contest.name, entryMedia: contest.entryMedia } : {}),
     listed: refs[0].listed,
-    timeZone: EVENT_TIME_ZONE,
+    timeZone: contest.timeZone,
     serverNow: categories[0].serverNow,
-    prizePromise: PRIZE_PROMISE,
+    ...(texts.prizePromise ? { prizePromise: texts.prizePromise } : {}),
     phase: summarizePhase(categories),
     mode: refs[0].purpose ?? "LIVE",
     registration: (() => {
@@ -369,9 +480,9 @@ export async function getContestPublicInfo(repo: SupabaseContestRepository, cont
       return { ...r, phase: r.phase === "OPEN" && refs[0].registrationOpened !== true ? "NOT_OPEN" as const : r.phase, manualOpened: refs[0].registrationOpened === true };
     })(),
     texts: {
-      requirements: { version: REQUIREMENTS_VERSION, text: REQUIREMENTS_TEXT },
-      whatsappDelivery: { version: DELIVERY_VERSION, text: DELIVERY_TEXT },
-      galleryConsent: { version: GALLERY_CONSENT_VERSION, text: GALLERY_CONSENT_TEXT },
+      requirements: { version: texts.requirements.version, text: texts.requirements.text },
+      whatsappDelivery: { version: texts.whatsappDelivery.version, text: texts.whatsappDelivery.text },
+      galleryConsent: { version: texts.galleryConsent.version, text: texts.galleryConsent.text },
     },
     categories,
   };
@@ -426,7 +537,7 @@ export async function getFeaturedContest(repo: SupabaseContestRepository) {
       registration: info.registration,
       timeZone: info.timeZone,
       categories: info.categories.map((c) => ({ key: c.key, name: c.name, phase: c.phase, votingOpensAt: c.votingOpensAt, votingClosesAt: c.votingClosesAt })),
-      prizePromise: PRIZE_PROMISE,
+      ...("prizePromise" in info ? { prizePromise: info.prizePromise } : {}),
     },
   };
 }

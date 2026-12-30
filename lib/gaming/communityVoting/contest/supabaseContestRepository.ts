@@ -3,8 +3,10 @@ import type { CommunityVotingErrorCode } from "../types";
 import type { CastRoundVoteInput } from "../rounds/repository";
 import { SupabaseRoundsRepository } from "../rounds/supabaseRoundsRepository";
 import type { GalleryRow, OperatorContext, RoundEntryCreated, RoundOverview, RoundPublication, RoundResultRow, RoundReview } from "../rounds/types";
-import { isCategoryKey } from "./categories";
-import type { CategoryKey } from "./categories";
+import { isCategoryKey, isContestCategoryKey } from "./categories";
+import type { ContestCategoryKey } from "./categories";
+import { definitionFromJson, legacyDefinition } from "./definitions";
+import type { ContestDefinition, ContestEntryMedia, ContestFormat } from "./definitions";
 import type {
   CandidacyRegistered,
   CategoryOf,
@@ -33,19 +35,53 @@ const CONTEST_CODES: ReadonlySet<string> = new Set<CommunityVotingErrorCode>([
   "ALREADY_CANDIDATE",
   "OBSOLETE_FOR_CATEGORY",
   "REGISTRATION_NOT_OPEN",
+  // the configurable contest and the capture contract (UG-IV-VOTING-NEW-EVENT-002)
+  "CONFIG_INVALID",
+  "ZONE_UNSUPPORTED",
+  "CONTEST_INCOMPLETE",
+  "CONTEST_FROZEN",
+  "PHOTO_CHANGED",
+  "CAPTURE_KEY_REUSED",
+  "TIME_ZONE_CHANGED",
 ]);
 
 const MESSAGES: Record<string, string> = {
   NOT_A_CATEGORY_ROUND: "This operation applies to a category of the contest only.",
   CONTEST_NOT_FOUND: "No contest exists for this id.",
   CATEGORY_ALREADY_REGISTERED: "This category already has its round in the contest.",
-  WRONG_CATEGORY: "Groups take part in the group category, and individual costumes in the other three.",
+  WRONG_CATEGORY: "Group candidacies belong to group categories, and individual candidacies to individual categories.",
   WRONG_ENTRY_KIND: "This operation does not apply to this kind of entry.",
   GROUP_FULL: "A group has no room for another member.",
   ALREADY_CANDIDATE: "This person already belongs to a candidacy of the contest: a person takes part once, in one category.",
   OBSOLETE_FOR_CATEGORY: "This does not exist in the contest: it has one round, with no finalist cut and no final.",
   REGISTRATION_NOT_OPEN: "Registration has not opened yet.",
+  CONFIG_INVALID: "The contest configuration is not valid.",
+  ZONE_UNSUPPORTED: "This time zone is not supported.",
+  CONTEST_INCOMPLETE: "The contest is not complete yet.",
+  CONTEST_FROZEN: "The contest can no longer be changed.",
+  PHOTO_CHANGED: "The current photograph is not the one this capture was based on.",
+  CAPTURE_KEY_REUSED: "This capture identifier was already used for a different capture.",
+  TIME_ZONE_CHANGED: "The time zone of the contest changed. Review the schedule again.",
 };
+
+/** What only the operator needs of a configured contest (the database computes every one of them). */
+export interface ConfiguredScheduleFacts {
+  registrationOpensAt: string | null;
+  contestantCutoffAt: string | null;
+  votingOpensAt: string | null;
+  votingClosesAt: string | null;
+  status: "TENTATIVE" | "CONFIRMED";
+}
+export interface OperatorContestFacts {
+  purpose: "LIVE" | "REHEARSAL";
+  complete: boolean;
+  missing: string[];
+  frozen: boolean;
+  registrationOpened: boolean;
+  retentionDueAt: string | null;
+  schedule: ConfiguredScheduleFacts | null;
+  instanceIds: Record<string, string | null>;
+}
 
 const iso = (value: unknown): string | null => {
   if (typeof value !== "string") return null;
@@ -60,8 +96,8 @@ function operatorArgs(c: OperatorContext) {
 
 const deliveryStatus = (value: unknown): DeliveryStatus | null => (value === "PENDING" || value === "DELIVERED" ? value : null);
 
-function asCategory(value: unknown): CategoryKey {
-  if (!isCategoryKey(value)) throw new CommunityVotingError("STATE_INCONSISTENT");
+function asCategory(value: unknown): ContestCategoryKey {
+  if (!isContestCategoryKey(value)) throw new CommunityVotingError("STATE_INCONSISTENT");
   return value;
 }
 
@@ -87,7 +123,7 @@ export class SupabaseContestRepository extends SupabaseRoundsRepository {
     operatorMemberId: string;
     ruleVersion: number;
     contestId: string | null;
-    categoryKey: CategoryKey;
+    categoryKey: ContestCategoryKey;
     purpose?: "LIVE" | "REHEARSAL";
   }): Promise<CategoryRoundRecord> {
     const [row] = await this.rows<Record<string, unknown>>("register_community_voting_workspace_category", {
@@ -106,6 +142,130 @@ export class SupabaseContestRepository extends SupabaseRoundsRepository {
       categoryKey: asCategory(row.category_key),
       ruleVersion: row.rule_version as number,
       createdAt: ts(row.created_at),
+    };
+  }
+
+  // ------------------------------------------------------------------ the CONFIGURED contest (UG-IV-VOTING-NEW-EVENT-002)
+
+  /**
+   * Registers a category round of a configured contest. The FIRST call carries `config` (the contest's name, zone and categories) and the position of
+   * the category this round is for: it creates the contest, its configuration and every category definition (keys generated by the database) and the
+   * round. A later call names the contest and the category key. The definition the database holds is returned in both cases.
+   */
+  async registerConfiguredCategoryRound(input: {
+    sessionId: string;
+    hostToken: string;
+    operatorMemberId: string;
+    ruleVersion: number;
+    contestId: string | null;
+    categoryKey: ContestCategoryKey | null;
+    purpose: "LIVE" | "REHEARSAL";
+    config: { name: string; timeZone: string; categories: Array<{ displayName: string; kind: "INDIVIDUAL" | "GROUP"; prompt: string | null }>; entryMedia?: ContestEntryMedia } | null;
+    categoryPosition: number | null;
+  }): Promise<CategoryRoundRecord & { definition: ContestDefinition }> {
+    const [row] = await this.rows<Record<string, unknown>>("register_community_voting_configured_category_atomically", {
+      p_session_id: input.sessionId,
+      p_host_token: input.hostToken,
+      p_operator_member_id: input.operatorMemberId,
+      p_rule_version: input.ruleVersion,
+      p_contest_id: input.contestId,
+      p_category_key: input.categoryKey,
+      p_purpose: input.purpose,
+      // `entryMedia` travels only when it is not the default, so every photograph contest sends exactly what it always sent
+      p_config: input.config ? { name: input.config.name, timeZone: input.config.timeZone, categories: input.config.categories, ...(input.config.entryMedia === "PERFORMANCE" ? { entryMedia: "PERFORMANCE" } : {}) } : null,
+      p_category_position: input.categoryPosition,
+    });
+    return {
+      instanceId: row.instance_id as string,
+      sessionId: row.session_id as string,
+      contestId: row.contest_id as string,
+      categoryKey: asCategory(row.category_key),
+      ruleVersion: row.rule_version as number,
+      createdAt: ts(row.created_at),
+      definition: definitionFromJson(row.definition),
+    };
+  }
+
+  /** The configured contest's definition (public contract), or the historical one for a contest that is not configured. */
+  async readContestDefinition(contestId: string): Promise<ContestDefinition> {
+    const rows = await this.rows<Record<string, unknown>>("read_community_voting_contest_definition", { p_contest_id: contestId });
+    return rows.length === 0 ? legacyDefinition(contestId) : definitionFromJson(rows[0]);
+  }
+
+  /**
+   * The format of the contest a category round belongs to, or null when the Instance is not a category round. One lookup per request that needs it.
+   * The round's category key says the format by itself — the database admits only the four historical keys in a contest with no configuration and only
+   * generated `CAT_` keys in one that has it — so a historical round is answered from the lookup that already existed, asking for nothing the new
+   * migrations add: the finished contest and the pilot keep working whichever of the code and the migrations reaches a database first.
+   */
+  async readContestFormatOf(instanceId: string): Promise<{ contestId: string; format: ContestFormat } | null> {
+    const category = await this.readCategoryOf(instanceId);
+    if (!category) return null;
+    if (isCategoryKey(category.categoryKey)) return { contestId: category.contestId, format: "LEGACY" };
+    const configured = await this.rows<unknown>("community_voting_contest_is_configured", { p_contest_id: category.contestId });
+    return { contestId: category.contestId, format: configured.length > 0 ? "CONFIGURED" : "LEGACY" };
+  }
+
+  /**
+   * The operator's view of the contest: for a configured contest its definition with what only the operator needs (the round of each category, whether it
+   * is complete and what is missing, whether it is frozen, the deletion date); for a legacy contest only the fact that it is legacy.
+   */
+  async readOperatorContest(input: OperatorContext): Promise<{ legacy: true; contestId: string } | { legacy: false; definition: ContestDefinition; operator: OperatorContestFacts }> {
+    const [row] = await this.rows<Record<string, unknown>>("read_community_voting_operator_contest", operatorArgs(input));
+    if (!row) throw new CommunityVotingError("STATE_INCONSISTENT");
+    if (row.legacy === true) return { legacy: true, contestId: row.contestId as string };
+    const categories = row.categories as Array<Record<string, unknown>>;
+    return {
+      legacy: false,
+      definition: definitionFromJson(row),
+      operator: {
+        purpose: row.purpose === "REHEARSAL" ? "REHEARSAL" : "LIVE",
+        complete: row.complete === true,
+        missing: Array.isArray(row.missing) ? (row.missing as string[]) : [],
+        frozen: row.frozen === true,
+        registrationOpened: row.registrationOpened === true,
+        retentionDueAt: typeof row.retentionDueAt === "string" ? row.retentionDueAt : null,
+        schedule: (row.schedule as ConfiguredScheduleFacts | null) ?? null,
+        instanceIds: Object.fromEntries(categories.map((c) => [c.categoryKey as string, (c.instanceId as string | null) ?? null])),
+      },
+    };
+  }
+
+  /** The draft edit: the name, the zone and the shown name/prompt of existing categories. The database refuses it once registration has opened. */
+  async saveContestConfig(input: OperatorContext & { name: string | null; timeZone: string | null; categories: unknown[] | null }): Promise<ContestDefinition> {
+    const [row] = await this.rows<Record<string, unknown>>("save_community_voting_contest_config_atomically", {
+      ...operatorArgs(input),
+      p_name: input.name,
+      p_time_zone: input.timeZone,
+      p_categories: input.categories,
+    });
+    return definitionFromJson(row);
+  }
+
+  /**
+   * The ONE schedule of the contest, in one transaction. The instants arrive already converted from the contest's zone, with the zone they were converted
+   * with (`expectedTimeZone`): the database refuses them if the contest's zone is another by then.
+   */
+  async saveContestSchedule(
+    input: OperatorContext & { registrationOpensAt: string; contestantCutoffAt: string; votingOpensAt: string; votingClosesAt: string; status: "TENTATIVE" | "CONFIRMED"; expectedTimeZone: string }
+  ): Promise<{ registrationOpensAt: string; contestantCutoffAt: string; votingOpensAt: string; votingClosesAt: string; status: "TENTATIVE" | "CONFIRMED"; updatedAt: string; retentionDueAt: string | null }> {
+    const [row] = await this.rows<Record<string, unknown>>("save_community_voting_contest_schedule_atomically", {
+      ...operatorArgs(input),
+      p_registration_opens_at: input.registrationOpensAt,
+      p_contestant_cutoff_at: input.contestantCutoffAt,
+      p_voting_opens_at: input.votingOpensAt,
+      p_voting_closes_at: input.votingClosesAt,
+      p_status: input.status,
+      p_expected_time_zone: input.expectedTimeZone,
+    });
+    return {
+      registrationOpensAt: ts(row.registration_opens_at),
+      contestantCutoffAt: ts(row.contestant_cutoff_at),
+      votingOpensAt: ts(row.voting_opens_at),
+      votingClosesAt: ts(row.voting_closes_at),
+      status: row.status === "CONFIRMED" ? "CONFIRMED" : "TENTATIVE",
+      updatedAt: ts(row.updated_at),
+      retentionDueAt: iso(row.retention_due_at),
     };
   }
 

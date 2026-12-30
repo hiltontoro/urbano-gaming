@@ -1,16 +1,17 @@
-import type { CategoryKey } from "./categories";
+import type { ContestCategoryKey } from "./categories";
 import type { RoundOverview, RoundOverviewEntry, RoundPublication, RoundPublicInfo } from "../rounds/types";
 
 /** Types of the four-category contest (UG-IV-GATE-018). Nothing here carries an email, an Auth id, a token, a coordinate or a person's name. */
 
 export type EntryKind = "INDIVIDUAL" | "GROUP" | "GROUP_MEMBER";
+export type { ContestEntryMedia } from "../rounds/types";
 
 /** A category round as registered: one Session, one Instance, one category of one contest. */
 export interface CategoryRoundRecord {
   instanceId: string;
   sessionId: string;
   contestId: string;
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   ruleVersion: number;
   createdAt: string;
 }
@@ -43,7 +44,7 @@ export type DeliveryStatus = "PENDING" | "DELIVERED";
 export interface ContestCategoryRef {
   purpose?: "LIVE" | "REHEARSAL";
   registrationOpened?: boolean;
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   instanceId: string;
   /** Has the operator chosen to show the contest on Home? */
   listed: boolean;
@@ -51,7 +52,7 @@ export interface ContestCategoryRef {
 
 export interface CategoryOf {
   contestId: string;
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
 }
 
 /** The operator's overview of one category: the pilot's overview plus the kind and the group structure of every entry. */
@@ -70,7 +71,7 @@ export type CategoryOverviewEntry = RoundOverviewEntry & {
 };
 export interface CategoryOverview extends Omit<RoundOverview, "entries"> {
   contestId: string;
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   entries: CategoryOverviewEntry[];
 }
 
@@ -79,14 +80,14 @@ export interface CategoryPublication extends RoundPublication {
   winnerCount: number;
 }
 
-export type CategoryPublicInfo = RoundPublicInfo & { contestId: string; categoryKey: CategoryKey };
+export type CategoryPublicInfo = RoundPublicInfo & { contestId: string; categoryKey: ContestCategoryKey };
 
 // ---------------------------------------------------------------- self-registration (the addendum)
 
 /** What a person gets back from registering themselves: the code, the name and the kind of candidacy. Never the number. */
 export interface CandidacyRegistered {
   entryId: string;
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   publicCode: string;
   publicName: string;
   kind: "INDIVIDUAL" | "GROUP";
@@ -97,7 +98,7 @@ export type MyCandidacyState = "REGISTERED" | "PUBLIC" | "WITHDRAWN";
 
 /** A person's OWN candidacy (as a contestant, a group's representative or an attributed member of a group). */
 export interface MyCandidacy {
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   instanceId: string;
   role: CandidacyRole;
   kind: "INDIVIDUAL" | "GROUP";
@@ -110,7 +111,7 @@ export interface MyCandidacy {
 
 /** A candidacy as the public sees it — the same permission as the gallery: confirmed, approved and consented, not hidden, not withdrawn. */
 export interface PublicCandidacy {
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   instanceId: string;
   /** The opaque ballot number, which also names the picture (`/photos/<alias>`). */
   alias: string;
@@ -124,7 +125,7 @@ export interface PublicCandidacy {
 export interface StationCandidacy {
   entryId: string;
   instanceId: string;
-  categoryKey: CategoryKey;
+  categoryKey: ContestCategoryKey;
   kind: EntryKind;
   publicCode: string;
   publicName: string | null;

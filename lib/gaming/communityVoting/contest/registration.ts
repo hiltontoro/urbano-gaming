@@ -31,7 +31,9 @@ export const PUBLIC_NAME_MAX = 40;
 export function normalizePublicName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const name = raw.trim();
-  if (name.length < PUBLIC_NAME_MIN || [...name].length > PUBLIC_NAME_MAX) return null;
+  // characters, not UTF-16 units: the database counts code points (char_length), and a single emoji is two units but one character
+  const length = [...name].length;
+  if (length < PUBLIC_NAME_MIN || length > PUBLIC_NAME_MAX) return null;
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f-\u009f]/.test(name)) return null;
   return name;
@@ -55,6 +57,8 @@ export function normalizeWhatsapp(raw: unknown): string | null {
 /** 30 symbols without 0, 1, I, L, O or U: a code survives being read aloud. Mirrors the database's alphabet; a test pins both. */
 export const PUBLIC_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
 export const PUBLIC_CODE_PATTERN = /^HAL-[2-9A-HJKMNP-TV-Z]{5}$/;
+/** The code of a CONFIGURED contest: VOT- and the same five symbols. A HAL- code is never rewritten, and a configured contest never draws one. */
+export const CONFIGURED_PUBLIC_CODE_PATTERN = /^VOT-[2-9A-HJKMNP-TV-Z]{5}$/;
 
 /**
  * The code as a person types it: any case, with or without the hyphen, with spaces. Null when it cannot be a code (it contains a look-alike or has the
@@ -63,7 +67,7 @@ export const PUBLIC_CODE_PATTERN = /^HAL-[2-9A-HJKMNP-TV-Z]{5}$/;
 export function normalizePublicCode(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const compact = raw.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
-  return /^HAL[2-9A-HJKMNP-TV-Z]{5}$/.test(compact) ? `HAL-${compact.slice(3)}` : null;
+  return /^(HAL|VOT)[2-9A-HJKMNP-TV-Z]{5}$/.test(compact) ? `${compact.slice(0, 3)}-${compact.slice(3)}` : null;
 }
 
 // ---------------------------------------------------------------- the delivery message (composed for the operator to send BY HAND)

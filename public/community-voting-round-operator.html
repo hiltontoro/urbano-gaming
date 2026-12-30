@@ -8,33 +8,36 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/experience.css">
 <style>
   /*
-   * Halloween Community Voting, the four-category contest — the operator's station. Mobile- and tablet-first, on the same identity tokens as the rest
+   * Community Voting — the operator's station, for the historical four-category contest and for a contest configured by data. Mobile- and tablet-first, on the same identity tokens as the rest
    * of the shell. Everything shown comes from the server as plain text and is placed with textContent; this page never builds markup from data.
    * The station is for the person standing in front of the operator; the setup of the contest lives in its own tab, away from it.
    */
   :root {
     --bg-page: #0a0a0a; --bg-card: #161616; --surface-2: #1c1c1c; --ink: #f5f1e8; --muted: #a8a295; --line: #2a2a2a;
-    --halloween: #ff7a1a; --halloween-bg: rgba(255, 122, 26, 0.12); --purple: #7c3aed; --good: #4ade80; --bad: #f87171; --warn: #fbbf24; --radius: 14px;
+    --accent: var(--exp-purple-soft); --accent-bg: var(--exp-purple-bg); --purple: var(--exp-purple); --good: #4ade80; --bad: #f87171; --radius: 14px;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
   body { font-family: "Montserrat", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-page); color: var(--ink); margin: 0; padding: 0 0 calc(32px + env(safe-area-inset-bottom)); }
   button { font: inherit; color: inherit; cursor: pointer; }
   button:disabled { opacity: 0.45; cursor: not-allowed; }
-  input[type="text"], input[type="email"], input[type="search"], input[type="date"], input[type="time"], textarea, select { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 100%; font-size: 16px; min-height: 44px; }
+  input[type="datetime-local"], input[type="date"], input[type="time"] { color-scheme: dark; } /* the picker icons of the dark fields stay visible (the historical schedule form uses date and time) */
+  input[type="datetime-local"], input[type="text"], input[type="email"], input[type="search"], input[type="date"], input[type="time"], textarea, select { font: inherit; color: var(--ink); background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; width: 100%; font-size: 16px; min-height: 44px; }
   .top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; max-width: 880px; margin: 0 auto; flex-wrap: wrap; }
   .top img { width: 24px; height: 26px; }
   .top h1 { font-size: 15px; font-weight: 800; margin: 0; flex: 1; min-width: 140px; }
   .who { font-size: 12px; color: var(--muted); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .clockchip { background: var(--halloween-bg); border: 1px solid rgba(255, 122, 26, 0.5); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
+  .clockchip { background: var(--accent-bg); border: 1px solid var(--ug-glow-border); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
   nav.tabs { display: flex; gap: 6px; max-width: 880px; margin: 0 auto; padding: 0 16px 10px; }
-  nav.tabs button { flex: 1; padding: 10px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; font-weight: 700; min-height: 44px; }
-  nav.tabs button[aria-selected="true"] { background: var(--halloween-bg); border-color: var(--halloween); color: var(--halloween); }
+  nav.tabs button { flex: 1; padding: 10px 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; font-weight: 700; min-height: 44px; }
+  nav.tabs button[aria-selected="true"] { background: var(--accent-bg); border-color: var(--purple); color: var(--accent); }
   @media (max-width: 430px) { nav.tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); } nav.tabs button { min-width: 0; overflow-wrap: anywhere; } }
   main { max-width: 880px; margin: 0 auto; padding: 0 16px; }
-  .card { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card { background: var(--ug-glow-bg), var(--bg-card); border: 1px solid var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
   .card h2 { font-size: 17px; margin: 0 0 6px; }
   .card h3 { font-size: 15px; margin: 0 0 4px; }
   .card p { margin: 6px 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
@@ -42,7 +45,6 @@
   .row { display: flex; gap: 10px; align-items: center; }
   .row > * { flex: 1; }
   .btn { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-weight: 700; font-size: 14px; min-height: 44px; }
-  .btn.primary { background: var(--halloween); color: #1a0d00; border-color: var(--halloween); }
   .btn.danger { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; }
   .btn.link { background: none; border: none; color: var(--muted); text-decoration: underline; font-weight: 600; }
   .btn.small { padding: 8px 12px; min-height: 44px; font-size: 13px; }
@@ -52,16 +54,16 @@
   .msg { font-size: 14px; line-height: 1.45; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; }
   .msg.err { background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.4); color: #fecaca; }
   .msg.ok { background: rgba(74, 222, 128, 0.12); border: 1px solid rgba(74, 222, 128, 0.4); color: #bbf7d0; }
-  .msg.warn { background: rgba(251, 191, 36, 0.12); border: 1px solid rgba(251, 191, 36, 0.4); color: #fde68a; }
+  .msg.warn { background: var(--surface-2); border: 1px solid var(--purple); color: var(--ink); }
   .strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
-  .mini { background: var(--bg-card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+  .mini { background: var(--ug-glow-bg), var(--bg-card); border: 1px solid var(--ug-glow-border); border-radius: 12px; padding: 10px 12px; }
   .mini b { display: block; font-size: 13px; }
   .mini span { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .mini.open { border-color: rgba(255, 122, 26, 0.6); }
+  .mini.open { border-color: var(--purple); box-shadow: var(--ug-glow-shadow); }
   .mini.done { border-color: rgba(74, 222, 128, 0.5); }
   .chip { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 700; background: var(--surface-2); border: 1px solid var(--line); margin: 0 6px 6px 0; }
   .chip.good { color: var(--good); border-color: rgba(74, 222, 128, 0.5); }
-  .chip.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.5); }
+  .chip.warn { color: var(--ink); border-color: var(--purple); }
   .chip.bad { color: var(--bad); border-color: rgba(248, 113, 113, 0.5); }
   .codechip { display: inline-block; font-weight: 800; letter-spacing: 0.1em; font-size: 20px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
   .claimcode { font-size: 30px; font-weight: 800; letter-spacing: 0.1em; text-align: center; padding: 14px; background: var(--surface-2); border-radius: 12px; }
@@ -70,11 +72,11 @@
   .steps { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 6px; }
   .steps li { display: flex; gap: 8px; align-items: center; font-size: 14px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
   .steps li.done { color: var(--good); }
-  .steps li.current { color: var(--ink); background: var(--halloween-bg); border: 1px solid rgba(255, 122, 26, 0.5); font-weight: 700; }
+  .steps li.current { color: var(--ink); background: var(--accent-bg); border: 1px solid var(--purple); font-weight: 700; }
   .action { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-top: 10px; background: var(--surface-2); }
   .action > * + * { margin-top: 8px; }
   .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; }
-  .check input { margin-top: 3px; width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--halloween); }
+  .check input { margin-top: 3px; width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--purple); }
   .ficha { display: grid; grid-template-columns: 1fr; gap: 12px; }
   .ficha img.preview { width: 100%; max-height: 46vh; object-fit: contain; background: #000; border-radius: 12px; }
   .list-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 10px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -85,32 +87,67 @@
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
   .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
-  details.cfg { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px; margin-bottom: 14px; }
+  /* On a phone the paired fields stack: a date-time input has an intrinsic width wider than half the screen and would overflow its column, and a select would cut its text. */
+  .grid2 > * { min-width: 0; }
+  .field input[type="datetime-local"], .field select { min-width: 0; max-width: 100%; }
+  @media (max-width: 430px) { .grid2 { grid-template-columns: 1fr; } }
+  details.cfg { background: var(--ug-glow-bg), var(--bg-card); border: 1px solid var(--ug-glow-border); border-radius: var(--radius); padding: 4px 16px; margin-bottom: 14px; }
   details.cfg summary { cursor: pointer; font-weight: 700; font-size: 15px; min-height: 48px; display: flex; align-items: center; }
   details.cfg summary::before { content: "▸"; margin-right: 8px; }
   details.cfg[open] summary::before { content: "▾"; }
   details.cfg[open] summary { margin-bottom: 8px; }
-  .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
   .modal { background: var(--bg-card); border: 1px solid var(--line); border-radius: 18px 18px 0 0; width: 100%; max-width: 560px; max-height: min(94vh, calc(100dvh - 8px)); display: flex; flex-direction: column; overflow: hidden; }
   .modal-body { overflow: auto; padding: 14px 16px 8px; flex: 1 1 auto; min-height: 0; }
   .modal-body > * + * { margin-top: 8px; }
+  .contest-qr { text-align: center; }
+  .contest-qr svg { display: block; width: min(100%, 320px, 52vh); height: auto; margin: 0 auto; border-radius: 12px; }
+  .contest-qr .sub { overflow-wrap: anywhere; }
   .modal-actions { flex: 0 0 auto; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg-card); }
   .modal h2 { font-size: 17px; margin: 0; }
   .modal p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   .sub { color: var(--muted); font-size: 12px; }
+  .contest-top { max-width: 880px; margin: 0 auto; padding: 0 16px; }
+  /* gold is for a winner and nothing else */
+  .list-row.winner { background: var(--ug-win-bg); border: 1px solid var(--ug-win-border); box-shadow: var(--ug-win-shadow); border-radius: 12px; padding: 10px 12px; margin: 8px 0; }
+  .list-row.winner .grow span { color: var(--gold); font-weight: 700; }
   .hidden { display: none !important; }
   @media (min-width: 560px) { .modal-back { align-items: center; } .modal { border-radius: 18px; } .ficha { grid-template-columns: 1fr 1fr; } }
 </style>
+<link rel="stylesheet" href="/community-voting-shell.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body class="ug-site">
-<header class="top">
-  <img src="/urbano-mark.svg" alt="" width="24" height="26" />
-  <h1>Estación del concurso</h1>
-  <div class="clockchip" id="clockChip" role="timer" aria-label="Hora de Honduras"></div>
-  <div class="who" id="who"></div>
+<body class="contest-shell contest-operator ug-site">
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://www.urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button type="button" class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
 </header>
+<p class="signin-status" id="signin-status"></p>
+<div class="contest-top">
+  <div class="contest-context">
+    <a class="contest-back" id="backToAdmin" href="/admin.html">← Administración</a>
+    <div class="contest-title">
+      <h1>Estación del concurso</h1>
+      <p class="contest-name hidden" id="contestName"></p>
+    </div>
+    <div class="contest-status">
+      <div class="clockchip" id="clockChip" role="timer" aria-label="Hora del concurso"></div>
+      <div class="who" id="who"></div>
+    </div>
+  </div>
+</div>
 <nav class="tabs hidden" id="tabs" role="tablist" aria-label="Secciones">
   <button role="tab" data-tab="station" id="tabStation">Estación</button>
   <button role="tab" data-tab="tracking" id="tabTracking">Seguimiento</button>
@@ -120,39 +157,229 @@
 <main id="main"><div id="app" aria-busy="true" aria-live="polite"><div class="card" role="status"><h2>Cargando…</h2></div></div></main>
 <div id="modalRoot"></div>
 
+<script id="i18n-fallback">
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+   supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
+   language selector is hidden instead of offering a control that does nothing. */
+(function (w) {
+  "use strict";
+  var m = w.UrbanoI18n;
+  if (m && typeof m.t === "function" && typeof m.has === "function" && typeof m.locale === "function" && typeof m.getLang === "function" && typeof m.onChange === "function" && typeof m.serverMessageKey === "function") return;
+  var ES = {
+    "shell.lang.label": "Idioma",
+    "shell.lang.es": "Cambiar a español",
+    "shell.lang.en": "Cambiar a inglés",
+    "shell.brand.urbano": "URBANO — ir a urbanohn.com",
+    "shell.brand.gaming": "URBANO Gaming — inicio",
+    "shell.nav.label": "Navegación principal",
+    "shell.nav.home": "Inicio",
+    "shell.nav.play": "Jugar",
+    "shell.nav.experiences": "Experiencias",
+    "shell.nav.leaderboards": "Clasificaciones",
+    "shell.nav.rewards": "Premios",
+    "shell.footer.part": "URBANO Gaming — parte de URBANO",
+    "shell.footer.tecnomovi": "TecnoMovi — ir a tecnomovi.com",
+    "shell.footer.legal": "Términos, privacidad y reglas",
+    "home.menu.label": "Menú",
+    "home.menu.close": "Cerrar menú",
+    "auth.btn.signedOut": "Iniciar sesión / Crear cuenta",
+    "auth.btn.finish": "Terminá de crear tu cuenta",
+    "auth.btn.hi": "Hola, {name}",
+    "auth.profile.title": "Ver mi perfil",
+    "auth.signOut": "Cerrar sesión",
+    "auth.panel.aria": "Iniciar sesión o crear una cuenta",
+    "auth.login": "Iniciar sesión",
+    "auth.adminAccess": "Acceso admin",
+    "auth.close": "Cerrar",
+    "auth.login.note": "Entrá con tu correo y tu contraseña.",
+    "auth.login.firstTime": "¿Primera vez?",
+    "auth.code.hint": "El que llegó a tu correo",
+    "auth.name.again": "Otra vez",
+    "auth.name.save": "Guardar y entrar",
+    "auth.password.show": "Mostrar contraseña",
+    "auth.password.hide": "Ocultar contraseña",
+    "auth.name.passwordNote": "Elegí una contraseña para ingresar la próxima vez.",
+    "auth.name.restart": "Empezar de nuevo con un código nuevo",
+    "auth.register": "Crear cuenta",
+    "auth.method.loginNote": "Elegí cómo recibir tu código.",
+    "auth.method.registerNote": "Te enviaremos un código para confirmar que sos vos.",
+    "auth.method.email": "Correo",
+    "auth.method.phone": "Teléfono",
+    "auth.method.phoneSoon": "Teléfono — todavía no disponible",
+    "auth.method.phoneSoonTitle": "El acceso por teléfono todavía no está disponible.",
+    "auth.method.phoneSoonMsg": "El acceso por teléfono todavía no está disponible. Usá tu correo.",
+    "auth.input.emailPlaceholder": "tu@ejemplo.com",
+    "auth.input.emailAria": "Correo electrónico",
+    "auth.input.phoneAria": "Número de teléfono",
+    "auth.sendLogin": "Enviar código de acceso",
+    "auth.sendVerification": "Enviar código de verificación",
+    "auth.phoneHint": "Usá el código de país, por ejemplo +504 9999 9999.",
+    "auth.switch.toRegister": "Crear una cuenta en su lugar",
+    "auth.switch.toLogin": "Ya tengo una cuenta",
+    "auth.code.title": "Ingresá tu código",
+    "auth.code.introLoginEmail": "Si {id} tiene una cuenta, te llegará un código en breve. Puede tardar un minuto; revisá tu carpeta de spam si no lo ves.",
+    "auth.code.introLoginPhone": "Si {id} tiene una cuenta, te llegará un mensaje de texto con un código. Puede tardar un minuto.",
+    "auth.code.introRegisterEmail": "Enviamos un código a {id}. Puede tardar un minuto; revisá tu carpeta de spam si no lo ves.",
+    "auth.code.introRegisterPhone": "Enviamos un mensaje de texto con un código a {id}. Puede tardar un minuto.",
+    "auth.code.placeholder": "Código de verificación",
+    "auth.code.verify": "Verificar",
+    "auth.code.resend": "Reenviar código",
+    "auth.code.resendIn": "Reenviar código en {s} s",
+    "auth.code.otherNumber": "Usar otro número",
+    "auth.code.otherEmail": "Usar otro correo",
+    "auth.code.noCodeEmail": "¿No te llegó el código por correo? ",
+    "auth.code.noCodePhone": "¿No te llegó el código por mensaje de texto? ",
+    "auth.name.title": "Elegí tu nombre para mostrar",
+    "auth.name.note": "Así vas a aparecer en los juegos.",
+    "auth.name.placeholder": "Cómo vas a aparecer en los juegos",
+    "auth.name.aria": "Nombre para mostrar",
+    "auth.continue": "Continuar",
+    "auth.welcome.title": "Te damos la bienvenida de nuevo",
+    "auth.welcome.email": "Este correo ya tiene una cuenta, así que iniciamos tu sesión como {name}.",
+    "auth.welcome.phone": "Este número de teléfono ya tiene una cuenta, así que iniciamos tu sesión como {name}.",
+    "auth.msg.phoneEmpty": "Ingresá tu número de teléfono con el código de país, por ejemplo +504 9999 9999.",
+    "auth.msg.phoneNoCountry": "Empezá con el código de país, por ejemplo +504 9999 9999 para Honduras.",
+    "auth.msg.phoneInvalid": "Ese número de teléfono no parece válido. Usá el código de país seguido del número, por ejemplo +504 9999 9999.",
+    "auth.msg.emailEmpty": "Ingresá tu correo electrónico.",
+    "auth.msg.emailInvalid": "Eso no parece un correo electrónico. Revisalo e intentá de nuevo.",
+    "auth.msg.requestingLogin": "Solicitando tu código de acceso...",
+    "auth.msg.sendingVerification": "Enviando tu código de verificación...",
+    "auth.msg.sendingNew": "Enviando un código nuevo...",
+    "auth.msg.resentLogin": "Si existe una cuenta, te llegará un código nuevo. Los códigos anteriores ya no funcionan.",
+    "auth.msg.resentRegister": "Te llegará un código nuevo. Los códigos anteriores ya no funcionan.",
+    "auth.msg.codeEmptyPhone": "Ingresá el código de tu mensaje de texto.",
+    "auth.msg.codeEmptyEmail": "Ingresá el código de tu correo.",
+    "auth.msg.verifying": "Verificando...",
+    "auth.msg.incompleteLogin": "Encontramos tu acceso pero no una cuenta terminada. Elegí un nombre para mostrar para terminarla.",
+    "auth.msg.lastStep": "Un último paso para terminar de crear tu cuenta.",
+    "auth.msg.nameEmpty": "Ingresá un nombre para mostrar.",
+    "auth.msg.saving": "Guardando...",
+    "auth.err.rateLimited": "Demasiadas solicitudes. Esperá {seconds} segundos e intentá de nuevo.",
+    "auth.err.rateLimitedUnknown": "Hay demasiadas solicitudes de acceso. Intentá más tarde; no hace falta cambiar tus datos.",
+    "auth.err.codeInvalid": "Ese código no es válido o venció. Revisá el código o pedí uno nuevo.",
+    "auth.err.signupClosed": "Por ahora no se pueden crear cuentas nuevas.",
+    "auth.err.phoneUnavailable": "El acceso por teléfono no está disponible en este momento.",
+    "auth.err.phoneUnavailableYet": "El acceso por teléfono todavía no está disponible.",
+    "auth.err.invalidPhone": "Ese número de teléfono no se puede usar.",
+    "auth.err.invalidEmail": "Ese correo electrónico no se puede usar.",
+    "auth.err.network": "No pudimos conectarnos con el servidor. Revisá tu conexión e intentá de nuevo.",
+    "auth.err.unknown": "Algo salió mal. Intentá de nuevo.",
+    "auth.err.notSignedIn": "No iniciaste sesión.",
+    "auth.err.identityChanged": "Tu sesión cambió. Intentá de nuevo.",
+    "auth.err.profileFailed": "No se pudo completar el perfil.",
+    "auth.srv.nameEmpty": "El nombre para mostrar no puede estar vacío.",
+    "auth.srv.nameTooLong": "El nombre para mostrar no puede superar los 40 caracteres.",
+    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.",
+    "auth.link.retry": "Iniciar sesión",
+    "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación."
+  };
+  var SERVER = {};
+  function own(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
+  function t(key, vars) {
+    var template = own(ES, key) ? ES[key] : key;
+    return String(template).replace(/\{(\w+)\}/g, function (whole, name) {
+      if (!vars || !own(vars, name)) return whole;
+      var value = vars[name];
+      if (value && typeof value === "object" && typeof value.$t === "string") return t(value.$t);
+      return value === null || value === undefined ? "" : String(value);
+    });
+  }
+  w.UrbanoI18n = {
+    fallback: true,
+    STORAGE_KEY: "urbano.lang",
+    DEFAULT_LANG: "es",
+    LANGS: ["es"],
+    getLang: function () { return "es"; },
+    setLang: function () { return false; },
+    t: t,
+    has: function (key) { return own(ES, key); },
+    locale: function () { return "es-HN"; },
+    serverMessageKey: function (message) { return own(SERVER, message) ? SERVER[message] : null; },
+    onChange: function () { return function () {}; },
+    apply: function () {},
+    dictionary: function () { return { es: ES, en: {} }; }
+  };
+  var groups = w.document.querySelectorAll(".lang-switch");
+  for (var i = 0; i < groups.length; i++) { groups[i].hidden = true; groups[i].style.display = "none"; }
+})(window);
+</script>
 <script src="/urbanoAuth.js"></script>
+<script>
+  if (typeof UrbanoAuth !== "undefined") UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"), { accountLink: document.getElementById("account-link") });
+</script>
+<script src="/triviaScreenQr.js"></script>
+<script src="/roomShare.js"></script>
 <script src="/communityVotingRound.js"></script>
 <script src="/communityVotingRoundOperator.js"></script>
+<script src="/communityVotingPerformanceCard.js"></script>
 <script>
 (() => {
   "use strict";
   const Op = CommunityVotingOperator;
   const R = CommunityVotingRound;
-  const KEYS = Op.CATEGORY_KEYS;
-  const NAMES = { MOST_ELABORATE: "Más Elaborado", SEXIEST: "Más Sexy", BEST_GROUP: "Dúo o Grupo", FUNNIEST: "Más Divertido" };
-  const PROMPTS = {
+  // The categories of the contest this page is operating: the four historical keys for a historical contest, or the keys the server generated for a contest
+  // configured by data (kept with the contest's keys, with each category's shown name). Nothing here knows a category by its name.
+  const LEGACY_NAMES = { MOST_ELABORATE: "Más Elaborado", SEXIEST: "Más Sexy", BEST_GROUP: "Dúo o Grupo", FUNNIEST: "Más Divertido" };
+  const LEGACY_PROMPTS = {
     MOST_ELABORATE: "Elegí el disfraz más elaborado. Podés cambiar tu voto hasta que cierre la votación.",
     SEXIEST: "Elegí el disfraz más sexy. Podés cambiar tu voto hasta que cierre la votación.",
     BEST_GROUP: "Elegí el mejor disfraz en grupo. Podés cambiar tu voto hasta que cierre la votación.",
     FUNNIEST: "Elegí el disfraz más chistoso. Podés cambiar tu voto hasta que cierre la votación.",
   };
+  const keysOf = () => Op.categoryOrder(state.keys);
+  const isConfigured = () => Op.isConfiguredContest(state.keys);
+  const Card = CommunityVotingPerformanceCard;
+  const nameOf = (k) => (state.keys && state.keys.names && state.keys.names[k]) || LEGACY_NAMES[k] || "Categoría";
+  // A configured contest sends no prompt when a category opens: the server uses the one in the category's definition.
+  const promptOf = (k) => (isConfigured() ? undefined : LEGACY_PROMPTS[k]);
   const app = document.getElementById("app");
   const who = document.getElementById("who");
   const tabsEl = document.getElementById("tabs");
   const modalRoot = document.getElementById("modalRoot");
   const clockChip = document.getElementById("clockChip");
   const store = (() => { try { return window.localStorage; } catch (e) { return { getItem: () => null, setItem: () => {}, removeItem: () => {} }; } })();
-  const fetchImpl = (...a) => window.fetch(...a);
-  const token = () => UrbanoAuth.getAccessToken();
+  // The library asks for the token the moment a request is made and sends it afterwards. The context travels with that ask: if the person changed while the
+  // read was waiting (the Auth client can queue it behind a refresh or another tab), the read never settles, so the request is never sent — not even in the new
+  // context, under the new person's token (fetchImpl alone could not see it: it only knows the context when the request is finally handed to fetch).
+  const token = () => {
+    const run = contextRun;
+    const never = () => new Promise(() => {});
+    return Promise.resolve(UrbanoAuth.getAccessToken()).then((t) => (run === contextRun ? t : never()), (err) => { if (run === contextRun) throw err; return never(); });
+  };
   const WORKSPACE_KEY = "cv:operator:workspaces:v1";
   let workspaces = Op.parseWorkspace(store.getItem(WORKSPACE_KEY), store.getItem(Op.STORE_KEY));
+  // contextRun counts the contexts this page has been in: a contest, for a person. Another contest, or another person, is a new one.
   let contextRun = 0;
+  let recoverySeq = 0;
+  let undoRestore = null; // while a restored copy is being checked: puts the saved contest back, so a change of person cannot leave the candidate as the live keys
+  let exporting = false; // while the server is being asked whether a copy of the keys may be made (see «Guardar copia»)
+  function newContext() { contextRun++; refreshing = false; exporting = false; }
+  // Every request is made in the context that is current when it is sent. An answer that arrives after the context changed (another person signed in or
+  // out, another contest was chosen) is DROPPED unread — its promise never settles — so it never reaches the code that was waiting for it: nothing the previous
+  // person asked for can write to this screen, and nothing it was in the middle of can go on asking in someone else's name. The flags such code had set
+  // (busy, refreshing) are released by newContext() and the identity reset, not by the code that will now never resume.
+  const fetchImpl = (...args) => {
+    const run = contextRun;
+    const dropped = () => new Promise(() => {});
+    const current = (promise) => promise.then((value) => (run === contextRun ? value : dropped()), (err) => { if (run === contextRun) throw err; return dropped(); });
+    return current(window.fetch(...args)).then((response) => ({
+      status: response.status, ok: response.ok, headers: response.headers,
+      json: () => current(response.json()), text: () => current(response.text()), blob: () => current(response.blob()),
+    }));
+  };
 
   const state = {
-    auth: { status: "unauthenticated", email: "" }, authStep: "email", email: "", code: "", name: "",
+    auth: { status: "unauthenticated", email: "", authUserId: "" }, identityPending: false, authStep: "email", email: "", code: "", name: "",
     keys: Op.parseKeys(store.getItem(Op.STORE_KEY)), publicInfo: null, overviews: {}, loadedOnce: false,
-    tab: "station", search: "", found: null, work: null, previews: {}, claims: {}, memberClaims: {}, delivery: null,
-    form: { ...Op.EVENT_PLAN, confirmed: false }, setupLog: [],
+    tab: "station", search: "", found: null, work: null, previews: {}, recovery: {}, claims: {}, memberClaims: {}, typedCodes: {}, delivery: null, preparationUncertain: {},
+    // captures still waiting for the server's answer, in MEMORY only (never storage): { entryId: { captureId, expectedPhotoId, full, thumb, preview } }
+    captures: {},
+    // a contest of performances: the card being written for each candidacy ({ name, title, redo }) and the last song typed (a redone card repeats it), in MEMORY only
+    cards: {}, cardTitles: {},
+    // the historical contest's per-category schedule form (it is only EDITED here; nothing is preloaded) and the configured contest's own state
+    form: { date: "", registrationOpens: "", registrationCloses: "", votingOpens: "", votingCloses: "", confirmed: false }, setupLog: [],
+    draft: null, cfg: null, sched: null, schedPreview: null, schedNeedsReview: false, cfgEdit: null,
     busy: false, error: null, notice: null, serverNow: null, fetchedAt: 0,
   };
 
@@ -175,7 +402,12 @@
     }
     return el;
   }
-  const say = (code) => Op.describeError(code);
+  // what this contest's entries are made of — photographs or the cards of performances — decides the words of everything the operator reads
+  const media = () => Op.entryMediaOf(state.publicInfo, state.cfg);
+  // a configured contest says what its entries are made of in its first answers: until one arrives the page does not guess (it would show a camera for a card)
+  const mediaKnown = () => !isConfigured() || !!state.publicInfo || !!state.cfg;
+  const SW = () => Op.stationWords(media());
+  const say = (code) => Op.describeError(code, media());
   const step = () => R.identityStep(state.auth.status);
   const saveKeys = () => { try {
     if (state.keys) { workspaces = Op.rememberContest(workspaces, state.keys); store.setItem(Op.STORE_KEY, JSON.stringify(state.keys)); }
@@ -186,14 +418,14 @@
     const c = state.keys && state.keys.categories[key];
     return c ? Op.buildOperatorApi(fetchImpl, token, () => c.hostToken, c.instanceId) : null;
   };
-  const anyKey = () => (state.keys ? KEYS.find((k) => state.keys.categories[k]) : null);
+  const anyKey = () => (state.keys ? keysOf().find((k) => state.keys.categories[k]) : null);
   const overviewOf = (key) => state.overviews[key] || null;
   const entryOf = (key, entryId) => ((overviewOf(key) || {}).entries || []).find((e) => e.entryId === entryId) || null;
-  const keyOfInstance = (instanceId) => KEYS.find((k) => state.keys && state.keys.categories[k] && state.keys.categories[k].instanceId === instanceId) || null;
+  const keyOfInstance = (instanceId) => keysOf().find((k) => state.keys && state.keys.categories[k] && state.keys.categories[k].instanceId === instanceId) || null;
   const fail = (r) => {
     const code = r && r.json && r.json.code;
     state.error = say(code);
-    if (code === "AUTHENTICATION_REQUIRED") state.auth = { status: "unauthenticated", email: state.auth.email };
+    if (code === "AUTHENTICATION_REQUIRED") state.auth = { status: "unauthenticated", email: state.auth.email, authUserId: "" };
   };
 
   function confirmModal(title, body, confirmLabel, onConfirm, danger) {
@@ -209,10 +441,10 @@
 
   // ---- reading the whole contest -----------------------------------------------------------------------------------------------
 
-  async function refreshAll() {
+  async function refreshAll(persistKeys = true) {
     if (!state.keys) return;
     const currentKeys = state.keys, run = contextRun;
-    const keys = KEYS.filter((k) => state.keys.categories[k]);
+    const keys = keysOf().filter((k) => state.keys.categories[k]);
     const results = await Promise.all(keys.map((k) => apiFor(k).overview()));
     if (run !== contextRun || currentKeys !== state.keys) return;
     let denied = null;
@@ -220,34 +452,50 @@
       if (r.status === 200) state.overviews[keys[i]] = r.json;
       else if (!denied && r.status !== 0) denied = r;
     });
+    pruneRecovered();
     if (state.keys.contestId) {
       const info = await Op.buildSetupApi(fetchImpl, token).contest(state.keys.contestId);
       if (run !== contextRun || currentKeys !== state.keys) return;
-      if (info.status === 200) {
+      if (info.status === 200 && info.json) {
         state.publicInfo = info.json; state.serverNow = info.json.serverNow; state.fetchedAt = performance.now();
-        if (info.json.mode === "LIVE" || info.json.mode === "REHEARSAL") { state.keys.mode = info.json.mode; saveKeys(); }
+        if (info.json.mode === "LIVE" || info.json.mode === "REHEARSAL") { state.keys.mode = info.json.mode; if (persistKeys) saveKeys(); }
         const first = info.json.categories && info.json.categories[0];
-        if (!state.loadedOnce && first && first.registrationOpensAt && first.contestantCutoffAt && first.votingOpensAt && first.votingClosesAt) {
+        if (!isConfigured() && !state.loadedOnce && first && first.registrationOpensAt && first.contestantCutoffAt && first.votingOpensAt && first.votingClosesAt) {
           state.form = { date: Op.fromEventInstant(first.registrationOpensAt).date, registrationOpens: Op.fromEventInstant(first.registrationOpensAt).time,
             registrationCloses: Op.fromEventInstant(first.contestantCutoffAt).time, votingOpens: Op.fromEventInstant(first.votingOpensAt).time,
             votingCloses: Op.fromEventInstant(first.votingClosesAt).time, confirmed: !first.tentative };
         }
       }
     }
+    if (isConfigured() && run === contextRun && currentKeys === state.keys && !denied) {
+      const key = anyKey();
+      const cfg = key ? await apiFor(key).config() : null;
+      if (run !== contextRun || currentKeys !== state.keys) return;
+      if (cfg && cfg.status === 200 && cfg.json && cfg.json.contest) adoptDefinition(cfg.json.contest, persistKeys);
+    }
     state.loadedOnce = true;
     if (denied) fail(denied);
     else if (state.error && /conexión/.test(state.error)) state.error = null;
+    return results.every((r) => r.status === 200);
   }
 
   let refreshing = false;
   async function refreshAndRender() {
-    if (refreshing) return;
+    if (refreshing || state.busy) return;
     refreshing = true;
     try { await refreshAll(); } finally { refreshing = false; }
     render();
   }
-  setInterval(() => { if (!document.hidden && step() === "READY" && state.keys && !state.busy && !busyEditing()) refreshAndRender(); }, 12000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && state.keys) refreshAndRender(); });
+  setInterval(() => {
+    if (document.hidden) return;
+    if (state.identityPending) { if (lookOverdue()) afterIdentity(); return; } // the component's follow-up never came: ask who is signed in
+    if (step() === "READY" && state.keys && !state.busy && !busyEditing()) refreshAndRender();
+  }, 12000);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    if (state.identityPending) { if (lookOverdue()) afterIdentity(); return; }
+    if (state.keys) refreshAndRender();
+  });
   /** A background refresh never rebuilds the page under a hand that is typing. */
   function busyEditing() {
     const a = document.activeElement;
@@ -256,23 +504,48 @@
 
   function tickClock() {
     const now = state.serverNow ? new Date(Date.parse(state.serverNow) + (performance.now() - state.fetchedAt)).toISOString() : new Date().toISOString();
-    clockChip.textContent = `${R.formatEventTime(now)} · Honduras`;
+    // The clock is the CONTEST's: a configured contest's zone, the draft's zone while one is being created, and the historical contest's own zone for it.
+    // With no contest at all there is no zone to tell the time in, and the chip says nothing rather than naming one.
+    const zone = isConfigured() ? (state.cfg && state.cfg.timeZone) || (state.keys && state.keys.timeZone) : !state.keys && state.draft ? state.draft.zone : "";
+    const historical = !!state.keys && !isConfigured();
+    clockChip.setAttribute("aria-label", historical ? "Hora de Honduras" : "Hora del concurso");
+    clockChip.textContent = zone ? Op.clockText(now, zone) : historical ? `${R.formatEventTime(now)} · Honduras` : "";
   }
   setInterval(tickClock, 15000);
 
   // ---- identity ------------------------------------------------------------------------------------------------------------------
 
-  async function refreshAuth() {
-    try { const s = await UrbanoAuth.getState(); state.auth = { status: (s && s.status) || "unauthenticated", email: (s && s.email) || "" }; }
+  let identitySeq = 0;
+  let identityLookAt = 0; // when the look that may still end the wait began (0: none since the change)
+  const lookOverdue = () => Date.now() - identityLookAt > 15000;
+  /**
+   * Reads who is signed in and shows it. With a `seq` (a look made after a change) the answer counts only if no newer look has begun meanwhile.
+   * A session that is open but whose account cannot be read is its own state: no sign-in form is offered over it.
+   */
+  async function refreshAuth(seq) {
+    let next;
+    try { const s = await UrbanoAuth.getState(); next = { status: (s && s.status) || "unauthenticated", email: (s && s.email) || "", authUserId: (s && s.authUserId) || "" }; }
     catch (e) {
-      let token = null;
-      try { token = await UrbanoAuth.getAccessToken(); } catch (x) { /* no usable session */ }
-      state.auth = { status: token ? "unverified" : "unauthenticated", email: "" };
+      let open = null;
+      try { open = await UrbanoAuth.getAccessToken(); } catch (x) { /* no usable session */ }
+      next = { status: open ? "unverified" : "unauthenticated", email: "", authUserId: "" };
     }
+    if (seq !== undefined && seq !== identitySeq) return false; // a newer look took over: this answer is about somebody who may no longer be signed in
+    state.auth = next;
+    return true;
   }
   async function afterIdentity() {
-    await refreshAuth();
-    if (step() === "READY") await refreshAll();
+    const seq = ++identitySeq;
+    identityLookAt = Date.now();
+    try {
+      if (!(await refreshAuth(seq))) return;
+      if (step() === "READY") await refreshAll();
+    } catch (err) {
+      // Who is signed in is known; what could not be read is read again by the next refresh. The wait must end all the same.
+      if (seq === identitySeq) state.error = say("NETWORK");
+    }
+    if (seq !== identitySeq) return;
+    state.identityPending = false;
     render();
   }
 
@@ -281,6 +554,43 @@
     return h("section", { class: "card stack", id: "stepUnverified" },
       h("p", { text: "No pudimos comprobar tu cuenta. Tu sesión sigue abierta." }),
       h("button", { class: "btn primary", id: "retryIdentity", text: "Reintentar", onclick: async () => { state.error = null; await afterIdentity(); } }));
+  }
+
+  // ---- the signed-in person changes under the page --------------------------------------------------------------------------------------
+  // Another tab signed out, or signed in as somebody else. The identity component says so synchronously, before it looks anything up (onIdentityReset): from
+  // that moment nothing that belonged to the previous person stays here — not on screen, not in memory, not on its way — and nothing is looked up for the new
+  // one until the component has said who they are (onIdentityChange). The server then decides what they may see, and a photograph comes back only if they ask
+  // for it. A token refresh of the SAME person is neither event: the work in hand goes on, with the renewed token.
+  function forgetPerson() {
+    state.captures = {}; state.cards = {}; state.cardTitles = {}; state.cfg = null; state.cfgEdit = null; state.schedPreview = null; state.schedNeedsReview = false;
+    state.sched = null; state.draft = null; state.form = emptyForm(); state.loadedOnce = false; // nothing typed and not saved stays for the next operator
+    state.previews = {};
+    discardRecovered();
+    state.preparationUncertain = {};
+    state.overviews = {};
+    state.work = null; state.found = null; state.search = ""; state.delivery = null;
+    state.claims = {}; state.memberClaims = {}; state.typedCodes = {};
+    state.error = null; state.notice = null;
+    state.email = ""; state.name = ""; state.code = ""; state.authStep = "email"; // what was typed into this page's own sign-in form
+    state.tab = "station";
+    for (const k of Object.keys(resultCache)) delete resultCache[k];
+  }
+  function onIdentityReset() {
+    if (undoRestore) { const undo = undoRestore; undoRestore = null; undo(); } // a copy that was being checked is never left as the live keys
+    newContext(); // every request already on its way was made for the previous person: its answer is dropped unread (see fetchImpl)
+    identitySeq++; // and a look at who is signed in that started before the change cannot end the wait: only one made after it can
+    identityLookAt = 0;
+    forgetPerson();
+    state.busy = false;
+    state.auth = { status: "unauthenticated", email: "", authUserId: "" };
+    state.identityPending = true;
+    modalRoot.textContent = "";
+    render();
+  }
+  function onIdentityChanged(next) {
+    // The same person again (a repeated state, a token refresh that was reported anyway) is not a change: whatever is in progress is kept.
+    if (!state.identityPending && next && next.status === state.auth.status && (next.authUserId || "") === state.auth.authUserId) return;
+    afterIdentity();
   }
 
   function renderSignIn() {
@@ -292,10 +602,11 @@
       const name = h("input", { type: "text", id: "displayName", maxlength: "30", placeholder: "Tu nombre", "aria-label": "Tu nombre", value: state.name });
       return h("section", { class: "card stack", id: "stepProfile" }, h("h2", { text: "Completá tu perfil" }), h("p", { text: R.PROFILE_NOTICE }), name,
         h("button", { class: "btn primary", id: "saveProfile", disabled: state.busy, text: "Guardar y continuar", onclick: async () => {
+          const run = contextRun;
           state.busy = true; state.name = name.value; render();
           const r = await UrbanoAuth.completeProfile(name.value.trim());
           state.busy = false;
-          if (r.status === "error") { state.error = r.kind === "name_taken" || r.kind === "name_invalid" ? r.message : "No pudimos guardar el perfil. Revisá el nombre."; render(); return; }
+          if (r.status === "error") { if (run !== contextRun) return; state.error = r.kind === "name_taken" || r.kind === "name_invalid" ? r.message : "No pudimos guardar el perfil. Revisá el nombre."; render(); return; }
           await afterIdentity();
         } }));
     }
@@ -303,16 +614,21 @@
       h("h2", { text: "Entrá con tu correo" }), h("p", { text: "Esta página es solo para el operador del concurso." }),
       state.authStep === "email"
         ? [email, h("button", { class: "btn primary", id: "sendEmail", disabled: state.busy, text: "Enviar código al correo", onclick: async () => {
+            const run = contextRun;
             state.busy = true; state.email = email.value.trim(); state.error = null; render();
             const r = await UrbanoAuth.requestOtp(state.email);
+            if (run !== contextRun) return; // another tab changed the person while the code was being asked for: this answer is not for this screen
             state.busy = false;
             if (r.status === "sent") { state.authStep = "code"; state.notice = "Te enviamos un código."; } else state.error = say("INVALID_REQUEST");
             render();
           } })]
         : [h("p", { text: `Código enviado a ${state.email}` }), code, h("button", { class: "btn primary", id: "verifyEmail", disabled: state.busy, text: "Verificar y entrar", onclick: async () => {
+            const run = contextRun;
             state.busy = true; state.code = code.value.trim(); state.error = null; render();
             // Another tab may have signed in since this form was drawn: an open session is never replaced here.
-            await refreshAuth();
+            const applied = await refreshAuth(identitySeq);
+            if (run !== contextRun) return;
+            if (!applied) { state.busy = false; render(); return; } // a newer look at who is signed in took over
             if (state.auth.status !== "unauthenticated") { state.busy = false; state.authStep = "email"; state.code = ""; await afterIdentity(); return; }
             const r = await UrbanoAuth.verifyOtp(state.email, state.code);
             state.busy = false;
@@ -320,10 +636,10 @@
               // The code was accepted, so it is never called wrong here: the account is read again, and if it still cannot be, that is said.
               state.authStep = "email"; state.code = ""; state.notice = null;
               await afterIdentity();
-              if (step() === "SIGN_IN") { state.error = "Tu código fue aceptado, pero no pudimos cargar tu perfil. Recargá la página para continuar."; render(); }
+              if (!state.identityPending && step() === "SIGN_IN") { state.error = "Tu código fue aceptado, pero no pudimos cargar tu perfil. Recargá la página para continuar."; render(); }
               return;
             }
-            if (r.status === "error") { state.error = "El código no es correcto o ya venció."; render(); return; }
+            if (r.status === "error") { if (run !== contextRun) return; state.error = "El código no es correcto o ya venció."; render(); return; }
             state.authStep = "email"; state.code = ""; state.notice = null;
             await afterIdentity();
           } }), h("button", { class: "btn link", text: "Usar otro correo", onclick: () => { state.authStep = "email"; state.notice = null; render(); } })]);
@@ -342,12 +658,12 @@
   }
 
   function stripCards() {
-    return h("div", { class: "strip", id: "strip" }, KEYS.map((k) => {
+    return h("div", { class: "strip", id: "strip" }, keysOf().map((k) => {
       const ov = overviewOf(k);
-      const r = ov ? Op.categoryReadiness(ov) : null;
+      const r = ov ? Op.categoryReadiness(ov, media()) : null;
       const label = ov ? Op.categoryPhaseLabel(ov) : state.keys && state.keys.categories[k] ? "Cargando…" : "Sin crear";
       return h("div", { class: `mini${ov && ov.opened && !ov.closed ? " open" : ""}${ov && ov.published ? " done" : ""}`, "data-category": k },
-        h("b", { text: NAMES[k] }), h("span", { text: label }), r ? h("span", { text: `${r.ready} lista${r.ready === 1 ? "" : "s"} · ${r.pending.length} por completar` }) : null);
+        h("b", { text: nameOf(k) }), h("span", { text: label }), r ? h("span", { text: `${r.ready} lista${r.ready === 1 ? "" : "s"} · ${r.pending.length} por completar` }) : null);
     }));
   }
 
@@ -367,21 +683,22 @@
   }
 
   function attend(categoryKey, entryId) {
+    discardRecovered();
     state.work = { categoryKey, entryId };
     state.delivery = null;
   }
 
   function renderSearchCard() {
-    const input = h("input", { type: "search", id: "codeSearch", autocomplete: "off", autocapitalize: "characters", placeholder: "Código, por ejemplo HAL-K7M2Q", "aria-label": "Buscar un código", value: state.search });
+    const input = h("input", { type: "search", id: "codeSearch", autocomplete: "off", autocapitalize: "characters", placeholder: isConfigured() ? "Código, por ejemplo VOT-K7M2Q" : "Código, por ejemplo HAL-K7M2Q", "aria-label": "Buscar un código", value: state.search });
     input.addEventListener("input", () => { state.search = input.value; });
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); state.search = input.value; runSearch(); } });
     const f = state.found;
     return h("section", { class: "card stack", id: "searchCard" },
       h("h2", { text: "Buscar código" }),
-      h("p", { text: "La persona te dice o te muestra su código. Escribilo para abrir su candidatura." }),
+      h("p", { text: SW().openByCode }),
       h("div", { class: "searchbox" }, input, h("button", { class: "btn primary", id: "searchGo", text: "Buscar", onclick: () => { state.search = input.value; runSearch(); } })),
       f && f.loading ? h("p", { role: "status", text: "Buscando…" }) : null,
-      f && f.valid === false ? h("div", { class: "msg err", role: "alert", id: "searchBad", text: "Ese código no es válido. Los códigos se ven así: HAL-K7M2Q (no llevan 0, 1, I, L, O ni U)." }) : null,
+      f && f.valid === false ? h("div", { class: "msg err", role: "alert", id: "searchBad", text: `Ese código no es válido. Los códigos se ven así: ${isConfigured() ? "VOT-K7M2Q" : "HAL-K7M2Q"} (no llevan 0, 1, I, L, O ni U).` }) : null,
       f && f.valid === true && !f.candidacy ? h("div", { class: "msg warn", role: "status", id: "searchMissing", text: "No encontramos ese código en este concurso. Revisalo con la persona." }) : null);
   }
 
@@ -390,39 +707,180 @@
     const w = state.work;
     if (!w) return null;
     const e = entryOf(w.categoryKey, w.entryId);
-    if (!e) return h("section", { class: "card", id: "workCard" }, h("p", { text: "Cargando la candidatura…" }));
+    if (!e) return h("section", { class: "card", id: "workCard" }, h("p", { text: SW().loadingEntry }));
     const api = apiFor(w.categoryKey);
     const ov = overviewOf(w.categoryKey);
     const cur = Op.currentStep(e);
     const done = !cur && Op.isReady(e);
-    const steps = Op.stationSteps(e);
+    const steps = Op.stationSteps(e, media());
     const parts = [
-      h("div", { class: "row" }, h("div", null, h("h2", { id: "workName", text: Op.entryTitle(e) }), h("p", { text: `${NAMES[w.categoryKey]}${e.kind === "GROUP" ? " · grupo" : ""}` })),
+      h("div", { class: "row" }, h("div", null, h("h2", { id: "workName", text: Op.entryTitle(e) }), h("p", { text: `${nameOf(w.categoryKey)}${e.kind === "GROUP" ? " · grupo" : ""}` })),
         h("div", null, e.publicCode ? h("span", { class: "codechip", id: "workCode", text: e.publicCode }) : null)),
       h("div", null, chipsFor(e)),
       ov && ov.opened ? h("div", { class: "msg warn", role: "status", text: "La votación de esta categoría ya abrió: la preparación quedó cerrada." }) : null,
-      h("ol", { class: "steps", id: "workSteps" }, steps.map((s) => h("li", { class: s.state, "data-step": s.key, text: `${s.state === "done" ? "✓ " : ""}${s.label}` }))),
+      h("details", { class: "cfg", id: "workProgress" },
+        h("summary", { text: done ? "Ver preparación completada" : "Ver detalle de preparación" }),
+        h("ol", { class: "steps", id: "workSteps" }, steps.map((s) => h("li", { class: s.state, "data-step": s.key, text: `${s.state === "done" ? "✓ " : ""}${s.label}` })))),
     ];
     if (!(ov && ov.opened) && !e.withdrawn) parts.push(renderStepAction(w, e, api, cur));
-    if (done) parts.push(h("div", { class: "msg ok", role: "status", id: "workDone", text: "Esta candidatura está completa y es pública." }));
+    if (done) parts.push(h("div", { class: "msg ok", role: "status", id: "workDone", text: SW().workDone }));
+    if (media() === "PERFORMANCE" && Op.hasImage(e) && !(ov && ov.opened) && !e.withdrawn) parts.push(h("p", { class: "sub", id: "renameLocked", text: Op.CARD_WORDS.renameLocked }));
     if (e.selfRegistered && Op.isReady(e)) parts.push(renderDelivery(w, e, api));
     if (e.kind === "GROUP" && !(ov && ov.opened)) parts.push(renderMembers(w, e, api));
     parts.push(h("div", { class: "btnrow" },
-      !(ov && ov.opened) ? h("button", { class: "btn small", id: "renameBtn", text: "Corregir nombre", onclick: () => renameModal(w, e, api) }) : null,
-      !e.withdrawn ? h("button", { class: "btn small danger", id: "removeBtn", text: e.media === "NONE" && !ov.opened ? "Quitar candidatura" : "Retirar candidatura", onclick: () => removeEntryModal(w, e, api, ov) }) : null,
-      h("button", { class: "btn small", id: "closeWork", text: "Cerrar esta ficha", onclick: () => { state.work = null; state.delivery = null; render(); } })));
+      !(ov && ov.opened) && !(media() === "PERFORMANCE" && Op.hasImage(e)) ? h("button", { class: "btn small", id: "renameBtn", text: "Corregir nombre", onclick: () => renameModal(w, e, api) }) : null,
+      // a card carries the name in its pixels: once there is one, the name is changed by making the card again (and the person accepts the text again)
+      !(ov && ov.opened) && !e.withdrawn && media() === "PERFORMANCE" && Op.hasImage(e)
+        ? h("button", { class: "btn small", id: "redoCardBtn", disabled: state.busy, text: Op.CARD_WORDS.redoOpen, onclick: () => { state.cards[e.entryId] = { name: e.publicName || "", title: state.cardTitles[e.entryId] || "", redo: true }; render(); } }) : null,
+      !e.withdrawn ? h("button", { class: "btn small danger", id: "removeBtn", text: e.media === "NONE" && !ov.opened ? SW().removeEntry : SW().withdrawEntry, onclick: () => removeEntryModal(w, e, api, ov) }) : null,
+      h("button", { class: "btn small", id: "closeWork", text: "Cerrar esta ficha", onclick: () => { discardRecovered(); state.work = null; state.delivery = null; render(); } })));
     return h("section", { class: "card stack", id: "workCard" }, parts);
   }
 
   async function act(label, fn) {
     if (state.busy) return;
+    const preparationKey = state.work && ["consent-and-publish", "approve", "reject"].includes(label) ? state.work.entryId : null;
     state.busy = true; state.error = null; state.notice = null; render();
-    try { await fn(); } finally { state.busy = false; }
-    await refreshAll();
+    try { await fn(); }
+    catch (err) { state.error = SW().actFailed; }
+    finally {
+      // Re-read before allowing another act: consent and publication are separate server writes.
+      try {
+        const fresh = await refreshAll();
+        if (preparationKey) state.preparationUncertain[preparationKey] = !fresh;
+      }
+      catch (err) {
+        if (preparationKey) state.preparationUncertain[preparationKey] = true;
+        state.error = "No pudimos actualizar el estado. Recargá antes de reintentar para evitar repetir una acción.";
+      }
+      finally { state.busy = false; render(); }
+    }
+  }
+
+  // ---- the photograph being reviewed -------------------------------------------------------------------------------------------------
+  // Nobody is asked to accept, and nobody may publish, a photograph that was not looked at. The picture this page shows of a PENDING photograph is the one it
+  // took and uploaded itself or — only when the operator asks for it, with the person still there — the THUMBNAIL of the SAME photograph that the server hands
+  // to the designated operator while that photograph is pending («Recuperar foto para revisión»; the public route serves approved photographs only). Either
+  // way it is a record { photoId, url, status } bound to the photoId the picture belongs to. It counts only while the server still says that photograph is
+  // the current one and only once the picture has loaded. A recovered picture lives in THIS page's memory alone — never in storage, a URL or a file — and is
+  // dropped when the photograph, the candidacy, the category, the contest or the session changes; an answer that arrives after any of those is thrown away.
+  // Recovering consents, approves and publishes nothing: the server re-checks the current photograph again at consent and at approval.
+  const previewFor = (e) => {
+    const p = e ? state.previews[e.entryId] : null;
+    return p && typeof e.photoId === "string" && e.photoId && p.photoId === e.photoId ? p : null;
+  };
+  const reviewable = (e) => { const p = previewFor(e); return !!p && p.status === "loaded"; };
+
+  /** Everything recovered, and every recovery under way, is forgotten: the candidacy, the category, the contest or the session may no longer be the one it was for. */
+  function discardRecovered() {
+    state.captures = {}; // what was captured and not yet confirmed lives in this page's memory only, for THIS candidacy and THIS session
+    state.cards = {};
+    for (const id of Object.keys(state.previews)) if (state.previews[id] && state.previews[id].recovered) delete state.previews[id];
+    state.recovery = {};
+    recoverySeq++;
+  }
+  /** A recovered picture (or a recovery under way) counts only for the entry's CURRENT photograph, while it is still pending and the preparation is open. */
+  function recoverable(entryId, photoId) {
+    for (const k of keysOf()) {
+      const ov = overviewOf(k);
+      const e = ov && (ov.entries || []).find((x) => x.entryId === entryId);
+      if (e) return !ov.opened && !e.withdrawn && e.photoId === photoId && (e.media === "PENDING_CONSENT" || e.media === "PENDING_REVIEW");
+    }
+    return false;
+  }
+  function pruneRecovered() {
+    for (const id of Object.keys(state.previews)) if (state.previews[id] && state.previews[id].recovered && !recoverable(id, state.previews[id].photoId)) delete state.previews[id];
+    for (const id of Object.keys(state.recovery)) if (!recoverable(id, state.recovery[id].photoId)) delete state.recovery[id];
+  }
+  /** The ONE request of a recovery, made only from the operator's own tap. Nothing it answers is trusted before it is checked against what is open NOW. */
+  async function recoverPhoto(w, e, api) {
+    const entryId = e.entryId, photoId = e.photoId, categoryKey = w.categoryKey;
+    if (state.busy || typeof photoId !== "string" || !photoId) return;
+    if (state.recovery[entryId] && state.recovery[entryId].status === "loading") return;
+    const run = contextRun, keys = state.keys, work = state.work, seq = ++recoverySeq;
+    delete state.previews[entryId]; // a retry replaces a picture that could not be shown
+    state.recovery[entryId] = { photoId, status: "loading", seq };
+    state.error = null; state.notice = null; render();
+    let r;
+    try { r = await api.recoverPhoto(entryId, photoId); } catch (err) { r = { status: 0, json: { code: "NETWORK" } }; }
+    const stale = () => run !== contextRun || keys !== state.keys || state.work !== work || step() !== "READY" || !state.recovery[entryId] || state.recovery[entryId].seq !== seq;
+    if (stale()) return; // the card, the candidacy, the contest, the session or the photograph changed meanwhile: the answer is thrown away unread
+    const now = entryOf(categoryKey, entryId);
+    const url = r.status === 200 ? Op.recoveredPreviewUrl(r.json, photoId) : null;
+    if (url && now && recoverable(entryId, photoId)) {
+      delete state.recovery[entryId];
+      state.previews[entryId] = { photoId, url, status: "loading", recovered: true };
+    } else if (r.status === 404 && r.json && r.json.code === "PHOTO_NOT_FOUND") {
+      state.recovery[entryId].status = "unavailable";
+      try { await refreshAll(); } catch (err) { /* the next refresh says how things stand */ }
+      if (stale()) { render(); return; }
+    } else {
+      state.recovery[entryId].status = "failed";
+      if (r.status === 401 || (r.json && r.json.code === "AUTHENTICATION_REQUIRED")) fail(r);
+    }
     render();
+  }
+  /** A refusal because the photograph is no longer the current one is said as that — whichever tab replaced it. Anything else keeps its usual words. */
+  const failReview = (r) => {
+    if (r && r.json && r.json.code === "PHOTO_REQUIRED") state.error = SW().reviewChanged;
+    else fail(r);
+  };
+
+  /**
+   * What the operator sees in place of the photograph. `closed` means there is nothing to review: no control may be offered to accept or publish it.
+   * What is said when the picture is not on screen is exactly one of these facts (the third has two wordings, one for the request and one for the decoding), never a claim about where it "can" be seen:
+   *   - it has not been loaded on THIS device yet (and, if the person is still here and asks, it can be recovered);
+   *   - it is being recovered now;
+   *   - it could not be recovered this time (a retry is offered);
+   *   - it is no longer available (the server refused it: the page does not say why).
+   */
+  function renderReview(e, maxVh, way) {
+    const pv = previewFor(e);
+    const rec = state.recovery[e.entryId] && state.recovery[e.entryId].photoId === e.photoId ? state.recovery[e.entryId] : null;
+    const alternatives = SW().alternatives(way.retake, way.recorded);
+    const next = way.recover ? SW().reviewRecover(alternatives) : `Para seguir: podés ${alternatives}`;
+    const without = way.recorded ? "publicarla" : "registrar el consentimiento ni publicarla";
+    const retry = () => (way.recover ? [h("button", { class: "btn block", id: "recoverRetry", disabled: state.busy, text: "Reintentar", onclick: () => way.recover() })] : []);
+    // In the approval step the consent on record belongs to THIS photograph: discarding it means the person must accept the text again, whatever state the recovery is in.
+    const cost = () => (way.recorded ? [h("p", { class: "sub", id: "retakeCost", text: SW().retakeCost(way.retake) })] : []);
+    if (!pv) {
+      const asked = way.recover && rec && (rec.status === "loading" || rec.status === "failed" || rec.status === "unavailable");
+      if (asked && rec.status === "loading") return { ready: false, closed: true, nodes: [h("p", { role: "status", id: "recoveryLoading", text: SW().recovering }), ...cost()] };
+      if (asked && rec.status === "failed") return { ready: false, closed: true, nodes: [h("div", { class: "msg err", role: "alert", id: "recoveryFailed" }, h("p", { text: SW().recoverFailed(without) })), ...retry(), ...cost()] };
+      if (asked && rec.status === "unavailable") return { ready: false, closed: true, nodes: [h("div", { class: "msg warn", role: "alert", id: "recoveryUnavailable" }, h("p", { text: SW().recoverUnavailable })), ...retry(), ...cost()] };
+      return { ready: false, closed: true, nodes: [h("div", { class: "msg warn", role: "alert", id: "previewMissing" },
+        h("p", { text: SW().notLoaded(without) }), h("p", { text: next })),
+        ...(way.recover ? [
+          h("button", { class: "btn block", id: "recoverPhoto", disabled: state.busy, text: SW().recoverButton, onclick: () => way.recover() }),
+          h("p", { class: "sub", id: "recoverHelp", text: SW().recoverHelp }),
+        ] : [])] };
+    }
+    if (pv.status === "failed") return { ready: false, closed: true, nodes: [h("div", { class: "msg err", role: "alert", id: "previewFailed" },
+      h("p", { text: SW().previewFailed(without) }), h("p", { text: next })), ...retry()] };
+    // No way to save, drag or send it from here: the picture is a thing to LOOK at while the person is present.
+    const img = h("img", { class: "preview", id: "photoPreview", src: pv.url, alt: pv.recovered ? SW().altRecovered : SW().altTaken, draggable: "false", oncontextmenu: (ev) => ev.preventDefault(),
+      style: `width:100%;max-height:${maxVh}vh;object-fit:contain;border-radius:10px;background:#000;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none` });
+    // The record, not this element, remembers the outcome: every render makes a new element, and a late event of an old one must not touch a newer photograph.
+    img.addEventListener("load", () => { if (state.previews[e.entryId] === pv && pv.status !== "loaded") { pv.status = "loaded"; render(); } });
+    img.addEventListener("error", () => { if (state.previews[e.entryId] === pv && pv.status !== "failed") { pv.status = "failed"; render(); } });
+    return { ready: pv.status === "loaded", closed: false, nodes: [img, pv.status === "loaded" ? null : h("p", { role: "status", id: "previewLoading", text: SW().previewLoading })] };
   }
 
   function renderStepAction(w, e, api, cur) {
+    if (state.preparationUncertain[w.entryId]) {
+      return h("div", { class: "action", id: "preparationUncertain" },
+        h("p", { role: "alert", text: SW().preparationUncertain }),
+        h("button", { class: "btn block", id: "refreshPreparation", disabled: state.busy, text: "Actualizar estado", onclick: () => act("refresh-preparation", async () => {
+          if (await refreshAll()) { delete state.preparationUncertain[w.entryId]; state.error = null; }
+        }) }));
+    }
+    const captureHeld = state.captures[e.entryId]
+      ? h("div", { class: "msg warn", role: "status", id: "captureUncertain" },
+        h("p", { text: SW().captureHeld }),
+        h("button", { class: "btn block", id: "retryCapture", disabled: state.busy, text: SW().retryCapture, onclick: () => retryCapture(w, e, api) }))
+      : null;
+    // While a capture's outcome is unknown, nothing is offered about whatever photograph the server shows now: no consent, no publication, no discard.
+    if (captureHeld && cur !== "PHOTO") return h("div", { class: "action", id: "actionCapturePending" }, captureHeld);
     if (cur === "VERIFY") {
       return h("div", { class: "action", id: "actionVerify" },
         h("p", { text: "Preguntale a la persona su nombre y su categoría. Si coinciden con esta ficha, confirmala." }),
@@ -432,71 +890,272 @@
         }) }));
     }
     if (cur === "ASSOCIATE") return renderAssociate(w, e, api);
+    if (cur === "PHOTO" && !mediaKnown()) return h("div", { class: "action", id: "actionLoading" }, h("p", { class: "sub", role: "status", text: Op.CARD_WORDS.loadingContest }));
+    if (cur === "PHOTO" && media() === "PERFORMANCE") return renderCardAction(w, e, api, captureHeld);
+    // redoing a card that already exists (a name to correct, a song to change): the same form, offered by «Rehacer la tarjeta»
+    if (media() === "PERFORMANCE" && state.cards[e.entryId] && state.cards[e.entryId].redo && Op.hasImage(e)) return renderCardAction(w, e, api, captureHeld);
     if (cur === "PHOTO") {
-      const file = h("input", { type: "file", id: "photoInput", accept: "image/*", capture: "environment", "aria-label": "Tomar o elegir la foto", class: "hidden" });
+      const file = h("input", { type: "file", id: "photoInput", accept: "image/*", capture: "environment", "aria-label": SW().photoInputAria, class: "hidden" });
       file.addEventListener("change", () => { if (file.files && file.files[0]) uploadPhoto(w, e, api, file.files[0]); file.value = ""; });
       return h("div", { class: "action", id: "actionPhoto" },
-        h("p", { text: e.media === "REJECTED" ? "La foto anterior se rechazó. Tomá otra." : "Tomale la foto a la persona con su disfraz." }),
-        file, h("button", { class: "btn primary block", id: "photoBtn", disabled: state.busy, text: state.busy ? "Subiendo…" : "Tomar la foto", onclick: () => file.click() }));
+        h("p", { text: e.media === "REJECTED" ? SW().takeRejected : isConfigured() ? SW().takeConfigured : SW().takeLegacy }),
+        file, h("button", { class: "btn primary block", id: "photoBtn", disabled: state.busy, text: state.busy ? "Subiendo…" : SW().takeButton, onclick: () => file.click() }),
+        captureHeld);
     }
     if (cur === "CONSENT") {
       const text = state.publicInfo && state.publicInfo.texts ? state.publicInfo.texts.galleryConsent : null;
-      const ok = h("input", { type: "checkbox", id: "consentOk" });
-      const go = h("button", { class: "btn primary block", id: "consentBtn", disabled: true, text: "Registrar el consentimiento", onclick: () => act("consent", async () => {
-        const r = await api.consent(e.entryId, e.photoId, text.version);
-        if (r.status !== 201) fail(r); else state.notice = "Consentimiento registrado.";
+      if (!text || typeof text.text !== "string" || !text.text.trim() || typeof text.version !== "string" || !text.version.trim() || !e.photoId) {
+        return h("div", { class: "action", id: "actionConsent" }, h("p", { role: "alert", text: SW().consentMissing }));
+      }
+      const review = renderReview(e, 34, { retake: SW().retakeConsent, recorded: false, recover: () => recoverPhoto(w, e, api) });
+      const retake = h("button", { class: "btn block", id: "retakeBtn", disabled: state.busy, text: SW().retakeConsent, onclick: () => act("reject", async () => {
+        const r = await api.decision(e.entryId, e.photoId, "REJECTED", SW().retakeReason);
+        if (r.status !== 200) failReview(r); else state.notice = SW().discarded;
       }) });
-      ok.addEventListener("change", () => { go.disabled = !ok.checked || state.busy; });
+      // With nothing that was looked at, the only way forward is to discard this photograph and take another: nothing is offered to accept or publish.
+      if (review.closed) return h("div", { class: "action", id: "actionConsent" }, review.nodes, retake);
+      const ok = h("input", { type: "checkbox", id: "consentOk", disabled: !review.ready });
+      const go = h("button", { class: "btn primary block", id: "consentBtn", disabled: true, text: SW().publishConsent, onclick: () => {
+        // Checked again at the click, whatever state the controls are in: the picture must have loaded and still be THIS photograph.
+        const now = entryOf(w.categoryKey, e.entryId);
+        if (!ok.checked || state.busy || !now || now.photoId !== e.photoId || !reviewable(now)) return;
+        return act("consent-and-publish", async () => {
+          const consent = await api.consent(e.entryId, e.photoId, text.version);
+          if (consent.status !== 201) { failReview(consent); return; }
+          const decision = await api.decision(e.entryId, e.photoId, "APPROVED");
+          if (decision.status !== 200) failReview(decision);
+          else state.notice = SW().approvedUpdating;
+        });
+      } });
+      ok.addEventListener("change", () => { go.disabled = !ok.checked || state.busy || !review.ready; });
       return h("div", { class: "action", id: "actionConsent" },
-        state.previews[e.entryId] ? h("img", { class: "preview", src: state.previews[e.entryId], alt: "Foto tomada", style: "width:100%;max-height:34vh;object-fit:contain;border-radius:10px;background:#000" }) : null,
-        h("p", { text: "Leele a la persona este texto. Solo seguí si lo acepta." }),
+        review.nodes,
+        h("p", { text: SW().consentReview }),
         h("p", { id: "consentText", text: text ? text.text : "" }),
-        h("label", { class: "check", for: "consentOk" }, ok, h("span", { text: "La persona confirma ser mayor de edad y acepta el texto." })),
-        go);
+        h("label", { class: "check", for: "consentOk" }, ok, h("span", { text: SW().consentCheck })),
+        go,
+        retake);
     }
     if (cur === "APPROVE") {
+      const review = renderReview(e, 40, { retake: SW().retakeApprove, recorded: true, recover: () => recoverPhoto(w, e, api) });
+      const reject = h("button", { class: "btn danger", id: "rejectBtn", disabled: state.busy, text: SW().retakeApprove, onclick: () => act("reject", async () => {
+        const r = await api.decision(e.entryId, e.photoId, "REJECTED", SW().retakeReason);
+        if (r.status !== 200) failReview(r); else state.notice = SW().rejected;
+      }) });
+      // The recovery of a partial publication (consent recorded, approval lost) needs the photograph in front of the operator too. Without it the consent is
+      // never asked again, nothing is published unseen, and discarding the photograph (which publishes nothing) is the way out.
+      if (review.closed) return h("div", { class: "action", id: "actionApprove" }, review.nodes, h("div", { class: "btnrow" }, reject));
       return h("div", { class: "action", id: "actionApprove" },
-        state.previews[e.entryId] ? h("img", { class: "preview", src: state.previews[e.entryId], alt: "Foto tomada", style: "width:100%;max-height:40vh;object-fit:contain;border-radius:10px;background:#000" }) : null,
-        h("p", { text: "Revisá la foto. Si se ve bien y no muestra nada que no deba mostrarse, aprobala." }),
+        review.nodes,
+        h("p", { text: SW().approveReview }),
         h("div", { class: "btnrow" },
-          h("button", { class: "btn primary", id: "approveBtn", disabled: state.busy, text: "Aprobar la foto", onclick: () => act("approve", async () => {
-            const r = await api.decision(e.entryId, e.photoId, "APPROVED");
-            if (r.status !== 200) fail(r); else state.notice = "Foto aprobada.";
-          }) }),
-          h("button", { class: "btn danger", id: "rejectBtn", disabled: state.busy, text: "Rechazarla y tomar otra", onclick: () => act("reject", async () => {
-            const r = await api.decision(e.entryId, e.photoId, "REJECTED", "Se vuelve a tomar la foto.");
-            if (r.status !== 200) fail(r); else state.notice = "Foto rechazada. Tomá otra.";
-          }) })));
+          h("button", { class: "btn primary", id: "approveBtn", disabled: state.busy || !review.ready, text: SW().approveButton, onclick: () => {
+            const now = entryOf(w.categoryKey, e.entryId);
+            if (state.busy || !now || now.photoId !== e.photoId || !reviewable(now)) return;
+            return act("approve", async () => {
+              const r = await api.decision(e.entryId, e.photoId, "APPROVED");
+              if (r.status !== 200) failReview(r); else state.notice = SW().approved;
+            });
+          } }),
+          reject));
     }
     return null;
   }
 
+  // ---- the card of a performance: the form, the preview and the one action that makes it ---------------------------------------------------
+  // The operator types the name that goes on the card (it is the entry's public name: if it changed, it is corrected first) and, optionally, the song or the act.
+  // The card is drawn HERE, in this browser, and travels as the same capture a photograph does — same consent, same approval, same erasure. Nothing typed is kept
+  // beyond this page's memory, and a card that already exists is replaced only on purpose («Rehacer la tarjeta»).
+  function cardDraftOf(e) {
+    if (!state.cards[e.entryId]) state.cards[e.entryId] = { name: e.publicName || "", title: state.cardTitles[e.entryId] || "", redo: false };
+    return state.cards[e.entryId];
+  }
+  function renderCardAction(w, e, api, captureHeld) {
+    const d = cardDraftOf(e);
+    const redo = !!d.redo; // a first card, or a card made again on purpose
+    const CW = Op.CARD_WORDS;
+    const canvas = h("canvas", { id: "cardPreview", width: String(Card.THUMB_WIDTH), height: String(Card.THUMB_HEIGHT), role: "img", "aria-label": CW.previewAlt,
+      style: "width:100%;max-width:300px;aspect-ratio:3/4;border-radius:12px;background:#0a0a0a;display:block;margin:6px auto" });
+    const nameErr = h("div", { class: "msg err", role: "alert", id: "perfNameError" });
+    const titleErr = h("div", { class: "msg err", role: "alert", id: "perfTitleError" });
+    const button = h("button", { class: "btn primary block", id: "cardBtn", text: state.busy ? CW.creating : redo ? CW.redo : CW.create, onclick: () => createCard(w, e, api) });
+    const paint = (v) => {
+      try {
+        const ctx = canvas.getContext("2d");
+        if (ctx && v.ok) Card.drawCard(ctx, Card.cardLayout({ name: v.name, title: v.title, measure: Card.measurerOf(ctx) }), Card.THUMB_WIDTH / Card.WIDTH);
+      } catch (err) { /* a device that cannot draw still gets the form; creating the card says so */ }
+    };
+    const sync = () => {
+      const v = Card.validate(d);
+      nameErr.hidden = !(d.name.length && v.errors.name); nameErr.textContent = nameErr.hidden ? "" : v.errors.name;
+      titleErr.hidden = !v.errors.title; titleErr.textContent = titleErr.hidden ? "" : v.errors.title;
+      button.disabled = state.busy || !v.ok;
+      paint(v);
+      // the faces may arrive after the first drawing: draw it again when they do (nothing to wait for when the card says nothing yet)
+      if (v.ok) cardFonts(v).then(() => { if (canvas.isConnected) paint(v); });
+    };
+    const name = h("input", { type: "text", id: "perfName", maxlength: "40", autocomplete: "off", value: d.name, "aria-label": CW.nameLabel, oninput: (ev) => { d.name = ev.target.value; sync(); } });
+    const title = h("input", { type: "text", id: "perfTitle", maxlength: "60", autocomplete: "off", value: d.title, placeholder: CW.titlePlaceholder, "aria-label": CW.titleLabel, oninput: (ev) => { d.title = ev.target.value; sync(); } });
+    const node = h("div", { class: "action", id: "actionCard" },
+      h("p", { text: e.media === "REJECTED" ? SW().takeRejected : redo ? CW.redoNote : SW().takeConfigured }),
+      h("div", { class: "field" }, h("label", { for: "perfName", text: CW.nameLabel }), name, h("p", { class: "sub", text: CW.nameHelp }), nameErr),
+      h("div", { class: "field" }, h("label", { for: "perfTitle", text: CW.titleLabel }), title, h("p", { class: "sub", text: CW.titleHelp }), titleErr),
+      h("p", { class: "sub", text: CW.previewLabel }), canvas,
+      button,
+      redo && d.redo ? h("button", { class: "btn block", id: "cardRedoCancel", disabled: state.busy, text: CW.redoCancel, onclick: () => { delete state.cards[e.entryId]; render(); } }) : null,
+      captureHeld);
+    sync();
+    return node;
+  }
+  /**
+   * Asks the browser for the faces the card draws with, with the card's own text (a web font is loaded only when something asks for it: without this the FIRST
+   * card would be drawn in Arial). Waits at most three seconds and never fails: a device without the font draws with whatever it has.
+   */
+  async function cardFonts(v) {
+    try {
+      if (!document.fonts || typeof document.fonts.load !== "function") return;
+      const text = `URBANO GAMING ${v.name} ${v.title}`;
+      const asked = Promise.all(Card.FONT_FACES.map((face) => document.fonts.load(face, text)));
+      await Promise.race([asked, new Promise((resolve) => setTimeout(resolve, 3000))]);
+    } catch (err) { /* the card is drawn with whatever font the device has */ }
+  }
+  /** Draws the card at full size and as a thumbnail, as two JPEGs under the capture's limits. */
+  function drawCardImages(v) {
+    return Card.render({ name: v.name, title: v.title, createCanvas: (width, height) => { const c = document.createElement("canvas"); c.width = width; c.height = height; return c; } });
+  }
+  async function createCard(w, e, api) {
+    if (state.busy) return;
+    const d = cardDraftOf(e);
+    const v = Card.validate(d);
+    if (!v.ok) { state.error = v.errors.name || v.errors.title; render(); return; }
+    const run = contextRun;
+    const CW = Op.CARD_WORDS;
+    let taken = null; // the capture THIS call made, once it exists
+    state.busy = true; state.error = null; state.notice = null; render();
+    try {
+      // the name on the card IS the public name: when the operator changed it, it is corrected first and NOTHING else happens if that is refused
+      let proceed = true;
+      if (v.name !== (e.publicName || "")) {
+        const r = await api.rename(e.entryId, v.name);
+        if (run !== contextRun) return;
+        if (r.status !== 200) { fail(r); proceed = false; }
+      }
+      if (proceed) {
+        await cardFonts(v);
+        if (run !== contextRun) return;
+        const images = drawCardImages(v);
+        taken = { captureId: newCaptureId(), expectedPhotoId: e.photoId || null, full: images.full.b64, thumb: images.thumb.b64, preview: images.preview };
+        state.captures[e.entryId] = taken;
+        state.cardTitles[e.entryId] = v.title; // a redone card repeats the song unless the operator changes it
+        if (await sendCapture(w, e, api, run)) delete state.cards[e.entryId];
+      }
+    } catch (err) {
+      const code = err && err.message;
+      if (run === contextRun) state.error = code === "CARD_TOO_LARGE" ? CW.tooLarge : code === "CARD_UNSUPPORTED" ? CW.unsupported : code === "CARD_INVALID" ? (v.errors.name || v.errors.title) : say(taken && state.captures[e.entryId] === taken ? "CAPTURE_UNCERTAIN" : "PHOTO_INVALID");
+    } finally { if (run === contextRun) state.busy = false; }
+    await refreshAll();
+    render();
+  }
+
   /** The pilot's association for a candidacy the team made by hand: the person claims it with their own phone and says the code it shows. */
+  /** A confirmation code being typed lives in memory until it is accepted: the page repaints when it is looked at again, and the field must not empty. */
+  function keepTyped(input, entryId) {
+    input.value = state.typedCodes[entryId] || "";
+    input.addEventListener("input", () => { state.typedCodes[entryId] = input.value; });
+    return input;
+  }
+
   function renderAssociate(w, e, api) {
     const claim = state.claims[e.entryId];
-    const input = h("input", { type: "text", id: "assocCode", inputmode: "numeric", autocomplete: "off", placeholder: "Código que muestra su teléfono", "aria-label": "Código de confirmación", maxlength: "12" });
+    const input = keepTyped(h("input", { type: "text", id: "assocCode", inputmode: "numeric", autocomplete: "off", placeholder: "Código que muestra su teléfono", "aria-label": "Código de confirmación", maxlength: "12" }), e.entryId);
     return h("div", { class: "action", id: "actionAssociate" },
       claim ? [h("p", { text: "Dale este código a la persona. Lo escribe en la página del concurso, en «Tengo un código de participante»." }), h("div", { class: "claimcode", id: "claimCodeBig", text: Op.formatClaimCode(claim) })]
-            : [h("p", { text: e.claimable ? "Esta candidatura tiene un código vigente que ya se mostró una vez. Si la persona lo perdió, quitá la candidatura y creá otra." : "El código de esta candidatura venció. Quitala y creá otra." })],
+            : [h("p", { text: e.claimable ? SW().claimShown : SW().claimExpired })],
       h("p", { text: "Cuando la persona escriba su código, su teléfono le muestra un código de confirmación. Escribilo acá:" }),
       input,
       h("button", { class: "btn primary block", id: "assocBtn", disabled: state.busy, text: "Confirmar a la persona", onclick: () => act("assoc", async () => {
         const r = await api.association(e.entryId, input.value.trim());
-        if (r.status !== 200) fail(r); else { delete state.claims[e.entryId]; state.notice = "Persona confirmada."; }
+        if (r.status !== 200) fail(r); else { delete state.claims[e.entryId]; delete state.typedCodes[e.entryId]; state.notice = "Persona confirmada."; }
       }) }));
+  }
+
+  /** One id per intentional capture, made by the browser: random, never derived from the picture or the person, never stored. */
+  function newCaptureId() {
+    const c = window.crypto;
+    if (c && typeof c.randomUUID === "function") return c.randomUUID();
+    const b = new Uint8Array(16);
+    if (c && typeof c.getRandomValues === "function") c.getRandomValues(b); else for (let i = 0; i < 16; i += 1) b[i] = Math.floor(Math.random() * 256);
+    b[6] = (b[6] & 0x0f) | 0x40; b[8] = (b[8] & 0x3f) | 0x80;
+    const hex = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  }
+
+  /**
+   * Sends (or sends again) the capture held in memory for this candidacy. Only an answer of the capture contract confirms it (Op.classifyCaptureAnswer):
+   * APPLIED (a new photograph), REPLAYED (the SAME capture had already been applied: nothing was written — current or replaced) or a typed refusal
+   * (PHOTO_CHANGED, CAPTURE_KEY_REUSED…: the capture cannot be applied, it is dropped and the candidacy is read again). Anything else — no answer, a 5xx,
+   * an unreadable or unexpected body — leaves the outcome UNKNOWN: nothing is confirmed and the same capture stays in memory (never in storage) until the
+   * operator asks to send it again, which can never duplicate a photograph.
+   */
+  async function sendCapture(w, e, api, run) {
+    const c = state.captures[e.entryId];
+    if (!c) return false;
+    const r = await api.capture(e.entryId, c.full, c.thumb, c.captureId, c.expectedPhotoId);
+    if (run !== contextRun) return false;
+    const answer = Op.classifyCaptureAnswer(r);
+    if (answer.kind === "UNCERTAIN") {
+      state.error = r.status === 0 ? `${say("NETWORK")} ${SW().retryNetwork}` : say("CAPTURE_UNCERTAIN");
+      return false;
+    }
+    delete state.captures[e.entryId];
+    if (answer.kind === "REFUSED") { fail(r); return false; }
+    if (answer.kind === "REPLACED") { state.error = say("PHOTO_CHANGED"); return false; }
+    state.notice = answer.kind === "REPLAYED" ? SW().alreadyUploaded : SW().uploaded;
+    delete state.recovery[e.entryId];
+    state.previews[e.entryId] = { photoId: answer.photoId, url: c.preview, status: "loading" };
+    return true;
+  }
+  async function retryCapture(w, e, api) {
+    if (state.busy || !state.captures[e.entryId]) return;
+    const run = contextRun;
+    state.busy = true; state.error = null; state.notice = null; render();
+    // a retry that gets through finishes what createCard started: the form (a redo, or the first card's draft) is done with, as createCard does
+    try { if (await sendCapture(w, e, api, run)) delete state.cards[e.entryId]; }
+    catch (err) { if (run === contextRun) state.error = say("NETWORK"); }
+    finally { if (run === contextRun) state.busy = false; }
+    await refreshAll();
+    render();
   }
 
   async function uploadPhoto(w, e, api, file) {
     if (state.busy) return;
+    const run = contextRun;
+    let taken = null; // the capture THIS call made, once it exists
     state.busy = true; state.error = null; state.notice = null; render();
     try {
       const prepared = await preparePhoto(file);
-      state.previews[e.entryId] = prepared.preview;
-      const r = await api.photo(e.entryId, prepared.full, prepared.thumb);
-      if (r.status !== 201) fail(r); else state.notice = "Foto subida.";
+      if (run !== contextRun) return; // the person changed while the picture was being prepared: it is not sent in anyone else's name
+      if (isConfigured()) {
+        // A NEW intentional capture: its own capture id and the photograph this page believes is current (the server refuses it if that is no longer so).
+        taken = { captureId: newCaptureId(), expectedPhotoId: e.photoId || null, full: prepared.full, thumb: prepared.thumb, preview: prepared.preview };
+        state.captures[e.entryId] = taken;
+        await sendCapture(w, e, api, run);
+      } else {
+        const r = await api.photo(e.entryId, prepared.full, prepared.thumb);
+        if (r.status !== 201) fail(r);
+        else {
+          state.notice = SW().uploaded;
+          // The preview belongs to the photograph the server just stored, by the id it answered: never to "whatever photograph this candidacy has next".
+          // A failed upload stores nothing, so it leaves no preview behind; an answer without an id leaves nothing reviewable.
+          delete state.previews[e.entryId];
+          delete state.recovery[e.entryId];
+          if (r.json && typeof r.json.photoId === "string" && r.json.photoId) state.previews[e.entryId] = { photoId: r.json.photoId, url: prepared.preview, status: "loading" };
+        }
+      }
     } catch (err) {
-      state.error = say("PHOTO_INVALID");
-    } finally { state.busy = false; }
+      // «unknown» is said only of a capture this call may have sent; a file that could not be read is just that, whatever else is still pending
+      if (run === contextRun) state.error = say(taken && state.captures[e.entryId] === taken ? "CAPTURE_UNCERTAIN" : "PHOTO_INVALID");
+    } finally { if (run === contextRun) state.busy = false; }
     await refreshAll();
     render();
   }
@@ -528,7 +1187,7 @@
     const close = () => { modalRoot.textContent = ""; };
     modalRoot.textContent = "";
     modalRoot.appendChild(h("div", { class: "modal-back" }, h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Corregir el nombre" },
-      h("div", { class: "modal-body" }, h("h2", { text: "Nombre público" }), h("p", { text: "Es el nombre que aparece con la foto. Confirmalo con la persona." }), input),
+      h("div", { class: "modal-body" }, h("h2", { text: "Nombre público" }), h("p", { text: SW().renameHelp }), input),
       h("div", { class: "modal-actions row" },
         h("button", { class: "btn", text: "Cancelar", onclick: close }),
         h("button", { class: "btn primary", id: "renameSave", text: "Guardar", onclick: () => { const v = input.value; close(); act("rename", async () => { const r = await api.rename(e.entryId, v); if (r.status !== 200) fail(r); else state.notice = "Nombre guardado."; }); } })))));
@@ -538,14 +1197,14 @@
   function removeEntryModal(w, e, api, ov) {
     const canRemove = e.media === "NONE" && !(ov && ov.opened);
     if (canRemove) {
-      confirmModal("¿Quitar esta candidatura?", ["Se borra del concurso y la persona queda libre para inscribirse otra vez."], "Quitar", () => act("remove", async () => {
+      confirmModal(SW().removeTitle, ["Se borra del concurso y la persona queda libre para inscribirse otra vez."], "Quitar", () => act("remove", async () => {
         const r = await api.removeEntry(e.entryId);
-        if (r.status !== 200 && r.status !== 204) fail(r); else { state.work = null; state.notice = "Candidatura quitada."; }
+        if (r.status !== 200 && r.status !== 204) fail(r); else { state.work = null; state.notice = SW().removed; }
       }), true);
     } else {
-      confirmModal("¿Retirar esta candidatura?", ["Sale de la galería y de la votación. Si ya recibió votos, se conservan como evidencia. Esto no se puede deshacer."], "Retirar", () => act("withdraw", async () => {
+      confirmModal(SW().withdrawTitle, ["Sale de la galería y de la votación. Si ya recibió votos, se conservan como evidencia. Esto no se puede deshacer."], "Retirar", () => act("withdraw", async () => {
         const r = await api.withdraw(e.entryId, "Retirada por el equipo del concurso.", false);
-        if (r.status !== 201 && r.status !== 200) fail(r); else state.notice = "Candidatura retirada.";
+        if (r.status !== 201 && r.status !== 200) fail(r); else state.notice = SW().withdrawn;
       }), true);
     }
   }
@@ -555,10 +1214,11 @@
   function renderMembers(w, e, api) {
     const ov = overviewOf(w.categoryKey);
     const members = ((ov && ov.entries) || []).filter((m) => m.kind === "GROUP_MEMBER" && m.groupEntryId === e.entryId && !m.withdrawn);
-    const photoReady = !!e.photoId && e.media !== "NONE" && e.media !== "REJECTED";
+    // A member's consent is for the group's current photograph: while a capture's outcome is unknown, which one that is cannot be told.
+    const photoReady = !!e.photoId && e.media !== "NONE" && e.media !== "REJECTED" && !state.captures[e.entryId];
     return h("details", { class: "action", id: "membersCard" },
       h("summary", { text: "Integrantes adicionales (opcional)" }),
-      h("p", { text: "Basta la cuenta del representante para inscribir al dúo o grupo. Confirmá con el representante que todas las personas de la foto son mayores de edad y aceptan participar y mostrar su imagen. Agregar cuentas adicionales es opcional; las pendientes no bloquean la candidatura y no se marcan como verificadas ni con consentimiento." }),
+      h("p", { text: SW().groupHelp }),
       h("p", { text: "El sistema solo puede bloquear el autovoto de las cuentas identificadas del grupo." }),
       members.length === 0 ? h("p", { text: "Todavía no agregaste a nadie más." }) : null,
       members.map((m, i) => renderMemberRow(w, e, api, m, i, photoReady)),
@@ -570,7 +1230,7 @@
 
   function renderMemberRow(w, group, api, m, index, photoReady) {
     const claim = state.memberClaims[m.entryId];
-    const input = h("input", { type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "Código de confirmación", "aria-label": `Código de confirmación del integrante ${index + 1}`, maxlength: "12" });
+    const input = keepTyped(h("input", { type: "text", inputmode: "numeric", autocomplete: "off", placeholder: "Código de confirmación", "aria-label": `Código de confirmación del integrante ${index + 1}`, maxlength: "12" }), m.entryId);
     let body;
     if (m.association !== "CONFIRMED") {
       body = [
@@ -579,7 +1239,7 @@
         input,
         h("button", { class: "btn primary block", disabled: state.busy, text: "Confirmar al integrante", onclick: () => act("memberAssoc", async () => {
           const r = await api.association(m.entryId, input.value.trim());
-          if (r.status !== 200) fail(r); else { delete state.memberClaims[m.entryId]; state.notice = "Integrante confirmado."; }
+          if (r.status !== 200) fail(r); else { delete state.memberClaims[m.entryId]; delete state.typedCodes[m.entryId]; state.notice = "Integrante confirmado."; }
         }) }),
       ];
     } else if (m.memberConsent !== true) {
@@ -591,7 +1251,7 @@
       }) });
       ok.addEventListener("change", () => { go.disabled = !ok.checked || !photoReady || state.busy; });
       body = [
-        photoReady ? null : h("p", { text: "Primero hay que tomar la foto del grupo." }),
+        photoReady ? null : h("p", { text: state.captures[group.entryId] ? SW().groupPending : SW().groupPhotoFirst }),
         h("p", { text: text ? text.text : "" }),
         h("label", { class: "check" }, ok, h("span", { text: "Esta persona confirma ser mayor de edad y acepta el texto." })), go,
       ];
@@ -605,20 +1265,20 @@
     const d = state.delivery && state.delivery.entryId === e.entryId ? state.delivery : null;
     const status = e.deliveryStatus;
     return h("div", { class: "action", id: "deliveryCard" },
-      h("h3", { text: "Entregar la foto por WhatsApp" }),
-      h("p", { id: "deliveryStatus", text: status === "DELIVERED" ? "Ya está marcado como entregado." : "La persona autorizó recibir su foto y su código. Este envío no bloquea su candidatura ni su voto." }),
+      h("h3", { text: SW().deliveryTitle }),
+      h("p", { id: "deliveryStatus", text: status === "DELIVERED" ? "Ya está marcado como entregado." : SW().deliveryAuthorized }),
       !d ? h("button", { class: "btn block", id: "prepareDelivery", disabled: state.busy, text: "Preparar el envío", onclick: () => act("contact", async () => {
         const r = await api.contact(e.entryId);
         if (r.status !== 200) fail(r); else state.delivery = { entryId: e.entryId, material: r.json };
       }) }) : [
         h("p", { text: `Número: ${R.displayWhatsapp(d.material.whatsapp) || d.material.whatsapp}` }),
-        h("p", { class: "sub", text: Op.DELIVERY_NOTICE }),
+        h("p", { class: "sub", text: SW().deliveryNotice }),
         h("div", { class: "btnrow" },
           h("a", { class: "btn primary", id: "openWhatsapp", href: d.material.whatsappUrl, target: "_blank", rel: "noopener noreferrer", style: "text-decoration:none;text-align:center", text: "Abrir WhatsApp" }),
-          h("button", { class: "btn", id: "copyMessage", text: "Copiar mensaje", onclick: async () => { try { await navigator.clipboard.writeText(d.material.message); state.notice = "Mensaje copiado."; state.error = null; } catch (err) { state.error = "No pudimos copiar el mensaje."; } render(); } }),
-          h("button", { class: "btn", id: "downloadPhoto", text: "Descargar la foto", onclick: () => downloadPhoto(w, e) })),
+          h("button", { class: "btn", id: "copyMessage", text: "Copiar mensaje", onclick: async () => { const run = contextRun; try { await navigator.clipboard.writeText(d.material.message); if (run !== contextRun) return; state.notice = "Mensaje copiado."; state.error = null; } catch (err) { if (run !== contextRun) return; state.error = "No pudimos copiar el mensaje."; } render(); } }),
+          h("button", { class: "btn", id: "downloadPhoto", text: SW().downloadButton, onclick: () => downloadPhoto(w, e) })),
       ],
-      status !== "DELIVERED" && d ? h("button", { class: "btn block", id: "markDelivered", disabled: state.busy, text: "Marcar como entregado", onclick: () => confirmModal("¿Ya se la enviaste?", ["Marcalo solo cuando hayas enviado el mensaje y la foto desde tu WhatsApp."], "Sí, entregado", () => act("delivered", async () => {
+      status !== "DELIVERED" && d ? h("button", { class: "btn block", id: "markDelivered", disabled: state.busy, text: "Marcar como entregado", onclick: () => confirmModal("¿Ya se la enviaste?", [SW().markDeliveredNote], "Sí, entregado", () => act("delivered", async () => {
         const r = await api.delivered(e.entryId);
         if (r.status !== 200) fail(r); else { state.notice = "Marcado como entregado."; state.delivery = null; }
       })) }) : null,
@@ -630,15 +1290,15 @@
     const inst = state.keys.categories[w.categoryKey].instanceId;
     const alias = (e.label || "").replace(/^#/, "");
     try {
-      const response = await fetch(`/api/gaming/community-voting/rounds/${inst}/photos/${alias}?v=full`);
+      const response = await fetchImpl(`/api/gaming/community-voting/rounds/${inst}/photos/${alias}?v=full`);
       if (!response.ok) throw new Error("no photo");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
-      const a = h("a", { href: url, download: `${(e.publicCode || "foto")}.jpg` });
+      const a = h("a", { href: url, download: `${(e.publicCode || SW().downloadName)}.jpg` });
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 10000);
-      state.notice = "Foto descargada. Adjuntala en el chat."; state.error = null;
-    } catch (err) { state.error = "No pudimos descargar la foto. La foto es pública solo cuando la candidatura está completa."; }
+      state.notice = SW().downloaded; state.error = null;
+    } catch (err) { state.error = SW().downloadFailed; }
     render();
     void ov;
   }
@@ -647,33 +1307,66 @@
 
   function renderPending() {
     const rows = [];
-    for (const k of KEYS) {
+    for (const k of keysOf()) {
       const ov = overviewOf(k);
       if (!ov || ov.opened) continue;
-      for (const e of Op.categoryReadiness(ov).pending) rows.push({ k, e });
+      for (const e of Op.categoryReadiness(ov, media()).pending) rows.push({ k, e });
     }
     if (rows.length === 0) return null;
     return h("section", { class: "card", id: "pendingCard" },
       h("h2", { text: `Por completar (${rows.length})` }),
-      h("p", { text: "Mientras quede alguna sin completar, esa categoría no se puede abrir. Atendé a la persona o quitá la candidatura." }),
+      h("p", { text: SW().incompleteHelp }),
       rows.map(({ k, e }) => h("div", { class: "list-row", "data-entry": e.entryId },
-        h("div", { class: "grow" }, h("b", { text: Op.entryTitle(e) }), h("span", { text: `${NAMES[k]} · ${e.publicCode || e.label}` }), h("div", null, chipsFor(e))),
+        h("div", { class: "grow" }, h("b", { text: Op.entryTitle(e) }), h("span", { text: `${nameOf(k)} · ${e.publicCode || e.label}` }), h("div", null, chipsFor(e))),
         h("button", { class: "btn small", text: "Atender", onclick: () => { attend(k, e.entryId); render(); window.scrollTo(0, 0); } }))));
   }
 
+  /**
+   * Whether a candidacy of this category is a person's or a group's. The historical contest has one group category by its key; a configured contest
+   * says it in its definition (or in its public read). While neither has been read, nothing is guessed: the server would refuse the wrong kind.
+   */
+  const kindOf = (k) => {
+    if (!isConfigured()) return k === "BEST_GROUP" ? "GROUP" : "INDIVIDUAL";
+    const defined = ((state.cfg && state.cfg.categories) || []).find((c) => c.categoryKey === k)
+      || ((state.publicInfo && state.publicInfo.categories) || []).find((c) => c.key === k);
+    return defined && defined.kind ? defined.kind : null;
+  };
+
   function renderManual() {
+    const made = keysOf().filter((k) => state.keys.categories[k]);
     return h("details", { class: "cfg", id: "manualDetails" }, h("summary", { text: "Otras acciones" }),
-      h("p", { class: "sub", text: "Para una persona que no se inscribió en línea, creá su candidatura aquí y asociala con su teléfono." }),
-      h("div", { class: "btnrow" }, KEYS.filter((k) => state.keys.categories[k]).map((k) => h("button", { class: "btn small", "data-create": k, disabled: state.busy, text: `Nueva candidatura · ${NAMES[k]}`, onclick: () => act("create", async () => {
-        const r = await apiFor(k).createEntry(k === "BEST_GROUP" ? "GROUP" : "INDIVIDUAL");
+      h("p", { class: "sub", text: SW().createByHand }),
+      made.some((k) => !kindOf(k)) ? h("p", { class: "sub", id: "manualWaiting", text: "Todavía no leímos las categorías del concurso. Si los botones siguen apagados, recargá la página." }) : null,
+      h("div", { class: "btnrow" }, made.map((k) => h("button", { class: "btn small", "data-create": k, disabled: state.busy || !kindOf(k), text: SW().newEntry(nameOf(k)), onclick: () => act("create", async () => {
+        const kind = kindOf(k);
+        if (!kind) return;
+        const r = await apiFor(k).createEntry(kind);
         if (r.status !== 201) { fail(r); return; }
         state.claims[r.json.entry.entryId] = r.json.entry.claimCode;
-        state.found = null; attend(k, r.json.entry.entryId); state.notice = "Candidatura creada. Dale su código a la persona.";
+        state.found = null; attend(k, r.json.entry.entryId); state.notice = SW().created;
       }) }))));
   }
 
   function renderStation() {
-    return [stripCards(), renderSearchCard(), renderWork(), renderPending(), renderManual()];
+    return [stripCards(), renderContestQrButton(), renderSearchCard(), renderWork(), renderPending(), renderManual()];
+  }
+
+  /** The person in front of the station gets into the contest by pointing their camera at this; each one signs in on their own phone. */
+  function renderContestQrButton() {
+    return h("button", { class: "btn block", id: "showContestQr", text: "Mostrar QR del concurso", onclick: showContestQr });
+  }
+
+  function showContestQr() {
+    const link = new URL(`/community-voting-round.html?c=${state.keys.contestId}&participar=1`, location.origin).toString();
+    const picture = window.RoomShare ? window.RoomShare.qr(link, "Código QR para entrar al concurso") : null;
+    const close = () => { modalRoot.textContent = ""; };
+    modalRoot.textContent = "";
+    modalRoot.appendChild(h("div", { class: "modal-back", onclick: (e) => { if (e.target.classList.contains("modal-back")) close(); } },
+      h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "QR del concurso" },
+        h("div", { class: "modal-body contest-qr" }, h("h2", { text: "Escaneá para participar" }),
+          picture || null,
+          h("p", { class: "sub", id: "contestQrLink", text: link })),
+        h("div", { class: "modal-actions row" }, h("button", { class: "btn primary", id: "modalCancel", text: "Cerrar", onclick: close })))));
   }
 
   // ---- tracking: every category, what is missing, opening and closing -----------------------------------------------------------------
@@ -681,12 +1374,12 @@
   function renderCategoryTrack(k) {
     const ov = overviewOf(k);
     const api = apiFor(k);
-    if (!ov) return h("section", { class: "card", "data-category": k }, h("h2", { text: NAMES[k] }), h("p", { text: state.keys.categories[k] ? "Cargando…" : "Todavía no existe." }));
-    const r = Op.categoryReadiness(ov);
+    if (!ov) return h("section", { class: "card", "data-category": k }, h("h2", { text: nameOf(k) }), h("p", { text: state.keys.categories[k] ? "Cargando…" : "Todavía no existe." }));
+    const r = Op.categoryReadiness(ov, media());
     const entries = (ov.entries || []).filter((e) => !Op.isMember(e));
     const delivered = entries.filter((e) => e.deliveryStatus === "DELIVERED").length;
     const pendingDelivery = entries.filter((e) => e.deliveryStatus === "PENDING").length;
-    const deadline = ov.deadlineAt ? R.untilTime(ov.deadlineAt) : "";
+    const deadline = ov.deadlineAt ? R.atTime(ov.deadlineAt) : "";
     const actions = [];
     if (!ov.opened) {
       actions.push(h("button", { class: "btn primary", "data-open": k, disabled: state.busy || !r.canOpen, text: "Abrir la votación", onclick: () => openOne(k) }));
@@ -694,9 +1387,9 @@
       actions.push(h("button", { class: "btn danger", "data-close": k, disabled: state.busy, text: "Cerrar la votación", onclick: () => closeOne(k) }));
     }
     return h("section", { class: "card stack", "data-category": k },
-      h("h2", { text: NAMES[k] }),
+      h("h2", { text: nameOf(k) }),
       h("div", null, h("span", { class: "chip", text: Op.categoryPhaseLabel(ov) }), deadline && ov.opened && !ov.closed ? h("span", { class: "chip warn", text: `Cierra ${deadline}` }) : null),
-      h("p", { text: `${r.ready} candidaturas listas · ${r.pending.length} por completar${entries.some((e) => e.selfRegistered) ? ` · envíos: ${delivered} entregados, ${pendingDelivery} pendientes` : ""}` }),
+      h("p", { text: `${SW().readyHead(r.ready, r.pending.length)}${entries.some((e) => e.selfRegistered) ? ` · envíos: ${delivered} entregados, ${pendingDelivery} pendientes` : ""}` }),
       !ov.opened && r.reasons.length ? h("div", { class: "msg warn", role: "status", text: `Todavía no se puede abrir. ${r.reasons.join(" ")}` }) : null,
       entries.map((e) => h("div", { class: "list-row", "data-entry": e.entryId },
         h("div", { class: "grow" }, h("b", { text: Op.entryTitle(e) }), h("span", { text: e.publicCode || e.label }), h("div", null, chipsFor(e))),
@@ -706,16 +1399,16 @@
 
   function openOne(k) {
     const ov = overviewOf(k);
-    const r = Op.categoryReadiness(ov);
-    confirmModal(`¿Abrir «${NAMES[k]}»?`, [
-      `Se abre la votación con ${r.ready} candidaturas. A partir de ese momento no se pueden inscribir más personas, cambiar fotos ni agregar candidaturas.`,
+    const r = Op.categoryReadiness(ov, media());
+    confirmModal(`¿Abrir «${nameOf(k)}»?`, [
+      SW().openConfirm(r.ready),
       "La votación cierra sola a la hora de cierre configurada, aunque la abras tarde.",
     ], "Abrir la votación", () => act("open", async () => {
       const api = apiFor(k);
       const lock = await lockLobby(k);
       if (!lock) return;
-      const r2 = await api.open(PROMPTS[k]);
-      if (r2.status !== 201) fail(r2); else state.notice = `«${NAMES[k]}» está abierta.`;
+      const r2 = await api.open(promptOf(k));
+      if (r2.status !== 201) fail(r2); else state.notice = `«${nameOf(k)}» está abierta.`;
     }));
   }
 
@@ -724,7 +1417,7 @@
     const c = state.keys.categories[k];
     const sessionId = c.sessionId || "";
     if (!sessionId) { state.error = "Falta el id de la sesión de esta categoría en las claves guardadas."; return false; }
-    const r = await fetch(`/api/sessions/${sessionId}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostToken: c.hostToken }) }).then(async (x) => ({ status: x.status, json: await x.json().catch(() => null) })).catch(() => ({ status: 0, json: null }));
+    const r = await fetchImpl(`/api/sessions/${sessionId}/lock`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ hostToken: c.hostToken }) }).then(async (x) => ({ status: x.status, json: await x.json().catch(() => null) })).catch(() => ({ status: 0, json: null }));
     if (r.status === 200 || r.status === 201) return true;
     if (r.status === 409) return true; // already locked
     state.error = say(r.status === 0 ? "NETWORK" : "SESSION_NOT_STARTABLE");
@@ -732,26 +1425,26 @@
   }
 
   function closeOne(k) {
-    confirmModal(`¿Cerrar «${NAMES[k]}»?`, ["Nadie podrá votar ni cambiar su voto. Los resultados no se publican hasta que los revises."], "Cerrar la votación", () => act("close", async () => {
+    confirmModal(`¿Cerrar «${nameOf(k)}»?`, ["Nadie podrá votar ni cambiar su voto. Los resultados no se publican hasta que los revises."], "Cerrar la votación", () => act("close", async () => {
       const r = await apiFor(k).close();
-      if (r.status !== 200 && r.status !== 201) fail(r); else state.notice = `«${NAMES[k]}» cerró.`;
+      if (r.status !== 200 && r.status !== 201) fail(r); else state.notice = `«${nameOf(k)}» cerró.`;
     }), true);
   }
 
   function renderTracking() {
-    const ready = KEYS.filter((k) => state.keys.categories[k] && overviewOf(k) && !overviewOf(k).opened && Op.categoryReadiness(overviewOf(k)).canOpen);
+    const ready = keysOf().filter((k) => state.keys.categories[k] && overviewOf(k) && !overviewOf(k).opened && Op.categoryReadiness(overviewOf(k)).canOpen);
     return [
       stripCards(),
       ready.length > 1 ? h("div", { class: "card", id: "openAll" }, h("p", { text: `${ready.length} categorías están listas para abrir.` }),
-        h("button", { class: "btn primary block", id: "openAllBtn", disabled: state.busy, text: "Abrir todas las que están listas", onclick: () => confirmModal("¿Abrir las categorías listas?", [`Se abren: ${ready.map((k) => NAMES[k]).join(", ")}.`, "Cada una cierra sola a su hora de cierre configurada."], "Abrir", () => act("openAll", async () => {
+        h("button", { class: "btn primary block", id: "openAllBtn", disabled: state.busy, text: "Abrir todas las que están listas", onclick: () => confirmModal("¿Abrir las categorías listas?", [`Se abren: ${ready.map((k) => nameOf(k)).join(", ")}.`, "Cada una cierra sola a su hora de cierre configurada."], "Abrir", () => act("openAll", async () => {
           for (const k of ready) {
             if (!(await lockLobby(k))) return;
-            const r = await apiFor(k).open(PROMPTS[k]);
+            const r = await apiFor(k).open(promptOf(k));
             if (r.status !== 201) { fail(r); return; }
           }
           state.notice = "Las categorías listas están abiertas.";
         })) })) : null,
-      KEYS.map(renderCategoryTrack),
+      keysOf().map(renderCategoryTrack),
     ];
   }
 
@@ -770,12 +1463,12 @@
     const rows = resultCache[k] && resultCache[k].rows ? resultCache[k].rows : null;
     const names = new Map(((ov.entries || [])).map((e) => [e.entryId, e]));
     return h("section", { class: "card stack", "data-category": k },
-      h("h2", { text: NAMES[k] }),
+      h("h2", { text: nameOf(k) }),
       !ov.closed ? h("p", { text: ov.opened ? "La votación sigue abierta. Los resultados se ven cuando cierre." : "Esta categoría todavía no abrió." }) : null,
       ov.closed ? h("div", { class: "btnrow" }, h("button", { class: "btn", "data-load-results": k, text: rows ? "Actualizar resultados" : "Ver resultados", onclick: () => loadResults(k) })) : null,
       rows ? (rows.length === 0 ? h("p", { text: "Sin votos válidos: no hay ganador." }) : rows.map((row) => {
         const e = names.get(row.entryId);
-        return h("div", { class: "list-row" }, h("div", { class: "grow" }, h("b", { text: e ? Op.entryTitle(e) : row.label }), h("span", { text: `${row.votes} voto${row.votes === 1 ? "" : "s"}${row.winner ? " · ganador" : ""}` })));
+        return h("div", { class: `list-row${row.winner ? " winner" : ""}` }, h("div", { class: "grow" }, h("b", { text: e ? Op.entryTitle(e) : row.label }), h("span", { text: `${row.votes} voto${row.votes === 1 ? "" : "s"}${row.winner ? " · ganador" : ""}` })));
       })) : null,
       nextStep === "REVIEW" ? h("button", { class: "btn primary block", "data-review": k, disabled: state.busy, text: "Registrar mi revisión del resultado", onclick: () => confirmModal("¿Registrar la revisión?", ["Confirmás que revisaste el resultado de esta categoría. Después podés publicarlo."], "Registrar", () => act("review", async () => { const r = await apiFor(k).review(); if (r.status !== 201) fail(r); else state.notice = "Revisión registrada."; })) }) : null,
       nextStep === "PUBLISH" ? h("button", { class: "btn primary block", "data-publish": k, disabled: state.busy, text: "Publicar el resultado", onclick: () => confirmModal("¿Publicar el resultado?", ["Se anuncia públicamente quién ganó esta categoría. Esto no se puede deshacer."], "Publicar", () => act("publish", async () => { const r = await apiFor(k).publish(); if (r.status !== 201) fail(r); else state.notice = "Resultado publicado."; }), true) }) : null,
@@ -784,13 +1477,17 @@
 
   // ---- configuration: the contest itself (away from the station) ----------------------------------------------------------------------
 
+  const emptyForm = () => ({ date: "", registrationOpens: "", registrationCloses: "", votingOpens: "", votingCloses: "", confirmed: false });
+
   async function selectContest(id) {
     if (state.busy) return;
-    contextRun++;
+    newContext();
     state.keys = workspaces.find((c) => c.contestId === id) || null;
     state.publicInfo = null; state.overviews = {}; state.work = null; state.found = null; state.delivery = null;
-    state.claims = {}; state.memberClaims = {}; state.previews = {}; state.error = null; state.notice = null;
-    state.tab = "config"; state.loadedOnce = false; state.form = { ...Op.EVENT_PLAN, confirmed: false };
+    state.claims = {}; state.memberClaims = {}; state.typedCodes = {}; state.previews = {}; discardRecovered(); state.error = null; state.notice = null;
+    state.tab = "config"; state.loadedOnce = false; state.form = emptyForm();
+    state.captures = {}; state.cards = {}; state.cardTitles = {}; state.cfg = null; state.sched = null; state.schedPreview = null; state.schedNeedsReview = false; state.cfgEdit = null; state.draft = null;
+    for (const k of Object.keys(resultCache)) delete resultCache[k]; // results read for one contest are never shown under another
     saveKeys(); render(); await refreshAll(); render();
   }
 
@@ -800,11 +1497,21 @@
       h("label", { for: "contestSelector", text: "Concurso seleccionado" }),
       h("select", { id: "contestSelector", disabled: state.busy, onchange: (e) => selectContest(e.target.value) },
         h("option", { value: "", selected: !state.keys, text: "Preparar otro concurso" }),
-        ...workspaces.map((c, i) => h("option", { value: c.contestId, selected: !!state.keys && c.contestId === state.keys.contestId, text: `${c.mode === "REHEARSAL" ? "ENSAYO" : "HALLOWEEN REAL"} · ${i + 1}` }))),
-      h("p", { role: "status", text: mode === "REHEARSAL" ? "ENSAYO · Solo fotos ficticias o tuyas. No aparece en Inicio. Comparte el servicio; no es un entorno privado aislado." : mode === "LIVE" ? "HALLOWEEN REAL · Los datos de ensayo no pertenecen a este concurso." : "Elegí qué concurso querés preparar. Crear y guardar horarios no abre las inscripciones." }));
+        ...workspaces.map((c) => h("option", { value: c.contestId, selected: !!state.keys && c.contestId === state.keys.contestId, text: Op.contestLabel(c, workspaces) }))),
+      h("p", { role: "status", text: mode === "REHEARSAL" ? SW().rehearsalBanner : mode === "LIVE" ? "REAL · Los datos de ensayo no pertenecen a este concurso." : "Elegí qué concurso querés preparar. Crear y guardar horarios no abre las inscripciones." }));
   }
 
-  function renderConfig() {
+  /** When signing out fails the session stays open, and the operator is told in Spanish. */
+  function signOutButton() {
+    return h("button", { class: "btn link", id: "signOut", text: "Cerrar sesión", onclick: async () => {
+      let left = null;
+      try { left = await UrbanoAuth.signOut(); } catch (e) { /* the page re-reads the state below */ }
+      if (left && left.status === "error") state.error = "No pudimos cerrar la sesión. Intentá de nuevo.";
+      await refreshAuth(); render();
+    } });
+  }
+
+  function renderLegacyConfig() {
     const f = state.form;
     const field = (id, label, type, key) => h("div", { class: "field" }, h("label", { for: id, text: label }), h("input", { type, id, value: f[key], oninput: (e) => { f[key] = e.target.value; } }));
     const created = Op.keysComplete(state.keys);
@@ -812,17 +1519,13 @@
     const parts = [];
     parts.push(h("section", { class: "card stack", id: "setupCard" },
       h("h2", { text: "El concurso" }),
-      created ? h("p", { id: "setupState", text: "Las cuatro categorías existen y sus claves están guardadas en este navegador." }) : h("p", { id: "setupState", text: "Todavía no están creadas las cuatro categorías." }),
-      state.setupLog.length ? h("ul", { class: "sub", id: "setupLog" }, state.setupLog.map((l) => h("li", { text: l }))) : null,
-      !created ? h("div", { class: "btnrow" },
-        h("button", { class: "btn primary", id: "createContest", disabled: state.busy, text: state.keys && state.keys.mode === "REHEARSAL" ? "Continuar preparando ensayo" : "Preparar Halloween real", onclick: () => createContest("LIVE") }),
-        h("button", { class: "btn", id: "createRehearsal", disabled: state.busy || !!state.keys, text: "Crear ensayo separado", onclick: () => createContest("REHEARSAL") })) : null));
+      created ? h("p", { id: "setupState", text: "Las cuatro categorías existen y sus claves están guardadas en este navegador." }) : h("p", { id: "setupState", text: "A este concurso le faltan categorías: el concurso histórico ya no se crea desde esta página." })));
     if (created) {
       const manuallyOpened = !!(state.publicInfo && state.publicInfo.registration && state.publicInfo.registration.manualOpened);
       parts.push(h("section", { class: "card stack", id: "registrationControl" },
         h("h2", { text: "Inscripciones" }),
         h("p", { id: "registrationControlState", text: manuallyOpened ? "Apertura registrada. El cierre y la admisión siguen sujetos al horario del servidor." : "Cerradas hasta tu confirmación. Guardar el horario no las abre." }),
-        !manuallyOpened ? h("button", { id: "openRegistration", class: "btn primary block", disabled: state.busy || !state.publicInfo, text: "Abrir inscripciones", onclick: () => confirmModal("¿Abrir inscripciones?", [state.keys.mode === "REHEARSAL" ? "Vas a abrir el ENSAYO, no el concurso real." : "Vas a admitir concursantes al HALLOWEEN REAL. Verificá los consentimientos y el aviso de privacidad antes de continuar.", "Solo se permite dentro del horario guardado. Esto no abre la votación."], "Abrir inscripciones", () => act("registration", async () => { const r = await apiFor(anyKey()).openRegistration(); if (r.status !== 200) fail(r); else state.notice = "Apertura de inscripciones registrada."; })) }) : null));
+        !manuallyOpened ? h("button", { id: "openRegistration", class: "btn primary block", disabled: state.busy || !state.publicInfo, text: "Abrir inscripciones", onclick: () => confirmModal("¿Abrir inscripciones?", [state.keys.mode === "REHEARSAL" ? "Vas a abrir el ENSAYO, no el concurso real." : "Vas a admitir concursantes al concurso REAL. Verificá los consentimientos y el aviso de privacidad antes de continuar.", "Solo se permite dentro del horario guardado. Esto no abre la votación."], "Abrir inscripciones", () => act("registration", async () => { const r = await apiFor(anyKey()).openRegistration(); if (r.status !== 200) fail(r); else state.notice = "Apertura de inscripciones registrada."; })) }) : null));
       parts.push(h("section", { class: "card stack", id: "scheduleCard" },
         h("h2", { text: "Horarios (hora de Honduras)" }),
         h("p", { text: "Guardar no abre inscripciones ni votación: cada apertura necesita tu confirmación. El servidor respeta los horarios y sus cierres." }),
@@ -831,7 +1534,6 @@
           field("fVoteOpen", "Abre la votación (prevista)", "time", "votingOpens"), field("fVoteClose", "Cierra la votación", "time", "votingCloses")),
         h("label", { class: "check", for: "fConfirmed" }, h("input", { type: "checkbox", id: "fConfirmed", checked: f.confirmed, onchange: (e) => { f.confirmed = e.target.checked; } }), h("span", { text: "El horario está confirmado (si no, se muestra como tentativo)." })),
         h("div", { class: "btnrow" },
-          h("button", { class: "btn", id: "fillPlan", text: "Rellenar con el horario de Halloween", onclick: () => { state.form = { ...Op.EVENT_PLAN, confirmed: f.confirmed }; render(); } }),
           state.keys.mode === "REHEARSAL" ? h("button", { class: "btn", id: "fillRehearsal", text: "Ensayar ahora (15 min de inscripción)", onclick: () => {
             const p = Op.rehearsalPlan(state.serverNow || new Date().toISOString());
             if (p) state.form = p; else state.error = "Configurá un horario de ensayo válido: la inscripción cruza la medianoche.";
@@ -849,46 +1551,9 @@
         h("p", { id: "linkRegister", text: new URL(`/community-voting-round.html?c=${state.keys.contestId}&participar=1`, location.origin).toString() }),
         h("p", { id: "linkDisplay", text: new URL(`/community-voting-round-display.html?c=${state.keys.contestId}`, location.origin).toString() })));
     }
-    parts.push(h("section", { class: "card stack", id: "backupCard" },
-      h("h2", { text: "Copia de las claves" }),
-      h("p", { text: "Las claves de las cuatro categorías viven solo en este navegador. Guardá una copia en un lugar seguro: sin ellas no se puede operar." }),
-      h("div", { class: "btnrow" },
-        created ? h("button", { class: "btn", id: "backupKeys", text: "Guardar copia", onclick: backupKeys }) : null,
-        h("button", { class: "btn", id: "restoreKeys", text: "Restaurar copia", onclick: () => document.getElementById("restoreInput").click() })),
-      h("input", { type: "file", id: "restoreInput", accept: "application/json,.json", class: "hidden", onchange: (e) => restoreKeys(e.target.files && e.target.files[0]) })));
-    parts.push(h("button", { class: "btn link", id: "signOut", text: "Cerrar sesión", onclick: async () => { let left = null; try { left = await UrbanoAuth.signOut(); } catch (e) { /* re-read below */ } if (left && left.status === "error") state.error = left.message || "No pudimos cerrar la sesión. Intentá de nuevo."; await refreshAuth(); render(); } }));
+    parts.push(backupCard(created));
+    parts.push(signOutButton());
     return parts;
-  }
-
-  async function createContest(mode) {
-    if (state.busy) return;
-    state.busy = true; state.error = null; state.notice = null; state.setupLog = []; render();
-    const setup = Op.buildSetupApi(fetchImpl, token);
-    const keys = state.keys || { contestId: "", ownerUserId: "", categories: {}, mode: mode === "REHEARSAL" ? "REHEARSAL" : "LIVE" };
-    if (!state.keys && keys.mode === "REHEARSAL") state.form = Op.rehearsalPlan(new Date().toISOString()) || { ...Op.EVENT_PLAN, confirmed: false };
-    try {
-      for (const k of KEYS) {
-        if (keys.categories[k]) { state.setupLog.push(`${NAMES[k]}: ya existía`); continue; }
-        const s = await setup.createSession();
-        if (s.status !== 201) { fail(s); state.setupLog.push(`${NAMES[k]}: no se pudo crear la sesión`); break; }
-        const sessionId = s.json.sessionId, hostToken = s.json.hostToken;
-        // the keys are kept the moment they exist, so a failure further on never loses them
-        const cap = await setup.declareVoting(sessionId, hostToken);
-        if (cap.status !== 200 && cap.status !== 201) { state.error = say("INTERNAL_ERROR"); state.setupLog.push(`${NAMES[k]}: no se pudo preparar la sesión`); break; }
-        const reg = await setup.registerCategory(sessionId, hostToken, k, keys.contestId || null, keys.mode || "LIVE");
-        if (reg.status !== 201) { fail(reg); state.setupLog.push(`${NAMES[k]}: no se pudo registrar`); break; }
-        keys.contestId = reg.json.round.contestId;
-        keys.categories[k] = { instanceId: reg.json.round.instanceId, sessionId, hostToken };
-        state.keys = keys; saveKeys();
-        state.setupLog.push(`${NAMES[k]}: creada`);
-        render();
-      }
-    } finally { state.busy = false; }
-    state.keys = keys.contestId ? keys : null;
-    if (state.keys) saveKeys();
-    if (Op.keysComplete(state.keys)) state.notice = "Las cuatro categorías están creadas. Ahora cargá los horarios y guardá una copia de las claves.";
-    await refreshAll();
-    render();
   }
 
   async function saveSchedule() {
@@ -896,7 +1561,7 @@
     if (!schedule) { state.error = say("SCHEDULE_INVALID"); render(); return; }
     state.busy = true; state.error = null; render();
     let failed = null;
-    for (const k of KEYS) {
+    for (const k of keysOf()) {
       const r = await apiFor(k).schedule(schedule);
       if (r.status !== 200 && r.status !== 201) { failed = r; break; }
     }
@@ -904,6 +1569,290 @@
     if (failed) fail(failed); else state.notice = "Horarios guardados en las cuatro categorías.";
     await refreshAll();
     render();
+  }
+
+
+  // ---- a contest configured by data (the only kind this page creates) ------------------------------------------------------------------
+
+  /** Takes what the server says about the contest as the truth: its definition, its zone, its frozen/complete state and its saved schedule. */
+  function adoptDefinition(contest, persistKeys = true) {
+    state.cfg = contest;
+    if (state.keys) {
+      const names = {};
+      for (const c of contest.categories || []) names[c.categoryKey] = c.displayName;
+      let changed = false;
+      if (JSON.stringify(state.keys.names || {}) !== JSON.stringify(names)) { state.keys.names = names; changed = true; }
+      if (state.keys.name !== contest.name) { state.keys.name = contest.name; changed = true; }
+      if (state.keys.timeZone !== contest.timeZone) { state.keys.timeZone = contest.timeZone; changed = true; }
+      if (changed && persistKeys) saveKeys(); // a copy still being checked changes nothing that is stored
+    }
+    const saved = contest.schedule && contest.schedule.instants;
+    if (saved && !state.sched) {
+      state.sched = { registrationOpensAt: "", contestantCutoffAt: "", votingOpensAt: "", votingClosesAt: "", confirmed: contest.schedule.status === "CONFIRMED" };
+      for (const f of ["registrationOpensAt", "contestantCutoffAt", "votingOpensAt", "votingClosesAt"]) if (saved[f]) state.sched[f] = saved[f].local;
+    }
+  }
+  const emptySched = () => ({ registrationOpensAt: "", contestantCutoffAt: "", votingOpensAt: "", votingClosesAt: "", confirmed: false, zone: null });
+  const newDraft = () => ({ name: "", purpose: "REHEARSAL", zone: Op.browserZone(), entryMedia: "PHOTO", categories: [{ displayName: "", kind: "INDIVIDUAL", prompt: "" }, { displayName: "", kind: "INDIVIDUAL", prompt: "" }] });
+
+  /** The form that creates a contest: its name, its purpose, its zone, and 2 to 8 categories, each individual or group. Nothing is created until the operator asks. */
+  function renderCreateConfigured() {
+    if (!state.draft) state.draft = newDraft();
+    const d = state.draft;
+    const zones = Op.zoneChoices();
+    if (!zones.includes(d.zone)) d.zone = "UTC";
+    const catRow = (c, i) => h("div", { class: "action", "data-draft-category": String(i) },
+      h("div", { class: "field" }, h("label", { for: `catName${i}`, text: `Categoría ${i + 1}` }), h("input", { type: "text", id: `catName${i}`, maxlength: "60", value: c.displayName, placeholder: "Nombre de la categoría", oninput: (e) => { c.displayName = e.target.value; } })),
+      h("div", { class: "grid2" },
+        h("div", { class: "field" }, h("label", { for: `catKind${i}`, text: "Tipo" }),
+          h("select", { id: `catKind${i}`, onchange: (e) => { c.kind = e.target.value; } },
+            h("option", { value: "INDIVIDUAL", selected: c.kind === "INDIVIDUAL", text: "Individual" }), h("option", { value: "GROUP", selected: c.kind === "GROUP", text: "Grupo o dúo" }))),
+        h("div", { class: "field" }, h("label", { for: `catPrompt${i}`, text: "Pregunta al votar (opcional)" }), h("input", { type: "text", id: `catPrompt${i}`, maxlength: "200", value: c.prompt, oninput: (e) => { c.prompt = e.target.value; } }))),
+      d.categories.length > 2 ? h("button", { class: "btn small danger", "data-remove-category": String(i), disabled: state.busy, text: "Quitar esta categoría", onclick: () => { d.categories.splice(i, 1); render(); } }) : null);
+    return [h("section", { class: "card stack", id: "createCard" },
+      h("h2", { text: "Crear un concurso" }),
+      h("p", { text: "Elegí su nombre, su zona horaria y de 2 a 8 categorías. Nada se crea hasta que toques «Crear concurso»; crear y guardar horarios no abre las inscripciones." }),
+      h("div", { class: "field" }, h("label", { for: "cfgName", text: "Nombre del concurso (se puede repetir)" }), h("input", { type: "text", id: "cfgName", maxlength: "80", value: d.name, oninput: (e) => { d.name = e.target.value; } })),
+      h("div", { class: "grid2" },
+        h("div", { class: "field" }, h("label", { for: "cfgPurpose", text: "Tipo de concurso" }),
+          h("select", { id: "cfgPurpose", onchange: (e) => { d.purpose = e.target.value; render(); } },
+            h("option", { value: "REHEARSAL", selected: d.purpose === "REHEARSAL", text: "Ensayo (no aparece en Inicio)" }), h("option", { value: "LIVE", selected: d.purpose === "LIVE", text: "Real" }))),
+        h("div", { class: "field" }, h("label", { for: "cfgZone", text: "Zona horaria del concurso" }),
+          h("select", { id: "cfgZone", onchange: (e) => { d.zone = e.target.value; } }, zones.map((z) => h("option", { value: z, selected: z === d.zone, text: z }))))),
+      h("div", { class: "field" }, h("label", { for: "cfgEntryMedia", text: "¿Qué se vota?" }),
+        h("select", { id: "cfgEntryMedia", onchange: (e) => { d.entryMedia = e.target.value; render(); } },
+          h("option", { value: "PHOTO", selected: d.entryMedia !== "PERFORMANCE", text: "Fotos de las personas" }),
+          h("option", { value: "PERFORMANCE", selected: d.entryMedia === "PERFORMANCE", text: "Participaciones: karaoke, talent show" })),
+        h("p", { class: "sub", id: "entryMediaNote", text: d.entryMedia === "PERFORMANCE"
+          ? "Cada participación es una tarjeta con el nombre y, si la persona quiere, la canción o el número. Esto no se puede cambiar después de crear el concurso."
+          : "Cada candidatura es una foto de la persona. Esto no se puede cambiar después de crear el concurso." })),
+      h("p", { class: "sub", text: d.purpose === "REHEARSAL" ? Op.stationWords(d.entryMedia).purposeRehearsal : "Real: lo que se capture aquí es de personas reales." }),
+      ...d.categories.map(catRow),
+      d.categories.length < 8 ? h("button", { class: "btn small", id: "addCategory", disabled: state.busy, text: "Agregar una categoría", onclick: () => { d.categories.push({ displayName: "", kind: "INDIVIDUAL", prompt: "" }); render(); } }) : null,
+      state.setupLog.length ? h("ul", { class: "sub", id: "setupLog" }, state.setupLog.map((l) => h("li", { text: l }))) : null,
+      h("p", { class: "sub", text: Op.stationWords(d.entryMedia).retentionFooter }),
+      h("button", { class: "btn primary block", id: "createConfigured", disabled: state.busy, text: state.busy ? "Creando…" : "Crear concurso", onclick: createConfiguredContest })),
+      // a browser that already has a contest elsewhere restores it instead of creating another
+      backupCard(false),
+      signOutButton()];
+  }
+
+  /** Creates the contest: a Session per category (the platform's own routes), its capability, then the registration — the first call carries the whole configuration. */
+  async function createConfiguredContest() {
+    if (state.busy) return;
+    const d = state.draft || newDraft();
+    const config = { name: d.name.trim(), timeZone: d.zone, ...(d.entryMedia === "PERFORMANCE" ? { entryMedia: "PERFORMANCE" } : {}), categories: d.categories.map((c) => { const out = { displayName: c.displayName.trim(), kind: c.kind }; if (c.prompt.trim()) out.prompt = c.prompt.trim(); return out; }) };
+    if (config.name.length < 3 || config.categories.some((c) => c.displayName.length < 1) || new Set(config.categories.map((c) => c.displayName.toLowerCase())).size !== config.categories.length) {
+      state.error = say("CONFIG_INVALID"); render(); return;
+    }
+    state.busy = true; state.error = null; state.notice = null; state.setupLog = []; render();
+    const setup = Op.buildSetupApi(fetchImpl, token);
+    const mode = d.purpose === "LIVE" ? "LIVE" : "REHEARSAL";
+    let keys = null;
+    try {
+      for (let i = 0; i < config.categories.length; i += 1) {
+        const label = config.categories[i].displayName;
+        const s = await setup.createSession();
+        if (s.status !== 201) { fail(s); state.setupLog.push(`${label}: no se pudo crear la sesión`); break; }
+        const sessionId = s.json.sessionId, hostToken = s.json.hostToken;
+        const cap = await setup.declareVoting(sessionId, hostToken);
+        if (cap.status !== 200 && cap.status !== 201) { state.error = say("INTERNAL_ERROR"); state.setupLog.push(`${label}: no se pudo preparar la sesión`); break; }
+        let reg;
+        if (!keys) {
+          reg = await setup.registerConfigured(sessionId, hostToken, config, 1, mode);
+          if (reg.status !== 201) { fail(reg); state.setupLog.push(`${label}: no se pudo registrar`); break; }
+          const contest = reg.json.round.contest;
+          keys = { contestId: contest.contestId, ownerUserId: "", categories: {}, mode, order: contest.categories.map((c) => c.categoryKey), names: Object.fromEntries(contest.categories.map((c) => [c.categoryKey, c.displayName])), name: contest.name, timeZone: contest.timeZone, createdAt: new Date().toISOString() };
+          keys.categories[contest.categories[0].categoryKey] = { instanceId: reg.json.round.instanceId, sessionId, hostToken };
+        } else {
+          const key = keys.order[i];
+          reg = await setup.registerCategory(sessionId, hostToken, key, keys.contestId, mode);
+          if (reg.status !== 201) { fail(reg); state.setupLog.push(`${label}: no se pudo registrar`); break; }
+          keys.categories[key] = { instanceId: reg.json.round.instanceId, sessionId, hostToken };
+        }
+        // the keys are kept the moment they exist, so a failure further on never loses them
+        state.keys = keys; saveKeys();
+        state.setupLog.push(`${label}: creada`);
+        render();
+      }
+    } finally { state.busy = false; }
+    if (keys) { state.keys = keys; saveKeys(); state.draft = null; state.cfg = null; state.sched = null; state.schedNeedsReview = false; }
+    if (Op.keysComplete(state.keys)) state.notice = "Las categorías están creadas. Ahora cargá el horario y guardá una copia de las claves.";
+    await refreshAll();
+    render();
+  }
+
+  /** A contest whose creation stopped half way: the categories it still lacks are created, nothing that exists is repeated. */
+  async function continueCreation() {
+    if (state.busy || !state.keys || !isConfigured()) return;
+    state.busy = true; state.error = null; state.notice = null; state.setupLog = []; render();
+    const setup = Op.buildSetupApi(fetchImpl, token);
+    const keys = state.keys;
+    try {
+      for (const key of keys.order) {
+        if (keys.categories[key]) { state.setupLog.push(`${nameOf(key)}: ya existía`); continue; }
+        const s = await setup.createSession();
+        if (s.status !== 201) { fail(s); state.setupLog.push(`${nameOf(key)}: no se pudo crear la sesión`); break; }
+        const cap = await setup.declareVoting(s.json.sessionId, s.json.hostToken);
+        if (cap.status !== 200 && cap.status !== 201) { state.error = say("INTERNAL_ERROR"); break; }
+        const reg = await setup.registerCategory(s.json.sessionId, s.json.hostToken, key, keys.contestId, keys.mode);
+        if (reg.status !== 201) { fail(reg); state.setupLog.push(`${nameOf(key)}: no se pudo registrar`); break; }
+        keys.categories[key] = { instanceId: reg.json.round.instanceId, sessionId: s.json.sessionId, hostToken: s.json.hostToken };
+        saveKeys();
+        state.setupLog.push(`${nameOf(key)}: creada`);
+        render();
+      }
+    } finally { state.busy = false; }
+    await refreshAll();
+    render();
+  }
+
+  /** The configured contest's configuration: what it is, its one schedule (previewed in its zone), the opening, the links and the keys' copy. */
+  function renderConfiguredConfig() {
+    const cfg = state.cfg;
+    const created = Op.keysComplete(state.keys);
+    const frozen = !!(cfg && cfg.frozen);
+    const parts = [];
+    if (!state.sched) state.sched = emptySched();
+    const sc = state.sched;
+    parts.push(h("section", { class: "card stack", id: "setupCard" },
+      h("h2", { text: cfg ? cfg.name : state.keys.name || "El concurso" }),
+      h("p", { id: "setupState", text: created ? "Las categorías existen y sus claves están guardadas en este navegador." : "Faltan categorías por crear: este concurso quedó a medias." }),
+      cfg ? h("p", { class: "sub", id: "contestZone", text: `Zona horaria: ${cfg.timeZone} · ${cfg.purpose === "REHEARSAL" ? "Ensayo" : "Real"}${frozen ? " · Congelado (las inscripciones ya se abrieron)" : ""}` }) : null,
+      ...(cfg ? cfg.categories.map((c) => h("div", { class: "list-row", "data-config-category": c.categoryKey }, h("div", { class: "grow" }, h("b", { text: c.displayName }), h("span", { text: `${c.kind === "GROUP" ? "Grupo o dúo" : "Individual"}${c.prompt ? ` · ${c.prompt}` : ""}` })))) : []),
+      state.setupLog.length ? h("ul", { class: "sub", id: "setupLog" }, state.setupLog.map((l) => h("li", { text: l }))) : null,
+      !created ? h("button", { class: "btn primary block", id: "continueCreation", disabled: state.busy, text: "Crear las categorías que faltan", onclick: continueCreation }) : null));
+    if (created) {
+      const opened = !!(cfg && cfg.registrationOpened);
+      const missing = cfg && !cfg.complete ? Op.describeMissing(cfg.missing) : [];
+      parts.push(h("section", { class: "card stack", id: "registrationControl" },
+        h("h2", { text: "Inscripciones" }),
+        h("p", { id: "registrationControlState", text: opened ? "Apertura registrada. El concurso quedó congelado: ni el nombre, ni las categorías, ni la zona, ni el horario cambian." : "Cerradas hasta tu confirmación. Guardar el horario no las abre; al abrirlas, el concurso se congela." }),
+        missing.length ? h("div", { class: "msg warn", role: "status", id: "missingReasons" }, ...missing.map((m) => h("p", { text: m }))) : null,
+        !opened ? h("button", { id: "openRegistration", class: "btn primary block", disabled: state.busy || !cfg || !cfg.complete, text: "Abrir inscripciones", onclick: () => confirmModal("¿Abrir inscripciones?", [state.keys.mode === "REHEARSAL" ? "Vas a abrir el ENSAYO, no un concurso real." : "Vas a admitir concursantes al concurso REAL. Verificá los consentimientos y el aviso de privacidad antes de continuar.", "Al abrir, el nombre, las categorías, la zona y el horario quedan congelados: no habrá extensiones ni reaperturas. Esto no abre la votación."], "Abrir inscripciones", () => act("registration", async () => { const r = await apiFor(anyKey()).openRegistration(); if (r.status !== 200) fail(r); else state.notice = "Apertura de inscripciones registrada."; })) }) : null));
+      const field = (id, label, key) => h("div", { class: "field" }, h("label", { for: id, text: label }), h("input", { type: "datetime-local", id, value: sc[key], disabled: frozen || state.busy, oninput: (e) => { if (!sc.zone) sc.zone = scheduleZone(); sc[key] = e.target.value; state.schedPreview = null; } }));
+      const zone = scheduleZone();
+      const pv = state.schedPreview;
+      parts.push(h("section", { class: "card stack", id: "scheduleCard" },
+        h("h2", { text: `Horario (${zone || "zona del concurso"})` }),
+        h("p", { text: "Un solo horario para todas las categorías, con fechas explícitas: un cierre a las 00:00 del día siguiente se escribe con la fecha del día siguiente. Guardar no abre nada." }),
+        h("div", { class: "grid2" }, field("sRegOpen", "Abre la inscripción", "registrationOpensAt"), field("sRegClose", "Cierra la inscripción", "contestantCutoffAt"), field("sVoteOpen", "Abre la votación (prevista)", "votingOpensAt"), field("sVoteClose", "Cierra la votación", "votingClosesAt")),
+        h("label", { class: "check", for: "sConfirmed" }, h("input", { type: "checkbox", id: "sConfirmed", checked: sc.confirmed, disabled: frozen, onchange: (e) => { sc.confirmed = e.target.checked; } }), h("span", { text: "El horario está confirmado (si no, se muestra como tentativo)." })),
+        pv ? h("div", { class: "msg ok", role: "status", id: "schedulePreview" },
+          ...["registrationOpensAt", "contestantCutoffAt", "votingOpensAt", "votingClosesAt"].map((f) => h("p", { text: `${{ registrationOpensAt: "Abre la inscripción", contestantCutoffAt: "Cierra la inscripción", votingOpensAt: "Abre la votación", votingClosesAt: "Cierra la votación" }[f]}: ${pv.instants[f].date} ${pv.instants[f].time} (${pv.zone}, UTC${pv.instants[f].offset})` })),
+          pv.votingCrossesMidnight ? h("p", { text: "La votación cruza la medianoche: cierra el día siguiente a su apertura." }) : null,
+          h("p", { text: `Los datos se borran el ${pv.retentionDue.date} a las ${pv.retentionDue.time} (siete períodos de 24 horas después del cierre).` })) : null,
+        cfg && cfg.schedule && !pv ? h("p", { class: "sub", id: "savedSchedule", text: `Guardado: cierre de la votación ${cfg.schedule.instants.votingClosesAt ? `${cfg.schedule.instants.votingClosesAt.date} ${cfg.schedule.instants.votingClosesAt.time}` : "sin fecha"}${cfg.retentionDueAt ? ` · borrado ${Op.longTime(cfg.retentionDueAt, zone)}` : ""}.` }) : null,
+        !frozen ? h("div", { class: "btnrow" },
+          h("button", { class: "btn", id: "previewSchedule", disabled: state.busy, text: "Ver cómo queda", onclick: previewConfiguredSchedule }),
+          h("button", { class: "btn primary", id: "saveContestSchedule", disabled: state.busy || state.schedNeedsReview, text: "Guardar horario", onclick: saveConfiguredSchedule })) : null));
+      if (!frozen && cfg) {
+        const ed = state.cfgEdit || (state.cfgEdit = { name: cfg.name, categories: Object.fromEntries(cfg.categories.map((c) => [c.categoryKey, { displayName: c.displayName, prompt: c.prompt || "" }])) });
+        parts.push(h("details", { class: "cfg", id: "editCard" }, h("summary", { text: "Corregir nombres y preguntas" }),
+          h("p", { class: "sub", text: "Solo mientras las inscripciones no se hayan abierto. Las categorías, sus tipos y su orden no cambian: otro conjunto es otro concurso." }),
+          h("div", { class: "field" }, h("label", { for: "editName", text: "Nombre del concurso" }), h("input", { type: "text", id: "editName", maxlength: "80", value: ed.name, oninput: (e) => { ed.name = e.target.value; } })),
+          ...cfg.categories.map((c, i) => h("div", { class: "field", "data-edit-category": c.categoryKey },
+            h("label", { for: `editCat${i}`, text: `Categoría ${i + 1}` }), h("input", { type: "text", id: `editCat${i}`, maxlength: "60", value: ed.categories[c.categoryKey].displayName, oninput: (e) => { ed.categories[c.categoryKey].displayName = e.target.value; } }),
+            h("input", { type: "text", id: `editPrompt${i}`, maxlength: "200", "aria-label": `Pregunta de la categoría ${i + 1}`, value: ed.categories[c.categoryKey].prompt, oninput: (e) => { ed.categories[c.categoryKey].prompt = e.target.value; } }))),
+          h("button", { class: "btn", id: "saveConfigEdit", disabled: state.busy, text: "Guardar cambios", onclick: saveConfigEdit })));
+      }
+      parts.push(h("section", { class: "card stack", id: "linksCard" },
+        h("h2", { text: "Enlaces" }),
+        h("p", { class: "sub", text: "Para compartir o probar. Abrirlos no abre la votación." }),
+        h("p", { id: "linkVote", text: new URL(`/community-voting-round.html?c=${state.keys.contestId}`, location.origin).toString() }),
+        h("p", { id: "linkRegister", text: new URL(`/community-voting-round.html?c=${state.keys.contestId}&participar=1`, location.origin).toString() }),
+        h("p", { id: "linkDisplay", text: new URL(`/community-voting-round-display.html?c=${state.keys.contestId}`, location.origin).toString() })));
+    }
+    parts.push(backupCard(created));
+    parts.push(signOutButton());
+    return parts;
+  }
+
+  /** The contest's zone as this page knows it now: what the schedule card is labelled with. The page reads it again by itself. */
+  function scheduleZone() { return state.cfg ? state.cfg.timeZone : state.keys && state.keys.timeZone; }
+  /** The zone the TYPED times are meant in: the one they were typed under (or last looked at), never one a later read brought. */
+  function typedZone(sc) { return sc.zone || scheduleZone(); }
+  function isZoneChanged(r) { return !!(r && r.json && r.json.code === "TIME_ZONE_CHANGED"); }
+  /** The contest's zone is another by now: nothing reviewed still holds. What was typed stays; the contest is read again and a new look comes before saving. */
+  async function zoneChanged(r) {
+    state.schedPreview = null; state.schedNeedsReview = true;
+    if (state.sched) state.sched.zone = null; // said once: the next look is in the contest's zone as it is now
+    fail(r);
+    await refreshAll();
+  }
+
+  async function previewConfiguredSchedule() {
+    const sc = state.sched || emptySched();
+    const times = { registrationOpensAt: sc.registrationOpensAt, contestantCutoffAt: sc.contestantCutoffAt, votingOpensAt: sc.votingOpensAt, votingClosesAt: sc.votingClosesAt };
+    if (Object.values(times).some((v) => !v)) { state.error = say("SCHEDULE_INVALID"); render(); return; }
+    state.busy = true; state.error = null; render();
+    const r = await apiFor(anyKey()).contestSchedule({ ...times, timeZone: typedZone(sc) });
+    if (isZoneChanged(r)) await zoneChanged(r);
+    else if (r.status === 200 && r.json && r.json.preview) { state.schedPreview = r.json.preview; state.schedNeedsReview = false; sc.zone = r.json.preview.zone; }
+    else { state.schedPreview = null; fail(r); }
+    state.busy = false;
+    render();
+  }
+  async function saveConfiguredSchedule() {
+    if (state.schedNeedsReview) return;
+    const sc = state.sched || emptySched();
+    // the zone the person reviewed: the preview's if there is one, else the one the times were typed under
+    const zone = state.schedPreview ? state.schedPreview.zone : typedZone(sc);
+    const body = { registrationOpensAt: sc.registrationOpensAt, contestantCutoffAt: sc.contestantCutoffAt, votingOpensAt: sc.votingOpensAt, votingClosesAt: sc.votingClosesAt, status: sc.confirmed ? "CONFIRMED" : "TENTATIVE", timeZone: zone };
+    if ([body.registrationOpensAt, body.contestantCutoffAt, body.votingOpensAt, body.votingClosesAt].some((v) => !v)) { state.error = say("SCHEDULE_INVALID"); render(); return; }
+    state.busy = true; state.error = null; state.notice = null; render();
+    const r = await apiFor(anyKey()).saveContestSchedule(body);
+    state.busy = false;
+    if (isZoneChanged(r)) { await zoneChanged(r); render(); return; }
+    if (r.status !== 200) fail(r);
+    else {
+      state.notice = "Horario guardado en todas las categorías.";
+      // the answer is shown as the preview only when it carries everything the preview shows; anything less is read again from the server
+      const saved = r.json && r.json.schedule;
+      state.schedPreview = saved && saved.instants && saved.retentionDue && saved.zone ? saved : null;
+      state.sched = null;
+    }
+    await refreshAll();
+    render();
+  }
+  async function saveConfigEdit() {
+    const ed = state.cfgEdit;
+    if (!ed || !state.cfg) return;
+    const patch = {};
+    if (ed.name.trim() !== state.cfg.name) patch.name = ed.name.trim();
+    const cats = state.cfg.categories.filter((c) => ed.categories[c.categoryKey].displayName.trim() !== c.displayName || (ed.categories[c.categoryKey].prompt.trim() || null) !== (c.prompt || null))
+      .map((c) => ({ categoryKey: c.categoryKey, displayName: ed.categories[c.categoryKey].displayName.trim(), prompt: ed.categories[c.categoryKey].prompt.trim() || null }));
+    if (cats.length) patch.categories = cats;
+    if (Object.keys(patch).length === 0) { state.notice = "No hay cambios que guardar."; render(); return; }
+    state.busy = true; state.error = null; state.notice = null; render();
+    const r = await apiFor(anyKey()).saveConfig(patch);
+    state.busy = false;
+    if (r.status !== 200) fail(r); else { state.notice = "Cambios guardados."; state.cfgEdit = null; if (r.json && r.json.contest) adoptDefinition(r.json.contest); }
+    await refreshAll();
+    render();
+  }
+
+  /** The card with the keys' copy: shared by every kind of contest. */
+  function backupCard(created) {
+    return h("section", { class: "card stack", id: "backupCard" },
+      h("h2", { text: "Copia de las claves" }),
+      h("p", { text: (isConfigured() || !state.keys) ? "Las claves de las categorías de este concurso viven solo en este navegador. Guardá una copia en un lugar seguro: sin ellas no se puede operar." : "Las claves de las cuatro categorías viven solo en este navegador. Guardá una copia en un lugar seguro: sin ellas no se puede operar." }),
+      h("div", { class: "btnrow" },
+        created ? h("button", { class: "btn", id: "backupKeys", disabled: state.busy || exporting || !backupOffered(), "aria-describedby": !exporting && !backupOffered() ? "backupNote" : null, text: exporting ? "Comprobando con el servidor…" : "Guardar copia", onclick: backupKeys }) : null,
+        h("button", { class: "btn", id: "restoreKeys", disabled: state.busy, text: "Restaurar copia", onclick: () => document.getElementById("restoreInput").click() })),
+      created && !exporting && !backupOffered() ? h("p", { class: "sub", id: "backupNote", text: BACKUP_WAITING }) : null,
+      h("details", { class: "cfg" }, h("summary", { text: "Usarlo en otro celular o computadora" }),
+        h("ol", null,
+          h("li", { text: "Guardá la copia desde el navegador que ya tiene el concurso y comprobá que el archivo se descargó." }),
+          h("li", { text: "Pasá el archivo al otro dispositivo por un medio privado, como AirDrop, y guardalo en Archivos o Descargas." }),
+          h("li", { text: "Abrí este mismo portal, iniciá sesión con la misma cuenta de operador y elegí «Restaurar copia». No creés otro concurso." })),
+        h("p", { text: "La copia contiene claves privadas: no la publiques, no la compartás en grupos y no la pongás en enlaces. Iniciar sesión por sí solo todavía no recupera el concurso." })),
+      renderRestoreInput());
+  }
+
+  function renderConfig() {
+    if (!state.keys) return renderCreateConfigured();
+    return isConfigured() ? renderConfiguredConfig() : renderLegacyConfig();
   }
 
   function toggleListing(listed) {
@@ -915,19 +1864,161 @@
     else run();
   }
 
-  function backupKeys() {
-    const blob = new Blob([JSON.stringify(state.keys, null, 2)], { type: "application/json" });
+  // ---- «Guardar copia» ------------------------------------------------------------------------------------------------------------------
+  // The copy is the one thing the station hands to somebody: every category's host token, in a file. It is made only for an account the SERVER has just
+  // confirmed — now, not at the last refresh — as the designated operator of every category whose key would go into the file, for the contest the keys name.
+  // Whatever the server does not confirm (a refusal, a failed read, one category of four, a contest that is not the one the keys say) ends with no file at
+  // all: no Blob, no address for one, no download. So does anything that changes while it is being asked: the person, the contest. Nothing is ever removed
+  // from this device, whatever the answer: the operator's own keys, and her next copy, stay exactly where they were.
+  const BACKUP_NOT_SAVED = "No se guardó ninguna copia.";
+  const BACKUP_WAITING = "La copia se habilita cuando el servidor confirme esta cuenta y las categorías de este concurso.";
+  const BACKUP_UNREACHABLE = `No pudimos comprobar con el servidor que esta cuenta opere este concurso. ${BACKUP_NOT_SAVED} Intentá de nuevo cuando tengas conexión.`;
+  const BACKUP_UNCONFIRMED = `El servidor no confirmó las categorías de este concurso. ${BACKUP_NOT_SAVED}`;
+  const BACKUP_MISMATCH = `Las claves guardadas no coinciden con lo que el servidor dice de este concurso. ${BACKUP_NOT_SAVED}`;
+  const BACKUP_SESSION_CHANGED = `La sesión cambió mientras se comprobaba. ${BACKUP_NOT_SAVED}`;
+  const BACKUP_PATIENCE_MS = 20000; // a server that does not answer is a server that did not confirm
+
+  /**
+   * Whether the control is offered: the page already holds the server's word on every category the keys name, and on the contest, and the two agree
+   * (checkImported refuses unless each of those categories was read, saying which contest and which category it is, and the contest read lists the same
+   * instances). This is only what is shown. The file is never made from it — backupKeys asks the server again — because what the page holds may be older than
+   * the account using it.
+   */
+  function backupOffered() {
+    const k = state.keys;
+    return !!k && step() === "READY" && Op.categoryOrder(k).some((key) => k.categories[key]) && checkImported(k, state.publicInfo, state.overviews) === null;
+  }
+
+  /**
+   * Asks the server, now, who is asking and whether every key that would go into the file is theirs: each category is read with ITS OWN key and the bearer of
+   * whoever is signed in (a 200 is the server saying that account is that category's designated operator), the contest is read, and what both say must be what
+   * the keys say, and the person signed in is still the one who asked. Returns null when all of it is confirmed, otherwise the sentence that says what is not.
+   * The answers of requests are dropped by the request wrapper if the person or the contest changed meanwhile, so this never returns for them; the last look at
+   * who is signed in is not a request, so the caller checks the context again when it returns.
+   */
+  async function backupRefusal(keys, who) {
+    const present = Op.categoryOrder(keys).filter((key) => keys.categories[key]);
+    if (present.length === 0) return BACKUP_UNCONFIRMED;
+    const [answers, contest] = await Promise.all([
+      Promise.all(present.map((key) => { const c = keys.categories[key]; return Op.buildOperatorApi(fetchImpl, token, () => c.hostToken, c.instanceId).overview(); })),
+      Op.buildSetupApi(fetchImpl, token).contest(keys.contestId),
+    ]);
+    const refused = answers.find((r) => r.status === 401 || r.status === 403);
+    if (refused) return `${say(refused.json && refused.json.code)} ${BACKUP_NOT_SAVED}`;
+    if ([...answers, contest].some((r) => r.status === 0 || r.status >= 500)) return BACKUP_UNREACHABLE;
+    if ([...answers, contest].some((r) => r.status !== 200)) return BACKUP_UNCONFIRMED;
+    const overviews = {};
+    present.forEach((key, i) => { overviews[key] = answers[i].json; });
+    const disagreement = checkImported(keys, contest.json, overviews);
+    if (disagreement === IMPORT_MISMATCH) return BACKUP_MISMATCH;
+    if (disagreement) return BACKUP_UNCONFIRMED;
+    // The person the server just confirmed must still be the person signed in: a session that changed in another tab and has not been announced here yet ends it.
+    const now = await UrbanoAuth.getState();
+    if (!now || now.status !== "authenticated" || (now.authUserId || "") !== (who || "")) return BACKUP_SESSION_CHANGED;
+    return null;
+  }
+
+  async function backupKeys() {
+    if (!state.keys || state.busy || exporting || step() !== "READY") return;
+    const origin = state.keys, run = contextRun, who = state.auth.authUserId;
+    const keys = JSON.parse(JSON.stringify(origin)); // what is asked about is exactly what may leave: nothing that changes meanwhile can slip into the file
+    exporting = true; state.error = null; state.notice = null; render();
+    let refusal, timer;
+    const gaveUp = new Promise((resolve) => { timer = setTimeout(() => resolve(BACKUP_UNREACHABLE), BACKUP_PATIENCE_MS); });
+    try { refusal = await Promise.race([backupRefusal(keys, who), gaveUp]); } catch (err) { refusal = BACKUP_UNREACHABLE; }
+    clearTimeout(timer);
+    if (run !== contextRun) return; // the person or the contest changed while the server was being asked: nothing is made, and nothing is said to the new screen
+    exporting = false;
+    if (origin !== state.keys) { render(); return; }
+    if (refusal) { state.error = refusal; render(); return; }
+    const blob = new Blob([JSON.stringify(keys, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
-    const a = h("a", { href: url, download: "concurso-disfraces-claves.json" });
+    const id = keys.contestId.replace(/[^a-z0-9-]/gi, "");
+    const a = h("a", { href: url, download: `concurso-${keys.mode === "REHEARSAL" ? "ensayo" : "real"}-${id}-claves.json` });
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
-    state.notice = "Copia guardada. Guardala en un lugar seguro: contiene las claves del concurso."; render();
+    state.notice = "Descarga solicitada. Comprobá que el archivo se guardó en Descargas o Archivos; contiene claves privadas del concurso."; render();
   }
+  function renderRestoreInput() {
+    return h("input", { type: "file", id: "restoreInput", accept: "application/json,.json", class: "hidden", onchange: (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      restoreKeys(file);
+    } });
+  }
+  const IMPORT_UNCONFIRMED = "No pudimos comprobar la copia: el servidor no confirmó las categorías de este concurso. No cambiamos los concursos guardados.";
+  const IMPORT_MISMATCH = "Esa copia no corresponde a este concurso: alguna categoría tiene la clave de otra categoría o de otro concurso. No cambiamos los concursos guardados.";
+  /** No genuine copy names one instance under two categories: contest creation registers each category once. */
+  const namedTwice = (copy) => { const ids = Op.categoryOrder(copy).filter((k) => copy.categories[k]).map((k) => copy.categories[k].instanceId); return new Set(ids).size !== ids.length; };
+
+  /**
+   * A copy is a copy of THIS contest only if the server agrees with it, category by category. A read that answers 200 proves that an (instance, host token)
+   * pair is valid; it does not prove the pair sits under the right category of this contest. So the copy is checked against the two statements only the
+   * server makes: the contest's own list of categories (key → instance) and each category's own overview (contest, key). Nothing the file says about itself
+   * is an authority. A partial copy (some of the categories) is legitimate; a category the server cannot confirm, or confirms as another, is not.
+   * Returns null when the copy agrees, otherwise the message to show.
+   */
+  function checkImported(copy, info, overviews) {
+    if (namedTwice(copy)) return IMPORT_MISMATCH;
+    const listed = info && Array.isArray(info.categories) ? info.categories : null;
+    const server = new Map();
+    for (const c of listed || []) {
+      if (!c || !Op.isCategoryKey(c.key) || typeof c.instanceId !== "string" || !c.instanceId || server.has(c.key)) return IMPORT_UNCONFIRMED;
+      server.set(c.key, c.instanceId);
+    }
+    if (server.size === 0) return IMPORT_UNCONFIRMED;
+    for (const k of Op.categoryOrder(copy).filter((key) => copy.categories[key])) {
+      const o = overviews[k];
+      if (!o || typeof o.contestId !== "string" || typeof o.categoryKey !== "string") return IMPORT_UNCONFIRMED;
+      if (server.get(k) !== copy.categories[k].instanceId || o.contestId !== copy.contestId || o.categoryKey !== k) return IMPORT_MISMATCH;
+    }
+    return null;
+  }
+
   async function restoreKeys(file) {
-    if (!file) return;
-    const parsed = Op.parseKeys(await file.text());
-    if (!parsed) { state.error = "Ese archivo no es una copia válida de las claves."; render(); return; }
-    state.keys = parsed; saveKeys(); state.notice = "Claves restauradas."; await refreshAll(); render();
+    if (!file || state.busy || step() !== "READY") return;
+    const entered = contextRun;
+    let mine = null; // the context this restore itself opens: if it moves for any other reason, the restore is over
+    let abandoned = false;
+    state.busy = true; state.error = null; state.notice = null; render();
+    let previous = null;
+    try {
+      if (file.size > 65536) { state.error = "La copia es demasiado grande. Elegí el archivo JSON de claves del concurso."; return; }
+      let raw;
+      try { raw = await file.text(); }
+      catch (err) { if (entered !== contextRun) { abandoned = true; return; } state.error = "No pudimos leer ese archivo. Volvé a elegir la copia desde Archivos o Descargas."; return; }
+      if (entered !== contextRun) { abandoned = true; return; } // the person changed while the copy was being read: it is not restored in anyone else's name
+      const parsed = typeof raw === "string" && raw.length <= 65536 ? Op.parseKeys(raw) : null;
+      if (!parsed || !Op.categoryOrder(parsed).some((k) => parsed.categories[k])) { state.error = "Ese archivo no es una copia válida de las claves."; return; }
+      if (namedTwice(parsed)) { state.error = IMPORT_MISMATCH; return; } // refused before any key leaves this browser
+      if (step() !== "READY") return;
+      // The candidate stays in memory until authenticated reads validate its category credentials.
+      // Schedules and edits belong to the contest they were read for: the copy starts with none, and a refusal puts them all back.
+      previous = Object.fromEntries(["keys", "publicInfo", "overviews", "loadedOnce", "form", "serverNow", "fetchedAt", "tab", "cfg", "cfgEdit", "sched", "schedPreview", "schedNeedsReview"].map((k) => [k, state[k]]));
+      undoRestore = () => { if (previous) { Object.assign(state, previous); previous = null; } };
+      newContext(); mine = contextRun;
+      state.keys = parsed; state.publicInfo = null; state.overviews = {}; state.loadedOnce = false;
+      state.form = emptyForm(); state.cfg = null; state.cfgEdit = null; state.sched = null; state.schedPreview = null; state.schedNeedsReview = false;
+      const read = await refreshAll(false);
+      if (mine !== contextRun) { abandoned = true; return; } // the person changed while the copy was being checked: nothing is rolled back over the new screen
+      if (!read || !state.publicInfo || state.publicInfo.contestId !== parsed.contestId || step() !== "READY") {
+        const reason = `No pudimos comprobar la copia. ${state.error ? state.error + " " : "Intentá de nuevo cuando tengas conexión. "}No cambiamos los concursos guardados.`;
+        Object.assign(state, previous); previous = null; state.error = reason;
+        return;
+      }
+      const refusal = checkImported(parsed, state.publicInfo, state.overviews);
+      if (refusal) { Object.assign(state, previous); previous = null; state.error = refusal; return; }
+      state.work = null; state.found = null; state.delivery = null; state.search = "";
+      state.claims = {}; state.memberClaims = {}; state.typedCodes = {}; state.previews = {}; discardRecovered(); state.cardTitles = {}; state.preparationUncertain = {};
+      for (const k of Object.keys(resultCache)) delete resultCache[k];
+      state.tab = "station";
+      previous = null; saveKeys();
+      state.notice = "Copia comprobada. Concurso cargado en este navegador.";
+    } catch (err) {
+      if (mine !== null && mine !== contextRun) { abandoned = true; return; }
+      if (previous) Object.assign(state, previous);
+      state.error = "No pudimos comprobar la copia. El concurso anterior se conserva; volvé a intentarlo.";
+    } finally { undoRestore = null; if (!abandoned) { state.busy = false; render(); } }
   }
 
   // ---- shell -------------------------------------------------------------------------------------------------------------------------
@@ -939,25 +2030,46 @@
     ];
   }
 
+  /** Under the screen's title: which contest is on the table. Nothing while nobody is signed in. */
+  function showContestName(visible) {
+    const el = document.getElementById("contestName");
+    const name = !visible || !state.keys ? "" : !isConfigured() ? "Concurso de disfraces"
+      : (state.cfg && state.cfg.name) || (state.publicInfo && state.publicInfo.name) || state.keys.name || "";
+    el.textContent = name;
+    el.classList.toggle("hidden", !name);
+  }
+
   function render() {
+    showContestName(!state.identityPending && step() === "READY");
+    if (state.identityPending) {
+      // A reset was heard and the component has not yet said who is signed in: nothing of anyone is shown, and nothing is asked.
+      app.setAttribute("aria-busy", "true");
+      who.textContent = "";
+      tabsEl.classList.add("hidden");
+      app.textContent = "";
+      app.appendChild(h("div", { class: "card", role: "status", id: "identityPending" }, h("h2", { text: "Cargando…" })));
+      return;
+    }
     app.setAttribute("aria-busy", "false");
     who.textContent = state.auth.status === "unauthenticated" ? "" : state.auth.email;
     const s = step();
+    if (s !== "READY") discardRecovered();
     const parts = [...messages()];
     if (s === "READY") parts.push(renderWorkspace());
     if (s !== "READY") { tabsEl.classList.add("hidden"); parts.push(renderSignIn()); }
     else if (!state.keys || (state.tab !== "config" && !Op.keysComplete(state.keys) && !anyKey())) {
       tabsEl.classList.remove("hidden");
       if (state.tab !== "config") {
-        parts.push(h("section", { class: "card stack", id: "noContest" }, h("h2", { text: "Todavía no hay un concurso en este navegador" }),
-          h("p", { text: "Si ya lo creaste desde otro navegador, restaurá la copia de las claves. Si no, creá las cuatro categorías." }),
-          h("button", { class: "btn primary block", id: "goConfig", text: "Ir a Configuración", onclick: () => { state.tab = "config"; render(); } })));
+        parts.push(h("section", { class: "card stack", id: "noContest" }, h("h2", { text: "Entrar a un concurso existente" }),
+          h("p", { text: "Este navegador todavía no tiene las claves. Desde el dispositivo donde ya funciona, guardá una copia y pasala por un medio privado. Usá la misma cuenta de operador y elegí el archivo aquí; no hace falta crear otro concurso." }),
+          h("button", { class: "btn primary block", id: "restoreKeys", disabled: state.busy, text: "Restaurar copia", onclick: () => document.getElementById("restoreInput").click() }), renderRestoreInput(),
+          h("button", { class: "btn block", id: "goConfig", disabled: state.busy, text: "Crear un concurso nuevo", onclick: () => { state.tab = "config"; render(); } })));
       } else parts.push(...renderConfig());
     } else {
       tabsEl.classList.remove("hidden");
       if (state.tab === "station") parts.push(...renderStation());
       else if (state.tab === "tracking") parts.push(...renderTracking());
-      else if (state.tab === "results") parts.push(...KEYS.map(renderResultsFor));
+      else if (state.tab === "results") parts.push(...keysOf().map(renderResultsFor));
       else parts.push(...renderConfig());
     }
     for (const b of tabsEl.querySelectorAll("button")) b.setAttribute("aria-selected", b.dataset.tab === state.tab ? "true" : "false");
@@ -972,11 +2084,11 @@
 
   tabsEl.addEventListener("click", (e) => { const b = e.target.closest("button[data-tab]"); if (!b) return; state.tab = b.dataset.tab; state.error = null; state.notice = null; render(); window.scrollTo(0, 0); });
 
-  (async function start() {
-    await refreshAuth();
-    if (step() === "READY") await refreshAll();
-    render();
-  })();
+  // The component's own contract: pages that must react to a different person (not to every token refresh) use these two.
+  if (typeof UrbanoAuth !== "undefined" && typeof UrbanoAuth.onIdentityReset === "function") Promise.resolve(UrbanoAuth.onIdentityReset(onIdentityReset)).catch(() => {});
+  if (typeof UrbanoAuth !== "undefined" && typeof UrbanoAuth.onIdentityChange === "function") Promise.resolve(UrbanoAuth.onIdentityChange(onIdentityChanged)).catch(() => {});
+
+  afterIdentity();
 })();
 </script>
 <script src="/siteShell.js?v=early-20261217"></script>

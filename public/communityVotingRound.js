@@ -1,4 +1,4 @@
-// URBANO Gaming — Halloween Community Voting, the four-category contest: the voter page's logic.
+// URBANO Gaming — Community Voting: the voter page's logic, for the historical four-category contest and for a contest configured by data.
 //
 // Pure functions and small injected-dependency helpers (no DOM; the network, the clock and the storage are all ARGUMENTS), so the exact
 // deployed text is unit-tested. Everything here is a CONVENIENCE for the person voting: which step to show, what to remember across a sign-in,
@@ -34,8 +34,8 @@ const CommunityVotingRound = (() => {
     NOT_A_CATEGORY_ROUND: "Este enlace no corresponde a esta votación.",
     VOTING_NOT_OPEN: "La votación de esta categoría no está abierta.",
     VOTING_WINDOW_ELAPSED: "El tiempo de la votación terminó. Tu voto no se pudo registrar ni cambiar.",
-    CANDIDATE_NOT_AVAILABLE: "Ese disfraz ya no está disponible. Elegí otro.",
-    SELF_VOTE_NOT_ALLOWED: "No podés votar por tu propio disfraz ni por el de tu grupo. Elegí otro.",
+    CANDIDATE_NOT_AVAILABLE: "Esa candidatura ya no está disponible. Elegí otra.",
+    SELF_VOTE_NOT_ALLOWED: "No podés votar por tu propia candidatura ni por la de tu grupo. Elegí otra.",
     INTERACTION_MISMATCH: "La votación cambió. Recargá la página.",
     INTENT_UNISSUED: "No pudimos preparar tu voto. Intentalo de nuevo.",
     INTENT_BINDING_MISMATCH: "No pudimos preparar tu voto. Recargá la página.",
@@ -54,8 +54,21 @@ const CommunityVotingRound = (() => {
     INTERNAL_ERROR: "Algo salió mal de nuestro lado. Intentalo de nuevo en un momento.",
   };
 
+  /**
+   * The two sentences that spoke of «disfraz» in the historical contest. They keep saying it THERE, word for word; every other contest says «candidatura»
+   * (a contest of performances, «participación»: describeError below).
+   */
+  const LEGACY_MESSAGES = Object.freeze({
+    CANDIDATE_NOT_AVAILABLE: "Ese disfraz ya no está disponible. Elegí otro.",
+    SELF_VOTE_NOT_ALLOWED: "No podés votar por tu propio disfraz ni por el de tu grupo. Elegí otro.",
+  });
+
   function describeError(code) {
-    return (typeof code === "string" && Object.prototype.hasOwnProperty.call(MESSAGES, code) && MESSAGES[code]) || "No pudimos completar la acción. Intentalo de nuevo.";
+    const known = typeof code === "string" && Object.prototype.hasOwnProperty.call(MESSAGES, code);
+    const historical = known && !isConfiguredContest() && Object.prototype.hasOwnProperty.call(LEGACY_MESSAGES, code);
+    const message = (known && (historical ? LEGACY_MESSAGES[code] : MESSAGES[code])) || "No pudimos completar la acción. Intentalo de nuevo.";
+    // a contest of performances has no «candidaturas»: it has participations (both nouns are feminine, so every article and adjective around them stays right)
+    return isPerformanceContest() ? message.replace(/candidaturas?/gi, (m) => (m[0] === "C" ? "P" : "p") + (/s$/i.test(m) ? "articipaciones" : "articipación")) : message;
   }
 
   // ---------------------------------------------------------------- identity: which step is next
@@ -79,7 +92,7 @@ const CommunityVotingRound = (() => {
   }
 
   const PROFILE_NOTICE = "Para participar necesitás completar tu perfil de URBANO Gaming. Solo te pedimos el nombre con el que querés aparecer.";
-  const SIGN_IN_NOTICE = "Entrás con tu correo: te enviamos un código y lo escribís acá. No hace falta teléfono.";
+  const SIGN_IN_NOTICE = "Entrás con tu correo y tu contraseña. Si es tu primera vez, ahí mismo creás tu cuenta. Si antes entrabas solo con un código, usá «Establecer o recuperar mi contraseña» con el mismo correo: te llega un código para elegir tu contraseña. No hace falta teléfono.";
 
   /**
    * How a TEST event (a rehearsal) announces itself on the voter page and the venue screen. The words are the same as the operator page's
@@ -182,8 +195,45 @@ const CommunityVotingRound = (() => {
     return formatCountdown(info.deadlineRemainingMs);
   }
 
-  // America/Tegucigalpa is UTC-6 all year (no daylight saving time). The parts are computed from the instant, never from the phone's clock or zone.
+  // ---- the contest's FORMAT. The historical contest speaks its own words and keeps one zone, America/Tegucigalpa (UTC-6 all year, no daylight saving
+  // time). A contest configured by data speaks neutrally and keeps the zone it was created with, daylight saving time included. The page tells this
+  // module which one it is showing (setContest) every time it reads the contest; every time and word below follows that, so the historical contest's
+  // output is exactly what it always was.
+  let contestFormat = { format: "LEGACY", zone: null, name: "", categories: 4, entryMedia: "PHOTO" };
+  function setContest(info) {
+    contestFormat = info && info.format === "CONFIGURED" && typeof info.timeZone === "string"
+      ? {
+          format: "CONFIGURED", zone: info.timeZone, name: typeof info.name === "string" ? info.name : "", categories: Array.isArray(info.categories) ? info.categories.length : 0,
+          // what the entries are made of: a PERFORMANCE contest (karaoke, talent show) shows cards; anything else the contest says (or does not say) is photographs
+          entryMedia: info.entryMedia === "PERFORMANCE" ? "PERFORMANCE" : "PHOTO",
+        }
+      : { format: "LEGACY", zone: null, name: "", categories: 4, entryMedia: "PHOTO" };
+    zoneFormatters.clear();
+  }
+  const isConfiguredContest = () => contestFormat.format === "CONFIGURED";
+  /** Is this a contest of performances — entries that are CARDS with a name and a song, not photographs? Only a configured contest can be. */
+  const isPerformanceContest = () => contestFormat.format === "CONFIGURED" && contestFormat.entryMedia === "PERFORMANCE";
+
+  // The parts are computed from the instant, never from the phone's clock or zone.
   const HN_OFFSET_MS = 6 * 60 * 60 * 1000;
+  const zoneFormatters = new Map();
+  /** The wall-clock parts of an instant in a configured contest's zone. A zone this browser does not know falls back to UTC (and says so: zoneWord). */
+  function zoneParts(t, zone) {
+    let f = zoneFormatters.get(zone);
+    if (f === undefined) {
+      try { f = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", weekday: "short", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }); } catch (e) { f = null; }
+      zoneFormatters.set(zone, f);
+    }
+    if (f === null) { const d = new Date(t); return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate(), weekday: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), unknown: true }; }
+    const parts = {};
+    for (const x of f.formatToParts(new Date(t))) if (x.type !== "literal") parts[x.type] = x.value;
+    return { year: Number(parts.year), month: Number(parts.month) - 1, day: Number(parts.day), weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday), hour: Number(parts.hour) % 24, minute: Number(parts.minute) };
+  }
+  /** How the pages name the time they show: the historical event's words, or the contest's own zone (UTC when this browser cannot convert it). */
+  function zoneWord() {
+    if (!isConfiguredContest()) return "hora de Honduras";
+    return zoneParts(0, contestFormat.zone).unknown ? "UTC" : contestFormat.zone;
+  }
   const WEEKDAYS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
   const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
@@ -191,10 +241,12 @@ const CommunityVotingRound = (() => {
     if (typeof iso !== "string" || iso.length === 0) return null;
     const t = Date.parse(iso);
     if (Number.isNaN(t)) return null;
+    if (isConfiguredContest()) return zoneParts(t, contestFormat.zone);
     const d = new Date(t - HN_OFFSET_MS);
     return { year: d.getUTCFullYear(), month: d.getUTCMonth(), day: d.getUTCDate(), weekday: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes() };
   }
-  const isMidnight = (p) => p.hour === 0 && p.minute === 0;
+  // the historical copy has a word for midnight; a configured contest just reads the clock
+  const isMidnight = (p) => !isConfiguredContest() && p.hour === 0 && p.minute === 0;
   const clock12 = (p) => `${p.hour % 12 === 0 ? 12 : p.hour % 12}:${String(p.minute).padStart(2, "0")}`;
 
   /** A time of day in the EVENT's zone, in 12 hours: "11:00 p. m."; midnight is the word "medianoche". "" when absent or not a date. */
@@ -231,10 +283,10 @@ const CommunityVotingRound = (() => {
     const p = eventParts(iso);
     return p ? `${WEEKDAYS[p.weekday]} ${p.day} de ${MONTHS[p.month]}` : "";
   }
-  /** "Inscripciones y fotos: 8:00–11:00 p. m." — "" when the plan is not configured: nothing is invented. */
+  /** "Inscripciones y fotos: 8:00–11:00 p. m." ("…y tarjetas" in a contest of performances) — "" when the plan is not configured: nothing is invented. */
   function registrationWindowText(opensIso, closesIso) {
     const range = formatEventRange(opensIso, closesIso);
-    return range ? `Inscripciones y fotos: ${range}` : "";
+    return range ? `${words().registrationWindow}: ${range}` : "";
   }
   /** "Votación: 11:00 p. m.–medianoche, entrando al domingo 1 de noviembre". */
   function votingWindowText(opensIso, closesIso) {
@@ -253,13 +305,13 @@ const CommunityVotingRound = (() => {
   function phaseNotice(info) {
     const phase = info && info.phase;
     if (phase === "OPEN") {
-      const until = info.deadlineAt ? ` Cierra ${atTime(info.deadlineAt)} (hora de Honduras).` : "";
+      const until = info.deadlineAt ? ` Cierra ${atTime(info.deadlineAt)} (${zoneWord()}).` : "";
       return `La votación está abierta. Elegí a tu favorito: podés cambiar tu voto hasta que cierre.${until}`;
     }
     if (phase === "CLOSED") return info && info.published ? "La votación de esta categoría cerró y ya están los resultados." : "La votación de esta categoría cerró. Gracias por participar: los resultados se publican después de que el equipo los revise.";
     if (phase === "ENDED") return "El concurso ya terminó. Gracias por participar.";
     const planned = atTime(info && (info.scheduledOpensAt || info.votingOpensAt));
-    if (planned) return `La votación todavía no está abierta: está prevista ${planned} (hora de Honduras) y la abre el equipo del evento.${info.tentative ? " El horario es tentativo hasta que se confirme." : ""}`;
+    if (planned) return `La votación todavía no está abierta: está prevista ${planned} (${zoneWord()}) y la abre el equipo del evento.${info.tentative ? " El horario es tentativo hasta que se confirme." : ""}`;
     return info && info.tentative ? "La votación todavía no está abierta. Los horarios son tentativos hasta que se confirmen." : "La votación todavía no está abierta. Volvé en unos minutos.";
   }
 
@@ -269,9 +321,9 @@ const CommunityVotingRound = (() => {
    */
   function registrationNotice(reg) {
     const phase = reg && reg.phase;
-    if (phase === "OPEN") return reg.closesAt ? `La inscripción de concursantes está abierta ${untilTime(reg.closesAt)} (hora de Honduras).` : "La inscripción de concursantes está abierta.";
-    if (phase === "NOT_OPEN") return reg.opensAt ? `La inscripción de concursantes abre ${atTime(reg.opensAt)} (hora de Honduras).` : "La inscripción de concursantes todavía no abrió.";
-    if (phase === "CLOSED") return "La inscripción de concursantes terminó. Ya no se aceptan nuevas candidaturas.";
+    if (phase === "OPEN") return reg.closesAt ? `La inscripción de concursantes está abierta ${untilTime(reg.closesAt)} (${zoneWord()}).` : "La inscripción de concursantes está abierta.";
+    if (phase === "NOT_OPEN") return reg.opensAt ? `La inscripción de concursantes abre ${atTime(reg.opensAt)} (${zoneWord()}).` : "La inscripción de concursantes todavía no abrió.";
+    if (phase === "CLOSED") return words().registrationClosed;
     return "Pronto anunciaremos el horario de inscripción.";
   }
 
@@ -395,7 +447,7 @@ const CommunityVotingRound = (() => {
   function normalizeCode(raw) {
     if (typeof raw !== "string") return null;
     const compact = raw.replace(/[^0-9A-Za-z]/g, "").toUpperCase();
-    return /^HAL[2-9A-HJKMNP-TV-Z]{5}$/.test(compact) ? `HAL-${compact.slice(3)}` : null;
+    return /^(HAL|VOT)[2-9A-HJKMNP-TV-Z]{5}$/.test(compact) ? `${compact.slice(0, 3)}-${compact.slice(3)}` : null;
   }
 
   const fold = (text) => String(text || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -414,16 +466,173 @@ const CommunityVotingRound = (() => {
     return list.filter((i) => fold(i.name).includes(needle) || fold(i.code).includes(needle) || fold(i.code).replace(/-/g, "").includes(needle.replace(/-/g, "")));
   }
 
+  // ---------------------------------------------------------------- the words of the page, by the contest's format
+
+  /**
+   * Every sentence the page says that depends on WHICH contest it is. The historical contest's words are exactly the ones it always had; a configured
+   * contest's are neutral (a "candidacy", never a costume), name no venue, no event, no prize and no date of their own, and take the number of
+   * categories and the contest's name from the contest itself.
+   */
+  /**
+   * The sentences the PAGE used to hard-code and that depend on what the entries are made of. Both photograph formats say exactly what they always
+   * said (so the historical contest and the default configured contest are byte for byte unchanged); a contest of performances overrides them.
+   */
+  const PHOTO_COMMON = {
+    registrationWindow: "Inscripciones y fotos",
+    registrationClosed: "La inscripción de concursantes terminó. Ya no se aceptan nuevas candidaturas.",
+    downloadedPhoto: "Descargamos tu foto aprobada.",
+    downloadedStory: "Descargamos tu story personalizado con tu foto y código.",
+    downloadPhotoFailed: "No pudimos descargar tu foto. Intentá de nuevo.",
+    mineTitle: "Tu candidatura",
+    openMine: "Ver mi candidatura",
+    downloadMyPhoto: "Descargar mi foto",
+    searchAria: "Buscar una candidatura por su código",
+    mineMini: (name, code) => `Tu candidatura: ${name} · ${code}`,
+    previewGallery: "Participación y permiso para mostrar mi fotografía en el concurso.",
+    registerIntro: "Son cuatro pasos cortos. Tu candidatura se hace pública solo después de pasar por la estación.",
+    nameHelp: "Es el nombre con el que aparecés junto a tu foto (de 2 a 40 letras).",
+    whatsappHelp: "Lo usamos solo para enviarte tu foto y tu código. No se muestra a nadie ni sirve para votar.",
+    deliveryCheck: "Autorizo que me envíen mi foto y mi código por WhatsApp.",
+    deliveryError: "Marcá si autorizás que te enviemos tu foto y tu código por WhatsApp.",
+    retentionNote: "La plataforma ejecuta el borrado de fotos y WhatsApps cada minuto una vez cumplido el plazo. Conserva los registros de participación, consentimientos, votos y resultados. Esto no elimina tu cuenta URBANO ni borra automáticamente copias entregadas por WhatsApp, publicaciones externas o respaldos: el equipo debe gestionar esas copias por separado.",
+    registeredNotice: "¡Listo! Tu candidatura quedó inscrita. Presentate en la estación con tu código.",
+    alreadyRegistered: "Tu candidatura ya estaba inscrita. Esta es.",
+    signInToSee: "Si ya te inscribiste, entrá con tu correo para ver tu candidatura.",
+    mineError: "No pudimos revisar si ya tenés una candidatura.",
+    fichaMissingTitle: "No encontramos esa candidatura",
+    fichaImageAlt: (name) => `Foto de ${name || "la candidatura"}`,
+    rehearsal: "ENSAYO · Estas candidaturas y resultados no pertenecen al concurso real.",
+    signOutKeeps: "Tus votos y tu candidatura, si ya los hiciste, se conservan.",
+    mineWithdrawn: "Esta candidatura fue retirada.",
+    minePublic: "Tu candidatura ya es pública: aparece en la galería con tu foto.",
+    mineMember: "Eres parte de esta candidatura de grupo. Aparecerá en la galería cuando el equipo termine de verificarla en la estación.",
+    mineRegistered: "Tu candidatura está inscrita. Pasá por la estación del concurso con tu código: el equipo verifica tu nombre y tu categoría, te toma la foto y la hace pública.",
+    deliveryDelivered: "Tu foto y tu código ya te los enviaron por WhatsApp.",
+    deliveryPending: "Te enviaremos tu foto y tu código por WhatsApp después de la estación. Mientras tanto, tu candidatura no depende de ese envío.",
+  };
+  const LEGACY_WORDS = {
+    ...PHOTO_COMMON,
+    candidacy: "disfraz", candidacyUpper: "Disfraz", candidacies: "disfraces",
+    contestTitle: () => "Concurso de disfraces · The Pub by Beer Box",
+    voteTitle: () => "Votar por tu disfraz favorito",
+    voteCta: () => "Votar por tu disfraz favorito",
+    chooseThis: () => "Votar por este disfraz",
+    mineFlag: () => "Tu disfraz",
+    mineNote: () => "Este es tu disfraz: no podés votar por él.",
+    count: (n) => `${n} ${n === 1 ? "disfraz" : "disfraces"}`,
+    oneVotePerCategory: () => "Podés elegir un disfraz por categoría: hasta cuatro votos, uno en cada categoría. Podés cambiar cada elección mientras su votación siga abierta; el nuevo voto reemplaza al anterior, no suma otro.",
+    photoAlt: (alias) => `Disfraz número ${alias}`,
+    photoMissing: (alias) => `Imagen no disponible del disfraz número ${alias}`,
+    fichaDefaultName: () => "Disfraz",
+    namePlaceholder: () => "Por ejemplo, Drácula de Tegucigalpa",
+    searchPlaceholder: () => "Código, por ejemplo HAL-K7M2Q",
+    searchBad: () => "Ese código no es válido. Los códigos se ven así: HAL-K7M2Q.",
+    searchHelp: () => "Si alguien te compartió el código de su disfraz, escribilo y mirá su ficha.",
+    inviteTitle: () => "¡Compartí tu disfraz! 🎃",
+    previewContact: () => "Contacto de URBANO Gaming y The Pub para entregarme mi foto, código, enlace y premios.",
+    previewPromotion: () => "Opcional: permito a The Pub y URBANO Gaming usar mi fotografía con fines comerciales y de marketing. Rechazarlo no impide concursar.",
+    privacy: () => "URBANO Gaming y The Pub administran tus fotos y tu WhatsApp para el concurso y su entrega. El plazo es de 7 días desde el cierre del concurso, incluidos los ganadores. El permiso promocional es opcional y no extiende ese plazo. Podés pedir el retiro al equipo del concurso en la estación.",
+    zoneLine: (tentative) => `Hora de Honduras${tentative ? " · horario tentativo" : ""}`,
+    prize: () => "Habrá premios en cada categoría",
+    groupHint: () => "Una persona representa al dúo o grupo. Las demás cuentas son opcionales; todas las personas de la foto deben aceptar participar.",
+  };
+  const NEUTRAL_WORDS = {
+    ...PHOTO_COMMON,
+    candidacy: "candidatura", candidacyUpper: "Candidatura", candidacies: "candidaturas",
+    contestTitle: () => contestFormat.name || "Concurso",
+    voteTitle: () => "Votar por tu favorito",
+    voteCta: () => "Votar por tu favorito",
+    chooseThis: () => "Votar por esta candidatura",
+    mineFlag: () => "Tu candidatura",
+    mineNote: () => "Esta es tu candidatura: no podés votar por ella.",
+    count: (n) => `${n} ${n === 1 ? "candidatura" : "candidaturas"}`,
+    oneVotePerCategory: () => `Podés elegir una candidatura por categoría${contestFormat.categories > 1 ? `: hasta ${contestFormat.categories} votos, uno en cada categoría` : ""}. Podés cambiar cada elección mientras su votación siga abierta; el nuevo voto reemplaza al anterior, no suma otro.`,
+    photoAlt: (alias) => `Candidatura número ${alias}`,
+    photoMissing: (alias) => `Imagen no disponible de la candidatura número ${alias}`,
+    fichaDefaultName: () => "Candidatura",
+    namePlaceholder: () => "Por ejemplo, Ana M.",
+    searchPlaceholder: () => "Código, ej. VOT-K7M2Q", // short enough for a 375 px phone (the longer «por ejemplo» was cut off)
+    searchBad: () => "Ese código no es válido. Los códigos se ven así: VOT-K7M2Q.",
+    searchHelp: () => "Si alguien te compartió el código de su candidatura, escribilo y mirá su ficha.",
+    inviteTitle: () => "¡Compartí tu participación!",
+    previewContact: () => "Contacto de URBANO Gaming para entregarme mi foto, código y enlace.",
+    previewPromotion: () => "Opcional: permito a URBANO Gaming usar mi fotografía en comunicaciones promocionales. Rechazarlo no impide concursar.",
+    privacy: () => "URBANO Gaming administra tus fotos y tu WhatsApp para el concurso y su entrega. El plazo es de siete períodos de 24 horas desde el cierre programado de la votación, incluidos los ganadores. El permiso promocional es opcional y no extiende ese plazo. Podés pedir el retiro al equipo del concurso en la estación.",
+    zoneLine: (tentative) => `${zoneWord()}${tentative ? " · horario tentativo" : ""}`,
+    prize: () => "",
+    groupHint: () => "Una persona representa a su equipo: las demás personas de la foto aceptan después.",
+  };
+  /**
+   * A contest of PERFORMANCES (a karaoke night, a talent show): the entry is a PARTICIPATION shown as a CARD with the person's public name and, if they
+   * wanted, the song or the act. Nothing says photo, photograph, candidacy or costume; it speaks of the card. DRAFT wording, like the statements the person
+   * accepts (those come from the server and say the same things): Product and Legal approve it before any real use.
+   */
+  const PERFORMANCE_WORDS = {
+    ...NEUTRAL_WORDS,
+    candidacy: "participación", candidacyUpper: "Participación", candidacies: "participaciones",
+    chooseThis: () => "Votar por esta participación",
+    mineFlag: () => "Tu participación",
+    mineNote: () => "Esta es tu participación: no podés votar por ella.",
+    count: (n) => `${n} ${n === 1 ? "participación" : "participaciones"}`,
+    oneVotePerCategory: () => `Podés elegir una participación por categoría${contestFormat.categories > 1 ? `: hasta ${contestFormat.categories} votos, uno en cada categoría` : ""}. Podés cambiar cada elección mientras su votación siga abierta; el nuevo voto reemplaza al anterior, no suma otro.`,
+    photoAlt: (alias) => `Participación número ${alias}`,
+    photoMissing: (alias) => `Tarjeta no disponible de la participación número ${alias}`,
+    fichaDefaultName: () => "Participación",
+    namePlaceholder: () => "Por ejemplo, Ana M. o Los Rockeros",
+    searchHelp: () => "Si alguien te compartió el código de su participación, escribilo y mirá su ficha.",
+    previewContact: () => "Contacto de URBANO Gaming para entregarme mi tarjeta, código y enlace.",
+    previewPromotion: () => "Opcional: permito a URBANO Gaming usar mi tarjeta en comunicaciones promocionales. Rechazarlo no impide concursar.",
+    privacy: () => "URBANO Gaming administra tus tarjetas y tu WhatsApp para el concurso y su entrega. El plazo para conservar la imagen de tu tarjeta y tu WhatsApp es de siete períodos de 24 horas desde el cierre programado de la votación, incluidos los ganadores. El permiso promocional es opcional y no extiende ese plazo. Podés pedir el retiro al equipo del concurso en la estación.",
+    groupHint: () => "Una persona representa a su grupo: las demás personas del grupo aceptan después.",
+    registrationWindow: "Inscripciones y tarjetas",
+    registrationClosed: "La inscripción de concursantes terminó. Ya no se aceptan nuevas participaciones.",
+    downloadedPhoto: "Descargamos tu tarjeta aprobada.",
+    downloadedStory: "Descargamos tu story personalizado con tu tarjeta y código.",
+    downloadPhotoFailed: "No pudimos descargar tu tarjeta. Intentá de nuevo.",
+    mineTitle: "Tu participación",
+    openMine: "Ver mi participación",
+    downloadMyPhoto: "Descargar mi tarjeta",
+    searchAria: "Buscar una participación por su código",
+    mineMini: (name, code) => `Tu participación: ${name} · ${code}`,
+    previewGallery: "Participación y permiso para mostrar mi tarjeta en el concurso.",
+    registerIntro: "Son cuatro pasos cortos. Tu participación se hace pública solo después de pasar por la estación.",
+    nameHelp: "Es el nombre con el que aparecés en tu tarjeta (de 2 a 40 letras).",
+    whatsappHelp: "Lo usamos solo para enviarte tu tarjeta y tu código. No se muestra a nadie ni sirve para votar.",
+    deliveryCheck: "Autorizo que me envíen mi tarjeta y mi código por WhatsApp.",
+    deliveryError: "Marcá si autorizás que te enviemos tu tarjeta y tu código por WhatsApp.",
+    // what the platform erases is the IMAGE of the card and the WhatsApp numbers; the public name stays with the result, and this sentence says so
+    retentionNote: "La plataforma ejecuta el borrado de las imágenes de las tarjetas y de los WhatsApps cada minuto una vez cumplido el plazo. Conserva los registros de participación (con el nombre público de cada participación), consentimientos, votos y resultados. Esto no elimina tu cuenta URBANO ni borra automáticamente copias entregadas por WhatsApp, publicaciones externas o respaldos: el equipo debe gestionar esas copias por separado.",
+    registeredNotice: "¡Listo! Tu participación quedó inscrita. Presentate en la estación con tu código.",
+    alreadyRegistered: "Tu participación ya estaba inscrita. Esta es.",
+    signInToSee: "Si ya te inscribiste, entrá con tu correo para ver tu participación.",
+    mineError: "No pudimos revisar si ya tenés una participación.",
+    fichaMissingTitle: "No encontramos esa participación",
+    fichaImageAlt: (name) => `Tarjeta de ${name || "la participación"}`,
+    rehearsal: "ENSAYO · Estas participaciones y resultados no pertenecen al concurso real.",
+    signOutKeeps: "Tus votos y tu participación, si ya los hiciste, se conservan.",
+    mineWithdrawn: "Esta participación fue retirada.",
+    minePublic: "Tu participación ya es pública: aparece en la galería con tu tarjeta.",
+    mineMember: "Sos parte de esta participación de grupo. Aparecerá en la galería cuando el equipo termine de verificarla en la estación.",
+    mineRegistered: "Tu participación está inscrita. Pasá por la estación del concurso con tu código: el equipo verifica tu nombre y tu categoría, crea tu tarjeta y la hace pública.",
+    deliveryDelivered: "Tu tarjeta y tu código ya te los enviaron por WhatsApp.",
+    deliveryPending: "Te enviaremos tu tarjeta y tu código por WhatsApp después de la estación. Mientras tanto, tu participación no depende de ese envío.",
+  };
+  /** The words of the contest the page is showing now (setContest). */
+  const words = () => (isPerformanceContest() ? PERFORMANCE_WORDS : isConfiguredContest() ? NEUTRAL_WORDS : LEGACY_WORDS);
+
   /** What a candidacy shows as its title: the public name the person chose, or — for an entry the team made by hand and has not named — its ballot number. */
   function candidacyTitle(item) {
+    const w = words();
     if (item && typeof item.name === "string" && item.name !== "") return item.name;
-    return item && item.alias ? `Disfraz #${item.alias}` : "Disfraz";
+    return item && item.alias ? `${w.candidacyUpper} #${item.alias}` : w.candidacyUpper;
   }
 
   /** The text to share a ficha: neutral (it never asks for a vote), the code and the link. */
   function shareText(ficha) {
     const c = ficha && ficha.candidacy;
     if (!c) return "";
+    if (isPerformanceContest()) return `Mirá ${c.name ? `la participación de ${c.name}` : "esta participación"} (código ${c.code}) en el concurso${contestFormat.name ? ` ${contestFormat.name}` : ""}: ${c.ficheUrl}`;
+    if (isConfiguredContest()) return `Mirá ${c.name ? `la candidatura de ${c.name}` : "esta candidatura"} (código ${c.code}) en el concurso${contestFormat.name ? ` ${contestFormat.name}` : ""}: ${c.ficheUrl}`;
     return `Mirá la candidatura de ${c.name || "este disfraz"} (código ${c.code}) en el concurso de disfraces de The Pub by Beer Box: ${c.ficheUrl}`;
   }
 
@@ -462,16 +671,17 @@ const CommunityVotingRound = (() => {
   const hasControl = (text) => /[\u0000-\u001f\u007f-\u009f]/.test(text);
 
   /** The registration form's own checks — a convenience for the person. The server and the database re-validate every one of them. */
-  function validateRegistration(v) {
+  function validateRegistration(v, categoryKeys) {
     const errors = {};
     const name = typeof v.name === "string" ? v.name.trim() : "";
     if ([...name].length < 2 || [...name].length > 40 || hasControl(name)) errors.name = "Escribí el nombre con el que querés aparecer (de 2 a 40 letras).";
-    if (!["MOST_ELABORATE", "SEXIEST", "BEST_GROUP", "FUNNIEST"].includes(v.category)) errors.category = "Elegí la categoría en la que participás.";
+    const allowed = Array.isArray(categoryKeys) && categoryKeys.length > 0 ? categoryKeys : ["MOST_ELABORATE", "SEXIEST", "BEST_GROUP", "FUNNIEST"];
+    if (!allowed.includes(v.category)) errors.category = "Elegí la categoría en la que participás.";
     const whatsapp = composeWhatsapp(v.country === "other" ? v.otherCountry : v.country, v.number);
     if (!validWhatsapp(whatsapp)) errors.whatsapp = "Escribí tu número de WhatsApp completo, con el código del país.";
     else if (v.whatsappConfirmed !== true) errors.whatsappConfirmed = "Confirmá que este número es tuyo.";
     if (v.requirementsAccepted !== true) errors.requirements = "Para inscribirte tenés que confirmar que sos mayor de edad y aceptar los requisitos.";
-    if (v.deliveryAuthorized !== true) errors.delivery = "Marcá si autorizás que te enviemos tu foto y tu código por WhatsApp.";
+    if (v.deliveryAuthorized !== true) errors.delivery = words().deliveryError;
     return { ok: Object.keys(errors).length === 0, errors, whatsapp, name };
   }
 
@@ -488,20 +698,36 @@ const CommunityVotingRound = (() => {
   /** What a candidacy says about itself to the person who owns it (or belongs to it), step by step. Never a promise the team has not made. */
   function myCandidacyText(mine) {
     if (!mine) return "";
-    if (mine.state === "WITHDRAWN") return "Esta candidatura fue retirada.";
-    if (mine.state === "PUBLIC") return "Tu candidatura ya es pública: aparece en la galería con tu foto.";
-    return mine.role === "MEMBER"
-      ? "Eres parte de esta candidatura de grupo. Aparecerá en la galería cuando el equipo termine de verificarla en la estación."
-      : "Tu candidatura está inscrita. Pasá por la estación del concurso con tu código: el equipo verifica tu nombre y tu categoría, te toma la foto y la hace pública.";
+    const w = words();
+    if (mine.state === "WITHDRAWN") return w.mineWithdrawn;
+    if (mine.state === "PUBLIC") return w.minePublic;
+    return mine.role === "MEMBER" ? w.mineMember : w.mineRegistered;
   }
 
   function deliveryText(status) {
-    if (status === "DELIVERED") return "Tu foto y tu código ya te los enviaron por WhatsApp.";
-    if (status === "PENDING") return "Te enviaremos tu foto y tu código por WhatsApp después de la estación. Mientras tanto, tu candidatura no depende de ese envío.";
+    if (status === "DELIVERED") return words().deliveryDelivered;
+    if (status === "PENDING") return words().deliveryPending;
     return "";
   }
 
   /** The reasons of the contest in a few lines, for "Cómo participar". Nothing here hides an essential condition; the rest of the page stays short. */
+  const NEUTRAL_HOW_TO = [
+    "Para participar como concursante, inscribite con tu cuenta de URBANO Gaming (correo verificado y perfil completo). Es una sola candidatura por persona, en una sola categoría, y solo para mayores de edad.",
+    "Pasá por la estación del concurso con tu código: el equipo verifica tu nombre y tu categoría y te toma la foto. Tu candidatura se hace pública solo después de eso.",
+    "Una persona inscribe a su equipo como representante, en una categoría de grupo. Agregar cuentas de otros integrantes es opcional. Todas las personas de la foto tienen que aceptar participar y mostrar su imagen.",
+    "Para votar entrás con tu correo. Podés votar desde donde estés: no pedimos tu ubicación. Tenés un voto por categoría y lo podés cambiar hasta que cierre la votación.",
+    "No podés votar por tu propia candidatura ni por la de tu grupo.",
+    "Gana quien reciba más votos en cada categoría. Si hay empate, hay más de un ganador. Los resultados se publican después de que el equipo los revise.",
+  ];
+  const PERFORMANCE_HOW_TO = [
+    "Para participar como concursante, inscribite con tu cuenta de URBANO Gaming (correo verificado y perfil completo). Es una sola participación por persona, en una sola categoría, y solo para mayores de edad.",
+    "Pasá por la estación del concurso con tu código: el equipo verifica tu nombre y tu categoría y crea tu tarjeta, con tu nombre y, si querés, el título de tu canción o de tu número. Tu participación se hace pública solo después de eso.",
+    "Una persona inscribe a su grupo como representante, en una categoría de grupo. Agregar cuentas de otros integrantes es opcional. Todas las personas del grupo tienen que aceptar participar y mostrar su nombre.",
+    "Para votar entrás con tu correo. Podés votar desde donde estés: no pedimos tu ubicación. Tenés un voto por categoría y lo podés cambiar hasta que cierre la votación.",
+    "No podés votar por tu propia participación ni por la de tu grupo.",
+    "Gana quien reciba más votos en cada categoría. Si hay empate, hay más de un ganador. Los resultados se publican después de que el equipo los revise.",
+  ];
+  const howToParticipate = () => (isPerformanceContest() ? PERFORMANCE_HOW_TO : isConfiguredContest() ? NEUTRAL_HOW_TO : HOW_TO_PARTICIPATE);
   const HOW_TO_PARTICIPATE = [
     "Para participar como concursante, inscribite con tu cuenta de URBANO Gaming (correo verificado y perfil completo). Es una sola candidatura por persona, en una sola categoría, y solo para mayores de edad.",
     "Pasá por la estación del concurso con tu código: el equipo verifica tu nombre y tu categoría y te toma la foto. Tu candidatura se hace pública solo después de eso.",
@@ -808,6 +1034,12 @@ const CommunityVotingRound = (() => {
     myCandidacyText,
     deliveryText,
     HOW_TO_PARTICIPATE,
+    howToParticipate,
+    setContest,
+    words,
+    zoneWord,
+    isConfiguredContest,
+    isPerformanceContest,
     categoryState,
     resultsHeadline,
     computeVirtualWindow,

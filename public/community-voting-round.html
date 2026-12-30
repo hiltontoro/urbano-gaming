@@ -4,19 +4,21 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="robots" content="noindex" />
-<title>Concurso de Disfraces — URBANO Gaming</title>
+<title>Concurso — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/experience.css">
 <style>
   /*
-   * Halloween Community Voting, the four-category contest — the voter's page. Mobile-first, on the same identity tokens as the rest of the shell.
+   * Community Voting — the voter's page, for the historical four-category contest and for a contest configured by data. Mobile-first, on the same identity tokens as the rest of the shell.
    * Everything shown comes from the server as plain text and is placed with textContent; this page never builds markup from data.
    * It never receives, and so can never show, a total, a rank or a count of votes. It never asks the browser for anything about where the person is.
    */
   :root {
     --bg-page: #0a0a0a; --bg-card: #161616; --surface-2: #1c1c1c; --ink: #f5f1e8; --muted: #a8a295; --line: #2a2a2a;
-    --halloween: #ff7a1a; --halloween-bg: rgba(255, 122, 26, 0.12); --purple: #7c3aed; --good: #4ade80; --bad: #f87171; --radius: 14px;
+    --accent: var(--exp-purple-soft); --accent-bg: var(--exp-purple-bg); --purple: var(--exp-purple); --good: #4ade80; --bad: #f87171; --radius: 14px;
   }
   * { box-sizing: border-box; }
   html { -webkit-text-size-adjust: 100%; }
@@ -28,44 +30,39 @@
   .top img { width: 24px; height: 26px; }
   .top h1 { font-size: 15px; font-weight: 800; margin: 0; letter-spacing: 0.02em; flex: 1; min-width: 150px; }
   .who { font-size: 12px; color: var(--muted); text-align: right; max-width: 52%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .clockchip { background: var(--halloween-bg); border: 1px solid rgba(255, 122, 26, 0.5); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 14px; letter-spacing: 0.04em; }
+  .clockchip { background: var(--accent-bg); border: 1px solid var(--ug-glow-border); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 14px; letter-spacing: 0.04em; }
   main { max-width: 720px; margin: 0 auto; padding: 0 16px; }
-  .banner { background: var(--halloween-bg); border: 1px solid rgba(255, 122, 26, 0.4); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
+  .banner { background: var(--accent-bg); border: 1px solid var(--ug-glow-border); border-radius: var(--radius); padding: 10px 14px; font-size: 14px; line-height: 1.45; margin-bottom: 10px; }
   .banner .sub, .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
   .banner.closed { background: var(--surface-2); border-color: var(--line); }
   .banner .clock { font-weight: 800; font-size: 22px; letter-spacing: 0.04em; }
-  .card { background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+  .card { background: var(--ug-glow-bg), var(--bg-card); border: 1px solid var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
   .card h2 { font-size: 17px; margin: 0 0 6px; }
   .card p { margin: 6px 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
   .stack > * + * { margin-top: 10px; }
   .row { display: flex; gap: 10px; align-items: center; }
   .row > * { flex: 1; }
   .btn { background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-weight: 700; font-size: 14px; min-height: 44px; }
-  .btn.primary { background: var(--halloween); color: #1a0d00; border-color: var(--halloween); }
   .btn.link { background: none; border: none; color: var(--muted); text-decoration: underline; font-weight: 600; min-height: 44px; }
   .msg { font-size: 14px; line-height: 1.45; padding: 10px 12px; border-radius: 10px; margin-bottom: 10px; }
   .msg.err { background: rgba(248, 113, 113, 0.12); border: 1px solid rgba(248, 113, 113, 0.4); color: #fecaca; }
   .msg.ok { background: rgba(74, 222, 128, 0.12); border: 1px solid rgba(74, 222, 128, 0.4); color: #bbf7d0; }
   .msg .btn { margin-top: 8px; width: 100%; }
-  .steps { display: flex; gap: 6px; margin: 0 0 14px; padding: 0; list-style: none; }
-  .steps li { flex: 1; text-align: center; font-size: 12px; font-weight: 700; padding: 8px 4px; border-radius: 10px; background: var(--surface-2); color: var(--muted); }
-  .steps li.done { background: rgba(74, 222, 128, 0.14); color: var(--good); }
-  .steps li.current { background: var(--halloween-bg); color: var(--halloween); }
   /* the category picker */
   .cats { display: grid; gap: 12px; margin-bottom: 14px; }
   .cat { display: block; width: 100%; text-align: left; background: var(--bg-card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-height: 76px; }
   .cat h3 { margin: 0 0 4px; font-size: 16px; }
   .cat .state { font-size: 13px; font-weight: 700; }
   .cat .meta { font-size: 12px; color: var(--muted); margin-top: 4px; }
-  .cat.open { border-color: rgba(255, 122, 26, 0.6); }
+  .cat.open { border-color: var(--purple); box-shadow: var(--ug-glow-shadow); }
   .cat.voted { border-color: rgba(74, 222, 128, 0.6); }
   .cat.voted .state { color: var(--good); }
-  .cat.open .state { color: var(--halloween); }
-  .cat.results .state { color: #c4b5fd; }
-  .promise { text-align: center; font-weight: 700; font-size: 14px; color: var(--halloween); margin: 4px 0 14px; }
+  .cat.open .state { color: var(--accent); }
+  .cat.results .state { color: var(--accent); }
+  .promise { text-align: center; font-weight: 700; font-size: 14px; color: var(--accent); margin: 4px 0 14px; }
   .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
   .tabs button { flex: 1; padding: 10px 6px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; font-weight: 700; min-height: 44px; }
-  .tabs button[aria-selected="true"] { background: var(--halloween-bg); border-color: var(--halloween); color: var(--halloween); }
+  .tabs button[aria-selected="true"] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .meter { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; margin-bottom: 8px; }
   .deck { position: relative; touch-action: pan-y; user-select: none; }
   .deck .photo { width: 100%; height: min(58vh, 540px); object-fit: contain; border-radius: var(--radius); background: #000; display: block; }
@@ -82,7 +79,7 @@
   .cell .no { position: absolute; left: 6px; top: 6px; background: rgba(0, 0, 0, 0.72); border-radius: 999px; padding: 3px 8px; font-size: 12px; font-weight: 800; }
   .cell .pick { position: absolute; left: 6px; bottom: 6px; background: var(--good); color: #052e16; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
   /* dialogs: the photograph gives way, the actions never leave the screen (a 320 x 568 phone included) */
-  .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
+  .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78); display: flex; align-items: flex-end; justify-content: center; z-index: 40; }
   .modal { background: var(--bg-card); border: 1px solid var(--line); border-radius: 18px 18px 0 0; width: 100%; max-width: 560px; max-height: min(94vh, calc(100dvh - 8px)); display: flex; flex-direction: column; overflow: hidden; }
   .modal-body { overflow: auto; padding: 14px 16px 8px; flex: 1 1 auto; min-height: 0; }
   .modal-body > * + * { margin-top: 8px; }
@@ -92,6 +89,9 @@
   .modal img.full { width: 100%; max-height: 34vh; object-fit: contain; border-radius: 12px; background: #000; display: block; }
   .code-big { font-size: 34px; font-weight: 800; letter-spacing: 0.12em; text-align: center; padding: 14px; background: var(--surface-2); border-radius: 12px; }
   .photo-missing { aspect-ratio: 3 / 4; display: flex; align-items: center; justify-content: center; text-align: center; padding: 8px; background: var(--surface-2); border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font-size: 12px; }
+  /* gold is for a winner and nothing else */
+  .card.ug-win { background: var(--ug-win-bg), var(--bg-card); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
+  .card.ug-win h2 { color: var(--gold); }
   .winners { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
   .winners figure { margin: 0; width: calc(50% - 5px); }
   .winners.single figure { width: min(100%, 320px); }
@@ -125,12 +125,12 @@
   @media (min-width: 560px) { .phone-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); } .phone-row.other { grid-template-columns: 1fr; } }
   .opts { display: grid; gap: 8px; }
   .opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); min-height: 48px; cursor: pointer; }
-  .opt input { margin-top: 3px; width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--halloween); }
+  .opt input { margin-top: 3px; width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--purple); }
   .opt span { font-size: 14px; line-height: 1.4; }
   .opt small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
-  .opt.on { border-color: var(--halloween); background: var(--halloween-bg); }
+  .opt.on { border-color: var(--accent); background: var(--accent-bg); }
   .check { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.45; min-height: 44px; padding: 2px 0; }
-  .check input { margin-top: 3px; width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--halloween); }
+  .check input { margin-top: 3px; width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--purple); }
   details.more { margin-top: 6px; }
   details.more summary::before, details.how summary::before { content: "▸"; margin-right: 8px; }
   details.more[open] summary::before, details.how[open] summary::before { content: "▾"; }
@@ -155,27 +155,194 @@
   .hidden { display: none !important; }
   @media (min-width: 560px) { .modal-back { align-items: center; } .modal { border-radius: 18px; } }
 </style>
+<link rel="stylesheet" href="/community-voting-shell.css">
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
-<body class="ug-site">
-<header class="top">
-  <img src="/urbano-mark.svg" alt="" width="24" height="26" />
-  <h1>Concurso de disfraces</h1>
-  <div class="clockchip hidden" id="clockChip" role="timer" aria-label="Tiempo restante de la votación"></div>
-  <div class="who" id="who"></div>
+<body class="contest-shell ug-site">
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://www.urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button type="button" class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
 </header>
+<p class="signin-status" id="signin-status"></p>
 <main id="main">
+  <div class="contest-context">
+    <h1>Concurso</h1>
+    <div class="contest-status">
+      <div class="clockchip hidden" id="clockChip" role="timer" aria-label="Tiempo restante de la votación"></div>
+      <div class="who" id="who"></div>
+    </div>
+  </div>
   <div id="app" aria-busy="true" aria-live="polite">
     <div class="card" id="loading" role="status"><h2>Cargando el concurso…</h2><p>Un momento, estamos buscando las categorías.</p></div>
   </div>
 </main>
 <div id="modalRoot"></div>
 
+<script id="i18n-fallback">
+/* Spanish fallback — GENERATED from the Spanish dictionary of /urbanoI18n.js; __tests__/i18nModuleFailure.test.ts fails if it drifts.
+   If /urbanoI18n.js does not load, or fails to start, this page keeps working in Spanish: the same words and the same behaviour. It only
+   supplies the language table; nothing here decides what is available or allowed. There is no English without the module, so the
+   language selector is hidden instead of offering a control that does nothing. */
+(function (w) {
+  "use strict";
+  var m = w.UrbanoI18n;
+  if (m && typeof m.t === "function" && typeof m.has === "function" && typeof m.locale === "function" && typeof m.getLang === "function" && typeof m.onChange === "function" && typeof m.serverMessageKey === "function") return;
+  var ES = {
+    "shell.lang.label": "Idioma",
+    "shell.lang.es": "Cambiar a español",
+    "shell.lang.en": "Cambiar a inglés",
+    "shell.brand.urbano": "URBANO — ir a urbanohn.com",
+    "shell.brand.gaming": "URBANO Gaming — inicio",
+    "shell.nav.label": "Navegación principal",
+    "shell.nav.home": "Inicio",
+    "shell.nav.play": "Jugar",
+    "shell.nav.experiences": "Experiencias",
+    "shell.nav.leaderboards": "Clasificaciones",
+    "shell.nav.rewards": "Premios",
+    "shell.footer.part": "URBANO Gaming — parte de URBANO",
+    "shell.footer.tecnomovi": "TecnoMovi — ir a tecnomovi.com",
+    "shell.footer.legal": "Términos, privacidad y reglas",
+    "home.menu.label": "Menú",
+    "home.menu.close": "Cerrar menú",
+    "auth.btn.signedOut": "Iniciar sesión / Crear cuenta",
+    "auth.btn.finish": "Terminá de crear tu cuenta",
+    "auth.btn.hi": "Hola, {name}",
+    "auth.profile.title": "Ver mi perfil",
+    "auth.signOut": "Cerrar sesión",
+    "auth.panel.aria": "Iniciar sesión o crear una cuenta",
+    "auth.login": "Iniciar sesión",
+    "auth.adminAccess": "Acceso admin",
+    "auth.close": "Cerrar",
+    "auth.login.note": "Entrá con tu correo y tu contraseña.",
+    "auth.login.firstTime": "¿Primera vez?",
+    "auth.code.hint": "El que llegó a tu correo",
+    "auth.name.again": "Otra vez",
+    "auth.name.save": "Guardar y entrar",
+    "auth.password.show": "Mostrar contraseña",
+    "auth.password.hide": "Ocultar contraseña",
+    "auth.name.passwordNote": "Elegí una contraseña para ingresar la próxima vez.",
+    "auth.name.restart": "Empezar de nuevo con un código nuevo",
+    "auth.register": "Crear cuenta",
+    "auth.method.loginNote": "Elegí cómo recibir tu código.",
+    "auth.method.registerNote": "Te enviaremos un código para confirmar que sos vos.",
+    "auth.method.email": "Correo",
+    "auth.method.phone": "Teléfono",
+    "auth.method.phoneSoon": "Teléfono — todavía no disponible",
+    "auth.method.phoneSoonTitle": "El acceso por teléfono todavía no está disponible.",
+    "auth.method.phoneSoonMsg": "El acceso por teléfono todavía no está disponible. Usá tu correo.",
+    "auth.input.emailPlaceholder": "tu@ejemplo.com",
+    "auth.input.emailAria": "Correo electrónico",
+    "auth.input.phoneAria": "Número de teléfono",
+    "auth.sendLogin": "Enviar código de acceso",
+    "auth.sendVerification": "Enviar código de verificación",
+    "auth.phoneHint": "Usá el código de país, por ejemplo +504 9999 9999.",
+    "auth.switch.toRegister": "Crear una cuenta en su lugar",
+    "auth.switch.toLogin": "Ya tengo una cuenta",
+    "auth.code.title": "Ingresá tu código",
+    "auth.code.introLoginEmail": "Si {id} tiene una cuenta, te llegará un código en breve. Puede tardar un minuto; revisá tu carpeta de spam si no lo ves.",
+    "auth.code.introLoginPhone": "Si {id} tiene una cuenta, te llegará un mensaje de texto con un código. Puede tardar un minuto.",
+    "auth.code.introRegisterEmail": "Enviamos un código a {id}. Puede tardar un minuto; revisá tu carpeta de spam si no lo ves.",
+    "auth.code.introRegisterPhone": "Enviamos un mensaje de texto con un código a {id}. Puede tardar un minuto.",
+    "auth.code.placeholder": "Código de verificación",
+    "auth.code.verify": "Verificar",
+    "auth.code.resend": "Reenviar código",
+    "auth.code.resendIn": "Reenviar código en {s} s",
+    "auth.code.otherNumber": "Usar otro número",
+    "auth.code.otherEmail": "Usar otro correo",
+    "auth.code.noCodeEmail": "¿No te llegó el código por correo? ",
+    "auth.code.noCodePhone": "¿No te llegó el código por mensaje de texto? ",
+    "auth.name.title": "Elegí tu nombre para mostrar",
+    "auth.name.note": "Así vas a aparecer en los juegos.",
+    "auth.name.placeholder": "Cómo vas a aparecer en los juegos",
+    "auth.name.aria": "Nombre para mostrar",
+    "auth.continue": "Continuar",
+    "auth.welcome.title": "Te damos la bienvenida de nuevo",
+    "auth.welcome.email": "Este correo ya tiene una cuenta, así que iniciamos tu sesión como {name}.",
+    "auth.welcome.phone": "Este número de teléfono ya tiene una cuenta, así que iniciamos tu sesión como {name}.",
+    "auth.msg.phoneEmpty": "Ingresá tu número de teléfono con el código de país, por ejemplo +504 9999 9999.",
+    "auth.msg.phoneNoCountry": "Empezá con el código de país, por ejemplo +504 9999 9999 para Honduras.",
+    "auth.msg.phoneInvalid": "Ese número de teléfono no parece válido. Usá el código de país seguido del número, por ejemplo +504 9999 9999.",
+    "auth.msg.emailEmpty": "Ingresá tu correo electrónico.",
+    "auth.msg.emailInvalid": "Eso no parece un correo electrónico. Revisalo e intentá de nuevo.",
+    "auth.msg.requestingLogin": "Solicitando tu código de acceso...",
+    "auth.msg.sendingVerification": "Enviando tu código de verificación...",
+    "auth.msg.sendingNew": "Enviando un código nuevo...",
+    "auth.msg.resentLogin": "Si existe una cuenta, te llegará un código nuevo. Los códigos anteriores ya no funcionan.",
+    "auth.msg.resentRegister": "Te llegará un código nuevo. Los códigos anteriores ya no funcionan.",
+    "auth.msg.codeEmptyPhone": "Ingresá el código de tu mensaje de texto.",
+    "auth.msg.codeEmptyEmail": "Ingresá el código de tu correo.",
+    "auth.msg.verifying": "Verificando...",
+    "auth.msg.incompleteLogin": "Encontramos tu acceso pero no una cuenta terminada. Elegí un nombre para mostrar para terminarla.",
+    "auth.msg.lastStep": "Un último paso para terminar de crear tu cuenta.",
+    "auth.msg.nameEmpty": "Ingresá un nombre para mostrar.",
+    "auth.msg.saving": "Guardando...",
+    "auth.err.rateLimited": "Demasiadas solicitudes. Esperá {seconds} segundos e intentá de nuevo.",
+    "auth.err.rateLimitedUnknown": "Hay demasiadas solicitudes de acceso. Intentá más tarde; no hace falta cambiar tus datos.",
+    "auth.err.codeInvalid": "Ese código no es válido o venció. Revisá el código o pedí uno nuevo.",
+    "auth.err.signupClosed": "Por ahora no se pueden crear cuentas nuevas.",
+    "auth.err.phoneUnavailable": "El acceso por teléfono no está disponible en este momento.",
+    "auth.err.phoneUnavailableYet": "El acceso por teléfono todavía no está disponible.",
+    "auth.err.invalidPhone": "Ese número de teléfono no se puede usar.",
+    "auth.err.invalidEmail": "Ese correo electrónico no se puede usar.",
+    "auth.err.network": "No pudimos conectarnos con el servidor. Revisá tu conexión e intentá de nuevo.",
+    "auth.err.unknown": "Algo salió mal. Intentá de nuevo.",
+    "auth.err.notSignedIn": "No iniciaste sesión.",
+    "auth.err.identityChanged": "Tu sesión cambió. Intentá de nuevo.",
+    "auth.err.profileFailed": "No se pudo completar el perfil.",
+    "auth.srv.nameEmpty": "El nombre para mostrar no puede estar vacío.",
+    "auth.srv.nameTooLong": "El nombre para mostrar no puede superar los 40 caracteres.",
+    "auth.link.error": "Este enlace de acceso no es válido, ya se usó o venció. Iniciá sesión con tu contraseña.",
+    "auth.link.retry": "Iniciar sesión",
+    "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación."
+  };
+  var SERVER = {};
+  function own(object, key) { return Object.prototype.hasOwnProperty.call(object, key); }
+  function t(key, vars) {
+    var template = own(ES, key) ? ES[key] : key;
+    return String(template).replace(/\{(\w+)\}/g, function (whole, name) {
+      if (!vars || !own(vars, name)) return whole;
+      var value = vars[name];
+      if (value && typeof value === "object" && typeof value.$t === "string") return t(value.$t);
+      return value === null || value === undefined ? "" : String(value);
+    });
+  }
+  w.UrbanoI18n = {
+    fallback: true,
+    STORAGE_KEY: "urbano.lang",
+    DEFAULT_LANG: "es",
+    LANGS: ["es"],
+    getLang: function () { return "es"; },
+    setLang: function () { return false; },
+    t: t,
+    has: function (key) { return own(ES, key); },
+    locale: function () { return "es-HN"; },
+    serverMessageKey: function (message) { return own(SERVER, message) ? SERVER[message] : null; },
+    onChange: function () { return function () {}; },
+    apply: function () {},
+    dictionary: function () { return { es: ES, en: {} }; }
+  };
+  var groups = w.document.querySelectorAll(".lang-switch");
+  for (var i = 0; i < groups.length; i++) { groups[i].hidden = true; groups[i].style.display = "none"; }
+})(window);
+</script>
 <script src="/urbanoAuth.js"></script>
+<script>
+  if (typeof UrbanoAuth !== "undefined") UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"), { accountLink: document.getElementById("account-link") });
+</script>
 <script src="/communityVotingRound.js"></script>
 <script src="/communityVotingShareCard.js"></script>
-<script src="/featuredContest.js"></script>
 <script>
 (() => {
   "use strict";
@@ -193,9 +360,8 @@
   const modalRoot = document.getElementById("modalRoot");
   const API = "/api/gaming/community-voting/";
   const PHOTO_PREFIX = API + "rounds/";
-  const KEYS = ["MOST_ELABORATE", "SEXIEST", "BEST_GROUP", "FUNNIEST"];
-  const PRIZE_PROMISE = "Habrá premios en cada categoría";
-  const VENUE = "The Pub by Beer Box";
+  // Every sentence that depends on WHICH contest this is (the historical one or a configured one) comes from the words of the contest being shown.
+  const W = () => R.words();
 
   // ---- storage: per-person conveniences only (where to come back to, a draft of the form). Every access is guarded.
   const sessionStore = (() => {
@@ -215,12 +381,14 @@
     ficha: { code: urlCode, status: urlCode ? "loading" : badCode ? "missing" : "idle", data: null },
     mine: null, mineLoaded: false, mineError: false,
     form: loadDraft(), formErrors: {}, registering: false,
-    auth: { status: "unauthenticated", email: "" }, authStep: "email", email: "", code: "", name: "",
+    auth: { status: "unauthenticated", email: "", authUserId: "" },
     entered: false, search: "",
     busy: false, downloadBusy: null, error: null, notice: null, fatal: null, loadFailed: false,
     // `epoch` goes up whenever the signed-in person changes or signs out, `castSeq` with every vote tap: a request that finishes after either
     // moved on must not touch what the page shows.
     epoch: 0, castSeq: 0,
+    // goes up only when the person on this device leaves or is replaced (never for a session that is merely being checked again)
+    person: 0,
   };
 
   // ---- the draft of the registration form: what the person typed (never their confirmations), kept in THIS tab only, for two hours
@@ -279,10 +447,21 @@
     Object.assign(state, extra || {});
     render(); window.scrollTo(0, 0);
   }
-  /** Runs `next` once the person is a full voter (verified email + profile); shows the sign-in steps first when they are not. */
+  /** Runs `next` once the person is a full voter (verified email + profile); until then it says what is missing and opens the shared window. */
   function requireIdentity(next) {
     if (step() === "READY" && state.entered) { next(); return; }
     state.after = next; state.panel = "signin"; state.notice = null; state.error = null; render(); window.scrollTo(0, 0);
+    if (step() === "READY") followIdentity(); // signed in, but not in the contest yet: try to enter again
+    else openSignInWindow();
+  }
+  /** Signing in, creating the account and finishing it all happen in the shared URBANO window. */
+  async function openSignInWindow() {
+    if (state.auth.status === "unverified") return; // an open session is never offered a form that could replace it
+    let seen = null;
+    try { seen = await UrbanoAuth.getState(); } catch (e) { /* the window is still offered */ }
+    // the window does not open for somebody already signed in: when the contest refused them, try to enter again instead
+    if (seen && seen.status === "authenticated") { state.error = null; followIdentity(); return; }
+    try { UrbanoAuth.openSignIn(); } catch (e) { /* the button on the page stays */ }
   }
 
   async function copyText(text, okMessage) {
@@ -301,7 +480,8 @@
   async function shareFicha(data) {
     const text = R.shareText(data);
     if (navigator.share) {
-      try { await navigator.share({ title: "Concurso de disfraces", text, url: new URL(data.candidacy.ficheUrl, window.location.origin).toString() }); return; } catch (e) { if (e && e.name === "AbortError") return; }
+      const title = R.isConfiguredContest() ? (state.contest && state.contest.name) || "Concurso" : "Concurso de disfraces";
+      try { await navigator.share({ title, text, url: new URL(data.candidacy.ficheUrl, window.location.origin).toString() }); return; } catch (e) { if (e && e.name === "AbortError") return; }
     }
     await copyText(text, "Copiamos el mensaje para que lo pegues donde quieras.");
   }
@@ -325,7 +505,20 @@
     const regBefore = state.contest ? state.contest.registration.phase : null;
     state.contest = next;
     if (regBefore !== null && regBefore !== next.registration.phase) changed = true;
-    const keys = KEYS.filter((k) => next.categories.some((c) => c.key === k));
+    R.setContest(next); // the format, the zone and the name: every time and every word below follows the contest being shown
+    // The STATIC title is neutral (a link preview reads it before any script runs, and it must not name the historical event for a contest that is not it);
+    // the title a person sees is the contest's own: the configured contest's name, or — for the historical contest — the title this page always had.
+    if (R.isConfiguredContest()) {
+      const heading = next.name || "Concurso";
+      document.title = `${heading} — URBANO Gaming`;
+      const h1 = document.querySelector(".contest-context h1");
+      if (h1) h1.textContent = heading;
+    } else {
+      document.title = "Concurso de Disfraces — URBANO Gaming";
+      const h1 = document.querySelector(".contest-context h1");
+      if (h1) h1.textContent = "Concurso de disfraces";
+    }
+    const keys = next.categories.map((c) => c.key);
     if (keys.join() !== state.order.join()) { state.order = keys; changed = true; }
     for (const ref of next.categories) {
       let c = cat(ref.key);
@@ -356,7 +549,9 @@
   }
 
   async function loadMine() {
+    const epoch = state.epoch;
     const r = await contestApi.mine();
+    if (epoch !== state.epoch) return;
     if (r.status === 200) { state.mine = (r.json && r.json.candidacy) || null; state.mineLoaded = true; state.mineError = false; }
     else if (r.status === 0 || r.status >= 500) state.mineError = true;
   }
@@ -375,24 +570,51 @@
 
   /** Every change of WHO is signed in (or of how far their account is) goes through here, so anything started for the previous person can tell. */
   function setAuth(next) {
-    if (state.auth.status !== next.status || state.auth.email !== next.email) state.epoch += 1;
+    if (state.auth.status !== next.status || state.auth.email !== next.email || (state.auth.authUserId || "") !== (next.authUserId || "")) state.epoch += 1;
     state.auth = next;
+    if (next.authUserId) keptFor(next.authUserId);
+  }
+
+  /** The typed form and a vote choice waiting to be confirmed stay in this tab for whoever made them: somebody else on the same phone never gets them. */
+  const whoKey = `cv:contest:who:${contestId}`;
+  let lastWho = null; // the last person this page saw: what is left to compare with when the browser blocks its storage
+  function keptFor(userId) {
+    let before = lastWho;
+    try { before = sessionStore.getItem(whoKey) || before; } catch (e) { /* storage blocked: the memory above is what remains */ }
+    lastWho = userId;
+    if (before && before !== userId) {
+      clearDraft(); state.formErrors = {};
+      for (const k of state.order) cat(k).pending.clear();
+      try { sessionStore.removeItem(lastCatKey); } catch (e) { /* nothing to forget */ }
+    }
+    try { sessionStore.setItem(whoKey, userId); } catch (e) { /* nothing to remember */ }
   }
 
   async function refreshAuth() {
     try {
       const s = await UrbanoAuth.getState();
-      setAuth({ status: (s && s.status) || "unauthenticated", email: (s && s.email) || "" });
+      setAuth({ status: (s && s.status) || "unauthenticated", email: (s && s.email) || "", authUserId: (s && s.authUserId) || "" });
     } catch (e) {
       let token = null;
       try { token = await UrbanoAuth.getAccessToken(); } catch (x) { /* no usable session */ }
-      setAuth({ status: token ? "unverified" : "unauthenticated", email: "" });
+      setAuth({ status: token ? "unverified" : "unauthenticated", email: "", authUserId: "" });
     }
   }
 
   /** Once the person is a full voter (verified email + profile): bind in every category, read their own state, and come back to where they were. */
-  async function enterContest() {
+  let entering = null; // the entry on its way, so that a second call for the same person waits for it instead of starting another
+  function enterContest() {
+    if (entering && entering.epoch === state.epoch) return entering.done;
+    const run = { epoch: state.epoch };
+    run.done = enterOnce().finally(() => { if (entering === run) entering = null; });
+    entering = run;
+    return run.done;
+  }
+
+  async function enterOnce() {
+    const epoch = state.epoch;
     const bound = await Promise.all(state.order.map((k) => cat(k).api.bind()));
+    if (epoch !== state.epoch) return; // the person changed while the contest was being entered
     // A category that admits nobody new at this moment (its lobby is locked and it has not opened yet) is not an error: the person is bound
     // to it the moment it opens (see tryBind). Anything else that refuses a binding is about the person, and sends them back to that step.
     const refusal = bound.find((b) => b.status !== 200 && b.status !== 201 && !(b.json && b.json.code === "ADMISSION_CLOSED"));
@@ -400,21 +622,23 @@
       state.entered = false;
       const code = refusal.json && refusal.json.code;
       const back = R.stepForError(code);
-      if (back === "PROFILE") state.auth = { status: "profile_incomplete", email: state.auth.email };
-      else if (back === "SIGN_IN") state.auth = { status: "unauthenticated", email: state.auth.email };
+      if (back === "PROFILE") state.auth = { ...state.auth, status: "profile_incomplete" };
+      else if (back === "SIGN_IN") state.auth = { ...state.auth, status: "unauthenticated" };
       else state.error = say(code);
       if (back) return;
     }
     state.order.forEach((k, i) => { cat(k).bound = bound[i].status === 200 || bound[i].status === 201; });
     state.entered = true;
     await Promise.all([...state.order.map((k) => refreshCategory(cat(k))), loadMine()]);
+    if (epoch !== state.epoch) return;
     resumeAfterSignIn();
   }
 
   /** A category that could not admit the person earlier (locked, not yet open) is joined the moment it can. Cheap, and quiet when it still cannot. */
   async function tryBind(c) {
+    const epoch = state.epoch;
     const r = await c.api.bind();
-    if (r.status !== 200 && r.status !== 201) return false;
+    if (epoch !== state.epoch || (r.status !== 200 && r.status !== 201)) return false;
     c.bound = true;
     await refreshCategory(c);
     return true;
@@ -422,7 +646,9 @@
 
   async function refreshCategory(c) {
     if (!c.bound) return;
+    const epoch = state.epoch;
     const [status, gallery] = await Promise.all([c.api.status(), c.api.gallery()]);
+    if (epoch !== state.epoch) return;
     if (status.status === 200) { c.status = status.json; c.myCandidateId = status.json.myCandidateId || null; }
     if (gallery.status === 200) c.gallery = gallery.json;
   }
@@ -506,78 +732,30 @@
 
   const back = (label, panel) => h("button", { class: "btn link", id: "backLink", text: label || "← Inicio", onclick: () => go(panel || "home", { current: null, after: null }) });
 
-  function stepper() {
-    const s = step();
-    const mk = (label, done, current) => h("li", { class: done ? "done" : current ? "current" : "", text: `${done ? "✓ " : ""}${label}` });
-    if (s === "READY") return null;
-    return h("ol", { class: "steps", "aria-label": "Pasos" }, mk("Correo", s !== "SIGN_IN", s === "SIGN_IN"), mk("Perfil", false, s === "PROFILE"), mk("Listo", false, false));
-  }
-
-  /** A session that is open but whose account cannot be read: no sign-in form, so nothing can replace it. */
+  /** A session that is open but whose account cannot be read: no sign-in button, so nothing can replace it. */
   function renderUnverified() {
     return h("section", { class: "card stack", id: "stepUnverified" },
       h("p", { text: "No pudimos comprobar tu cuenta. Tu sesión sigue abierta." }),
-      h("button", { class: "btn primary", id: "retryIdentity", text: "Reintentar", onclick: async () => { state.error = null; await afterIdentityChange(); } }));
+      h("button", { class: "btn primary block", id: "retryIdentity", text: "Reintentar", onclick: () => { state.error = null; followIdentity(); } }));
   }
 
-  function renderSignIn() {
-    if (state.auth.status === "unverified") return renderUnverified();
-    const email = h("input", { type: "email", id: "email", autocomplete: "email", inputmode: "email", placeholder: "tu@correo.com", "aria-label": "Correo electrónico", value: state.email });
-    const code = h("input", { type: "text", id: "authCode", inputmode: "numeric", autocomplete: "one-time-code", placeholder: "Código del correo", "aria-label": "Código del correo", maxlength: "10", value: state.code });
-    const send = h("button", { class: "btn primary", id: "sendEmail", disabled: state.busy, text: state.busy ? "Enviando…" : "Enviar código al correo", onclick: async () => {
-      state.error = null; state.busy = true; state.email = email.value.trim(); render();
-      const r = await UrbanoAuth.requestOtp(state.email);
-      state.busy = false;
-      if (r.status === "sent") { state.authStep = "code"; state.notice = "Te enviamos un código. Revisá tu correo."; } else state.error = say("INVALID_REQUEST");
-      render();
-    } });
-    const verify = h("button", { class: "btn primary", id: "verifyEmail", disabled: state.busy, text: state.busy ? "Verificando…" : "Verificar y entrar", onclick: async () => {
-      state.error = null; state.busy = true; state.code = code.value.trim(); render();
-      // verifyOtp is reachable ONLY from this panel, which exists only when there is no session: an existing session is never replaced here.
-      // The state is read again right before, because another tab may have signed in since this panel was drawn.
-      await refreshAuth();
-      if (step() !== "SIGN_IN" || state.auth.status === "unverified") {
-        state.busy = false; state.authStep = "email"; state.code = "";
-        state.notice = "Ya hay una sesión abierta en este navegador. Seguimos con esa cuenta; si querés usar otra, cambiala desde “Usar otra cuenta”.";
-        await afterIdentityChange();
-        return;
-      }
-      const r = await UrbanoAuth.verifyOtp(state.email, state.code);
-      state.busy = false;
-      if (r.kind === "profile_unavailable") {
-        // The code was accepted, so it is never called wrong here: the account is read again, and if it still cannot be, that is said.
-        state.authStep = "email"; state.code = ""; state.notice = null;
-        await afterIdentityChange();
-        if (step() === "SIGN_IN") { state.error = "Tu código fue aceptado, pero no pudimos cargar tu perfil. Recargá la página para continuar."; render(); }
-        return;
-      }
-      if (r.status === "error") { state.error = "El código no es correcto o ya venció. Pedí uno nuevo."; state.notice = null; render(); return; }
-      state.authStep = "email"; state.code = ""; state.notice = null;
-      await afterIdentityChange();
-    } });
-    return h("section", { class: "card stack", id: "stepIdentity" },
-      h("h2", { text: "Entrá con tu correo" }),
-      h("p", { text: R.SIGN_IN_NOTICE }),
-      state.authStep === "email" ? [email, send] : [h("p", { text: `Código enviado a ${state.email}` }), code, verify, h("button", { class: "btn link", text: "Usar otro correo", onclick: () => { state.authStep = "email"; state.notice = null; render(); } })]
-    );
+  /** What is missing before this person can take part, and the one button that opens the shared window. */
+  function identityCards() {
+    if (state.auth.status === "unverified") return [renderUnverified()];
+    const s = step();
+    if (s === "READY") {
+      const busy = !!entering && entering.epoch === state.epoch;
+      return [h("section", { class: "card stack", id: "stepEntering" },
+        h("p", { text: busy ? "Entrando al concurso con tu cuenta…" : "Todavía no pudimos entrar al concurso con tu cuenta." }),
+        busy ? null : h("button", { class: "btn primary block", id: "retryEnter", text: "Reintentar", onclick: () => { state.error = null; followIdentity(); } }))];
+    }
+    const finish = s === "PROFILE";
+    return [h("section", { class: "card stack", id: finish ? "stepProfile" : "stepIdentity" },
+      h("h2", { text: finish ? "Completá tu perfil" : "Entrá con tu cuenta" }),
+      h("p", { id: finish ? "profileNotice" : "signInNotice", text: finish ? R.PROFILE_NOTICE : R.SIGN_IN_NOTICE }),
+      h("button", { class: "btn primary block", id: "openSignIn", text: finish ? "Completar mi perfil" : "Iniciar sesión / Crear cuenta", onclick: openSignInWindow }),
+      finish || state.auth.email ? h("button", { class: "btn link", id: "switchAccount", text: finish ? "Usar otra cuenta" : "Cerrar sesión y volver a entrar", onclick: confirmSwitchAccount }) : null)];
   }
-
-  function renderProfile() {
-    const name = h("input", { type: "text", id: "displayName", autocomplete: "nickname", maxlength: "30", placeholder: "Tu nombre", "aria-label": "Tu nombre en URBANO Gaming", value: state.name });
-    const save = h("button", { class: "btn primary", id: "saveProfile", disabled: state.busy, text: state.busy ? "Guardando…" : "Guardar mi perfil y continuar", onclick: async () => {
-      state.error = null; state.busy = true; state.name = name.value; render();
-      const r = await UrbanoAuth.completeProfile(name.value.trim());
-      state.busy = false;
-      if (r.status === "error") { state.error = r.kind === "name_taken" || r.kind === "name_invalid" ? r.message : r.message ? "No pudimos guardar tu perfil. Revisá el nombre e intentalo de nuevo." : say("INVALID_REQUEST"); render(); return; }
-      await afterIdentityChange();
-    } });
-    return h("section", { class: "card stack", id: "stepProfile" },
-      h("h2", { text: "Completá tu perfil" }),
-      h("p", { id: "profileNotice", text: R.PROFILE_NOTICE }),
-      name, save,
-      h("button", { class: "btn link", id: "switchAccount", text: "Usar otra cuenta", onclick: confirmSwitchAccount }));
-  }
-  const identityCards = () => [stepper(), step() === "PROFILE" ? renderProfile() : renderSignIn()];
 
   /** Signing out is the person's explicit act; nothing here ever replaces a session by itself. */
   function confirmSwitchAccount() {
@@ -586,28 +764,74 @@
     modalRoot.appendChild(h("div", { class: "modal-back" }, h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "Cambiar de cuenta" },
       h("div", { class: "modal-body" },
         h("h2", { text: "¿Cambiar de cuenta?" }),
-        h("p", { text: `Vas a cerrar la sesión de ${state.auth.email || "esta cuenta"}. Tus votos y tu candidatura, si ya los hiciste, se conservan.` })),
+        h("p", { text: `Vas a cerrar la sesión de ${state.auth.email || "esta cuenta"}. ${W().signOutKeeps}` })),
       h("div", { class: "modal-actions row" },
         h("button", { class: "btn", id: "switchCancel", text: "Cancelar", onclick: close }),
         h("button", { class: "btn primary", id: "switchConfirm", text: "Cerrar sesión", onclick: async () => {
           close();
-          state.epoch += 1; state.castSeq += 1; state.busy = false; // a vote still in flight belongs to the person who is leaving
-          let left = null;
-          try { left = await UrbanoAuth.signOut(); } catch (e) { /* the page re-reads the state below */ }
-          if (left && left.status === "error") { state.error = left.message || "No pudimos cerrar la sesión. Intentá de nuevo."; await refreshAuth(); render(); return; }
-          state.entered = false; state.panel = "home"; state.current = null; state.after = null; state.mine = null; state.mineLoaded = false;
-          for (const k of state.order) { const c = cat(k); c.bound = false; c.status = null; c.gallery = null; c.myCandidateId = null; c.retry = null; }
+          const who = state.auth.authUserId || "";
+          // Nothing is forgotten before the sign-out is known to have happened: if it fails the person is still here, with their vote in flight and their draft.
+          // (A real sign-out resets the page through forgetPerson, which also ends whatever the leaving person had on its way.)
+          let left = null, threw = false;
+          try { left = await UrbanoAuth.signOut(); } catch (e) { threw = true; }
+          const failed = () => { state.error = "No pudimos cerrar la sesión. Intentá de nuevo."; render(); };
+          if (left && left.status === "error") { await refreshAuth(); failed(); return; }
+          if (threw) {
+            // we do not know what happened: read who is signed in now; only somebody else (or nobody) means the sign-out really took place
+            await refreshAuth();
+            if (state.auth.status !== "unauthenticated" && (state.auth.authUserId || "") === who) { failed(); return; }
+          }
+          forgetPerson(); state.panel = "home"; state.current = null; state.after = null;
           await refreshAuth(); render();
         } })))));
   }
 
-  async function afterIdentityChange() {
+  // ---- who is signed in changes: in the shared window, from the header, or in another tab ---------------------------------------
+  let followRun = 0;
+
+  /** Everything that belonged to whoever was signed in leaves the page at once, and nothing already on its way may write it back. */
+  function forgetPerson() {
+    state.person += 1; state.epoch += 1; state.castSeq += 1; state.busy = false; state.registering = false;
+    state.entered = false; state.mine = null; state.mineLoaded = false; state.mineError = false; state.notice = null; state.error = null;
+    for (const k of state.order) { const c = cat(k); c.bound = false; c.status = null; c.gallery = null; c.myCandidateId = null; c.retry = null; c.claimResult = null; c.showClaim = false; c.search = ""; }
+    // what the person typed in the search boxes goes with them: the code box of the front door and the gallery's own box (live inputs included)
+    state.search = "";
+    for (const box of document.querySelectorAll('input[type="search"]')) box.value = "";
+    modalRoot.textContent = "";
+  }
+
+  /** Reads who is signed in now and, for a full voter, enters the contest and goes back to what they were doing. */
+  async function followIdentity() {
+    if (!state.contest) return; // start() reads who is signed in once the contest is there
+    const run = ++followRun;
     await refreshAuth();
-    if (step() === "READY") {
+    if (run !== followRun) return;
+    if (step() === "READY" && !state.entered) {
       await enterContest();
-      if (state.after && step() === "READY" && state.entered) { const next = state.after; state.after = null; next(); return; }
+      if (run !== followRun) return;
+    }
+    if (step() === "READY" && state.entered) {
+      if (state.after) { const next = state.after; state.after = null; next(); return; }
+      if (state.panel === "signin") state.panel = "home";
     }
     render();
+  }
+
+  function onIdentityReset(info) {
+    const signedOut = !!info && info.userId === null;
+    const replaced = !!state.auth.authUserId && !!info && info.userId !== state.auth.authUserId;
+    followRun += 1;
+    forgetPerson();
+    state.auth = { status: "unauthenticated", email: "", authUserId: "" };
+    if (signedOut || replaced) state.after = null; // nothing is left waiting for somebody who is no longer here
+    if (signedOut && state.panel !== "ficha") { state.panel = "home"; state.current = null; } // and they are back at the front door
+    if (state.contest) render();
+  }
+
+  if (typeof UrbanoAuth !== "undefined") {
+    if (typeof UrbanoAuth.onIdentityReset === "function") Promise.resolve(UrbanoAuth.onIdentityReset(onIdentityReset)).catch(() => {});
+    if (typeof UrbanoAuth.onIdentityChange === "function") Promise.resolve(UrbanoAuth.onIdentityChange(() => { followIdentity(); })).catch(() => {});
+    if (typeof UrbanoAuth.onIdentityUnavailable === "function") Promise.resolve(UrbanoAuth.onIdentityUnavailable(() => { followIdentity(); })).catch(() => {});
   }
 
   // ---- candidacy cards (the person's own, a ficha) --------------------------------------------------------------------------
@@ -625,6 +849,7 @@
     state.downloadBusy = kind;
     state.error = null;
     state.notice = null;
+    const person = state.person;
     render();
     const opts = {
       imageUrl: share.imageUrl,
@@ -634,13 +859,16 @@
       Image: window.Image,
       fetch: window.fetch.bind(window),
       urlApi: window.URL,
+      card: R.isPerformanceContest(), // the downloaded image is a card of a performance, and its file says so
+      // a configured contest's card carries ITS name and no venue's logo; the historical contest's card is untouched
+      copy: R.isConfiguredContest() ? { eyebrow: (state.contest && state.contest.name ? state.contest.name : "CONCURSO").toUpperCase(), event: "", partner: false } : S.HISTORICAL_COPY,
     };
     try {
       if (kind === "photo") await S.downloadPhoto(opts);
       else await S.downloadStory(opts);
-      state.notice = kind === "photo" ? "Descargamos tu foto aprobada." : "Descargamos tu story personalizado con tu foto y código.";
+      if (person === state.person) state.notice = kind === "photo" ? W().downloadedPhoto : W().downloadedStory;
     } catch (_) {
-      state.error = kind === "photo" ? "No pudimos descargar tu foto. Intentá de nuevo." : "No pudimos crear tu story. Intentá de nuevo.";
+      if (person === state.person) state.error = kind === "photo" ? W().downloadPhotoFailed : "No pudimos crear tu story. Intentá de nuevo.";
     } finally {
       state.downloadBusy = null;
       render();
@@ -649,7 +877,7 @@
 
   function instagramInvite() {
     return h("aside", { class: "card stack", id: "instagramInvite", "aria-label": "Instagram de URBANO" },
-      h("h3", { text: "¡Compartí tu disfraz! 🎃" }),
+      h("h3", { text: W().inviteTitle() }),
       h("p", null, "Seguinos en ", h("a", { class: "btn link", href: "https://www.instagram.com/realurbanohn/", target: "_blank", rel: "noopener noreferrer", text: "@realurbanohn" }), " y etiquetanos en tu historia de Instagram."),
       h("p", { class: "hint", text: "Es opcional y no afecta tu participación ni tus votos." }));
   }
@@ -659,16 +887,16 @@
     if (!m) return null;
     const rep = m.role !== "MEMBER";
     return h("section", { class: "card stack", id: "myCandidacy" },
-      h("h2", { text: "Tu candidatura" }),
+      h("h2", { text: W().mineTitle }),
       h("p", { text: `${m.publicName || "Sin nombre público todavía"} · ${catName(m.categoryKey) || m.categoryName.es}` }),
       h("div", null, h("span", { class: "codechip", id: "myCode", text: m.publicCode })),
       h("p", { id: "myCandidacyText", text: R.myCandidacyText(m) }),
       rep && m.deliveryStatus ? h("p", { id: "deliveryText", text: R.deliveryText(m.deliveryStatus) }) : null,
       codeActions(m.publicCode, m.ficheUrl, null),
-      m.state === "PUBLIC" ? h("button", { class: "btn", id: "openMyFicha", text: "Ver mi candidatura", onclick: () => openFicha(m.publicCode) }) : null,
+      m.state === "PUBLIC" ? h("button", { class: "btn", id: "openMyFicha", text: W().openMine, onclick: () => openFicha(m.publicCode) }) : null,
       h("a", { class: "btn link", id: "backToGamingHome", href: "/", text: "Volver al inicio" }),
       m.state === "PUBLIC" && m.share ? h("div", { class: "btnrow", id: "myDownloads" },
-        h("button", { class: "btn", id: "downloadMyPhoto", disabled: !!state.downloadBusy, text: state.downloadBusy === "photo" ? "Descargando…" : "Descargar mi foto", onclick: () => downloadMine("photo") }),
+        h("button", { class: "btn", id: "downloadMyPhoto", disabled: !!state.downloadBusy, text: state.downloadBusy === "photo" ? "Descargando…" : W().downloadMyPhoto, onclick: () => downloadMine("photo") }),
         h("button", { class: "btn primary", id: "downloadMyStory", disabled: !!state.downloadBusy, text: state.downloadBusy === "story" ? "Creando story…" : "Descargar story para compartir", onclick: () => downloadMine("story") })) : null,
       instagramInvite());
   }
@@ -682,12 +910,12 @@
   }
 
   function renderSearch(idSuffix) {
-    const input = h("input", { type: "search", id: `codeSearch${idSuffix || ""}`, autocomplete: "off", autocapitalize: "characters", placeholder: "Código, por ejemplo HAL-K7M2Q", "aria-label": "Buscar una candidatura por su código", value: state.search });
-    const run = () => { state.search = input.value; const code = R.normalizeCode(input.value); if (code) openFicha(code); else { state.error = "Ese código no es válido. Los códigos se ven así: HAL-K7M2Q."; state.notice = null; render(); } };
+    const input = h("input", { type: "search", id: `codeSearch${idSuffix || ""}`, autocomplete: "off", autocapitalize: "characters", placeholder: W().searchPlaceholder(), "aria-label": W().searchAria, value: state.search });
+    const run = () => { state.search = input.value; const code = R.normalizeCode(input.value); if (code) openFicha(code); else { state.error = W().searchBad(); state.notice = null; render(); } };
     input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); run(); } });
     return h("section", { class: "card stack", id: `searchCard${idSuffix || ""}` },
       h("h2", { text: "Buscar por código" }),
-      h("p", { text: "Si alguien te compartió el código de su disfraz, escribilo y mirá su ficha." }),
+      h("p", { text: W().searchHelp() }),
       h("div", { class: "searchbox" }, input, h("button", { class: "btn primary", id: `searchGo${idSuffix || ""}`, text: "Buscar", onclick: run })));
   }
 
@@ -703,12 +931,12 @@
     if (reg) lines.push(h("li", { id: "factRegistration", text: reg }));
     const vote = R.votingWindowText(first.votingOpensAt, first.votingClosesAt);
     if (vote) lines.push(h("li", { id: "factVoting", text: vote }));
-    if (lines.length) lines.push(h("li", { class: "zone", text: `Hora de Honduras${first.tentative ? " · horario tentativo" : ""}` }));
+    if (lines.length) lines.push(h("li", { class: "zone", text: W().zoneLine(first.tentative) }));
     return lines.length ? h("ul", { class: "facts", id: "planFacts" }, lines) : null;
   }
 
   function howToParticipate() {
-    return h("details", { class: "how", id: "howTo" }, h("summary", { text: "Cómo participar" }), h("ul", null, R.HOW_TO_PARTICIPATE.map((t) => h("li", { text: t }))));
+    return h("details", { class: "how", id: "howTo" }, h("summary", { text: "Cómo participar" }), h("ul", null, R.howToParticipate().map((t) => h("li", { text: t }))));
   }
 
   function renderHome() {
@@ -717,16 +945,16 @@
     const registerLabel = reg.phase === "CLOSED" ? "Inscripción terminada" : "Participar como concursante";
     const voteLine = anyOpen ? "La votación está abierta." : state.order.map(cat).every((c) => ["CLOSED", "ENDED"].includes(phaseOf(c))) ? "La votación ya cerró." : "La votación todavía no está abierta.";
     return [
-      h("div", { class: "promise top", id: "prizePromise", text: PRIZE_PROMISE }),
+      W().prize() ? h("div", { class: "promise top", id: "prizePromise", text: W().prize() }) : null,
       h("section", { class: "card", id: "eventCard" },
-        h("h2", { text: `Concurso de disfraces · ${VENUE}` }),
+        h("h2", { text: W().contestTitle() }),
         planFacts(),
         h("p", { id: "registrationNotice", text: R.registrationNotice(reg) }),
         h("p", { id: "voteLine", text: voteLine })),
       h("div", { class: "entries" },
-        h("button", { class: "btn primary big block", id: "entryVote", text: "Votar por tu disfraz favorito", onclick: () => go("vote") }),
+        h("button", { class: "btn primary big block", id: "entryVote", text: W().voteCta(), onclick: () => go("vote") }),
         h("button", { class: "btn big block", id: "entryRegister", text: registerLabel, onclick: () => go("register") })),
-      state.mine ? h("div", { class: "card", id: "mineMini" }, h("p", { text: `Tu candidatura: ${state.mine.publicName || "sin nombre"} · ${state.mine.publicCode}` }), h("button", { class: "btn", id: "seeMine", text: "Ver mi candidatura", onclick: () => go("register") })) : null,
+      state.mine ? h("div", { class: "card", id: "mineMini" }, h("p", { text: W().mineMini(state.mine.publicName || "sin nombre", state.mine.publicCode) }), h("button", { class: "btn", id: "seeMine", text: W().openMine, onclick: () => go("register") })) : null,
       renderSearch(""),
       howToParticipate(),
       state.order.map(cat).map(renderResults),
@@ -740,15 +968,15 @@
     return h("div", { class: "field" }, id ? h("label", { class: "lbl", for: id, text: label }) : h("div", { class: "lbl", text: label }), control, hint ? h("div", { class: "hint", text: hint }) : null, bad ? h("div", { class: "bad", role: "alert", id: `err_${errKey}`, text: bad }) : null);
   }
   function registrationPreviewFields() {
-    const names = ["Más Elaborado", "Más Sexy", "Dúo o Grupo", "Más Divertido"];
+    const names = state.order.map((k) => cat(k).name);
     return h("fieldset", { disabled: true, id: "previewFields" },
       h("legend", { text: "Vista previa de la inscripción — todavía cerrada" }),
       field("Nombre público", h("input", { id: "previewName", type: "text", placeholder: "Cómo querés aparecer en el concurso" }), null, null, "previewName"),
       field("WhatsApp con código de país", h("input", { id: "previewWhatsapp", type: "tel", placeholder: "+504 …" }), null, null, "previewWhatsapp"),
       field("Categoría", h("select", { id: "previewCategory" }, h("option", { text: "Elegí una categoría", value: "" }), names.map(n => h("option", { text: n }))), null, null, "previewCategory"),
-      h("label", { class: "check" }, h("input", { type: "checkbox", id: "previewGallery" }), h("span", { text: "Participación y permiso para mostrar mi fotografía en el concurso." })),
-      h("label", { class: "check" }, h("input", { type: "checkbox", id: "previewContact" }), h("span", { text: "Contacto de URBANO Gaming y The Pub para entregarme mi foto, código, enlace y premios." })),
-      h("label", { class: "check" }, h("input", { type: "checkbox", id: "previewPromotion" }), h("span", { text: "Opcional: permito a The Pub y URBANO Gaming usar mi fotografía con fines comerciales y de marketing. Rechazarlo no impide concursar." })),
+      h("label", { class: "check" }, h("input", { type: "checkbox", id: "previewGallery" }), h("span", { text: W().previewGallery })),
+      h("label", { class: "check" }, h("input", { type: "checkbox", id: "previewContact" }), h("span", { text: W().previewContact() })),
+      h("label", { class: "check" }, h("input", { type: "checkbox", id: "previewPromotion" }), h("span", { text: W().previewPromotion() })),
       h("p", { class: "hint", text: "Estos controles muestran el recorrido; no registran consentimientos. Los textos y el aviso de privacidad se presentan antes de la inscripción real." }));
   }
   /** An error stays only until the person touches what it is about: it is removed in place (the form is not rebuilt under their hand). */
@@ -766,9 +994,9 @@
     const kinds = state.order.map(cat);
     const catGroup = h("div", { class: "opts", role: "radiogroup", "aria-label": "Categoría" }, kinds.map((c) => {
       const input = h("input", { type: "radio", name: "category", value: c.key, id: `cat_${c.key}`, checked: f.category === c.key, onchange: () => { f.category = c.key; saveDraft(); state.formErrors = Object.assign({}, state.formErrors, { category: undefined }); render(); } });
-      return h("label", { class: `opt${f.category === c.key ? " on" : ""}`, for: `cat_${c.key}` }, input, h("span", null, c.name, c.kind === "GROUP" ? h("small", { text: "Una persona representa al dúo o grupo. Las demás cuentas son opcionales; todas las personas de la foto deben aceptar participar." }) : null));
+      return h("label", { class: `opt${f.category === c.key ? " on" : ""}`, for: `cat_${c.key}` }, input, h("span", null, c.name, c.kind === "GROUP" ? h("small", { text: W().groupHint() }) : null));
     }));
-    const name = h("input", { type: "text", id: "regName", maxlength: "40", autocomplete: "nickname", placeholder: "Por ejemplo, Drácula de Tegucigalpa", value: f.name, "aria-label": "Nombre público" });
+    const name = h("input", { type: "text", id: "regName", maxlength: "40", autocomplete: "nickname", placeholder: W().namePlaceholder(), value: f.name, "aria-label": "Nombre público" });
     name.addEventListener("input", () => { f.name = name.value; saveDraft(); clearError("name"); });
     const country = h("select", { id: "regCountry", "aria-label": "País del número de WhatsApp" }, R.COUNTRY_CODES.map((c) => h("option", { value: c.code, text: c.label, selected: f.country === c.code })));
     const other = h("input", { type: "tel", id: "regOtherCountry", inputmode: "numeric", placeholder: "Código del país, por ejemplo 52", value: f.otherCountry, "aria-label": "Código del país" });
@@ -786,30 +1014,30 @@
     const submit = h("button", { class: "btn primary big block", id: "regSubmit", disabled: state.registering, text: state.registering ? "Inscribiendo…" : "Inscribirme", onclick: submitRegistration });
     return h("section", { class: "card", id: "registerForm" },
       h("h2", { text: "Inscribite" }),
-      h("p", { text: "Son cuatro pasos cortos. Tu candidatura se hace pública solo después de pasar por la estación." }),
+      h("p", { text: W().registerIntro }),
       field("Categoría", catGroup, null, errs.category, null, "category"),
-      field("Nombre público", name, "Es el nombre con el que aparecés junto a tu foto (de 2 a 40 letras).", errs.name, "regName", "name"),
+      field("Nombre público", name, W().nameHelp, errs.name, "regName", "name"),
       field("Tu WhatsApp", h("div", { class: `phone-row${f.country === "other" ? " other" : ""}` }, country, f.country === "other" ? other : null, number),
-        "Lo usamos solo para enviarte tu foto y tu código. No se muestra a nadie ni sirve para votar.", errs.whatsapp, "regNumber", "whatsapp"),
+        W().whatsappHelp, errs.whatsapp, "regNumber", "whatsapp"),
       h("div", { class: "field" }, h("label", { class: "check", for: "regWaConfirmed" }, waCheck, confirmText), errs.whatsappConfirmed ? h("div", { class: "bad", role: "alert", id: "err_whatsappConfirmed", text: errs.whatsappConfirmed }) : null),
       h("div", { class: "field" },
         h("label", { class: "check", for: "regRequirements" }, reqCheck, h("span", { text: "Soy mayor de edad y acepto los requisitos." })),
         t ? h("details", { class: "more" }, h("summary", { text: "Leer los requisitos" }), h("p", { id: "requirementsText", text: t.requirements.text })) : null,
         errs.requirements ? h("div", { class: "bad", role: "alert", id: "err_requirements", text: errs.requirements }) : null),
       h("div", { class: "field" },
-        h("label", { class: "check", for: "regDelivery" }, delCheck, h("span", { text: "Autorizo que me envíen mi foto y mi código por WhatsApp." })),
+        h("label", { class: "check", for: "regDelivery" }, delCheck, h("span", { text: W().deliveryCheck })),
         t ? h("details", { class: "more" }, h("summary", { text: "Leer la autorización" }), h("p", { id: "deliveryAuthText", text: t.whatsappDelivery.text })) : null,
         errs.delivery ? h("div", { class: "bad", role: "alert", id: "err_delivery", text: errs.delivery }) : null),
       h("details", { class: "more", id: "contestPrivacy" }, h("summary", { text: "Privacidad y conservación" }),
-        h("p", { text: "URBANO Gaming y The Pub administran tus fotos y tu WhatsApp para el concurso y su entrega. El plazo es de 7 días desde el cierre del concurso, incluidos los ganadores. El permiso promocional es opcional y no extiende ese plazo. Podés pedir el retiro al equipo del concurso en la estación." }),
-        h("p", { text: "La plataforma ejecuta el borrado de fotos y WhatsApps cada minuto una vez cumplido el plazo. Conserva los registros de participación, consentimientos, votos y resultados. Esto no elimina tu cuenta URBANO ni borra automáticamente copias entregadas por WhatsApp, publicaciones externas o respaldos: el equipo debe gestionar esas copias por separado." })),
+        h("p", { text: W().privacy() }),
+        h("p", { text: W().retentionNote })),
       submit);
   }
 
   async function submitRegistration() {
     if (state.registering) return;
     const f = state.form;
-    const checked = R.validateRegistration(f);
+    const checked = R.validateRegistration(f, state.order);
     state.formErrors = checked.errors;
     state.error = null; state.notice = null;
     if (!checked.ok) { render(); const first = app.querySelector(".bad"); if (first && first.scrollIntoView) first.scrollIntoView({ block: "center" }); return; }
@@ -817,27 +1045,29 @@
     const target = cat(f.category);
     if (!t || !target) { state.error = say("INTERNAL_ERROR"); render(); return; }
     state.registering = true; render();
-    const epoch = state.epoch;
+    const person = state.person;
     const r = await target.api.register({
       publicName: checked.name, adultConfirmed: true, requirementsAccepted: true, requirementsVersion: t.requirements.version,
       whatsapp: checked.whatsapp, whatsappConfirmed: true, deliveryAuthorized: true, deliveryVersion: t.whatsappDelivery.version,
     });
-    if (epoch !== state.epoch) { state.registering = false; render(); return; } // the person changed meanwhile: nothing is shown for the previous one
+    if (person !== state.person) return; // somebody else holds the device now: nothing of this answer is shown to them
     state.registering = false;
     if (r.status === 201) {
       clearDraft(); state.formErrors = {};
       await loadMine();
-      state.notice = "¡Listo! Tu candidatura quedó inscrita. Presentate en la estación con tu código.";
+      if (person !== state.person) return;
+      state.notice = W().registeredNotice;
       render(); window.scrollTo(0, 0); return;
     }
     const code = r.json && r.json.code;
     if (code === "NETWORK" || code === "ALREADY_CANDIDATE" || (r.status >= 500)) {
       // an answer that never arrived is not a failure: if the registration did go through, the person has a candidacy and sees it — never a duplicate
       await loadMine();
-      if (state.mine) { clearDraft(); state.notice = "Tu candidatura ya estaba inscrita. Esta es."; render(); window.scrollTo(0, 0); return; }
+      if (person !== state.person) return;
+      if (state.mine) { clearDraft(); state.notice = W().alreadyRegistered; render(); window.scrollTo(0, 0); return; }
     }
     const back2 = R.stepForError(code);
-    if (back2) { state.auth = { status: back2 === "PROFILE" ? "profile_incomplete" : "unauthenticated", email: state.auth.email }; state.entered = false; }
+    if (back2) { state.auth = { ...state.auth, status: back2 === "PROFILE" ? "profile_incomplete" : "unauthenticated" }; state.entered = false; }
     // A refused name is shown under its box, where it can be changed; anything else goes in the banner above.
     if (code === "NAME_NOT_ALLOWED") state.formErrors = { name: say(code) };
     else state.error = say(code);
@@ -855,10 +1085,10 @@
     if (stage !== "FORM" && stage !== "CLOSED") parts.push(registrationPreviewFields());
     if (step() !== "READY" || !state.entered) {
       if (stage === "FORM") parts.push(h("p", { class: "sub", text: "Para inscribirte entrás con tu correo y tu perfil de URBANO Gaming." }), ...identityCards());
-      else parts.push(h("div", { class: "card stack" }, h("p", { text: "Si ya te inscribiste, entrá con tu correo para ver tu candidatura." }), h("button", { class: "btn", id: "signInToSee", text: "Entrar", onclick: () => requireIdentity(() => go("register")) })));
+      else parts.push(h("div", { class: "card stack" }, h("p", { text: W().signInToSee }), h("button", { class: "btn", id: "signInToSee", text: "Entrar", onclick: () => requireIdentity(() => go("register")) })));
       return parts;
     }
-    if (state.mineError && !state.mineLoaded) parts.push(h("div", { class: "msg err", role: "alert" }, h("div", { text: "No pudimos revisar si ya tenés una candidatura." }), h("button", { class: "btn", id: "retryMine", text: "Reintentar", onclick: async () => { await loadMine(); render(); } })));
+    if (state.mineError && !state.mineLoaded) parts.push(h("div", { class: "msg err", role: "alert" }, h("div", { text: W().mineError }), h("button", { class: "btn", id: "retryMine", text: "Reintentar", onclick: async () => { await loadMine(); render(); } })));
     else if (stage === "FORM") parts.push(renderForm());
     else if (stage === "CLOSED") parts.push(h("div", { class: "card", id: "registrationClosed" }, h("p", { text: "Si querés ver a quienes participan, mirá la votación." }), h("button", { class: "btn primary", id: "toVote", text: "Ir a votar", onclick: () => go("vote") })));
     return parts;
@@ -871,7 +1101,7 @@
     const parts = [back()];
     if (fi.status === "loading" || fi.status === "idle") { parts.push(h("div", { class: "card", role: "status" }, h("h2", { text: "Buscando la ficha…" }))); return parts; }
     if (fi.status === "missing") {
-      parts.push(h("div", { class: "card stack", id: "fichaMissing" }, h("h2", { text: "No encontramos esa candidatura" }), h("p", { text: say("ENTRY_NOT_FOUND") })), renderSearch("Missing"));
+      parts.push(h("div", { class: "card stack", id: "fichaMissing" }, h("h2", { text: W().fichaMissingTitle }), h("p", { text: say("ENTRY_NOT_FOUND") })), renderSearch("Missing"));
       return parts;
     }
     if (fi.status === "error") {
@@ -883,18 +1113,18 @@
     const v = d.voting;
     let status;
     let canGo = false;
-    if (v.phase === "OPEN") { status = `La votación de esta categoría está abierta${v.deadlineAt ? ` ${R.untilTime(v.deadlineAt)}` : ""} (hora de Honduras).`; canGo = true; }
+    if (v.phase === "OPEN") { status = `La votación de esta categoría está abierta${v.deadlineAt ? ` ${R.untilTime(v.deadlineAt)}` : ""} (${R.zoneWord()}).`; canGo = true; }
     else if (v.phase === "CLOSED" || v.phase === "ENDED") status = v.published ? "La votación de esta categoría ya cerró y los resultados están publicados." : "La votación de esta categoría ya cerró.";
-    else status = v.votingOpensAt ? `La votación de esta categoría todavía no abre: está prevista ${R.atTime(v.votingOpensAt)} (hora de Honduras).` : "La votación de esta categoría todavía no abre.";
+    else status = v.votingOpensAt ? `La votación de esta categoría todavía no abre: está prevista ${R.atTime(v.votingOpensAt)} (${R.zoneWord()}).` : "La votación de esta categoría todavía no abre.";
     parts.push(h("section", { class: "card", id: "fichaCard" },
-      h("img", { class: "ficha-photo", src: safePhoto(c.imageUrl), alt: `Foto de ${c.name || "la candidatura"}`, decoding: "async" }),
-      h("div", { class: "ficha-title", id: "fichaName", text: c.name || "Disfraz" }),
+      h("img", { class: "ficha-photo", src: safePhoto(c.imageUrl), alt: W().fichaImageAlt(c.name), decoding: "async" }),
+      h("div", { class: "ficha-title", id: "fichaName", text: c.name || W().fichaDefaultName() }),
       h("p", { id: "fichaCategory", text: c.category.name.es }),
       h("div", null, h("span", { class: "codechip", id: "fichaCode", text: c.code })),
       h("p", { id: "fichaStatus", text: status }),
       canGo ? h("button", { class: "btn primary big block", id: "fichaVote", text: "Ir a votar en esta categoría", onclick: () => openCategoryFor(c.category.key) }) : null,
       codeActions(c.code, c.ficheUrl, d)));
-    parts.push(h("div", { class: "promise", text: PRIZE_PROMISE }));
+    if (W().prize()) parts.push(h("div", { class: "promise", text: W().prize() }));
     return parts;
   }
 
@@ -906,8 +1136,10 @@
     const group = c.kind === "GROUP";
     const code = h("input", { type: "text", id: "claimCode", autocomplete: "off", autocapitalize: "characters", placeholder: "Código de participante", "aria-label": "Código de participante", maxlength: "20" });
     const go2 = h("button", { class: "btn", id: "claimGo", disabled: state.busy, text: group ? "Registrar mi participación en el grupo" : "Registrar mi participación", onclick: async () => {
+      const person = state.person; // who tapped
       state.error = null; state.busy = true; render();
       const r = await c.api.claim(code.value);
+      if (person !== state.person) return; // the person left meanwhile: this answer is not for whoever is here now (forgetPerson already cleared the busy flag)
       state.busy = false;
       if (r.status === 201 && r.json.confirmationCode) c.claimResult = r.json; else state.error = say(r.json && r.json.code);
       render();
@@ -924,9 +1156,9 @@
    * hidden since. Then the server has none to give, and a deliberate placeholder takes its place — never a broken image.
    */
   function publishedPhoto(c, alias) {
-    const img = h("img", { alt: `Disfraz número ${alias}`, loading: "lazy" });
+    const img = h("img", { alt: W().photoAlt(alias), loading: "lazy" });
     img.addEventListener("error", () => {
-      const placeholder = h("div", { class: "photo-missing", role: "img", "aria-label": `Imagen no disponible del disfraz número ${alias}`, text: "Imagen no disponible" });
+      const placeholder = h("div", { class: "photo-missing", role: "img", "aria-label": W().photoMissing(alias), text: "Imagen no disponible" });
       if (img.parentNode) img.parentNode.replaceChild(placeholder, img);
     });
     img.setAttribute("src", safePhoto(`${PHOTO_PREFIX}${c.instanceId}/photos/${alias}?v=thumb`));
@@ -937,7 +1169,7 @@
     if (!c.results || !c.results.published) return null;
     const headline = R.resultsHeadline(c.results);
     const n = c.results.items.length;
-    return h("section", { class: "card stack", id: `announcement-${c.key}` },
+    return h("section", { class: `card stack${n > 0 ? " ug-win" : ""}`, id: `announcement-${c.key}` },
       h("h2", { text: n === 0 ? "Sin resultado ganador" : headline }),
       h("p", { text: c.name }),
       n === 0
@@ -962,7 +1194,9 @@
       api: c.api, candidateId: item.candidateId, interactionInstanceId: c.gallery.interactionInstanceId, retry,
       isCurrent: () => cast === state.castSeq && epoch === state.epoch && state.auth.status === "authenticated",
     });
-    if (result.stale) { if (cast === state.castSeq) { state.busy = false; render(); } return; } // the page moved on: nothing more was sent and nothing is shown
+    // the person left, or a newer tap took over, while the answer was on its way: none of it belongs on this screen (either one released the buttons)
+    if (cast !== state.castSeq) return;
+    if (result.stale) { state.busy = false; render(); return; } // the page moved on: nothing more was sent and nothing is shown
     state.busy = false;
     if (result.ok) {
       c.retry = null; c.myCandidateId = item.candidateId; c.pending.clear();
@@ -970,7 +1204,7 @@
     } else {
       c.retry = result.retry ? { ...result.retry, alias: item.alias } : null;
       const back2 = R.stepForError(result.code);
-      if (back2) { c.pending.set(item.alias); try { sessionStore.setItem(lastCatKey, c.key); } catch (e) { /* nothing to remember */ } state.auth = { status: back2 === "PROFILE" ? "profile_incomplete" : "unauthenticated", email: state.auth.email }; }
+      if (back2) { c.pending.set(item.alias); try { sessionStore.setItem(lastCatKey, c.key); } catch (e) { /* nothing to remember */ } state.auth = { ...state.auth, status: back2 === "PROFILE" ? "profile_incomplete" : "unauthenticated" }; }
       // a lost answer is told once, by the retry box that offers to send the SAME vote again; any other refusal says why
       state.error = result.retry ? null : say(result.code);
       if (result.code === "STALE_INTENT" || result.code === "INTERACTION_MISMATCH") await refreshCategory(c);
@@ -1015,13 +1249,13 @@
       h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": R.candidacyTitle(item) },
         h("div", { class: "modal-body" }, h("img", { class: "full", src: safePhoto(item.fullUrl), alt: R.candidacyTitle(item) }), h("h2", { text: R.candidacyTitle(item) }), item.code ? h("p", { text: `Código ${item.code}` }) : null),
         h("div", { class: "modal-actions row" },
-          can ? h("button", { class: "btn primary", id: "chooseThis", text: "Votar por este disfraz", onclick: () => { close(); confirmVote(c, item); } }) : null,
+          can ? h("button", { class: "btn primary", id: "chooseThis", text: W().chooseThis(), onclick: () => { close(); confirmVote(c, item); } }) : null,
           h("button", { class: "btn", text: "Cerrar", onclick: close })))));
   }
 
   /** What stands where the vote button would be when voting is not possible: a plain statement, never a disabled action. */
   function voteStatus(c, item) {
-    if (item.mine) return "Este es tu disfraz: no podés votar por él.";
+    if (item.mine) return W().mineNote();
     if (votedFor(c, item)) return "Es tu voto en esta categoría.";
     const p = phaseOf(c);
     if (p === "NOT_OPEN") return "La votación todavía no abre.";
@@ -1032,7 +1266,7 @@
   function renderDeck(c) {
     const all = allItemsOf(c);
     const list = itemsOf(c);
-    if (list.length === 0) return h("div", { class: "card", id: "emptyGallery" }, h("p", { text: all.length === 0 ? "Todavía no hay disfraces para mostrar en esta categoría. Volvé en un momento." : "No encontramos disfraces con eso. Probá con otro nombre o código." }));
+    if (list.length === 0) return h("div", { class: "card", id: "emptyGallery" }, h("p", { text: all.length === 0 ? `Todavía no hay ${W().candidacies} para mostrar en esta categoría. Volvé en un momento.` : `No encontramos ${W().candidacies} con eso. Probá con otro nombre o código.` }));
     c.deckIndex = V.deckNavigate(c.deckIndex, 0, list.length);
     const item = list[c.deckIndex];
     let startX = 0, startY = 0;
@@ -1043,7 +1277,7 @@
       h("img", { class: "photo", src: safePhoto(item.fullUrl), alt: R.candidacyTitle(item), decoding: "async" }),
       h("span", { class: "tag", id: "deckName", text: R.candidacyTitle(item) }),
       item.code ? h("span", { class: "tag code", id: "deckCode", text: item.code }) : null,
-      item.mine ? h("span", { class: "flag mine", text: "Tu disfraz" }) : votedFor(c, item) ? h("span", { class: "flag voted", text: "✓ Tu voto" }) : null);
+      item.mine ? h("span", { class: "flag mine", text: W().mineFlag() }) : votedFor(c, item) ? h("span", { class: "flag voted", text: "✓ Tu voto" }) : null);
     const can = canVote(c) && !item.mine && !!item.candidateId && !votedFor(c, item);
     return h("div", null,
       h("div", { class: "meter" }, h("span", { text: `${c.deckIndex + 1} de ${list.length}` })),
@@ -1085,9 +1319,9 @@
   }
   function renderGrid(c) {
     const list = itemsOf(c);
-    if (list.length === 0) return h("div", { class: "card" }, h("p", { text: allItemsOf(c).length === 0 ? "Todavía no hay disfraces para mostrar en esta categoría." : "No encontramos disfraces con eso. Probá con otro nombre o código." }));
+    if (list.length === 0) return h("div", { class: "card" }, h("p", { text: allItemsOf(c).length === 0 ? `Todavía no hay ${W().candidacies} para mostrar en esta categoría.` : `No encontramos ${W().candidacies} con eso. Probá con otro nombre o código.` }));
     const windowEl = h("div", { class: "grid-window", id: "gridWindow" });
-    const scroller = h("div", { class: "grid-scroller", id: "gridScroller", tabindex: "0", "aria-label": "Disfraces" }, windowEl);
+    const scroller = h("div", { class: "grid-scroller", id: "gridScroller", tabindex: "0", "aria-label": W().candidacies.charAt(0).toUpperCase() + W().candidacies.slice(1) }, windowEl);
     let frame = 0;
     scroller.addEventListener("scroll", () => {
       c.grid.scrollTop = scroller.scrollTop;
@@ -1096,7 +1330,7 @@
     });
     setTimeout(() => { scroller.scrollTop = c.grid.scrollTop; renderGridWindow(c, scroller, windowEl); }, 0);
     renderGridWindow(c, scroller, windowEl);
-    return h("div", null, h("div", { class: "meter" }, h("span", { text: `${list.length} ${list.length === 1 ? "disfraz" : "disfraces"}` })), scroller);
+    return h("div", null, h("div", { class: "meter" }, h("span", { text: W().count(list.length) })), scroller);
   }
 
   function renderVoting(c) {
@@ -1128,7 +1362,7 @@
     const cards = state.order.map((k) => {
       const c = cat(k);
       const s = R.categoryState(c.pub, c.myCandidateId);
-      const when = c.pub.phase === "NOT_OPEN" && c.pub.votingOpensAt ? `Votación prevista ${R.atTime(c.pub.votingOpensAt)} (hora de Honduras)` : c.pub.phase === "OPEN" && c.pub.deadlineAt ? `Cierra ${R.atTime(c.pub.deadlineAt)} (hora de Honduras)` : "";
+      const when = c.pub.phase === "NOT_OPEN" && c.pub.votingOpensAt ? `Votación prevista ${R.atTime(c.pub.votingOpensAt)} (${R.zoneWord()})` : c.pub.phase === "OPEN" && c.pub.deadlineAt ? `Cierra ${R.atTime(c.pub.deadlineAt)} (${R.zoneWord()})` : "";
       return h("button", { class: `cat ${s.tone}`, "data-category": k, id: `cat-${k}`, onclick: () => openCategoryFor(k) },
         h("h3", { text: c.name }),
         h("div", { class: "state", text: s.label }),
@@ -1140,8 +1374,8 @@
     const headline = open.length > 0 ? "La votación está abierta. Elegí una categoría." : allClosed ? "La votación ya cerró. Gracias por participar." : "La votación todavía no está abierta.";
     return [
       back(),
-      h("section", { class: "card", id: "voteIntro" }, h("h2", { text: "Votar por tu disfraz favorito" }), h("p", { id: "voteHeadline", text: headline }),
-        h("p", { id: "oneVotePerCategory", text: "Podés elegir un disfraz por categoría: hasta cuatro votos, uno en cada categoría. Podés cambiar cada elección mientras su votación siga abierta; el nuevo voto reemplaza al anterior, no suma otro." }), planFacts()),
+      h("section", { class: "card", id: "voteIntro" }, h("h2", { text: W().voteTitle() }), h("p", { id: "voteHeadline", text: headline }),
+        h("p", { id: "oneVotePerCategory", text: W().oneVotePerCategory() }), planFacts()),
       h("div", { class: "cats", id: "categories" }, cards),
       open.length > 0 && step() === "READY" ? h("div", { class: "card stack" },
         h("p", { id: "voteProgress", text: `Votaste en ${voted} de ${open.length} ${open.length === 1 ? "categoría abierta" : "categorías abiertas"}.` }),
@@ -1218,7 +1452,7 @@
     if (state.loadFailed) { app.textContent = ""; app.appendChild(renderLoadFailed()); return; }
     who.textContent = state.auth.status === "unauthenticated" ? "" : state.auth.email;
     const parts = [...messages()];
-    if (state.contest && state.contest.mode === "REHEARSAL") parts.push(h("div", { class: "msg", role: "status", id: "rehearsalNotice", text: "ENSAYO · Estas candidaturas y resultados no pertenecen al concurso real." }));
+    if (state.contest && state.contest.mode === "REHEARSAL") parts.push(h("div", { class: "msg", role: "status", id: "rehearsalNotice", text: W().rehearsal }));
     const s = step();
     if (state.panel === "signin") parts.push(back(), h("p", { class: "sub", text: "Entrá con tu correo para continuar." }), ...identityCards());
     else if (state.panel === "register") parts.push(...renderRegister());
@@ -1227,7 +1461,6 @@
     else if (state.panel === "category" && curCat()) parts.push(...renderCategory(curCat()));
     else if (state.panel === "review") parts.push(...renderReview());
     else parts.push(...renderHome());
-    if (s !== "READY" && state.panel === "signin") { /* the steps are the page */ }
     withFocusKept(() => {
       app.textContent = "";
       for (const p of parts.flat()) if (p) app.appendChild(p);
@@ -1236,35 +1469,7 @@
   }
 
   // ---- start -----------------------------------------------------------------------------------------------------------------
-  async function showPublicEntry() {
-    const joining = params.get("participar") === "1";
-    const names = ["Más Elaborado", "Más Sexy", "Dúo o Grupo", "Más Divertido"];
-    const preview = h("section", { class: "card stack", id: "preopenEntry" },
-      h("a", { href: "/", text: "← Volver a URBANO Gaming" }),
-      h("h2", { text: joining ? "Participar como concursante" : "Votar por tu disfraz favorito" }),
-      h("p", { text: "Concurso de disfraces · The Pub by Beer Box" }),
-      h("p", { text: "Sábado 31 de octubre de 2026 · Hora de Honduras" }),
-      h("p", { text: "Inscripciones y fotos: 8:00–11:00 p. m. · Votación: 11:00 p. m.–medianoche." }),
-      h("p", { role: "status", text: "El concurso todavía no está disponible. Podés conocer el recorrido; esta vista no guarda ni envía datos." }),
-      h("p", { text: PRIZE_PROMISE + ". The Pub by Beer Box define y entrega los premios." }));
-    if (joining) {
-      const fields = registrationPreviewFields();
-      preview.append(fields, h("p", { text: "Al inscribirte necesitarás tu cuenta, confirmar que sos mayor de edad y aceptar las reglas y el permiso de uso de la foto para el concurso. El uso promocional se decide aparte y es opcional." }),
-        h("p", { text: "Después recibís un código; en la estación lo usamos para asociar tu foto. Te entregamos manualmente la foto y el enlace por WhatsApp." }));
-    } else preview.append(h("ul", null, names.map(n => h("li", { text: n }))), h("p", { text: "Con tu cuenta podés votar por un disfraz en cada categoría y cambiarlo hasta medianoche. No necesitás estar en el local. No se permite votar por tu propia candidatura ni por tu grupo." }));
-    preview.append(h("a", { class: "btn block", href: joining ? "/community-voting-round.html" : "/community-voting-round.html?participar=1", text: joining ? "Ver cómo votar" : "Ver cómo participar" }));
-    app.textContent = ""; app.append(preview); app.setAttribute("aria-busy", "false");
-    try {
-      const response = await window.fetch(API + "contests/featured", { method: "GET", credentials: "omit", cache: "no-store" });
-      const active = response.status === 200 ? window.UrbanoFeaturedContest.validate(await response.json()) : null;
-      if (active) {
-        preview.querySelector('[role="status"]').textContent = "El concurso ya está disponible para consultar. La inscripción y el voto dependen de su horario y estado.";
-        preview.append(h("a", { class: "btn primary block", id: "continueContest", href: joining ? active.join : active.vote, text: joining ? "Continuar a la inscripción" : "Continuar al concurso" }));
-      }
-    } catch (e) { /* Informational entry stays usable without the provider. */ }
-  }
   async function start() {
-    if (!params.has("c")) { await showPublicEntry(); return; }
     if (!/^[0-9a-f-]{36}$/i.test(contestId)) { state.fatal = say("CONTEST_NOT_FOUND"); render(); return; }
     const first = await loadContest();
     if (!first.ok) {
@@ -1273,7 +1478,7 @@
     }
     await applyContest(first.json);
     await refreshAuth();
-    if (step() === "READY") await enterContest();
+    if (step() === "READY" && !state.entered) await enterContest();
     for (const k of state.order) { const c = cat(k); if ((phaseOf(c) === "CLOSED" || phaseOf(c) === "ENDED") && c.pub.published) await loadResults(c); }
     if (state.panel === "ficha" && urlCode) loadFicha(urlCode);
     render();
