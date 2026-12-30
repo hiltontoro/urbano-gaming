@@ -94,7 +94,7 @@
     venues = [];
     current = null;
     byId("portal").hidden = true;
-    ["found", "prizes", "matches"].forEach((id) => byId(id).replaceChildren());
+    ["found", "stats", "prizes", "matches"].forEach((id) => byId(id).replaceChildren());
     byId("venue").replaceChildren();
     say("redeem-msg", "");
     say("status", message, message ? "error" : "");
@@ -114,14 +114,19 @@
 
   const STATUS = { PENDING: "Por entregar", REDEEMED: "Entregado", UNAVAILABLE: "No se puede entregar" };
 
+  const wrap = (className, ...children) => {
+    const element = node("div", null, { class: className });
+    element.append(...children);
+    return element;
+  };
+
   function prizeItem(prize, withButton) {
-    const item = node("div", null, { class: "item" });
-    item.append(
-      node("p", prize.displayName, { class: "name" }),
-      node("p", prize.prizeLabel),
+    const item = wrap(
+      "item " + prize.status,
+      wrap("item-head", node("p", prize.displayName, { class: "name" }), node("span", STATUS[prize.status], { class: "chip" })),
+      node("p", prize.prizeLabel, { class: "prize" }),
       node("p", prize.match, { class: "muted" }),
-      node("p", prize.code, { class: "code" }),
-      node("p", STATUS[prize.status] + (prize.redeemedAt ? " · " + when(prize.redeemedAt) : ""), { class: prize.status })
+      wrap("item-foot", node("p", prize.code, { class: "code" }), node("p", prize.redeemedAt ? when(prize.redeemedAt) : "", { class: "muted" }))
     );
     if (withButton && prize.status === "PENDING") {
       const button = node("button", "Marcar como entregado", { type: "button", class: "primary" });
@@ -136,6 +141,11 @@
     const order = { PENDING: 0, REDEEMED: 1, UNAVAILABLE: 2 };
     const sorted = prizes.slice().sort((a, b) => order[a.status] - order[b.status]);
     const pending = prizes.filter((p) => p.status === "PENDING").length;
+    byId("stats").replaceChildren(
+      ...[["PENDING", "Por entregar", pending], ["REDEEMED", "Entregados", prizes.filter((p) => p.status === "REDEEMED").length]].map(([kind, label, value]) =>
+        wrap("stat " + kind, node("span", label), node("strong", String(value)))
+      )
+    );
     byId("prizes-summary").textContent = prizes.length ? pending + " por entregar de " + prizes.length + "." : "Todavía no hay ganadores.";
     byId("prizes").replaceChildren(...sorted.map((p) => prizeItem(p, true)));
   }
@@ -176,18 +186,24 @@
   }
 
   function matchItem(match) {
-    const item = node("div", null, { class: "item" });
-    item.append(node("p", match.title, { class: "name" }), node("p", when(match.kickoffAt), { class: "muted" }));
+    const item = wrap(
+      "item",
+      wrap("item-head", node("p", match.title, { class: "name" }), node("span", match.locked ? "Fijos" : "Editable", { class: "chip " + (match.locked ? "off" : "ok") })),
+      node("p", when(match.kickoffAt), { class: "muted" })
+    );
     if (match.locked) item.append(node("p", "Ya hay participaciones: premios fijos.", { class: "muted" }));
     const inputs = [];
     for (let level = 1; level <= match.maxLevel; level += 1) {
       const id = "m-" + match.venueActivationId + "-" + level;
-      const label = node("label", "Nivel " + level + (level === 1 && match.firstLevelIsRaffle ? " (entrada al sorteo)" : ""), { for: id });
+      const title = "Nivel " + level + (level === 1 && match.firstLevelIsRaffle ? " (entrada al sorteo)" : "");
+      if (match.locked) {
+        item.append(wrap("fixed", node("span", title, { class: "muted" }), node("span", match.labels[level - 1] || "Sin premio")));
+        continue;
+      }
       const input = node("input", null, { id, type: "text", maxlength: "80", autocomplete: "off" });
       input.value = match.labels[level - 1] || "";
-      input.disabled = match.locked;
       inputs.push(input);
-      item.append(label, input);
+      item.append(wrap("level", node("label", title, { for: id }), input));
     }
     if (!match.locked) {
       const message = node("p", "", { class: "msg", role: "status" });
