@@ -1541,6 +1541,29 @@ describe("URBANO Score: winners and handover", () => {
     expect(page.doc.querySelector("[data-redeem]")).toBeNull();
   });
 
+  it("a prize on hold is released only with a written reason", async () => {
+    await predictor("gm-maria", "María", "maria@example.test");
+    const onHold: Script = async (_token, real) => {
+      const body = await (await real()).json();
+      body.qualifications.forEach((q: Record<string, unknown>) => (q.heldAt = "2026-11-01T00:00:00.000Z"));
+      return { status: 200, body };
+    };
+    const page = await openedMatch(both(), { scripts: { winners: onHold } });
+    await finalized(page);
+    await isTrue(page, () => page.rows().length === 1, "the winner");
+    const release = () => page.doc.querySelector<HTMLButtonElement>('[data-write="release"]')!;
+    const sent = () => page.calls.filter((c) => c.url.endsWith("/release-hold"));
+    expect(page.doc.querySelector("[data-redeem]")).toBeNull();
+    page.win.prompt = () => "  ";
+    release().click();
+    await saying(page, "winners-message", /hace falta escribir el motivo/);
+    expect(sent()).toEqual([]);
+    page.win.prompt = () => "Se confirmó con el comercio";
+    release().click();
+    await isTrue(page, () => sent().length === 1, "the release");
+    expect(sent()[0]!.method).toBe("POST");
+  });
+
   it.each([
     ["recorded", LOST_AFTER_SAVING, /Figura como entregado/],
     ["not recorded", FAILED_BEFORE_SAVING, /no figura como entregado/],
@@ -1625,9 +1648,8 @@ describe("one tab per experience", () => {
       expect(Array.from(page.doc.querySelectorAll(`#${id} a`)).map((a) => a.getAttribute("href"))).toEqual([href]);
       expect(() => read("public" + href.split("?")[0])).not.toThrow();
     }
-    expect(page.doc.querySelector("#score-panel a")!.getAttribute("href")).toBe("/predictions-admin.html");
-    // above the three cards, where it is seen without scrolling past them
-    expect(page.doc.querySelector("#score-panel")!.compareDocumentPosition(page.doc.querySelector("#match-select")!) & 4).toBe(4);
+    // Score is operated here: the portal no longer sends anyone to the old setup screen
+    expect(page.doc.querySelector("#portal a[href*='predictions-admin']")).toBeNull();
     expect(page.calls.filter((c) => !/^\/api\/gaming\/(config|auth-methods|member|admin-portal\/|host\/review)/.test(c.url))).toEqual([]);
   });
 

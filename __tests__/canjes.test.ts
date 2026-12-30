@@ -191,6 +191,20 @@ describe("the prizes of a match", () => {
     await expect(service.setMatchPrizes(deps, URBANO, { venueActivationId: open.activationId, labels: ["Menos"] })).rejects.toMatchObject({ status: 409 });
   });
 
+  it("takes a business off a match nobody has played, and brings it back with its usual prizes", async () => {
+    await service.setDefaults(deps, venueId, ["Una cerveza"]);
+    await service.addVenueToMatch(deps, URBANO, venueId, open.matchId);
+    const mine = async () => (await service.portalFor(deps, EMPLOYEE))[0]!.matches.find((m) => m.labels[0] === "Una cerveza");
+    const id = (await mine())!.venueActivationId;
+    await service.removeVenueFromMatch(deps, id);
+    expect(await mine()).toBeUndefined();
+    await service.addVenueToMatch(deps, URBANO, venueId, open.matchId);
+    expect((await mine())!.venueActivationId).toBe(id);
+    (f.repo as unknown as Internals).predictions.set("first", { venueActivationId: id });
+    await expect(service.removeVenueFromMatch(deps, id)).rejects.toMatchObject({ status: 409 });
+    await expect(service.removeVenueFromMatch(deps, "nada")).rejects.toMatchObject({ status: 404 });
+  });
+
   it("a match that already started cannot change", async () => {
     (f.repo as unknown as Internals).matches.get(open.matchId)!.kickoffAt = new Date(Date.now() - 1000).toISOString();
     await expect(service.setMatchPrizes(deps, URBANO, { venueActivationId: open.activationId, labels: ["x"] })).rejects.toMatchObject({ status: 409 });
@@ -269,6 +283,22 @@ describe("the pages", () => {
     await settle();
     expect(calls.find((c) => c.path === "/api/gaming/canjes/redeem")!.body).toEqual({ code: "CL-ABC123", confirm: true });
     expect(doc.getElementById("redeem-msg")!.textContent).toContain("Entregado");
+  });
+
+  it("reads a location from coordinates or a full Maps link, never a short one", () => {
+    dom = new JSDOM("<!doctype html>", { runScripts: "outside-only" });
+    dom.window.eval(readFileSync("public/canjesAdmin.js", "utf8"));
+    const read = (text: string) => {
+      const place = (dom.window as unknown as Record<string, any>).CanjesAdmin.readPlace(text);
+      return place && [place.latitude, place.longitude];
+    };
+    expect(read(" 14.101703, -87.188679 ")).toEqual([14.101703, -87.188679]);
+    expect(read("https://www.google.com/maps/place/Bar/@14.1,-87.2,17z")).toEqual([14.1, -87.2]);
+    expect(read("https://www.google.com/maps/place/x/@14.1,-87.2,17z/data=!3d14.123!4d-87.456")).toEqual([14.123, -87.456]);
+    expect(read("https://maps.google.com/?q=14.5,-87.5")).toEqual([14.5, -87.5]);
+    expect(read("https://maps.app.goo.gl/AbC123")).toBeNull();
+    expect(read("200, 10")).toBeNull();
+    expect(read("")).toBeNull();
   });
 
   it("the admin tab draws a business and sends each change through the portal's own write", async () => {

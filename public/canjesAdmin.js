@@ -27,6 +27,19 @@
     wrap("div", "cj-block", node("h3", title), ...(hint ? [node("p", hint, { class: "muted" })] : []), ...children);
   const chip = (text, kind) => node("span", text, { class: "cj-chip" + (kind ? " " + kind : "") });
 
+  /** Coordinates from «14.08, -87.18» or from a full Google Maps link. A short link carries none: null. */
+  function readPlace(text) {
+    const value = String(text || "").trim();
+    const found =
+      /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/.exec(value) ||
+      /[@=\/](-?\d+\.\d+),(?:%20|\+)?(-?\d+\.\d+)/.exec(value) ||
+      /^\(?\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*\)?$/.exec(value);
+    if (!found) return null;
+    const latitude = Number(found[1]);
+    const longitude = Number(found[2]);
+    return Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180 ? { latitude, longitude } : null;
+  }
+
   /** read(): Promise<answer|null>. write(payload, what): Promise<answer|null>; null means the screen moved on. */
   function mount({ read, write }) {
     const box = node("section", null, { id: "canjes", class: "card", "aria-labelledby": "canjes-title" });
@@ -38,36 +51,42 @@
     let data = null;
     let chosen = "";
     let seq = 0;
+    let fresh = null;
 
     const name = field("canjes-name", "Nombre del comercio", { maxlength: "80" });
-    const lat = field("canjes-lat", "Latitud", { inputmode: "decimal" });
-    const lon = field("canjes-lon", "Longitud", { inputmode: "decimal" });
-    const radius = field("canjes-radius", "Radio en metros", { inputmode: "numeric" });
+    const where = field("canjes-where", "Ubicación", { maxlength: "600", placeholder: "Pega el enlace de Google Maps o las coordenadas" });
+    const radius = field("canjes-radius", "Distancia máxima para participar (metros)", { inputmode: "numeric" });
     radius.input.value = "150";
     const here = node("button", "Usar mi ubicación", { type: "button" });
     here.addEventListener("click", () => {
       if (!navigator.geolocation) return void (status.textContent = "Este equipo no da ubicación: escríbela.");
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          lat.input.value = String(position.coords.latitude);
-          lon.input.value = String(position.coords.longitude);
+          where.input.value = position.coords.latitude + ", " + position.coords.longitude;
         },
         () => (status.textContent = "No se pudo leer la ubicación: escríbela.")
       );
     });
     const create = node("button", "Crear comercio", { type: "button", id: "canjes-create" });
     create.addEventListener("click", () => {
-      const number = (input) => (input.value.trim() === "" ? NaN : Number(input.value.replace(",", ".")));
-      const payload = { action: "create_venue", name: name.input.value.trim(), latitude: number(lat.input), longitude: number(lon.input), radiusMeters: number(radius.input) };
-      if (!payload.name || ![payload.latitude, payload.longitude, payload.radiusMeters].every(Number.isFinite)) {
-        return void (status.textContent = "Escribe el nombre, la ubicación y el radio.");
+      const place = readPlace(where.input.value);
+      const meters = Number(radius.input.value.trim().replace(",", "."));
+      const label = name.input.value.trim();
+      if (!label || !(meters > 0)) return void (status.textContent = "Escribe el nombre y la distancia.");
+      if (!place) {
+        return void (status.textContent = "No entendí la ubicación. En Google Maps mantén presionado el lugar, copia los dos números y pégalos aquí.");
       }
-      save(payload, "Comercio creado.", () => (name.input.value = lat.input.value = lon.input.value = ""));
+      const known = new Set((data ? data.venues : []).map((v) => v.venueId));
+      save({ action: "create_venue", name: label, latitude: place.latitude, longitude: place.longitude, radiusMeters: meters }, "Comercio creado.", () => {
+        name.input.value = where.input.value = "";
+        creator.open = false;
+        fresh = known; // the reload opens the business that was not there before
+      });
     });
     const cell = (f, className) => wrap("div", "cj-field" + (className ? " " + className : ""), ...f.parts);
     creator.append(
       node("summary", "Nuevo comercio"),
-      wrap("div", "cj-form", cell(name, "wide"), cell(lat), cell(lon), cell(radius)),
+      wrap("div", "cj-form", cell(name, "wide"), cell(where, "wide"), cell(radius, "wide")),
       row(here, create)
     );
 
@@ -79,9 +98,9 @@
       wrap("div", "cj-head", node("h2", "Canjes", { id: "canjes-title" }), wrap("div", "cj-tools", open, refresh)),
       status,
       picker,
+      creator,
       stats,
-      detail,
-      creator
+      detail
     );
     select.addEventListener("change", () => {
       chosen = select.value;
@@ -99,6 +118,9 @@
         return;
       }
       data = body;
+      const added = fresh && data.venues.find((v) => !fresh.has(v.venueId));
+      if (added) chosen = added.venueId;
+      fresh = null;
       if (!data.venues.some((v) => v.venueId === chosen)) chosen = data.venues.length ? data.venues[0].venueId : "";
       status.textContent = after || "";
       draw();
@@ -183,7 +205,12 @@
       button.addEventListener("click", () =>
         save({ action: "set_prizes", venueActivationId: match.venueActivationId, labels: inputs.map((i) => i.value) }, "Premios del partido guardados.")
       );
-      card.append(...parts, row(button));
+      const off = node("button", "Quitar del partido", { type: "button", class: "cj-quiet" });
+      off.addEventListener("click", () => {
+        if (!root.confirm("¿Quitar este comercio de " + match.title + "?")) return;
+        save({ action: "remove_match", venueActivationId: match.venueActivationId }, "Comercio quitado del partido.");
+      });
+      card.append(...parts, row(button, off));
       return card;
     }
 
@@ -230,12 +257,12 @@
       picker.hidden = !data.venues.length;
       const venue = data.venues.find((v) => v.venueId === chosen);
       drawStats(venue);
-      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Crea el primero abajo.", { class: "muted" }));
+      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Crea el primero en «Nuevo comercio».", { class: "muted" }));
       detail.replaceChildren(wrap("div", "cj-grid", staffSection(venue), defaultsSection(venue), matchSection(venue)));
     }
 
     return { box, load: () => load() };
   }
 
-  root.CanjesAdmin = { mount };
+  root.CanjesAdmin = { mount, readPlace };
 })(window);

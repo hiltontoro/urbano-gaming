@@ -4,7 +4,7 @@ import { getSupabaseCredentials, requirePlatformAuthorityHttp } from "@/lib/gami
 import { createVenue } from "@/lib/gaming/predictions/adminCatalog";
 import { readMemberEmails } from "@/lib/gaming/predictions/winnerContacts";
 import { NO_STORE, buildCanjeDeps, canjeFailure, readBody, unconfigured } from "@/lib/gaming/canjes/http";
-import { addVenueToMatch, adminOverview, grantAccess, removeAccess, setDefaults, setMatchPrizes } from "@/lib/gaming/canjes/service";
+import { addVenueToMatch, adminOverview, grantAccess, removeAccess, removeVenueFromMatch, setDefaults, setMatchPrizes } from "@/lib/gaming/canjes/service";
 import { CanjeError } from "@/lib/gaming/canjes/types";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +53,9 @@ export async function POST(request: Request) {
         break;
       case "add_match":
         await addVenueToMatch(deps, actor, body.venueId, body.matchId);
+        break;
+      case "remove_match":
+        await removeVenueFromMatch(deps, body.venueActivationId);
         break;
       case "set_prizes":
         await setMatchPrizes(deps, actor, { venueActivationId: body.venueActivationId, labels: body.labels });
