@@ -74,7 +74,8 @@
       id: "voting",
       title: "Votación",
       link: "Abrir la conducción del concurso",
-      href: "/community-voting-round-operator.html",
+      href: "/community-voting-round-operator.html?from=admin",
+      direct: true, // the tab itself opens the tool, with no card in between
       detail: "Conducir el concurso de votación.",
       steps: ["Abrir y cerrar las rondas", "Seguir los votos", "Anunciar los resultados"],
     },
@@ -429,7 +430,7 @@
     TABS.forEach((tab) => {
       const item = node("li");
       const button = node("button", tab.title, { type: "button", id: "tab-" + tab.id });
-      button.addEventListener("click", () => open(tab.id));
+      button.addEventListener("click", () => (tab.direct ? panels.get(tab.id).querySelector("a.open-tool").click() : open(tab.id)));
       item.appendChild(button);
       list.appendChild(item);
       links.set(tab.id, button);
@@ -596,7 +597,7 @@
     const matchesStatus = live("matches-status");
     matchBox.append(
       node("h2", "1. Partido", { id: "match-title" }),
-      node("p", "Solo partidos ya cargados. Aquí no se crean equipos ni partidos.", { class: "muted" }),
+      node("p", "Los partidos, equipos y jugadores los carga URBANO directo. Los comercios y sus premios se manejan en «Canjes».", { class: "muted" }),
       matchSelect,
       showDoneLabel,
       row(refreshMatches),
@@ -643,13 +644,7 @@
     const winnersList = node("ul", null, { id: "winners-list", class: "winners" });
     winnersBox.append(node("h2", "3. Ganadores", { id: "winners-title" }), winnersStatus, row(copyAll, refreshWinners), winnersMessage, winnersList);
 
-    const advanced = node("p", null, { id: "score-panel", class: "muted" });
-    advanced.append(
-      node("span", "Equipos, plantillas, sedes, premios y partidos nuevos: "),
-      node("a", "configuración avanzada de Score", { href: "/predictions-admin.html" })
-    );
-    // The way to create teams and matches goes first: below the three cards it was not seen.
-    score.append(notice, advanced, matchBox, resultBox, winnersBox);
+    score.append(notice, matchBox, resultBox, winnersBox);
     panels.set("score", score);
 
     // ---- small helpers -----------------------------------------------------------------------------------------------------------
@@ -1218,7 +1213,14 @@
         if (status === "superseded") tag("Reemplazado por una corrección: no entregar", "off");
         else if (status === "redeemed") tag("Entregado", "ok");
         else if (status === "fulfilled") tag("Ya entregado antes", "ok");
-        else if (status === "held") tag("En revisión: no entregar (se resuelve en configuración avanzada)", "warn");
+        else if (status === "held") {
+          tag("En revisión: no entregar", "warn");
+          if (canFinalize) {
+            const release = node("button", "Liberar", { type: "button", "data-write": "release", "aria-label": "Liberar el premio de " + winnerName(q) });
+            release.addEventListener("click", () => releasePrize(q));
+            handover.appendChild(release);
+          }
+        }
         else if (doubtfulPrizes.has(id)) {
           tag("Sin confirmar: no entregar", "warn");
           const verify = node("button", "Comprobar estado", { type: "button", "data-write": "check" });
@@ -1277,6 +1279,29 @@
         doubtfulPrizes.set(id, { label });
         paintWinners();
         say(winnersMessage, "No se sabe si quedó registrada la entrega de " + what + ". No lo entregues: usa «Comprobar estado».", true);
+      });
+    }
+
+    // A replacement prize waits when the result was corrected after something had been handed over. Releasing delivers nothing.
+    function releasePrize(q) {
+      if (writing || !canFinalize || statusOfPrize(q) !== "held") return;
+      const id = q.prizeQualificationId;
+      const what = prizeName(q) + " para " + winnerName(q);
+      const typed = window.prompt("Liberar " + what + "\n\nYa se había entregado un premio antes de corregir el resultado. Confirma con el comercio qué se entregó y escribe el motivo:");
+      const reason = typeof typed === "string" ? typed.replace(/\s+/g, " ").trim() : "";
+      if (!reason) return say(winnersMessage, "No se liberó nada: hace falta escribir el motivo.", true);
+      writeOnce(async () => {
+        say(winnersMessage, "Liberando…");
+        const path = "/api/gaming/predictions/admin/qualifications/" + encodeURIComponent(id) + "/release-hold";
+        const answer = await postAs(userId, path, { reason }, mine, () => canFinalize);
+        if (answer === STALE) return;
+        if (answer.kind === "unsent") return say(winnersMessage, "No se envió nada. Vuelve a intentarlo.", true);
+        if (answer.status === 401) return rejectSession();
+        if (answer.status === 403) return refused(winnersMessage, "El servidor rechazó la liberación: tu cuenta no puede hacerlo.");
+        const done = answer.status === 200 && isRecord(answer.body) && isRecord(answer.body.result) && answer.body.result.prizeQualificationId === id;
+        await loadWinners();
+        if (done) return say(winnersMessage, "Liberado: " + what + ". Todavía no se entregó nada.");
+        say(winnersMessage, "No se pudo confirmar la liberación. Revisa la lista antes de entregar." + serverSays(answer), true);
       });
     }
 
