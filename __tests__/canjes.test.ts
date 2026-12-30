@@ -301,6 +301,43 @@ describe("the pages", () => {
     expect(read("")).toBeNull();
   });
 
+  it("inside Score, a business is turned on and off for the chosen match, or sent to write its prizes first", async () => {
+    dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
+    dom.window.eval(readFileSync("public/canjesAdmin.js", "utf8"));
+    const w = dom.window as unknown as Record<string, any>;
+    w.confirm = () => true;
+    const playing = { ...view(), matches: [{ ...view().matches[0]!, matchId: "m1" }] };
+    const ready = { ...view(), venueId: "v2", name: "Ready", matches: [] };
+    const bare = { ...view(), venueId: "v3", name: "Bare", defaults: [], matches: [] };
+    const written: unknown[] = [];
+    const asked: string[] = [];
+    const card = w.CanjesAdmin.mountMatch({
+      read: async () => ({ status: 200, body: { venues: [playing, ready, bare], matches: [{ matchId: "m1" }] } }),
+      write: async (payload: unknown) => {
+        written.push(JSON.parse(JSON.stringify(payload)));
+        return { status: 200, body: { saved: true } };
+      },
+      prizes: (id: string) => asked.push(id),
+    });
+    dom.window.document.body.appendChild(card.box);
+    card.show("m1");
+    await settle();
+    const button = (label: string) => dom.window.document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+    button("Quitar The Bar de este partido").click();
+    await settle();
+    button("Activar Ready").click();
+    await settle();
+    button("Poner premios a Bare").click();
+    expect(written).toEqual([
+      { action: "remove_match", venueActivationId: "a1" },
+      { action: "add_match", venueId: "v2", matchId: "m1" },
+    ]);
+    expect(asked).toEqual(["v3"]);
+    card.show("started");
+    await settle();
+    expect(card.box.querySelector("#score-venues-list")!.children).toHaveLength(0);
+  });
+
   it("the admin tab draws a business and sends each change through the portal's own write", async () => {
     dom = new JSDOM("<!doctype html><body></body>", { runScripts: "outside-only" });
     const written: unknown[] = [];

@@ -1,5 +1,5 @@
 /*
- * The «Canjes» tab of the Admin Portal: businesses, who may work for them, their usual prizes and the matches they are on. The portal
+ * Businesses in the Admin Portal. «Canjes»: who may work for them and their prizes. Inside Score: which of them play a match. The portal
  * (adminPortal.js) keeps the identity rules and hands this file two calls, read() and write(); this file only draws. Every string from
  * the server reaches the page through textContent.
  */
@@ -46,49 +46,10 @@
     const status = node("p", "", { id: "canjes-status", class: "muted", role: "status", "aria-live": "polite", tabindex: "-1" });
     const select = node("select", null, { id: "canjes-venue", "aria-label": "Comercio" });
     const detail = node("div", null, { id: "canjes-detail" });
-    const creator = node("details", null, { id: "canjes-new", class: "cj-new" });
     const stats = node("dl", null, { class: "cj-stats" });
     let data = null;
     let chosen = "";
     let seq = 0;
-    let fresh = null;
-
-    const name = field("canjes-name", "Nombre del comercio", { maxlength: "80" });
-    const where = field("canjes-where", "Ubicación", { maxlength: "600", placeholder: "Pega el enlace de Google Maps o las coordenadas" });
-    const radius = field("canjes-radius", "Distancia máxima para participar (metros)", { inputmode: "numeric" });
-    radius.input.value = "150";
-    const here = node("button", "Usar mi ubicación", { type: "button" });
-    here.addEventListener("click", () => {
-      if (!navigator.geolocation) return void (status.textContent = "Este equipo no da ubicación: escríbela.");
-      navigator.geolocation.getCurrentPosition(
-        (position) => {
-          where.input.value = position.coords.latitude + ", " + position.coords.longitude;
-        },
-        () => (status.textContent = "No se pudo leer la ubicación: escríbela.")
-      );
-    });
-    const create = node("button", "Crear comercio", { type: "button", id: "canjes-create" });
-    create.addEventListener("click", () => {
-      const place = readPlace(where.input.value);
-      const meters = Number(radius.input.value.trim().replace(",", "."));
-      const label = name.input.value.trim();
-      if (!label || !(meters > 0)) return void (status.textContent = "Escribe el nombre y la distancia.");
-      if (!place) {
-        return void (status.textContent = "No entendí la ubicación. En Google Maps mantén presionado el lugar, copia los dos números y pégalos aquí.");
-      }
-      const known = new Set((data ? data.venues : []).map((v) => v.venueId));
-      save({ action: "create_venue", name: label, latitude: place.latitude, longitude: place.longitude, radiusMeters: meters }, "Comercio creado.", () => {
-        name.input.value = where.input.value = "";
-        creator.open = false;
-        fresh = known; // the reload opens the business that was not there before
-      });
-    });
-    const cell = (f, className) => wrap("div", "cj-field" + (className ? " " + className : ""), ...f.parts);
-    creator.append(
-      node("summary", "Nuevo comercio"),
-      wrap("div", "cj-form", cell(name, "wide"), cell(where, "wide"), cell(radius, "wide")),
-      row(here, create)
-    );
 
     const refresh = node("button", "Actualizar", { type: "button", id: "canjes-refresh" });
     refresh.addEventListener("click", () => load());
@@ -98,7 +59,6 @@
       wrap("div", "cj-head", node("h2", "Canjes", { id: "canjes-title" }), wrap("div", "cj-tools", open, refresh)),
       status,
       picker,
-      creator,
       stats,
       detail
     );
@@ -118,9 +78,6 @@
         return;
       }
       data = body;
-      const added = fresh && data.venues.find((v) => !fresh.has(v.venueId));
-      if (added) chosen = added.venueId;
-      fresh = null;
       if (!data.venues.some((v) => v.venueId === chosen)) chosen = data.venues.length ? data.venues[0].venueId : "";
       status.textContent = after || "";
       draw();
@@ -205,33 +162,17 @@
       button.addEventListener("click", () =>
         save({ action: "set_prizes", venueActivationId: match.venueActivationId, labels: inputs.map((i) => i.value) }, "Premios del partido guardados.")
       );
-      const off = node("button", "Quitar del partido", { type: "button", class: "cj-quiet" });
-      off.addEventListener("click", () => {
-        if (!root.confirm("¿Quitar este comercio de " + match.title + "?")) return;
-        save({ action: "remove_match", venueActivationId: match.venueActivationId }, "Comercio quitado del partido.");
-      });
-      card.append(...parts, row(button, off));
+      card.append(...parts, row(button));
       return card;
     }
 
     function matchSection(venue) {
-      const picker = node("select", null, { id: "canjes-match", "aria-label": "Partido" });
-      const taken = new Set(venue.matches.map((m) => m.title + "|" + m.kickoffAt));
-      const free = data.matches.filter((m) => !taken.has(m.title + "|" + m.kickoffAt));
-      picker.append(node("option", free.length ? "Elige un partido" : "No hay más partidos próximos", { value: "" }));
-      picker.append(...free.map((m) => node("option", m.title + " · " + when(m.kickoffAt), { value: m.matchId })));
-      const add = node("button", "Agregar al partido", { type: "button", id: "canjes-add" });
-      picker.disabled = !free.length;
-      add.disabled = true;
-      picker.addEventListener("change", () => (add.disabled = !picker.value));
-      add.addEventListener("click", () => {
-        if (!picker.value) return void (status.textContent = "Elige un partido.");
-        if (!root.confirm("¿Agregar " + venue.name + " a este partido? Sus premios se verán en URBANO Score.")) return;
-        save({ action: "add_match", venueId: venue.venueId, matchId: picker.value }, "Comercio agregado al partido.");
-      });
-      const section = block("Partidos", "", wrap("div", "cj-add", picker, add));
-      section.append(
-        venue.matches.length ? wrap("div", "cj-matches", ...venue.matches.map(matchCard)) : node("p", "Este comercio todavía no está en ningún partido.", { class: "muted" })
+      const section = block(
+        "Premios por partido",
+        "",
+        venue.matches.length
+          ? wrap("div", "cj-matches", ...venue.matches.map(matchCard))
+          : node("p", "Este comercio no está activado en ningún partido próximo. Se activa en Score.", { class: "muted" })
       );
       section.classList.add("wide");
       return section;
@@ -257,12 +198,140 @@
       picker.hidden = !data.venues.length;
       const venue = data.venues.find((v) => v.venueId === chosen);
       drawStats(venue);
-      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Crea el primero en «Nuevo comercio».", { class: "muted" }));
+      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Créalo en Score, al elegir un partido.", { class: "muted" }));
       detail.replaceChildren(wrap("div", "cj-grid", staffSection(venue), defaultsSection(venue), matchSection(venue)));
     }
 
-    return { box, load: () => load() };
+    return { box, load: () => load(), choose: (venueId) => (chosen = venueId) };
   }
 
-  root.CanjesAdmin = { mount, readPlace };
+  /**
+   * Inside Score: the businesses where the chosen match is played. show(matchId) draws them; prizes(venueId) leads to Canjes,
+   * where the prizes of a business are written.
+   */
+  function mountMatch({ read, write, prizes }) {
+    const box = node("section", null, { id: "score-venues", class: "card", "aria-labelledby": "score-venues-title" });
+    const status = node("p", "", { id: "score-venues-status", class: "muted", role: "status", "aria-live": "polite", tabindex: "-1" });
+    const list = node("ul", null, { id: "score-venues-list", class: "cj-people" });
+    const creator = node("details", null, { id: "canjes-new", class: "cj-new" });
+    let matchId = "";
+    let data = null;
+    let seq = 0;
+
+    const name = field("canjes-name", "Nombre del comercio", { maxlength: "80" });
+    const where = field("canjes-where", "Ubicación", { maxlength: "600", placeholder: "Pega el enlace de Google Maps o las coordenadas" });
+    const radius = field("canjes-radius", "Distancia máxima para participar (metros)", { inputmode: "numeric" });
+    radius.input.value = "150";
+    const here = node("button", "Usar mi ubicación", { type: "button" });
+    here.addEventListener("click", () => {
+      if (!navigator.geolocation) return void (status.textContent = "Este equipo no da ubicación: escríbela.");
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          where.input.value = position.coords.latitude + ", " + position.coords.longitude;
+        },
+        () => (status.textContent = "No se pudo leer la ubicación: escríbela.")
+      );
+    });
+    const create = node("button", "Crear comercio", { type: "button", id: "canjes-create" });
+    create.addEventListener("click", () => {
+      const place = readPlace(where.input.value);
+      const meters = Number(radius.input.value.trim().replace(",", "."));
+      const label = name.input.value.trim();
+      if (!label || !(meters > 0)) return void (status.textContent = "Escribe el nombre y la distancia.");
+      if (!place) {
+        return void (status.textContent = "No entendí la ubicación. En Google Maps mantén presionado el lugar, copia los dos números y pégalos aquí.");
+      }
+      save({ action: "create_venue", name: label, latitude: place.latitude, longitude: place.longitude, radiusMeters: meters }, "Comercio creado.", () => {
+        name.input.value = where.input.value = "";
+        creator.open = false;
+      });
+    });
+    const cell = (f, className) => wrap("div", "cj-field" + (className ? " " + className : ""), ...f.parts);
+    creator.append(
+      node("summary", "Nuevo comercio"),
+      wrap("div", "cj-form", cell(name, "wide"), cell(where, "wide"), cell(radius, "wide")),
+      row(here, create)
+    );
+
+    box.append(
+      node("h2", "2. Comercios donde se juega", { id: "score-venues-title" }),
+      node("p", "En un comercio activado se puede predecir este partido con Score.", { class: "muted" }),
+      status,
+      list,
+      creator
+    );
+    box.hidden = true;
+
+    async function load(after) {
+      const mine = (seq += 1);
+      status.textContent = after || "Cargando…";
+      const answer = await read();
+      if (!answer || mine !== seq) return;
+      const body = answer.status === 200 ? answer.body : null;
+      if (!body || !Array.isArray(body.venues) || !Array.isArray(body.matches)) {
+        status.textContent = (after ? after + " " : "") + "No se pudieron cargar los comercios.";
+        return;
+      }
+      data = body;
+      status.textContent = after || "";
+      draw();
+    }
+
+    async function save(payload, done, onDone) {
+      status.textContent = "Guardando…";
+      const answer = await write(payload, "el cambio de comercios");
+      if (!answer) return;
+      if (answer.status === 200) {
+        if (onDone) onDone();
+        return load(done);
+      }
+      status.textContent = answer.body && typeof answer.body.error === "string" ? answer.body.error : "No se pudo confirmar. Revisa antes de repetirlo.";
+      status.focus();
+    }
+
+    function venueRow(venue) {
+      const on = venue.matches.find((m) => m.matchId === matchId);
+      let action;
+      if (on) {
+        action = node("button", "Quitar", { type: "button", class: "cj-quiet", "aria-label": "Quitar " + venue.name + " de este partido" });
+        action.addEventListener("click", () => {
+          if (!root.confirm("¿Quitar " + venue.name + " de este partido?")) return;
+          save({ action: "remove_match", venueActivationId: on.venueActivationId }, "Comercio quitado del partido.");
+        });
+        if (on.locked) action = chip("Con participaciones", "off");
+      } else if (!venue.defaults.length) {
+        action = node("button", "Poner premios", { type: "button", "aria-label": "Poner premios a " + venue.name });
+        action.addEventListener("click", () => prizes(venue.venueId));
+      } else {
+        action = node("button", "Activar", { type: "button", "aria-label": "Activar " + venue.name });
+        action.addEventListener("click", () => {
+          if (!root.confirm("¿Activar " + venue.name + " en este partido? Sus premios se verán en URBANO Score.")) return;
+          save({ action: "add_match", venueId: venue.venueId, matchId }, "Comercio activado.");
+        });
+      }
+      const state = on ? chip("Activado", "ok") : !venue.defaults.length ? chip("Sin premios", "off") : null;
+      return wrap("li", "cj-person", wrap("span", "", node("strong", venue.name), ...(state ? [state] : [])), action);
+    }
+
+    function draw() {
+      const open = data.matches.some((m) => m.matchId === matchId);
+      list.replaceChildren(...(open ? data.venues.map(venueRow) : []));
+      if (!open) status.textContent = "Este partido ya empezó o no admite comercios.";
+      else if (!data.venues.length) status.textContent = "Todavía no hay comercios. Crea el primero abajo.";
+    }
+
+    return {
+      box,
+      show(next) {
+        if (next === matchId) return;
+        matchId = next;
+        box.hidden = !matchId;
+        list.replaceChildren();
+        if (matchId) load();
+      },
+      reload: () => (matchId ? load() : undefined),
+    };
+  }
+
+  root.CanjesAdmin = { mount, mountMatch, readPlace };
 })(window);

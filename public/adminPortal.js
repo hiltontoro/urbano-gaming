@@ -537,8 +537,9 @@
     // Drawn by canjesAdmin.js; who is asking, and whether anything may still be sent, stays decided here. Only for who may save.
 
     const CANJES_PATH = "/api/gaming/canjes/admin";
+    let venuesCard = null; // the businesses of a match, drawn inside Score
     if (canWrite && typeof CanjesAdmin !== "undefined") {
-      const canjes = CanjesAdmin.mount({
+      const channel = {
         read: async () => {
           const answer = await requestAs(userId, CANJES_PATH, mine);
           if (answer === STALE) return null;
@@ -562,7 +563,8 @@
           });
           return outcome;
         },
-      });
+      };
+      const canjes = CanjesAdmin.mount(channel);
       const item = node("li");
       const tabButton = node("button", "Canjes", { type: "button", id: "tab-canjes" });
       tabButton.addEventListener("click", () => {
@@ -573,6 +575,14 @@
       list.insertBefore(item, links.get("poker").parentElement);
       links.set("canjes", tabButton);
       panels.set("canjes", canjes.box);
+      venuesCard = CanjesAdmin.mountMatch({
+        ...channel,
+        prizes: (venueId) => {
+          canjes.choose(venueId);
+          tabButton.click();
+        },
+      });
+      links.get("score").addEventListener("click", () => venuesCard.reload());
     }
 
     // ---- URBANO Score ------------------------------------------------------------------------------------------------------------
@@ -597,7 +607,7 @@
     const matchesStatus = live("matches-status");
     matchBox.append(
       node("h2", "1. Partido", { id: "match-title" }),
-      node("p", "Los partidos, equipos y jugadores los carga URBANO directo. Los comercios y sus premios se manejan en «Canjes».", { class: "muted" }),
+      node("p", "Los partidos, equipos y jugadores los carga URBANO directo. Los premios de cada comercio se ponen en «Canjes».", { class: "muted" }),
       matchSelect,
       showDoneLabel,
       row(refreshMatches),
@@ -625,7 +635,7 @@
     const checkButton = button("Comprobar estado", "btn-result-check", "primary");
     const resultMessage = live("result-message", { tabindex: "-1" });
     resultBox.append(
-      node("h2", "2. Resultado y goleadores", { id: "result-title" }),
+      node("h2", (venuesCard ? "3" : "2") + ". Resultado y goleadores", { id: "result-title" }),
       resultNote,
       resultState,
       scoreRow,
@@ -642,9 +652,9 @@
     const refreshWinners = button("Actualizar ganadores", "btn-winners-refresh");
     const winnersMessage = live("winners-message", { tabindex: "-1" });
     const winnersList = node("ul", null, { id: "winners-list", class: "winners" });
-    winnersBox.append(node("h2", "3. Ganadores", { id: "winners-title" }), winnersStatus, row(copyAll, refreshWinners), winnersMessage, winnersList);
+    winnersBox.append(node("h2", (venuesCard ? "4" : "3") + ". Ganadores", { id: "winners-title" }), winnersStatus, row(copyAll, refreshWinners), winnersMessage, winnersList);
 
-    score.append(notice, matchBox, resultBox, winnersBox);
+    score.append(notice, matchBox, ...(venuesCard ? [venuesCard.box] : []), resultBox, winnersBox);
     panels.set("score", score);
 
     // ---- small helpers -----------------------------------------------------------------------------------------------------------
@@ -906,6 +916,7 @@
     function paint() {
       const doubtful = match ? unsettled.get(match.id) : null;
       resultBox.hidden = !match;
+      if (venuesCard) venuesCard.show(match ? match.id : "");
       winnersBox.hidden = !(match && result && (result.finalized || winners.length > 0));
       if (!match) return;
       homeName.textContent = teamName(match.homeId);

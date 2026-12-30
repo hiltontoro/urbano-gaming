@@ -38,6 +38,7 @@ export function cleanCode(value: unknown): string | null {
 
 export interface CanjeMatchView {
   venueActivationId: string;
+  matchId: string;
   title: string;
   kickoffAt: string;
   /** How many prize levels this match admits. */
@@ -138,6 +139,7 @@ async function read(deps: CanjeDeps, venueIds: string[]): Promise<{ venues: Canj
           const match = matchById.get(a.matchId)!;
           return {
             venueActivationId: a.venueActivationId,
+            matchId: a.matchId,
             title: title(match),
             kickoffAt: match.kickoffAt,
             maxLevel: maxLadderLevel(match.predictionContract),
