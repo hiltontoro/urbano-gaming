@@ -89,6 +89,8 @@ interface LoadOptions {
   geolocation?: boolean;
   /** false: do not press "Edit participation" when the page opens on the summary. */
   openEdit?: boolean;
+  /** What has to be on the page before the helper returns (default: the match card). A finished match the member sent nothing for leaves no card. */
+  readyWhen?: string;
   /** How the browser answers a location request: a position (default), or one of the three errors it reports. */
   location?: "denied" | "timeout" | "unavailable";
   /** The browser has not been answered yet: the permission is "prompt" and no position arrives. */
@@ -105,12 +107,15 @@ interface LoadOptions {
   legalPost?: (call: Call) => { status: number; json?: unknown } | undefined;
   predict?: (call: Call, index: number) => { status: number; json?: unknown } | "reject" | Promise<{ status: number; json?: unknown } | "reject">;
   matchesAfterFirst?: () => Record<string, unknown>;
+  /** The person's own route answers the first time and then gets no answer at all. */
+  mineFailsAfterFirst?: boolean;
 }
 
 async function loadScore(opts: LoadOptions = {}) {
   const calls: Call[] = [];
   let predictIndex = 0;
   let matchesLoads = 0;
+  let mineLoads = 0;
   const initialMatch = ladderMatch(opts.match, opts.levels);
   const legalMode = opts.legal ?? "accepted";
   let legalAccepted = legalMode === "accepted";
@@ -185,7 +190,10 @@ async function loadScore(opts: LoadOptions = {}) {
           const match = matchesLoads > 1 && opts.matchesAfterFirst ? { ...initialMatch, ...opts.matchesAfterFirst() } : initialMatch;
           return reply(200, { matches: [match] });
         }
-        if (call.url === `${API}/matches/m1/mine`) return reply(200, opts.mine ?? { prediction: null, evaluation: null, qualification: null });
+        if (call.url === `${API}/matches/m1/mine`) {
+          if (++mineLoads > 1 && opts.mineFailsAfterFirst) throw new TypeError("network failure");
+          return reply(200, opts.mine ?? { prediction: null, evaluation: null, qualification: null });
+        }
         if (call.url === "/api/gaming/legal/acceptances?matchId=m1" && call.method === "GET") {
           return legalMode === "failed" ? reply(500, { error: "Failed to read the acceptances." }) : reply(200, legalStatus());
         }
@@ -224,7 +232,7 @@ async function loadScore(opts: LoadOptions = {}) {
       if (Date.now() > deadline) throw new Error("timed out waiting for " + label);
     }
   };
-  await until(() => !!doc.querySelector("#content .card") && !doc.querySelector("[data-card-loading]"), "the match card");
+  await until(() => !!doc.querySelector(opts.readyWhen ?? "#content .card") && !doc.querySelector("[data-card-loading]"), "the match card");
   // With something saved the page opens on "My participation"; editing is an explicit action. Most journeys here are about the form,
   // so they press it (openEdit: false stays on the summary, which is what the summary tests do).
   if (opts.openEdit !== false) {
@@ -821,6 +829,20 @@ describe("retry, a changed offer, leaving the page", () => {
     p.close();
   });
 
+  it("says so, with the way to try again, when the page cannot be drawn again after the offer changed", async () => {
+    const p = await loadScore({
+      mineFailsAfterFirst: true,
+      predict: () => ({ status: 409, json: { error: "The prizes offered at this venue changed since you loaded the page. Reload to see the current offer." } }),
+    });
+    await answerScoreline(p, "2", "1");
+    await p.click(p.action(/Enviar con nivel 1/));
+    await p.click(p.action(/Confirmar y enviar/));
+    await p.until(() => !!p.q("#content .load-error"), "the load error");
+    expect(p.text(p.q("#cartelera .load-error .msg"))).toBe("No pudimos actualizar los partidos. Intentá de nuevo.");
+    expect(p.q("#content .load-error [data-retry]")).not.toBeNull();
+    p.close();
+  });
+
   it("shows the changed-offer message in English too, on the rebuilt form", async () => {
     const p = await loadScore({
       lang: "en",
@@ -1093,7 +1115,7 @@ describe("the unsent draft", () => {
     });
 
     it("drops a draft once a result is finalized, even if the kick-off was moved later", async () => {
-      const p = await loadScore({ match: { finalized: true, finalResult: { homeScore: 1, awayScore: 0 }, kickoffAt: new Date(Date.now() + 86_400_000).toISOString() }, session: { [DRAFT_KEY]: draftEntry() } });
+      const p = await loadScore({ match: { finalized: true, finalResult: { homeScore: 1, awayScore: 0 }, kickoffAt: new Date(Date.now() + 86_400_000).toISOString() }, session: { [DRAFT_KEY]: draftEntry() }, readyWhen: "#historial-body > .empty-state" });
       expect(p.q("form[data-ladder]")).toBeNull();
       expect(p.session()).toEqual({});
       p.close();
@@ -1436,10 +1458,11 @@ describe("after the match closes", () => {
     missed.close();
   });
 
-  it("a finalized match offers no form even if its kickoff was moved later", async () => {
-    const p = await loadScore({ match: { finalized: true, finalResult: { homeScore: 1, awayScore: 0 } } });
+  it("a finalized match offers no form even if its kickoff was moved later, and is not in the history of who sent nothing", async () => {
+    const p = await loadScore({ match: { finalized: true, finalResult: { homeScore: 1, awayScore: 0 } }, readyWhen: "#historial-body > .empty-state" });
     expect(p.q("form[data-ladder]")).toBeNull();
-    expect(p.text(p.q("#content .card"))).toContain("No enviaste una predicción antes del inicio del partido.");
+    expect(p.q("#content .card")).toBeNull();
+    expect(p.text(p.q("#historial-body > .empty-state"))).toBe("Todavía no participaste en ningún partido finalizado.");
     p.close();
   });
 

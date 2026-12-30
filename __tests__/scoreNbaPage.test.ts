@@ -19,8 +19,9 @@ const match = (id: string, contract: string, home: string, away: string) => ({
 const soccer = match("s", "PROGRESSIVE_LADDER_V1", "Olimpia", "Motagua");
 const nba = match("n", NBA_PREDICTION_CONTRACT, "Lakers", "Celtics");
 
-async function open(matches: unknown[], mine: unknown = { prediction: null, evaluation: null, qualification: null }, extra: string[] = []) {
+async function open(matches: unknown[], mine: unknown = { prediction: null, evaluation: null, qualification: null }, extra: string[] = [], mineFailsAfterFirst = false) {
   const posts: any[] = [];
+  let mineAsked = 0;
   const reply = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body });
   const scripts = SCRIPTS.map((file) => "<script>" + read(file) + "</script>");
   let html = HTML.replace(/<script src="\/urbanoI18n\.js[^"]*"><\/script>/, () => scripts[0]).replace('<script src="/scoreReglas.js"></script>', () => scripts[1]);
@@ -40,7 +41,10 @@ async function open(matches: unknown[], mine: unknown = { prediction: null, eval
       win.navigator.geolocation = { getCurrentPosition: (ok: any) => ok({ coords: { latitude: 10, longitude: 10, accuracy: 5 } }) };
       win.fetch = async (url: string, init: any = {}) => {
         if (url.endsWith("/predictions/matches")) return reply(200, { matches });
-        if (url.endsWith("/mine")) return reply(200, mine);
+        if (url.endsWith("/mine")) {
+          if (++mineAsked > 1 && mineFailsAfterFirst) throw new TypeError("network failure");
+          return reply(200, mine);
+        }
         if (url.includes("/legal/acceptances")) return reply(200, { published: true, documents: [] });
         if (url.endsWith("/predict")) {
           posts.push(JSON.parse(init.body));
@@ -116,6 +120,22 @@ describe("URBANO Score: the NBA screen", () => {
     form.dispatchEvent(new page.dom.window.Event("submit", { cancelable: true }));
     await page.until(() => page.posts.length === 1);
     expect(page.posts[0]).toEqual({ attemptedLevel: 2, winner: "AWAY", marginBand: "M4_6", venueActivationId: "act-n", offerDigest: "d", latitude: 10, longitude: 10, accuracyMeters: 5 });
+  });
+
+  it("says so, with the way to try again, when the page cannot be drawn again after a send", async () => {
+    const page = await open([nba], undefined, [], true);
+    page.tile("basketball").click();
+    const form = page.card("n").querySelector<HTMLFormElement>("[data-nba-form]")!;
+    const field = (name: string) => form.querySelector<HTMLSelectElement>(`[name="${name}"]`)!;
+    field("attemptedLevel").value = "1";
+    field("attemptedLevel").dispatchEvent(new page.dom.window.Event("change"));
+    field("winner").value = "HOME";
+    await page.until(() => !form.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled);
+    form.dispatchEvent(new page.dom.window.Event("submit", { cancelable: true }));
+    await page.until(() => page.doc.querySelector("#content .load-error"));
+    expect(page.posts).toHaveLength(1);
+    expect(page.doc.querySelector("#cartelera .load-error .msg")!.textContent).toBe("No pudimos actualizar los partidos. Intentá de nuevo.");
+    expect(page.doc.querySelector("#content .load-error [data-retry]")).not.toBeNull();
   });
 
   it("shows which levels were right once the result is final", async () => {

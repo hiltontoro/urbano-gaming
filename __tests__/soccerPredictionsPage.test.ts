@@ -768,7 +768,7 @@ interface ScoreOptions {
   /** Runs once the two modules are loaded and before the page's own script: to make the data or the module malformed. */
   afterModules?: (window: Record<string, any>) => void;
   /** What the person's own route answers for a match on its n-th request (1 = the first time the page asks): `undefined` is the good `mine` of the match. */
-  mineAnswer?: (matchId: string, request: number) => ListAnswer | undefined;
+  mineAnswer?: (matchId: string, request: number) => ListAnswer | undefined | Promise<ListAnswer | undefined>;
   /** The browser's scrollIntoView throws from the start (and `breakScroll()` makes it throw later): a redrawing that fails AFTER the preselection started. */
   scrollThrows?: boolean;
 }
@@ -848,7 +848,7 @@ async function loadScore(opts: ScoreOptions) {
           if (m) {
             await opts.mineGate;
             mineRequests[m[1]] = (mineRequests[m[1]] ?? 0) + 1;
-            const answer = opts.mineAnswer?.(m[1], mineRequests[m[1]]);
+            const answer = await opts.mineAnswer?.(m[1], mineRequests[m[1]]);
             if (answer === "reject") throw new TypeError("fetch failed");
             if (answer) return respond(answer);
             body = opts.mine?.[m[1]] ?? {};
@@ -937,7 +937,105 @@ describe("I. Lineup and history", () => {
     expect(page.text(card.querySelector(".status-pill"))).toBe("Resultado: 1–2");
     expect(page.text(card)).toContain("Iniciá sesión para consultar tus resultados en este partido.");
     expect(card.querySelector("[data-login-cta]")).not.toBeNull();
+    expect((card as HTMLElement).hidden).toBe(false);
+    expect(page.history().querySelector("[data-history-loading]")).toBeNull();
     expect(page.calls.filter((c) => c.endsWith("/mine"))).toEqual([]); // nothing of anyone's own is requested without a session
+    page.close();
+  });
+
+  // What a person finds as their history: only the finished matches they sent something for.
+  const OTHER_FINAL = buildMatch({ matchId: "other", kickoffAt: "2026-10-18T20:00:00.000Z" });
+  const historyIds = (page: { history: () => HTMLElement }) => [...page.history().querySelectorAll("[data-match-id]")].map((c) => c.getAttribute("data-match-id"));
+
+  it("a member's history holds only the finished matches they sent a prediction for", async () => {
+    const page = await loadScore({ matches: [OTHER_FINAL, CLASICO, CLOSED_NOT_FINAL], mine: { clasico: MINE_CLASICO } });
+    expect(historyIds(page)).toEqual(["clasico"]);
+    expect(page.doc.querySelector('[data-match-id="other"]')).toBeNull();
+    expect((page.history().querySelector('[data-match-id="clasico"]') as HTMLElement).hidden).toBe(false);
+    expect(page.text(page.history())).not.toContain("No enviaste una predicción");
+    expect(page.history().querySelector("[data-history-loading], .empty-state")).toBeNull();
+    // a match that has started but is not finished is not history yet: it stays in the lineup, and still says that nothing was sent
+    expect(page.text(page.lineup().querySelector('[data-match-id="closed1"]'))).toContain("No enviaste una predicción antes del inicio del partido.");
+    page.close();
+  });
+
+  it("a member who sent nothing for any finished match is told so instead of being shown them, in either language", async () => {
+    for (const [lang, sentence] of [["es", "Todavía no participaste en ningún partido finalizado."], ["en", "You have not taken part in a finished match yet."]] as const) {
+      const page = await loadScore({ matches: [OTHER_FINAL, CLASICO], lang });
+      expect(historyIds(page)).toEqual([]);
+      expect(page.text(page.history().querySelector(".empty-state"))).toBe(sentence);
+      expect(page.history().querySelector("[data-history-loading]")).toBeNull();
+      page.close();
+    }
+  });
+
+  it("a finished match whose answer cannot be read stays in the history, with the way to try again", async () => {
+    const page = await loadScore({ matches: [OTHER_FINAL, CLASICO], mineAnswer: (id) => (id === "clasico" ? { status: 500, body: { error: "down" } } : undefined) });
+    expect(historyIds(page)).toEqual(["clasico"]);
+    const card = page.history().querySelector('[data-match-id="clasico"]') as HTMLElement;
+    expect(card.hidden).toBe(false);
+    expect(card.querySelector("[data-retry]")).not.toBeNull();
+    page.close();
+  });
+
+  it("no card of a member's history is on show before their part of it is read", async () => {
+    let release!: () => void;
+    const mineGate = new Promise<void>((resolve) => { release = resolve; });
+    const page = await loadScore({ matches: [OTHER_FINAL, CLASICO], mine: { clasico: MINE_CLASICO }, mineGate, ready: (d) => !!d.getElementById("historial") });
+    const shown = () => ([...page.history().querySelectorAll("[data-match-id]")] as HTMLElement[]).map((c) => [c.getAttribute("data-match-id"), c.hidden]);
+    expect(shown()).toEqual([["other", true], ["clasico", true]]);
+    expect(page.text(page.history().querySelector("[data-history-loading]"))).toBe("Cargando…");
+    release();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(shown()).toEqual([["clasico", false]]);
+    expect(page.history().querySelector("[data-history-loading]")).toBeNull();
+    page.close();
+  });
+
+  it("the history does not wait for a match of the lineup that is still being read", async () => {
+    const page = await loadScore({ matches: [CLASICO, CLOSED_NOT_FINAL], mineAnswer: (id) => (id === "closed1" ? new Promise<undefined>(() => {}) : undefined), ready: (d) => !!d.querySelector("#historial-body > .empty-state") });
+    expect(page.history().querySelector("[data-history-loading]")).toBeNull();
+    expect(historyIds(page)).toEqual([]);
+    expect(page.lineup().querySelector('[data-match-id="closed1"] [data-card-loading]')).not.toBeNull();
+    page.close();
+  });
+
+  // jsdom has no layout: the history section is put well below the top, as it is when there was not enough page to reach it.
+  const historyOutOfReach = (w: Record<string, any>) => {
+    w.Element.prototype.getBoundingClientRect = function (this: Element) { return { top: this.id === "historial" ? 400 : 0, height: 0 } as DOMRect; };
+  };
+
+  it("arriving for the history, the jump is made again as soon as its cards are on show, without waiting for the lineup", async () => {
+    const page = await loadScore({
+      matches: [CLASICO, CLOSED_NOT_FINAL], mine: { clasico: MINE_CLASICO }, hash: "#historial", afterModules: historyOutOfReach,
+      mineAnswer: (id) => (id === "closed1" ? new Promise<undefined>(() => {}) : undefined),
+      ready: (d) => !!d.querySelector('#historial-body [data-match-id="clasico"]') && !d.querySelector("[data-history-loading]"),
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(page.scrolled).toEqual(["historial", "historial"]); // at the first drawing, and again with the cards there
+    page.close();
+  });
+
+  it("choosing the history while its cards are still on their way holds the jump until they arrive", async () => {
+    let release!: () => void;
+    const mineGate = new Promise<void>((resolve) => { release = resolve; });
+    const page = await loadScore({ matches: [CLASICO], mine: { clasico: MINE_CLASICO }, mineGate, afterModules: historyOutOfReach, ready: (d) => !!d.getElementById("historial") });
+    expect(page.scrolled).toEqual([]);
+    page.doc.getElementById("score-access-history")!.click();
+    release();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(page.scrolled).toContain("historial");
+    page.close();
+  });
+
+  it("coming back from signing in to consult a match they sent nothing for opens the history they do have", async () => {
+    // no prize waiting: nothing else opens the history, only this return does
+    const page = await loadScore({ matches: [OTHER_FINAL, CLASICO], mine: { clasico: { ...MINE_CLASICO, qualification: null } }, authenticated: false });
+    page.win.UrbanoAuth.consumeIntent = () => ({ kind: "view", matchId: "other" });
+    await page.changeTo(MEMBER);
+    expect(historyIds(page)).toEqual(["clasico"]);
+    expect(page.doc.getElementById("historial-body")!.hidden).toBe(false);
+    expect(page.scrolled).toContain("historial");
     page.close();
   });
 
