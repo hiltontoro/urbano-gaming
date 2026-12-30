@@ -74,7 +74,8 @@
       id: "voting",
       title: "Votación",
       link: "Abrir la conducción del concurso",
-      href: "/community-voting-round-operator.html",
+      href: "/community-voting-round-operator.html?from=admin",
+      direct: true, // the tab itself opens the tool, with no card in between
       detail: "Conducir el concurso de votación.",
       steps: ["Abrir y cerrar las rondas", "Seguir los votos", "Anunciar los resultados"],
     },
@@ -429,7 +430,7 @@
     TABS.forEach((tab) => {
       const item = node("li");
       const button = node("button", tab.title, { type: "button", id: "tab-" + tab.id });
-      button.addEventListener("click", () => open(tab.id));
+      button.addEventListener("click", () => (tab.direct ? panels.get(tab.id).querySelector("a.open-tool").click() : open(tab.id)));
       item.appendChild(button);
       list.appendChild(item);
       links.set(tab.id, button);
