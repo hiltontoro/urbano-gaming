@@ -438,6 +438,7 @@
 <script src="/competitionsEntries.js"></script>
 <script src="/competitionCaptainResults.js"></script>
 <script src="/competitionsFifa.js"></script>
+<script src="/organizerStart.js"></script>
 <script>
 // Server sentences are shown in the reader's language; codes, field names and sentences it does not know stay exactly as they are.
 function readable(json) {
@@ -657,7 +658,11 @@ async function refreshAuthState() {
 /** A creation control appears only when the server answered exactly `true` for it. Anything else — missing, malformed, a stale legacy flag — is "no". */
 function applyOperations(operations) {
   const ops = operations && typeof operations === "object" ? operations : {};
-  document.getElementById("create-section").hidden = ops.createCompetition !== true;
+  // What may be created follows the organizer permissions; organizerStart.js offers only those types.
+  const section = document.getElementById("create-section");
+  section.setAttribute("data-soccer", ops.createCompetition === true ? "yes" : "no");
+  section.setAttribute("data-virtual", ops.createVirtual === true ? "yes" : "no");
+  section.hidden = ops.createCompetition !== true && ops.createVirtual !== true;
 }
 
 /** The organizer view of a loaded competition is what is on screen. */
@@ -837,7 +842,7 @@ async function loadCompetitions() {
     // No competition is being run by this caller. If the server says they may still START one (the active internal OPERATIONAL authority),
     // show exactly that and nothing more; otherwise show the one truthful sentence and the two other entries.
     const ops = res.json.operations;
-    const mayStart = !!ops && typeof ops === "object" && ops.createCompetition === true;
+    const mayStart = !!ops && typeof ops === "object" && (ops.createCompetition === true || ops.createVirtual === true);
     closeAdministration(mayStart ? "" : say("You do not currently organize any competition, so there is nothing to administer here."), !mayStart, ops);
     return;
   }
@@ -959,8 +964,10 @@ document.getElementById("btn-create-competition").addEventListener("click", asyn
   const structure = { kind: kindInput.value, teamCount: Number(countInput.value) };
   const createButton = document.getElementById("btn-create-competition");
   if (createButton.disabled) return;
+  const startsAt = window.OrganizerStart ? window.OrganizerStart.value() : undefined;
+  if (startsAt === null) { setMsg("msg-competition", say("Choose when it starts."), "error"); return; }
   createButton.disabled = true;
-  const res = await authedFetch("/api/gaming/competitions", { method: "POST", body: JSON.stringify({ name, activityKey, structure }) })
+  const res = await authedFetch("/api/gaming/competitions", { method: "POST", body: JSON.stringify({ name, activityKey, structure, startsAt }) })
     .catch(() => ({ status: 0, json: { error: say("Could not confirm creation. Refresh your list before trying again.") } }))
     .finally(() => { createButton.disabled = false; });
   if (session !== sessionSerial) return; // UG-CR-GATE-CFM-017: an answer for the previous session says nothing to the next
@@ -969,8 +976,11 @@ document.getElementById("btn-create-competition").addEventListener("click", asyn
     document.getElementById("c-name").value = "";
     await loadCompetitions();
   } else if (res.status === 403) {
-    // An approved host who lands here is refused by the server; say so in plain words and point to where their one pilot is created.
-    setMsg("msg-competition", say("Creating a competition here needs internal platform access. If you are an approved Competition Organizer, create your competition from Apply to Host Competitions."), "error");
+    setMsg("msg-competition", say("Creating a competition here needs the in-person permission of an approved Competition Organizer."), "error");
+  } else if (res.json && res.json.code === "EARLY_START_NOT_APPROVED") {
+    setMsg("msg-competition", say("A tournament starts at least 24 hours after it is created. Ask for immediate access to start sooner."), "error");
+  } else if (res.json && res.json.code === "START_OUT_OF_WINDOW") {
+    setMsg("msg-competition", say("Choose a start between now and two weeks from now."), "error");
   } else setMsg("msg-competition", (res.json && res.json.error) || say("Failed to create competition."), "error");
 });
 

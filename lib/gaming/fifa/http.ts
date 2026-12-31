@@ -4,7 +4,9 @@ import { resolveGamingAuth, SupabaseAuthUserVerifier } from "../auth";
 import { SupabaseFifaPhotoStore, SupabaseFifaRepository } from "./supabaseRepository";
 import {
   FifaAccessDeniedError,
+  FifaCancelledError,
   FifaChangedError,
+  FifaNotStartedError,
   FifaGamertagRequiredError,
   FifaInputError,
   FifaMatchNotOpenError,
@@ -60,6 +62,8 @@ export function fifaFailure(err: unknown, what: string): NextResponse {
   if (err instanceof FifaTournamentNotFoundError) return NextResponse.json({ error: err.message }, { status: 404 });
   if (err instanceof FifaAccessDeniedError) return NextResponse.json({ error: err.message }, { status: 403 });
   if (
+    err instanceof FifaCancelledError ||
+    err instanceof FifaNotStartedError ||
     err instanceof FifaGamertagRequiredError ||
     err instanceof FifaTournamentFullError ||
     err instanceof FifaRegistrationClosedError ||

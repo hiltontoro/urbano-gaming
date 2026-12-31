@@ -2,6 +2,19 @@
 // The English sentence is the key; "server" lists the server sentences that carry a value.
 window.CompetitionsI18nEs = {
  "text": {
+  "When does it start?": "¿Cuándo empieza?",
+  "At least 24 hours from now and at most two weeks ahead.": "Mínimo 24 horas desde ahora y máximo dos semanas.",
+  "Request immediate access": "Pedir acceso inmediato",
+  "Starting in less than 24 hours needs URBANO's approval, with an extra fee.": "Empezar en menos de 24 horas necesita la aprobación de URBANO y tiene un cargo extra.",
+  "Approved: create it now": "Aprobado: ya lo podés crear",
+  "Request sent. URBANO will answer it, and you will see it here.": "Pedido enviado. URBANO lo va a responder y lo vas a ver acá.",
+  "Could not send the request. Try again.": "No se pudo enviar el pedido. Intentá de nuevo.",
+  "Choose when it starts.": "Elegí cuándo empieza.",
+  "Creating a competition here needs the in-person permission of an approved Competition Organizer.": "Para crear una competencia acá necesitás el permiso presencial de organizador aprobado.",
+  "A tournament starts at least 24 hours after it is created. Ask for immediate access to start sooner.": "Un torneo empieza mínimo 24 horas después de crearlo. Para empezar antes, pedí acceso inmediato.",
+  "Choose a start between now and two weeks from now.": "Elegí un inicio entre ahora y dos semanas.",
+  "FIFA tournaments are created by virtual organizers.": "Los torneos de FIFA los crean los organizadores virtuales.",
+  "Starts": "Empieza",
   "Once you are signed up, open My competitions to get into your tournaments, and Schedule to see when you play.": "Una vez registrado, buscá Mis competencias para entrar a tus torneos, y Agenda para ver cuándo jugás.",
   "Waiting for the draw": "Esperando el sorteo",
   "Round": "Ronda",
@@ -285,7 +298,6 @@ window.CompetitionsI18nEs = {
   "Create Your Team": "Creá tu equipo",
   "Create my competition": "Crear mi competencia",
   "Create team": "Crear equipo",
-  "Creating a competition here needs internal platform access. If you are an approved Competition Organizer, create your competition from Apply to Host Competitions.": "Para crear una competencia acá se necesita acceso interno a la plataforma. Si sos un organizador de competencias aprobado, creá tu competencia desde «Postularme para organizar competencias».",
   "Creating a competition requires active platform OPERATIONAL authority.": "Crear una competencia necesita autoridad OPERATIONAL activa en la plataforma.",
   "Creating the team…": "Creando el equipo…",
   "Creating your competition…": "Creando tu competencia…",

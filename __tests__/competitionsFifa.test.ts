@@ -52,7 +52,7 @@ describe("FIFA inside Competitions", () => {
     await settle();
     expect(soccer).toBe(1);
     expect(JSON.parse(calls.find((c) => c.method === "POST")!.body!)).toEqual({ name: "Copa", playerLimit: 8, entryMode: "APPROVAL" });
-    expect(document.getElementById("msg-competition")!.textContent).toContain("competition organizers");
+    expect(document.getElementById("msg-competition")!.textContent).toContain("virtual organizers");
   });
 
   it("lists the organizer's tournaments with names as text", async () => {

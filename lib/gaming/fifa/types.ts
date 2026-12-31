@@ -15,6 +15,11 @@ export interface FifaTournamentRecord {
   /** Moves with every write, so a decision made on an old picture is refused. */
   version: number;
   createdAt: string;
+  /** When it starts; the draw cannot be made before. null on tournaments made before start times. */
+  startsAt: string | null;
+  /** Set when URBANO cancels it: nothing more can be done with it. */
+  cancelledAt: string | null;
+  cancelReason: string | null;
 }
 
 export type FifaEntryMode = "APPROVAL" | "DIRECT";
@@ -104,6 +109,12 @@ export class FifaMatchNotOpenError extends Error {
 }
 export class FifaChangedError extends Error {
   constructor() { super("The tournament changed. Try again."); this.name = "FifaChangedError"; }
+}
+export class FifaCancelledError extends Error {
+  constructor() { super("This tournament was cancelled."); this.name = "FifaCancelledError"; }
+}
+export class FifaNotStartedError extends Error {
+  constructor() { super("The draw cannot be made before the tournament starts."); this.name = "FifaNotStartedError"; }
 }
 export class FifaCodeCollisionError extends Error {}
 export class FifaInputError extends Error {}

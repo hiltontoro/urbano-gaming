@@ -1,9 +1,8 @@
 import { NextResponse } from "next/server";
-import { createFifaTournament, listFifaTournaments } from "@/lib/gaming/fifa/commands";
+import { createFifaTournament, listFifaTournaments, readFifaTournamentInput } from "@/lib/gaming/fifa/commands";
 import { fifaFailure, fifaRequest, jsonBody } from "@/lib/gaming/fifa/http";
-import { mayOpenTournamentTable } from "@/lib/gaming/poker/tournamentOrganizer";
-import { buildCompetitionsRepo, isCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
-import { hasOrganizerAccess } from "@/lib/gaming/competitions/administration";
+import { startFailure, withStart } from "@/lib/gaming/organizers/commands";
+import { buildOrganizerRepo } from "@/lib/gaming/organizers/build";
 import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
 
 export const dynamic = "force-dynamic";
@@ -30,25 +29,26 @@ export async function GET(request: Request) {
   }
 }
 
-/** POST — a competition organizer opens a tournament. Body: { name, playerLimit, entryMode? }. */
+/** POST — a virtual organizer opens a tournament. Body: { name, playerLimit, entryMode?, startsAt }. */
 export async function POST(request: Request) {
   const context = await fifaRequest(request);
   if ("refusal" in context) return context.refusal;
   const body = await jsonBody(request);
   if (!body) return NextResponse.json({ error: "Request body must be valid JSON." }, { status: 400 });
 
-  // The same rule, and the same answers, as for a Poker tournament.
-  const opening = await mayOpenTournamentTable({
-    competitionsReady: isCompetitionsSchemaReady(),
-    resolveMemberId: async () => (await context.member())?.gamingMemberId ?? null,
-    isOrganizer: (id) => hasOrganizerAccess(buildCompetitionsRepo({ url: context.url, serviceKey: context.serviceKey }), id),
-  });
-  if (!opening.allowed) return NextResponse.json({ error: opening.error, code: opening.code }, { status: opening.status });
-
   try {
-    const tournament = await createFifaTournament(context.repo, context.authUserId, body);
+    const member = await context.member();
+    const organizers = buildOrganizerRepo({ url: context.url, serviceKey: context.serviceKey });
+    if (!member || !(await organizers.kindsOf(member.gamingMemberId)).includes("VIRTUAL")) {
+      return NextResponse.json({ error: "FIFA tournaments are created by virtual organizers.", code: "ORGANIZER_REQUIRED" }, { status: 403 });
+    }
+    // Everything is checked before an early-start approval is spent.
+    readFifaTournamentInput(body);
+    const tournament = await withStart(organizers, member.gamingMemberId, "VIRTUAL", body.startsAt, (startsAt) =>
+      createFifaTournament(context.repo, context.authUserId, body, { startsAt })
+    );
     return NextResponse.json({ code: tournament.code }, { status: 201 });
   } catch (err) {
-    return fifaFailure(err, "CREATE_FIFA_TOURNAMENT");
+    return startFailure(err) ?? fifaFailure(err, "CREATE_FIFA_TOURNAMENT");
   }
 }

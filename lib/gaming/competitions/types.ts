@@ -40,6 +40,8 @@ export interface CompetitionRecord {
   cancelledReason: string | null;
   createdAt: string;
   publishedAt: string | null;
+  /** When it starts; matches cannot be scheduled before. Absent on competitions made before start times. */
+  startsAt?: string;
   /**
    * UG-CR-GATE-088 (Become a Host). True when this competition is the single
    * pilot created through an approved host capability. It is then a private,

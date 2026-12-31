@@ -131,7 +131,11 @@
   function playerCard(view) {
     var box = card(view.name);
     box.appendChild(el("p", {}, "Inscritos: " + view.registeredCount + " de " + view.playerLimit));
-    if (view.status === "FINISHED") {
+    if (view.status === "REGISTRATION" && view.startsAt) box.appendChild(el("p", {}, "Empieza: " + momentText(view.startsAt)));
+    if (view.status === "CANCELLED") {
+      box.appendChild(el("p", { class: "ff-mine" }, "Este torneo fue cancelado."));
+      if (view.cancelReason) box.appendChild(el("p", { class: "pt-note" }, "Motivo: " + view.cancelReason));
+    } else if (view.status === "FINISHED") {
       box.appendChild(el("p", {}, "Terminó el torneo. Ganó " + view.winnerName + "."));
     } else if (view.status === "PLAYING") {
       if (!view.registered && !view.organizer) box.appendChild(el("p", {}, "El torneo ya empezó."));
@@ -217,6 +221,10 @@
       });
     });
     if (view.registeredCount < 2) draw.disabled = true;
+    if (view.startsAt && Date.now() < Date.parse(view.startsAt)) {
+      draw.disabled = true;
+      box.appendChild(el("p", { class: "pt-note" }, "Vas a poder sortear desde el " + momentText(view.startsAt)));
+    }
   }
 
   function scoreInput(label, value) {
@@ -417,6 +425,11 @@
     }
     reportList(box, match);
     return box;
+  }
+
+  // A moment, in the phone's own time.
+  function momentText(iso) {
+    return new Date(iso).toLocaleString("es-HN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
   }
 
   // A day, read as that day wherever the phone is.

@@ -16,6 +16,10 @@
   }
   function locale() { return doc.documentElement.lang === "en" ? "en-US" : "es-HN"; }
 
+  function momentText(time) {
+    return time.toLocaleString(locale(), { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  }
+
   async function read(path) {
     try {
       // The sign-in client is declared with const, so it is a global by name but not a property of window.
@@ -40,7 +44,7 @@
 
   function fifaCard(item) {
     var lines;
-    if (!item.drawn) lines = ["FIFA · 1 v 1", say("Waiting for the draw")];
+    if (!item.drawn) lines = ["FIFA · 1 v 1", item.startsAt ? say("Starts") + ": " + momentText(new Date(item.startsAt)) : "", say("Waiting for the draw")];
     else {
       var p = item.dueOn ? item.dueOn.split("-").map(Number) : null;
       var day = p && new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(locale(), { weekday: "long", day: "numeric", month: "long" });
@@ -58,8 +62,8 @@
     var time = item.scheduledAt ? new Date(item.scheduledAt) : null;
     var lines = [
       say("Soccer") + " · " + item.team,
-      item.opponent ? say("Against") + ": " + item.opponent : say("Opponent not decided yet"),
-      time ? time.toLocaleString(locale(), { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" }) : say("The teams agree the date"),
+      item.starts ? "" : item.opponent ? say("Against") + ": " + item.opponent : say("Opponent not decided yet"),
+      item.starts ? say("Starts") + ": " + momentText(time) : time ? momentText(time) : say("The teams agree the date"),
     ];
     var box = card(item.name, lines, "/competitions.html?c=" + encodeURIComponent(item.code) + "#equipo", say("View"));
     // A local-time key, like FIFA's days, so the two sort together.

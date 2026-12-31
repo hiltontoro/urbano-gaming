@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { hasOrganizerAccess } from "@/lib/gaming/competitions/administration";
 
+import { buildOrganizerRepo } from "@/lib/gaming/organizers/build";
+
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
@@ -51,7 +53,10 @@ export async function GET(request: Request) {
   if ("errorResponse" in auth) return noStore(auth.errorResponse);
 
   try {
-    const organizerAccess = (await hasOrganizerAccess(buildCompetitionsRepo(credentials), auth.gamingMemberId)) === true;
+    // Somebody URBANO has just made an organizer gets in before their first tournament.
+    const organizerAccess =
+      (await buildOrganizerRepo(credentials).kindsOf(auth.gamingMemberId)).length > 0 ||
+      (await hasOrganizerAccess(buildCompetitionsRepo(credentials), auth.gamingMemberId)) === true;
     return NextResponse.json({ organizerAccess }, { headers: NO_STORE });
   } catch (err) {
     console.error("GET_ORGANIZER_ACCESS failed:", (err as { code?: string } | null)?.code ?? (err as Error | null)?.name ?? "unknown");

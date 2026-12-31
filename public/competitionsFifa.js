@@ -15,6 +15,9 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  function dateText(iso) {
+    return new Date(iso).toLocaleString(doc.documentElement.lang === "en" ? "en-US" : "es-HN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+  }
   async function call(method, body, path) {
     try {
       // The sign-in client is declared with const, so it is a global by name but not a property of window.
@@ -90,12 +93,17 @@
       var message = doc.getElementById("msg-competition");
       var name = doc.getElementById("c-name").value.trim();
       if (!name) { message.textContent = say("Name is required."); return; }
+      var startsAt = root.OrganizerStart ? root.OrganizerStart.value() : undefined;
+      if (startsAt === null) { message.textContent = say("Choose when it starts."); return; }
       create.disabled = true;
-      var response = await call("POST", { name: name, playerLimit: Number(players.value), entryMode: entry.value });
+      var response = await call("POST", { name: name, playerLimit: Number(players.value), entryMode: entry.value, startsAt: startsAt });
       create.disabled = false;
       if (response.status === 201) return root.location.assign("/fifa-torneo.html?codigo=" + encodeURIComponent(response.json.code));
+      var code = response.json && response.json.code;
       message.textContent = say(response.status === 403
-        ? "FIFA tournaments are created by competition organizers."
+        ? "FIFA tournaments are created by virtual organizers."
+        : code === "EARLY_START_NOT_APPROVED" ? "A tournament starts at least 24 hours after it is created. Ask for immediate access to start sooner."
+        : code === "START_OUT_OF_WINDOW" ? "Choose a start between now and two weeks from now."
         : "Could not create the tournament. Check the name and the number of players (2 to 64).");
     }, true);
 
@@ -120,6 +128,8 @@
     box.appendChild(el("span", { class: "tournament-kind" },
       say("FIFA · 1 v 1") + " · " + tournament.registeredCount + " / " + tournament.playerLimit + " " + say("spots taken")));
     if (tournament.organizerName) box.appendChild(el("span", { class: "tournament-kind" }, say("Organized by") + ": " + tournament.organizerName));
+    if (tournament.cancelled) box.appendChild(el("span", { class: "tournament-kind" }, say("Cancelled")));
+    else if (tournament.startsAt) box.appendChild(el("span", { class: "tournament-kind" }, say("Starts") + ": " + dateText(tournament.startsAt)));
     if (note) box.appendChild(el("span", { class: "tournament-kind" }, note));
     box.appendChild(el("a", { href: "/fifa-torneo.html?codigo=" + encodeURIComponent(tournament.code) }, action));
     return box;

@@ -1310,7 +1310,7 @@ describe("[availability] planning does not make any other format creatable, sele
       expect(res.status, key).toBe(400);
       await expect(createCompetition(compRepo, operator.gamingMemberId, `RPC ${key} ${RUN}`, key)).rejects.toBeInstanceOf(UnsupportedActivityKeyError);
     }
-    const ok = await generalCreateRoute(request(`${COMP}`, "POST", token, { name: `Allowed ${RUN}`, activityKey: "SOCCER_5V5" }));
+    const ok = await generalCreateRoute(request(`${COMP}`, "POST", token, { name: `Allowed ${RUN}`, activityKey: "SOCCER_5V5", startsAt: new Date(Date.now() + 48 * 3600_000).toISOString() }));
     expect(ok.status).toBe(201);
     const pilot = await hostPilot("availability-host");
     const [row] = await rawQuery("select activity_key from competitions where competition_id = $1", [pilot.competitionId]);

@@ -593,6 +593,11 @@ async function renderCompetitionList() {
       <span class="status-pill ${c.state === "COMPLETE" ? "good" : ""}">${humanizeState("competition", c.state)}</span>
     </button>`);
     row.querySelector(".competition-name").textContent = c.name;
+    if (c.startsAt && c.state !== "COMPLETE" && c.state !== "CANCELLED_WITHOUT_CHAMPION") {
+      const starts = el(`<span class="tournament-kind"></span>`);
+      starts.textContent = say("Starts") + ": " + new Date(c.startsAt).toLocaleString(document.documentElement.lang === "en" ? "en-US" : "es-HN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+      row.querySelector(".competition-name").parentNode.appendChild(starts);
+    }
     // The list response already carries both the real id (for the
     // existing, unchanged detail fetch) and this competition's own
     // public_code (for the URL/any later invitation) — no /resolve round

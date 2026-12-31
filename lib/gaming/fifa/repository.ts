@@ -11,6 +11,10 @@ export interface FifaRepository {
   /** FifaCodeCollisionError when the code is taken. */
   create(record: FifaTournamentRecord): Promise<void>;
   getByCode(code: string): Promise<FifaTournamentRecord | null>;
+  /** Not cancelled, newest first: what URBANO may still cancel. */
+  listStanding(): Promise<FifaTournamentRecord[]>;
+  /** URBANO cancels it and moves its version. false when there is no such tournament standing. */
+  cancel(input: { tournamentId: string; reason: string }): Promise<boolean>;
   listByHost(hostAuthUserId: string): Promise<FifaTournamentRecord[]>;
   /** Still taking names, newest first. */
   listOpen(): Promise<FifaTournamentRecord[]>;

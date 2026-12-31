@@ -556,10 +556,10 @@ describe("[creation paths] the general HTTP and RPC creation paths still cannot 
   it("the general create route accepts 5v5 as before and refuses every other registry format — creating nothing", async () => {
     const operator = await makeOperator("Operator");
     const token = await tokenFor(operator);
-    const created = await generalCreateRoute(bearer(token, { name: `Allowed ${RUN}`, activityKey: "SOCCER_5V5" }));
+    const created = await generalCreateRoute(bearer(token, { name: `Allowed ${RUN}`, activityKey: "SOCCER_5V5", startsAt: new Date(Date.now() + 48 * 3600_000).toISOString() }));
     expect(created.status).toBe(201);
     for (const key of NON_5V5) {
-      const res = await generalCreateRoute(bearer(token, { name: `Refused ${key} ${RUN}`, activityKey: key }));
+      const res = await generalCreateRoute(bearer(token, { name: `Refused ${key} ${RUN}`, activityKey: key, startsAt: new Date(Date.now() + 48 * 3600_000).toISOString() }));
       expect(res.status, key).toBe(400);
       expect(JSON.stringify(await res.json())).toContain("SOCCER_5V5");
     }

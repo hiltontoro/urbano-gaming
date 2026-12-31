@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { describeAdministration } from "@/lib/gaming/competitions/administration";
 
+import { buildOrganizerRepo } from "@/lib/gaming/organizers/build";
+
 export const dynamic = "force-dynamic";
 
 const NO_STORE = { "Cache-Control": "no-store, max-age=0" };
@@ -43,7 +45,10 @@ export async function GET(request: Request) {
 
   try {
     const { competitions, operations } = await describeAdministration(buildCompetitionsRepo(credentials), auth.gamingMemberId);
-    return NextResponse.json({ competitions, operations }, { headers: NO_STORE });
+    // What the page may offer to create follows the organizer permissions; `createVirtual` is only said when it is true.
+    const kinds = await buildOrganizerRepo(credentials).kindsOf(auth.gamingMemberId);
+    const offered = { ...operations, createCompetition: operations.createCompetition || kinds.includes("IN_PERSON"), ...(kinds.includes("VIRTUAL") ? { createVirtual: true } : {}) };
+    return NextResponse.json({ competitions, operations: offered }, { headers: NO_STORE });
   } catch (err) {
     console.error("GET_ADMINISTRABLE_COMPETITIONS failed:", (err as { code?: string } | null)?.code ?? (err as Error | null)?.name ?? "unknown");
     return NextResponse.json({ error: "Failed to load your competitions." }, { status: 500, headers: NO_STORE });

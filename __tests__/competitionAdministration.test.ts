@@ -15,6 +15,10 @@ vi.mock("@/lib/gaming/competitions/httpAuth", async () => {
   };
 });
 
+// Organizer permissions: empty unless a test grants one.
+const permissions = vi.hoisted(() => ({ kinds: [] as string[] }));
+vi.mock("@/lib/gaming/organizers/build", () => ({ buildOrganizerRepo: () => ({ kindsOf: async () => permissions.kinds }) }));
+
 import {
   holdsOrganizerAccess, holdsActiveOrganizerAuthority, isActiveCompetitionState, hasOrganizerAccess, listAdministrableCompetitions,
   getAdministrativeOperations, describeAdministration, appointedFixtureIds,
@@ -476,6 +480,18 @@ describe("GET /api/gaming/competitions/organizer-access, /administration and /[c
     expect((await (await GET(request())).json() as { operations: unknown }).operations).toEqual({ createCompetition: false });
     use(adminRepo([], [], { operational: true }));
     expect(await (await GET(request())).text()).toBe('{"competitions":[],"operations":{"createCompetition":true}}');
+  });
+
+  it("the organizer permissions open the page and say what may be created", async () => {
+    const { GET } = await import("../app/api/gaming/competitions/administration/route");
+    const access = await import("../app/api/gaming/competitions/organizer-access/route");
+    use(adminRepo([]));
+    permissions.kinds = ["VIRTUAL"];
+    expect(await (await GET(request())).text()).toBe('{"competitions":[],"operations":{"createCompetition":false,"createVirtual":true}}');
+    expect(await (await access.GET(request())).text()).toBe('{"organizerAccess":true}');
+    permissions.kinds = ["IN_PERSON"];
+    expect(await (await GET(request())).text()).toBe('{"competitions":[],"operations":{"createCompetition":true}}');
+    permissions.kinds = [];
   });
 
   it("administration: 401 follows the existing contract and an internal failure is a generic 500, both uncached", async () => {

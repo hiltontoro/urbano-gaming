@@ -15,8 +15,11 @@ export async function createCompetition(
   organizerGamingMemberId: string,
   name: string,
   activityKey: string,
-  structure?: import("./tournamentStructure").TournamentStructure
+  structure?: import("./tournamentStructure").TournamentStructure,
+  startsAt?: string
 ): Promise<StartCompetitionResult> {
+  // With a start, the database also checks the window and spends the approval an early one needs, in the same step.
+  if (startsAt) return repo.createCompetition(organizerGamingMemberId, name, activityKey, generatePublicCode(), structure, startsAt);
   if (structure) return repo.createCompetition(organizerGamingMemberId, name, activityKey, generatePublicCode(), structure);
   return repo.createCompetition(organizerGamingMemberId, name, activityKey, generatePublicCode());
 }
