@@ -188,9 +188,7 @@ function applicationInput(label: string, over: Partial<HostApplicationInput> = {
     venueDescription: `A fictional venue (${label}) used only by the local contract suite; it runs imaginary leagues.`,
     expectedWindow: "weekend of 14 November",
     expectedTeamCount: 4,
-    confirmAllAdults: true,
-    confirmIndependentScorekeepers: true,
-    confirmPilotExclusions: true,
+    organizerKind: "IN_PERSON",
     contactName: `Contact ${label}`,
     contactPhone: "+1 (555) 010-2030",
     contactEmail: `contact.${label}@example.com`,
@@ -520,19 +518,16 @@ describe("[T2, T3, T4] submission, duplicates, and privacy between applicants", 
     expect(error?.code).toBe("23505");
   }, 30000);
 
-  it("[T3] the database refuses a submission whose confirmations are not all true, whatever the caller", async () => {
-    const member = await createMember("Applicant Confirm");
-    const { error } = await serviceClient.from("competition_host_applications").insert({
-      gaming_member_id: member.gamingMemberId, venue_name: "No Consent", city_area: "Nowhere", playing_fields: 1,
-      venue_description: "Confirmations are false so the check constraint must refuse.", expected_window: "soon", expected_team_count: 4,
-      confirm_all_adults: true, confirm_independent_scorekeepers: false, confirm_pilot_exclusions: true,
+  it("[T3] the database refuses an in-person submission without its venue, and takes a virtual one without it", async () => {
+    const member = await createMember("Applicant Kind");
+    await expect(
+      hostRepo.submitApplication(member.gamingMemberId, { ...applicationInput("c"), venueName: null }),
+    ).rejects.toThrow();
+    const sent = await hostRepo.submitApplication(member.gamingMemberId, {
+      ...applicationInput("c"), organizerKind: "VIRTUAL", venueName: null, playingFields: null, venueAddress: null, expectedWindow: null, expectedTeamCount: null,
     });
-    expect(error?.code).toBe("23514");
-    await expectRejection(
-      hostRepo.submitApplication(member.gamingMemberId, { ...applicationInput("c"), confirmAllAdults: false }),
-      InvalidHostApplicationError
-    );
-  }, 30000);
+    expect(sent.state).toBe("PENDING");
+  });
 
   it("[T3] each field is bounded by the database too (the function re-validates what the command layer already checked)", async () => {
     const member = await createMember("Applicant Bounds");
@@ -1099,11 +1094,15 @@ describe("[T11, T12, T13] the approved host creates exactly one competition, ato
     expect(dup.error?.code).toBe("23505");
   }, 30000);
 
-  it("[T10] a host cannot use the standard create path: holding a capability grants no OPERATIONAL authority", async () => {
+  it("[T10] approval gives the organizer permission for the standard create path, and no OPERATIONAL authority", async () => {
     const { member } = await approvedHost("noop");
-    await expectRejection(createCompetition(compRepo, member.gamingMemberId, `Via Standard Path ${RUN}`, "SOCCER_5V5"), OperationalAuthorityRequiredError);
+    const startsAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString();
+    const made = await createCompetition(compRepo, member.gamingMemberId, `Via Standard Path ${RUN}`, "SOCCER_5V5", undefined, startsAt);
+    expect(made.competitionId).toBeTruthy();
     const { data } = await serviceClient.from("authority_grants").select("authority_class").eq("gaming_member_id", member.gamingMemberId);
     expect(data).toEqual([]);
+    const outsider = await createMember("Not A Host");
+    await expectRejection(createCompetition(compRepo, outsider.gamingMemberId, `Outsider ${RUN}`, "SOCCER_5V5", undefined, startsAt), OperationalAuthorityRequiredError);
   }, 30000);
 });
 

@@ -1311,7 +1311,7 @@
     const refreshHosts = button("Actualizar", "btn-hosts-refresh");
     hostsBox.append(
       node("h2", "Solicitudes de anfitrión", { id: "hosts-title" }),
-      node("p", "Personas que piden organizar un torneo. Al aprobar pueden crear una competición privada de prueba; luego puedes quitarles el acceso.", { class: "muted" }),
+      node("p", "Personas que piden organizar torneos. Al aprobar reciben el permiso que pidieron (virtual o presencial); luego puedes quitarles el acceso.", { class: "muted" }),
       row(...hostViews.values(), refreshHosts),
       hostsStatus,
       hostsMessage,
@@ -1366,16 +1366,18 @@
       const fact = (term, value) => {
         if (value) facts.append(node("dt", term), node("dd", value));
       };
-      fact("Lugar", [clean(a.venueName), clean(a.cityArea)].filter(Boolean).join(" · "));
+      const virtual = a.organizerKind === "VIRTUAL";
+      fact("Pide organizar", virtual ? "Virtual (videojuegos)" : "Presencial (deportes)");
+      fact(virtual ? "Ciudad" : "Lugar", [clean(a.venueName), clean(a.cityArea)].filter(Boolean).join(" · "));
       fact("Canchas", isWhole(a.playingFields) ? String(a.playingFields) : "");
       fact("Equipos esperados", isWhole(a.expectedTeamCount) ? String(a.expectedTeamCount) : "");
       fact("Fecha prevista", clean(a.expectedWindow));
-      fact("Sobre el lugar y su experiencia", clean(a.venueDescription));
+      fact(virtual ? "Su experiencia" : "Sobre el lugar y su experiencia", clean(a.venueDescription));
       // Applications sent before contact details were required have none: say so, so nobody approves one thinking it can be reached.
       fact("Persona responsable", clean(a.contactName) || "Sin dato");
       fact("Teléfono", clean(a.contactPhone) || "Sin dato");
       fact("Correo", clean(a.contactEmail) || "Sin dato");
-      fact("Dirección", clean(a.venueAddress) || "Sin dato");
+      if (!virtual) fact("Dirección", clean(a.venueAddress) || "Sin dato");
       fact("Enviada", whenText(a.submittedAt));
       if (a.state === "APPROVED" || a.state === "REJECTED") {
         fact("Decidida", [whenText(a.decidedAt), clean(a.decidedByDisplayName)].filter(Boolean).join(" · "));
@@ -1389,7 +1391,7 @@
             ? "Quitado" + (a.capabilityRevokeReason ? ": " + clean(a.capabilityRevokeReason) : "")
             : a.capabilityState === "CONSUMED"
               ? "Ya creó su competición" + (a.competitionName ? ": " + clean(a.competitionName) : "")
-              : "Disponible; todavía no crea su competición"
+              : "Puede crear torneos"
         );
       }
       const actions = node("div", null, { class: "row" });
@@ -1423,7 +1425,7 @@
 
       if (a.state === "PENDING") {
         action("Aprobar", "primary", () => {
-          if (writing || !window.confirm("¿Aprobar la solicitud de " + who + "?\n\nPodrá crear una competición privada de prueba.")) return;
+          if (writing || !window.confirm("¿Aprobar la solicitud de " + who + "?\n\nPodrá crear y manejar sus propios torneos " + (virtual ? "virtuales." : "presenciales."))) return;
           decideHost(a, "decide", { decision: "APPROVE" }, "la aprobación de " + who, "Solicitud aprobada: " + who + ".");
         });
         action("Rechazar", "", () =>

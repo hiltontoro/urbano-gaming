@@ -91,9 +91,7 @@ const VALID_INPUT: HostApplicationInput = {
   venueDescription: "We run two small leagues at our venue each season and host a charity cup every spring.",
   expectedWindow: "weekend of 14 November",
   expectedTeamCount: 6,
-  confirmAllAdults: true,
-  confirmIndependentScorekeepers: true,
-  confirmPilotExclusions: true,
+  organizerKind: "IN_PERSON",
   contactName: "Alex Applicant",
   contactPhone: "+1 (555) 010-2030",
   contactEmail: "alex.applicant@example.com",
@@ -123,9 +121,7 @@ describe("validateHostApplication — what the application collects, and nothing
     expect(Object.keys(result).sort()).toEqual(
       [
         "cityArea",
-        "confirmAllAdults",
-        "confirmIndependentScorekeepers",
-        "confirmPilotExclusions",
+        "organizerKind",
         "expectedTeamCount",
         "expectedWindow",
         "playingFields",
@@ -212,18 +208,13 @@ describe("validateHostApplication — what the application collects, and nothing
     }
   });
 
-  it("requires all three confirmations to be exactly true (a truthy string or number is not enough)", () => {
-    for (const key of ["confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions"] as const) {
-      for (const bad of [false, undefined, "true", 1, null]) {
-        try {
-          validateHostApplication({ ...VALID_INPUT, [key]: bad });
-          throw new Error("expected the confirmation to be rejected");
-        } catch (err) {
-          expect(err).toBeInstanceOf(InvalidHostApplicationError);
-          expect((err as InvalidHostApplicationError).field).toBe("confirmations");
-        }
-      }
-    }
+  it("asks a virtual organizer nothing about a venue, and refuses any other kind", () => {
+    const { venueName, playingFields, venueAddress, expectedWindow, expectedTeamCount, ...rest } = VALID_INPUT;
+    expect(validateHostApplication({ ...rest, organizerKind: "VIRTUAL" })).toMatchObject({
+      organizerKind: "VIRTUAL", venueName: null, playingFields: null, venueAddress: null, expectedWindow: null, expectedTeamCount: null,
+    });
+    expect(() => validateHostApplication({ ...rest, organizerKind: "IN_PERSON" })).toThrow(InvalidHostApplicationError);
+    expect(() => validateHostApplication({ ...VALID_INPUT, organizerKind: "BOTH" })).toThrow(InvalidHostApplicationError);
   });
 
   it("rejects a NUL byte and other control characters (which Postgres cannot store) with a field error, never a 500", () => {
@@ -728,6 +719,7 @@ describe("phaseOf — plain-language phases, one per situation", () => {
     publicCode: "A".repeat(22), venueName: "v", cityArea: "c", playingFields: 1, venueDescription: "d", expectedWindow: "w",
     expectedTeamCount: 4, submittedAt: "2026-10-07T12:00:00Z", decidedAt: null, withdrawnAt: null,
     competitionName: null, competitionPublicCode: null, competitionState: null, contactName: null, contactPhone: null, contactEmail: null, venueAddress: null,
+    organizerKind: "IN_PERSON",
   } as const;
   it("maps every application/capability combination", () => {
     expect(phaseOf(null)).toBe("NOT_APPLIED");
@@ -1064,31 +1056,23 @@ describe("host routes (the HTTP boundary)", () => {
     expect((await ok.json()).application.state).toBe("WITHDRAWN");
   });
 
-  it("POST /competition: an approved host creates exactly one pilot; the second attempt is a 409; an unapproved member gets 403", async () => {
+  it("POST /competition: creates nothing any more and sends the organizer to Competitions", async () => {
     const { POST } = await import("../app/api/gaming/host/competition/route");
-    vi.mocked(httpAuth.requireGamingMember).mockResolvedValue({ gamingMemberId: "applicant-2" });
-    expect((await POST(request("POST", { name: "Not Approved" }))).status).toBe(403);
     vi.mocked(httpAuth.requireGamingMember).mockResolvedValue({ gamingMemberId: "applicant" });
     const code = await submitAndGetCode(repo);
     await decideHostApplication(repo, "reviewer", code, "APPROVE", null);
-    expect((await POST(request("POST", { name: "Riverside Pilot Cup", activityKey: "POKER" }))).status).toBe(400);
-    const first = await POST(request("POST", { name: "Riverside Pilot Cup", organizerGamingMemberId: "attacker" }));
-    expect(first.status).toBe(201);
-    expect(repo.competitionCount()).toBe(1);
-    const second = await POST(request("POST", { name: "Another Cup" }));
-    expect(second.status).toBe(409);
-    expect((await second.json()).error).toBe("Your approved pilot has already been created.");
-    expect(repo.competitionCount()).toBe(1);
+    const res = await POST(request("POST", { name: "Riverside Pilot Cup" }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe("USE_COMPETITIONS");
+    expect(repo.competitionCount()).toBe(0);
   });
 
-  it("POST /competition: after revocation the host gets a truthful 403", async () => {
-    const { POST } = await import("../app/api/gaming/host/competition/route");
+  it("approving gives the organizer permission asked for, and removing access takes it away", async () => {
     const code = await submitAndGetCode(repo);
     await decideHostApplication(repo, "reviewer", code, "APPROVE", null);
+    expect([...repo.organizerPermissions]).toEqual(["applicant:IN_PERSON"]);
     await revokeHostCapability(repo, "reviewer", code, "Rules were not followed.");
-    const res = await POST(request("POST", { name: "Too Late" }));
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toBe("Your hosting access has been revoked.");
+    expect(repo.organizerPermissions.size).toBe(0);
   });
 
   it("an unexpected failure answers a generic 500: no raw error text, and nothing but the failure class reaches the log", async () => {
@@ -1225,11 +1209,11 @@ describe("SupabaseHostRepository — RPC mapping and error translation", () => {
   it("passes the verified member as an explicit RPC argument, never anything from the browser", async () => {
     rpcStub.mockResolvedValue({ data: [{ public_code: "Q".repeat(22), state: "PENDING", submitted_at: "2026-10-07T12:00:00Z" }], error: null });
     await repo.submitApplication("member-1", VALID_INPUT);
-    expect(rpcStub).toHaveBeenCalledWith("submit_host_application_atomically", expect.objectContaining({ p_gaming_member_id: "member-1", p_venue_name: VALID_INPUT.venueName }));
+    expect(rpcStub).toHaveBeenCalledWith("submit_organizer_application_atomically", expect.objectContaining({ p_gaming_member_id: "member-1", p_venue_name: VALID_INPUT.venueName }));
     const args = rpcStub.mock.calls[0][1];
     expect(Object.keys(args).sort()).toEqual(
       [
-        "p_city_area", "p_confirm_all_adults", "p_confirm_independent_scorekeepers", "p_confirm_pilot_exclusions",
+        "p_city_area", "p_kind",
         "p_expected_team_count", "p_expected_window", "p_gaming_member_id", "p_playing_fields", "p_venue_description", "p_venue_name",
         "p_contact_email", "p_contact_name", "p_contact_phone", "p_venue_address",
       ].sort()
@@ -1263,7 +1247,7 @@ describe("SupabaseHostRepository — RPC mapping and error translation", () => {
   }
 
   it("translates a rejected field to a camelCase field name", async () => {
-    for (const [sqlField, field] of [["venue_name", "venueName"], ["city_area", "cityArea"], ["playing_fields", "playingFields"], ["venue_description", "venueDescription"], ["expected_window", "expectedWindow"], ["expected_team_count", "expectedTeamCount"], ["confirmations", "confirmations"]] as const) {
+    for (const [sqlField, field] of [["venue_name", "venueName"], ["city_area", "cityArea"], ["playing_fields", "playingFields"], ["venue_description", "venueDescription"], ["expected_window", "expectedWindow"], ["expected_team_count", "expectedTeamCount"]] as const) {
       rpcStub.mockResolvedValue({ data: null, error: { code: "P0001", message: `INVALID_HOST_APPLICATION: ${sqlField}` } });
       const err = (await repo.submitApplication("m", VALID_INPUT).catch((e) => e)) as InvalidHostApplicationError;
       expect(err).toBeInstanceOf(InvalidHostApplicationError);

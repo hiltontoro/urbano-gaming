@@ -186,7 +186,7 @@ function expectTruthfulClosedState(page: Page) {
   expect(page.doc.getElementById("program-info")).toBeTruthy();
   expect((page.doc.getElementById("program-info") as HTMLDetailsElement).open).toBe(true);
   expect(page.text()).toContain("About hosting");
-  expect(page.text()).toContain("one private, invite-only competition");
+  expect(page.text()).toContain("In person: soccer from 5v5 to 11v11");
   // The sentence that tells a reader what to do to apply is not shown while applications are closed.
   expect(page.doc.getElementById("apply-requirements")!.hidden).toBe(true);
 }

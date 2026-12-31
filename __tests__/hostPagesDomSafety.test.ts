@@ -224,13 +224,10 @@ const VALID_FORM_VALUES: Record<string, string> = {
   contactEmail: "alex.contact@example.com",
 };
 
-function fillForm(doc: Document, overrides: Record<string, string> = {}, confirm = true) {
+function fillForm(doc: Document, overrides: Record<string, string> = {}) {
   const values = { ...VALID_FORM_VALUES, ...overrides };
   for (const [key, value] of Object.entries(values)) {
     (doc.getElementById("f-" + key) as HTMLInputElement | HTMLTextAreaElement).value = value;
-  }
-  for (const key of ["confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions"]) {
-    (doc.getElementById("c-" + key) as HTMLInputElement).checked = confirm;
   }
 }
 
@@ -239,20 +236,13 @@ describe("become-a-host.html — the program information (test 1: anyone can rea
     const dom = new JSDOM(BECOME_HTML);
     const info = dom.window.document.getElementById("program-info")!.textContent!.replace(/\s+/g, " ");
     expect(info).toMatch(/by application, not automatic/i);
-    expect(info).toMatch(/one private, invite-only competition/i);
-    expect(info).toMatch(/Known adults only/i);
-    expect(info).toMatch(/Soccer from 5v5 to 11v11/i);
-    expect(info).toMatch(/Knockout with 4, 8 or 16 teams, or a league with 5 to 10 teams/i);
-    expect(info).toMatch(/Both teams report each score/i);
+    expect(info).toMatch(/In person: soccer from 5v5 to 11v11/i);
+    expect(info).toMatch(/Virtual: video game tournaments such as FIFA/i);
+    expect(info).toMatch(/at least 24 hours after you create it/i);
     expect(info).toMatch(/invitation links yourself, by hand/i);
-    for (const excluded of ["entry fees", "prizes", "sponsorships", "minors", "public statistics", "automated invitations", "open registration"]) {
-      expect(info).toContain(excluded);
-    }
     expect(info).toMatch(/discretion and may be revoked/i);
     expect(info).toMatch(/not make you an URBANO employee or partner/i);
-    expect(info).toMatch(/no other role in URBANO Gaming/i);
     expect(info).not.toMatch(/certified organizer/i);
-    expect(info).toMatch(/not a permanent affiliation/i);
     expect(info).toMatch(/sign in with URBANO and have a display name/i);
     dom.window.close();
   });
@@ -329,13 +319,13 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     const form = page.doc.getElementById("host-form")!;
     const controls = Array.from(form.querySelectorAll("input, textarea")) as Array<HTMLInputElement | HTMLTextAreaElement>;
     expect(controls.map((c) => c.name).sort()).toEqual(
-      ["cityArea", "confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions", "contactEmail", "contactName", "contactPhone", "expectedTeamCount", "expectedWindow", "playingFields", "venueAddress", "venueDescription", "venueName"].sort()
+      ["cityArea", "contactEmail", "contactName", "contactPhone", "expectedTeamCount", "expectedWindow", "organizerKind", "organizerKind", "playingFields", "venueAddress", "venueDescription", "venueName"].sort()
     );
     for (const control of controls) {
       const label = form.querySelector(`label[for="${control.id}"]`);
       expect(label, `label for ${control.name}`).not.toBeNull();
       expect((label!.textContent ?? "").trim().length).toBeGreaterThan(5);
-      if (control.type !== "checkbox") {
+      if (control.type !== "radio") {
         const described = (control.getAttribute("aria-describedby") ?? "").split(" ");
         expect(described).toEqual(expect.arrayContaining([`hint-${control.name}`, `err-${control.name}`]));
         for (const id of described) expect(page.doc.getElementById(id), id).not.toBeNull();
@@ -366,7 +356,6 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
       expect(page.doc.getElementById("err-" + key)!.hidden, key).toBe(false);
       expect(page.doc.getElementById("f-" + key)!.getAttribute("aria-invalid"), key).toBe("true");
     }
-    expect(page.doc.getElementById("err-confirmations")!.hidden).toBe(false);
     // The form is in three steps (2026-12-13); the first problem is the first one of the first step, and that step is the one on screen.
     expect(page.doc.activeElement?.id).toBe("f-contactName");
     expect(Array.from(page.doc.querySelectorAll(".step-page")).map((p) => (p as HTMLElement).hidden)).toEqual([false, true, true]);
@@ -415,15 +404,21 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     page.close();
   });
 
-  it("all three confirmations are required", async () => {
-    const page = await formPage();
-    fillForm(page.doc, {}, false);
-    (page.doc.getElementById("c-confirmAllAdults") as HTMLInputElement).checked = true;
-    (page.doc.getElementById("c-confirmIndependentScorekeepers") as HTMLInputElement).checked = true;
+  it("a virtual organizer is asked nothing about a venue, in two steps", async () => {
+    let sent: any = null;
+    const page = await formPage((call) => {
+      if (call.method === "POST") { sent = call.body; return { status: 201, json: {} }; }
+      return statusResponse("NOT_APPLIED", null);
+    });
+    const radio = page.doc.getElementById("kind-virtual") as HTMLInputElement;
+    radio.checked = true;
+    radio.dispatchEvent(new (page.win as any).Event("change"));
+    expect(page.text()).toMatch(/Step 1 of 2/);
+    for (const key of ["venueAddress", "venueName", "playingFields"]) expect((page.doc.getElementById("f-" + key)!.parentNode as HTMLElement).hidden, key).toBe(true);
+    fillForm(page.doc);
     page.submit(page.doc.getElementById("host-form")!);
-    await page.settle(() => true);
-    expect(page.doc.getElementById("err-confirmations")!.hidden).toBe(false);
-    expect(page.calls.filter((c) => c.method === "POST")).toEqual([]);
+    await page.settle(() => sent !== null);
+    expect(sent.organizerKind).toBe("VIRTUAL");
     page.close();
   });
 
@@ -444,9 +439,9 @@ describe("become-a-host.html — the application form (tests 2, 3)", () => {
     const post = page.calls.find((c) => c.method === "POST")!;
     expect(post.url).toBe("/api/gaming/host/applications");
     expect(Object.keys(post.body as object).sort()).toEqual(
-      ["cityArea", "confirmAllAdults", "confirmIndependentScorekeepers", "confirmPilotExclusions", "contactEmail", "contactName", "contactPhone", "expectedTeamCount", "expectedWindow", "playingFields", "venueAddress", "venueDescription", "venueName"].sort()
+      ["cityArea", "contactEmail", "contactName", "contactPhone", "expectedTeamCount", "expectedWindow", "organizerKind", "playingFields", "venueAddress", "venueDescription", "venueName"].sort()
     );
-    expect(post.body).toMatchObject({ venueName: "Riverside Five-a-Side", playingFields: 3, expectedTeamCount: 6, confirmAllAdults: true, contactPhone: "+1 (555) 010-2030", contactEmail: "alex.contact@example.com", venueAddress: "12 Fictional Road, Riverside", contactName: "Alex Applicant" });
+    expect(post.body).toMatchObject({ venueName: "Riverside Five-a-Side", playingFields: 3, expectedTeamCount: 6, organizerKind: "IN_PERSON", contactPhone: "+1 (555) 010-2030", contactEmail: "alex.contact@example.com", venueAddress: "12 Fictional Road, Riverside", contactName: "Alex Applicant" });
     expect(typeof (post.body as any).playingFields).toBe("number");
     expect(JSON.stringify(post.body)).not.toMatch(/alex@example|11111111-2222|stub-access/);
     page.close();
@@ -551,15 +546,14 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
     });
   }
 
-  it("the approved state clearly says approval is not employment, partnership, certification or permanent, and may be revoked", async () => {
+  it("the approved state says the access may be revoked and leads to creating a tournament, with no pilot form", async () => {
     const page = await loadPage(BECOME_HTML, { auth: authenticated(), respond: () => statusResponse("APPROVED_READY", PHASES[1].application) });
     await page.settle();
     const text = page.doc.getElementById("app")!.textContent!.replace(/\s+/g, " ");
-    expect(text).toMatch(/does not make you an URBANO employee or partner/);
-    expect(text).toMatch(/gives you no other role in URBANO Gaming/);
-    expect(text).not.toMatch(/certified organizer/);
-    expect(text).toMatch(/URBANO may revoke it/);
-    expect(text).toMatch(/cannot be replaced/);
+    expect(text).toMatch(/URBANO may revoke your access/);
+    expect(text).toMatch(/at least 24 hours after you create it/);
+    expect(page.doc.querySelector("#app a")!.getAttribute("href")).toBe("/competitions-admin.html");
+    expect(page.doc.getElementById("pilot-form")).toBeNull();
     page.close();
   });
 
@@ -635,54 +629,6 @@ describe("become-a-host.html — every phase is shown distinctly and truthfully"
     page.close();
   });
 
-  it("creating the pilot: validates the name, POSTs the name and structure, then shows the created state", async () => {
-    let created = false;
-    const page = await loadPage(BECOME_HTML, {
-      auth: authenticated(),
-      respond: (call) => {
-        if (call.url.endsWith("/status")) return created ? statusResponse("PILOT_CREATED", PHASES[2].application) : statusResponse("APPROVED_READY", PHASES[1].application);
-        if (call.url.endsWith("/api/gaming/host/competition")) { created = true; return { status: 201, json: { competition: {} } }; }
-        return { status: 500 };
-      },
-    });
-    await page.settle();
-    const form = page.doc.getElementById("pilot-form")!;
-    (page.doc.getElementById("pilot-name") as HTMLInputElement).value = "ab";
-    page.submit(form);
-    await page.settle(() => true);
-    expect(page.doc.getElementById("err-pilot-name")!.hidden).toBe(false);
-    expect(page.calls.filter((c) => c.method === "POST")).toEqual([]);
-
-    (page.doc.getElementById("pilot-name") as HTMLInputElement).value = "  Riverside Pilot Cup  ";
-    (page.doc.getElementById("host-activity") as HTMLSelectElement).value = "SOCCER_8V8";
-    page.submit(form);
-    page.submit(form);
-    await page.settle(() => /already been created/.test(page.text()));
-    const posts = page.calls.filter((c) => c.method === "POST");
-    expect(posts).toHaveLength(1);
-    expect(posts[0].body).toEqual({ name: "Riverside Pilot Cup", activityKey: "SOCCER_8V8", structure: {kind:"KNOCKOUT",teamCount:4} });
-    const link = page.doc.querySelector("#app a")!;
-    expect(link.getAttribute("href")).toBe("/competitions-admin.html");
-    page.close();
-  });
-
-  it("a 409/403 on creating (already created, or access changed) refreshes to the truthful state instead of an error", async () => {
-    let state = "APPROVED_READY";
-    const page = await loadPage(BECOME_HTML, {
-      auth: authenticated(),
-      respond: (call) => {
-        if (call.url.endsWith("/status")) return state === "APPROVED_READY" ? statusResponse(state, PHASES[1].application) : statusResponse("PILOT_CREATED", PHASES[2].application);
-        state = "PILOT_CREATED";
-        return { status: 409, json: { error: "Your approved competition has already been created." } };
-      },
-    });
-    await page.settle();
-    (page.doc.getElementById("pilot-name") as HTMLInputElement).value = "Riverside Pilot Cup";
-    page.submit(page.doc.getElementById("pilot-form")!);
-    await page.settle(() => /already been created/.test(page.text()));
-    expect(page.doc.getElementById("status-title")!.textContent).toMatch(/already been created/);
-    page.close();
-  });
 });
 
 describe("become-a-host.html — the applicant's own summary and the contact fields", () => {
@@ -967,7 +913,7 @@ describe("host-applications-admin.html — the internal review page", () => {
     await page.settle();
     const card = page.doc.querySelector("article")!;
     expect(card.querySelector(".who")!.textContent).toBe("Alex Applicant");
-    expect(card.querySelector(".where")!.textContent).toBe("Riverside Five-a-Side — Riverside District");
+    expect(card.querySelector(".where")!.textContent).toBe("In person — Riverside Five-a-Side — Riverside District");
     expect(card.querySelector(".status-pill")!.textContent).toBe("Pending");
     const html = page.markup();
     expect(html).not.toMatch(UUID_PATTERN);
@@ -1012,7 +958,7 @@ describe("host-applications-admin.html — the internal review page", () => {
     const approve = page.button("Approve");
     approve.click();
     expect(page.calls.filter((c) => c.method === "POST")).toEqual([]);
-    expect(page.doc.querySelector(".panel")!.textContent).toMatch(/one private pilot competition/);
+    expect(page.doc.querySelector(".panel")!.textContent).toMatch(/create and run their own tournaments/);
     expect(page.doc.activeElement?.textContent).toBe("Yes, approve");
     const confirm = page.button("Yes, approve");
     confirm.click();
@@ -1269,19 +1215,6 @@ describe("become-a-host.html — background events never wipe what the applicant
     page.close();
   });
 
-  it("a pilot name being typed survives an auth event too", async () => {
-    const page = await loadPage(BECOME_HTML, { auth: authenticated(), respond: () => statusResponse("APPROVED_READY", { ...APPLICATION, state: "APPROVED", capabilityState: "AVAILABLE" }) });
-    await page.settle();
-    const input = page.doc.getElementById("pilot-name") as HTMLInputElement;
-    input.value = "Half-typed pilot";
-    page.fireAuthEvent();
-    await new Promise((r) => setTimeout(r, 80));
-    await page.settle();
-    expect(page.doc.getElementById("pilot-name")).toBe(input);
-    expect(input.value).toBe("Half-typed pilot");
-    page.close();
-  });
-
   it("a REAL change of state still re-draws: when the reviewer approves while the page is open, the next event shows it", async () => {
     let phase = "UNDER_REVIEW";
     const page = await loadPage(BECOME_HTML, { auth: authenticated(), respond: () => statusResponse(phase, phase === "UNDER_REVIEW" ? APPLICATION : { ...APPLICATION, state: "APPROVED", capabilityState: "AVAILABLE" }) });
@@ -1308,7 +1241,7 @@ describe("become-a-host.html — background events never wipe what the applicant
     const page = await loadPage(BECOME_HTML, { auth: authenticated(), respond: () => statusResponse("NOT_APPLIED", null) });
     await page.settle();
     expect(page.text()).toMatch(/All fields are required\./);
-    for (const input of Array.from(page.doc.querySelectorAll("#host-form input:not([type=checkbox]), #host-form textarea")) as HTMLInputElement[]) expect(input.required).toBe(true);
+    for (const input of Array.from(page.doc.querySelectorAll("#host-form input:not([type=radio]), #host-form textarea")) as HTMLInputElement[]) expect(input.required).toBe(true);
     page.close();
   });
 
