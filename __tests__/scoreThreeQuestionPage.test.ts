@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const HTML = readFileSync("public/soccer-predictions.html", "utf8");
 const I18N = readFileSync("public/urbanoI18n.js", "utf8");
 const contract = "SCORE_SCORER_MINUTE_V1";
-async function load(opts: { denied?: boolean; pending?: boolean; unpublished?: boolean; closed?: boolean; won?: number; mineFailed?: boolean; badLegalHash?: boolean } = {}) {
+async function load(opts: { denied?: boolean; pending?: boolean; unpublished?: boolean; closed?: boolean; won?: number; mineFailed?: boolean; badLegalHash?: boolean; slot?: { changeable: boolean } } = {}) {
   const calls: any[] = []; let accepted = !opts.pending;
   const prediction = { predictionId:"p", matchId:"m", venueActivationId:"a", predictionContract:contract, attemptedLevel:3, scoreline:{home:2,away:1}, goalscorer:{kind:"PICKED",playerId:"p1"}, goalMinute:{kind:"PICKED",regulation:90,stoppage:3} };
   const match = { matchId:"m", predictionContract:contract, competition:"Test", kickoffAt:new Date(Date.now()+(opts.closed?-3600000:3600000)).toISOString(), finalized:opts.won !== undefined, finalResult:{homeScore:2,awayScore:1}, homeTeam:{name:"Home", players:[{playerId:"p1",name:"Player One"}]}, awayTeam:{name:"Away",players:[{playerId:"p2",name:"Player Two"}]}, venueActivations:[{venueActivationId:"a",enabled:true,venue:{name:"Venue",active:true},offer:{available:true,maxLevel:3,digest:"a".repeat(64),levels:[1,2,3].map(level=>({level,label:"Prize "+level}))}}] };
@@ -15,6 +15,8 @@ async function load(opts: { denied?: boolean; pending?: boolean; unpublished?: b
     Object.defineProperty(window.navigator,"geolocation",{value:{getCurrentPosition:(ok:any,fail:any)=>{calls.push({url:"gps"});opts.denied?fail({code:1}):ok({coords:{latitude:14,longitude:-87,accuracy:5}});}}});
     w.fetch=async(url:string,init:any={})=>{ const call={url:String(url),method:init.method||"GET",body:init.body?JSON.parse(init.body):null};calls.push(call);let status=200,json:any={};
       if(call.url==="/api/gaming/predictions/matches")json={matches:[match]};
+      else if(call.url.endsWith("/mine")&&call.method==="DELETE"){json={released:true};opts.slot=undefined;}
+      else if(call.url.endsWith("/mine")&&opts.slot){json={prediction:null,evaluation:null,qualification:null,slot:{minutes:120,taken:[{venueActivationId:"a",matchId:"other",homeTeam:"Roma",awayTeam:"Milan",kickoffAt:match.kickoffAt,changeable:opts.slot.changeable}]}};}
       else if(call.url.endsWith("/mine")){status=opts.mineFailed?500:200;json={prediction:opts.closed||opts.won!==undefined?prediction:null,evaluation:opts.won!==undefined?{ladderLevel:opts.won}:null};}
       else if(call.url.includes("/legal/documents/")){json={document:{...legal().documents[0],sha256:opts.badLegalHash?"wrong":"a".repeat(64),blocks:[{kind:"paragraph",text:"Full rules text shown before acceptance."}]}};}
       else if(call.url.includes("/legal/acceptances")){if(call.method==="POST")accepted=true;json=legal();}
@@ -42,6 +44,22 @@ describe("three-question member flow",()=>{
   it("does not show a form after kickoff",async()=>{const p=await load({closed:true});try{expect(p.doc.querySelector('[data-three-question-form]')).toBeNull();expect(p.doc.body.textContent).toContain("90+3");}finally{p.close();}});
   it("calls level1 raffle eligibility, not a won bucket",async()=>{const p=await load({won:1});try{expect(p.doc.body.textContent).toContain("Clasificaste para la rifa");expect(p.doc.body.textContent).toContain("no significa que ya ganaste");}finally{p.close();}});
   it("does not open editing when mine failed",async()=>{const p=await load({mineFailed:true});try{expect(p.doc.querySelector('[data-three-question-form]')).toBeNull();}finally{p.close();}});
+});
+
+describe("one match per time slot",()=>{
+  it("shows the chosen match instead of the form, and changing removes that prediction and opens the form",async()=>{const p=await load({slot:{changeable:true}});try{
+    expect(p.doc.querySelector("[data-three-question-form]")).toBeNull();
+    expect(p.doc.querySelector("[data-slot-taken]").textContent).toContain("Ya elegiste Roma vs Milan");
+    expect(p.doc.querySelector("[data-slot-rule]").textContent).toContain("menos de 2 horas");
+    p.doc.querySelector("[data-slot-taken] button").click();await new Promise(r=>setTimeout(r,80));
+    expect(p.calls.filter(c=>c.method==="DELETE").map(c=>c.url)).toEqual(["/api/gaming/predictions/matches/other/mine"]);
+    expect(p.doc.querySelector("[data-three-question-form]")).not.toBeNull();
+  }finally{p.close();}});
+  it("offers no change once the chosen match has started",async()=>{const p=await load({slot:{changeable:false}});try{
+    expect(p.doc.querySelector("[data-slot-taken] button")).toBeNull();
+    expect(p.doc.querySelector("[data-slot-taken]").textContent).toContain("ya no se puede cambiar");
+    expect(p.doc.querySelector("[data-three-question-form]")).toBeNull();
+  }finally{p.close();}});
 });
 
 describe("three-question admin controls",()=>{

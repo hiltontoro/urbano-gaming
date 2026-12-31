@@ -38,6 +38,8 @@ import {
   VenueActivationMatchMismatchError,
   VenueActivationDisabledError,
   VenueActivationImmutableError,
+  SlotTakenError,
+  ReleaseNotAllowedError,
   GeoNotEligibleError,
   InvalidPredictionScoreError,
   InvalidGoalMinuteError,
@@ -131,6 +133,7 @@ function mapVenue(row: any): VenueRecord {
     longitude: Number(row.longitude),
     radiusMeters: Number(row.radius_meters),
     active: row.active,
+    slotMinutes: row.slot_minutes ?? null,
     createdAt: row.created_at,
   };
 }
@@ -329,6 +332,8 @@ function translateNamedError(error: { code?: string; message?: string }): Error 
     ["VENUE_ACTIVATION_MATCH_MISMATCH", () => new VenueActivationMatchMismatchError()],
     ["VENUE_ACTIVATION_DISABLED", () => new VenueActivationDisabledError()],
     ["VENUE_ACTIVATION_IMMUTABLE", () => new VenueActivationImmutableError()],
+    ["SLOT_TAKEN", () => new SlotTakenError()],
+    ["RELEASE_NOT_ALLOWED", () => new ReleaseNotAllowedError()],
     ["GEO_NOT_ELIGIBLE", () => new GeoNotEligibleError()],
     ["INVALID_SCORE", () => new InvalidPredictionScoreError()],
     ["INVALID_GOAL_MINUTE", () => new InvalidGoalMinuteError()],
@@ -836,6 +841,15 @@ export class SupabasePredictionsRepository implements PredictionsRepository {
 
     const row = Array.isArray(data) ? data[0] : data;
     return mapPrediction(row);
+  }
+
+  async releaseSlotPrediction(matchId: string, gamingMemberId: string): Promise<void> {
+    const { error } = await this.client.rpc("release_slot_prediction_atomically", { p_match_id: matchId, p_gaming_member_id: gamingMemberId });
+    if (error) {
+      const translated = translateNamedError(error);
+      if (translated) throw translated;
+      throw error;
+    }
   }
 
   async getPredictionForMember(
