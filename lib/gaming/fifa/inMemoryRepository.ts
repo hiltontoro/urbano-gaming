@@ -51,7 +51,18 @@ export class InMemoryFifaRepository implements FifaRepository {
     return [...this.tournaments.values()].filter((t) => t.record.hostAuthUserId === hostAuthUserId).map((t) => ({ ...t.record })).reverse();
   }
   async listOpen() {
-    return [...this.tournaments.values()].filter((t) => !t.record.drawn).map((t) => ({ ...t.record })).reverse();
+    return [...this.tournaments.values()].filter((t) => !t.record.drawn && !t.record.cancelledAt).map((t) => ({ ...t.record })).reverse();
+  }
+  async listStanding() {
+    return [...this.tournaments.values()].filter((t) => !t.record.cancelledAt).map((t) => ({ ...t.record })).reverse();
+  }
+  async cancel(input: { tournamentId: string; reason: string }) {
+    const found = this.tournaments.get(input.tournamentId);
+    if (!found || found.record.cancelledAt) return false;
+    found.record.cancelledAt = new Date().toISOString();
+    found.record.cancelReason = input.reason;
+    found.record.version += 1;
+    return true;
   }
   async listByMember(gamingMemberId: string) {
     return [...this.tournaments.values()].filter((t) => t.entries.some((e) => e.gamingMemberId === gamingMemberId)).map((t) => ({ ...t.record })).reverse();

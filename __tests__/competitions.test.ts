@@ -713,7 +713,8 @@ describe("Competitions API routes — client-supplied field rejection and malfor
 
   it("POST /competitions rejects impossible structures before creation and sends valid settings with the verified organizer", async () => {
     const { POST } = await import("../app/api/gaming/competitions/route");
-    const payload = { name: "Cup", activityKey: "SOCCER_5V5" };
+    const startsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const payload = { name: "Cup", activityKey: "SOCCER_5V5", startsAt };
     for (const structure of [null, { kind: "LEAGUE", teamCount: 4 }, { kind: "KNOCKOUT", teamCount: 10 }]) {
       expect((await POST(jsonRequest("POST", { ...payload, structure }))).status).toBe(400);
     }
@@ -721,17 +722,18 @@ describe("Competitions API routes — client-supplied field rejection and malfor
     const structure = { kind: "LEAGUE", teamCount: 9 };
     (repo.createCompetition as ReturnType<typeof vi.fn>).mockResolvedValue({ competitionId: "c1", state: "DRAFT", createdAt: "x" });
     expect((await POST(jsonRequest("POST", { ...payload, structure }))).status).toBe(201);
-    expect(repo.createCompetition).toHaveBeenCalledWith("auth-derived-member", "Cup", "SOCCER_5V5", expect.any(String), structure);
+    expect(repo.createCompetition).toHaveBeenCalledWith("auth-derived-member", "Cup", "SOCCER_5V5", expect.any(String), structure, startsAt);
   });
 
   it("POST /competitions never forwards a client-supplied organizerGamingMemberId — the acting identity is always the one requireGamingMember resolved", async () => {
     const { POST } = await import("../app/api/gaming/competitions/route");
     (repo.createCompetition as ReturnType<typeof vi.fn>).mockResolvedValue({ competitionId: "c1", state: "DRAFT", createdAt: "x" });
 
-    const res = await POST(jsonRequest("POST", { name: "Cup", activityKey: "SOCCER_5V5", organizerGamingMemberId: "attacker-supplied-id" }));
+    const startsAt = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString();
+    const res = await POST(jsonRequest("POST", { name: "Cup", activityKey: "SOCCER_5V5", startsAt, organizerGamingMemberId: "attacker-supplied-id" }));
 
     expect(res.status).toBe(201);
-    expect(repo.createCompetition).toHaveBeenCalledWith("auth-derived-member", "Cup", "SOCCER_5V5", expect.any(String));
+    expect(repo.createCompetition).toHaveBeenCalledWith("auth-derived-member", "Cup", "SOCCER_5V5", expect.any(String), undefined, startsAt);
   });
 
   it("POST fixtures/[fixtureId]/finalize never reads or forwards a client-supplied winner, timestamp, or outcome type — it does not even parse a request body", async () => {

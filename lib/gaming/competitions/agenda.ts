@@ -13,6 +13,8 @@ export interface SoccerAgendaItem {
   opponent: string | null;
   /** null when the teams arrange the match themselves. */
   scheduledAt: string | null;
+  /** The competition has no matches yet: `scheduledAt` is when it starts. */
+  starts?: boolean;
 }
 
 /** The soccer matches still ahead of the teams this member plays in. Nothing here that the competition's own page does not show them. */
@@ -27,6 +29,9 @@ export async function soccerAgenda(repo: CompetitionsRepository, gamingMemberId:
       const mine = membership.competitionTeamId;
       const [teams, fixtures] = await Promise.all([repo.getCompetitionTeams(competitionId), repo.getCompetitionFixtures(competitionId)]);
       const nameOf = (id: string | null) => teams.find((t) => t.competitionTeamId === id)?.name ?? null;
+      if (!fixtures.length && competition.startsAt && Date.parse(competition.startsAt) > Date.now()) {
+        return [{ competitionId, code: competition.publicCode, name: competition.name, team: nameOf(mine) ?? "", opponent: null, scheduledAt: competition.startsAt, starts: true }];
+      }
       return fixtures
         .filter((f) => AHEAD.includes(f.state) && (f.teamACompetitionTeamId === mine || f.teamBCompetitionTeamId === mine))
         .map((f) => ({

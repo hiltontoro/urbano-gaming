@@ -585,6 +585,48 @@
       links.get("score").addEventListener("click", () => venuesCard.reload());
     }
 
+    // ---- organizers ----------------------------------------------------------------------------------------------------------------
+    // Drawn by organizersAdmin.js, with the same rules as redemptions. Only for who may save.
+
+    const ORGANIZERS_PATH = "/api/gaming/organizers/admin";
+    if (canWrite && typeof OrganizersAdmin !== "undefined") {
+      const organizers = OrganizersAdmin.mount({
+        read: async () => {
+          const answer = await requestAs(userId, ORGANIZERS_PATH, mine);
+          if (answer === STALE) return null;
+          if (answer.status === 401) {
+            rejectSession();
+            return null;
+          }
+          return answer;
+        },
+        write: async (payload, what) => {
+          let outcome = null;
+          await writeOnce(async () => {
+            const answer = await postAs(userId, ORGANIZERS_PATH, payload, mine, () => {
+              sending = what;
+              return true;
+            });
+            if (answer === STALE) return;
+            sending = "";
+            if (answer.status === 401) return rejectSession();
+            outcome = answer;
+          });
+          return outcome;
+        },
+      });
+      const item = node("li");
+      const tabButton = node("button", "Organizadores", { type: "button", id: "tab-organizers" });
+      tabButton.addEventListener("click", () => {
+        open("organizers");
+        organizers.load();
+      });
+      item.appendChild(tabButton);
+      list.insertBefore(item, links.get("poker").parentElement);
+      links.set("organizers", tabButton);
+      panels.set("organizers", organizers.box);
+    }
+
     // ---- URBANO Score ------------------------------------------------------------------------------------------------------------
 
     const live = (id, extra) => node("p", "", { id, class: "muted", role: "status", "aria-live": "polite", ...(extra || {}) });

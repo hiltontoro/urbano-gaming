@@ -4,7 +4,9 @@ import { buildBracket, FIFA_MAX_PLAYERS, FIFA_MIN_PLAYERS } from "./bracket";
 import type { FifaPhotoStore, FifaRepository } from "./repository";
 import {
   FifaAccessDeniedError,
+  FifaCancelledError,
   FifaChangedError,
+  FifaNotStartedError,
   FifaCodeCollisionError,
   FifaInputError,
   FifaMatchNotOpenError,
@@ -24,11 +26,8 @@ const MAX_NAME_LENGTH = 80;
 const MAX_CODE_RETRIES = 5;
 const MAX_GOALS = 99;
 
-export async function createFifaTournament(
-  repo: FifaRepository,
-  hostAuthUserId: string,
-  input: { name?: unknown; playerLimit?: unknown; entryMode?: unknown }
-): Promise<FifaTournamentRecord> {
+/** What a new tournament is asked for, checked; throws FifaInputError. */
+export function readFifaTournamentInput(input: { name?: unknown; playerLimit?: unknown; entryMode?: unknown }) {
   const name = typeof input.name === "string" ? input.name.trim() : "";
   if (name.length === 0 || name.length > MAX_NAME_LENGTH) throw new FifaInputError(`The name is needed, up to ${MAX_NAME_LENGTH} characters.`);
   const playerLimit = input.playerLimit;
@@ -37,6 +36,17 @@ export async function createFifaTournament(
   }
   const entryMode = input.entryMode ?? "APPROVAL";
   if (entryMode !== "APPROVAL" && entryMode !== "DIRECT") throw new FifaInputError("Choose how players get in.");
+  return { name, playerLimit, entryMode: entryMode as "APPROVAL" | "DIRECT" };
+}
+
+/** Who may create one, and how soon it may start, is decided by the caller (lib/gaming/organizers). */
+export async function createFifaTournament(
+  repo: FifaRepository,
+  hostAuthUserId: string,
+  input: { name?: unknown; playerLimit?: unknown; entryMode?: unknown },
+  options: { startsAt?: string | null } = {}
+): Promise<FifaTournamentRecord> {
+  const { name, playerLimit, entryMode } = readFifaTournamentInput(input);
   for (let attempt = 0; attempt < MAX_CODE_RETRIES; attempt++) {
     const record: FifaTournamentRecord = {
       tournamentId: randomUUID(),
@@ -48,6 +58,9 @@ export async function createFifaTournament(
       drawn: false,
       version: 0,
       createdAt: new Date().toISOString(),
+      startsAt: options.startsAt ?? null,
+      cancelledAt: null,
+      cancelReason: null,
     };
     try {
       await repo.create(record);
@@ -86,6 +99,7 @@ export async function saveFifaGamertag(
 
 export async function registerForFifaTournament(repo: FifaRepository, code: string, member: { gamingMemberId: string; displayName: string }) {
   const tournament = await findFifaTournament(repo, code);
+  notCancelled(tournament);
   if (!(await repo.getGamertags([member.gamingMemberId])).has(member.gamingMemberId)) throw new FifaGamertagRequiredError();
   return repo.join({
     tournamentId: tournament.tournamentId,
@@ -99,9 +113,14 @@ export async function leaveFifaTournament(repo: FifaRepository, code: string, ga
   await repo.unregister({ tournamentId: tournament.tournamentId, gamingMemberId });
 }
 
+function notCancelled(tournament: FifaTournamentRecord) {
+  if (tournament.cancelledAt) throw new FifaCancelledError();
+}
+
 async function ownTournament(repo: FifaRepository, code: string, hostAuthUserId: string) {
   const tournament = await findFifaTournament(repo, code);
   if (tournament.hostAuthUserId !== hostAuthUserId) throw new FifaAccessDeniedError();
+  notCancelled(tournament);
   return tournament;
 }
 
@@ -136,8 +155,8 @@ export async function setFifaDeadline(repo: FifaRepository, code: string, hostAu
  */
 export async function fifaAgenda(repo: FifaRepository, gamingMemberId: string) {
   const items = await Promise.all(
-    (await repo.listByMember(gamingMemberId)).map(async (t) => {
-      const item = { code: t.code, name: t.name, drawn: t.drawn, round: null as number | null, rounds: 0, opponent: null as string | null, console: null as FifaGamertag | null, dueOn: null as string | null };
+    (await repo.listByMember(gamingMemberId)).filter((t) => !t.cancelledAt).map(async (t) => {
+      const item = { startsAt: t.startsAt, code: t.code, name: t.name, drawn: t.drawn, round: null as number | null, rounds: 0, opponent: null as string | null, console: null as FifaGamertag | null, dueOn: null as string | null };
       if (!t.drawn) return item;
       const [entries, results, deadlines] = await Promise.all([repo.listEntries(t.tournamentId), repo.listResults(t.tournamentId), repo.listDeadlines(t.tournamentId)]);
       const position = entries.find((e) => e.gamingMemberId === gamingMemberId)?.drawPosition ?? null;
@@ -163,10 +182,11 @@ export async function drawFifaTournament(
   repo: FifaRepository,
   code: string,
   hostAuthUserId: string,
-  options: { pick?: (exclusiveMax: number) => number } = {}
+  options: { pick?: (exclusiveMax: number) => number; now?: number } = {}
 ) {
   const tournament = await ownTournament(repo, code, hostAuthUserId);
   if (tournament.drawn) return;
+  if (tournament.startsAt && (options.now ?? Date.now()) < Date.parse(tournament.startsAt)) throw new FifaNotStartedError();
   const memberIds = (await repo.listEntries(tournament.tournamentId)).map((e) => e.gamingMemberId);
   if (memberIds.length < FIFA_MIN_PLAYERS) throw new FifaTooFewPlayersError();
   const pick = options.pick ?? ((max: number) => randomInt(max));
@@ -246,6 +266,7 @@ export async function submitFifaReport(
   try {
     for (let attempt = 0; attempt < REPORT_ATTEMPTS; attempt++) {
       const tournament = await findFifaTournament(repo, code);
+      notCancelled(tournament);
       const [entries, results, reports] = await Promise.all([
         repo.listEntries(tournament.tournamentId),
         repo.listResults(tournament.tournamentId),
@@ -327,6 +348,8 @@ export async function listFifaTournaments(repo: FifaRepository, viewer: { authUs
     hostAuthUserId: t.hostAuthUserId,
     drawn: t.drawn,
     entryMode: t.entryMode,
+    startsAt: t.startsAt,
+    cancelled: t.cancelledAt !== null,
   });
   const mine = new Set([...joined, ...asked.map((r) => r.tournament)].map((t) => t.tournamentId));
   return {
@@ -334,7 +357,7 @@ export async function listFifaTournaments(repo: FifaRepository, viewer: { authUs
     organized: await Promise.all(
       organized.map(async (t) => ({
         ...(await brief(t)),
-        pendingCount: t.drawn ? 0 : (await repo.listRequests(t.tournamentId)).filter((r) => r.status === "PENDING").length,
+        pendingCount: t.drawn || t.cancelledAt ? 0 : (await repo.listRequests(t.tournamentId)).filter((r) => r.status === "PENDING").length,
       }))
     ),
     requested: await Promise.all(asked.map(async (r) => ({ ...(await brief(r.tournament)), requestStatus: r.status }))),
@@ -372,7 +395,9 @@ export async function viewFifaTournament(repo: FifaRepository, code: string, vie
   return {
     code: tournament.code,
     name: tournament.name,
-    status: !tournament.drawn ? "REGISTRATION" : champion !== null ? "FINISHED" : "PLAYING",
+    status: tournament.cancelledAt ? "CANCELLED" : !tournament.drawn ? "REGISTRATION" : champion !== null ? "FINISHED" : "PLAYING",
+    startsAt: tournament.startsAt,
+    cancelReason: tournament.cancelledAt ? tournament.cancelReason : null,
     playerLimit: tournament.playerLimit,
     registeredCount: entries.length,
     registered: mine !== null,

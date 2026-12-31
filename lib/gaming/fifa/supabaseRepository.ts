@@ -26,6 +26,9 @@ function toRecord(row: any): FifaTournamentRecord {
     drawn: row.drawn,
     version: row.version,
     createdAt: row.created_at,
+    startsAt: row.starts_at ? new Date(row.starts_at).toISOString() : null,
+    cancelledAt: row.cancelled_at ?? null,
+    cancelReason: row.cancel_reason ?? null,
   };
 }
 
@@ -58,6 +61,7 @@ export class SupabaseFifaRepository implements FifaRepository {
       name: record.name,
       player_limit: record.playerLimit,
       entry_mode: record.entryMode,
+      starts_at: record.startsAt,
     });
     if (error?.code === "23505") throw new FifaCodeCollisionError();
     if (error) throw new Error(`create fifa tournament failed: ${error.message}`);
@@ -85,10 +89,32 @@ export class SupabaseFifaRepository implements FifaRepository {
       .from("fifa_tournaments")
       .select("*")
       .eq("drawn", false)
+      .is("cancelled_at", null)
       .order("created_at", { ascending: false })
       .limit(20);
     if (error) throw new Error(`list open fifa tournaments failed: ${error.message}`);
     return (data ?? []).map(toRecord);
+  }
+
+  async listStanding() {
+    const { data, error } = await this.client.from("fifa_tournaments").select("*").is("cancelled_at", null).order("created_at", { ascending: false }).limit(100);
+    if (error) throw new Error(`list standing fifa tournaments failed: ${error.message}`);
+    return (data ?? []).map(toRecord);
+  }
+
+  async cancel(input: { tournamentId: string; reason: string }) {
+    // The version moves too, so a draw or a score decided just before is refused. Another write in between only makes it try again.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const found = await this.client.from("fifa_tournaments").select("version").eq("tournament_id", input.tournamentId).is("cancelled_at", null).maybeSingle();
+      if (found.error) throw new Error(`read fifa tournament failed: ${found.error.message}`);
+      if (!found.data) return false;
+      const { data, error } = await this.client.from("fifa_tournaments")
+        .update({ cancelled_at: new Date().toISOString(), cancel_reason: input.reason, version: found.data.version + 1 })
+        .eq("tournament_id", input.tournamentId).eq("version", found.data.version).select("tournament_id");
+      if (error) throw new Error(`cancel fifa tournament failed: ${error.message}`);
+      if ((data ?? []).length === 1) return true;
+    }
+    throw new Error("cancel fifa tournament failed: it kept changing");
   }
 
   async listByMember(gamingMemberId: string) {

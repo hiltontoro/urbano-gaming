@@ -5,6 +5,9 @@ import { createCompetition } from "@/lib/gaming/competitions/createCompetition";
 import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 import { isListedFor, toPublicCompetition } from "@/lib/gaming/competitions/organizerAccess";
 
+import { startFailure } from "@/lib/gaming/organizers/commands";
+import { readStart } from "@/lib/gaming/organizers/start";
+
 export const dynamic = "force-dynamic";
 
 /**
@@ -81,9 +84,14 @@ export async function POST(request: Request) {
 
   const repo = buildCompetitionsRepo(credentials);
   try {
-    const competition = await createCompetition(repo, auth.gamingMemberId, name, activityKey, structure);
+    // The database decides who may create (in-person organizers and URBANO's operators), checks the window again and spends
+    // the approval of an early start, all in the same step as the creation.
+    const { startsAt } = readStart(body.startsAt);
+    const competition = await createCompetition(repo, auth.gamingMemberId, name, activityKey, structure, startsAt);
     return NextResponse.json({ competition }, { status: 201 });
   } catch (err) {
+    const refused = startFailure(err);
+    if (refused) return refused;
     const status = statusForCompetitionsError(err);
     if (status) return NextResponse.json({ error: (err as Error).message }, { status });
     console.error("CREATE_COMPETITION failed:", err);

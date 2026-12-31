@@ -1,3 +1,5 @@
+import { EarlyStartNotApprovedError, StartTimeError } from "../../organizers/start";
+import { BeforeCompetitionStartError } from "../beforeStart";
 import { isTournamentStructure } from "../tournamentStructure";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -123,6 +125,9 @@ export function translateError(error: { code?: string; message?: string }): Erro
     ["REGISTRATION_FREEZE_MEMBER_CONFLICT", () => registrationFreezeErrorFromDatabase(msg)!],
     ["PLANNING_INTENT_MISMATCH", () => new PlanningIntentMismatchError()],
     ["PLANNING_INVALID", () => planningValidationFromDatabase(msg)],
+    ["START_OUT_OF_WINDOW", () => new StartTimeError()],
+    ["EARLY_START_NOT_APPROVED", () => new EarlyStartNotApprovedError()],
+    ["BEFORE_COMPETITION_START", () => new BeforeCompetitionStartError()],
     ["OPERATIONAL_AUTHORITY_REQUIRED", () => new OperationalAuthorityRequiredError()],
     ["UNSUPPORTED_ACTIVITY_KEY", () => new UnsupportedActivityKeyError()],
     ["COMPETITION_NOT_FOUND", () => new CompetitionNotFoundError()],
@@ -421,11 +426,12 @@ export class SupabaseCompetitionsRepository implements CompetitionsRepository, C
     return { competitionId, alreadyPublished: data.already_published === true, publication };
   }
 
-  async createCompetition(organizerGamingMemberId: string, name: string, activityKey: string, publicCode: string, structure?: import("../tournamentStructure").TournamentStructure) {
-    const { data, error } = await this.client.rpc(structure ? "create_structured_competition_atomically" : "create_competition_atomically", {
+  async createCompetition(organizerGamingMemberId: string, name: string, activityKey: string, publicCode: string, structure?: import("../tournamentStructure").TournamentStructure, startsAt?: string) {
+    const { data, error } = await this.client.rpc(startsAt ? "create_dated_competition_atomically" : structure ? "create_structured_competition_atomically" : "create_competition_atomically", {
       ...(structure ? { p_tournament_kind: structure.kind, p_team_count: structure.teamCount } : {}),
       p_organizer_gaming_member_id: organizerGamingMemberId, p_name: name, p_activity_key: activityKey,
       p_public_code: publicCode,
+      ...(startsAt ? { p_starts_at: startsAt } : {}),
     });
     if (error) throw translateError(error);
     const row = Array.isArray(data) ? data[0] : data;
@@ -758,6 +764,7 @@ export class SupabaseCompetitionsRepository implements CompetitionsRepository, C
       organizerGamingMemberId: data.organizer_gaming_member_id, state: data.state, cancelledReason: data.cancelled_reason ?? null,
       createdAt: data.created_at, publishedAt: data.published_at ?? null,
     };
+    if (data.starts_at) record.startsAt = new Date(data.starts_at).toISOString();
     if (data.managed_structure === true) {
       const structure = { kind: data.tournament_kind, teamCount: data.tournament_team_count };
       if (!isTournamentStructure(structure)) throw new Error("Invalid competition structure");

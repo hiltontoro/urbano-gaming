@@ -1,3 +1,4 @@
+import { BeforeCompetitionStartError } from "./beforeStart";
 import { NextResponse } from "next/server";
 import { SupabaseGamingRepository } from "../db/supabaseGamingRepository";
 import { resolveGamingAuth, SupabaseAuthUserVerifier, type GamingAuthState } from "../auth";
@@ -162,6 +163,7 @@ export function statusForCompetitionsError(err: unknown): number | null {
     err instanceof CompetitionAccessDeniedError ||
     err instanceof HostAccessRevokedError ||
     err instanceof FixtureTeamScopeError ||
+    err instanceof BeforeCompetitionStartError ||
     err instanceof OperationalAuthorityRequiredError ||
     err instanceof NotTeamCaptainError ||
     err instanceof ScorekeeperConflictOfInterestError ||
