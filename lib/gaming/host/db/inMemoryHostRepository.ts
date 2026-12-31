@@ -150,6 +150,9 @@ export class InMemoryHostRepository implements HostRepository {
     this.auditEvents.push({ actionType, actorMemberId: actor, authorityClassUsed, targetType, targetId, outcome: "SUCCESS", reason, occurredAt: at });
   }
 
+  /** `member:kind`, as the database's triggers keep organizer_permissions. */
+  readonly organizerPermissions = new Set<string>();
+
   private requireGovernance(memberId: string): void {
     if (!this.governance.has(memberId)) throw new HostReviewerAuthorityRequiredError();
   }
@@ -200,6 +203,7 @@ export class InMemoryHostRepository implements HostRepository {
     const cap = this.capabilities.find((c) => c.applicationId === row.id) ?? null;
     const comp = cap?.competitionId ? this.competitions.find((c) => c.id === cap.competitionId) ?? null : null;
     return {
+      organizerKind: row.organizerKind,
       publicCode: row.publicCode,
       state: row.state,
       venueName: row.venueName,
@@ -235,6 +239,7 @@ export class InMemoryHostRepository implements HostRepository {
       const cap = this.capabilities.find((c) => c.applicationId === a.id) ?? null;
       const comp = cap?.competitionId ? this.competitions.find((c) => c.id === cap.competitionId) ?? null : null;
       return {
+        organizerKind: a.organizerKind,
         publicCode: a.publicCode,
         state: a.state,
         applicantDisplayName: this.members.get(a.memberId) ?? "",
@@ -304,6 +309,7 @@ export class InMemoryHostRepository implements HostRepository {
         revokeReason: null,
       };
       this.capabilities.push(cap);
+      this.organizerPermissions.add(`${row.memberId}:${row.organizerKind}`);
       this.audit("HOST_APPLICATION_APPROVED", reviewerGamingMemberId, "PRODUCT_GOVERNANCE", "competition_host_applications", row.id, cleanReason, at);
       return { publicCode, state: "APPROVED", capabilityState: "AVAILABLE", alreadyDecided: false };
     }
@@ -323,6 +329,7 @@ export class InMemoryHostRepository implements HostRepository {
     if (cap.state === "REVOKED") return { publicCode, capabilityState: "REVOKED", alreadyRevoked: true };
     const at = this.now();
     cap.state = "REVOKED";
+    for (const a of this.applications) if (a.id === cap.applicationId) this.organizerPermissions.delete(`${cap.memberId}:${a.organizerKind}`);
     cap.revokedAt = at;
     cap.revokedBy = reviewerGamingMemberId;
     cap.revokeReason = cleanReason;

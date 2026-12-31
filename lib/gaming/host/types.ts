@@ -15,20 +15,19 @@ export type HostDecision = "APPROVE" | "REJECT";
 export type HostReviewView = "PENDING" | "ACTIVE" | "HISTORY";
 
 export interface HostApplicationInput {
-  venueName: string;
+  /** VIRTUAL applicants are not asked about a venue, so those answers are null. */
+  organizerKind: "VIRTUAL" | "IN_PERSON";
+  venueName: string | null;
   cityArea: string;
-  playingFields: number;
+  playingFields: number | null;
   venueDescription: string;
-  expectedWindow: string;
-  expectedTeamCount: number;
-  confirmAllAdults: boolean;
-  confirmIndependentScorekeepers: boolean;
-  confirmPilotExclusions: boolean;
+  expectedWindow: string | null;
+  expectedTeamCount: number | null;
   /** Founder decision 2026-12-11: who URBANO contacts, and where the venue is. Personal data: shown only to the applicant and to reviewers. */
   contactName: string;
   contactPhone: string;
   contactEmail: string;
-  venueAddress: string;
+  venueAddress: string | null;
 }
 
 /** Plain-language phase the applicant is in — never authority-system terminology. */
@@ -43,14 +42,15 @@ export type HostPhase =
 
 /** The applicant's own application as stored (no decision reason, no member id). */
 export interface HostStatusRecord {
+  organizerKind: "VIRTUAL" | "IN_PERSON";
   publicCode: string;
   state: HostApplicationState;
-  venueName: string;
+  venueName: string | null;
   cityArea: string;
-  playingFields: number;
+  playingFields: number | null;
   venueDescription: string;
-  expectedWindow: string;
-  expectedTeamCount: number;
+  expectedWindow: string | null;
+  expectedTeamCount: number | null;
   submittedAt: string;
   decidedAt: string | null;
   withdrawnAt: string | null;
@@ -72,15 +72,16 @@ export interface HostStatusView {
 
 /** One row of the internal review surface: names and application text, never ids. */
 export interface HostReviewRecord {
+  organizerKind: "VIRTUAL" | "IN_PERSON";
   publicCode: string;
   state: HostApplicationState;
   applicantDisplayName: string;
-  venueName: string;
+  venueName: string | null;
   cityArea: string;
-  playingFields: number;
+  playingFields: number | null;
   venueDescription: string;
-  expectedWindow: string;
-  expectedTeamCount: number;
+  expectedWindow: string | null;
+  expectedTeamCount: number | null;
   submittedAt: string;
   decidedAt: string | null;
   decidedByDisplayName: string | null;
