@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { getSupabaseCredentials, buildPredictionsRepo, requireGamingMember } from "@/lib/gaming/predictions/httpAuth";
+import { getSupabaseCredentials, buildPredictionsRepo, requireGamingMember, statusForPredictionsError } from "@/lib/gaming/predictions/httpAuth";
 import { toMemberQualificationView } from "@/lib/gaming/predictions/qualificationDetails";
+import { buildSlotView } from "@/lib/gaming/predictions/timeSlot";
 import { prizePublicCode } from "@/lib/gaming/redemption-station/publicCode";
 import { NBA_PREDICTION_CONTRACT, nbaPredictionView } from "@/lib/gaming/predictions/nbaLadder";
 import { THREE_LEVEL_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
@@ -34,7 +35,8 @@ export async function GET(
   const prediction = await repo.getPredictionForMember(params.matchId, authResult.gamingMemberId);
 
   if (!prediction) {
-    return NextResponse.json({ prediction: null, evaluation: null, qualification: null });
+    const slot = await buildSlotView(repo, params.matchId, authResult.gamingMemberId);
+    return NextResponse.json({ prediction: null, evaluation: null, qualification: null, ...(slot ? { slot } : {}) });
   }
 
   const evaluation = await repo.getCurrentEvaluationForPrediction(prediction.predictionId);
@@ -68,4 +70,31 @@ export async function GET(
         : {}),
     } : null,
   });
+}
+
+/**
+ * DELETE — the caller removes their OWN prediction for this match, to choose another one of the same time slot. Only at a venue with that rule and
+ * only while this match has not started; the server decides both. The member comes from the verified session, never from the request.
+ */
+export async function DELETE(
+  request: Request,
+  { params }: { params: { matchId: string } }
+) {
+  const credentials = getSupabaseCredentials();
+  if (!credentials) {
+    return NextResponse.json({ error: "Server misconfiguration: Supabase credentials not set." }, { status: 500 });
+  }
+
+  const authResult = await requireGamingMember(request, credentials);
+  if ("errorResponse" in authResult) return authResult.errorResponse;
+
+  try {
+    await buildPredictionsRepo(credentials).releaseSlotPrediction(params.matchId, authResult.gamingMemberId);
+    return NextResponse.json({ released: true });
+  } catch (err) {
+    const status = statusForPredictionsError(err);
+    if (status) return NextResponse.json({ error: (err as Error).message }, { status });
+    console.error("RELEASE_PREDICTION failed:", err);
+    return NextResponse.json({ error: "Failed to remove the prediction." }, { status: 500 });
+  }
 }

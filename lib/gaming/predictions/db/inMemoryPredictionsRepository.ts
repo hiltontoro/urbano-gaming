@@ -1,3 +1,4 @@
+import { kickoffsClash } from "../timeSlot";
 import { randomUUID } from "crypto";
 import type { PredictionsRepository } from "./predictionsRepository";
 import type {
@@ -57,6 +58,8 @@ import {
   VenueActivationMatchMismatchError,
   VenueActivationDisabledError,
   VenueActivationImmutableError,
+  SlotTakenError,
+  ReleaseNotAllowedError,
   GeoNotEligibleError,
   InvalidPredictionScoreError,
   InvalidGoalMinuteError,
@@ -684,6 +687,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
+    if (!existing) this.assertSlotFree(record);
     this.predictions.set(record.predictionId, record);
     return record;
   }
@@ -830,8 +834,40 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
+    if (!existing) this.assertSlotFree(record);
     this.predictions.set(record.predictionId, record);
     return record;
+  }
+
+  setVenueSlotMinutes(venueId: string, slotMinutes: number | null): void {
+    const venue = this.venues.get(venueId);
+    if (venue) this.venues.set(venueId, { ...venue, slotMinutes });
+  }
+
+  /** The twin of trigger predictions_slot_guard. */
+  private assertSlotFree(record: PredictionRecord): void {
+    const venueOf = (activationId: string) => this.activations.get(activationId)?.venueId;
+    const venueId = venueOf(record.venueActivationId);
+    const minutes = venueId ? this.venues.get(venueId)?.slotMinutes : null;
+    const match = this.matches.get(record.matchId);
+    if (!minutes || !match) return;
+    const clash = [...this.predictions.values()].some((p) => {
+      if (p.gamingMemberId !== record.gamingMemberId || p.matchId === record.matchId || venueOf(p.venueActivationId) !== venueId) return false;
+      const other = this.matches.get(p.matchId);
+      return !!other && !other.cancelledAt && kickoffsClash(match.kickoffAt, other.kickoffAt, minutes);
+    });
+    if (clash) throw new SlotTakenError();
+  }
+
+  async releaseSlotPrediction(matchId: string, gamingMemberId: string): Promise<void> {
+    const match = this.matches.get(matchId);
+    if (!match) throw new MatchNotFoundError();
+    const prediction = await this.getPredictionForMember(matchId, gamingMemberId);
+    const venueId = prediction ? this.activations.get(prediction.venueActivationId)?.venueId : undefined;
+    if (!prediction || !venueId || !this.venues.get(venueId)?.slotMinutes) throw new ReleaseNotAllowedError();
+    if (!match.cancelledAt && new Date() >= new Date(match.kickoffAt)) throw new KickoffPassedError();
+    this.assertNoFinalizedResult(matchId);
+    this.predictions.delete(prediction.predictionId);
   }
 
   async getPredictionForMember(
@@ -1111,6 +1147,7 @@ export class InMemoryPredictionsRepository implements PredictionsRepository {
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
+      if (!existing) this.assertSlotFree(record);
       this.predictions.set(record.predictionId, record);
       return record;
     });

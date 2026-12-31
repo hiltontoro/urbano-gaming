@@ -7,7 +7,7 @@ import {
 } from "@/lib/gaming/predictions/httpAuth";
 import { submitPrediction, submitProgressivePrediction, submitNbaPrediction } from "@/lib/gaming/predictions/submitPrediction";
 import { assertParticipationOpen } from "@/lib/gaming/predictions/participationWindow";
-import { ContractMismatchError, InvalidAttemptShapeError } from "@/lib/gaming/predictions/types";
+import { ContractMismatchError, InvalidAttemptShapeError, SlotTakenError } from "@/lib/gaming/predictions/types";
 import { PROGRESSIVE_PREDICTION_CONTRACT, isProgressiveContract, progressivePredictionView } from "@/lib/gaming/predictions/prizeLadder";
 import { NBA_PREDICTION_CONTRACT } from "@/lib/gaming/predictions/nbaLadder";
 import { makeAdmissionGate, type AdmissionGate } from "@/lib/gaming/legal/requirements";
@@ -122,7 +122,7 @@ export async function POST(
     if (legal) return legal;
     const status = statusForPredictionsError(err);
     if (status) {
-      return NextResponse.json({ error: (err as Error).message }, { status });
+      return NextResponse.json({ error: (err as Error).message, ...(err instanceof SlotTakenError ? { code: "SLOT_TAKEN" } : {}) }, { status });
     }
     console.error("SUBMIT_PREDICTION failed:", err);
     return NextResponse.json({ error: "Failed to submit prediction." }, { status: 500 });

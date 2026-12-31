@@ -180,6 +180,11 @@ export interface PredictionsRepository {
     reportedAccuracyMeters: number | null;
     geoEligible: boolean;
   }): Promise<PredictionRecord>;
+  /**
+   * release_slot_prediction_atomically: removes the member's OWN prediction for a match, only at a venue with the time-slot rule and only while
+   * that match has not started (or was cancelled), keeping a record of what was removed.
+   */
+  releaseSlotPrediction(matchId: string, gamingMemberId: string): Promise<void>;
   getPredictionForMember(
     matchId: string,
     gamingMemberId: string

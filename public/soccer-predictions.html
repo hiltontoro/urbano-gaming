@@ -2798,6 +2798,54 @@ function renderProgressive(card, body, match, mine, authState, kickoffPassed) {
   return card;
 }
 
+// One match per time slot at a venue. The server enforces it; this only takes the used-up venues out of the form and, when none is left, says which
+// match was chosen and offers to change while that match has not started.
+function slotActivations(body, mine, activations) {
+  const slot = mine.slot;
+  if (!slot) return activations;
+  const rule = document.createElement("p");
+  rule.className = "msg";
+  rule.setAttribute("data-slot-rule", "");
+  const hours = slot.minutes % 60 === 0 ? slot.minutes / 60 : null;
+  threeText(rule, "En este local elegís un solo partido cuando dos empiezan con menos de " + (hours ? hours + " horas" : slot.minutes + " minutos") + " de diferencia.",
+    "At this venue you pick only one match when two start less than " + (hours ? hours + " hours" : slot.minutes + " minutes") + " apart.");
+  body.appendChild(rule);
+  const free = activations.filter(a => !slot.taken.some(taken => taken.venueActivationId === a.venueActivationId));
+  if (free.length || !activations.length) return free;
+  const taken = slot.taken.find(entry => activations.some(a => a.venueActivationId === entry.venueActivationId));
+  const chosen = (taken.homeTeam || t("pred.home")) + " vs " + (taken.awayTeam || t("pred.away"));
+  const box = document.createElement("div");
+  box.setAttribute("data-slot-taken", "");
+  const note = document.createElement("p");
+  note.className = "msg";
+  threeText(note, "Ya elegiste " + chosen + " a esta hora.", "You already picked " + chosen + " for this time.");
+  box.appendChild(note);
+  if (taken.changeable) {
+    const button = threeNode("button", "Quitar ese pronóstico y elegir este", "Remove that prediction and pick this one");
+    button.type = "button";
+    button.className = "btn-primary";
+    const message = document.createElement("p");
+    message.className = "msg";
+    message.setAttribute("role", "status");
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        const result = await authedFetch(`/api/gaming/predictions/matches/${taken.matchId}/mine`, { method: "DELETE" });
+        if (result.status === 200) { await redrawAfterAction(); return; }
+        if (result.json && result.json.error) setServerMessage(message, String(result.json.error)); else setText(message, "pred.failed");
+      } catch (_) { setText(message, "pred.failed"); }
+      button.disabled = false;
+    });
+    box.append(button, message);
+  } else {
+    const locked = document.createElement("p");
+    threeText(locked, "Ese partido ya empezó, así que ya no se puede cambiar.", "That match has started, so it can no longer be changed.");
+    box.appendChild(locked);
+  }
+  body.appendChild(box);
+  return null;
+}
+
 // Three-question event contract. It has no first-team answer and does not borrow or manufacture one.
 const THREE_QUESTION_CONTRACT = "SCORE_SCORER_MINUTE_V1";
 function threeText(node, es, en) {
@@ -2966,8 +3014,10 @@ function renderNba(card, body, match, mine, authState, kickoffPassed) {
     if (mine.qualification) markWinnerCard(card, match, mine.qualification);
     return card;
   }
-  const activations = (match.venueActivations || []).filter(a => a.enabled && a.venue && a.venue.active && a.offer && a.offer.available && a.offer.maxLevel <= 3);
+  let activations = (match.venueActivations || []).filter(a => a.enabled && a.venue && a.venue.active && a.offer && a.offer.available && a.offer.maxLevel <= 3);
   if (saved) body.appendChild(nbaSummary(match, mine));
+  else activations = slotActivations(body, mine, activations);
+  if (!activations) return card;
   if (!activations.length) { const note = document.createElement("p"); note.className = "msg"; setText(note, "pred.ladder.noOffer"); body.appendChild(note); return card; }
   const names = nbaTeamNames(match);
   const form = document.createElement("form");
@@ -3089,8 +3139,10 @@ function renderThreeQuestion(card, body, match, mine, authState, kickoffPassed) 
     if (mine.evaluation && mine.evaluation.ladderLevel > 1) markWinnerCard(card, match, mine.qualification);
     return card;
   }
-  const activations = (match.venueActivations || []).filter(a => a.enabled && a.venue && a.venue.active && a.offer && a.offer.available && a.offer.maxLevel >= 1 && a.offer.maxLevel <= 3);
+  let activations = (match.venueActivations || []).filter(a => a.enabled && a.venue && a.venue.active && a.offer && a.offer.available && a.offer.maxLevel >= 1 && a.offer.maxLevel <= 3);
   if (saved) body.appendChild(threeQuestionSummary(match, mine));
+  else activations = slotActivations(body, mine, activations);
+  if (!activations) return card;
   if (!activations.length) { const note = document.createElement("p"); setText(note, "pred.ladder.noOffer"); body.appendChild(note); return card; }
   const form = document.createElement("form");
   form.setAttribute("data-three-question-form", "");
