@@ -19,6 +19,15 @@
   };
   const when = (iso) => new Date(iso).toLocaleString("es", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   const KINDS = { VIRTUAL: "Virtual", IN_PERSON: "Presencial" };
+  // The server's refusals, in the portal's language.
+  const REFUSALS = {
+    "There is no account with that username.": "No hay ninguna cuenta con ese nombre de usuario.",
+    "That request was already answered.": "Ese pedido ya estaba respondido.",
+    "That tournament was already cancelled.": "Ese torneo ya estaba cancelado.",
+    "That competition can no longer be cancelled.": "Ese torneo ya no se puede cancelar.",
+    "Write the reason, up to 200 characters.": "Escribe el motivo (hasta 200 caracteres).",
+    "That is no longer there.": "Eso ya no existe. Usa «Actualizar».",
+  };
 
   /** read(): Promise<answer|null>. write(payload, what): Promise<answer|null>; null means the screen moved on. */
   function mount({ read, write }) {
@@ -142,7 +151,7 @@
         return say(done);
       }
       // Whatever else happened, the list is read again so that what is on screen is what the server holds.
-      await load(refused ? "No se guardó: " + answer.body.error : "No se pudo confirmar " + what + ". Mira cómo quedó antes de repetirlo.");
+      await load(refused ? "No se guardó. " + (REFUSALS[answer.body.error] || answer.body.error) : "No se pudo confirmar " + what + ". Mira cómo quedó antes de repetirlo.");
     }
 
     return { box, load: () => load() };
