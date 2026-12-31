@@ -124,6 +124,19 @@ async function ownTournament(repo: FifaRepository, code: string, hostAuthUserId:
   return tournament;
 }
 
+/** The organizer calls their own tournament off, until it has a champion. */
+export async function cancelOwnFifaTournament(repo: FifaRepository, code: string, hostAuthUserId: string, reason: unknown) {
+  const tournament = await ownTournament(repo, code, hostAuthUserId);
+  const why = typeof reason === "string" ? reason.trim() : "";
+  if (!why || why.length > 200) throw new FifaInputError("Write the reason, up to 200 characters.");
+  if (tournament.drawn) {
+    const [entries, results] = await Promise.all([repo.listEntries(tournament.tournamentId), repo.listResults(tournament.tournamentId)]);
+    const bracket = buildBracket(entries.length, results);
+    if (bracket.length && bracket[bracket.length - 1][0].winner !== null) throw new FifaInputError("A finished tournament stays finished.");
+  }
+  if (!(await repo.cancel({ tournamentId: tournament.tournamentId, reason: why }))) throw new FifaCancelledError();
+}
+
 /** The organizer accepts a request, or does not. */
 export async function decideFifaRequest(repo: FifaRepository, code: string, hostAuthUserId: string, input: { requestId?: unknown; accept?: unknown }) {
   const tournament = await ownTournament(repo, code, hostAuthUserId);

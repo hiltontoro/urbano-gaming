@@ -227,6 +227,26 @@
     }
   }
 
+  // The organizer calls it off. Asked twice, with the reason the players will read.
+  function cancelCard() {
+    var box = card("Cancelar torneo");
+    var open = button(box, "Cancelar este torneo", function () {
+      open.hidden = true;
+      var reason = el("input", { type: "text", maxlength: "200", autocomplete: "off", "aria-label": "Motivo" });
+      box.append(el("p", { class: "pt-note" }, "Escribí el motivo. Lo ven los jugadores y no se puede deshacer."), reason);
+      button(box, "Confirmar cancelación", function () {
+        var why = reason.value.trim();
+        if (!why) return say("Escribí el motivo de la cancelación.");
+        act(async function () {
+          var response = await call("POST", API + "/" + code + "/cancel", { reason: why });
+          if (response.status !== 200) return failure(response);
+          await refresh();
+        });
+      });
+      reason.focus();
+    });
+  }
+
   function scoreInput(label, value) {
     var node = el("input", { type: "number", min: "0", max: "99", inputmode: "numeric", "aria-label": label });
     if (value !== null && value !== undefined) node.value = String(value);
@@ -492,6 +512,7 @@
     } else if (view.rounds) {
       bracketCards(view);
     }
+    if (view.organizer && (view.status === "REGISTRATION" || view.status === "PLAYING")) cancelCard();
   }
 
   function stop() {
