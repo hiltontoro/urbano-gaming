@@ -59,12 +59,13 @@
     var time = input.value ? new Date(input.value).getTime() : NaN;
     return Number.isNaN(time) ? null : new Date(time).toISOString();
   }
+  var operator = false; // URBANO itself starts whenever it likes
   function update() {
     var now = Date.now();
     input.min = local(now);
     input.max = local(now + 14 * DAY);
     var time = input.value ? new Date(input.value).getTime() : NaN;
-    early.hidden = !(time > now && time < now + DAY);
+    early.hidden = operator || !(time > now && time < now + DAY);
   }
   input.addEventListener("input", function () { asked.textContent = ""; update(); });
   input.addEventListener("change", update);
@@ -73,6 +74,9 @@
     var response = await call("GET");
     mine.replaceChildren();
     if (response.status !== 200 || !response.json) return;
+    operator = response.json.operator === true;
+    update();
+    if (operator) return;
     var words = { PENDING: "Waiting for URBANO", APPROVED: "Approved: create it now", REJECTED: "Not approved" };
     response.json.requests
       .filter(function (r) { return words[r.status] && new Date(r.startsAt).getTime() > Date.now(); })

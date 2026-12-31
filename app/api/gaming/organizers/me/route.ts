@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getSupabaseCredentials, requireGamingMember } from "@/lib/gaming/competitions/httpAuth";
-import { buildOrganizerRepo } from "@/lib/gaming/organizers/build";
+import { buildOrganizerRepo, isUrbanoMember } from "@/lib/gaming/organizers/build";
 import { requestEarlyStart, startFailure } from "@/lib/gaming/organizers/commands";
 import { OrganizerInputError } from "@/lib/gaming/organizers/types";
 
@@ -14,7 +14,7 @@ async function signedIn(request: Request) {
   if (!credentials) return { refusal: NextResponse.json({ error: "Server misconfiguration: Supabase credentials not set." }, { status: 500 }) };
   const auth = await requireGamingMember(request, credentials);
   if ("errorResponse" in auth) return { refusal: auth.errorResponse };
-  return { repo: buildOrganizerRepo(credentials), gamingMemberId: auth.gamingMemberId };
+  return { repo: buildOrganizerRepo(credentials), gamingMemberId: auth.gamingMemberId, isUrbano: isUrbanoMember(credentials, auth.gamingMemberId) };
 }
 
 function failure(err: unknown, what: string) {
@@ -34,8 +34,9 @@ export async function GET(request: Request) {
       context.repo.kindsOf(context.gamingMemberId),
       context.repo.listRequests({ gamingMemberId: context.gamingMemberId }),
     ]);
+    const operator = await context.isUrbano();
     return NextResponse.json(
-      { kinds, requests: requests.slice(0, 10).map(({ kind, name, startsAt, status }) => ({ kind, name, startsAt, status })) },
+      { ...(operator ? { operator: true } : {}), kinds, requests: requests.slice(0, 10).map(({ kind, name, startsAt, status }) => ({ kind, name, startsAt, status })) },
       { headers: NO_STORE }
     );
   } catch (err) {

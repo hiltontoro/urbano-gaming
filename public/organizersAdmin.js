@@ -31,7 +31,7 @@
 
   /** read(): Promise<answer|null>. write(payload, what): Promise<answer|null>; null means the screen moved on. */
   function mount({ read, write, onCount }) {
-    const box = node("section", null, { id: "organizers", class: "card", "aria-labelledby": "organizers-title" });
+    const box = node("section", null, { id: "organizer-permissions", class: "card", "aria-labelledby": "organizers-title" });
     const status = node("p", "", { id: "organizers-status", class: "muted", role: "status", "aria-live": "polite", tabindex: "-1" });
     const requests = node("ul", null, { id: "organizers-requests", class: "applications" });
     const people = node("ul", null, { id: "organizers-people", class: "applications" });

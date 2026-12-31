@@ -915,11 +915,11 @@ describe("availability preservation", () => {
     for (const file of files) expect(readFileSync(file, "utf8"), path.relative(REPO_ROOT, file)).not.toMatch(/approved[_\s-]?formats?|format[_\s-]?capabilit|supported[_\s-]?format[_\s-]?capabilit/i);
   });
 
-  it("31. planning stays separate from creation and the host route validates the selected format", () => {
+  it("31. planning stays separate from creation and the old host route creates nothing", () => {
     const create = read("lib/gaming/competitions/createCompetition.ts");
     expect(create).not.toMatch(/formats|SOCCER_FORMAT|planning/);
     const hostCreate = read("app/api/gaming/host/competition/route.ts");
-    expect(hostCreate).toContain("isSoccerFormatKey(activityKey)");
+    expect(hostCreate).not.toContain("createHostCompetition");
     const general = read("app/api/gaming/competitions/route.ts");
     expect(general).not.toMatch(/planning|formats/);
     const creationMigrations = readdirSync(path.join(REPO_ROOT, "supabase/migrations")).filter((f) => /create_competition|host_competition/i.test(f));

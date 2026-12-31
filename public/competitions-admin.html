@@ -1957,6 +1957,14 @@ function renderFixtureDetail(listed, detail, teams, mode, reload, notice) {
       <div class="row"><select class="sk-input" style="min-width:min(220px,100%)"></select><button class="btn-appoint">Appoint</button></div>
       <p class="msg sk-msg"></p></fieldset>`);
     populateMemberOptions(skForm.querySelector(".sk-input"), detail.eligibleMembers, f.scorekeeperGamingMemberId);
+    // The organizer, when not playing, is offered too: the server names them.
+    if (detail.organizerOption) {
+      const own = document.createElement("option");
+      own.value = detail.organizerOption.gamingMemberId;
+      own.textContent = detail.organizerOption.displayName;
+      own.selected = own.value === f.scorekeeperGamingMemberId;
+      skForm.querySelector(".sk-input").appendChild(own);
+    }
     skForm.querySelector(".btn-appoint").addEventListener("click", async () => {
       const scorekeeperGamingMemberId = skForm.querySelector(".sk-input").value.trim();
       if (!scorekeeperGamingMemberId) return;
