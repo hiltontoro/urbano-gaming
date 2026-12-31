@@ -26,6 +26,24 @@ export async function withStart<T>(
   }
 }
 
+/**
+ * URBANO creating under a day ahead needs nobody's approval: it records and approves its own request, which the creation then spends.
+ */
+export async function approveOwnEarlyStart(
+  repo: OrganizerRepository,
+  input: { gamingMemberId: string; kind: OrganizerKind; name: string; startsAt: unknown },
+  isUrbano: () => Promise<boolean>,
+  now: number = Date.now()
+): Promise<void> {
+  const start = readStart(input.startsAt, now);
+  const name = input.name.trim().slice(0, 80);
+  if (!start.early || !name || !(await isUrbano())) return;
+  const { gamingMemberId, kind } = input;
+  await repo.saveRequest({ gamingMemberId, kind, name, startsAt: start.startsAt });
+  const mine = (await repo.listRequests({ gamingMemberId, status: "PENDING" })).find((r) => r.kind === kind);
+  if (mine) await repo.decideRequest({ requestId: mine.requestId, accept: true, decidedBy: gamingMemberId });
+}
+
 /** The answer for a start-time refusal; null for any other error. */
 export function startFailure(err: unknown): NextResponse | null {
   if (err instanceof StartTimeError) return NextResponse.json({ error: err.message, code: "START_OUT_OF_WINDOW" }, { status: 400 });

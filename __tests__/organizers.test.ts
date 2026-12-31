@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { drawFifaTournament, createFifaTournament, listFifaTournaments, registerForFifaTournament, saveFifaGamertag, viewFifaTournament, fifaAgenda } from "../lib/gaming/fifa/commands";
 import { InMemoryFifaRepository } from "../lib/gaming/fifa/inMemoryRepository";
 import { organizerAction, organizerOverview, type OrganizerAdminDeps } from "../lib/gaming/organizers/admin";
-import { requestEarlyStart, withStart } from "../lib/gaming/organizers/commands";
+import { approveOwnEarlyStart, requestEarlyStart, withStart } from "../lib/gaming/organizers/commands";
 import { InMemoryOrganizerRepository } from "../lib/gaming/organizers/inMemoryRepository";
 import { readStart } from "../lib/gaming/organizers/start";
 
@@ -43,6 +43,25 @@ describe("starting sooner than 24 hours", () => {
     await expect(go(hours(3))).rejects.toThrow("database");
     expect(await go(hours(4))).toBe("made");
     await expect(go(hours(4))).rejects.toThrow("at least 24 hours");
+  });
+});
+
+describe("URBANO creating its own tournament", () => {
+  const input = { gamingMemberId: URBANO, kind: "VIRTUAL" as const, name: "Copa", startsAt: hours(3) };
+
+  it("starts sooner than 24 hours with no approval to wait for, leaving a record", async () => {
+    const repo = new InMemoryOrganizerRepository();
+    await approveOwnEarlyStart(repo, input, async () => true, NOW);
+    expect(await withStart(repo, URBANO, "VIRTUAL", hours(3), async () => "made", NOW)).toBe("made");
+    expect((await repo.listRequests({ gamingMemberId: URBANO })).map((r) => r.status)).toEqual(["USED"]);
+  });
+
+  it("gives nobody else that, and records nothing for a start a day or more away", async () => {
+    const repo = new InMemoryOrganizerRepository();
+    await approveOwnEarlyStart(repo, input, async () => false, NOW);
+    await expect(withStart(repo, URBANO, "VIRTUAL", hours(3), async () => "made", NOW)).rejects.toThrow("at least 24 hours");
+    await approveOwnEarlyStart(repo, { ...input, startsAt: hours(30) }, async () => true, NOW);
+    expect(await repo.listRequests({ gamingMemberId: URBANO })).toEqual([]);
   });
 });
 

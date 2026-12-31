@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { createFifaTournament, listFifaTournaments, readFifaTournamentInput } from "@/lib/gaming/fifa/commands";
 import { fifaFailure, fifaRequest, jsonBody } from "@/lib/gaming/fifa/http";
-import { startFailure, withStart } from "@/lib/gaming/organizers/commands";
-import { buildOrganizerRepo } from "@/lib/gaming/organizers/build";
+import { approveOwnEarlyStart, startFailure, withStart } from "@/lib/gaming/organizers/commands";
+import { buildOrganizerRepo, isUrbanoMember } from "@/lib/gaming/organizers/build";
 import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,9 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "FIFA tournaments are created by virtual organizers.", code: "ORGANIZER_REQUIRED" }, { status: 403 });
     }
     // Everything is checked before an early-start approval is spent.
-    readFifaTournamentInput(body);
+    const { name } = readFifaTournamentInput(body);
+    await approveOwnEarlyStart(organizers, { gamingMemberId: member.gamingMemberId, kind: "VIRTUAL", name, startsAt: body.startsAt },
+      isUrbanoMember({ url: context.url, serviceKey: context.serviceKey }, member.gamingMemberId));
     const tournament = await withStart(organizers, member.gamingMemberId, "VIRTUAL", body.startsAt, (startsAt) =>
       createFifaTournament(context.repo, context.authUserId, body, { startsAt })
     );

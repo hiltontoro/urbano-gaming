@@ -63,6 +63,7 @@ export async function GET(request: Request, { params }: { params: { fixtureId: s
       ...(teamBRoster?.gamingMemberIds ?? []),
       ...checkIns.map((c) => c.gamingMemberId),
       ...(fixture.scorekeeperGamingMemberId ? [fixture.scorekeeperGamingMemberId] : []),
+      ...(isOrganizer ? [auth.gamingMemberId] : []),
     ]));
     const displayNames = await repo.getDisplayNames(allMemberIds);
     // UG-CR-GATE-CFM-027: a match the teams arranged has no scheduled time; the date, time and venue recorded with its result are part of what the organizer and its scorekeeper see.
@@ -71,7 +72,13 @@ export async function GET(request: Request, { params }: { params: { fixtureId: s
       .map((r) => ({ gamingMemberId: r.gamingMemberId, displayName: displayNames[r.gamingMemberId] ?? "Unknown" }))
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
 
+    // An organizer may name themself scorekeeper without playing: offered in that selector only, never as a scorer.
+    const organizerOption = isOrganizer && !registrations.some((r) => r.gamingMemberId === auth.gamingMemberId)
+      ? { gamingMemberId: auth.gamingMemberId, displayName: displayNames[auth.gamingMemberId] ?? "Unknown" }
+      : null;
+
     return NextResponse.json({
+      ...(organizerOption ? { organizerOption } : {}),
       fixture, teamARoster, teamBRoster, checkIns, attestations, evidence, goalEvents, assistEvents, shootout, disputes, finalization,
       eligibleMembers, displayNames,
       ...(matchRecord ? { matchRecord } : {}),
