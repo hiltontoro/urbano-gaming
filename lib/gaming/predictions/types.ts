@@ -111,6 +111,8 @@ export interface VenueRecord {
   longitude: number;
   radiusMeters: number;
   active: boolean;
+  /** One match per time slot at this venue: kickoffs closer than this cannot both be chosen. Absent or null: no rule. */
+  slotMinutes?: number | null;
   createdAt: string;
 }
 
@@ -463,6 +465,20 @@ export class VenueActivationDisabledError extends Error {
   constructor() {
     super("This venue activation is not currently enabled.");
     this.name = "VenueActivationDisabledError";
+  }
+}
+
+export class SlotTakenError extends Error {
+  constructor() {
+    super("You already chose another match at this venue at this time.");
+    this.name = "SlotTakenError";
+  }
+}
+
+export class ReleaseNotAllowedError extends Error {
+  constructor() {
+    super("There is no prediction of yours that can be removed for this match.");
+    this.name = "ReleaseNotAllowedError";
   }
 }
 

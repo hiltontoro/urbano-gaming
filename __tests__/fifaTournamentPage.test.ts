@@ -8,7 +8,7 @@ const NASTY = '<img src=x onerror="window.pwned=1">';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 async function open(answers: Record<string, unknown>, token: string | null = "t") {
-  const dom = new JSDOM('<button id="btn-signin"></button><p id="signin-status"></p><a id="account-link"></a><p id="pt-status"></p><div id="pt-root"></div>', {
+  const dom = new JSDOM('<button id="btn-signin"></button><p id="signin-status"></p><a id="account-link"></a><p id="pt-status"></p><div id="pt-root"></div><div id="ff-gamertag"></div>', {
     url: "https://gaming.urbanohn.com/fifa-torneo.html?codigo=ABC234", runScripts: "outside-only",
   });
   const w = dom.window as any;

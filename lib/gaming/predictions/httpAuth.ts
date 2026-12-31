@@ -19,6 +19,8 @@ import {
   VenueActivationMatchMismatchError,
   VenueActivationDisabledError,
   VenueActivationImmutableError,
+  SlotTakenError,
+  ReleaseNotAllowedError,
   GeoNotEligibleError,
   GeoUnavailableError,
   InvalidPredictionScoreError,
@@ -90,6 +92,8 @@ export function statusForPredictionsError(err: unknown): number | null {
     err instanceof VenueActivationDisabledError ||
     err instanceof VenueActivationMatchMismatchError ||
     err instanceof VenueActivationImmutableError ||
+    err instanceof SlotTakenError ||
+    err instanceof ReleaseNotAllowedError ||
     err instanceof NotACorrectionError ||
     err instanceof SupersededResultNotFinalizedError ||
     err instanceof QualificationSupersededError ||
