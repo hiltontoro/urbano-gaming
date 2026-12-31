@@ -30,7 +30,7 @@
   };
 
   /** read(): Promise<answer|null>. write(payload, what): Promise<answer|null>; null means the screen moved on. */
-  function mount({ read, write }) {
+  function mount({ read, write, onCount }) {
     const box = node("section", null, { id: "organizers", class: "card", "aria-labelledby": "organizers-title" });
     const status = node("p", "", { id: "organizers-status", class: "muted", role: "status", "aria-live": "polite", tabindex: "-1" });
     const requests = node("ul", null, { id: "organizers-requests", class: "applications" });
@@ -72,6 +72,7 @@
     const empty = (text) => node("li", text, { class: "muted" });
 
     function paint(data) {
+      if (onCount) onCount(data.requests.length);
       requests.replaceChildren(...(data.requests.length ? data.requests.map(requestRow) : [empty("No hay pedidos.")]));
       people.replaceChildren(...(data.organizers.length ? data.organizers.map(personRow) : [empty("Nadie tiene permiso todavía.")]));
       tournaments.replaceChildren(...(data.tournaments.length ? data.tournaments.map(tournamentRow) : [empty("No hay torneos.")]));

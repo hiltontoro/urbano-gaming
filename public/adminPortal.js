@@ -590,7 +590,11 @@
 
     const ORGANIZERS_PATH = "/api/gaming/organizers/admin";
     if (canWrite && typeof OrganizersAdmin !== "undefined") {
+      const tabButton = node("button", "Organizadores", { type: "button", id: "tab-organizers" });
       const organizers = OrganizersAdmin.mount({
+        onCount: (waiting) => {
+          tabButton.textContent = waiting ? "Organizadores (" + waiting + ")" : "Organizadores";
+        },
         read: async () => {
           const answer = await requestAs(userId, ORGANIZERS_PATH, mine);
           if (answer === STALE) return null;
@@ -616,7 +620,6 @@
         },
       });
       const item = node("li");
-      const tabButton = node("button", "Organizadores", { type: "button", id: "tab-organizers" });
       tabButton.addEventListener("click", () => {
         open("organizers");
         organizers.load();
@@ -625,6 +628,7 @@
       list.insertBefore(item, links.get("poker").parentElement);
       links.set("organizers", tabButton);
       panels.set("organizers", organizers.box);
+      organizers.load(); // so the tab says how many are waiting before anyone opens it
     }
 
     // ---- URBANO Score ------------------------------------------------------------------------------------------------------------

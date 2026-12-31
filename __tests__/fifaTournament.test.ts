@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bracketOrder, buildBracket } from "../lib/gaming/fifa/bracket";
 import {
+  cancelOwnFifaTournament,
   createFifaTournament,
   decideFifaRequest,
   fifaAgenda,
@@ -73,6 +74,20 @@ describe("fifa tournament", () => {
     const view = await viewFifaTournament(repo, code, asHost);
     expect(view.winnerName).toBe("Player 1");
     expect(view.rounds!.map((r) => r.length)).toEqual([4, 2, 1]);
+  });
+
+  it("lets only its organizer cancel it, with a reason, until there is a champion", async () => {
+    const { repo, code } = await tournament(2);
+    await expect(cancelOwnFifaTournament(repo, code, "someone-else", "no")).rejects.toMatchObject({ name: "FifaAccessDeniedError" });
+    await expect(cancelOwnFifaTournament(repo, code, HOST, "  ")).rejects.toThrow("Write the reason");
+    await cancelOwnFifaTournament(repo, code, HOST, "  Se cayó el local  ");
+    expect(await viewFifaTournament(repo, code, asHost)).toMatchObject({ status: "CANCELLED", cancelReason: "Se cayó el local" });
+    await expect(drawFifaTournament(repo, code, HOST, { pick: identity })).rejects.toMatchObject({ name: "FifaCancelledError" });
+
+    const done = await tournament(2);
+    await drawFifaTournament(done.repo, done.code, HOST, { pick: identity });
+    await recordFifaResult(done.repo, done.code, HOST, { round: 1, match: 1, goalsA: 2, goalsB: 0 });
+    await expect(cancelOwnFifaTournament(done.repo, done.code, HOST, "tarde")).rejects.toThrow("stays finished");
   });
 
   it("needs deciding penalties on a level score", async () => {
