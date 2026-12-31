@@ -42,17 +42,17 @@
   var field = el("div", { class: "field" });
   var input = el("input", { id: "c-start", type: "datetime-local" });
   field.style.flexBasis = "100%";
-  var help = el("p", {}, say("At least 24 hours from now and at most two weeks ahead."));
+  var help = el("p", { class: "msg" }, say("At least 24 hours from now and at most two weeks ahead."));
   field.append(el("label", { for: "c-start" }, say("When does it start?")), el("br"), input, help);
   var early = el("div", { id: "c-early" });
   early.hidden = true;
-  var ask = el("button", { type: "button", id: "btn-early" }, say("Request immediate access"));
+  var ask = el("button", { type: "button", id: "btn-early", class: "secondary" }, say("Request immediate access"));
   var asked = el("p", { class: "msg", role: "status" });
-  early.append(el("p", {}, say("Starting in less than 24 hours needs URBANO's approval, with an extra fee.")), ask, asked);
+  early.append(el("p", { class: "note" }, say("Starting in less than 24 hours needs URBANO's approval, with an extra fee.")), ask, asked);
   var mine = el("div", { id: "c-early-mine" });
   create.parentNode.insertBefore(field, create);
-  var after = create.parentNode.nextSibling;
-  [early, mine].forEach(function (node) { create.parentNode.parentNode.insertBefore(node, after); });
+  // Under the form's own summary and message, so both stay next to the button they speak about.
+  section.append(early, mine);
 
   function kind() { return type.value === "FIFA" ? "VIRTUAL" : "IN_PERSON"; }
   function value() {
@@ -76,7 +76,7 @@
     var words = { PENDING: "Waiting for URBANO", APPROVED: "Approved: create it now", REJECTED: "Not approved" };
     response.json.requests
       .filter(function (r) { return words[r.status] && new Date(r.startsAt).getTime() > Date.now(); })
-      .forEach(function (r) { mine.appendChild(el("p", {}, r.name + " · " + dateText(r.startsAt) + " · " + say(words[r.status]))); });
+      .forEach(function (r) { mine.appendChild(el("p", { class: "msg" }, r.name + " · " + dateText(r.startsAt) + " · " + say(words[r.status]))); });
   }
 
   ask.addEventListener("click", async function () {
@@ -89,7 +89,7 @@
     ask.disabled = false;
     asked.textContent = say(response.status === 201
       ? "Request sent. URBANO will answer it, and you will see it here."
-      : "Could not send the request. Try again.");
+      : (response.status === 400 && response.json && response.json.error) || "Could not send the request. Try again.");
     if (response.status === 201) showRequests();
   });
 

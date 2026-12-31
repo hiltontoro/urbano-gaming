@@ -726,6 +726,11 @@ async function renderCompetitionDetail(competitionId, competitionCode, teamId) {
   const showStage = (stage) => { if (competition.state !== "CANCELLED_WITHOUT_CHAMPION" && competition.state !== "COMPLETE") statePill.textContent = STAGE_LABEL[stage]; };
   if (usesEntries) showStage(registrationState.phase);
   if (competition.cancelledReason) headerCard.querySelector(".cancelled-reason").textContent = competition.cancelledReason;
+  if (competition.startsAt && competition.state !== "COMPLETE" && competition.state !== "CANCELLED_WITHOUT_CHAMPION") {
+    const starts = el(`<p class="competition-starts"></p>`);
+    starts.textContent = say("Starts") + ": " + new Date(competition.startsAt).toLocaleString(document.documentElement.lang === "en" ? "en-US" : "es-HN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+    headerCard.appendChild(starts);
+  }
   wrap.appendChild(headerCard);
 
   // --- Tournament plan change (UG-CR-GATE-SSS-014) — contextual to THIS one addressed competition. The card is asked for only when the server's view of this competition

@@ -484,6 +484,8 @@
     drawn = next;
     rootBox.replaceChildren();
     var view = response.json;
+    // A cancelled tournament asks nothing of the player.
+    doc.getElementById("ff-gamertag").hidden = view.status === "CANCELLED";
     playerCard(view);
     if (view.status === "REGISTRATION") {
       if (view.organizer) registrationCards(view);
