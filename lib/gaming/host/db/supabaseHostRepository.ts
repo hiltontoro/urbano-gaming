@@ -104,18 +104,24 @@ export class SupabaseHostRepository implements HostRepository {
     });
   }
 
+  /** The read functions predate the kind, so it is read beside them. */
+  private async kindsByCode(codes: string[]): Promise<Map<string, "VIRTUAL" | "IN_PERSON">> {
+    if (codes.length === 0) return new Map();
+    const { data, error } = await this.client.from("competition_host_applications").select("public_code, organizer_kind").in("public_code", codes);
+    if (error) throw translateError(error);
+    return new Map((data ?? []).map((row: any) => [row.public_code, row.organizer_kind]));
+  }
+
   async submitApplication(gamingMemberId: string, input: HostApplicationInput): Promise<SubmitHostApplicationResult> {
-    const { data, error } = await this.client.rpc("submit_host_application_atomically", {
+    const { data, error } = await this.client.rpc("submit_organizer_application_atomically", {
       p_gaming_member_id: gamingMemberId,
+      p_kind: input.organizerKind,
       p_venue_name: input.venueName,
       p_city_area: input.cityArea,
       p_playing_fields: input.playingFields,
       p_venue_description: input.venueDescription,
       p_expected_window: input.expectedWindow,
       p_expected_team_count: input.expectedTeamCount,
-      p_confirm_all_adults: input.confirmAllAdults,
-      p_confirm_independent_scorekeepers: input.confirmIndependentScorekeepers,
-      p_confirm_pilot_exclusions: input.confirmPilotExclusions,
       p_contact_name: input.contactName,
       p_contact_phone: input.contactPhone,
       p_contact_email: input.contactEmail,
@@ -123,7 +129,7 @@ export class SupabaseHostRepository implements HostRepository {
     });
     if (error) throw translateError(error);
     const row = firstRow<any>(data);
-    if (!row) throw new Error("submit_host_application_atomically returned no row.");
+    if (!row) throw new Error("submit_organizer_application_atomically returned no row.");
     return { publicCode: row.public_code, state: "PENDING", submittedAt: row.submitted_at };
   }
 
@@ -143,7 +149,9 @@ export class SupabaseHostRepository implements HostRepository {
     if (error) throw translateError(error);
     const row = firstRow<any>(data);
     if (!row) return null;
+    const kinds = await this.kindsByCode([row.public_code]);
     return {
+      organizerKind: kinds.get(row.public_code) ?? "IN_PERSON",
       publicCode: row.public_code,
       state: row.state,
       venueName: row.venue_name,
@@ -172,7 +180,9 @@ export class SupabaseHostRepository implements HostRepository {
       p_view: view,
     });
     if (error) throw translateError(error);
+    const kinds = await this.kindsByCode(((data ?? []) as any[]).map((row) => row.public_code));
     return ((data ?? []) as any[]).map((row) => ({
+      organizerKind: kinds.get(row.public_code) ?? "IN_PERSON",
       publicCode: row.public_code,
       state: row.state,
       applicantDisplayName: row.applicant_display_name,

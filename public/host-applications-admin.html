@@ -126,7 +126,7 @@
 <main class="content" id="main">
   <p class="portal-eyebrow">Competitions</p>
   <h1 id="page-title" tabindex="-1">Host applications</h1>
-  <p>Review applications from people who want to host a private pilot competition. Approving lets the applicant create one pilot; you can revoke that access later.</p>
+  <p>Review applications from people who want to organize tournaments. Approving gives the permission they asked for, in person or virtual; you can revoke that access later.</p>
   <p class="msg" id="page-status" role="status" aria-live="polite"></p>
   <div id="app" aria-busy="true"><div class="empty-state">Loading…</div></div>
 </main>
@@ -228,7 +228,7 @@ function fact(dl, term, value, wide) {
 }
 
 function accessSummary(a) {
-  if (a.capabilityState === "AVAILABLE") return say("Hosting access is available. The pilot has not been created yet.");
+  if (a.capabilityState === "AVAILABLE") return say("This organizer can create tournaments.");
   if (a.capabilityState === "CONSUMED") {
     const label = a.competitionState ? (COMPETITION_STATE_LABEL[a.competitionState] || "") : "";
     return say("Pilot created{0}{1}.", (a.competitionName ? ": " + a.competitionName : ""), (label ? " (" + label + ")" : ""));
@@ -254,7 +254,7 @@ function renderApplication(a, reload) {
   const whoId = "who-" + (++cardCounter);
   card.querySelector(".who").id = whoId;
   card.setAttribute("aria-labelledby", whoId);
-  card.querySelector(".where").textContent = a.venueName + " — " + a.cityArea;
+  card.querySelector(".where").textContent = [a.organizerKind === "VIRTUAL" ? say("Virtual") : say("In person"), a.venueName, a.cityArea].filter(Boolean).join(" — ");
   const pill = card.querySelector(".status-pill");
   pill.textContent = STATE_LABEL[a.state] || a.state;
   if (STATE_CLASS[a.state]) pill.classList.add(STATE_CLASS[a.state]);
@@ -264,9 +264,9 @@ function renderApplication(a, reload) {
   fact(facts, say("Person responsible"), a.contactName || say("Not provided"));
   fact(facts, say("Phone number"), a.contactPhone || say("Not provided"));
   fact(facts, say("Contact email"), a.contactEmail || say("Not provided"));
-  fact(facts, say("Venue address"), a.venueAddress || say("Not provided"));
-  fact(facts, say("Playing fields"), String(a.playingFields));
-  fact(facts, say("Teams expected"), String(a.expectedTeamCount));
+  if (a.organizerKind !== "VIRTUAL") fact(facts, say("Venue address"), a.venueAddress || say("Not provided"));
+  if (a.playingFields) fact(facts, say("Playing fields"), String(a.playingFields));
+  if (a.expectedTeamCount) fact(facts, say("Teams expected"), String(a.expectedTeamCount));
   fact(facts, say("Expected date or window"), a.expectedWindow);
   fact(facts, say("Submitted"), formatDateTime(a.submittedAt));
   fact(facts, say("Venue and tournament experience"), a.venueDescription, true);
@@ -376,7 +376,7 @@ function renderApplication(a, reload) {
     actions.appendChild(reject);
     approve.addEventListener("click", () => openPanel(approve, {
       label: say("Confirm approval"),
-      prompt: say("Approve this application? The applicant will be able to create one private pilot competition."),
+      prompt: say("Approve this application? The applicant will be able to create and run their own tournaments."),
       confirmText: say("Yes, approve"),
       path: "/api/gaming/host/review/" + encodeURIComponent(code) + "/decide",
       body: () => ({ decision: "APPROVE" }),
@@ -399,7 +399,7 @@ function renderApplication(a, reload) {
     actions.appendChild(revoke);
     revoke.addEventListener("click", () => openPanel(revoke, {
       label: say("Confirm revocation"),
-      prompt: say("Revoke this host's access? They will no longer be able to administer their pilot or create one. Every record is kept."),
+      prompt: say("Revoke this organizer's access? They will no longer be able to create tournaments. Every record is kept."),
       reasonLabel: say("Internal reason (required)"),
       confirmText: say("Yes, revoke access"),
       danger: true,

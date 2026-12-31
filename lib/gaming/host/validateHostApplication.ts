@@ -69,31 +69,28 @@ function wholeNumber(value: unknown, field: keyof typeof HOST_APPLICATION_LIMITS
 /**
  * Validates an untrusted submission and returns the normalized input. Anything
  * not on this list is ignored: the only fields collected are the ones needed to
- * evaluate a pilot and to reach the applicant (no identity documents, finances or rosters).
- * All three confirmations must be exactly true.
+ * evaluate an organizer and to reach the applicant (no identity documents, finances or rosters).
+ * A virtual organizer is not asked about a venue.
  */
 export function validateHostApplication(raw: unknown): HostApplicationInput {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw new InvalidHostApplicationError("application");
   }
   const r = raw as Record<string, unknown>;
-  const input: HostApplicationInput = {
-    venueName: text(r.venueName, "venueName"),
+  const organizerKind = r.organizerKind === undefined ? "IN_PERSON" : r.organizerKind;
+  if (organizerKind !== "VIRTUAL" && organizerKind !== "IN_PERSON") throw new InvalidHostApplicationError("organizerKind");
+  const inPerson = organizerKind === "IN_PERSON";
+  return {
+    organizerKind,
+    venueName: inPerson ? text(r.venueName, "venueName") : null,
     cityArea: text(r.cityArea, "cityArea"),
-    playingFields: wholeNumber(r.playingFields, "playingFields"),
+    playingFields: inPerson ? wholeNumber(r.playingFields, "playingFields") : null,
     venueDescription: text(r.venueDescription, "venueDescription", true),
-    expectedWindow: text(r.expectedWindow, "expectedWindow"),
-    expectedTeamCount: wholeNumber(r.expectedTeamCount, "expectedTeamCount"),
-    confirmAllAdults: r.confirmAllAdults === true,
-    confirmIndependentScorekeepers: r.confirmIndependentScorekeepers === true,
-    confirmPilotExclusions: r.confirmPilotExclusions === true,
+    expectedWindow: inPerson ? text(r.expectedWindow, "expectedWindow") : null,
+    expectedTeamCount: inPerson ? wholeNumber(r.expectedTeamCount, "expectedTeamCount") : null,
     contactName: text(r.contactName, "contactName"),
     contactPhone: phone(r.contactPhone),
     contactEmail: email(r.contactEmail),
-    venueAddress: text(r.venueAddress, "venueAddress"),
+    venueAddress: inPerson ? text(r.venueAddress, "venueAddress") : null,
   };
-  if (!input.confirmAllAdults || !input.confirmIndependentScorekeepers || !input.confirmPilotExclusions) {
-    throw new InvalidHostApplicationError("confirmations");
-  }
-  return input;
 }
