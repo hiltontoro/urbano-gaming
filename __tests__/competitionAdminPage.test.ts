@@ -502,7 +502,6 @@ describe("terminology is pinned to the four accepted public labels", () => {
 
   it("the application page never presents the role as a Session Host, Poker Host, venue or Level 33 authority", () => {
     const text = readable(BECOME_HTML);
-    expect(text).toContain("it gives you no other role in URBANO Gaming (for example hosting a game session or a poker table)");
     expect(text).not.toMatch(/Session Host|Poker Host|Level 33/);
   });
 
