@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { registerForCompetition } from "@/lib/gaming/competitions/registerForCompetition";
+import { OPERATOR_DOES_NOT_PLAY, operatorMayNotPlay } from "@/lib/gaming/organizers/build";
 
 /** POST /api/gaming/competitions/[competitionId]/register — REGISTER_FOR_COMPETITION. isAdultSelfAttested is synthetic self-attestation only. */
 export async function POST(request: Request, { params }: { params: { competitionId: string } }) {
@@ -13,6 +14,8 @@ export async function POST(request: Request, { params }: { params: { competition
   }
   const auth = await requireGamingMember(request, credentials);
   if ("errorResponse" in auth) return auth.errorResponse;
+
+  if (await operatorMayNotPlay(credentials, auth.gamingMemberId)) return NextResponse.json({ error: OPERATOR_DOES_NOT_PLAY }, { status: 403 });
 
   let body: Record<string, unknown> = {};
   try {

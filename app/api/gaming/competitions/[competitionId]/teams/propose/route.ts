@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { proposeCompetitionTeam } from "@/lib/gaming/competitions/proposeCompetitionTeam";
 import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
+import { OPERATOR_DOES_NOT_PLAY, operatorMayNotPlay } from "@/lib/gaming/organizers/build";
 
 /**
  * POST /api/gaming/competitions/[competitionId]/teams/propose —
@@ -22,6 +23,8 @@ export async function POST(request: Request, { params }: { params: { competition
   }
   const auth = await requireGamingMember(request, credentials);
   if ("errorResponse" in auth) return auth.errorResponse;
+
+  if (await operatorMayNotPlay(credentials, auth.gamingMemberId)) return NextResponse.json({ error: OPERATOR_DOES_NOT_PLAY }, { status: 403 });
 
   let body: Record<string, unknown>;
   try {

@@ -6,6 +6,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoom, joinRoom, type PartyHttpEnv } from "@/lib/party/http/handlers";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), join: vi.fn(), voter: vi.fn(), competitions: { create: vi.fn(), add: vi.fn(), propose: vi.fn(), host: vi.fn() } }));
+// The administration-account lookup is covered in operatorAccount.test.ts; these callers are ordinary members.
+vi.mock("@/lib/gaming/organizers/build", async (original) => ({ ...(await original<typeof import("@/lib/gaming/organizers/build")>()), operatorMayNotPlay: async () => false }));
 vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
 vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({ SupabaseGamingRepository: class {} }));
 vi.mock("@/lib/session/joinSession", () => ({ joinSession: h.join }));
