@@ -19,6 +19,8 @@ import { NextResponse } from "next/server";
  * UG-CR-GATE-CFM-012 adds B13: the member's own offer inbox (GET), derived from the verified member alone and projected field by field.
  */
 
+// The administration-account lookup is covered in operatorAccount.test.ts; these callers are ordinary members.
+vi.mock("@/lib/gaming/organizers/build", async (original) => ({ ...(await original<typeof import("@/lib/gaming/organizers/build")>()), operatorMayNotPlay: async () => false }));
 vi.mock("@/lib/gaming/competitions/httpAuth", async () => {
   const actual = await vi.importActual<typeof import("../lib/gaming/competitions/httpAuth")>("../lib/gaming/competitions/httpAuth");
   return {

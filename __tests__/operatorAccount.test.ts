@@ -3,6 +3,9 @@ import { JSDOM, VirtualConsole } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { SupabaseAuthorityRepository } from "../lib/gaming/authority/db/supabaseAuthorityRepository";
 import { operatorMayNotPlay } from "../lib/gaming/organizers/build";
+import * as httpAuth from "../lib/gaming/competitions/httpAuth";
+import { handleCreateTeam } from "../lib/gaming/competitions/lifetimeHttp";
+import { handleDecideLeadership, handleDecideMembership, handleProposeMembership } from "../lib/gaming/competitions/lifetimeMembershipHttp";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -60,5 +63,24 @@ describe("who the server refuses as a player", () => {
     expect(await operatorMayNotPlay(credentials, "someone")).toBe(false);
     expect(lookup).toHaveBeenCalledWith("urbano", "OPERATIONAL");
     lookup.mockRestore();
+  });
+});
+
+describe("permanent teams", () => {
+  it("refuses URBANO creating one, asking into one and accepting an invitation, before anything is written", async () => {
+    vi.spyOn(httpAuth, "requireCompetitionsSchemaReady").mockReturnValue(null as never);
+    vi.spyOn(httpAuth, "getSupabaseCredentials").mockReturnValue({ url: "http://127.0.0.1:1", serviceKey: "test" });
+    vi.spyOn(httpAuth, "requireGamingMember").mockResolvedValue({ gamingMemberId: "11111111-1111-4111-8111-111111111111" } as never);
+    vi.spyOn(SupabaseAuthorityRepository.prototype, "hasActiveAuthority").mockResolvedValue(true);
+    const id = "22222222-2222-4222-8222-222222222222";
+    const post = (body: unknown) => new Request("http://x/t", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const answers = [
+      await handleCreateTeam(post({ name: "Los Admin" })),
+      await handleProposeMembership(post({ gamingMemberId: id }), id),
+      await handleDecideMembership(post({ decision: "ACCEPT" }), id),
+      await handleDecideLeadership(post({ decision: "ACCEPT" }), id),
+    ];
+    expect(answers.map((a) => a.status)).toEqual([403, 403, 403, 403]);
+    vi.restoreAllMocks();
   });
 });

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSupabaseCredentials, requireCompetitionsSchemaReady, requireGamingMember } from "./httpAuth";
 import { SupabaseLifetimeTeamsRepository } from "./db/supabaseLifetimeTeamsRepository";
+import { OPERATOR_DOES_NOT_PLAY, operatorMayNotPlay } from "../organizers/build";
 import { LifetimeTeamError, createLifetimeTeam, checkLifetimeTeamName, disbandLifetimeTeam, normalizeLifetimeTeamName, requireUuid, type LifetimeProblem } from "./lifetimeTeams";
 
 /**
@@ -200,6 +201,7 @@ export async function handleCreateTeam(request: Request): Promise<Response> {
     const parsed = await readCreateBody(request);
     if ("response" in parsed) return parsed.response;
     const name = normalizeLifetimeTeamName(parsed.name); // an invalid name is refused here, before any repository exists
+    if (await operatorMayNotPlay(opened.credentials, opened.gamingMemberId)) return respond({ error: OPERATOR_DOES_NOT_PLAY }, 403);
     const created = await createLifetimeTeam(repositoryFor(opened.credentials), opened.gamingMemberId, name);
     return respond({ team: { lifetimeTeamId: created.lifetimeTeamId, publicCode: created.publicCode, createdAt: created.createdAt } }, 201);
   } catch (err) {
