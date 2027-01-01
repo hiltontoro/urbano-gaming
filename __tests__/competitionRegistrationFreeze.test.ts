@@ -5,6 +5,8 @@ import { openAdminPage, openMemberPage } from "./helpers/competitionAdminPageHar
 
 // Mocks the ONE module boundary between a route and the outside world (credentials, repository construction, caller identity), exactly as
 // competitions.test.ts does; statusForCompetitionsError and the schema-ready guard keep their REAL implementation.
+// The administration-account lookup is covered in operatorAccount.test.ts; these callers are ordinary members.
+vi.mock("@/lib/gaming/organizers/build", async (original) => ({ ...(await original<typeof import("@/lib/gaming/organizers/build")>()), operatorMayNotPlay: async () => false }));
 vi.mock("@/lib/gaming/competitions/httpAuth", async () => {
   const actual = await vi.importActual<typeof import("../lib/gaming/competitions/httpAuth")>("../lib/gaming/competitions/httpAuth");
   return {

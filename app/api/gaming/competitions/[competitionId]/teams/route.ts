@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabaseCredentials, buildCompetitionsRepo, requireGamingMember, statusForCompetitionsError, requireCompetitionsSchemaReady } from "@/lib/gaming/competitions/httpAuth";
 import { addCompetitionTeam } from "@/lib/gaming/competitions/addCompetitionTeam";
 import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
+import { OPERATOR_DOES_NOT_PLAY, operatorMayNotPlay } from "@/lib/gaming/organizers/build";
 
 /** POST /api/gaming/competitions/[competitionId]/teams — ADD_COMPETITION_TEAM. Organizer-only, DRAFT-only — enforced inside the RPC. */
 export async function POST(request: Request, { params }: { params: { competitionId: string } }) {
@@ -29,6 +30,8 @@ export async function POST(request: Request, { params }: { params: { competition
   if (hasBlockedWord(name)) {
     return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED" }, { status: 400 });
   }
+
+  if (await operatorMayNotPlay(credentials, captainGamingMemberId)) return NextResponse.json({ error: OPERATOR_DOES_NOT_PLAY }, { status: 403 });
 
   const repo = buildCompetitionsRepo(credentials);
   try {

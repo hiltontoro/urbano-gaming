@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
 import { JSDOM, VirtualConsole } from "jsdom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { SupabaseAuthorityRepository } from "../lib/gaming/authority/db/supabaseAuthorityRepository";
+import { operatorMayNotPlay } from "../lib/gaming/organizers/build";
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -45,5 +47,18 @@ describe("the administration account on the players' pages", () => {
     expect(page.moved).toEqual([]);
     expect(page.link).toEqual(["← Competencias", "/competitions.html"]);
     page.close();
+  });
+});
+
+describe("who the server refuses as a player", () => {
+  it("refuses URBANO, lets anyone else through, and does not block play when the lookup fails", async () => {
+    const credentials = { url: "http://127.0.0.1:1", serviceKey: "test" };
+    const lookup = vi.spyOn(SupabaseAuthorityRepository.prototype, "hasActiveAuthority");
+    lookup.mockResolvedValueOnce(true).mockResolvedValueOnce(false).mockRejectedValueOnce(new Error("down"));
+    expect(await operatorMayNotPlay(credentials, "urbano")).toBe(true);
+    expect(await operatorMayNotPlay(credentials, "someone")).toBe(false);
+    expect(await operatorMayNotPlay(credentials, "someone")).toBe(false);
+    expect(lookup).toHaveBeenCalledWith("urbano", "OPERATIONAL");
+    lookup.mockRestore();
   });
 });
