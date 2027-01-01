@@ -7,7 +7,7 @@ const read = (name: string) => readFileSync(path.join(__dirname, "..", "public",
 const NASTY = '<img src=x onerror="window.pwned=1">';
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-async function open(answers: Record<string, unknown>, token: string | null = "t") {
+async function open(answers: Record<string, unknown>, token: string | null = "t", operator = false) {
   const dom = new JSDOM('<button id="btn-signin"></button><p id="signin-status"></p><a id="account-link"></a><p id="pt-status"></p><div id="pt-root"></div><div id="ff-gamertag"></div>', {
     url: "https://gaming.urbanohn.com/fifa-torneo.html?codigo=ABC234", runScripts: "outside-only",
   });
@@ -20,6 +20,7 @@ async function open(answers: Record<string, unknown>, token: string | null = "t"
     return { status: json ? 200 : 404, json: async () => json ?? {} };
   };
   w.confirm = () => true;
+  w.UrbanoOperator = async () => operator;
   w.eval(read("triviaScreenQr.js"));
   w.eval(read("roomShare.js"));
   w.eval(read("fifa-torneo.js"));
@@ -36,6 +37,14 @@ const view = {
 };
 
 describe("fifa tournament page", () => {
+  it("offers the administration account no way to sign up", async () => {
+    const page = await open({ [VIEW]: { ...view, status: "REGISTRATION", organizer: false, registeredCount: 0, players: [], rounds: null, hasGamertag: true } }, "t", true);
+    expect(page.text()).toContain("cuenta de administración: no participa");
+    expect(page.text()).not.toContain("Inscribirme");
+    expect((page.w.document.getElementById("ff-gamertag") as HTMLElement).hidden).toBe(true);
+    page.w.close();
+  });
+
   it("asks a signed-out visitor to sign in and calls nothing", async () => {
     const page = await open({}, null);
     expect(page.text()).toContain("Iniciá sesión");

@@ -156,6 +156,9 @@ async function read(deps: CanjeDeps, venueIds: string[]): Promise<{ venues: Canj
 }
 
 async function venuesOfMember(deps: CanjeDeps, gamingMemberId: string): Promise<string[]> {
+  if (await deps.canjes.isOperator(gamingMemberId)) {
+    return excludeFixtures(await deps.predictions.listVenues(), "venues", (v) => v.venueId).map((v) => v.venueId);
+  }
   const staff = await deps.canjes.listActiveStaffForMember(gamingMemberId);
   if (staff.length === 0) throw new CanjeError(403, "Esta cuenta no tiene acceso a ningún comercio. Pedilo a URBANO.");
   return [...new Set(staff.map((s) => s.venueId))];

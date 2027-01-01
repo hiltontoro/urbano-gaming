@@ -2,6 +2,8 @@ import type { CanjeRedemption, StaffRecord } from "../types";
 
 /** What the portal stores of its own. Prizes, matches and winners are read from the predictions repository. */
 export interface CanjeRepository {
+  /** URBANO itself: it may work every business. */
+  isOperator(gamingMemberId: string): Promise<boolean>;
   listActiveStaffForMember(gamingMemberId: string): Promise<StaffRecord[]>;
   listActiveStaffForVenues(venueIds: string[]): Promise<StaffRecord[]>;
   /** Returns the staff id; giving an access that is already active changes nothing. */
