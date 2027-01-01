@@ -132,6 +132,14 @@ describe("who may use the portal", () => {
     expect(text).not.toContain("@");
   });
 
+  it("URBANO's own account sees every business and delivers at any of them, with no access row", async () => {
+    const all = await service.portalFor(deps, URBANO);
+    expect(all.map((v) => v.venueId)).toEqual(expect.arrayContaining([venueId, otherVenueId]));
+    const done = await service.redeemByCode(deps, URBANO, { code: prizePublicCode(f.prizeIds.bruno), confirm: true });
+    expect(done.outcome).toBe("REDEEMED");
+    expect(await deps.canjes.listActiveStaffForMember(URBANO)).toEqual([]);
+  });
+
   it("removing the access takes effect on the next request", async () => {
     const [staff] = await deps.canjes.listActiveStaffForMember(EMPLOYEE);
     await service.removeAccess(deps, URBANO, venueId, staff!.staffId);

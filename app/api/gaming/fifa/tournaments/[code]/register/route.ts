@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { leaveFifaTournament, registerForFifaTournament } from "@/lib/gaming/fifa/commands";
 import { fifaFailure, fifaRequest } from "@/lib/gaming/fifa/http";
+import { isUrbanoMember } from "@/lib/gaming/organizers/build";
 
 const PROFILE_NEEDED = { error: "Finish creating your account to sign up.", code: "PROFILE_INCOMPLETE" };
 
@@ -11,6 +12,9 @@ export async function POST(request: Request, { params }: { params: { code: strin
   try {
     const member = await context.member();
     if (!member) return NextResponse.json(PROFILE_NEEDED, { status: 403 });
+    if (await isUrbanoMember(context, member.gamingMemberId)()) {
+      return NextResponse.json({ error: "The administration account does not play in tournaments." }, { status: 403 });
+    }
     const status = await registerForFifaTournament(context.repo, params.code, member);
     return NextResponse.json({ registered: status === "REGISTERED", status });
   } catch (err) {

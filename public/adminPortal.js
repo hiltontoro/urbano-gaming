@@ -1509,7 +1509,9 @@
       if (!writing) loadWinners();
     });
 
+    const asked = window.location.hash.slice(1);
     open("score");
+    if (asked !== "score" && links.has(asked) && !TABS.some((tab) => tab.id === asked && tab.direct)) links.get(asked).click();
     paint();
     byId("gate").hidden = true;
     byId("portal").replaceChildren(nav, ...panels.values());

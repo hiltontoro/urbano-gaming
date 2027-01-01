@@ -7,6 +7,10 @@
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="dark">
 <title>Portal de canjes · URBANO Gaming</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
 <style>
   :root { --bg: #0a0a0a; --card: #141414; --ink: #f5f1e8; --muted: #a9a397; --line: #2a2a2a; --gold: #d4af37; --purple: #7c3aed; --ok: #7bd88f; --bad: #ff8a80; --warn: #ffd37a; }
   * { box-sizing: border-box; }
@@ -16,11 +20,9 @@
   h1 { font-size: 1.9rem; font-weight: 800; letter-spacing: -.015em; line-height: 1.1; margin: 0 0 8px; }
   h2 { font-size: 1.1rem; font-weight: 800; margin: 0 0 6px; }
   .muted { color: var(--muted); font-size: .9rem; margin: 0; }
-  .account { margin-top: 16px; }
-  .account p:empty { display: none; }
-  .account p { margin-top: 8px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; margin: 16px 0; }
-  .card.hero { border-color: rgba(124, 58, 237, .45); box-shadow: 0 0 32px rgba(124, 58, 237, .16); }
+  .back-link { display: inline-block; min-height: 44px; line-height: 44px; color: var(--muted); font-size: .9rem; }
+  #signin-status:empty { display: none; }
+  .card { background: var(--ug-glow-bg), var(--card); border: 1px solid var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); border-radius: 20px; padding: 20px; margin: 16px 0; }
   label { display: block; font-size: .82rem; font-weight: 600; color: var(--muted); margin: 14px 0 6px; }
   input[type="text"], select { width: 100%; font: inherit; font-size: 1rem; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(245, 241, 232, .28); background: var(--bg); color: var(--ink); min-height: 48px; }
   #code { font-family: ui-monospace, Menlo, monospace; font-size: 1.4rem; letter-spacing: 3px; text-align: center; text-transform: uppercase; }
@@ -59,15 +61,28 @@
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 </head>
 <body class="ug-site ug-compact">
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button type="button" class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión</button>
+    </div>
+  </div>
+</header>
 <main>
+  <a class="back-link" id="back" href="/">← URBANO Gaming</a>
   <p class="eyebrow">URBANO Score</p>
   <h1>Portal de canjes</h1>
   <p class="muted">Solo para el personal de comercios autorizados por URBANO.</p>
 
-  <section class="account" aria-label="Cuenta">
-    <button id="signin" type="button">Iniciar sesión</button>
-    <p id="signin-status" class="muted" role="status"></p>
-  </section>
+  <p id="signin-status" class="muted" role="status"></p>
 
   <p id="status" class="msg" role="status" aria-live="polite"></p>
 

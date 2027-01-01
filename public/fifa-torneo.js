@@ -32,6 +32,7 @@
   var visit = 0;
   var drawn = "";
   var busy = false;
+  var operator = false; // the administration account runs tournaments and never signs up for one
 
   function el(tag, attributes, text) {
     var node = doc.createElement(tag);
@@ -145,6 +146,8 @@
     } else if (view.requestStatus === "PENDING") {
       box.appendChild(el("p", {}, "Tu solicitud está enviada. Falta que la confirme quien organiza."));
       button(box, "Cancelar solicitud", function () { change("DELETE"); });
+    } else if (operator) {
+      box.appendChild(el("p", { class: "pt-note" }, "Esta es la cuenta de administración: no participa en torneos."));
     } else if (view.requestStatus === "REJECTED") {
       box.appendChild(el("p", {}, "Quien organiza no aceptó tu solicitud."));
     } else if (view.registeredCount >= view.playerLimit) {
@@ -505,7 +508,7 @@
     rootBox.replaceChildren();
     var view = response.json;
     // A cancelled tournament asks nothing of the player.
-    doc.getElementById("ff-gamertag").hidden = view.status === "CANCELLED";
+    doc.getElementById("ff-gamertag").hidden = view.status === "CANCELLED" || operator;
     playerCard(view);
     if (view.status === "REGISTRATION") {
       if (view.organizer) registrationCards(view);
@@ -528,6 +531,9 @@
     var token = await UrbanoAuth.getAccessToken();
     if (mine !== visit) return;
     if (!token) return signedOut();
+    operator = root.UrbanoOperator ? await root.UrbanoOperator() : false;
+    if (mine !== visit) return;
+    doc.getElementById("ff-gamertag").hidden = operator;
     if (!code) return home();
     rootBox.replaceChildren();
     await refresh(mine);

@@ -197,6 +197,7 @@
       select.value = chosen;
       picker.hidden = !data.venues.length;
       const venue = data.venues.find((v) => v.venueId === chosen);
+      open.setAttribute("href", "/canjes.html" + (venue ? "?comercio=" + encodeURIComponent(venue.venueId) : ""));
       drawStats(venue);
       if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Créalo en Score, al elegir un partido.", { class: "muted" }));
       detail.replaceChildren(wrap("div", "cj-grid", staffSection(venue), defaultsSection(venue), matchSection(venue)));
