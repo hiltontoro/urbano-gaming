@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { playerNameKey } from "../../duel/rules";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
+import { CRUZA_RULES } from "../rules";
 import {
   CruzaError,
   type ComputedTurn,
@@ -108,6 +109,38 @@ export class SupabaseCruzaRepository implements CruzaRepository {
       .maybeSingle();
     if (error) throw error;
     return data ? { roomId: data.cruza_room_id as string, side: data.side as CruzaSide } : null;
+  }
+
+  async findSeatByName(roomCode: string, nameKey: string): Promise<CruzaSeat | null> {
+    const room = await this.client
+      .from("cruza_rooms")
+      .select("cruza_room_id, status, last_activity_at")
+      .eq("room_code", roomCode)
+      .maybeSingle();
+    if (room.error) throw room.error;
+    // The rule of cruza_lock_live_room: a room that is closed, or unused for a day, holds no seats.
+    if (!room.data || room.data.status === "CLOSED") return null;
+    if (Date.parse(room.data.last_activity_at as string) < Date.now() - CRUZA_RULES.idleMs) return null;
+    const { data, error } = await this.client
+      .from("cruza_room_players")
+      .select("cruza_room_id, side")
+      .eq("cruza_room_id", room.data.cruza_room_id as string)
+      .eq("display_name_key", nameKey)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { roomId: data.cruza_room_id as string, side: data.side as CruzaSide } : null;
+  }
+
+  async replaceSeatToken(seat: CruzaSeat, nameKey: string, tokenHash: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("cruza_room_players")
+      .update({ token_hash: tokenHash })
+      .eq("cruza_room_id", seat.roomId)
+      .eq("side", seat.side)
+      .eq("display_name_key", nameKey)
+      .select("side");
+    if (error) throw error;
+    return (data?.length ?? 0) > 0;
   }
 
   async readRoom(roomId: string): Promise<CruzaSnapshot> {

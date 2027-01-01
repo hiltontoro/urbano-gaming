@@ -12,7 +12,7 @@ import { MISTAKE_SECONDS, SUDOKU_LEVELS } from "../lib/sudoku/levels";
 import { MAX_GUESSES, WORD_LENGTH } from "../lib/palabra/types";
 
 /**
- * The (i) of URBANO Palabra, Race, Rutas, Towers, Sumazo, Sudoku, Votaciones and the Duel, and its "how to play" pop-up
+ * The (i) of URBANO Palabra, Race, Rutas, Towers, Sumazo, Sudoku, Votaciones and the Quiz, and its "how to play" pop-up
  * (public/juegosReglas.js, juegosReglas.css).
  *
  * The words are checked against what the games really do: the numbers against the engines, and every button or screen name the
@@ -277,17 +277,34 @@ describe("the words match the games", () => {
     for (const label of quoted(RULES.en.sudoku!)) expect(english, label).toContain(label);
   });
 
-  it("the Duel: questions to choose, seconds each, the written answer and the names it quotes", () => {
+  it("the Quiz: questions to choose, seconds each, the written answer and the names it quotes", () => {
     const text = wordsOf(RULES.es.duelo!);
+    const english = wordsOf(RULES.en.duelo!);
     const counts = DUEL_RULES.questionCounts;
-    expect(text).toContain(`cuántas preguntas: ${counts.slice(0, -1).join(", ")} o ${counts[counts.length - 1]}.`);
+    const [first, last] = [counts.slice(0, -1).join(", "), counts[counts.length - 1]];
+    expect(text).toContain(`cuántas preguntas: ${first} o ${last}.`);
+    expect(english).toContain(`how many questions: ${first} or ${last}.`);
     expect(text).toContain(`${DUEL_RULES.roundMs / 1000} segundos`);
+    expect(english).toContain(`${DUEL_RULES.roundMs / 1000} seconds`);
     expect(text).toContain(`en ${findCategory(MATH_CATEGORY_KEY)!.label} se escribe el número`);
+    expect(english).toContain("in Math you type the number");
     const script = read("public/duelo.js");
-    for (const label of quoted(RULES.es.duelo!)) expect(script, label).toContain(`"${label}"`);
+    expect(script).toContain('matematicas: "Math"'); // what the Quiz page calls that category in English
+    expect(quoted(RULES.en.duelo!)).toHaveLength(quoted(RULES.es.duelo!).length);
+    for (const label of [...quoted(RULES.es.duelo!), ...quoted(RULES.en.duelo!)]) expect(script, label).toContain(`"${label}"`);
   });
 
-  it("the Duel's screens are in Spanish only, so its rules are too", () => {
-    expect(RULES.en.duelo).toBeUndefined();
+  it("the Quiz goes by that name, the one the Home and «Cambiar de juego» use, in both languages", async () => {
+    for (const [lang, start] of [["es", "Cómo se juega"], ["en", "How to play"]] as const) {
+      const p = await page("duelo", { lang });
+      const card = p.doc.createElement("section");
+      card.innerHTML = "<h2>Quiz</h2>";
+      p.doc.body.appendChild(card);
+      p.win.UrbanoJuegoReglas.corner(card, "duelo");
+      card.querySelector<HTMLButtonElement>("button")!.click();
+      expect(titleOf(p)).toBe(`${start} Quiz`);
+      for (const section of RULES[lang].duelo!.sections) for (const line of section.lines) expect(shownText(p)).toContain(line);
+      expect(shownText(p)).not.toMatch(/duelo/i);
+    }
   });
 });

@@ -72,7 +72,7 @@ describe("three-question admin controls",()=>{
     w.syncTierKeyControls();
     expect([...w.document.getElementById("pt-level").options].map((o:any)=>o.value)).toEqual(["1","2","3"]);
     expect(w.document.getElementById("pt-count").hidden).toBe(true);
-    expect(w.document.getElementById("note-tier").textContent).toContain("NOT an automatically won bucket");
+    expect(w.document.getElementById("note-tier").textContent).toContain("NO es un cubetazo ganado automáticamente");
     w.document.getElementById("pt-activation").value="four";w.syncTierKeyControls();
     expect([...w.document.getElementById("pt-level").options].map((o:any)=>o.value)).toEqual(["1","2","3","4"]);
     expect(w.document.getElementById("note-tier").textContent).toBe("Original four-level explanation");dom.window.close();

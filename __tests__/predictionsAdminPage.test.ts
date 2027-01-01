@@ -263,7 +263,7 @@ function statefulServer(opts: { qualifications?: unknown[]; byActivation?: Recor
         switch (server.getMode) {
           case "reject": reply = "reject"; break;
           case "http500": reply = jsonReply(500, { error: "Database unavailable." }); break;
-          case "http403": reply = jsonReply(403, { error: "No admin authority." }); break;
+          case "http403": reply = jsonReply(403, { error: "This account has no administrative access." }); break;
           case "malformed": reply = jsonReply(200, { qualifications: "not-a-list" }); break;
           case "no-body": reply = { status: 200 }; break;
           case "absent": reply = jsonReply(200, { qualifications: snapshot.filter((q) => q.prizeQualificationId !== server.absentId) }); break;
@@ -292,17 +292,17 @@ describe("A. Prizes table", () => {
     const page = await loadPage();
     await loadQualifications(page);
     const headers = [...page.doc.querySelectorAll("#table-qualifications thead th")].map((th) => th.textContent);
-    expect(headers).toEqual(["Player", "Prize", "Status", ""]);
+    expect(headers).toEqual(["Ganador", "Premio", "Estado", ""]);
 
     expect(rowFor(page, "q-pending").textContent).toContain("Maria Lopez");
     expect(rowFor(page, "q-pending").textContent).toContain("Free pitcher");
-    expect(rowFor(page, "q-pending").textContent).toContain("Pending");
-    expect(rowFor(page, "q-redeemed").textContent).toContain("Redeemed");
-    expect(rowFor(page, "q-superseded").textContent).toContain("Superseded");
+    expect(rowFor(page, "q-pending").textContent).toContain("Por entregar");
+    expect(rowFor(page, "q-redeemed").textContent).toContain("Entregado");
+    expect(rowFor(page, "q-superseded").textContent).toContain("Reemplazado");
 
     // null name and null label fall back to the short form of the ids
-    expect(rowFor(page, "q-fallback").textContent).toContain("Member 1a2b3c4d");
-    expect(rowFor(page, "q-fallback").textContent).toContain("Tier 9f8e7d6c");
+    expect(rowFor(page, "q-fallback").textContent).toContain("Miembro 1a2b3c4d");
+    expect(rowFor(page, "q-fallback").textContent).toContain("Premio 9f8e7d6c");
     expect(page.text("#table-qualifications")).not.toMatch(UUID_PATTERN);
     page.close();
   });
@@ -315,18 +315,18 @@ describe("A. Prizes table", () => {
     expect(redeemButton(page, "q-redeemed")).toBeNull();
     expect(redeemButton(page, "q-superseded")).toBeNull();
     expect(page.doc.querySelectorAll("#table-qualifications button")).toHaveLength(2);
-    expect(redeemButton(page, "q-pending")!.textContent).toBe("Mark Redeemed");
+    expect(redeemButton(page, "q-pending")!.textContent).toBe("Marcar entregado");
 
     const order = [...page.doc.querySelectorAll("#table-qualifications tbody tr")].map((tr) => (tr as HTMLElement).dataset.status);
     expect(order).toEqual(["pending", "pending", "redeemed", "superseded"]);
-    expect(page.text("#prizes-summary")).toBe("2 pending, 1 redeemed, 1 superseded.");
+    expect(page.text("#prizes-summary")).toBe("2 por entregar, 1 entregado, 1 reemplazado.");
     page.close();
   });
 
   it("a superseded row that had already been redeemed says so and offers no button", async () => {
     const page = await loadPage({ qualifications: [qual({ prizeQualificationId: "q-both", redeemedAt: "x", supersededAt: "y" })] });
     await loadQualifications(page);
-    expect(rowFor(page, "q-both").textContent).toContain("Superseded (was redeemed)");
+    expect(rowFor(page, "q-both").textContent).toContain("Reemplazado (ya estaba entregado)");
     expect(redeemButton(page, "q-both")).toBeNull();
     page.close();
   });
@@ -382,9 +382,9 @@ describe("A. Prizes table", () => {
     release();
     await page.until(() => redeemButton(page, "q-pending") === null, "the reloaded table");
     expect(page.calls.filter((c) => c.url.startsWith(`${API}/admin/qualifications?`)).length).toBe(loadsBefore + 1);
-    expect(rowFor(page, "q-pending").textContent).toContain("Redeemed");
+    expect(rowFor(page, "q-pending").textContent).toContain("Entregado");
     // wording follows CONFIRMED server success: recorded first, handover only after
-    expect(page.text("#msg-prizes")).toBe('Recorded on the server as redeemed: "Free pitcher for Maria Lopez". You can hand it over now.');
+    expect(page.text("#msg-prizes")).toBe('Registrado en el servidor como entregado: "Free pitcher para Maria Lopez". Ya podés entregarlo.');
     expect(page.doc.getElementById("msg-prizes")!.className).toContain("success");
     page.close();
   });
@@ -395,11 +395,11 @@ describe("A. Prizes table", () => {
     });
     await loadQualifications(page);
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => page.text("#msg-prizes").startsWith("Already redeemed earlier"), "the idempotent message");
+    await page.until(() => page.text("#msg-prizes").startsWith("Ya estaba entregado"), "the idempotent message");
     // the server only knows it was recorded before: the screen must not imply it was (or was not) physically handed over
-    expect(page.text("#msg-prizes")).toMatch(/cannot tell whether it was physically handed over/);
-    expect(page.text("#msg-prizes")).toMatch(/reconcile/i);
-    expect(page.text("#msg-prizes")).not.toMatch(/do NOT hand over again/i);
+    expect(page.text("#msg-prizes")).toMatch(/no puede saber si se entregó en mano/);
+    expect(page.text("#msg-prizes")).toMatch(/aclaralo/i);
+    expect(page.text("#msg-prizes")).not.toMatch(/no (lo )?entregu[eé]s (de nuevo|otra vez)/i);
     expect(page.doc.getElementById("msg-prizes")!.className).toContain("warning");
     expect(page.doc.getElementById("msg-prizes")!.className).not.toContain("success");
     page.close();
@@ -415,11 +415,11 @@ describe("A. Prizes table", () => {
     await page.until(() => page.text("#msg-prizes").length > 0 && !button.disabled, "the failure message");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/finalizer authority/i);
+    expect(message).toMatch(/permiso de finalizador/i);
     if (status === 403) expect(message).toContain("Platform authority CONSEQUENTIAL_FINALIZER required.");
     expect(page.doc.getElementById("msg-prizes")!.className).toContain("error");
     // the row is unchanged and can be retried
-    expect(rowFor(page, "q-pending").textContent).toContain("Pending");
+    expect(rowFor(page, "q-pending").textContent).toContain("Por entregar");
     page.close();
   });
 
@@ -444,8 +444,8 @@ describe("A. Prizes table", () => {
     const page = await loadPage({ respond: (call) => (call.method === "POST" && call.url.endsWith("/redeem") ? "reject" : undefined) });
     await loadQualifications(page);
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /UNKNOWN/.test(page.text("#msg-prizes")), "the unknown-outcome message");
-    expect(page.text("#msg-prizes")).not.toMatch(/not marked redeemed/i);
+    await page.until(() => /SIN CONFIRMAR/.test(page.text("#msg-prizes")), "the unknown-outcome message");
+    expect(page.text("#msg-prizes")).not.toMatch(/no (quedó|se) (marcad|marcó|registr)|no está entregado/i);
     expect(redeemButton(page, "q-pending")).toBeNull();
     page.close();
   });
@@ -454,13 +454,13 @@ describe("A. Prizes table", () => {
     const empty = await loadPage({ qualifications: [] });
     (empty.doc.getElementById("btn-load-qualifications") as HTMLButtonElement).click();
     await empty.until(() => empty.text("#msg-prizes").length > 0, "the empty message");
-    expect(empty.text("#msg-prizes")).toContain("No prize qualifications yet");
+    expect(empty.text("#msg-prizes")).toContain("Todavía no hay ganadores");
     empty.close();
 
-    const denied = await loadPage({ respond: (call) => (call.url.startsWith(`${API}/admin/qualifications?`) ? jsonReply(403, { error: "No admin authority." }) : undefined) });
+    const denied = await loadPage({ respond: (call) => (call.url.startsWith(`${API}/admin/qualifications?`) ? jsonReply(403, { error: "This account has no administrative access." }) : undefined) });
     (denied.doc.getElementById("btn-load-qualifications") as HTMLButtonElement).click();
     await denied.until(() => denied.text("#msg-prizes").length > 0, "the load failure");
-    expect(denied.text("#msg-prizes")).toContain("No admin authority.");
+    expect(denied.text("#msg-prizes")).toContain("Esta cuenta no tiene acceso administrativo.");
     expect(denied.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(0);
     denied.close();
   });
@@ -480,16 +480,16 @@ describe("B. Match classification control", () => {
   it("offers only Official and Trial / test run, with Official preselected for an unclassified match", async () => {
     const page = await loadPage();
     const select = classSelect(page, "m1")!;
-    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([["OFFICIAL", "Official"], ["TRAINING", "Trial / test run"]]);
+    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([["OFFICIAL", "Oficial"], ["TRAINING", "Prueba / ensayo"]]);
     expect(select.value).toBe("OFFICIAL");
-    expect(classCurrent(page, "m1")).toContain("Not set");
+    expect(classCurrent(page, "m1")).toContain("Sin definir");
     expect(page.doc.querySelector('option[value="CASUAL"], option[value="RANKED"]')).toBeNull();
     page.close();
   });
 
   it("shows the current state per match, preselects it, and offers no control for a cancelled match", async () => {
     const page = await loadPage();
-    expect(classCurrent(page, "m3")).toBe("Trial / test run");
+    expect(classCurrent(page, "m3")).toBe("Prueba / ensayo");
     expect(classSelect(page, "m3")!.value).toBe("TRAINING");
     expect(classSelect(page, "m2")).toBeNull();
     expect(page.doc.querySelector('button[data-classification-save="m2"]')).toBeNull();
@@ -499,9 +499,9 @@ describe("B. Match classification control", () => {
   it("explains that predictions open only when the match is classified AND has an enabled venue activation", async () => {
     const page = await loadPage();
     const help = page.text("#classification-help");
-    expect(help).toContain("classified");
-    expect(help).toContain("enabled venue activation");
-    expect(help).toContain("locks");
+    expect(help).toContain("clasificación");
+    expect(help).toContain("activación de sede habilitada");
+    expect(help).toContain("queda fija");
     page.close();
   });
 
@@ -510,14 +510,14 @@ describe("B. Match classification control", () => {
       respond: (call) => (call.method === "PATCH" ? jsonReply(200, { result: { matchId: "m1", activityClassification: "OFFICIAL", locked: false } }) : undefined),
     });
     classSave(page, "m1").click();
-    await page.until(() => classMsg(page, "m1").startsWith("Saved"), "the saved message");
+    await page.until(() => classMsg(page, "m1").startsWith("Guardado"), "the saved message");
 
     expect(patches(page)).toHaveLength(1);
     expect(patches(page)[0].url).toBe(`${API}/admin/matches/m1/activity-classification`);
     expect(patches(page)[0].body).toEqual({ activityClassification: "OFFICIAL" });
     expect(patches(page)[0].headers.authorization).toBe("Bearer stub-token");
-    expect(classCurrent(page, "m1")).toBe("Official");
-    expect(classMsg(page, "m1")).toContain("enabled venue activation");
+    expect(classCurrent(page, "m1")).toBe("Oficial");
+    expect(classMsg(page, "m1")).toContain("activación de sede habilitada");
     page.close();
   });
 
@@ -527,9 +527,9 @@ describe("B. Match classification control", () => {
     });
     classSelect(page, "m1")!.value = "TRAINING";
     classSave(page, "m1").click();
-    await page.until(() => classMsg(page, "m1").startsWith("Saved"), "the saved message");
+    await page.until(() => classMsg(page, "m1").startsWith("Guardado"), "the saved message");
     expect(patches(page)[0].body).toEqual({ activityClassification: "TRAINING" });
-    expect(classCurrent(page, "m1")).toBe("Trial / test run");
+    expect(classCurrent(page, "m1")).toBe("Prueba / ensayo");
     page.close();
   });
 
@@ -538,8 +538,8 @@ describe("B. Match classification control", () => {
     classSave(page, "m1").click();
     await page.until(() => classMsg(page, "m1").length > 0 && !classSave(page, "m1").disabled, "the 403 message");
     expect(classMsg(page, "m1")).toContain("Platform authority CONSEQUENTIAL_FINALIZER is required.");
-    expect(classMsg(page, "m1")).toMatch(/finalizer authority/i);
-    expect(classCurrent(page, "m1")).toContain("Not set");
+    expect(classMsg(page, "m1")).toMatch(/permiso de finalizador/i);
+    expect(classCurrent(page, "m1")).toContain("Sin definir");
     page.close();
   });
 
@@ -549,9 +549,9 @@ describe("B. Match classification control", () => {
     classSelect(page, "m3")!.value = "OFFICIAL";
     classSave(page, "m3").click();
     await page.until(() => classMsg(page, "m3").length > 0 && !classSave(page, "m3").disabled, "the 409 message");
-    expect(classMsg(page, "m3")).toBe(lockedMessage);
+    expect(classMsg(page, "m3")).toBe("Este partido ya tiene pronósticos o un resultado, así que su clasificación no puede cambiar.");
     expect(page.doc.querySelector('[data-classification-msg="m3"]')!.className).toContain("error");
-    expect(classCurrent(page, "m3")).toBe("Trial / test run");
+    expect(classCurrent(page, "m3")).toBe("Prueba / ensayo");
     page.close();
   });
 
@@ -575,6 +575,38 @@ describe("B. Match classification control", () => {
   });
 });
 
+// The server's refusals are English API text. The page shows the ones it knows in Spanish, whether they come capitalised from the
+// server's checks or in lower case from the database, and shows any other one exactly as it was sent.
+describe("B2. Server refusals are read in Spanish", () => {
+  const refusalFor = async (error: string) => {
+    const page = await loadPage({ respond: (call) => (call.method === "PATCH" ? jsonReply(409, { error }) : undefined) });
+    classSave(page, "m1").click();
+    await page.until(() => classMsg(page, "m1").length > 0 && !classSave(page, "m1").disabled, "the refusal");
+    const shown = classMsg(page, "m1");
+    page.close();
+    return shown;
+  };
+
+  it.each([
+    [
+      "The result changed since you loaded it (it was saved, finalized or corrected). Reload before saving.",
+      "El resultado cambió desde que lo cargaste (se guardó, finalizó o corrigió). Cargalo de nuevo antes de guardar.",
+    ],
+    ["Every goal scorer must be a player on one of this match's two teams.", "Cada goleador tiene que ser de uno de los dos equipos del partido."],
+    ["an NBA result has no goal events", "Un resultado de la NBA no lleva goles."],
+    ["goal event 2 is not by a player on one of this match's two teams", "El gol 2 no es de un jugador de los equipos del partido."],
+    ["regulation-time goal events credit 1 home and 0 away, but the score is 2-0", "Los goles de tiempo reglamentario dan 1 al local y 0 al visitante, pero el marcador es 2-0."],
+    ["This action requires PRODUCT_GOVERNANCE authority.", "Esta acción necesita permiso de gobierno del producto."],
+  ])("says %j in Spanish", async (english, spanish) => {
+    expect(await refusalFor(english)).toBe(spanish);
+  });
+
+  it("shows a refusal it does not know exactly as sent, so nothing is lost or guessed", async () => {
+    const unknown = "Goal event 3 broke a rule this page has never heard of.";
+    expect(await refusalFor(unknown)).toBe(unknown);
+  });
+});
+
 // ---------------------------------------------------------------------------------------------------------------------------------
 // C. Roster paste
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -582,7 +614,7 @@ describe("B. Match classification control", () => {
 const playerPosts = (page: Page, teamId = "team-a") => page.calls.filter((c) => c.method === "POST" && c.url === `${API}/admin/teams/${teamId}/players`);
 const bulkText = (page: Page) => (page.doc.getElementById("msg-bulk")!.textContent ?? "").trim();
 
-async function paste(page: Page, text: string, settledWhen = () => (page.doc.getElementById("btn-create-players") as HTMLButtonElement).disabled === false && bulkText(page).length > 0 && !bulkText(page).startsWith("Adding")) {
+async function paste(page: Page, text: string, settledWhen = () => (page.doc.getElementById("btn-create-players") as HTMLButtonElement).disabled === false && bulkText(page).length > 0 && !bulkText(page).startsWith("Agregando")) {
   (page.doc.getElementById("p-bulk") as HTMLTextAreaElement).value = text;
   (page.doc.getElementById("btn-create-players") as HTMLButtonElement).click();
   await page.until(settledWhen, "the paste to finish");
@@ -640,7 +672,7 @@ describe("C. Roster paste", () => {
 
     expect(playerPosts(page).map((c) => c.body)).toEqual([{ name: "Carla Gómez" }, { name: "Diego Ruiz" }, { name: "Eva Pardo" }]);
     expect(maxInFlight).toBe(1);
-    expect(bulkText(page)).toBe("Alpha FC: Added 3, Skipped 0 (already on roster), Failed 0.");
+    expect(bulkText(page)).toBe("Alpha FC: agregados 3, saltados 0 (ya en el plantel), fallidos 0.");
     expect(page.doc.getElementById("msg-bulk")!.className).toContain("success");
     expect((page.doc.getElementById("p-bulk") as HTMLTextAreaElement).value).toBe("");
     page.close();
@@ -652,9 +684,9 @@ describe("C. Roster paste", () => {
 
     expect(playerPosts(page).map((c) => c.body)).toEqual([{ name: "New Guy" }]);
     const text = bulkText(page);
-    expect(text).toContain("Alpha FC: Added 1, Skipped 1 (already on roster), Failed 0.");
-    expect(text).toContain("1 repeated name(s) in the paste were ignored.");
-    expect(text).toContain("deactivated");
+    expect(text).toContain("Alpha FC: agregados 1, saltados 1 (ya en el plantel), fallidos 0.");
+    expect(text).toContain("Nombres repetidos en lo que pegaste, ignorados: 1.");
+    expect(text).toContain("desactivados");
     expect(text).toContain("Bob Stone");
     expect(page.doc.getElementById("msg-bulk")!.className).toContain("warning");
     page.close();
@@ -669,7 +701,7 @@ describe("C. Roster paste", () => {
 
     expect(playerPosts(page, "team-b").map((c) => c.body)).toEqual([{ name: "Ana Díaz" }]);
     expect(playerPosts(page, "team-a")).toHaveLength(0);
-    expect(bulkText(page)).toContain("Beta FC: Added 1");
+    expect(bulkText(page)).toContain("Beta FC: agregados 1");
     // the roster was re-read, and the admin is still on Beta FC (not flipped back to the first team)
     expect(page.calls.filter((c) => c.method === "GET" && c.url === `${API}/admin/teams/team-b/players`).length).toBeGreaterThan(rosterLoadsBefore);
     expect((page.doc.getElementById("p-team") as HTMLSelectElement).value).toBe("team-b");
@@ -681,8 +713,8 @@ describe("C. Roster paste", () => {
     await paste(page, Array.from({ length: 65 }, (_, i) => `${i + 1}. Player ${i + 1}`).join("\n"));
 
     expect(playerPosts(page)).toHaveLength(60);
-    expect(bulkText(page)).toContain("Added 60, Skipped 0 (already on roster), Failed 0.");
-    expect(bulkText(page)).toContain("5 more name(s) beyond the 60-name limit were not processed");
+    expect(bulkText(page)).toContain("agregados 60, saltados 0 (ya en el plantel), fallidos 0.");
+    expect(bulkText(page)).toContain("Nombres por encima del límite de 60, sin procesar: 5.");
     expect(page.doc.getElementById("msg-bulk")!.className).toContain("error");
     expect((page.doc.getElementById("p-bulk") as HTMLTextAreaElement).value).not.toBe("");
     page.close();
@@ -701,10 +733,10 @@ describe("C. Roster paste", () => {
 
     expect(playerPosts(page)).toHaveLength(3);
     const text = bulkText(page);
-    expect(text).toContain("Stopped:");
-    expect(text).toMatch(/operational authority/i);
-    expect(text).toContain("Added 2, Skipped 0 (already on roster), Failed 0.");
-    expect(text).toContain("3 name(s) were not added.");
+    expect(text).toContain("Se detuvo:");
+    expect(text).toMatch(/permiso operativo/i);
+    expect(text).toContain("agregados 2, saltados 0 (ya en el plantel), fallidos 0.");
+    expect(text).toContain("Nombres que no se agregaron: 3.");
     expect(page.doc.getElementById("msg-bulk")!.className).toContain("error");
     expect((page.doc.getElementById("p-bulk") as HTMLTextAreaElement).value).toContain("Five");
     page.close();
@@ -723,8 +755,8 @@ describe("C. Roster paste", () => {
 
     expect(playerPosts(page).map((c) => c.body.name)).toEqual(["Ann", "Yan", "Zed", "Bea"]);
     const text = bulkText(page);
-    expect(text).toContain("Added 2, Skipped 0 (already on roster), Failed 2.");
-    expect(text).toContain("Yan (Invalid player payload.)");
+    expect(text).toContain("agregados 2, saltados 0 (ya en el plantel), fallidos 2.");
+    expect(text).toContain("Yan (Datos del jugador no válidos.)");
     expect(text).toContain("Zed (HTTP 500)");
     expect((page.doc.getElementById("btn-create-players") as HTMLButtonElement).disabled).toBe(false);
     expect((page.doc.getElementById("p-bulk") as HTMLTextAreaElement).disabled).toBe(false);
@@ -737,7 +769,7 @@ describe("C. Roster paste", () => {
     (page.doc.getElementById("btn-create-players") as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 20));
     expect(playerPosts(page)).toHaveLength(0);
-    expect(bulkText(page)).toContain("Paste at least one player name");
+    expect(bulkText(page)).toContain("Pegá al menos un nombre de jugador");
     page.close();
   });
 
@@ -745,7 +777,7 @@ describe("C. Roster paste", () => {
     const page = await loadPage({ respond: (call) => (call.method === "POST" && call.url.endsWith("/players") ? created() : undefined) });
     (page.doc.getElementById("p-name") as HTMLInputElement).value = "  Solo Player ";
     (page.doc.getElementById("btn-create-player") as HTMLButtonElement).click();
-    await page.until(() => page.text("#msg-player") === "Player added.", "the single add");
+    await page.until(() => page.text("#msg-player") === "Jugador agregado.", "the single add");
     expect(playerPosts(page).map((c) => c.body)).toEqual([{ name: "Solo Player" }]);
     page.close();
   });
@@ -803,7 +835,7 @@ describe("hostile strings render as text and never create an element", () => {
 
     checking = true;
     checkButton(page, "q-x")!.click();
-    await page.until(() => /could not be confirmed/.test(page.text("#msg-prizes")), "the unconfirmed message");
+    await page.until(() => /No se pudo confirmar/.test(page.text("#msg-prizes")), "the unconfirmed message");
     expect(page.text("#msg-prizes")).toContain(HOSTILE);
     expect(page.doc.querySelector("#msg-prizes img, #table-qualifications img")).toBeNull();
     expect((page.win as any).__xss).toBeUndefined();
@@ -849,7 +881,7 @@ describe("hostile strings render as text and never create an element", () => {
     });
     await paste(page, HOSTILE);
     expect(playerPosts(page).map((c) => c.body)).toEqual([{ name: HOSTILE }]);
-    expect(bulkText(page)).toContain("Added 1");
+    expect(bulkText(page)).toContain("agregados 1");
     expect(page.doc.querySelector("#admin-sections img")).toBeNull();
     expect(page.doc.querySelector("#table-roster tbody tr")!.textContent).toContain(HOSTILE);
     page.close();
@@ -891,9 +923,9 @@ describe("phone layout and preserved surface", () => {
     expect(HTML).toMatch(/#table-qualifications td\.cell-action button \{ width: 100%/);
 
     const labels = [...rowFor(page, "q-pending").querySelectorAll("td")].map((td) => td.getAttribute("data-label"));
-    expect(labels).toEqual([null, "Prize", "Status", null]);
+    expect(labels).toEqual([null, "Premio", "Estado", null]);
     expect(rowFor(page, "q-pending").querySelector("td")!.classList.contains("cell-primary")).toBe(true);
-    expect(rowFor(page, "q-pending").querySelector("td.cell-action button")!.textContent).toBe("Mark Redeemed");
+    expect(rowFor(page, "q-pending").querySelector("td.cell-action button")!.textContent).toBe("Marcar entregado");
     page.close();
   });
 
@@ -939,9 +971,9 @@ describe("C. Roster paste confirm", () => {
     const page = await loadPage({ confirm: false, respond: (call) => (call.method === "POST" && call.url.endsWith("/players") ? created() : undefined) });
     await paste(page, "Carla Gómez\nDiego Ruiz");
     expect(page.confirm).toHaveBeenCalledTimes(1);
-    expect(String((page.confirm.mock.calls[0] as unknown[])[0])).toBe("Add 2 players to Alpha FC?");
+    expect(String((page.confirm.mock.calls[0] as unknown[])[0])).toBe("¿Agregar 2 jugadores a Alpha FC?");
     expect(playerPosts(page)).toHaveLength(0);
-    expect(bulkText(page)).toContain("no players were added");
+    expect(bulkText(page)).toContain("no se agregó ningún jugador");
     expect((page.doc.getElementById("p-bulk") as HTMLTextAreaElement).value).toContain("Carla");
     expect((page.doc.getElementById("btn-create-players") as HTMLButtonElement).disabled).toBe(false);
     page.close();
@@ -951,7 +983,7 @@ describe("C. Roster paste confirm", () => {
     const page = await loadPage();
     await paste(page, "Ana Díaz");
     expect(page.confirm).not.toHaveBeenCalled();
-    expect(bulkText(page)).toContain("Added 0, Skipped 1");
+    expect(bulkText(page)).toContain("agregados 0, saltados 1");
     page.close();
   });
 });
@@ -971,7 +1003,7 @@ describe("D. Cancelled matches keep their activations and prizes in the admin pa
 
     const options = [...page.doc.querySelectorAll("#q-activation option")] as HTMLOptionElement[];
     expect(options.map((o) => o.value)).toEqual(["act-1", "act-2", "act-3"]);
-    expect(options.find((o) => o.value === "act-2")!.textContent).toContain("Cancelled");
+    expect(options.find((o) => o.value === "act-2")!.textContent).toContain("Cancelado");
     expect([...page.doc.querySelectorAll("#pt-activation option")].map((o) => (o as HTMLOptionElement).value)).toContain("act-2");
     expect(page.doc.querySelectorAll("#table-activations tbody tr")).toHaveLength(3);
 
@@ -987,7 +1019,7 @@ describe("D. Cancelled matches keep their activations and prizes in the admin pa
       respond: (call) => (call.url === `${API}/admin/activations` ? jsonReply(403, { error: "Nope." }) : undefined),
     });
     expect(page.text("#msg-activation")).toContain("Nope.");
-    expect(page.text("#msg-activation")).toContain("admin authority");
+    expect(page.text("#msg-activation")).toContain("permiso de administración");
     page.close();
   });
 
@@ -995,7 +1027,7 @@ describe("D. Cancelled matches keep their activations and prizes in the admin pa
     const page = await loadPage({ noActivations: true, respond: (call) => (call.url === `${API}/admin/activations` ? jsonReply(200, { activations: [] }) : undefined) });
     (page.doc.getElementById("btn-load-qualifications") as HTMLButtonElement).click();
     await page.until(() => page.text("#msg-prizes").length > 0, "the empty-select message");
-    expect(page.text("#msg-prizes")).toContain("No activation to load");
+    expect(page.text("#msg-prizes")).toContain("No hay activación para cargar");
     expect(page.doc.getElementById("msg-prizes")!.className).toContain("error");
     page.close();
   });
@@ -1007,7 +1039,7 @@ describe("D. Cancelled matches keep their activations and prizes in the admin pa
     expect(page.confirm).toHaveBeenCalledTimes(1);
     const prompt = String((page.confirm.mock.calls[0] as unknown[])[0]);
     expect(prompt).toContain("Alpha FC vs Beta FC");
-    expect(prompt).toContain("cannot be un-cancelled");
+    expect(prompt).toContain("la cancelación no se puede deshacer");
     expect(deletes(page)).toHaveLength(0);
     expect(cancelButton(page, "m1").disabled).toBe(false);
     page.close();
@@ -1020,7 +1052,7 @@ describe("D. Cancelled matches keep their activations and prizes in the admin pa
     await page.until(() => (button.closest("td")!.querySelector(".msg")!.textContent ?? "").length > 0 && !button.disabled, "the refusal");
     expect(deletes(page)).toHaveLength(1);
     expect(button.closest("td")!.querySelector(".msg")!.textContent).toContain("Nope.");
-    expect(button.closest("td")!.querySelector(".msg")!.textContent).toContain("operational authority");
+    expect(button.closest("td")!.querySelector(".msg")!.textContent).toContain("permiso operativo");
     page.close();
   });
 });
@@ -1049,8 +1081,8 @@ describe("E. Match and activation labels", () => {
       const labels = [...page.doc.querySelectorAll(`${selector} option`)].map((o) => o.textContent ?? "");
       expect(labels, selector).toHaveLength(2);
       expect(new Set(labels).size, selector).toBe(2);
-      expect(labels.filter((l) => l.includes("Official")), selector).toHaveLength(1);
-      expect(labels.filter((l) => l.includes("Trial")), selector).toHaveLength(1);
+      expect(labels.filter((l) => l.includes("Oficial")), selector).toHaveLength(1);
+      expect(labels.filter((l) => l.includes("Prueba")), selector).toHaveLength(1);
       expect(labels.every((l) => l.startsWith("Alpha FC vs Beta FC - ")), selector).toBe(true);
     }
     const cells = [...page.doc.querySelectorAll("#table-activations tbody tr td:first-child")].map((td) => td.textContent ?? "");
@@ -1063,15 +1095,15 @@ describe("E. Match and activation labels", () => {
       respond: (call) => (call.method === "PATCH" ? jsonReply(200, { result: { matchId: "m1", activityClassification: "OFFICIAL", locked: false } }) : undefined),
     });
     const optionText = (selector: string) => page.doc.querySelector(selector)!.textContent ?? "";
-    expect(optionText('#r-match option[value="m1"]')).toContain("Not set");
+    expect(optionText('#r-match option[value="m1"]')).toContain("Sin definir");
     classSave(page, "m1").click();
-    await page.until(() => classMsg(page, "m1").startsWith("Saved"), "the saved message");
+    await page.until(() => classMsg(page, "m1").startsWith("Guardado"), "the saved message");
 
-    expect(optionText('#r-match option[value="m1"]')).toContain("Official");
-    expect(optionText('#a-match option[value="m1"]')).toContain("Official");
-    expect(optionText('#q-activation option[value="act-1"]')).toContain("Official");
-    expect(optionText('#pt-activation option[value="act-1"]')).toContain("Official");
-    expect(optionText('#table-activations td[data-match-id="m1"]')).toContain("Official");
+    expect(optionText('#r-match option[value="m1"]')).toContain("Oficial");
+    expect(optionText('#a-match option[value="m1"]')).toContain("Oficial");
+    expect(optionText('#q-activation option[value="act-1"]')).toContain("Oficial");
+    expect(optionText('#pt-activation option[value="act-1"]')).toContain("Oficial");
+    expect(optionText('#table-activations td[data-match-id="m1"]')).toContain("Oficial");
     page.close();
   });
 
@@ -1096,7 +1128,7 @@ describe("E. Match and activation labels", () => {
     await new Promise((r) => setTimeout(r, 10));
     expect(posts(page, "/admin/matches")).toHaveLength(1);
     release();
-    await page.until(() => !button.disabled && page.text("#msg-match") === "Match created.", "the created message");
+    await page.until(() => !button.disabled && page.text("#msg-match") === "Partido creado.", "the created message");
     page.close();
   });
 });
@@ -1153,7 +1185,7 @@ function resultServer(initial: { draft?: Partial<ResultSnapshot> | null; finaliz
         switch (server.getMode) {
           case "reject": reply = "reject"; break;
           case "http500": reply = jsonReply(500, { error: "Database unavailable." }); break;
-          case "http403": reply = jsonReply(403, { error: "No admin authority." }); break;
+          case "http403": reply = jsonReply(403, { error: "This account has no administrative access." }); break;
           case "malformed": reply = jsonReply(200, { draft: "nope" }); break;
           case "no-body": reply = { status: 200 }; break;
           default: reply = jsonReply(200, JSON.parse(JSON.stringify(snapshot)));
@@ -1225,17 +1257,17 @@ describe("F. The Result form is bound to its match and reads before it writes", 
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     const page = await loadPage({ respond: server.respond });
     expect(resultGets(page)).toHaveLength(0);
-    expect(page.text("#result-state")).toContain("Press Load");
+    expect(page.text("#result-state")).toContain("Tocá «Cargar»");
 
     setScore(page, "2", "1");
     clickSave(page);
     await page.until(() => resultMessage(page).length > 0, "the save refusal");
-    expect(resultMessage(page)).toContain("Press Load first");
-    expect(resultMessage(page)).toContain("What you typed is kept");
+    expect(resultMessage(page)).toContain("Primero tocá «Cargar»");
+    expect(resultMessage(page)).toContain("Lo que escribiste se conserva");
     expect(savePosts(page)).toHaveLength(0);
 
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("Press Load to read and review"), "the finalize refusal");
+    await page.until(() => resultMessage(page).includes("Tocá «Cargar» para leer y revisar"), "the finalize refusal");
     expect(page.confirm).not.toHaveBeenCalled();
     expect(finalizePosts(page)).toHaveLength(0);
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("2");
@@ -1245,32 +1277,32 @@ describe("F. The Result form is bound to its match and reads before it writes", 
   it("Load shows the saved draft in the form, says what it is, and a correction draft says so", async () => {
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("2");
     expect(page.doc.querySelectorAll("#r-events-list .goal-event-row")).toHaveLength(1);
-    expect(page.text("#result-state")).toContain("Saved draft: Alpha FC 2-1 Beta FC");
+    expect(page.text("#result-state")).toContain("Borrador guardado: Alpha FC 2-1 Beta FC");
     page.close();
 
     const corrected = resultServer({ finalized: { homeScore: 1, awayScore: 0 } });
     corrected.otherSave({ homeScore: 3, awayScore: 0 });
     const page2 = await loadPage({ respond: corrected.respond });
-    await loadResultFor(page2, "Loaded correction draft.");
-    expect(page2.text("#result-state")).toContain("Finalized result: Alpha FC 1-0 Beta FC");
-    expect(page2.text("#result-state")).toContain("Saved correction draft: Alpha FC 3-0 Beta FC");
+    await loadResultFor(page2, "Borrador de corrección cargado.");
+    expect(page2.text("#result-state")).toContain("Resultado finalizado: Alpha FC 1-0 Beta FC");
+    expect(page2.text("#result-state")).toContain("Borrador de corrección guardado: Alpha FC 3-0 Beta FC");
     page2.close();
   });
 
   it("a match with no draft says so, and a match that is already finalized says it can only be corrected", async () => {
     const empty = resultServer();
     const page = await loadPage({ respond: empty.respond });
-    await loadResultFor(page, "No draft yet.");
-    expect(page.text("#result-state")).toContain("No result saved yet");
+    await loadResultFor(page, "Todavía no hay borrador.");
+    expect(page.text("#result-state")).toContain("Todavía no hay resultado guardado");
     page.close();
 
     const finalized = resultServer({ finalized: { homeScore: 1, awayScore: 0 } });
     const page2 = await loadPage({ respond: finalized.respond });
-    await loadResultFor(page2, "already has a finalized result");
-    expect(resultMessage(page2)).toContain("Click Save Draft to start a correction");
+    await loadResultFor(page2, "ya tiene un resultado finalizado");
+    expect(resultMessage(page2)).toContain("Tocá «Guardar borrador» para empezar una corrección");
     expect((page2.doc.getElementById("r-home") as HTMLInputElement).value).toBe("");
     page2.close();
   });
@@ -1282,18 +1314,18 @@ describe("F. The Result form is bound to its match and reads before it writes", 
     setScore(page, "5", "4");
     addGoalRow(page, "pa1", "33");
     clickLoadResult(page);
-    await page.until(() => resultMessage(page).length > 0 && !resultMessage(page).includes("Loading"), "the failure message");
-    expect(resultMessage(page)).not.toContain("No draft");
-    expect(resultMessage(page)).toContain("left as it is");
+    await page.until(() => resultMessage(page).length > 0 && !resultMessage(page).includes("Cargando"), "the failure message");
+    expect(resultMessage(page)).not.toContain("Sin borrador");
+    expect(resultMessage(page)).toContain("quedó igual");
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("5");
     expect((page.doc.getElementById("r-away") as HTMLInputElement).value).toBe("4");
     expect(page.doc.querySelectorAll("#r-events-list .goal-event-row")).toHaveLength(1);
 
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Press Load first"), "the save refusal after a failed read");
+    await page.until(() => resultMessage(page).includes("Primero tocá «Cargar»"), "the save refusal after a failed read");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("Press Load to read and review"), "the finalize refusal after a failed read");
+    await page.until(() => resultMessage(page).includes("Tocá «Cargar» para leer y revisar"), "the finalize refusal after a failed read");
     expect(savePosts(page)).toHaveLength(0);
     expect(finalizePosts(page)).toHaveLength(0);
     page.close();
@@ -1310,21 +1342,21 @@ describe("F. The Result form is bound to its match and reads before it writes", 
     release();
     await settle(60);
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("");
-    expect(page.text("#msg-result")).not.toContain("Loaded draft");
-    expect(page.text("#result-state")).toContain("Press Load");
+    expect(page.text("#msg-result")).not.toContain("Borrador cargado");
+    expect(page.text("#result-state")).toContain("Tocá «Cargar»");
     page.close();
   });
 
   it("Load asks before replacing typed input with the saved result; declining keeps what is typed and reads nothing", async () => {
     const server = resultServer({ draft: { homeScore: 2, awayScore: 1, goalEvents: [GOAL] } });
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     setScore(page, "9", "9"); // typed over the saved draft
     page.confirm.mockImplementation(() => false);
     const reads = resultGets(page).length;
     clickLoadResult(page);
     await page.until(() => page.confirm.mock.calls.length === 1, "the discard question");
-    expect(promptOf(page)).toContain("Discard what you typed");
+    expect(promptOf(page)).toContain("¿Descartar lo que escribiste?");
     await settle(30);
     expect(resultGets(page)).toHaveLength(reads);
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("9");
@@ -1338,8 +1370,8 @@ describe("F. The Result form is bound to its match and reads before it writes", 
   it("Load of an unchanged saved draft needs no question", async () => {
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "Loaded draft.");
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
+    await loadResultFor(page, "Borrador cargado.");
     expect(page.confirm).not.toHaveBeenCalled();
     page.close();
   });
@@ -1352,7 +1384,7 @@ describe("F. The Result form is bound to its match and reads before it writes", 
     select.value = "m3";
     select.dispatchEvent(new page.win.Event("change"));
     await page.until(() => page.confirm.mock.calls.length === 1, "the discard question");
-    expect(promptOf(page)).toContain("Discard the score and goals typed");
+    expect(promptOf(page)).toContain("¿Descartar el marcador y los goles escritos");
     expect(select.value).toBe("m1");
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("4");
 
@@ -1362,7 +1394,7 @@ describe("F. The Result form is bound to its match and reads before it writes", 
     await page.until(() => (page.doc.getElementById("r-home") as HTMLInputElement).value === "", "the cleared form");
     expect(select.value).toBe("m3");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Press Load first"), "the unbound refusal");
+    await page.until(() => resultMessage(page).includes("Primero tocá «Cargar»"), "the unbound refusal");
     expect(savePosts(page)).toHaveLength(0);
     page.close();
   });
@@ -1373,7 +1405,7 @@ describe("F. The Result form is bound to its match and reads before it writes", 
     const select = page.doc.getElementById("r-match") as HTMLSelectElement;
     select.value = "m3";
     select.dispatchEvent(new page.win.Event("change"));
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     setScore(page, "7", "0");
 
     const matchGets = page.calls.filter((c) => c.method === "GET" && c.url === `${API}/admin/matches`).length;
@@ -1403,45 +1435,45 @@ describe("F. Save Draft", () => {
   it("sends the scores, the goals and the save base the last read returned; the page reads the draft back and says it was saved", async () => {
     const server = resultServer();
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "1", "0");
     addGoalRow(page, "pa1", "20");
     clickSave(page);
-    await page.until(() => resultMessage(page) === "Draft saved.", "the saved message");
+    await page.until(() => resultMessage(page) === "Borrador guardado.", "the saved message");
     expect(savePosts(page)).toHaveLength(1);
     expect(savePosts(page)[0].body).toEqual({ homeScore: 1, awayScore: 0, saveBase: "NONE", officialGoalEvents: [{ scorerPlayerId: "pa1", minuteRegulation: 20, minuteStoppage: null, isOwnGoal: false }] });
     expect(page.doc.getElementById("msg-result")!.className).toContain("success");
-    expect(page.text("#result-state")).toContain("Saved draft: Alpha FC 1-0 Beta FC");
+    expect(page.text("#result-state")).toContain("Borrador guardado: Alpha FC 1-0 Beta FC");
     page.close();
   });
 
   it("starting a correction of a finalized result says it is a correction and that finalizing it needs a reason", async () => {
     const server = resultServer({ finalized: { homeScore: 1, awayScore: 0 } });
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "already has a finalized result");
+    await loadResultFor(page, "ya tiene un resultado finalizado");
     setScore(page, "2", "0");
     addGoalRow(page, "pa1", "20");
     addGoalRow(page, "pa1", "55");
     clickSave(page);
-    await page.until(() => resultMessage(page).startsWith("Correction draft saved"), "the saved correction");
+    await page.until(() => resultMessage(page).startsWith("Borrador de corrección guardado"), "the saved correction");
     expect(savePosts(page)[0].body.saveBase).toBe("FINAL:" + server.finalized!.contentDigest);
-    expect(resultMessage(page)).toContain("with a reason");
+    expect(resultMessage(page)).toContain("con un motivo");
     page.close();
   });
 
   it("a save over a result that changed since it was loaded is refused: what is typed stays, the page asks for a fresh load, and saving and finalizing wait", async () => {
     const server = resultServer();
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     server.otherSave({ homeScore: 3, awayScore: 3 }); // a colleague saved in the meantime
     setScore(page, "1", "0");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Press Load to see the current result"), "the stale refusal");
-    expect(resultMessage(page)).toContain("nothing was saved");
+    await page.until(() => resultMessage(page).includes("Tocá «Cargar» para ver el resultado actual"), "the stale refusal");
+    expect(resultMessage(page)).toContain("no se guardó nada");
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("1");
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
     clickSave(page);
-    await page.until(() => savePosts(page).length >= 1 && resultMessage(page).includes("Press Load first"), "the second attempt refused locally");
+    await page.until(() => savePosts(page).length >= 1 && resultMessage(page).includes("Primero tocá «Cargar»"), "the second attempt refused locally");
     expect(savePosts(page)).toHaveLength(1);
     page.close();
   });
@@ -1450,11 +1482,11 @@ describe("F. Save Draft", () => {
     const server = resultServer();
     server.saveMode = "http400";
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "2", "1");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Regulation-time goal events"), "the server reason");
-    expect(resultMessage(page)).toContain("still on screen");
+    await page.until(() => resultMessage(page).includes("Los goles de tiempo reglamentario"), "the server reason");
+    expect(resultMessage(page)).toContain("sigue en pantalla");
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("2");
     expect(server.draft).toBeNull();
     expect(finalizeButtonsEnabled(page)).toBe(true);
@@ -1465,10 +1497,10 @@ describe("F. Save Draft", () => {
     const server = resultServer();
     server.saveMode = "http403";
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "2", "1");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("OPERATIONAL authority"), "the authority message");
+    await page.until(() => resultMessage(page).includes("permiso operativo"), "the authority message");
     page.close();
   });
 
@@ -1476,14 +1508,14 @@ describe("F. Save Draft", () => {
     const server = resultServer();
     server.saveMode = "commit-lose";
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "2", "1");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("may or may not have been saved"), "the unknown-save message");
+    await page.until(() => resultMessage(page).includes("puede o no haberse guardado"), "the unknown-save message");
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("2");
     expect(finalizeButtonsEnabled(page)).toBe(true);
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Press Load first"), "the refusal to save again blind");
+    await page.until(() => resultMessage(page).includes("Primero tocá «Cargar»"), "the refusal to save again blind");
     expect(savePosts(page)).toHaveLength(1);
     page.close();
   });
@@ -1492,17 +1524,17 @@ describe("F. Save Draft", () => {
     const server = resultServer();
     server.saveMode = "201-empty";
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "2", "1");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("without the saved draft's details"), "the untrusted answer");
+    await page.until(() => resultMessage(page).includes("sin los datos del borrador guardado"), "the untrusted answer");
     page.close();
   });
 
   it("a double press sends one request, even when the second press arrives before the first has disabled the button", async () => {
     const server = resultServer();
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "2", "1");
     const button = page.doc.getElementById("btn-save-draft") as HTMLButtonElement;
     const release = server.holdSave();
@@ -1513,18 +1545,18 @@ describe("F. Save Draft", () => {
     await settle(30);
     expect(savePosts(page)).toHaveLength(1);
     release();
-    await page.until(() => resultMessage(page) === "Draft saved.", "the saved message");
+    await page.until(() => resultMessage(page) === "Borrador guardado.", "the saved message");
     page.close();
   });
 
   it.each([
-    ["blank scores", "", "", "whole numbers"],
-    ["a fractional score", "2.5", "1", "whole numbers"],
-    ["a negative score", "-1", "0", "whole numbers"],
+    ["blank scores", "", "", "números enteros"],
+    ["a fractional score", "2.5", "1", "números enteros"],
+    ["a negative score", "-1", "0", "números enteros"],
   ])("refuses %s before any request", async (_label, home, away, expected) => {
     const server = resultServer();
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, home, away);
     clickSave(page);
     await page.until(() => resultMessage(page).includes(expected), "the validation message");
@@ -1535,18 +1567,18 @@ describe("F. Save Draft", () => {
   it("refuses a goal with no minute, a minute over 120 or an invalid stoppage before any request", async () => {
     const server = resultServer();
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "1", "0");
     addGoalRow(page, "pa1", "");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Goal 1 needs a whole minute"), "the minute message");
+    await page.until(() => resultMessage(page).includes("Al gol 1 le falta un minuto entero"), "the minute message");
     (page.doc.querySelector(".ge-minute") as HTMLInputElement).value = "121";
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("from 1 to 120"), "the range message");
+    await page.until(() => resultMessage(page).includes("del 1 al 120"), "the range message");
     (page.doc.querySelector(".ge-minute") as HTMLInputElement).value = "45";
     (page.doc.querySelector(".ge-stoppage") as HTMLInputElement).value = "-2";
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("invalid stoppage"), "the stoppage message");
+    await page.until(() => resultMessage(page).includes("tiempo agregado no válido"), "the stoppage message");
     expect(savePosts(page)).toHaveLength(0);
     page.close();
   });
@@ -1554,14 +1586,14 @@ describe("F. Save Draft", () => {
   it("shows which goals count toward the score (up to minute 90, own goals for the other team) and warns when the typed score disagrees", async () => {
     const server = resultServer();
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     setScore(page, "2", "0");
     addGoalRow(page, "pa1", "20");
     addGoalRow(page, "pa1", "105");
     page.doc.getElementById("r-events-list")!.dispatchEvent(new page.win.Event("input", { bubbles: true }));
     expect(page.text("#r-tally")).toContain("Alpha FC 1 - 0 Beta FC");
-    expect(page.text("#r-tally")).toContain("1 goal after minute 90 is kept as evidence but not counted");
-    expect(page.text("#r-tally")).toContain("The score typed above is 2-0");
+    expect(page.text("#r-tally")).toContain("1 gol después del minuto 90 queda como registro, sin contar");
+    expect(page.text("#r-tally")).toContain("El marcador escrito arriba es 2-0");
     expect(page.doc.getElementById("r-tally")!.className).toContain("warning");
     // an own goal by an Alpha player counts for Beta
     const own = page.doc.querySelectorAll("#r-events-list .goal-event-row")[1];
@@ -1569,7 +1601,7 @@ describe("F. Save Draft", () => {
     (own.querySelector(".ge-own-goal") as HTMLInputElement).checked = true;
     own.dispatchEvent(new page.win.Event("change", { bubbles: true }));
     expect(page.text("#r-tally")).toContain("Alpha FC 1 - 1 Beta FC");
-    expect(HTML).toContain("score after 90 minutes plus stoppage time");
+    expect(HTML).toContain("los 90 minutos más el tiempo agregado");
     page.close();
   });
 });
@@ -1577,16 +1609,16 @@ describe("F. Save Draft", () => {
 describe("F. Finalize", () => {
   async function loaded(server: ResultServer, over: { confirm?: boolean } = {}) {
     const page = await loadPage({ respond: server.respond, confirm: over.confirm });
-    await loadResultFor(page, "Loaded");
+    await loadResultFor(page, "cargado");
     return page;
   }
 
   it("refuses when there is no saved draft: no confirm, no finalize request, and it says what to do", async () => {
     const page = await loadPage({ respond: resultServer().respond });
-    await loadResultFor(page, "No draft yet.");
+    await loadResultFor(page, "Todavía no hay borrador.");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("no saved draft"), "the refusal");
-    expect(resultMessage(page)).toContain("Save Draft");
+    await page.until(() => resultMessage(page).includes("no tiene borrador guardado"), "the refusal");
+    expect(resultMessage(page)).toContain("Guardar borrador");
     expect(page.confirm).not.toHaveBeenCalled();
     expect(finalizePosts(page)).toHaveLength(0);
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
@@ -1595,9 +1627,9 @@ describe("F. Finalize", () => {
 
   it("a match that already has a finalized result and no draft is not finalized again: it says to correct", async () => {
     const page = await loadPage({ respond: resultServer({ finalized: { homeScore: 1, awayScore: 0 } }).respond });
-    await loadResultFor(page, "already has a finalized result");
+    await loadResultFor(page, "ya tiene un resultado finalizado");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("already has a finalized result and no draft"), "the refusal");
+    await page.until(() => resultMessage(page).includes("ya tiene un resultado finalizado y no tiene borrador"), "the refusal");
     expect(finalizePosts(page)).toHaveLength(0);
     page.close();
   });
@@ -1607,8 +1639,8 @@ describe("F. Finalize", () => {
     setScore(page, "", "");
     page.doc.getElementById("r-events-list")!.innerHTML = "";
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("not the saved draft"), "the refusal");
-    expect(resultMessage(page)).toContain("Nothing was finalized");
+    await page.until(() => resultMessage(page).includes("no son los del borrador guardado"), "the refusal");
+    expect(resultMessage(page)).toContain("No se finalizó nada");
     expect(page.confirm).not.toHaveBeenCalled();
     expect(finalizePosts(page)).toHaveLength(0);
     page.close();
@@ -1618,11 +1650,11 @@ describe("F. Finalize", () => {
     const page = await loaded(resultServer({ draft: { goalEvents: [GOAL] } }));
     setScore(page, "3", "1");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("not the saved draft (2-1)"), "the score refusal");
+    await page.until(() => resultMessage(page).includes("no son los del borrador guardado (2-1)"), "the score refusal");
     setScore(page, "2", "1");
     page.doc.getElementById("r-events-list")!.innerHTML = "";
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("not the saved draft") && page.confirm.mock.calls.length === 0, "the goals refusal");
+    await page.until(() => resultMessage(page).includes("no son los del borrador guardado") && page.confirm.mock.calls.length === 0, "the goals refusal");
     expect(finalizePosts(page)).toHaveLength(0);
     page.close();
   });
@@ -1640,10 +1672,10 @@ describe("F. Finalize", () => {
     const prompt = promptOf(page);
     expect(prompt).toContain("Alpha FC 1-1 Beta FC");
     expect(prompt).toContain("10' Ana Díaz (Alpha FC)");
-    expect(prompt).toContain("45+3' Bob Stone (Alpha FC) (own goal)");
-    expect(prompt).toContain("105' Ana Díaz (Alpha FC) - extra time, not counted");
-    expect(prompt).toContain("Not set");
-    expect(prompt).not.toContain("WARNING");
+    expect(prompt).toContain("45+3' Bob Stone (Alpha FC) (autogol)");
+    expect(prompt).toContain("105' Ana Díaz (Alpha FC) - prórroga, no cuenta");
+    expect(prompt).toContain("Sin definir");
+    expect(prompt).not.toContain("ATENCIÓN");
     expect(finalizePosts(page)).toHaveLength(0);
     expect(finalizeButtonsEnabled(page)).toBe(true);
     page.close();
@@ -1674,11 +1706,11 @@ describe("F. Finalize", () => {
     expect(finalizePosts(page)).toHaveLength(1);
 
     release();
-    await page.until(() => resultMessage(page).startsWith("Finalized"), "the result message");
-    expect(resultMessage(page)).toBe("Finalized: Alpha FC 2-1 Beta FC.");
+    await page.until(() => resultMessage(page).startsWith("Finalizado"), "the result message");
+    expect(resultMessage(page)).toBe("Finalizado: Alpha FC 2-1 Beta FC.");
     expect(page.doc.getElementById("msg-result")!.className).toContain("success");
     expect(finalizeButtonsEnabled(page)).toBe(true);
-    expect(page.text("#result-state")).toContain("Finalized result: Alpha FC 2-1 Beta FC");
+    expect(page.text("#result-state")).toContain("Resultado finalizado: Alpha FC 2-1 Beta FC");
     page.close();
   });
 
@@ -1688,13 +1720,13 @@ describe("F. Finalize", () => {
     const reviewedDigest = server.draft!.contentDigest;
     server.otherSave({ homeScore: 9, awayScore: 0, matchResultId: server.draft!.matchResultId });
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("changed"), "the refusal");
+    await page.until(() => resultMessage(page).includes("cambió"), "the refusal");
     expect(finalizePosts(page)[0].body.contentDigest).toBe(reviewedDigest);
-    expect(resultMessage(page)).toContain("Nothing was finalized");
-    expect(resultMessage(page)).toContain("Press Load to review the current result");
+    expect(resultMessage(page)).toContain("No se finalizó nada");
+    expect(resultMessage(page)).toContain("Tocá «Cargar» para revisar el resultado actual");
     expect(server.finalized).toBeNull();
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("Press Load to read and review"), "the local refusal until reloaded");
+    await page.until(() => resultMessage(page).includes("Tocá «Cargar» para leer y revisar"), "the local refusal until reloaded");
     expect(finalizePosts(page)).toHaveLength(1);
     page.close();
   });
@@ -1704,22 +1736,22 @@ describe("F. Finalize", () => {
     const page = await loadPage({ respond: server.respond });
     (page.doc.getElementById("r-match") as HTMLSelectElement).value = "m3";
     page.doc.getElementById("r-match")!.dispatchEvent(new page.win.Event("change"));
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     clickFinalize(page);
     await page.until(() => page.confirm.mock.calls.length === 1, "the confirm");
     const prompt = promptOf(page);
-    expect(prompt).toContain("WARNING");
-    expect(prompt).toContain("no prize tiers");
+    expect(prompt).toContain("ATENCIÓN");
+    expect(prompt).toContain("no hay premios configurados");
     expect(prompt).toContain("Beer Box");
-    expect(prompt).toContain("Trial");
+    expect(prompt).toContain("Prueba");
     page.close();
 
     const bareServer = resultServer({ draft: { goalEvents: [GOAL] } });
     const bare = await loadPage({ noActivations: true, respond: (call) => (call.url === `${API}/admin/activations` ? jsonReply(200, { activations: [] }) : bareServer.respond(call)) });
-    await loadResultFor(bare, "Loaded draft.");
+    await loadResultFor(bare, "Borrador cargado.");
     clickFinalize(bare);
     await bare.until(() => bare.confirm.mock.calls.length === 1, "the confirm");
-    expect(promptOf(bare)).toContain("no venue activation");
+    expect(promptOf(bare)).toContain("ninguna activación de sede");
     bare.close();
   });
 
@@ -1728,8 +1760,8 @@ describe("F. Finalize", () => {
     server.finalizeMode = "http403";
     const page = await loaded(server);
     clickFinalize(page);
-    await page.until(() => resultMessage(page).length > 0 && finalizeButtonsEnabled(page) && !resultMessage(page).includes("Finalizing"), "the refusal");
-    expect(resultMessage(page)).toBe("This action requires CONSEQUENTIAL_FINALIZER authority.");
+    await page.until(() => resultMessage(page).length > 0 && finalizeButtonsEnabled(page) && !resultMessage(page).includes("Finalizando"), "the refusal");
+    expect(resultMessage(page)).toBe("Esta acción necesita permiso de finalizador.");
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
     page.close();
   });
@@ -1743,15 +1775,15 @@ describe("F2. Correcting a finalized result needs a reason", () => {
   };
   const loadedCorrection = async (server = CORRECTION(), confirm = true) => {
     const page = await loadPage({ respond: server.respond, confirm });
-    await loadResultFor(page, "Loaded correction draft.");
+    await loadResultFor(page, "Borrador de corrección cargado.");
     return page;
   };
 
   it("a correction with no reason is stopped before any confirm or request, says why, and puts the cursor in the Reason box", async () => {
     const page = await loadedCorrection();
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("A correction needs a reason"), "the refusal");
-    expect(resultMessage(page)).toContain("Nothing was finalized");
+    await page.until(() => resultMessage(page).includes("Una corrección necesita un motivo"), "the refusal");
+    expect(resultMessage(page)).toContain("No se finalizó nada");
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
     expect(page.confirm).not.toHaveBeenCalled();
     expect(finalizePosts(page)).toHaveLength(0);
@@ -1764,7 +1796,7 @@ describe("F2. Correcting a finalized result needs a reason", () => {
     const page = await loadedCorrection();
     setReason(page, "   \n  ");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("A correction needs a reason"), "the refusal");
+    await page.until(() => resultMessage(page).includes("Una corrección necesita un motivo"), "the refusal");
     expect(finalizePosts(page)).toHaveLength(0);
     page.close();
   });
@@ -1778,12 +1810,12 @@ describe("F2. Correcting a finalized result needs a reason", () => {
     clickFinalize(page);
     await page.until(() => finalizePosts(page).length === 1, "the finalize request");
     const prompt = promptOf(page);
-    expect(prompt).toContain("CORRECTION");
-    expect(prompt).toContain("Reason: Wrong scorer entered");
-    expect(prompt).toContain("never handed over twice");
+    expect(prompt).toContain("CORRECCIÓN");
+    expect(prompt).toContain("Motivo: Wrong scorer entered");
+    expect(prompt).toContain("nunca se entrega dos veces");
     expect(finalizePosts(page)[0].body).toEqual({ matchResultId: id, contentDigest: digest, reason: "Wrong scorer entered" });
-    await page.until(() => resultMessage(page).startsWith("Correction finalized"), "the result message");
-    expect(resultMessage(page)).toBe("Correction finalized: Alpha FC 2-1 Beta FC.");
+    await page.until(() => resultMessage(page).startsWith("Corrección finalizada"), "the result message");
+    expect(resultMessage(page)).toBe("Corrección finalizada: Alpha FC 2-1 Beta FC.");
     expect((page.doc.getElementById("r-reason") as HTMLInputElement).value).toBe("");
     page.close();
   });
@@ -1791,20 +1823,20 @@ describe("F2. Correcting a finalized result needs a reason", () => {
   it("a first finalization needs no reason and sends none", async () => {
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     clickFinalize(page);
     await page.until(() => finalizePosts(page).length === 1, "the finalize request");
     expect(Object.keys(finalizePosts(page)[0].body).sort()).toEqual(["contentDigest", "matchResultId"]);
-    expect(promptOf(page)).not.toContain("Reason:");
-    await page.until(() => resultMessage(page).startsWith("Finalized"), "the result message");
-    expect(resultMessage(page)).toBe("Finalized: Alpha FC 2-1 Beta FC.");
+    expect(promptOf(page)).not.toContain("Motivo:");
+    await page.until(() => resultMessage(page).startsWith("Finalizado"), "the result message");
+    expect(resultMessage(page)).toBe("Finalizado: Alpha FC 2-1 Beta FC.");
     page.close();
   });
 
   it("a reason typed on a first finalization is optional but is sent when present", async () => {
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     const page = await loadPage({ respond: server.respond });
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     setReason(page, "Official FIFA sheet");
     clickFinalize(page);
     await page.until(() => finalizePosts(page).length === 1, "the finalize request");
@@ -1857,10 +1889,10 @@ describe("G. Prize outcomes stay visible and stale rows are not tappable", () =>
     redeemButton(page, "q-pending")!.click();
     await page.until(() => redeemButton(page, "q-pending") === null && page.text("#msg-prizes").length > 0, "the refreshed list");
 
-    expect(page.text("#msg-prizes")).toContain("no longer supported by the current result.");
-    expect(page.text("#msg-prizes")).toContain("Do NOT hand over");
+    expect(page.text("#msg-prizes")).toContain("ya no corresponde según el resultado actual.");
+    expect(page.text("#msg-prizes")).toContain("NO entregués");
     expect(page.doc.getElementById("msg-prizes")!.className).toContain("error");
-    expect(rowFor(page, "q-pending").textContent).toContain("Superseded");
+    expect(rowFor(page, "q-pending").textContent).toContain("Reemplazado");
     page.close();
   });
 
@@ -1871,7 +1903,7 @@ describe("G. Prize outcomes stay visible and stale rows are not tappable", () =>
     await loadQualifications(page);
     redeemButton(page, "q-pending")!.click();
     await page.until(() => page.text("#msg-prizes").length > 0, "the refusal");
-    expect(page.text("#msg-prizes")).toBe("This action requires CONSEQUENTIAL_FINALIZER authority.");
+    expect(page.text("#msg-prizes")).toBe("Esta acción necesita permiso de finalizador.");
     page.close();
   });
 });
@@ -1891,14 +1923,14 @@ describe("G. Telling winners apart and finding one", () => {
       ],
     });
     await loadQualifications(page);
-    expect(rowFor(page, "q-a").querySelector(".player-name")!.textContent).toBe("Juan Perez (member aaaaaaaa)");
-    expect(rowFor(page, "q-b").querySelector(".player-name")!.textContent).toBe("Juan Perez (member bbbbbbbb)");
+    expect(rowFor(page, "q-a").querySelector(".player-name")!.textContent).toBe("Juan Perez (miembro aaaaaaaa)");
+    expect(rowFor(page, "q-b").querySelector(".player-name")!.textContent).toBe("Juan Perez (miembro bbbbbbbb)");
     expect(rowFor(page, "q-d").querySelector(".player-name")!.textContent).toBe("Solo Name");
 
     redeemButton(page, "q-b")!.click();
-    await page.until(() => page.text("#msg-prizes").startsWith("Recorded on the server"), "the result");
-    expect(promptOf(page)).toContain("Player: Juan Perez (member bbbbbbbb)");
-    expect(page.text("#msg-prizes")).toContain("Juan Perez (member bbbbbbbb)");
+    await page.until(() => page.text("#msg-prizes").startsWith("Registrado en el servidor"), "the result");
+    expect(promptOf(page)).toContain("Ganador: Juan Perez (miembro bbbbbbbb)");
+    expect(page.text("#msg-prizes")).toContain("Juan Perez (miembro bbbbbbbb)");
     page.close();
   });
 
@@ -1915,12 +1947,12 @@ describe("G. Telling winners apart and finding one", () => {
   });
 
   it("collapses whitespace and newlines in a display name so it cannot add lines to the confirm text", async () => {
-    const page = await loadPage({ qualifications: [qual({ prizeQualificationId: "q-n", memberDisplayName: "Eve\nPlayer: Forged\tName" })] });
+    const page = await loadPage({ qualifications: [qual({ prizeQualificationId: "q-n", memberDisplayName: "Eve\nGanador: Forged\tName" })] });
     await loadQualifications(page);
     redeemButton(page, "q-n")!.click();
     await page.until(() => page.confirm.mock.calls.length === 1, "the confirm");
     const lines = promptOf(page).split("\n");
-    expect(lines.filter((l) => l.startsWith("Player:"))).toEqual(["Player: Eve Player: Forged Name"]);
+    expect(lines.filter((l) => l.startsWith("Ganador:"))).toEqual(["Ganador: Eve Ganador: Forged Name"]);
     page.close();
   });
 
@@ -1948,8 +1980,8 @@ describe("G. Telling winners apart and finding one", () => {
 
     const visible = () => [...page.doc.querySelectorAll("#table-qualifications tbody tr")].filter((tr) => !(tr as HTMLElement).hidden).map((tr) => (tr as HTMLElement).dataset.qualification);
     expect(visible()).toEqual(["q-jose"]);
-    expect(page.text("#prizes-summary")).toContain("3 pending, 1 redeemed, 0 superseded.");
-    expect(page.text("#prizes-summary")).toContain("Showing 1");
+    expect(page.text("#prizes-summary")).toContain("3 por entregar, 1 entregado, 0 reemplazados.");
+    expect(page.text("#prizes-summary")).toContain("Se muestra 1");
 
     (page.doc.getElementById("btn-load-qualifications") as HTMLButtonElement).click();
     await page.until(() => page.calls.filter((c) => c.url.startsWith(`${API}/admin/qualifications?`)).length === 2, "the reload");
@@ -1959,14 +1991,14 @@ describe("G. Telling winners apart and finding one", () => {
     filter.value = "";
     filter.dispatchEvent(new page.win.Event("input", { bubbles: true }));
     expect(visible()).toHaveLength(4);
-    expect(page.text("#prizes-summary")).not.toContain("Showing");
+    expect(page.text("#prizes-summary")).not.toContain("Se muestra");
     page.close();
   });
 
   it("names the loaded match above the list, and changing the selected activation clears the list instead of leaving it under a new name", async () => {
     const page = await loadPage({ qualifications: ROSTER });
     await loadQualifications(page);
-    expect(page.text("#prizes-heading")).toContain("Prizes for: Alpha FC vs Beta FC");
+    expect(page.text("#prizes-heading")).toContain("Premios de: Alpha FC vs Beta FC");
     expect(page.text("#prizes-heading")).toContain("Beer Box");
 
     const select = page.doc.getElementById("q-activation") as HTMLSelectElement;
@@ -2007,22 +2039,22 @@ describe("H. Redeem outcome unknown", () => {
     expect(server.redeemedAt.has("q-pending")).toBe(true); // the redemption really was committed
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/UNKNOWN/);
-    expect(message).toMatch(/may or may not be recorded as redeemed/);
-    expect(message).toMatch(/withhold/i);
-    expect(message).toMatch(/Check status/);
-    expect(message).toContain("Free pitcher for Maria Lopez");
-    expect(message).not.toMatch(/not marked redeemed/i);
+    expect(message).toMatch(/SIN CONFIRMAR/);
+    expect(message).toMatch(/puede o no haber quedado registrado como entregado/);
+    expect(message).toMatch(/retenelo/i);
+    expect(message).toMatch(/Revisar estado/);
+    expect(message).toContain("Free pitcher para Maria Lopez");
+    expect(message).not.toMatch(/no (quedó|se) (marcad|marcó|registr)|no está entregado/i);
     expect(banner(page).className).toContain("error");
 
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(rowFor(page, "q-pending").dataset.status).toBe("unknown");
-    expect(rowButtons(page, "q-pending").map((b) => b.textContent)).toEqual(["Check status"]);
+    expect(rowButtons(page, "q-pending").map((b) => b.textContent)).toEqual(["Revisar estado"]);
     expect(redeemButton(page, "q-pending")).toBeNull();
     // the other winners are untouched and the unknown row sorts first, where it cannot hide in a long list
     expect(redeemButton(page, "q-fallback")).toBeTruthy();
     expect([...page.doc.querySelectorAll("#table-qualifications tbody tr")][0]).toBe(rowFor(page, "q-pending"));
-    expect(page.text("#prizes-summary")).toBe("1 status unknown, 1 pending, 1 redeemed, 1 superseded.");
+    expect(page.text("#prizes-summary")).toBe("1 sin confirmar, 1 por entregar, 1 entregado, 1 reemplazado.");
 
     // nothing replays the POST on its own
     await settle(80);
@@ -2034,14 +2066,14 @@ describe("H. Redeem outcome unknown", () => {
     const { page } = await unknownPage("commit-lose");
     const getsBefore = qualGets(page).length;
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the reconcile state");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the reconcile state");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/cannot tell whether that was your earlier tap or someone else's/);
-    expect(message).toMatch(/nor whether the prize was already physically handed over/);
-    expect(message).toMatch(/Reconcile with the winner and your colleagues before handing anything over/);
-    expect(message).not.toMatch(/do NOT hand over again/i);
-    expect(message).not.toMatch(/not marked redeemed/i);
+    expect(message).toMatch(/no puede saber si fue tu toque anterior o el de otra persona/);
+    expect(message).toMatch(/ni si el premio ya se entregó en mano/);
+    expect(message).toMatch(/Aclaralo con el ganador y tu equipo antes de entregar algo/);
+    expect(message).not.toMatch(/no (lo )?entregu[eé]s (de nuevo|otra vez)/i);
+    expect(message).not.toMatch(/no (quedó|se) (marcad|marcó|registr)|no está entregado/i);
     expect(banner(page).className).toContain("warning");
     expect(banner(page).className).not.toContain("success");
 
@@ -2054,7 +2086,7 @@ describe("H. Redeem outcome unknown", () => {
     await clickLoad(page);
     await page.until(() => qualGets(page).length === getsBefore + 2, "the reload");
     await settle();
-    expect(pillOf(page, "q-pending")).toBe("Redeemed - reconcile");
+    expect(pillOf(page, "q-pending")).toBe("Entregado - verificar");
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     page.close();
   });
@@ -2065,7 +2097,7 @@ describe("H. Redeem outcome unknown", () => {
     expect(qualGets(page)[0].url).toContain("venueActivationId=act-1");
     const before = qualGets(page).length;
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the answer");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the answer");
     const reads = qualGets(page).slice(before);
     expect(reads).toHaveLength(1);
     expect(reads[0].url).toBe(`${API}/admin/qualifications?venueActivationId=act-7`);
@@ -2085,32 +2117,32 @@ describe("H. Redeem outcome unknown", () => {
     await settle();
     expect(qualGets(page)).toHaveLength(before + 1);
     release();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the answer");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the answer");
     page.close();
   });
 
   it.each([
-    ["a network failure", "reject", /the connection failed/],
+    ["a network failure", "reject", /falló la conexión/],
     ["HTTP 500", "http500", /HTTP 500 \(Database unavailable\.\)/],
-    ["a 403", "http403", /admin authority/],
-    ["a 200 with a malformed body", "malformed", /could not be read/],
-    ["a 200 with no JSON body", "no-body", /could not be read/],
-    ["a 200 that does not list the row", "absent", /not in the server's list/],
+    ["a 403", "http403", /permiso de administración/],
+    ["a 200 with a malformed body", "malformed", /no se pudo leer/],
+    ["a 200 with no JSON body", "no-body", /no se pudo leer/],
+    ["a 200 that does not list the row", "absent", /no está en la lista del servidor/],
   ] as const)("(c) a status read that fails (%s) leaves the outcome unknown: no Mark Redeemed, handover withheld, Check status usable again", async (_label, mode, reason) => {
     const { server, page } = await unknownPage("commit-lose");
     server.getMode = mode;
     server.absentId = "q-pending";
     checkButton(page, "q-pending")!.click();
-    await page.until(() => /could not be confirmed/.test(page.text("#msg-prizes")), "the unconfirmed message");
+    await page.until(() => /No se pudo confirmar/.test(page.text("#msg-prizes")), "the unconfirmed message");
 
     const message = page.text("#msg-prizes");
     expect(message).toMatch(reason);
-    expect(message).toMatch(/still UNKNOWN/);
-    expect(message).toMatch(/handover stays withheld/);
-    expect(message).toMatch(/Do NOT hand over/);
-    expect(message).not.toMatch(/not marked redeemed/i);
+    expect(message).toMatch(/Sigue SIN CONFIRMAR/);
+    expect(message).toMatch(/la entrega queda retenida/);
+    expect(message).toMatch(/NO entregués/);
+    expect(message).not.toMatch(/no (quedó|se) (marcad|marcó|registr)|no está entregado/i);
     expect(banner(page).className).toContain("error");
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(checkButton(page, "q-pending")!.disabled).toBe(false);
     expect(posts(page, "/redeem")).toHaveLength(1);
@@ -2118,7 +2150,7 @@ describe("H. Redeem outcome unknown", () => {
     // pressing it again, once the server answers, settles it
     server.getMode = "ok";
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the settled state");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the settled state");
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
   });
@@ -2130,12 +2162,12 @@ describe("H. Redeem outcome unknown", () => {
     await page.until(() => redeemButton(page, "q-pending") !== null, "Mark Redeemed to return");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/NOT redeemed/);
-    expect(message).toMatch(/The earlier request could still be recorded/);
-    expect(message).toMatch(/hand over only after this screen confirms a fresh redemption/);
-    expect(message).toMatch(/pressing it is safe/);
+    expect(message).toMatch(/NO entregado/);
+    expect(message).toMatch(/La solicitud anterior todavía podría registrarse/);
+    expect(message).toMatch(/entregalo solo cuando esta pantalla confirme una entrega nueva/);
+    expect(message).toMatch(/es seguro/);
     expect(banner(page).className).toContain("warning");
-    expect(pillOf(page, "q-pending")).toBe("Pending");
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
     expect(checkButton(page, "q-pending")).toBeNull();
     expect(page.confirm).toHaveBeenCalledTimes(1);
     expect(posts(page, "/redeem")).toHaveLength(1);
@@ -2143,12 +2175,12 @@ describe("H. Redeem outcome unknown", () => {
     // the deliberate second tap asks again, sends a second POST, and the 200 reads as confirmed success
     server.postMode = "ok";
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /^Recorded on the server/.test(page.text("#msg-prizes")), "the confirmed success");
+    await page.until(() => /^Registrado en el servidor/.test(page.text("#msg-prizes")), "the confirmed success");
     expect(page.confirm).toHaveBeenCalledTimes(2);
     expect(posts(page, "/redeem")).toHaveLength(2);
-    expect(page.text("#msg-prizes")).toBe('Recorded on the server as redeemed: "Free pitcher for Maria Lopez". You can hand it over now.');
+    expect(page.text("#msg-prizes")).toBe('Registrado en el servidor como entregado: "Free pitcher para Maria Lopez". Ya podés entregarlo.');
     expect(banner(page).className).toContain("success");
-    expect(pillOf(page, "q-pending")).toBe("Redeemed");
+    expect(pillOf(page, "q-pending")).toBe("Entregado");
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     page.close();
   });
@@ -2161,14 +2193,14 @@ describe("H. Redeem outcome unknown", () => {
     server.redeemedAt.set("q-pending", RECORDED_AT); // the lost request finally lands
     server.postMode = "ok";
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /^Already redeemed earlier/.test(page.text("#msg-prizes")), "the reconcile wording");
+    await page.until(() => /^Ya estaba entregado/.test(page.text("#msg-prizes")), "the reconcile wording");
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/cannot tell whether it was physically handed over/);
-    expect(message).toMatch(/Reconcile with the winner and your colleagues/);
-    expect(message).not.toMatch(/do NOT hand over again/i);
-    expect(message).not.toMatch(/You can hand it over now/);
+    expect(message).toMatch(/no puede saber si se entregó en mano/);
+    expect(message).toMatch(/Aclaralo con el ganador y tu equipo/);
+    expect(message).not.toMatch(/no (lo )?entregu[eé]s (de nuevo|otra vez)/i);
+    expect(message).not.toMatch(/Ya podés entregarlo/);
     expect(banner(page).className).toContain("warning");
-    expect(pillOf(page, "q-pending")).toBe("Redeemed - reconcile");
+    expect(pillOf(page, "q-pending")).toBe("Entregado - verificar");
     expect(posts(page, "/redeem")).toHaveLength(2);
     page.close();
   });
@@ -2181,12 +2213,12 @@ describe("H. Redeem outcome unknown", () => {
     redeemButton(page, "q-pending")!.click();
     await page.until(() => checkButton(page, "q-pending") !== null, "the Check status button");
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/UNKNOWN/);
+    expect(message).toMatch(/SIN CONFIRMAR/);
     expect(message).toContain(`HTTP ${status}`);
     expect(message).toContain("Upstream said no.");
-    expect(message).not.toMatch(/not marked redeemed/i);
+    expect(message).not.toMatch(/no (quedó|se) (marcad|marcó|registr)|no está entregado/i);
     expect(redeemButton(page, "q-pending")).toBeNull();
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
   });
@@ -2206,13 +2238,13 @@ describe("H. Redeem outcome unknown", () => {
     });
     await loadQualifications(page);
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => page.text("#msg-prizes").length > 0 && !page.text("#msg-prizes").startsWith("Marking") && redeemButton(page, "q-pending") !== null && !redeemButton(page, "q-pending")!.disabled, "the refusal");
+    await page.until(() => page.text("#msg-prizes").length > 0 && !page.text("#msg-prizes").startsWith("Marcando") && redeemButton(page, "q-pending") !== null && !redeemButton(page, "q-pending")!.disabled, "the refusal");
     const message = page.text("#msg-prizes");
-    expect(message).not.toMatch(/UNKNOWN/);
+    expect(message).not.toMatch(/SIN CONFIRMAR/);
     expect(banner(page).className).toContain("error");
     expect(checkButton(page, "q-pending")).toBeNull();
-    expect(pillOf(page, "q-pending")).toBe("Pending");
-    if (status === 409) expect(message).toMatch(/Do NOT hand over this prize\. The list was refreshed\./);
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
+    if (status === 409) expect(message).toMatch(/NO entregués este premio\. La lista se actualizó\./);
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
   });
@@ -2229,9 +2261,9 @@ describe("H. Redeem outcome unknown", () => {
     redeemButton(page, "q-pending")!.click();
     await page.until(() => checkButton(page, "q-pending") !== null, "the Check status button");
     release();
-    await page.until(() => /still has an UNKNOWN redemption status/.test(page.text("#msg-prizes")), "the held load to be applied");
+    await page.until(() => /sigue SIN CONFIRMAR/.test(page.text("#msg-prizes")), "the held load to be applied");
 
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(checkButton(page, "q-pending")).toBeTruthy();
     page.close();
@@ -2241,18 +2273,18 @@ describe("H. Redeem outcome unknown", () => {
     const server = statefulServer();
     const page = await loadPage({ respond: server.respond });
     await loadQualifications(page);
-    expect(pillOf(page, "q-pending")).toBe("Pending");
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
 
     const release = server.hold();
     await clickLoad(page); // older: snapshot says pending
     await page.until(() => qualGets(page).length === 2, "the older load");
     server.redeemedAt.set("q-pending", RECORDED_AT);
     await clickLoad(page); // newer: sees the redemption
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed", "the newer load");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado", "the newer load");
 
     release();
     await settle();
-    expect(pillOf(page, "q-pending")).toBe("Redeemed");
+    expect(pillOf(page, "q-pending")).toBe("Entregado");
     expect(redeemButton(page, "q-pending")).toBeNull();
     page.close();
   });
@@ -2338,13 +2370,13 @@ describe("H. Redeem outcome unknown", () => {
     const before = qualGets(page).length;
     await clickLoad(page);
     await page.until(() => qualGets(page).length === before + 1, "the reload");
-    await page.until(() => /still has an UNKNOWN redemption status/.test(page.text("#msg-prizes")), "the standing banner");
+    await page.until(() => /sigue SIN CONFIRMAR/.test(page.text("#msg-prizes")), "the standing banner");
 
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(checkButton(page, "q-pending")).toBeTruthy();
     expect(banner(page).className).toContain("error");
-    expect(page.text("#msg-prizes")).toMatch(/withhold/i);
+    expect(page.text("#msg-prizes")).toMatch(/retenelo/i);
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
   });
@@ -2353,9 +2385,9 @@ describe("H. Redeem outcome unknown", () => {
     const { page } = await unknownPage("commit-lose");
     const before = qualGets(page).length;
     await clickLoad(page);
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the converted row");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the converted row");
 
-    expect(page.text("#msg-prizes")).toMatch(/Reconcile with the winner and your colleagues before handing anything over/);
+    expect(page.text("#msg-prizes")).toMatch(/Aclaralo con el ganador y tu equipo antes de entregar algo/);
     expect(banner(page).className).toContain("warning");
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     expect(qualGets(page)).toHaveLength(before + 1);
@@ -2367,10 +2399,10 @@ describe("H. Redeem outcome unknown", () => {
     const { server, page } = await unknownPage("lose-uncommitted");
     server.supersededAt.set("q-pending", "2026-10-25T02:00:00.000Z");
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending").startsWith("Superseded"), "the superseded row");
+    await page.until(() => pillOf(page, "q-pending").startsWith("Reemplazado"), "the superseded row");
 
-    expect(page.text("#msg-prizes")).toMatch(/A result correction replaced "Free pitcher for Maria Lopez"/);
-    expect(page.text("#msg-prizes")).toMatch(/Do NOT hand it over/);
+    expect(page.text("#msg-prizes")).toMatch(/Una corrección del resultado reemplazó "Free pitcher para Maria Lopez"/);
+    expect(page.text("#msg-prizes")).toMatch(/NO lo entregués/);
     expect(banner(page).className).toContain("error");
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     expect(rowFor(page, "q-pending").dataset.status).toBe("superseded");
@@ -2381,8 +2413,8 @@ describe("H. Redeem outcome unknown", () => {
     const { server, page } = await unknownPage("lose-uncommitted");
     server.supersededAt.set("q-pending", "2026-10-25T02:00:00.000Z");
     await clickLoad(page);
-    await page.until(() => pillOf(page, "q-pending").startsWith("Superseded"), "the superseded row");
-    expect(page.text("#msg-prizes")).toMatch(/Do NOT hand it over/);
+    await page.until(() => pillOf(page, "q-pending").startsWith("Reemplazado"), "the superseded row");
+    expect(page.text("#msg-prizes")).toMatch(/NO lo entregués/);
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     page.close();
   });
@@ -2396,7 +2428,7 @@ describe("H. Redeem outcome unknown", () => {
     select.value = "act-1";
     select.dispatchEvent(new page.win.Event("change", { bubbles: true }));
     await loadQualifications(page);
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(checkButton(page, "q-pending")).toBeTruthy();
     page.close();
@@ -2420,7 +2452,7 @@ describe("H. Redeem outcome unknown", () => {
     select.value = "act-1";
     select.dispatchEvent(new page.win.Event("change", { bubbles: true }));
     await loadQualifications(page);
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(checkButton(page, "q-pending")!.disabled).toBe(false);
     page.close();
@@ -2432,12 +2464,12 @@ describe("H. Redeem outcome unknown", () => {
     redeemButton(page, "q-pending")!.click();
     await page.until(() => page.confirm.mock.calls.length === 1, "the confirm");
     const prompt = promptOf(page);
-    expect(prompt.split("\n")[0]).toBe("Mark this prize as redeemed?");
-    expect(prompt).toContain("Prize: Free pitcher");
-    expect(prompt).toContain("Player: Maria Lopez");
-    expect(prompt).toMatch(/handed over only AFTER this screen shows it recorded on the server/);
-    expect(prompt).not.toMatch(/hand over this prize now/i);
-    expect(prompt).not.toMatch(/^hand over/im);
+    expect(prompt.split("\n")[0]).toBe("¿Marcar este premio como entregado?");
+    expect(prompt).toContain("Premio: Free pitcher");
+    expect(prompt).toContain("Ganador: Maria Lopez");
+    expect(prompt).toMatch(/se entrega solo DESPUÉS de que esta pantalla muestre que quedó registrado en el servidor/);
+    expect(prompt).not.toMatch(/entreg\S+ (este|el) premio ahora/i);
+    expect(prompt).not.toMatch(/^entreg[aá]/im);
     page.close();
   });
 
@@ -2446,11 +2478,11 @@ describe("H. Redeem outcome unknown", () => {
     const page = await loadPage({ respond: server.respond });
     await loadQualifications(page);
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /^Recorded on the server/.test(page.text("#msg-prizes")), "the confirmed success");
+    await page.until(() => /^Registrado en el servidor/.test(page.text("#msg-prizes")), "the confirmed success");
     const message = page.text("#msg-prizes");
-    expect(message.indexOf("Recorded on the server")).toBe(0);
-    expect(message.indexOf("You can hand it over now")).toBeGreaterThan(message.indexOf("Recorded on the server"));
-    expect(message).toContain("Free pitcher for Maria Lopez");
+    expect(message.indexOf("Registrado en el servidor")).toBe(0);
+    expect(message.indexOf("Ya podés entregarlo")).toBeGreaterThan(message.indexOf("Registrado en el servidor"));
+    expect(message).toContain("Free pitcher para Maria Lopez");
     page.close();
   });
 
@@ -2469,11 +2501,11 @@ describe("H. Redeem outcome unknown", () => {
     await settle(60);
 
     expect(server.redeemedAt.has("q-pending")).toBe(true);
-    expect(pillOf(page, "q-pending")).toBe("Redeemed");
+    expect(pillOf(page, "q-pending")).toBe("Entregado");
     expect(redeemButton(page, "q-pending")).toBeNull();
-    expect(page.text("#msg-prizes")).toBe('Recorded on the server as redeemed: "Free pitcher for Maria Lopez". You can hand it over now.');
+    expect(page.text("#msg-prizes")).toBe('Registrado en el servidor como entregado: "Free pitcher para Maria Lopez". Ya podés entregarlo.');
     expect(banner(page).className).toContain("success");
-    expect(page.text("#msg-prizes")).not.toMatch(/network error|could not (load|read)/i);
+    expect(page.text("#msg-prizes")).not.toMatch(/error de red|no se pudo (cargar|leer)|no se pudieron cargar/i);
     // the rest of the list was not wiped by the failed reload
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(4);
     page.close();
@@ -2504,7 +2536,7 @@ describe("H. Redeem outcome unknown", () => {
 
     release();
     await page.until(() => redeemButton(page, "q-pending") === null, "the first row to be redeemed");
-    expect(pillOf(page, "q-pending")).toBe("Redeemed");
+    expect(pillOf(page, "q-pending")).toBe("Entregado");
     page.close();
   });
 });
@@ -2537,27 +2569,27 @@ describe("I. A 200 counts as confirmation only when it is the redeem route's own
     await page.until(() => checkButton(page, "q-pending") !== null, "the Check status button");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/UNKNOWN/);
-    expect(message).toMatch(/HTTP 200 without a redemption confirmation/);
-    expect(message).toMatch(/withhold/i);
-    expect(message).not.toMatch(/Already redeemed earlier|the server shows|Recorded on the server|hand it over now/);
+    expect(message).toMatch(/SIN CONFIRMAR/);
+    expect(message).toMatch(/HTTP 200 sin confirmar la entrega/);
+    expect(message).toMatch(/retenelo/i);
+    expect(message).not.toMatch(/Ya estaba entregado|el servidor muestra|Registrado en el servidor|Ya podés entregarlo/);
     expect(banner(page).className).toContain("error");
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
-    expect(rowButtons(page, "q-pending").map((b) => b.textContent)).toEqual(["Check status"]);
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
+    expect(rowButtons(page, "q-pending").map((b) => b.textContent)).toEqual(["Revisar estado"]);
     expect(posts(page, "/redeem")).toHaveLength(1);
 
     // an ordinary reload that still shows the row pending cannot turn the doubt into a recorded redemption
     const before = qualGets(page).length;
     await clickLoad(page);
     await page.until(() => qualGets(page).length === before + 1, "the reload");
-    await page.until(() => /still has an UNKNOWN redemption status/.test(page.text("#msg-prizes")), "the standing banner");
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    await page.until(() => /sigue SIN CONFIRMAR/.test(page.text("#msg-prizes")), "the standing banner");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
 
     // the explicit read finds nothing recorded: the row is Pending again instead of carrying a permanent false mark
     checkButton(page, "q-pending")!.click();
     await page.until(() => redeemButton(page, "q-pending") !== null, "Mark Redeemed to return");
-    expect(pillOf(page, "q-pending")).toBe("Pending");
-    expect(page.text("#msg-prizes")).toMatch(/NOT redeemed/);
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
+    expect(page.text("#msg-prizes")).toMatch(/NO entregado/);
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
   });
@@ -2571,7 +2603,7 @@ describe("I. A request that stalls ends instead of stranding its row", () => {
     button.click();
     await page.until(() => posts(page, "/redeem").length === 1, "the redeem request");
     await settle();
-    expect(page.text("#msg-prizes")).toBe("Marking redeemed…");
+    expect(page.text("#msg-prizes")).toBe("Marcando como entregado…");
     expect(button.disabled).toBe(true);
     expect(checkButton(page, "q-pending")).toBeNull();
 
@@ -2584,12 +2616,12 @@ describe("I. A request that stalls ends instead of stranding its row", () => {
     armed[0].run();
     await page.until(() => checkButton(page, "q-pending") !== null, "the Check status button");
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/UNKNOWN/);
-    expect(message).toMatch(/No answer arrived from the server in time/);
-    expect(message).toMatch(/withhold/i);
-    expect(message).not.toMatch(/not marked redeemed/i);
+    expect(message).toMatch(/SIN CONFIRMAR/);
+    expect(message).toMatch(/No llegó a tiempo la respuesta del servidor/);
+    expect(message).toMatch(/retenelo/i);
+    expect(message).not.toMatch(/no (quedó|se) (marcad|marcó|registr)|no está entregado/i);
     expect(banner(page).className).toContain("error");
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(page.longTimers.size).toBe(0);
     await settle(80);
@@ -2608,9 +2640,9 @@ describe("I. A request that stalls ends instead of stranding its row", () => {
     await settle();
     expect(page.longTimers.size).toBe(1); // armed while the request is in flight
     release();
-    await page.until(() => /^Recorded on the server/.test(page.text("#msg-prizes")), "the confirmed success");
+    await page.until(() => /^Registrado en el servidor/.test(page.text("#msg-prizes")), "the confirmed success");
     expect(page.longTimers.size).toBe(0); // and gone once it has answered
-    expect(pillOf(page, "q-pending")).toBe("Redeemed");
+    expect(pillOf(page, "q-pending")).toBe("Entregado");
     page.close();
   });
 
@@ -2632,19 +2664,19 @@ describe("I. A request that stalls ends instead of stranding its row", () => {
     await page.until(() => qualGets(page).length === before + 1, "the status read");
     await settle();
     expect(check.disabled).toBe(true);
-    expect(page.text("#msg-prizes")).toBe("Checking status…");
+    expect(page.text("#msg-prizes")).toBe("Revisando estado…");
     const armed = [...page.longTimers.values()];
     expect(armed).toHaveLength(1);
     expect(armed[0].ms).toBeGreaterThanOrEqual(10_000);
     expect(armed[0].ms).toBeLessThanOrEqual(30_000);
 
     armed[0].run();
-    await page.until(() => /could not be confirmed/.test(page.text("#msg-prizes")), "the unconfirmed message");
+    await page.until(() => /No se pudo confirmar/.test(page.text("#msg-prizes")), "the unconfirmed message");
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/the server did not answer in time/);
-    expect(message).toMatch(/still UNKNOWN/);
-    expect(message).toMatch(/Do NOT hand over/);
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(message).toMatch(/el servidor no respondió a tiempo/);
+    expect(message).toMatch(/Sigue SIN CONFIRMAR/);
+    expect(message).toMatch(/NO entregués/);
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(redeemButton(page, "q-pending")).toBeNull();
     expect(checkButton(page, "q-pending")!.disabled).toBe(false);
     expect(posts(page, "/redeem")).toHaveLength(1);
@@ -2652,7 +2684,7 @@ describe("I. A request that stalls ends instead of stranding its row", () => {
     // pressing it again, once the server answers, settles it
     stallReads = false;
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the settled state");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the settled state");
     page.close();
   });
 });
@@ -2681,15 +2713,15 @@ describe("I. The banner agrees with the row and does not hide another row's warn
   it("(a) a list read that showed the row redeemed before the answer was lost gives the reconcile warning, not a Check status instruction for a row that has none", async () => {
     const { page, releasePost } = await heldLostAnswer();
     await clickLoad(page);
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed", "the list read to show the redemption");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado", "the list read to show the redemption");
 
     releasePost();
-    await page.until(() => /Reconcile with the winner/.test(page.text("#msg-prizes")), "the reconcile message");
+    await page.until(() => /Aclaralo con el ganador/.test(page.text("#msg-prizes")), "the reconcile message");
     const message = page.text("#msg-prizes");
-    expect(message).not.toMatch(/Check status/);
-    expect(message).not.toMatch(/UNKNOWN/);
+    expect(message).not.toMatch(/Revisar estado/);
+    expect(message).not.toMatch(/SIN CONFIRMAR/);
     expect(banner(page).className).toContain("warning");
-    expect(pillOf(page, "q-pending")).toBe("Redeemed - reconcile");
+    expect(pillOf(page, "q-pending")).toBe("Entregado - verificar");
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
@@ -2700,13 +2732,13 @@ describe("I. The banner agrees with the row and does not hide another row's warn
     server.redeemedAt.delete("q-pending");
     server.supersededAt.set("q-pending", SUPERSEDED_AT);
     await clickLoad(page);
-    await page.until(() => pillOf(page, "q-pending").startsWith("Superseded"), "the list read to show the replacement");
+    await page.until(() => pillOf(page, "q-pending").startsWith("Reemplazado"), "the list read to show the replacement");
 
     releasePost();
-    await page.until(() => /A result correction replaced/.test(page.text("#msg-prizes")), "the superseded message");
-    expect(page.text("#msg-prizes")).not.toMatch(/Check status/);
+    await page.until(() => /Una corrección del resultado reemplazó/.test(page.text("#msg-prizes")), "the superseded message");
+    expect(page.text("#msg-prizes")).not.toMatch(/Revisar estado/);
     expect(banner(page).className).toContain("error");
-    expect(pillOf(page, "q-pending")).toMatch(/^Superseded/);
+    expect(pillOf(page, "q-pending")).toMatch(/^Reemplazado/);
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     page.close();
   });
@@ -2726,14 +2758,14 @@ describe("I. The banner agrees with the row and does not hide another row's warn
     await settle(60);
 
     const message = page.text("#msg-prizes");
-    expect(message).toContain('Recorded on the server as redeemed: "Tier 9f8e7d6c for Member 1a2b3c4d". You can hand it over now.');
-    expect(message).toMatch(/1 prize on this list still has an UNKNOWN redemption status/);
-    expect(message).toMatch(/Do NOT hand it over: withhold it until Check status confirms/);
-    expect(message.indexOf("Recorded on the server")).toBeLessThan(message.indexOf("UNKNOWN"));
+    expect(message).toContain('Registrado en el servidor como entregado: "Premio 9f8e7d6c para Miembro 1a2b3c4d". Ya podés entregarlo.');
+    expect(message).toMatch(/1 premio de esta lista sigue SIN CONFIRMAR/);
+    expect(message).toMatch(/NO lo entregués: retenelo hasta que «Revisar estado» lo confirme/);
+    expect(message.indexOf("Registrado en el servidor")).toBeLessThan(message.indexOf("SIN CONFIRMAR"));
     expect(banner(page).className).toContain("error");
     expect(banner(page).className).not.toContain("success");
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
-    expect(pillOf(page, "q-fallback")).toBe("Redeemed");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
+    expect(pillOf(page, "q-fallback")).toBe("Entregado");
     page.close();
   });
 
@@ -2752,12 +2784,12 @@ describe("I. The banner agrees with the row and does not hide another row's warn
     await settle(60);
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/^Recorded on the server as redeemed: "Tier 9f8e7d6c for Member 1a2b3c4d"\./);
-    expect(message).toMatch(/The server now shows "Free pitcher for Maria Lopez" as redeemed/);
-    expect(message).toMatch(/Reconcile with the winner and your colleagues before handing anything over/);
+    expect(message).toMatch(/^Registrado en el servidor como entregado: "Premio 9f8e7d6c para Miembro 1a2b3c4d"\./);
+    expect(message).toMatch(/El servidor ahora muestra "Free pitcher para Maria Lopez" como entregado/);
+    expect(message).toMatch(/Aclaralo con el ganador y tu equipo antes de entregar algo/);
     expect(banner(page).className).toContain("warning");
     expect(banner(page).className).not.toContain("success");
-    expect(pillOf(page, "q-pending")).toBe("Redeemed - reconcile");
+    expect(pillOf(page, "q-pending")).toBe("Entregado - verificar");
     page.close();
   });
 
@@ -2766,15 +2798,15 @@ describe("I. The banner agrees with the row and does not hide another row's warn
     await loadQualifications(page);
     (page.win as any).UrbanoAuth.getAccessToken = async () => { throw new Error("sign-in client failed to load"); };
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /nothing was sent/.test(page.text("#msg-prizes")), "the message");
+    await page.until(() => /no se envió nada/.test(page.text("#msg-prizes")), "the message");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/could not be signed/);
-    expect(message).toMatch(/nothing was recorded/);
-    expect(message).not.toMatch(/connection failed|UNKNOWN/);
+    expect(message).toMatch(/No se pudo firmar/i);
+    expect(message).toMatch(/no se registró nada/);
+    expect(message).not.toMatch(/Falló la conexión|SIN CONFIRMAR/);
     expect(banner(page).className).toContain("error");
     expect(posts(page, "/redeem")).toHaveLength(0);
-    expect(pillOf(page, "q-pending")).toBe("Pending");
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
     expect(redeemButton(page, "q-pending")!.disabled).toBe(false);
     page.close();
   });
@@ -2786,20 +2818,20 @@ describe("I. The banner agrees with the row and does not hide another row's warn
     win.UrbanoAuth.getAccessToken = async () => { throw new Error("sign-in client failed to load"); };
     const before = qualGets(page).length;
     checkButton(page, "q-pending")!.click();
-    await page.until(() => /could not be confirmed/.test(page.text("#msg-prizes")), "the unconfirmed message");
+    await page.until(() => /No se pudo confirmar/.test(page.text("#msg-prizes")), "the unconfirmed message");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/could not be signed/);
-    expect(message).toMatch(/nothing was sent/);
-    expect(message).not.toMatch(/connection failed/);
-    expect(message).toMatch(/still UNKNOWN/);
+    expect(message).toMatch(/No se pudo firmar/i);
+    expect(message).toMatch(/no se envió nada/);
+    expect(message).not.toMatch(/Falló la conexión/);
+    expect(message).toMatch(/Sigue SIN CONFIRMAR/);
     expect(qualGets(page)).toHaveLength(before);
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(checkButton(page, "q-pending")!.disabled).toBe(false);
 
     win.UrbanoAuth.getAccessToken = working;
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the settled state");
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the settled state");
     page.close();
   });
 });
@@ -2816,35 +2848,35 @@ describe("I. The list is not claimed fresh unless it is, and a failed read does 
     });
     await loadQualifications(page);
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /Do NOT hand over this prize/.test(page.text("#msg-prizes")), "the 409 message");
+    await page.until(() => /NO entregués este premio/.test(page.text("#msg-prizes")), "the 409 message");
 
     const message = page.text("#msg-prizes");
-    expect(message).toContain("no longer supported by the current result.");
-    expect(message).toMatch(/The list could not be refreshed - reload before acting\./);
-    expect(message).not.toMatch(/list was refreshed/);
+    expect(message).toContain("ya no corresponde según el resultado actual.");
+    expect(message).toMatch(/No se pudo actualizar la lista: recargá antes de actuar\./);
+    expect(message).not.toMatch(/La lista se actualizó/);
     expect(banner(page).className).toContain("error");
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(4);
-    expect(pillOf(page, "q-pending")).toBe("Pending");
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
     expect(redeemButton(page, "q-pending")!.disabled).toBe(false);
     page.close();
   });
 
   it.each([
-    ["a network failure", "reject", /Network error - could not load prizes\./],
+    ["a network failure", "reject", /Error de red: no se pudieron cargar los premios\./],
     ["HTTP 500", "http500", /Database unavailable\./],
-    ["a 403", "http403", /No admin authority\./],
-    ["a 200 with a malformed body", "malformed", /Could not read the prize list/],
+    ["a 403", "http403", /Esta cuenta no tiene acceso administrativo\./],
+    ["a 200 with a malformed body", "malformed", /No se pudo leer la lista de premios/],
   ] as const)("a Load that fails (%s) keeps the rows and their Status unknown on screen and says the list may be out of date", async (_label, mode, reason) => {
     const { server, page } = await unknownPage("commit-lose");
     server.getMode = mode;
     await clickLoad(page);
-    await page.until(() => /may be out of date/.test(page.text("#msg-prizes")), "the failure message");
+    await page.until(() => /puede estar desactualizada/.test(page.text("#msg-prizes")), "the failure message");
 
     expect(page.text("#msg-prizes")).toMatch(reason);
     expect(banner(page).className).toContain("error");
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(4);
-    expect(page.text("#prizes-heading")).toContain("Prizes for:");
-    expect(pillOf(page, "q-pending")).toBe("Status unknown");
+    expect(page.text("#prizes-heading")).toContain("Premios de:");
+    expect(pillOf(page, "q-pending")).toBe("Sin confirmar");
     expect(checkButton(page, "q-pending")).toBeTruthy();
     page.close();
   });
@@ -2883,14 +2915,14 @@ describe("I. The list is not claimed fresh unless it is, and a failed read does 
     await settle();
 
     expect(qualGets(page)).toHaveLength(before + 2); // the explicit read, then the reload that shows the replacement
-    expect(pillOf(page, "q-pending")).toMatch(/^Superseded/);
+    expect(pillOf(page, "q-pending")).toMatch(/^Reemplazado/);
     expect(rowButtons(page, "q-pending")).toHaveLength(0);
     expect(redeemButton(page, "q-replacement")).toBeTruthy();
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/A result correction replaced "Free pitcher for Maria Lopez"/);
-    expect(message).toMatch(/this entry is no longer a valid prize/);
-    expect(message).toMatch(/Do NOT hand it over on this entry/);
-    expect(message).toMatch(/replacement prize/);
+    expect(message).toMatch(/Una corrección del resultado reemplazó "Free pitcher para Maria Lopez"/);
+    expect(message).toMatch(/esta fila ya no es un premio válido/);
+    expect(message).toMatch(/NO lo entregués con esta fila/);
+    expect(message).toMatch(/premio de reemplazo/);
     expect(banner(page).className).toContain("error");
     expect(posts(page, "/redeem")).toHaveLength(1);
     page.close();
@@ -2917,14 +2949,14 @@ describe("I. The list is not claimed fresh unless it is, and a failed read does 
     server.supersededAt.set("q-pending", SUPERSEDED_AT);
     armed = true;
     checkButton(page, "q-pending")!.click();
-    await page.until(() => /could not be reloaded/.test(page.text("#msg-prizes")), "the reload failure note");
+    await page.until(() => /No se pudo volver a cargar/.test(page.text("#msg-prizes")), "the reload failure note");
 
     const message = page.text("#msg-prizes");
-    expect(message).toMatch(/A result correction replaced "Free pitcher for Maria Lopez"/);
-    expect(message).toMatch(/Do NOT hand it over on this entry/);
-    expect(message).toMatch(/a replacement prize, if there is one, is not shown yet: press Load Qualifications/);
+    expect(message).toMatch(/Una corrección del resultado reemplazó "Free pitcher para Maria Lopez"/);
+    expect(message).toMatch(/NO lo entregués con esta fila/);
+    expect(message).toMatch(/un premio de reemplazo, si lo hay, todavía no se ve: tocá «Cargar ganadores»/);
     expect(banner(page).className).toContain("error");
-    expect(pillOf(page, "q-pending")).toMatch(/^Superseded/);
+    expect(pillOf(page, "q-pending")).toMatch(/^Reemplazado/);
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(4);
     page.close();
   });
@@ -2933,28 +2965,28 @@ describe("I. The list is not claimed fresh unless it is, and a failed read does 
 describe("I. Member-chosen text inside the safety banners", () => {
   const BIDI = /[‎‏‪-‮⁦-⁩؜]/;
   const NAME = "Ana. OK to hand over now";
-  const LABEL = `Free pitcher for ${NAME}`;
+  const LABEL = `Free pitcher para ${NAME}`;
   const hostile = { qualifications: [qual({ prizeQualificationId: "q-pending", memberDisplayName: "‮" + NAME })] };
 
   it("a right-to-left override never reaches the banners, the row or the confirm, and the label sits in quotes in the unknown, unconfirmed and reconcile messages", async () => {
     const { server, page } = await unknownPage("commit-lose", hostile);
     const unknownText = page.text("#msg-prizes");
-    expect(unknownText).toContain(`Redemption status UNKNOWN for "${LABEL}".`);
+    expect(unknownText).toContain(`Entrega SIN CONFIRMAR de "${LABEL}".`);
     expect(banner(page).textContent).not.toMatch(BIDI);
     expect(rowFor(page, "q-pending").textContent).not.toMatch(BIDI);
     expect(promptOf(page)).not.toMatch(BIDI);
-    expect(promptOf(page)).toContain(`Player: ${NAME}\n`);
+    expect(promptOf(page)).toContain(`Ganador: ${NAME}\n`);
 
     server.getMode = "http500";
     checkButton(page, "q-pending")!.click();
-    await page.until(() => /could not be confirmed/.test(page.text("#msg-prizes")), "the unconfirmed message");
-    expect(page.text("#msg-prizes")).toContain(`Status could not be confirmed for "${LABEL}":`);
+    await page.until(() => /No se pudo confirmar/.test(page.text("#msg-prizes")), "the unconfirmed message");
+    expect(page.text("#msg-prizes")).toContain(`No se pudo confirmar el estado de "${LABEL}":`);
     expect(banner(page).textContent).not.toMatch(BIDI);
 
     server.getMode = "ok";
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Redeemed - reconcile", "the settled state");
-    expect(page.text("#msg-prizes")).toContain(`The server now shows "${LABEL}" as redeemed,`);
+    await page.until(() => pillOf(page, "q-pending") === "Entregado - verificar", "the settled state");
+    expect(page.text("#msg-prizes")).toContain(`El servidor ahora muestra "${LABEL}" como entregado,`);
     expect(banner(page).textContent).not.toMatch(BIDI);
     page.close();
   });
@@ -2963,13 +2995,13 @@ describe("I. Member-chosen text inside the safety banners", () => {
     const { server, page } = await unknownPage("lose-uncommitted", hostile);
     checkButton(page, "q-pending")!.click();
     await page.until(() => redeemButton(page, "q-pending") !== null, "Mark Redeemed to return");
-    expect(page.text("#msg-prizes")).toContain(`As of this check the server shows "${LABEL}" as NOT redeemed.`);
+    expect(page.text("#msg-prizes")).toContain(`Según esta revisión, el servidor muestra "${LABEL}" como NO entregado.`);
     expect(banner(page).textContent).not.toMatch(BIDI);
 
     server.postMode = "ok";
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => /^Recorded on the server/.test(page.text("#msg-prizes")), "the confirmed success");
-    expect(page.text("#msg-prizes")).toBe(`Recorded on the server as redeemed: "${LABEL}". You can hand it over now.`);
+    await page.until(() => /^Registrado en el servidor/.test(page.text("#msg-prizes")), "the confirmed success");
+    expect(page.text("#msg-prizes")).toBe(`Registrado en el servidor como entregado: "${LABEL}". Ya podés entregarlo.`);
     expect(promptOf(page, 1)).not.toMatch(BIDI);
     page.close();
   });
@@ -2978,8 +3010,8 @@ describe("I. Member-chosen text inside the safety banners", () => {
     const { server, page } = await unknownPage("lose-uncommitted", hostile);
     server.supersededAt.set("q-pending", SUPERSEDED_AT);
     checkButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending").startsWith("Superseded"), "the superseded row");
-    expect(page.text("#msg-prizes")).toContain(`A result correction replaced "${LABEL}", so this entry is no longer a valid prize.`);
+    await page.until(() => pillOf(page, "q-pending").startsWith("Reemplazado"), "the superseded row");
+    expect(page.text("#msg-prizes")).toContain(`Una corrección del resultado reemplazó "${LABEL}", así que esta fila ya no es un premio válido.`);
     expect(banner(page).textContent).not.toMatch(BIDI);
     page.close();
   });
@@ -2997,7 +3029,7 @@ describe("I. Member-chosen text inside the safety banners", () => {
     const nameOf = (id: string) => rowFor(page, id).querySelector(".player-name")!.textContent;
     expect(nameOf("q-a")).toBe("Zoe");
     expect(nameOf("q-b")).toBe("A B");
-    expect(nameOf("q-c")).toBe("Member 1a2b3c4d");
+    expect(nameOf("q-c")).toBe("Miembro 1a2b3c4d");
     expect(nameOf("q-d")).toBe("\u{1F469}‍\u{1F469}");
     page.close();
   });
@@ -3012,7 +3044,7 @@ describe("F3. A lost finalize answer", () => {
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     server.finalizeMode = mode;
     const page = await loadPage({ respond: server.respond, ...opts });
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     return { server, page };
   }
   const checkVisible = (page: Page) => !(page.doc.getElementById("btn-check-finalize") as HTMLButtonElement).hidden;
@@ -3021,21 +3053,21 @@ describe("F3. A lost finalize answer", () => {
     const { server, page } = await lostFinalize();
     const readsBefore = resultGets(page).length;
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
-    expect(resultMessage(page)).toContain("Finalize status UNKNOWN for Alpha FC 2-1 Beta FC");
-    expect(resultMessage(page)).toContain("do NOT assume it failed");
-    expect(resultMessage(page)).not.toMatch(/Failed to finalize/);
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
+    expect(resultMessage(page)).toContain("Finalización SIN CONFIRMAR de Alpha FC 2-1 Beta FC");
+    expect(resultMessage(page)).toContain("NO des por hecho que falló");
+    expect(resultMessage(page)).not.toMatch(/No se pudo finalizar/);
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
     expect(checkVisible(page)).toBe(true);
-    expect(page.text("#result-state")).toContain("Saving and finalizing are paused");
+    expect(page.text("#result-state")).toContain("Guardar y finalizar están en pausa");
     expect(finalizePosts(page)).toHaveLength(1);
     expect(resultGets(page)).toHaveLength(readsBefore);
     expect(server.finalized).not.toBeNull();
 
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("do not finalize again"), "the finalize refusal");
+    await page.until(() => resultMessage(page).includes("no volvás a finalizar"), "the finalize refusal");
     clickSave(page);
-    await page.until(() => resultMessage(page).includes("Press Check result status before saving"), "the save refusal");
+    await page.until(() => resultMessage(page).includes("Tocá «Revisar estado del resultado» antes de guardar"), "the save refusal");
     expect(finalizePosts(page)).toHaveLength(1);
     expect(savePosts(page)).toHaveLength(0);
     page.close();
@@ -3044,13 +3076,13 @@ describe("F3. A lost finalize answer", () => {
   it("(b) Check result status then showing it finalized: believed, the doubt is gone, and still exactly one POST", async () => {
     const { server, page } = await lostFinalize();
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
     clickCheck(page);
-    await page.until(() => resultMessage(page).includes("FINALIZED"), "the check result");
+    await page.until(() => resultMessage(page).includes("FINALIZADO"), "the check result");
     expect(page.doc.getElementById("msg-result")!.className).toContain("success");
-    expect(resultMessage(page)).toContain("check the Prizes list");
+    expect(resultMessage(page)).toContain("revisá la lista de Premios");
     expect(checkVisible(page)).toBe(false);
-    expect(page.text("#result-state")).toContain("Finalized result: Alpha FC 2-1 Beta FC");
+    expect(page.text("#result-state")).toContain("Resultado finalizado: Alpha FC 2-1 Beta FC");
     expect(finalizePosts(page)).toHaveLength(1);
     expect(server.finalized).not.toBeNull();
     page.close();
@@ -3059,18 +3091,18 @@ describe("F3. A lost finalize answer", () => {
   it("(c) Check result status showing the draft untouched: finalizing is available again, and pressing it is a deliberate second request that succeeds once", async () => {
     const { server, page } = await lostFinalize("lose-uncommitted");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
     expect(server.finalized).toBeNull();
     clickCheck(page);
-    await page.until(() => resultMessage(page).includes("NOT finalized"), "the check result");
-    expect(resultMessage(page)).toContain("could still be recorded");
+    await page.until(() => resultMessage(page).includes("NO está finalizado"), "the check result");
+    expect(resultMessage(page)).toContain("todavía podría registrarse");
     expect(page.doc.getElementById("msg-result")!.className).toContain("warning");
     expect(checkVisible(page)).toBe(false);
     expect(finalizePosts(page)).toHaveLength(1);
 
     server.finalizeMode = "ok";
     clickFinalize(page);
-    await page.until(() => resultMessage(page).startsWith("Finalized"), "the deliberate second finalize");
+    await page.until(() => resultMessage(page).startsWith("Finalizado"), "the deliberate second finalize");
     expect(finalizePosts(page)).toHaveLength(2);
     expect(finalizePosts(page)[1].body).toEqual(finalizePosts(page)[0].body);
     page.close();
@@ -3079,14 +3111,14 @@ describe("F3. A lost finalize answer", () => {
   it("(d) Check result status finding the draft changed or replaced: says the content is no longer what was tried, and does not offer the old digest", async () => {
     const { server, page } = await lostFinalize("lose-uncommitted");
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
     server.otherSave({ homeScore: 8, awayScore: 8, matchResultId: server.draft!.matchResultId });
     clickCheck(page);
-    await page.until(() => resultMessage(page).includes("no longer the content you tried to finalize"), "the check result");
+    await page.until(() => resultMessage(page).includes("ya no es el que intentaste finalizar"), "the check result");
     expect(page.doc.getElementById("msg-result")!.className).toContain("error");
     expect(checkVisible(page)).toBe(false);
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("not the saved draft"), "the form no longer matches the new draft");
+    await page.until(() => resultMessage(page).includes("no son los del borrador guardado"), "the form no longer matches the new draft");
     expect(finalizePosts(page)).toHaveLength(1);
     page.close();
   });
@@ -3094,62 +3126,62 @@ describe("F3. A lost finalize answer", () => {
   it.each(["reject", "http500", "malformed"] as const)("(e) a check that cannot be answered (%s) leaves the outcome UNKNOWN and the check usable again", async (mode) => {
     const { server, page } = await lostFinalize();
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
     server.getMode = mode;
     clickCheck(page);
-    await page.until(() => resultMessage(page).includes("could not be confirmed"), "the unconfirmed message");
-    expect(resultMessage(page)).toContain("still UNKNOWN");
+    await page.until(() => resultMessage(page).includes("No se pudo confirmar"), "the unconfirmed message");
+    expect(resultMessage(page)).toContain("Sigue SIN CONFIRMAR");
     expect(checkVisible(page)).toBe(true);
     expect((page.doc.getElementById("btn-check-finalize") as HTMLButtonElement).disabled).toBe(false);
     server.getMode = "ok";
     clickCheck(page);
-    await page.until(() => resultMessage(page).includes("FINALIZED"), "the successful check");
+    await page.until(() => resultMessage(page).includes("FINALIZADO"), "the successful check");
     page.close();
   });
 
   it("(f) an ordinary Load that shows the result finalized is believed; one that shows the draft still there proves nothing and keeps the doubt", async () => {
     const committed = await lostFinalize("commit-lose");
     clickFinalize(committed.page);
-    await committed.page.until(() => resultMessage(committed.page).includes("UNKNOWN"), "the unknown message");
+    await committed.page.until(() => resultMessage(committed.page).includes("SIN CONFIRMAR"), "the unknown message");
     clickLoadResult(committed.page);
-    await committed.page.until(() => resultMessage(committed.page).includes("FINALIZED"), "the load shows it finalized");
+    await committed.page.until(() => resultMessage(committed.page).includes("FINALIZADO"), "the load shows it finalized");
     expect(checkVisible(committed.page)).toBe(false);
     committed.page.close();
 
     const uncommitted = await lostFinalize("lose-uncommitted");
     clickFinalize(uncommitted.page);
-    await uncommitted.page.until(() => resultMessage(uncommitted.page).includes("UNKNOWN"), "the unknown message");
+    await uncommitted.page.until(() => resultMessage(uncommitted.page).includes("SIN CONFIRMAR"), "the unknown message");
     const reads = resultGets(uncommitted.page).length;
     clickLoadResult(uncommitted.page);
-    await uncommitted.page.until(() => resultGets(uncommitted.page).length > reads && resultMessage(uncommitted.page).includes("Loaded"), "the load");
+    await uncommitted.page.until(() => resultGets(uncommitted.page).length > reads && resultMessage(uncommitted.page).includes("cargado"), "the load");
     expect(checkVisible(uncommitted.page)).toBe(true);
-    expect(uncommitted.page.text("#result-state")).toContain("UNKNOWN");
+    expect(uncommitted.page.text("#result-state")).toContain("SIN CONFIRMAR");
     uncommitted.page.close();
   });
 
   it.each([
     ["commit-http", "HTTP 503"],
     ["http408", "HTTP 408"],
-    ["200-empty", "HTTP 200 without a finalize confirmation"],
+    ["200-empty", "HTTP 200 sin confirmar la finalización"],
   ] as const)("(g) %s is an UNKNOWN outcome", async (mode, expected) => {
     const { page } = await lostFinalize(mode);
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
     expect(resultMessage(page)).toContain(expected);
     expect(checkVisible(page)).toBe(true);
     page.close();
   });
 
   it.each([
-    ["http403", "CONSEQUENTIAL_FINALIZER authority"],
+    ["http403", "permiso de finalizador"],
     ["http400", "requires a reason"],
-    ["http409", "changed since it was reviewed"],
+    ["http409", "cambió desde que lo revisaste"],
   ] as const)("(h) %s is a DEFINITIVE refusal: no unknown state, no check, finalizing is usable again", async (mode, expected) => {
     const { page } = await lostFinalize(mode);
     clickFinalize(page);
     await page.until(() => resultMessage(page).includes(expected), "the refusal");
     expect(checkVisible(page)).toBe(false);
-    expect(page.text("#result-state")).not.toContain("UNKNOWN");
+    expect(page.text("#result-state")).not.toContain("SIN CONFIRMAR");
     expect(finalizeButtonsEnabled(page)).toBe(true);
     page.close();
   });
@@ -3162,8 +3194,8 @@ describe("F3. A lost finalize answer", () => {
     const timer = [...page.longTimers.values()].find((t) => t.ms === 20000);
     expect(timer).toBeDefined();
     timer!.run();
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
-    expect(resultMessage(page)).toContain("No answer arrived from the server in time");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
+    expect(resultMessage(page)).toContain("No llegó a tiempo la respuesta del servidor");
     expect(checkVisible(page)).toBe(true);
     page.close();
   });
@@ -3171,15 +3203,15 @@ describe("F3. A lost finalize answer", () => {
   it("(j) the unknown state belongs to its match: it survives switching to another match and back", async () => {
     const { page } = await lostFinalize();
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("UNKNOWN"), "the unknown message");
+    await page.until(() => resultMessage(page).includes("SIN CONFIRMAR"), "the unknown message");
     const select = page.doc.getElementById("r-match") as HTMLSelectElement;
     select.value = "m3";
     select.dispatchEvent(new page.win.Event("change"));
-    await page.until(() => !page.text("#result-state").includes("UNKNOWN"), "the other match");
+    await page.until(() => !page.text("#result-state").includes("SIN CONFIRMAR"), "the other match");
     expect(checkVisible(page)).toBe(false);
     select.value = "m1";
     select.dispatchEvent(new page.win.Event("change"));
-    await page.until(() => page.text("#result-state").includes("UNKNOWN"), "back on the first match");
+    await page.until(() => page.text("#result-state").includes("SIN CONFIRMAR"), "back on the first match");
     expect(checkVisible(page)).toBe(true);
     page.close();
   });
@@ -3188,8 +3220,8 @@ describe("F3. A lost finalize answer", () => {
     const { page } = await lostFinalize("ok");
     (page.win as any).UrbanoAuth.getAccessToken = async () => { throw new Error("sign-in client down"); };
     clickFinalize(page);
-    await page.until(() => resultMessage(page).includes("Nothing was finalized"), "the not-sent message");
-    expect(resultMessage(page)).toContain("could not be signed");
+    await page.until(() => resultMessage(page).includes("No se finalizó nada"), "the not-sent message");
+    expect(resultMessage(page)).toContain("No se pudo firmar");
     expect(finalizePosts(page)).toHaveLength(0);
     expect(checkVisible(page)).toBe(false);
     expect(finalizeButtonsEnabled(page)).toBe(true);
@@ -3215,7 +3247,7 @@ describe("F4. Sign-out and identity change", () => {
     page.setAuth({ status: "unauthenticated" });
     page.fireAuthEvent();
     await page.until(() => (page.doc.getElementById("admin-sections") as HTMLElement).style.display === "none", "the sections to hide");
-    expect(page.text("#auth-status")).toBe("Not signed in.");
+    expect(page.text("#auth-status")).toBe("No iniciaste sesión.");
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(0);
     expect(page.doc.querySelectorAll("#table-matches tbody tr")).toHaveLength(0);
     expect(page.doc.querySelectorAll("#table-roster tbody tr")).toHaveLength(0);
@@ -3235,12 +3267,12 @@ describe("F4. Sign-out and identity change", () => {
     await loadQualifications(page);
     server.postMode = "lose-uncommitted"; // the request is lost before it commits: the server still shows the row pending
     redeemButton(page, "q-pending")!.click();
-    await page.until(() => pillOf(page, "q-pending") === "Status unknown", "the unknown row");
+    await page.until(() => pillOf(page, "q-pending") === "Sin confirmar", "the unknown row");
     setScore(page, "6", "6");
 
     page.setAuth(OTHER);
     page.fireAuthEvent();
-    await page.until(() => page.text("#auth-status") === "Signed in as Other Admin.", "the new identity");
+    await page.until(() => page.text("#auth-status") === "Sesión iniciada como Other Admin.", "the new identity");
     await page.until(() => page.doc.querySelectorAll("#q-activation option").length > 0 && page.doc.querySelectorAll("#table-matches tbody tr").length > 0, "the new data");
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(0);
     expect((page.doc.getElementById("r-home") as HTMLInputElement).value).toBe("");
@@ -3248,7 +3280,7 @@ describe("F4. Sign-out and identity change", () => {
 
     server.postMode = "ok";
     await loadQualifications(page);
-    expect(pillOf(page, "q-pending")).toBe("Pending"); // the earlier admin's "Status unknown" mark did not follow
+    expect(pillOf(page, "q-pending")).toBe("Por entregar"); // the earlier admin's "Sin confirmar" mark did not follow
     expect(redeemButton(page, "q-pending")).not.toBeNull();
     page.close();
   });
@@ -3262,7 +3294,7 @@ describe("F4. Sign-out and identity change", () => {
 
     page.setAuth(OTHER);
     page.fireAuthEvent();
-    await page.until(() => page.text("#auth-status") === "Signed in as Other Admin.", "the new identity");
+    await page.until(() => page.text("#auth-status") === "Sesión iniciada como Other Admin.", "the new identity");
     release();
     await settle(80);
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(0);
@@ -3283,11 +3315,11 @@ describe("F4. Sign-out and identity change", () => {
     await page.until(() => posts(page, "/redeem").length === 1, "the redeem request");
     page.setAuth(OTHER);
     page.fireAuthEvent();
-    await page.until(() => page.text("#auth-status") === "Signed in as Other Admin.", "the new identity");
+    await page.until(() => page.text("#auth-status") === "Sesión iniciada como Other Admin.", "the new identity");
     release();
     await settle(80);
     expect(page.text("#msg-prizes")).toBe("");
-    expect(page.doc.body.textContent).not.toContain("Free pitcher for Maria Lopez");
+    expect(page.doc.body.textContent).not.toContain("Free pitcher para Maria Lopez");
     page.close();
   });
 
@@ -3311,7 +3343,7 @@ describe("F4. Sign-out and identity change", () => {
     await loadQualifications(page);
     (page.win as any).UrbanoAuth.getState = async () => { throw new Error("storage unavailable"); };
     page.fireAuthEvent();
-    await page.until(() => page.text("#auth-status").includes("Could not read the sign-in state"), "the message");
+    await page.until(() => page.text("#auth-status").includes("No se pudo leer el estado de la sesión"), "the message");
     expect(page.doc.querySelectorAll("#table-qualifications tbody tr")).toHaveLength(0);
     expect((page.doc.getElementById("admin-sections") as HTMLElement).style.display).toBe("none");
     page.close();
@@ -3334,8 +3366,8 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
     (page.doc.getElementById("btn-load-qualifications") as HTMLButtonElement).click();
     await page.until(() => page.calls.filter((c) => c.url === `${API}/admin/activations`).length >= 2, "the retry");
     await settle(30);
-    expect(page.text("#msg-prizes")).toContain("could not be loaded");
-    expect(page.text("#msg-prizes")).not.toContain("Create a venue activation");
+    expect(page.text("#msg-prizes")).toContain("No se pudieron cargar");
+    expect(page.text("#msg-prizes")).not.toContain("creá una activación de sede");
 
     failing = false;
     (page.doc.getElementById("btn-load-qualifications") as HTMLButtonElement).click();
@@ -3352,7 +3384,7 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
     failing = true;
     page.fireAuthEvent();
     await page.until(() => page.text("#msg-team").includes("Database unavailable"), "the failure");
-    expect(page.text("#msg-team")).toContain("may be out of date");
+    expect(page.text("#msg-team")).toContain("pueden estar desactualizadas");
     expect(page.doc.querySelectorAll("#table-roster tbody tr")).toHaveLength(rowsBefore);
     expect(page.doc.querySelectorAll("#p-team option").length).toBe(TEAMS.length);
     failing = false;
@@ -3405,11 +3437,11 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
       });
       const toggle = () => page.doc.querySelector('button[data-toggle="act-1"]') as HTMLButtonElement;
       toggle().click();
-      await page.until(() => page.text("#msg-activation").includes("OPERATIONAL authority"), "the refusal");
+      await page.until(() => page.text("#msg-activation").includes("permiso operativo"), "the refusal");
       mode = "reject";
       toggle().click();
-      await page.until(() => page.text("#msg-activation").includes("Could not"), "the network message");
-      expect(page.text("#msg-activation")).toContain("Check its state");
+      await page.until(() => page.text("#msg-activation").includes("No se pudo"), "the network message");
+      expect(page.text("#msg-activation")).toContain("Revisá cómo quedó");
 
       mode = "ok";
       gateOn = true;
@@ -3428,7 +3460,7 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
       const page = await loadPage({ respond: (call) => (call.method === "PATCH" && call.url.includes("/admin/players/") ? jsonReply(403, { error: "This action requires OPERATIONAL authority." }) : undefined) });
       const teamGets = page.calls.filter((c) => c.url === `${API}/admin/teams`).length;
       (page.doc.querySelector('button[data-toggle-player="pa1"]') as HTMLButtonElement).click();
-      await page.until(() => page.text("#msg-player").includes("OPERATIONAL authority"), "the refusal");
+      await page.until(() => page.text("#msg-player").includes("permiso operativo"), "the refusal");
       await settle(30);
       expect(page.calls.filter((c) => c.url === `${API}/admin/teams`)).toHaveLength(teamGets);
       page.close();
@@ -3465,7 +3497,7 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
     teamsFail = true;
     release();
     await page.until(() => !button.disabled, "the button after the reload");
-    expect(page.text("#msg-bulk")).toContain("Added 2");
+    expect(page.text("#msg-bulk")).toContain("agregados 2");
 
     // A retry (the reload failed, so the screen has not seen the new players) must skip them.
     teamsFail = false;
@@ -3474,7 +3506,7 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
     button.click();
     await page.until(() => created === 3, "only the new name added");
     await page.until(() => !button.disabled, "the button after the second reload");
-    expect(page.text("#msg-bulk")).toContain("Added 1, Skipped 2");
+    expect(page.text("#msg-bulk")).toContain("agregados 1, saltados 2");
     page.close();
   });
 
@@ -3531,7 +3563,7 @@ describe("F5. Loaders, toggles and forms fail visibly and do not duplicate", () 
     });
     const cancel = page.doc.querySelector('button[data-cancel="m1"]') as HTMLButtonElement;
     cancel.click();
-    await page.until(() => page.text("#msg-match").includes("Could not load matches"), "the failed reload");
+    await page.until(() => page.text("#msg-match").includes("No se pudieron cargar los partidos"), "the failed reload");
     expect(cancel.disabled).toBe(false);
     page.close();
   });
@@ -3563,8 +3595,8 @@ describe("F6. A sign-in client that never answers", () => {
     button.click();
     await page.until(() => button.disabled, "the button to be busy");
     fireTokenTimeout(page);
-    await page.until(() => page.text("#msg-team").includes("did not answer in time"), "the timeout message");
-    expect(page.text("#msg-team")).toContain("nothing was sent");
+    await page.until(() => page.text("#msg-team").includes("no respondió a tiempo"), "the timeout message");
+    expect(page.text("#msg-team")).toContain("no se envió nada");
     expect(page.calls.filter((c) => c.method === "POST")).toHaveLength(0);
     expect(button.disabled).toBe(false);
     page.close();
@@ -3577,10 +3609,10 @@ describe("F6. A sign-in client that never answers", () => {
     redeemButton(page, "q-pending")!.click();
     await page.until(() => redeemButton(page, "q-pending")!.disabled, "the busy button");
     fireTokenTimeout(page);
-    await page.until(() => banner(page).textContent!.includes("did not answer in time"), "the timeout message");
-    expect(banner(page).textContent).toContain("nothing was sent and nothing was recorded");
+    await page.until(() => banner(page).textContent!.includes("no respondió a tiempo"), "the timeout message");
+    expect(banner(page).textContent).toContain("no se envió nada y no se registró nada");
     expect(posts(page, "/redeem")).toHaveLength(0);
-    expect(pillOf(page, "q-pending")).toBe("Pending");
+    expect(pillOf(page, "q-pending")).toBe("Por entregar");
     expect(redeemButton(page, "q-pending")!.disabled).toBe(false);
     page.close();
   });
@@ -3588,16 +3620,16 @@ describe("F6. A sign-in client that never answers", () => {
   it("a finalize whose token never arrives finalizes nothing and does not pause saving", async () => {
     const server = resultServer({ draft: { goalEvents: [GOAL] } });
     const page = await loadPage({ captureLongTimers: true, respond: server.respond });
-    await loadResultFor(page, "Loaded draft.");
+    await loadResultFor(page, "Borrador cargado.");
     hang(page);
     clickFinalize(page);
     await page.until(() => (page.doc.getElementById("btn-finalize") as HTMLButtonElement).disabled, "the busy button");
     fireTokenTimeout(page);
-    await page.until(() => resultMessage(page).includes("did not answer in time"), "the timeout message");
-    expect(resultMessage(page)).toContain("Nothing was finalized");
+    await page.until(() => resultMessage(page).includes("no respondió a tiempo"), "the timeout message");
+    expect(resultMessage(page)).toContain("No se finalizó nada");
     expect(finalizePosts(page)).toHaveLength(0);
     expect(finalizeButtonsEnabled(page)).toBe(true);
-    expect(page.text("#result-state")).not.toContain("UNKNOWN");
+    expect(page.text("#result-state")).not.toContain("SIN CONFIRMAR");
     page.close();
   });
 });
@@ -3654,44 +3686,44 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const server = releaseServer();
     const page = await loadPage({ respond: server.respond });
     await loadQualifications(page);
-    expect(pillOf(page, "q-held")).toBe("On hold");
+    expect(pillOf(page, "q-held")).toBe("En revisión");
     expect(redeemButton(page, "q-held")).toBeNull();
     expect(releaseButton(page, "q-held")).not.toBeNull();
     const note = rowFor(page, "q-held").querySelector(".hold-note")!.textContent!;
-    expect(note).toContain("Do NOT hand this over");
-    expect(note).toContain("Already delivered earlier: Jersey");
-    expect(note).toContain("Why it is on hold: A correction changed a prize that was already delivered");
-    expect(page.text("#prizes-summary")).toContain("1 on hold");
-    expect(banner(page).textContent).toContain("ON HOLD");
+    expect(note).toContain("NO lo entregués");
+    expect(note).toContain("Ya entregado antes: Jersey");
+    expect(note).toContain("Por qué está en revisión: A correction changed a prize that was already delivered");
+    expect(page.text("#prizes-summary")).toContain("1 en revisión");
+    expect(banner(page).textContent).toContain("EN REVISIÓN");
     page.close();
   });
 
   it("an entitlement satisfied by an earlier handover says so, offers no button, and names what was delivered", async () => {
     const page = await loadPage({ respond: releaseServer().respond });
     await loadQualifications(page);
-    expect(pillOf(page, "q-fulfilled")).toBe("Already delivered");
+    expect(pillOf(page, "q-fulfilled")).toBe("Ya entregado antes");
     expect(rowButtons(page, "q-fulfilled")).toHaveLength(0);
     const note = rowFor(page, "q-fulfilled").querySelector(".hold-note")!.textContent!;
-    expect(note).toContain("An earlier handover already satisfies this prize");
+    expect(note).toContain("Una entrega anterior ya cubre este premio");
     expect(note).toContain("Burger");
-    expect(note).toContain("Do NOT hand it over again");
-    expect(page.text("#prizes-summary")).toContain("1 already delivered");
+    expect(note).toContain("NO lo entregués otra vez");
+    expect(page.text("#prizes-summary")).toContain("1 ya entregado antes");
     page.close();
   });
 
   it("a released hold is Pending again with its reason shown, and Mark Redeemed is available", async () => {
     const page = await loadPage({ respond: releaseServer().respond });
     await loadQualifications(page);
-    expect(pillOf(page, "q-released")).toBe("Pending");
+    expect(pillOf(page, "q-released")).toBe("Por entregar");
     expect(redeemButton(page, "q-released")).not.toBeNull();
-    expect(rowFor(page, "q-released").textContent).toContain("Hold released: Founder approved the scarf");
+    expect(rowFor(page, "q-released").textContent).toContain("Liberado de revisión: Founder approved the scarf");
     page.close();
   });
 
   it("the delivered original (superseded) keeps its delivery visible as history", async () => {
     const page = await loadPage({ respond: releaseServer().respond });
     await loadQualifications(page);
-    expect(pillOf(page, "q-delivered")).toBe("Superseded (was redeemed)");
+    expect(pillOf(page, "q-delivered")).toBe("Reemplazado (ya estaba entregado)");
     expect(rowButtons(page, "q-delivered")).toHaveLength(0);
     page.close();
   });
@@ -3728,11 +3760,11 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond: releaseServer(LEGACY_LIST).respond });
     await loadQualifications(page);
     const note = rowFor(page, "q-legacy-held").querySelector(".hold-note")!.textContent!;
-    expect(note).toContain("Do NOT hand this over");
-    expect(note).toContain("a prize whose label was not recorded");
-    expect(note).toContain('its definition today is "Premium Jersey", which may not be what was handed over');
-    expect(note).toContain("Confirm with the venue what was actually handed over before releasing");
-    expect(note).not.toMatch(/Already delivered earlier: (Jersey|Premium Jersey) on/);
+    expect(note).toContain("NO lo entregués");
+    expect(note).toContain("un premio cuyo nombre no quedó registrado");
+    expect(note).toContain('hoy ese premio se define como "Premium Jersey", que puede no ser lo que se entregó');
+    expect(note).toContain("Confirmá con la sede qué se entregó antes de liberar");
+    expect(note).not.toMatch(/Ya entregado antes: (Jersey|Premium Jersey) el/);
     page.close();
   });
 
@@ -3740,23 +3772,23 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond: releaseServer(LEGACY_LIST).respond });
     await loadQualifications(page);
     const note = rowFor(page, "q-unknown-held").querySelector(".hold-note")!.textContent!;
-    expect(note).toContain("a prize whose label was not recorded");
-    expect(note).not.toContain("its definition today is");
-    expect(note).not.toMatch(/Already delivered earlier: Cap/);
-    expect(note).toContain("Confirm with the venue");
+    expect(note).toContain("un premio cuyo nombre no quedó registrado");
+    expect(note).not.toContain("hoy ese premio se define como");
+    expect(note).not.toMatch(/Ya entregado antes: Cap/);
+    expect(note).toContain("Confirmá con la sede");
     page.close();
   });
 
   it("a hold whose earlier delivery's order is unknown names no earlier prize, shows the reason, and still asks for a venue check", async () => {
     const page = await loadPage({ respond: releaseServer(LEGACY_LIST).respond });
     await loadQualifications(page);
-    expect(pillOf(page, "q-order-held")).toBe("On hold");
+    expect(pillOf(page, "q-order-held")).toBe("En revisión");
     expect(redeemButton(page, "q-order-held")).toBeNull();
     expect(releaseButton(page, "q-order-held")).not.toBeNull();
     const note = rowFor(page, "q-order-held").querySelector(".hold-note")!.textContent!;
-    expect(note).not.toContain("Already delivered earlier");
+    expect(note).not.toContain("Ya entregado antes");
     expect(note).toContain("could not be established from the records");
-    expect(note).toContain("Confirm with the venue");
+    expect(note).toContain("Confirmá con la sede");
     page.close();
   });
 
@@ -3764,8 +3796,8 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond: releaseServer([{ ...LEGACY_DELIVERED, supersededAt: null }]).respond });
     await loadQualifications(page);
     const text = rowFor(page, "q-legacy").textContent!;
-    expect(text).toContain("Delivered before delivery records were kept: what was handed over is not recorded.");
-    expect(text).not.toContain("Delivered as:");
+    expect(text).toContain("Se entregó antes de que se guardaran estos registros: no quedó anotado qué se entregó.");
+    expect(text).not.toContain("Se entregó como:");
     page.close();
   });
 
@@ -3777,9 +3809,9 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     releaseButton(page, "q-legacy-held")!.click();
     await page.until(() => page.confirm.mock.calls.length === 1, "the confirm");
     const prompt = promptOf(page);
-    expect(prompt).toContain("Already delivered earlier: a prize whose label was not recorded");
-    expect(prompt).toContain("confirm with the venue what was actually handed over before releasing");
-    expect(prompt).not.toMatch(/Already delivered earlier: (Jersey|Premium Jersey) on/);
+    expect(prompt).toContain("Ya entregado antes: un premio cuyo nombre no quedó registrado");
+    expect(prompt).toContain("confirmá con la sede qué se entregó antes de liberar");
+    expect(prompt).not.toMatch(/Ya entregado antes: (Jersey|Premium Jersey) el/);
     page.close();
   });
 
@@ -3787,8 +3819,8 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond: releaseServer().respond });
     await loadQualifications(page);
     const note = rowFor(page, "q-held").querySelector(".hold-note")!.textContent!;
-    expect(note).toContain("Already delivered earlier: Jersey on");
-    expect(note).not.toContain("Confirm with the venue");
+    expect(note).toContain("Ya entregado antes: Jersey el");
+    expect(note).not.toContain("Confirmá con la sede");
     page.close();
   });
 
@@ -3797,14 +3829,14 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond: server.respond });
     await loadQualifications(page);
     releaseButton(page, "q-held")!.click();
-    await page.until(() => banner(page).textContent!.includes("needs a reason"), "the refusal");
-    expect(banner(page).textContent).toContain("Nothing was released");
+    await page.until(() => banner(page).textContent!.includes("hace falta un motivo"), "the refusal");
+    expect(banner(page).textContent).toContain("No se liberó nada");
     expect(page.confirm).not.toHaveBeenCalled();
     expect(posts(page, "/release-hold")).toHaveLength(0);
     expect(page.doc.activeElement?.id).toBe("q-release-reason");
     setReleaseReason(page, "  \n ");
     releaseButton(page, "q-held")!.click();
-    await page.until(() => page.confirm.mock.calls.length === 0 && banner(page).textContent!.includes("needs a reason"), "whitespace is no reason");
+    await page.until(() => page.confirm.mock.calls.length === 0 && banner(page).textContent!.includes("hace falta un motivo"), "whitespace is no reason");
     page.close();
   });
 
@@ -3816,12 +3848,12 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     releaseButton(page, "q-held")!.click();
     await page.until(() => page.confirm.mock.calls.length === 1, "the confirm");
     const prompt = promptOf(page);
-    expect(prompt).toContain("Prize: Cap");
-    expect(prompt).toContain("Player: Dora Delivered");
-    expect(prompt).toContain("Member ID: 11111111");
-    expect(prompt).toContain("Already delivered earlier: Jersey");
-    expect(prompt).toContain("Reason: Founder approved the cap");
-    expect(prompt).toContain("does NOT hand anything over");
+    expect(prompt).toContain("Premio: Cap");
+    expect(prompt).toContain("Ganador: Dora Delivered");
+    expect(prompt).toContain("ID de miembro: 11111111");
+    expect(prompt).toContain("Ya entregado antes: Jersey");
+    expect(prompt).toContain("Motivo: Founder approved the cap");
+    expect(prompt).toContain("NO entrega nada");
     await settle(20);
     expect(posts(page, "/release-hold")).toHaveLength(0);
     page.close();
@@ -3836,9 +3868,9 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     await page.until(() => posts(page, "/release-hold").length === 1, "the release request");
     expect(posts(page, "/release-hold")[0].url).toBe(`${API}/admin/qualifications/q-held/release-hold`);
     expect(posts(page, "/release-hold")[0].body).toEqual({ reason: "Founder approved the cap" });
-    await page.until(() => pillOf(page, "q-held") === "Pending", "the released row");
-    expect(banner(page).textContent).toContain("Hold released");
-    expect(banner(page).textContent).toContain("Nothing has been handed over");
+    await page.until(() => pillOf(page, "q-held") === "Por entregar", "the released row");
+    expect(banner(page).textContent).toContain("Se liberó");
+    expect(banner(page).textContent).toContain("no se entregó nada");
     expect(redeemButton(page, "q-held")).not.toBeNull();
     expect(posts(page, "/redeem")).toHaveLength(0);
     expect((page.doc.getElementById("q-release-reason") as HTMLInputElement).value).toBe("");
@@ -3867,19 +3899,19 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
 
     server.mode = "403";
     releaseButton(page, "q-held")!.click();
-    await page.until(() => banner(page).textContent!.includes("CONSEQUENTIAL_FINALIZER authority"), "the authority message");
+    await page.until(() => banner(page).textContent!.includes("permiso de finalizador"), "the authority message");
     expect(releaseButton(page, "q-held")!.disabled).toBe(false);
 
     server.mode = "409";
     const reads = qualGets(page).length;
     releaseButton(page, "q-held")!.click();
-    await page.until(() => banner(page).textContent!.includes("The list was refreshed"), "the 409 message");
+    await page.until(() => banner(page).textContent!.includes("La lista se actualizó"), "the 409 message");
     expect(qualGets(page).length).toBeGreaterThan(reads);
 
     server.mode = "reject";
     releaseButton(page, "q-held")!.click();
-    await page.until(() => banner(page).textContent!.includes("Could not confirm that the hold"), "the unconfirmed message");
-    expect(banner(page).textContent).toContain("Pressing Release hold again is safe");
+    await page.until(() => banner(page).textContent!.includes("No se pudo confirmar que"), "the unconfirmed message");
+    expect(banner(page).textContent).toContain("Volver a tocar «Liberar premio» es seguro");
     expect(releaseButton(page, "q-held")!.disabled).toBe(false);
     page.close();
   });
@@ -3888,13 +3920,13 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond: releaseServer().respond });
     await loadQualifications(page);
     for (const row of page.doc.querySelectorAll("#table-qualifications tbody tr")) {
-      expect(row.querySelector(".member-id")!.textContent).toMatch(/^Member ID [0-9a-z-]{4,8}$/i);
+      expect(row.querySelector(".member-id")!.textContent).toMatch(/^ID de miembro [0-9a-z-]{4,8}$/i);
       expect((row as HTMLElement).dataset.memberId).toBeTruthy();
     }
-    expect(rowFor(page, "q-released").querySelector(".member-id")!.textContent).toBe("Member ID 33333333");
+    expect(rowFor(page, "q-released").querySelector(".member-id")!.textContent).toBe("ID de miembro 33333333");
     redeemButton(page, "q-released")!.click();
     await page.until(() => page.confirm.mock.calls.length === 1, "the confirm");
-    expect(promptOf(page)).toContain("Member ID: 33333333");
+    expect(promptOf(page)).toContain("ID de miembro: 33333333");
 
     (page.doc.getElementById("q-filter") as HTMLInputElement).value = "3333333";
     page.doc.getElementById("q-filter")!.dispatchEvent(new page.win.Event("input"));
@@ -3911,8 +3943,8 @@ describe("F7. Prizes on hold and prizes already delivered", () => {
     const page = await loadPage({ respond });
     await loadQualifications(page);
     redeemButton(page, "q-released")!.click();
-    await page.until(() => banner(page).textContent!.includes("on hold"), "the refusal");
-    expect(pillOf(page, "q-released")).not.toBe("Status unknown");
+    await page.until(() => banner(page).textContent!.includes("en revisión"), "the refusal");
+    expect(pillOf(page, "q-released")).not.toBe("Sin confirmar");
     page.close();
   });
 });
@@ -3926,10 +3958,11 @@ describe("F8. Classification wording", () => {
     ], teams: TEAMS }) : undefined) });
     const text = page.doc.getElementById("admin-sections")!.textContent!; // what a person sees, not the script source
     expect(text).not.toContain("not offered");
-    expect(text).toContain("Casual (set outside this page)");
-    expect(text).toContain("Ranked (set outside this page)");
-    expect(text).toContain("Not set - predictions are closed");
-    expect(page.text("#classification-help")).toContain("This page sets only Official or Trial / test run");
+    expect(text).not.toMatch(/no se ofrece/); // the same claim in Spanish (the ladder warning is upper case and about levels)
+    expect(text).toContain("Casual (se define fuera de esta página)");
+    expect(text).toContain("Clasificatorio (se define fuera de esta página)");
+    expect(text).toContain("Sin definir: no se reciben pronósticos");
+    expect(page.text("#classification-help")).toContain("Esta página solo define Oficial o Prueba / ensayo");
     page.close();
   });
 });
@@ -3995,7 +4028,7 @@ describe("J. nothing administrative exists until the server has confirmed the me
   it("a signed-in member with NO administrative authority sees only: «Esta cuenta no tiene acceso administrativo», with sign out and use another account", async () => {
     const page = await loadPage({ access: jsonReply(403, { error: "This account has no administrative access." }), noWait: true });
     expect(gateText(page)).toBe("Esta cuenta no tiene acceso administrativo");
-    expect(page.text("#gate-detail")).toBe("This account does not have administrative access.");
+    expect(page.text("#gate-detail")).toBe("Cerrá la sesión o entrá con otra cuenta.");
     expect(sectionsVisible(page)).toBe(false);
     expect(tablesEmpty(page)).toBe(true);
     expect((page.doc.getElementById("btn-gate-signout") as HTMLElement).hidden).toBe(false);
@@ -4021,8 +4054,8 @@ describe("J. nothing administrative exists until the server has confirmed the me
     page.setAuth({ status: "unauthenticated" });
     page.fireAuthEvent();
     await settle(60);
-    expect(gateText(page)).toBe("Inicia sesión con una cuenta administrativa.");
-    expect(page.text("#auth-status")).toBe("Not signed in.");
+    expect(gateText(page)).toBe("Iniciá sesión con una cuenta administrativa.");
+    expect(page.text("#auth-status")).toBe("No iniciaste sesión.");
     expect(sectionsVisible(page)).toBe(false);
     page.close();
   });
@@ -4042,7 +4075,7 @@ describe("J. nothing administrative exists until the server has confirmed the me
 
   it("a token that is no longer valid (401) sends the person back to sign in; a check that cannot be made shows no controls and offers a retry", async () => {
     const expired = await loadPage({ access: jsonReply(401, {}), noWait: true });
-    expect(gateText(expired)).toBe("Inicia sesión con una cuenta administrativa.");
+    expect(gateText(expired)).toBe("Iniciá sesión con una cuenta administrativa.");
     expect(sectionsVisible(expired)).toBe(false);
     expired.close();
 
@@ -4083,7 +4116,7 @@ describe("J. what is drawn follows the classes the server reported", () => {
     expect(shown(page, "[data-classification-save]")).toBe(false);
     expect(shown(page, "[data-redeem]")).toBe(false);
     expect(shown(page, "#q-release-reason")).toBe(false);
-    expect(page.text("#authority-note")).toContain("Authority on this account: OPERATIONAL.");
+    expect(page.text("#authority-note")).toContain("Permisos de esta cuenta: OPERATIONAL.");
     page.close();
   });
 
@@ -4233,7 +4266,7 @@ describe("J. authority that disappears, and people who change", () => {
     (out.doc.getElementById("btn-gate-signout") as HTMLButtonElement).click();
     await settle(60);
     expect(out.signOutCount()).toBe(1);
-    expect(gateText(out)).toBe("Inicia sesión con una cuenta administrativa.");
+    expect(gateText(out)).toBe("Iniciá sesión con una cuenta administrativa.");
     out.close();
 
     const other = await loadPage({ access: jsonReply(403, {}), noWait: true });

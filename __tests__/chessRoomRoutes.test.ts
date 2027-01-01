@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as joinModule from "../app/api/chess/rooms/[code]/join/route";
+import * as seatModule from "../app/api/chess/rooms/[code]/seat/route";
 import * as previewModule from "../app/api/chess/rooms/[code]/route";
 import * as createModule from "../app/api/chess/rooms/route";
 import * as drawModule from "../app/api/chess/room/draw/route";
@@ -12,6 +13,7 @@ import { InMemoryChessRepository } from "../lib/chess/db/inMemoryChessRepository
 import {
   CHESS_TOKEN_HEADER,
   answerChessDraw,
+  chessRoomSeat,
   createChessRoom,
   joinChessRoom,
   playChessMove,
@@ -24,7 +26,7 @@ import {
 import { ChessService } from "../lib/chess/service";
 import { resolveRoom } from "../lib/rooms/resolveRoom";
 import { InMemoryRoomRepository, InMemoryRoomStore } from "../lib/rooms/db/inMemoryRoomRepository";
-import { signedAs, testPlayers } from "./helpers/players";
+import { bearer, signedAs, testPlayers } from "./helpers/players";
 
 function setup() {
   const registry = new InMemoryRoomStore();
@@ -147,7 +149,91 @@ describe("chess routes", () => {
       await resignModule.POST(request()),
       await drawModule.POST(request()),
       await rematchModule.POST(request()),
+      await seatModule.POST(request(), { params: { code: "A" } }),
     ];
     for (const response of responses) expect(response.status).toBe(500);
+  });
+});
+
+/** POST …/seat as an account; `body` is what the page sends. */
+function seatAs(env: ChessHttpEnv, code: string, name: string | null, body: unknown = {}) {
+  const request = new Request("http://chess.test", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(name === null ? {} : { authorization: bearer(name) }) },
+    body: JSON.stringify(body),
+  });
+  return chessRoomSeat(env, request, code);
+}
+const answerOf = async (response: Promise<Response>) => (await response).json();
+
+describe("moving a seat to another phone (…/seat)", () => {
+  it("needs a signed-in account", async () => {
+    const s = await pair();
+    for (const body of [{}, { take: true }]) {
+      expect(await status(seatAs(s.env, s.code, null, body))).toEqual([401, "SIGN_IN_REQUIRED"]);
+    }
+    const unfinished: ChessHttpEnv = { ...s.env, player: async () => ({ status: "profile_incomplete" }) };
+    expect(await status(seatAs(unfinished, s.code, "Ana"))).toEqual([403, "PROFILE_INCOMPLETE"]);
+  });
+
+  it("says which seat the account holds, and changes nothing by asking", async () => {
+    const s = await pair();
+    expect(await answerOf(seatAs(s.env, s.code, "Ana"))).toEqual({ seat: { side: "HOME" } });
+    expect(await answerOf(seatAs(s.env, s.code.toLowerCase(), "LUIS"))).toEqual({ seat: { side: "AWAY" } });
+    // Only `true` takes: anything else is still a question.
+    expect(await answerOf(seatAs(s.env, s.code, "Ana", { take: "true" }))).toEqual({ seat: { side: "HOME" } });
+    for (const token of [s.home, s.away]) expect((await readChessRoom(s.env, s.get(token))).status).toBe(200);
+  });
+
+  it("asking does not keep a room alive", async () => {
+    const s = await pair();
+    s.clock.now += 23 * 60 * 60_000;
+    expect(await answerOf(seatAs(s.env, s.code, "Ana"))).toEqual({ seat: { side: "HOME" } });
+    s.clock.now += 2 * 60 * 60_000;
+    expect(await answerOf(seatAs(s.env, s.code, "Ana"))).toEqual({ seat: null });
+    expect(await status(seatAs(s.env, s.code, "Ana", { take: true }))).toEqual([404, "SEAT_NOT_FOUND"]);
+  });
+
+  it("gives the seat a new token, and the old one stops working", async () => {
+    const s = await pair();
+    const response = await seatAs(s.env, s.code, "Ana", { take: true });
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body).toMatchObject({ side: "HOME", state: { code: s.code, you: "HOME", status: "PLAYING" } });
+    expect(body.token).not.toBe(s.home);
+    expect(await status(readChessRoom(s.env, s.get(s.home)))).toEqual([401, "INVALID_TOKEN"]);
+    expect((await readChessRoom(s.env, s.get(body.token))).status).toBe(200);
+    expect((await readChessRoom(s.env, s.get(s.away))).status).toBe(200); // the rival's seat is untouched
+    // Taking it again replaces that one too.
+    const again = await answerOf(seatAs(s.env, s.code, "Ana", { take: true }));
+    expect(await status(readChessRoom(s.env, s.get(body.token)))).toEqual([401, "INVALID_TOKEN"]);
+    expect((await readChessRoom(s.env, s.get(again.token))).status).toBe(200);
+  });
+
+  it("finds nothing for somebody who is not in the room, or a room that is not there", async () => {
+    const s = await pair();
+    expect(await answerOf(seatAs(s.env, s.code, "Eva"))).toEqual({ seat: null });
+    expect(await status(seatAs(s.env, s.code, "Eva", { take: true }))).toEqual([404, "SEAT_NOT_FOUND"]);
+    for (const code of ["ZZZZZZ", "not a code"]) {
+      expect(await answerOf(seatAs(s.env, code, "Ana"))).toEqual({ seat: null });
+      expect(await status(seatAs(s.env, code, "Ana", { take: true }))).toEqual([404, "SEAT_NOT_FOUND"]);
+    }
+    for (const token of [s.home, s.away]) expect((await readChessRoom(s.env, s.get(token))).status).toBe(200);
+  });
+
+  it("never matches by a name another account may also carry", async () => {
+    const s = await pair();
+    const shared: ChessHttpEnv = {
+      ...s.env,
+      player: async (header) => {
+        const account = await testPlayers(header);
+        return account.status === "player" ? { ...account, nameMayBeShared: true as const } : account;
+      },
+    };
+    expect(await answerOf(seatAs(shared, s.code, "Ana"))).toEqual({ seat: null });
+    expect(await status(seatAs(shared, s.code, "Ana", { take: true }))).toEqual([404, "SEAT_NOT_FOUND"]);
+    expect((await readChessRoom(s.env, s.get(s.home))).status).toBe(200);
+    // Negative control: the same account without that doubt does hold the seat.
+    expect(await answerOf(seatAs(s.env, s.code, "Ana"))).toEqual({ seat: { side: "HOME" } });
   });
 });

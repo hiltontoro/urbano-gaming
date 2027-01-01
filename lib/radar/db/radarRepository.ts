@@ -25,6 +25,16 @@ export interface RadarRepository {
   /** Takes the AWAY seat and opens the first match's setup. A third person is refused. */
   joinRoom(input: { roomCode: string; displayName: string; tokenHash: string }): Promise<{ roomId: string }>;
   findSeatByTokenHash(tokenHash: string): Promise<RadarSeat | null>;
+  /**
+   * Seat recovery: the seat under this name key in that room, if the room is live (not closed, used within the last day);
+   * null otherwise. Only reads.
+   */
+  findSeatByNameKey(roomCode: string, nameKey: string): Promise<RadarSeat | null>;
+  /**
+   * Gives that seat a new token, so the old one stops working. The write is scoped by room, side and name key; false when it
+   * changed no row. Call it only for a seat findSeatByNameKey just returned.
+   */
+  replaceSeatToken(seat: RadarSeat, nameKey: string, tokenHash: string): Promise<boolean>;
   /** The server's own picture, with both boards: show a player projectRadar() of it, never this. */
   readRoom(roomId: string): Promise<RadarSnapshot>;
   /** `forms` is judged here, by the storage. */

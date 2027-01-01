@@ -38,6 +38,10 @@ export interface GamingRepository {
     displayName: string
   ): Promise<GamingMemberRecord>;
 
-  /** Does another account have this member's name too? A failed look says no: it only decides what the sign-in window asks. */
+  /**
+   * Does another account have this member's name too? Yes from either side of an old repeat: the one without the name's key,
+   * and the one that holds it. It throws when it cannot look, because not knowing is not a «no»: each caller decides which way
+   * to take that.
+   */
   isDisplayNameShared(member: GamingMemberRecord): Promise<boolean>;
 }

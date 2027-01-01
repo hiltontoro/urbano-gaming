@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { playerNameKey } from "../../duel/rules";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
+import { RADAR_RULES } from "../rules";
 import {
   RadarError,
   type RadarErrorCode,
@@ -107,6 +108,38 @@ export class SupabaseRadarRepository implements RadarRepository {
       .maybeSingle();
     if (error) throw error;
     return data ? { roomId: data.radar_room_id as string, side: data.side as RadarSide } : null;
+  }
+
+  async findSeatByNameKey(roomCode: string, nameKey: string): Promise<RadarSeat | null> {
+    const room = await this.client
+      .from("radar_rooms")
+      .select("radar_room_id, status, last_activity_at")
+      .eq("room_code", roomCode)
+      .maybeSingle();
+    if (room.error) throw room.error;
+    // The rule of radar_lock_live_room: a closed room, or one nobody used for a day, has no seat to give back.
+    if (!room.data || room.data.status === "CLOSED") return null;
+    if (Date.parse(room.data.last_activity_at as string) < Date.now() - RADAR_RULES.idleMs) return null;
+    const seat = await this.client
+      .from("radar_room_players")
+      .select("radar_room_id, side")
+      .eq("radar_room_id", room.data.radar_room_id as string)
+      .eq("display_name_key", nameKey)
+      .maybeSingle();
+    if (seat.error) throw seat.error;
+    return seat.data ? { roomId: seat.data.radar_room_id as string, side: seat.data.side as RadarSide } : null;
+  }
+
+  async replaceSeatToken(seat: RadarSeat, nameKey: string, tokenHash: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("radar_room_players")
+      .update({ token_hash: tokenHash })
+      .eq("radar_room_id", seat.roomId)
+      .eq("side", seat.side)
+      .eq("display_name_key", nameKey)
+      .select("side");
+    if (error) throw error;
+    return (data?.length ?? 0) === 1;
   }
 
   async readRoom(roomId: string): Promise<RadarSnapshot> {

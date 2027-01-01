@@ -55,6 +55,7 @@
       "head.PURA_PAJA.page": "Pura Paja — URBANO Gaming",
       "head.PURA_PAJA.title": "URBANO Pura Paja",
       "head.PURA_PAJA.lead": "Dos verdades y una mentira: ¿cuál es la pura paja? Se juega en persona, de 3 a 20 personas.",
+      back: "← Volver al inicio",
       loading: "Cargando…",
       offline: "Sin conexión. Reintentando…",
       "join.title": "Unirme a una sala",
@@ -93,6 +94,7 @@
       "member.makeHost": "Pasarle el control",
       "member.remove": "Sacar de la sala",
       "host.hint": "¿Alguien perdió su lugar? Tocá ⋯ junto a su nombre.",
+      "games.wait": "Esperando que quien maneja la sala elija un juego.",
       "confirm.remove.title": "¿Sacar a {name}?",
       "confirm.remove.body": "Deja de estar en la sala. Puede volver a entrar con el código.",
       "confirm.remove.ok": "Sacar",
@@ -152,6 +154,7 @@
       "head.PURA_PAJA.page": "Pura Paja — URBANO Gaming",
       "head.PURA_PAJA.title": "URBANO Pura Paja",
       "head.PURA_PAJA.lead": "Two truths and a lie: which one is the tall tale? Played in person, by 3 to 20 people.",
+      back: "← Back to home",
       loading: "Loading…",
       offline: "No connection. Retrying…",
       "join.title": "Join a room",
@@ -190,6 +193,7 @@
       "member.makeHost": "Hand over the controls",
       "member.remove": "Remove from the room",
       "host.hint": "Did someone lose their seat? Tap ⋯ next to their name.",
+      "games.wait": "Waiting for the person running the room to choose a game.",
       "confirm.remove.title": "Remove {name}?",
       "confirm.remove.body": "They leave the room. They can join again with the code.",
       "confirm.remove.ok": "Remove",
@@ -480,6 +484,7 @@
     });
     // Inside a room the game's header shrinks to one line, so the code and the turn stay on top.
     $("sala-game").classList.toggle("sala-game--compact", view === "room");
+    setHidden("sala-back", view !== "entry"); // the way out is offered at the door, never in the middle of a game
     drawHeader();
     // A new screen starts at its top, wherever the button that led here was.
     if (changed && doc.documentElement) doc.documentElement.scrollTop = 0;
@@ -582,6 +587,8 @@
     var area = $("games");
     var before = $(phase ? "invite-card" : "room-actions");
     if (area.nextElementSibling !== before) $("view-room").insertBefore(area, before);
+    // one line for who waits: with no game on, only who runs the room can choose one
+    setHidden("games-wait", room.you.isHost || phase !== null);
 
     setHidden("invite-card", phase === "PLAYING");
     // Between games people may still be invited: the invitation folds away, one touch from sight.

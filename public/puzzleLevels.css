@@ -23,4 +23,5 @@
 
 /* The level being played. */
 .lv-title { margin: 0 0 10px; font-size: 16px; }
-.lv-start-error { margin: 8px 0 0; color: #e39b9b; font-size: 13px; font-weight: 600; text-align: center; }
+/* A level that did not open: said above the list, by the "play" button. The header stays on top of the page. */
+.lv-start-error { margin: 8px 0; color: #e39b9b; font-size: 13px; font-weight: 600; text-align: center; scroll-margin-top: 84px; }

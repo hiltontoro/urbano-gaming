@@ -70,7 +70,7 @@ describe("duel routes", () => {
       status: 200,
       body: {
         categories: [
-          { key: "sorprendeme", label: "Sorpréndeme" },
+          { key: "sorprendeme", label: "Sorprendeme" },
           { key: "matematicas", label: "Matemáticas" },
           { key: "historia", label: "Historia" },
           { key: "ciencia", label: "Ciencia" },

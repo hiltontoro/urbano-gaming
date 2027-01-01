@@ -84,9 +84,10 @@
     var css = doc.createElement("style");
     css.textContent =
       ".trivia-info{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:44px;height:44px;" +
-      "min-width:44px;min-height:44px;padding:0;margin:0;border-radius:50%;border:1px solid var(--accent,#8b5cf6);" +
-      "background:transparent;color:var(--accent,#8b5cf6);font:700 17px/1 Georgia,'Times New Roman',serif;font-style:italic;cursor:pointer}" +
-      ".trivia-info:focus-visible{outline:2px solid var(--accent,#8b5cf6);outline-offset:2px}" +
+      // Purple on every page: a page's own --accent can be gold, and gold is only for winners.
+      "min-width:44px;min-height:44px;padding:0;margin:0;border-radius:50%;border:1px solid var(--exp-purple,#7c3aed);" +
+      "background:transparent;color:var(--exp-purple-soft,#b57cff);font:700 17px/1 Georgia,'Times New Roman',serif;font-style:italic;cursor:pointer}" +
+      ".trivia-info:focus-visible{outline:2px solid var(--exp-purple-soft,#b57cff);outline-offset:2px}" +
       ".trivia-info[hidden]{display:none}" +
       ".trivia-reglas{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:16px;" +
       "background:rgba(0,0,0,.72)}" +

@@ -109,7 +109,7 @@ describe("a station that has no PIN yet and what the page says about the data", 
   it("a station without a PIN says it is not activated yet, keeps the list hidden and asks the staff to tell URBANO", async () => {
     const p = await load({ loginStatus: 409, loginJson: { error: "x", code: "STATION_NOT_ACTIVATED" } });
     await signIn(p);
-    expect(p.$("login-msg").textContent).toBe("Este puesto todavía no está activado. Avisa a URBANO.");
+    expect(p.$("login-msg").textContent).toBe("Este puesto todavía no está activado. Avisá a URBANO.");
     expect(p.$("login-msg").className).toContain("error");
     expect(p.$("pin").value).toBe("");
     expect(p.visible()).toEqual(["login"]);
@@ -167,7 +167,7 @@ describe("entering", () => {
   it("too many attempts: it says how long to wait and shows nothing else; a closed station says it is closed", async () => {
     const locked = await load({ loginStatus: 429, loginJson: { retryAfterSeconds: 540 } });
     await signIn(locked);
-    expect(locked.$("login-msg").textContent).toBe("Demasiados intentos. Espera 9 min y vuelve a intentar.");
+    expect(locked.$("login-msg").textContent).toBe("Demasiados intentos. Esperá 9 min y volvé a intentar.");
     expect(locked.visible()).toEqual(["login"]);
     locked.close();
     const closed = await load({ loginStatus: 410 });
@@ -197,7 +197,7 @@ describe("the list", () => {
     expect(cards).toHaveLength(4);
     expect(cards.map((c) => c.querySelector(".name").textContent)).toEqual(["Ana", "Ana", "Bruno", "Carlos"]);
     expect(cards.map((c) => c.querySelector(".code").textContent)).toEqual(["CL-3F7K9Q", "CL-8M2N4P", "CL-0A1B2C", "CL-5D6E7F"]); // two Ana, told apart by the code
-    expect(cards.map((c) => c.querySelector(".chip").textContent)).toEqual(["Pendiente", "Pendiente", "Canjeado · 29/10 2:05 p. m.", "No disponible · consulta con URBANO"]);
+    expect(cards.map((c) => c.querySelector(".chip").textContent)).toEqual(["Pendiente", "Pendiente", "Canjeado · 29/10 2:05 p. m.", "No disponible · consultá con URBANO"]);
     expect(cards.map((c) => c.querySelectorAll("button").length)).toEqual([1, 1, 0, 0]);
     expect(p.$("prizes").textContent).not.toMatch(/@|\+504|tel/i);
     p.close();
@@ -213,7 +213,7 @@ describe("the list", () => {
   it("the page explains the check before delivering, and a session note says when the access ends", async () => {
     const p = await load({ signedIn: true });
     expect(p.$("list").textContent).toContain("Mi participación");
-    expect(p.$("list").textContent).toContain("solo entonces regístralo aquí");
+    expect(p.$("list").textContent).toContain("solo entonces registralo aquí");
     expect(p.$("session-note").textContent).toMatch(/^La sesión termina a las \d+:\d\d (a\. m\.|p\. m\.) \(hora de Honduras\)\.$/);
     p.close();
   });
@@ -248,7 +248,7 @@ describe("delivering a prize", () => {
     expect(p.$("c-name").textContent).toBe("Ana");
     expect(p.$("c-code").textContent).toBe("CL-3F7K9Q");
     expect(p.$("c-prize").textContent).toBe("Una orden de tequeños por ganador");
-    expect(p.$("confirm").textContent).toContain("No confirmes antes de entregar");
+    expect(p.$("confirm").textContent).toContain("No confirmés antes de entregar");
     expect(p.$("confirm").textContent).toContain("no se puede deshacer");
     expect(p.$("confirm").textContent).toContain("PIN compartido");
     expect(p.$("confirm").textContent).toContain("solo como declaración");
@@ -313,18 +313,18 @@ describe("delivering a prize", () => {
     const fill = async (p: Awaited<ReturnType<typeof load>>) => { p.type("operator", "Josué D"); p.$("delivered").checked = true; p.$("delivered").dispatchEvent(new p.dom.window.Event("change", { bubbles: true })); await p.click(p.$("btn-confirm")); };
     const expired = await toConfirm({ redeemStatus: 401 }); await fill(expired);
     expect(expired.visible()).toEqual(["login"]);
-    expect(expired.$("login-msg").textContent).toBe("La sesión terminó. Entra de nuevo con el PIN.");
+    expect(expired.$("login-msg").textContent).toBe("La sesión terminó. Entrá de nuevo con el PIN.");
     expired.close();
     const refused = await toConfirm({ redeemStatus: 409 }); await fill(refused);
     expect(refused.visible()).toEqual(["list"]);
-    expect(refused.$("list-msg").textContent).toBe("Este premio no se puede entregar desde aquí. Consulta con URBANO.");
+    expect(refused.$("list-msg").textContent).toBe("Este premio no se puede entregar desde aquí. Consultá con URBANO.");
     refused.close();
     const closed = await toConfirm({ redeemStatus: 410 }); await fill(closed);
     expect(closed.visible()).toEqual(["closed"]);
     closed.close();
     const offline = await toConfirm({ throwOnRedeem: true }); await fill(offline);
     expect(offline.visible()).toEqual(["confirm"]);
-    expect(offline.$("confirm-msg").textContent).toContain("No sabemos si se registró: actualiza la lista antes de intentar de nuevo.");
+    expect(offline.$("confirm-msg").textContent).toContain("No sabemos si se registró: actualizá la lista antes de intentar de nuevo.");
     expect(offline.$("btn-confirm").disabled).toBe(false);
     offline.close();
   });

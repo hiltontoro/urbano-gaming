@@ -54,6 +54,9 @@
   .fixed { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
   @media (max-width: 520px) { .level { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
   [hidden] { display: none !important; }
+  /* siteShell.css paints this bar over the page's glow and keeps it one column wide: here the paint reaches both edges, and what is in it stays in the column, the admin mark with it. */
+  body.ug-site > .shell-header.ug-site-header { max-width: none; padding-inline: max(var(--ug-page-gutter), calc((100% - var(--ug-page-width)) / 2 + var(--ug-page-gutter))); }
+  body.ug-site > .ug-site-header > .ug-admin-indicator { right: calc(max(var(--ug-page-gutter), calc((100% - var(--ug-page-width)) / 2 + var(--ug-page-gutter))) - 4px); }
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
@@ -78,7 +81,7 @@
 
     <section class="card hero" aria-labelledby="redeem-title">
       <h2 id="redeem-title">Entregar un premio</h2>
-      <p class="muted">Escanea el QR del ganador con la cámara del teléfono, o escribe su código.</p>
+      <p class="muted">Escaneá el QR del ganador con la cámara del teléfono, o escribí su código.</p>
       <form id="code-form" autocomplete="off">
         <label for="code">Código del premio</label>
         <input id="code" type="text" maxlength="12" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="CL-000000">
@@ -96,7 +99,7 @@
 
     <section class="card" aria-labelledby="matches-title">
       <h2 id="matches-title">Premios por partido</h2>
-      <p class="muted">Puedes cambiarlos hasta que llegue la primera participación. Después quedan fijos.</p>
+      <p class="muted">Podés cambiarlos hasta que llegue la primera participación. Después quedan fijos.</p>
       <div id="matches"></div>
     </section>
 

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
+import { CID, CODE, PAT, memberBase, openMemberPage, signedIn, type EntriesTransport } from "./helpers/competitionEntriesPageHarness";
 
 const SCRIPT = readFileSync(path.join(__dirname, "..", "public", "competitionsFifa.js"), "utf8");
 const NASTY = '<img src=x onerror="window.pwned=1">';
@@ -107,5 +108,49 @@ describe("FIFA requests in My competitions", () => {
     await settle();
     const cards = [...w.document.querySelectorAll("[data-fifa-mine] .tournament-card")] as Element[];
     expect(cards.map((c) => c.querySelector(".tournament-leave")?.textContent ?? null)).toEqual(["Cancel request", null]);
+  });
+});
+
+describe("a FIFA read that fails", () => {
+  const FAILED = "FIFA tournaments could not be loaded.";
+
+  it("says so in both places, asks again only when told to, and then shows what it read", async () => {
+    const w = new JSDOM('<div id="content"></div>', { url: "https://gaming.urbanohn.com/competitions.html", runScripts: "outside-only" }).window as any;
+    const answers = [{ status: 500, json: null }, { status: 200, json: { organized: [], joined: [], requested: [], open: [] } }];
+    let reads = 0;
+    w.fetch = async () => { const answer = answers[reads++]; return { status: answer.status, json: async () => answer.json }; };
+    w.eval('const UrbanoAuth = { getAccessToken: async () => "t" };\n' + SCRIPT);
+    const document = w.document as Document;
+    document.getElementById("content")!.innerHTML =
+      '<section data-view="mis"><div data-fifa-mine></div></section><section data-view="torneos"><div data-none>There are no tournaments available yet.</div><div data-fifa-open></div></section>';
+    await settle();
+    for (const box of ["[data-fifa-open]", "[data-fifa-mine]"]) expect(document.querySelector(box)!.textContent).toContain(FAILED);
+    expect(document.querySelector("[data-none]")).toBeNull(); // it would speak for FIFA's too, which were not read
+    expect(reads).toBe(1);
+
+    (document.querySelector("[data-fifa-open] button") as HTMLButtonElement).click();
+    await settle();
+    expect(reads).toBe(2);
+    expect(document.body.textContent).not.toContain(FAILED);
+    expect(document.querySelector("[data-fifa-mine]")!.textContent).toBe("You have no FIFA tournaments yet.");
+    expect(document.querySelector("[data-none]")).not.toBeNull(); // both kinds are read now, and there are none
+  });
+
+  it("answers the FIFA filter of the real list, and stays out of the soccer one", async () => {
+    const base = memberBase({ list: [{ competitionId: CID, publicCode: CODE, name: "Liga", state: "PUBLISHED" }] });
+    const transport: EntriesTransport = (r) => (r.url === "/api/gaming/fifa/tournaments" ? { status: 503, json: null } : base(r));
+    const page = openMemberPage({ auth: signedIn(PAT), transport, search: "", script: false });
+    await page.settle(() => !!page.$("[data-fifa-open]"), "the list");
+    page.win.eval(SCRIPT);
+    await page.settle(() => !!page.$("[data-fifa-open] [role=status]"), "the failure");
+    const failure = () => page.$("[data-fifa-open] [role=status]");
+    const saidNone = () => page.$$("[data-none-of]").filter((n) => !n.hidden);
+    page.click(page.$('[data-filter="FIFA"]'));
+    expect(failure().hidden).toBe(false);
+    expect(failure().textContent).toContain(FAILED);
+    expect(saidNone()).toHaveLength(0); // never «there are none» for what was not read
+    page.click(page.$('[data-filter="SOCCER"]'));
+    expect(failure().hidden).toBe(true);
+    page.close();
   });
 });

@@ -96,7 +96,7 @@ describe('password entry and ownership, synthetic only', () => {
     h.updateReply = reply;
     const answer = await h.api.setRecoveredPassword('new-synthetic-password-1');
     expect(answer).toMatchObject({ status: 'error', kind: 'uncertain', messageKey: 'passwordRecovery.unconfirmed' });
-    expect(answer.message).toContain('No lo vuelvas a enviar');
+    expect(answer.message).toContain('No lo volvás a enviar');
     expect((await h.api.setRecoveredPassword('new-synthetic-password-1')).kind).toBe('proof');
     expect(h.calls.update).toEqual(['B']);
     expect(h.w.localStorage.length).toBe(0); expect(h.w.sessionStorage.length).toBe(0);

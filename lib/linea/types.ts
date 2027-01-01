@@ -74,6 +74,7 @@ export type LineaErrorCode =
   | "ROOM_CLOSED"
   | "ROOM_FULL"
   | "PLAYER_NOT_FOUND"
+  | "SEAT_NOT_FOUND"
   | "NOT_READY"
   | "STALE_MATCH"
   | "MATCH_IN_PROGRESS"

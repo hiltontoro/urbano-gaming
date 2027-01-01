@@ -21,7 +21,8 @@ body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
 .cz-side { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 6px 8px; border: 1.5px solid; border-radius: 10px; }
 .cz-side.is-home { border-color: var(--duel-home); background: rgba(229, 72, 77, 0.16); }
 .cz-side.is-away { flex-direction: row-reverse; border-color: var(--duel-away); background: rgba(47, 125, 225, 0.16); }
-.cz-side.is-turn { box-shadow: 0 0 0 2px var(--gold); }
+/* Whose turn it is, and what is chosen, are purple with a glow: gold is for winners. */
+.cz-side.is-turn { box-shadow: 0 0 0 2px var(--exp-purple), 0 0 14px 3px var(--exp-purple-glow); }
 .cz-name { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
 .cz-side.is-away .cz-name { text-align: right; }
 .cz-you { display: block; font-size: 9px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
@@ -30,13 +31,13 @@ body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
 .cz-clock.is-low { color: var(--wrong); }
 
 .cz-status { margin: 8px 0 0; text-align: center; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
-.cz-status.is-mine { color: var(--gold); }
+.cz-status.is-mine { color: var(--exp-purple-soft); text-shadow: 0 0 12px var(--exp-purple-glow); }
 .cz-last { margin: 2px 0 0; min-height: 1.4em; text-align: center; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 
 .cz-clue { display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; }
 .cz-clue .cz-step { flex: 0 0 34px; box-sizing: border-box; width: 34px; height: 40px; min-height: 40px; margin: 0; padding: 0; border-radius: 8px; background: var(--surface-2); color: var(--ink); font-size: 22px; line-height: 1; }
 .cz-clue-text { flex: 1 1 auto; min-width: 0; margin: 0; text-align: center; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
-.cz-clue-text strong { color: var(--gold); white-space: nowrap; }
+.cz-clue-text strong { color: var(--exp-purple-soft); white-space: nowrap; }
 .cz-length { color: var(--muted); font-size: 12px; white-space: nowrap; }
 
 .cz-grid { display: grid; grid-template-columns: repeat(var(--cz-cols), minmax(0, 1fr)); gap: 2px; width: 100%; max-width: calc(var(--cz-cols) * 42px); margin: 0 auto; touch-action: manipulation; }
@@ -47,7 +48,7 @@ body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
 .cz-grid .cz-cell.is-away { background: var(--duel-away); border-color: #c4dbff; color: #fff; }
 .cz-grid .cz-cell.is-held { background: #ffd23f; border: 2px dashed #16102b; }
 .cz-grid .cz-cell.is-shown { color: #6b628a; }
-.cz-grid .cz-cell.is-selected { box-shadow: 0 0 0 3px var(--gold); z-index: 1; }
+.cz-grid .cz-cell.is-selected { box-shadow: 0 0 0 3px var(--exp-purple), 0 0 10px 4px var(--exp-purple-glow); z-index: 1; }
 .cz-grid .cz-cell.is-fresh { animation: czFresh 0.9s ease-out 2; }
 @keyframes czFresh { 0% { transform: scale(1.18); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .cz-grid .cz-cell.is-fresh { animation: none; } }
@@ -64,7 +65,7 @@ body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
 
 .cz-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .cz-actions button { width: 100%; margin: 0; }
-.cz-ask { margin-top: 10px; padding: 10px; border: 1px solid var(--gold); border-radius: 10px; text-align: center; }
+.cz-ask { margin-top: 10px; padding: 10px; border: 1px solid var(--exp-purple); border-radius: 10px; box-shadow: 0 0 14px var(--exp-purple-glow); text-align: center; }
 .cz-ask p { margin: 0; font-weight: 800; overflow-wrap: anywhere; }
 .cz-resign { font-size: 13px; }
 
@@ -78,5 +79,27 @@ body.cruza-page.ug-site > .ug-frame { max-width: 480px !important; }
 .cz-times { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 4px 0 10px; }
 .cz-times button { margin: 0; min-height: 44px; padding: 6px; font-size: 13px; }
 /* `body.cruza-page` so that it outweighs the site shell's rule for outlined buttons. */
-body.cruza-page .cz-times button[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
+body.cruza-page .cz-times button[aria-checked="true"] { border: 2px solid var(--exp-purple); color: var(--ink); background: var(--exp-purple-bg); box-shadow: 0 0 14px var(--exp-purple-glow); }
 .cz-label { display: block; font-size: 13px; font-weight: 700; margin: 8px 0 0; }
+
+/* The way home, above every screen but a game being played. */
+.cz-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 2px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.cz-back:hover { color: var(--ink); }
+/* While waiting: the clock starts by itself. */
+.cz-stay { margin: 8px 0; text-align: center; font-size: 14px; font-weight: 800; line-height: 1.35; }
+
+/* The tags of the two names come from duelo.css: here in voseo, and in English when that is chosen. */
+body.cruza-page .duel-side[data-you]::after { content: "Vos"; }
+body.cruza-page .duel-side[data-you][data-won]::after { content: "Ganaste"; }
+html[lang="en"] body.cruza-page .duel-side.duel-home::before { content: "Home"; }
+html[lang="en"] body.cruza-page .duel-side.duel-away::before { content: "Away"; }
+html[lang="en"] body.cruza-page .duel-side[data-won]::after { content: "Winner"; }
+html[lang="en"] body.cruza-page .duel-side[data-you]::after { content: "You"; }
+html[lang="en"] body.cruza-page .duel-side[data-you][data-won]::after { content: "You won"; }
+
+/*
+ * The header carries the ES/EN switch. With the menu drawer the choice lives in it (urbanoMenu.js), so the empty holder
+ * stays out of the account icon's place; without a drawer the switch takes a row of its own under it.
+ */
+html.ug-has-drawer body.cruza-page .ug-site-header > .header-tools { display: none; }
+html:not(.ug-has-drawer) body.cruza-page .ug-site-header > .header-tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }

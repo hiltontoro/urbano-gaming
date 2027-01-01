@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { hashPlayerToken, newPlayerToken } from "../duel/playerToken";
-import { cleanPlayerName } from "../duel/rules";
+import { cleanPlayerName, playerNameKey } from "../duel/rules";
 import { DuelError } from "../duel/types";
 import { RoomCodeRegistryCollisionError } from "../rooms/types";
 import { generateRoomCode } from "../session/roomCode";
@@ -13,8 +13,9 @@ import { RadarError, type RadarSide } from "./types";
 /**
  * Radar's commands. Everything after create and join starts from a player's
  * token, never from a room or side the caller names, so a player can only ever
- * act as themselves. Input is checked here; the rules are enforced by the
- * repository, atomically. Every answer is the caller's own view.
+ * act as themselves. The one other way in is seat recovery, which goes by the
+ * signed-in account's own name. Input is checked here; the rules are enforced by
+ * the repository, atomically. Every answer is the caller's own view.
  */
 
 const MAX_ROOM_CODE_RETRIES = 5;
@@ -25,6 +26,13 @@ export interface RadarServiceDeps {
   newRoomCode?: () => string;
   newId?: () => string;
   newToken?: () => string;
+}
+
+/** Who is asking for a seat back: the signed-in account's own name, and whether another account may carry it too. */
+export interface RadarSeatClaim {
+  roomCode: unknown;
+  displayName: unknown;
+  nameMayBeShared?: boolean;
 }
 
 export interface RadarEntry {
@@ -94,6 +102,41 @@ export class RadarService {
     const token = this.newToken();
     const { roomId } = await this.repo.joinRoom({ roomCode, displayName, tokenHash: hashPlayerToken(token) });
     return { token, side: "AWAY", view: await this.viewFor({ roomId, side: "AWAY" }) };
+  }
+
+  /** Seat recovery: the side this account holds in a live room, or null. Only reads. */
+  async findSeat(claim: RadarSeatClaim): Promise<{ side: RadarSide } | null> {
+    const held = await this.heldSeat(claim);
+    return held ? { side: held.seat.side } : null;
+  }
+
+  /** Moves the account's seat to whoever asks: a new token, and the old one stops working. */
+  async takeSeat(claim: RadarSeatClaim): Promise<RadarEntry> {
+    const held = await this.heldSeat(claim);
+    const token = this.newToken();
+    if (!held || !(await this.repo.replaceSeatToken(held.seat, held.nameKey, hashPlayerToken(token)))) {
+      throw new RadarError("SEAT_NOT_FOUND");
+    }
+    return { token, side: held.seat.side, view: await this.viewFor(held.seat) };
+  }
+
+  /**
+   * A seat is this account's when it was taken under the account's name. A name another account may also carry proves nothing,
+   * so it never holds a seat.
+   */
+  private async heldSeat(claim: RadarSeatClaim): Promise<{ seat: RadarSeat; nameKey: string } | null> {
+    if (claim.nameMayBeShared) return null;
+    let roomCode: string;
+    let nameKey: string;
+    try {
+      roomCode = roomCodeOf(claim.roomCode);
+      nameKey = playerNameKey(playerName(claim.displayName));
+    } catch (err) {
+      if (err instanceof RadarError) return null; // no seat can have been taken with such a code or name
+      throw err;
+    }
+    const seat = await this.repo.findSeatByNameKey(roomCode, nameKey);
+    return seat ? { seat, nameKey } : null;
   }
 
   async read(token: string | null): Promise<RadarView> {

@@ -74,7 +74,7 @@
     max-width: 620px; margin: 0 auto; padding: 20px 20px 0;
   }
   .brand { display: inline-flex; align-items: center; gap: 10px; }
-  .brand-word { font-size: 17px; font-weight: 700; }
+  .brand-word { font-size: 17px; font-weight: 700; margin: 0; }
   .brand-badge {
     background: rgba(124,58,237,.12); border: 1px solid var(--exp-purple);
     color: var(--exp-purple); font-size: 10px; font-weight: 700; letter-spacing: .1em;
@@ -89,7 +89,6 @@
     padding: 20px;
   }
 
-  h1 { font-size: 22px; margin: 0 0 6px; }
   .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
 
   .signin-status { max-width: 620px; margin: 6px auto 0; padding: 0 20px; font-size: 12.5px; color: var(--muted); }
@@ -168,10 +167,11 @@
 <body class="ug-site">
 
 <header class="shell-header">
-  <span class="brand">
-    <span class="brand-word">URBANO Towers</span>
+  <!-- The page's one title: the shared frame shows it under the header, also while a level is played. -->
+  <div class="brand">
+    <h1 class="brand-word">URBANO Towers</h1>
     <span class="brand-badge">Solo</span>
-  </span>
+  </div>
   <div class="header-tools">
     <div class="lang-switch" role="group" aria-label="Idioma">
       <button type="button" data-lang="es" lang="es">ES</button>
@@ -184,15 +184,14 @@
   </div>
 </header>
 <p class="signin-status" id="signin-status"></p>
-<a class="back-link" href="/">&larr; Back to URBANO Gaming</a>
+<a class="back-link" href="/">&larr; Back to home</a>
 
 <div class="panel">
   <div class="card juego-corner" id="picker-card">
     <button type="button" class="juego-info icon-btn" data-juego-reglas="towers" hidden></button>
-    <h1>URBANO Towers</h1>
     <p class="sub">Move the whole stack to the target tower. A larger piece can never rest on a smaller one.</p>
-    <div id="levels"></div>
     <p class="lv-start-error" id="start-error" role="alert" hidden></p>
+    <div id="levels"></div>
   </div>
 
   <div class="card juego-corner" id="game-card" style="display:none;">
@@ -453,6 +452,8 @@ async function startLevel(number) {
       const note = document.getElementById("start-error");
       note.textContent = message;
       note.hidden = false;
+      // a level far down the list can be the one pressed: the screen goes to the message
+      note.scrollIntoView({ block: "nearest" });
     } else {
       showIllegalBanner(message);
     }

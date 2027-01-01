@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as joinModule from "../app/api/radar/rooms/[code]/join/route";
 import * as previewModule from "../app/api/radar/rooms/[code]/route";
+import * as seatModule from "../app/api/radar/rooms/[code]/seat/route";
 import * as createModule from "../app/api/radar/rooms/route";
 import * as fireModule from "../app/api/radar/room/fire/route";
 import * as rematchModule from "../app/api/radar/room/rematch/route";
@@ -14,6 +15,7 @@ import {
   fireRadarShot,
   joinRadarRoom,
   previewRadarRoom,
+  radarSeat,
   readRadarRoom,
   requestRadarRematch,
   setupRadarBoard,
@@ -125,11 +127,86 @@ describe("radar routes", () => {
       await createModule.POST(request()),
       await previewModule.GET(request(), { params: { code: "A" } }),
       await joinModule.POST(request(), { params: { code: "A" } }),
+      await seatModule.POST(request(), { params: { code: "A" } }),
       await readModule.GET(request()),
       await setupModule.POST(request()),
       await fireModule.POST(request()),
       await rematchModule.POST(request()),
     ];
     for (const response of responses) expect(response.status).toBe(500);
+  });
+});
+
+describe("radar seat recovery", () => {
+  const answer = async (response: Promise<Response>) => {
+    const r = await response;
+    return [r.status, await r.json()];
+  };
+  /** A game on: both boards hidden, the first turn open and HOME's first shot fired. */
+  async function underWay() {
+    const s = await pair();
+    await setupRadarBoard(s.env, s.post({ matchNumber: 1, forms: LAYOUT }, s.home));
+    await setupRadarBoard(s.env, s.post({ matchNumber: 1, forms: LAYOUT }, s.away));
+    s.clock.now += 3_000;
+    await fireRadarShot(s.env, s.post({ matchNumber: 1, row: 0, col: 0 }, s.home));
+    return s;
+  }
+
+  it("says which seat the signed-in account holds, and only reads", async () => {
+    const s = await underWay();
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Ana" }), s.code))).toEqual([200, { seat: { side: "HOME" } }]);
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "LUIS" }), s.code.toLowerCase()))).toEqual([200, { seat: { side: "AWAY" } }]);
+    // «take» has to be exactly true: anything else only asks.
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Ana", take: "true" }), s.code))).toEqual([200, { seat: { side: "HOME" } }]);
+    for (const token of [s.home, s.away]) expect((await readRadarRoom(s.env, s.get(token))).status).toBe(200);
+  });
+
+  it("gives the seat a new token: the old one stops working and the game is as it was", async () => {
+    const s = await underWay();
+    const [status, taken] = await answer(radarSeat(s.env, s.post({ displayName: "Ana", take: true }), s.code));
+    expect(status).toBe(200);
+    expect(taken.side).toBe("HOME");
+    expect(taken.token).not.toBe(s.home);
+    expect(taken.state).toMatchObject({ code: s.code, you: "HOME", status: "PLAYING" });
+    expect(taken.state.match.yourForms).toHaveLength(4);
+    expect(taken.state.match.rivalForms).toBeNull();
+    expect(taken.state.match.shots).toEqual([{ side: "HOME", row: 0, col: 0, result: "HIT" }]);
+    expect(await answer(readRadarRoom(s.env, s.get(s.home)))).toEqual([401, { error: "INVALID_TOKEN" }]);
+    expect((await readRadarRoom(s.env, s.get(taken.token))).status).toBe(200);
+    expect((await readRadarRoom(s.env, s.get(s.away))).status).toBe(200); // the rival keeps theirs
+  });
+
+  it("moves nothing for an account with no seat there, or signed out", async () => {
+    const s = await underWay();
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Marta" }), s.code))).toEqual([200, { seat: null }]);
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Marta", take: true }), s.code))).toEqual([404, { error: "SEAT_NOT_FOUND" }]);
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Ana" }), "NOPE1"))).toEqual([200, { seat: null }]);
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Ana", take: true }), "NOPE1"))).toEqual([404, { error: "SEAT_NOT_FOUND" }]);
+    expect(await answer(radarSeat(s.env, s.post({}), s.code))).toEqual([401, { error: "SIGN_IN_REQUIRED" }]);
+    expect(await answer(radarSeat(s.env, s.post({ take: true }), s.code))).toEqual([401, { error: "SIGN_IN_REQUIRED" }]);
+    const unfinished: RadarHttpEnv = { ...s.env, player: async () => ({ status: "profile_incomplete" }) };
+    expect(await answer(radarSeat(unfinished, s.post({ take: true }), s.code))).toEqual([403, { error: "PROFILE_INCOMPLETE" }]);
+    for (const token of [s.home, s.away]) expect((await readRadarRoom(s.env, s.get(token))).status).toBe(200);
+  });
+
+  it("never takes a name that another account may also carry as proof of a seat", async () => {
+    const s = await underWay();
+    const shared: RadarHttpEnv = {
+      ...s.env,
+      player: async (header) => {
+        const account = await testPlayers(header);
+        return account.status === "player" ? { ...account, nameMayBeShared: true as const } : account;
+      },
+    };
+    expect(await answer(radarSeat(shared, s.post({ displayName: "Ana" }), s.code))).toEqual([200, { seat: null }]);
+    expect(await answer(radarSeat(shared, s.post({ displayName: "Ana", take: true }), s.code))).toEqual([404, { error: "SEAT_NOT_FOUND" }]);
+    expect((await readRadarRoom(s.env, s.get(s.home))).status).toBe(200);
+  });
+
+  it("finds nothing in a room nobody used for a day", async () => {
+    const s = await pair();
+    s.clock.now += 24 * 60 * 60 * 1000 + 1;
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Ana" }), s.code))).toEqual([200, { seat: null }]);
+    expect(await answer(radarSeat(s.env, s.post({ displayName: "Ana", take: true }), s.code))).toEqual([404, { error: "SEAT_NOT_FOUND" }]);
   });
 });

@@ -48,7 +48,7 @@
       var code = document.createElement("div"); code.className = "code"; code.textContent = prize.code;
       var what = document.createElement("div"); what.textContent = prize.prizeLabel;
       var chip = document.createElement("span"); chip.className = "chip " + prize.status;
-      chip.textContent = prize.status === "PENDING" ? "Pendiente" : prize.status === "REDEEMED" ? "Canjeado" + (prize.redeemedAt ? " · " + hondurasText(prize.redeemedAt) : "") : "No disponible · consulta con URBANO";
+      chip.textContent = prize.status === "PENDING" ? "Pendiente" : prize.status === "REDEEMED" ? "Canjeado" + (prize.redeemedAt ? " · " + hondurasText(prize.redeemedAt) : "") : "No disponible · consultá con URBANO";
       card.appendChild(name); card.appendChild(code); card.appendChild(what); card.appendChild(chip);
       if (prize.status === "PENDING") {
         var row = document.createElement("div"); row.className = "row";
@@ -67,7 +67,7 @@
     if (res.status === 200 && res.json) { renderPrizes(res.json); show("list"); return; }
     if (res.status === 410) { toClosed(); return; }
     if (res.status === 401 || res.status === 404) { toLogin(""); return; }
-    say("list-msg", "No se pudo leer la lista. Intenta de nuevo.", "error"); show("list");
+    say("list-msg", "No se pudo leer la lista. Intentá de nuevo.", "error"); show("list");
   }
 
   function openConfirm(prize) {
@@ -93,16 +93,16 @@
     var res = null;
     try { res = await api("/session", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ pin: pin }) }); } catch (e) { res = null; }
     pin = null; busy = false; $("btn-login").disabled = false;
-    if (!res) { say("login-msg", "Sin conexión. Intenta de nuevo.", "error"); return; }
+    if (!res) { say("login-msg", "Sin conexión. Intentá de nuevo.", "error"); return; }
     if (res.status === 200) { say("login-msg", ""); await loadList(); return; }
     if (res.status === 401) { say("login-msg", "El PIN no es correcto.", "error"); return; }
     if (res.status === 429) {
       var minutes = Math.max(1, Math.ceil(((res.json && res.json.retryAfterSeconds) || 60) / 60));
-      say("login-msg", "Demasiados intentos. Espera " + minutes + " min y vuelve a intentar.", "error"); return;
+      say("login-msg", "Demasiados intentos. Esperá " + minutes + " min y volvé a intentar.", "error"); return;
     }
     if (res.status === 410) { toClosed(); return; }
-    if (res.status === 409) { say("login-msg", "Este puesto todavía no está activado. Avisa a URBANO.", "error"); return; }
-    say("login-msg", "No se pudo entrar. Intenta de nuevo.", "error");
+    if (res.status === 409) { say("login-msg", "Este puesto todavía no está activado. Avisá a URBANO.", "error"); return; }
+    say("login-msg", "No se pudo entrar. Intentá de nuevo.", "error");
   });
 
   $("btn-refresh").addEventListener("click", function () { loadList(); });
@@ -126,7 +126,7 @@
       });
     } catch (e) { res = null; }
     busy = false; updateConfirm();
-    if (!res) { say("confirm-msg", "Sin conexión. No sabemos si se registró: actualiza la lista antes de intentar de nuevo.", "error"); return; }
+    if (!res) { say("confirm-msg", "Sin conexión. No sabemos si se registró: actualizá la lista antes de intentar de nuevo.", "error"); return; }
     if (res.status === 200 && res.json) {
       var again = res.json.outcome === "ALREADY_REDEEMED";
       current = null;
@@ -134,11 +134,11 @@
       say("list-msg", again ? "Este premio ya estaba canjeado. No se registró un segundo canje." : "Canje registrado.", again ? "warn" : "success");
       return;
     }
-    if (res.status === 401) { toLogin("La sesión terminó. Entra de nuevo con el PIN.", "error"); return; }
+    if (res.status === 401) { toLogin("La sesión terminó. Entrá de nuevo con el PIN.", "error"); return; }
     if (res.status === 410) { toClosed(); return; }
-    if (res.status === 409) { current = null; await loadList(true); say("list-msg", "Este premio no se puede entregar desde aquí. Consulta con URBANO.", "error"); return; }
-    if (res.status === 400) { say("confirm-msg", (res.json && res.json.error) || "Revisa tu nombre e intenta de nuevo.", "error"); return; }
-    say("confirm-msg", "No se pudo registrar. Actualiza la lista antes de intentar de nuevo.", "error");
+    if (res.status === 409) { current = null; await loadList(true); say("list-msg", "Este premio no se puede entregar desde aquí. Consultá con URBANO.", "error"); return; }
+    if (res.status === 400) { say("confirm-msg", (res.json && res.json.error) || "Revisá tu nombre e intentá de nuevo.", "error"); return; }
+    say("confirm-msg", "No se pudo registrar. Actualizá la lista antes de intentar de nuevo.", "error");
   });
 
   loadList();

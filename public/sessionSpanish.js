@@ -22,9 +22,10 @@
     "Create Trivia Session": "Crear sala de Trivia", "Create Quiz Session": "Crear sala de Quiz",
     "Create Duel Session": "Crear sala de Duelo", "Create Poker Table": "Crear mesa de Poker", "Create Session": "Crear sala",
     "Host Trivia": "Organizar Trivia", "Host Quiz": "Organizar Quiz", "Host Duel": "Organizar Duelo", "Host Poker": "Organizar Poker",
-    "Sign in to open a room. Whoever joins does not need an account.": "Iniciá sesión para abrir una sala. Quienes entran a jugar no necesitan cuenta.",
+    "Whoever joins needs their URBANO account too.": "Quienes entran a jugar también necesitan su cuenta URBANO.",
     "Sign in to open a room.": "Iniciá sesión para abrir una sala.",
     "Room Code": "Código de la sala", "Share this with participants at": "Compartí el código para que entren en",
+    "Have them scan this QR with their phone camera.": "Que escanee este QR con la cámara de su teléfono.", "QR code to join the room": "Código QR para entrar a la sala",
     "Big screen": "Pantalla grande", "Not everyone answered: tap again": "Faltan respuestas: tocá otra vez",
     "Pick a category (10 questions)": "Elegí una categoría (10 preguntas)", "Time per question": "Tiempo por pregunta", "No clock": "Sin reloj",
     "Pause": "Pausar", "Resume": "Seguir",
@@ -32,7 +33,7 @@
     "For another round pick a category, or end the session.": "Para otra ronda elegí una categoría, o terminá la sesión.", "Show Answer": "Mostrar respuesta", "For a TV: drag the new window there and choose full screen.": "Para un televisor: arrastrá la ventana nueva y ponela en pantalla completa.",
     "Your browser blocked the new window. Allow pop-ups for this site and try again.": "El navegador bloqueó la ventana. Permití las ventanas emergentes de este sitio y probá de nuevo.",
     "Table Ended": "Mesa cerrada", "Create New Table": "Crear mesa nueva", "Start Hand": "Repartir mano", "End Table": "Cerrar mesa", "Seat": "Asiento", "Player": "Jugador",
-    "In hand": "En la mano", "Host controls": "Controles del host", "Submission Progress": "Respuestas recibidas",
+    "In hand": "En la mano", "Host controls": "Controles del anfitrión", "Submission Progress": "Respuestas recibidas",
     "Lock Lobby": "Cerrar lobby", "Final Results — Trivia complete. See Standings.": "Resultados finales: Trivia terminada. Mirá las posiciones.",
     "Final Results — Quiz complete. See Standings.": "Resultados finales: Quiz terminado. Mirá las posiciones.",
     "Choose Turn Type": "Elegí el tipo de turno", "Open Response": "Respuesta abierta", "Voting": "Votación",
@@ -60,7 +61,7 @@
     "Lobby Open": "Lobby abierto", "Lobby Locked": "Lobby cerrado", "Turn Active": "Turno activo", "Submissions Closed": "Respuestas cerradas",
     "Complete": "Terminado", "Table": "Mesa", "Session": "Sesión",
     "No active session found.": "No hay ninguna sesión activa.", "This session could not be found.": "No encontramos esta sesión.",
-    "This host token doesn't match this session.": "Este acceso de host no corresponde a la sesión.",
+    "This host token doesn't match this session.": "Este acceso de anfitrión no corresponde a la sesión.",
     "The lobby is no longer open — it may already be locked.": "El lobby ya no está abierto; puede que ya esté cerrado.",
     "The lobby isn't locked yet, or the session has already moved past that stage.": "El lobby todavía no está cerrado, o la sesión ya pasó esa etapa.",
     "Submissions can only be closed while a prompt is active.": "Las respuestas solo se cierran mientras hay una pregunta activa.",
@@ -126,11 +127,17 @@
     "Cancel Duel": "Cancelar Duelo", "Void Duel": "Anular Duelo", "Sudden Death": "Muerte súbita", "Standard": "Normal",
     "Resolves automatically once both competitors answer.": "Se resuelve solo cuando ambos responden.",
     "Both competitors are privately setting up their boards. Activates automatically once both have committed.": "Ambos están armando su tablero en privado. Empieza solo cuando los dos confirman.",
-    "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution in Host controls.": "Se resuelve solo: con el último acierto, por tiempo o desde los controles del host.",
+    "Resolves automatically — a completing hit, a timeout claim, or exceptional resolution in Host controls.": "Se resuelve solo: con el último acierto, por tiempo o desde los controles del anfitrión.",
 
     // ---- join with a code -------------------------------------------------------------------------------------------------------
     "URBANO Gaming — Play": "URBANO Gaming — Jugar", "Plays the game; does not control the session.": "Juega; no controla la sesión.",
-    "Join the game": "Entrá al juego", "Enter the room code from your host and pick a name.": "Escribí el código de la sala que te dio tu host y elegí un nombre.",
+    "← Back to home": "← Volver al inicio",
+    "Join the game": "Entrá al juego", "Enter the room or table code your host gave you.": "Escribí el código de la sala o mesa que te dio tu anfitrión.",
+    "Enter the room code from your host and pick a name.": "Escribí el código de la sala o mesa que te dio tu anfitrión y elegí un nombre.",
+    "To join you need your URBANO account.": "Para entrar necesitás tu cuenta URBANO.", "Log in / Create account": "Iniciar sesión / Crear cuenta",
+    "Room or table code": "Código de la sala o mesa", "Enter the room or table code.": "Escribí el código de la sala o mesa.",
+    "Sign in with your URBANO account and tap Join again.": "Iniciá sesión con tu cuenta URBANO y volvé a tocar Entrar.",
+    "Finish creating your URBANO account and tap Join again.": "Terminá de crear tu cuenta URBANO y volvé a tocar Entrar.",
     "Room code": "Código de la sala", "Your name": "Tu nombre", "Join": "Entrar", "Next": "Siguiente",
     "You've answered all questions. Waiting for the Quiz to close…": "Ya respondiste todo. Esperando que se cierre el Quiz…",
     "Quiz Complete": "Quiz terminado", "Response submitted — you can revise it until submissions close.": "Respuesta enviada: podés cambiarla hasta que se cierren las respuestas.",
@@ -169,14 +176,15 @@
     "That option isn't valid for this question — try refreshing.": "Esa opción no sirve para esta pregunta. Actualizá.",
     "You're not a competitor in this Duel.": "No sos competidor en este Duelo.", "That option isn't valid for this Duel — try refreshing.": "Esa opción no sirve para este Duelo. Actualizá.",
     "This Duel is no longer active — try refreshing.": "Este Duelo ya no está activo. Actualizá.", "That challenge isn't available yet — try refreshing.": "Ese reto todavía no está disponible. Actualizá.",
-    "Enter a whole, non-negative number.": "Escribí un número entero, cero o más.", "This Duel has run out of challenges — ask the Host to resolve it.": "El Duelo se quedó sin retos; pedile al host que lo resuelva.",
+    "Enter a whole, non-negative number.": "Escribí un número entero, cero o más.", "This Duel has run out of challenges — ask the Host to resolve it.": "El Duelo se quedó sin retos; pedile al anfitrión que lo resuelva.",
     "We couldn't find that Poker table. Check the room code and try again.": "No encontramos esa mesa de Poker. Revisá el código e intentá de nuevo.",
     "This Poker table is closed.": "Esta mesa de Poker está cerrada.", "This Poker table is full.": "Esta mesa de Poker está llena.",
     "That name is already seated at this table — try a different one.": "Ese nombre ya está en la mesa; probá con otro.",
-    "Lobby locked. Waiting for the host to start the game…": "Lobby cerrado. Esperando que el host empiece el juego…",
-    "Submissions closed. Waiting for the host to reveal results…": "Respuestas cerradas. Esperando que el host revele los resultados…",
+    "Lobby locked. Waiting for the host to start the game…": "Lobby cerrado. Esperando que el anfitrión empiece el juego…",
+    "Submissions closed. Waiting for the host to reveal results…": "Respuestas cerradas. Esperando que el anfitrión revele los resultados…",
+    ". Waiting for the host to lock the lobby…": ". Esperando que el anfitrión cierre el lobby…",
     "This session has ended. Thanks for playing!": "La sesión terminó. ¡Gracias por jugar!", "You're in as": "Entraste como", "selected": "elegida",
-    "(your vote)": "(tu voto)", "Finish": "Terminar", "Waiting for the host to start the next activity…": "Esperando que el host empiece la siguiente actividad…",
+    "(your vote)": "(tu voto)", "Finish": "Terminar", "Waiting for the host to start the next activity…": "Esperando que el anfitrión empiece la siguiente actividad…",
     "✓ Correct!": "✓ ¡Correcto!", "✗ Not quite — the correct answer is highlighted below.": "✗ Casi: la respuesta correcta está marcada abajo.",
     "YOU WON": "GANASTE", "+10 points": "+10 puntos", "YOU LOST": "PERDISTE", "+10 points — opponent forfeited": "+10 puntos: tu rival abandonó",
     "YOU FORFEITED": "ABANDONASTE", "DUEL CANCELLED": "DUELO CANCELADO", "DUEL VOIDED": "DUELO ANULADO",
@@ -195,16 +203,16 @@
     "Opponent's turn — waiting…": "Turno del rival: esperando…", "Your Board": "Tu tablero", "Your turn.": "Tu turno.", "You sank a form!": "¡Hundiste una figura!",
     "Hit!": "¡Acierto!", "Miss.": "Agua.", "Time's up": "Se acabó el tiempo", "Claim Timeout Win": "Reclamar victoria por tiempo",
     "+10 points — opponent's turn expired": "+10 puntos: a tu rival se le acabó el tiempo", "Your turn expired": "Se te acabó el tiempo",
-    "Both competitors are setting up their boards…": "Los dos están armando su tablero…", "Room code and display name are required.": "Faltan el código de la sala y tu nombre.",
-    "No active room found for this code.": "No hay ninguna sala activa con ese código.",
-    "This room code can't be resolved right now — check it or ask the host for a new one.": "No podemos abrir ese código ahora. Revisalo o pedile otro al host.",
+    "Both competitors are setting up their boards…": "Los dos están armando su tablero…", "Room code and display name are required.": "Faltan el código de la sala o mesa y tu nombre.",
+    "No active room found for this code.": "No hay ninguna sala ni mesa activa con ese código.",
+    "This room code can't be resolved right now — check it or ask the host for a new one.": "No podemos abrir ese código ahora. Revisalo o pedile otro al anfitrión.",
 
     // ---- the poker table --------------------------------------------------------------------------------------------------------
     "Unknown card": "Carta desconocida", "Turn": "Turn", "Hand complete": "Mano terminada", "No community cards yet": "Todavía no hay cartas comunitarias",
     "3 community cards": "3 cartas comunitarias", "4 community cards": "4 cartas comunitarias", "5 community cards": "5 cartas comunitarias",
-    "This table has ended. Thanks for playing.": "Esta mesa terminó. Gracias por jugar.", "Waiting for the host to deal.": "Esperando que el host reparta.",
+    "This table has ended. Thanks for playing.": "Esta mesa terminó. Gracias por jugar.", "Waiting for the host to deal.": "Esperando que el anfitrión reparta.",
     "Table full": "Mesa llena", "1 free seat": "1 asiento libre",
-    "You'll join the next hand.": "Entrás en la siguiente mano.", "Hand complete. Waiting for the host to deal the next hand.": "Mano terminada. Esperando que el host reparta otra.",
+    "You'll join the next hand.": "Entrás en la siguiente mano.", "Hand complete. Waiting for the host to deal the next hand.": "Mano terminada. Esperando que el anfitrión reparta otra.",
     "Showdown. Waiting for the result.": "Showdown. Esperando el resultado.", "Your turn": "Tu turno", "Waiting for the table to continue.": "Esperando que la mesa siga.",
     "You folded. Waiting for the table to continue.": "Hiciste fold. Esperando que la mesa siga.", "You're all-in. Waiting for the table to continue.": "Estás all-in. Esperando que la mesa siga.",
     "You won — everyone else in the hand folded": "Ganaste: todos los demás hicieron fold", "You received no chips this hand.": "No recibiste fichas en esta mano.",
@@ -233,7 +241,7 @@
     "Tournament": "Torneo", "Time left": "Tiempo restante", "The clock starts with the first hand.": "El reloj empieza con la primera mano.",
     "The last player with chips wins.": "Gana el último jugador con fichas.", "Players who stop playing still pay the blinds.": "Quien deja de jugar sigue pagando los blinds.",
     "The tournament is over.": "El torneo terminó.", "You won the tournament!": "¡Ganaste el torneo!",
-    "Your cards": "Tus cartas", "Out of date": "Desactualizada", "Room details": "Datos de la sala", "Table information": "Información de la mesa",
+    "Your cards": "Tus cartas", "Out of date": "Desactualizada", "Table details": "Datos de la mesa", "Table code": "Código de la mesa", "Table information": "Información de la mesa",
     "Poker table": "Mesa de Poker", "Actions are paused until the table refreshes.": "Las acciones esperan a que la mesa se actualice.",
     "Connection problem. This table may be out of date.": "Problema de conexión. La mesa puede estar desactualizada.", "Couldn't load the table.": "No se pudo cargar la mesa.",
     "Failed to load table.": "No se pudo cargar la mesa.", "Fold": "Fold", "Check": "Check", "Bet": "Bet", "Raise": "Raise", "Raise to": "Raise a",
@@ -291,21 +299,21 @@
     "Couldn't load the seats.": "No se pudieron cargar los asientos.", "Try again": "Probar de nuevo",
     "That seat was just taken. Pick another one.": "Ese asiento se acaba de ocupar. Elegí otro.",
     "That seat is already taken.": "Ese asiento ya está ocupado.", "That seat does not exist at this table.": "Ese asiento no existe en esta mesa.",
-    "You are the host": "Sos el host",
+    "You are the host": "Sos el anfitrión",
     "Host — runs the table and can play at it": "Anfitrión: maneja la mesa y también puede jugar",
     "Runs the table and can play at it.": "Maneja la mesa y también puede jugar.",
 
     // the creator's buttons under the table, and dealing for a host who is late
     "Start game": "Empezar juego", "Continue": "Continuar", "Who deals first?": "¿Quién reparte primero?", "Automatic": "Automático",
-    "The host hasn't continued. Anyone at the table can deal.": "El host no siguió. Cualquiera de la mesa puede repartir.",
-    "The host can still deal the next hand.": "El host todavía puede repartir la siguiente mano.",
+    "The host hasn't continued. Anyone at the table can deal.": "El anfitrión no siguió. Cualquiera de la mesa puede repartir.",
+    "The host can still deal the next hand.": "El anfitrión todavía puede repartir la siguiente mano.",
     "Pick a seated player to deal first.": "Elegí a alguien sentado para que reparta primero.",
     "Tap Start game below.": "Tocá «Empezar juego» abajo.",
     "Hand complete. Tap Continue below.": "Mano terminada. Tocá «Continuar» abajo.",
     "Out of chips": "Sin fichas", "Out of chips. Tap Continue below.": "Sin fichas. Tocá «Continuar» abajo.",
     "Game over. You have all the chips.": "Fin del juego. Tenés todas las fichas.",
     "Back to the table": "Volver a la mesa",
-    "Is this your table? Open it from Host": "¿Es tu mesa? Abrila desde la pantalla del host",
+    "Is this your table? Open it from Host": "¿Es tu mesa? Abrila desde la pantalla del anfitrión",
     "You join with your account's name.": "Entrás con el nombre de tu cuenta.",
 
     // the host screen: playing or only hosting, and taking a table over from another phone
@@ -476,6 +484,7 @@
     [/^(.*) \(you\)$/, "$1 (vos)"],
     [/^Seat (\d+)$/, "Asiento $1"],
     [/^Room (\w+)$/, "Sala $1"],
+    [/^Table ([A-Z0-9]{4,8})$/, "Mesa $1"], // a Poker table's code, never a sentence such as "Table full"
     [/^Hand (\d+) · Showdown$/, "Mano $1 · Showdown"],
     [/^Hand (\d+) · Ended without a showdown$/, "Mano $1 · Terminó sin showdown"],
     [/^Hand (\d+)$/, "Mano $1"],
@@ -544,7 +553,9 @@
   function shown(source, element) {
     var trimmed = source.replace(/\s+/g, " ").trim();
     if (lang !== "es" || !trimmed) return source;
-    if (element && element.closest(THEIRS) && !element.closest("button") && trimmed.split(" ").length < 3 && !/^(✓ Correct|\S+ \(you\))$/.test(trimmed)) return source;
+    // The page's own «(you)» and «(your vote)» marks and vote counts sit inside those lists, each in its own element.
+    var pagesOwn = element && (element.classList.contains("you") || element.classList.contains("vote-count"));
+    if (element && element.closest(THEIRS) && !pagesOwn && !element.closest("button") && trimmed.split(" ").length < 3 && !/^(✓ Correct|\S+ \(you\))$/.test(trimmed)) return source;
     var result = translate(trimmed);
     if (result === null) return source;
     return /^\s*/.exec(source)[0] + result + /\s*$/.exec(source)[0];
@@ -603,12 +614,12 @@
     var style = document.createElement("style");
     style.textContent = [
       ".session-menu-btn{display:inline-flex;flex:none;align-items:center;justify-content:center;width:44px;height:44px;min-height:0;margin:0;padding:0;border-radius:99px;border:1px solid rgba(245,241,232,.22);background:transparent;color:#f5f1e8;cursor:pointer}",
-      "dialog.session-menu{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:#0a0a0a;color:#f5f1e8;overflow-y:auto}",
-      ".session-menu .session-menu-inner{max-width:560px;margin:0 auto}",
-      ".session-menu a{display:flex;align-items:center;min-height:56px;font-size:22px;font-weight:700;color:#f5f1e8;text-decoration:none;border-bottom:1px solid #1f1f1f}",
-      ".session-menu .session-langs{display:flex;gap:8px;margin-top:24px}",
-      ".session-menu .session-langs button{flex:1;min-height:44px;margin:0;border-radius:12px;border:1px solid #2a2a2a;background:transparent;color:#98948b;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}",
-      ".session-menu .session-langs button[aria-pressed=true]{color:#f5f1e8;border-color:#7c3aed}"
+      "dialog.session-menu:not(.ug-drawer){position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:#0a0a0a;color:#f5f1e8;overflow-y:auto}",
+      ".session-menu:not(.ug-drawer) .session-menu-inner{max-width:560px;margin:0 auto}",
+      ".session-menu:not(.ug-drawer) a{display:flex;align-items:center;min-height:56px;font-size:22px;font-weight:700;color:#f5f1e8;text-decoration:none;border-bottom:1px solid #1f1f1f}",
+      ".session-menu:not(.ug-drawer) .session-langs{display:flex;gap:8px;margin-top:24px}",
+      ".session-menu:not(.ug-drawer) .session-langs button{flex:1;min-height:44px;margin:0;border-radius:12px;border:1px solid #2a2a2a;background:transparent;color:#98948b;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}",
+      ".session-menu:not(.ug-drawer) .session-langs button[aria-pressed=true]{color:#f5f1e8;border-color:#7c3aed}"
     ].join("\n");
     document.head.appendChild(style);
 
@@ -633,14 +644,17 @@
     brand.insertBefore(open, brand.firstChild);
     document.body.appendChild(drawer);
 
+    // The shared shell (siteShell.js) puts an arrow beside a link's words: only the words change.
+    function say(link, words) { (link.querySelector("span") || link).textContent = words; }
+
     function label() {
       var es = lang === "es";
       open.setAttribute("aria-label", es ? "Menú" : "Menu");
       drawer.setAttribute("aria-label", es ? "Menú" : "Menu");
       drawer.querySelector("[data-close]").setAttribute("aria-label", es ? "Cerrar menú" : "Close menu");
-      if (back) back.textContent = es ? "← Administración" : "← Admin";
-      drawer.querySelector("[data-home]").textContent = es ? "Inicio" : "Home";
-      drawer.querySelector("[data-experiences]").textContent = es ? "Experiencias" : "Experiences";
+      if (back) say(back, es ? "← Administración" : "← Admin");
+      say(drawer.querySelector("[data-home]"), es ? "Inicio" : "Home");
+      say(drawer.querySelector("[data-experiences]"), es ? "Experiencias" : "Experiences");
       Array.prototype.forEach.call(drawer.querySelectorAll("[data-session-lang]"), function (button) {
         button.setAttribute("aria-pressed", String(button.getAttribute("data-session-lang") === lang));
       });
@@ -652,6 +666,8 @@
       if (!picked) return;
       lang = picked;
       try { window.localStorage.setItem(KEY, lang); } catch (error) { /* the choice lasts for this page */ }
+      // the pieces that take their words from urbanoI18n.js (the account window, for one) follow this menu too
+      if (window.UrbanoI18n && typeof window.UrbanoI18n.setLang === "function") window.UrbanoI18n.setLang(lang);
       label();
       all();
     });

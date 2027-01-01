@@ -150,6 +150,11 @@ export interface CompetitionsRepository {
    * private (host-bound) pilots the member may find in the list.
    */
   listCompetitionIdsInvolvingMember(gamingMemberId: string): Promise<string[]>;
+  /**
+   * The competitions in which this member holds a team place. A place is written only when a request to join a team, or the team
+   * this member proposed, is accepted: never while it waits or after it is turned down. «My competitions» lists these.
+   */
+  listCompetitionIdsWithTeamMembership(gamingMemberId: string): Promise<string[]>;
   getCompetitionById(competitionId: string): Promise<CompetitionRecord | null>;
   getCompetitionTeams(competitionId: string): Promise<CompetitionTeamRecord[]>;
   getCompetitionTeamById(competitionTeamId: string): Promise<CompetitionTeamRecord | null>;

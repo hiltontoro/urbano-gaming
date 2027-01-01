@@ -22,7 +22,7 @@ const words=(doc:Document)=>Array.from(doc.querySelectorAll('.back-link, .card h
 
 it('shows the whole Towers page in Spanish, and in English again when that is chosen',async()=>{
  const p=await towers();const spanish=words(p.doc);
- expect(spanish).toEqual(['← Volver a URBANO Gaming','URBANO Towers','Mové la pila completa a la torre marcada «META». Una pieza grande nunca puede ir sobre una más chica.',
+ expect(spanish).toEqual(['← Volver al inicio','Mové la pila completa a la torre marcada «META». Una pieza grande nunca puede ir sobre una más chica.',
   'Movimientos:','Deshechos:','Tiempo:','¡Resuelto!','Deshacer','Reiniciar','Niveles','Siguiente nivel']);
  p.lang.now='en';p.lang.changed();await tick();
  expect(words(p.doc)).toContain('All levels');expect(words(p.doc).join(' ')).not.toMatch(/Niveles|Deshacer|Movimientos/);

@@ -25,8 +25,8 @@
     "That request was already answered.": "Ese pedido ya estaba respondido.",
     "That tournament was already cancelled.": "Ese torneo ya estaba cancelado.",
     "That competition can no longer be cancelled.": "Ese torneo ya no se puede cancelar.",
-    "Write the reason, up to 200 characters.": "Escribe el motivo (hasta 200 caracteres).",
-    "That is no longer there.": "Eso ya no existe. Usa «Actualizar».",
+    "Write the reason, up to 200 characters.": "Escribí el motivo (hasta 200 caracteres).",
+    "That is no longer there.": "Eso ya no existe. Usá «Actualizar».",
   };
 
   /** read(): Promise<answer|null>. write(payload, what): Promise<answer|null>; null means the screen moved on. */
@@ -47,14 +47,14 @@
     const refresh = button("Actualizar", () => load(), { id: "organizers-refresh" });
     const grant = (kind) => {
       const name = username.value.trim();
-      if (!name) return say("Escribe el nombre de usuario.");
+      if (!name) return say("Escribí el nombre de usuario.");
       send({ action: "GRANT", kind, username: name }, "el permiso de " + name, "Permiso dado a " + name + ".");
     };
     box.append(
       row(node("h2", "Organizadores", { id: "organizers-title" }), refresh),
       status,
       node("h3", "Pedidos de acceso inmediato"),
-      node("p", "Quieren empezar en menos de 24 horas. El cargo extra se cobra fuera de la app: aprueba cuando esté pagado.", { class: "muted" }),
+      node("p", "Quieren empezar en menos de 24 horas. El cargo extra se cobra fuera de la app: aprobá cuando esté pagado.", { class: "muted" }),
       requests,
       node("h3", "Dar permiso"),
       node("label", "Nombre de usuario", { for: "organizers-username" }),
@@ -111,7 +111,7 @@
         const reason = node("input", null, { type: "text", maxlength: "200", autocomplete: "off", "aria-label": "Motivo" });
         const confirm = button("Confirmar cancelación", () => {
           const text = reason.value.trim();
-          if (!text) return say("Escribe el motivo. Lo ven los jugadores.");
+          if (!text) return say("Escribí el motivo. Lo ven los jugadores.");
           send({ action: "CANCEL", type: t.type, id: t.id, reason: text }, "la cancelación de " + t.name, "Cancelado: " + t.name + ".");
         });
         slot.replaceChildren(node("p", "Motivo (lo ven los jugadores). No se puede deshacer.", { class: "muted" }), reason, row(confirm, button("Volver", () => slot.replaceChildren())));
@@ -134,7 +134,7 @@
       const answer = await read();
       if (!answer || mine !== seq) return;
       if (answer.status !== 200 || !usable(answer.body)) {
-        return say(answer.status === 403 ? "Tu cuenta no tiene el permiso para esto." : "No se pudo cargar. Usa «Actualizar».");
+        return say(answer.status === 403 ? "Tu cuenta no tiene el permiso para esto." : "No se pudo cargar. Usá «Actualizar».");
       }
       paint(answer.body);
       say(after || "");
@@ -152,7 +152,7 @@
         return say(done);
       }
       // Whatever else happened, the list is read again so that what is on screen is what the server holds.
-      await load(refused ? "No se guardó. " + (REFUSALS[answer.body.error] || answer.body.error) : "No se pudo confirmar " + what + ". Mira cómo quedó antes de repetirlo.");
+      await load(refused ? "No se guardó. " + (REFUSALS[answer.body.error] || answer.body.error) : "No se pudo confirmar " + what + ". Mirá cómo quedó antes de repetirlo.");
     }
 
     return { box, load: () => load() };

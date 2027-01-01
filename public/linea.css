@@ -29,8 +29,25 @@ body.linea-page.ug-site > .ug-frame { max-width: 480px !important; }
 .board.linea-three button.is-winning { background: var(--gold-bg); }
 
 .turn { text-align: center; font-weight: 800; font-size: 17px; margin: 10px 0 0; overflow-wrap: anywhere; }
-.turn.mine { color: var(--gold); }
+/* Your turn is purple with a glow; gold is for the winner. */
+.turn.mine { color: var(--exp-purple-soft); text-shadow: 0 0 12px var(--exp-purple), 0 0 2px var(--exp-purple); }
 .clock { text-align: center; font-size: 34px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .legend { font-size: 13px; color: var(--muted); text-align: center; margin: 2px 0 6px; }
 .legend strong { font-size: 18px; }
 .warning { margin: 6px 0; padding: 8px 12px; font-size: 13px; font-weight: 700; color: var(--wrong); background: var(--wrong-bg); border: 1px solid var(--wrong); border-radius: 10px; text-align: center; }
+
+/* The retrying line is a plain notice, not a prize: session-shell.css draws it gold. */
+.linea-page .notice-info { border-color: var(--line-strong); background: var(--surface-2); color: var(--ink); }
+
+/* The way home, above every screen but a game being played. */
+.linea-back { display: inline-flex; align-items: center; min-height: 44px; margin-bottom: 2px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.linea-back:hover { color: var(--ink); }
+/* While waiting: the clock starts by itself. */
+.linea-stay { margin: 8px 0; text-align: center; font-size: 14px; font-weight: 800; line-height: 1.35; }
+
+/*
+ * The header carries the ES/EN switch. With the menu drawer the choice lives in it (urbanoMenu.js), so the empty holder
+ * stays out of the account icon's place; without a drawer the switch takes a row of its own under it.
+ */
+html.ug-has-drawer body.linea-page .ug-site-header > .header-tools { display: none; }
+html:not(.ug-has-drawer) body.linea-page .ug-site-header > .header-tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }

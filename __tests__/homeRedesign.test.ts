@@ -2150,7 +2150,9 @@ describe("the style rules the layout and the keyboard depend on", () => {
       expect(computer, gone).not.toContain(gone);
     }
     expect(STYLE).toContain(PHONE_ONLY_RULE); // the base rule that hides them now holds at every width
-    expect(computer).toMatch(/\.menu-top \{ padding: 10px max\(/); // the menu's close button lands where the menu button was
+    // The menu's close button lands where the menu button was: 14px down, at the header's side padding, on a phone and on a computer.
+    expect(computer).toMatch(/\.menu-top \{ padding: 14px max\(/);
+    expect(STYLE).toMatch(/\.menu-top \{[^}]*padding: 14px 16px 6px;/);
   });
 
   it("on a computer the three lists of games share one place and only the chosen one is seen", () => {

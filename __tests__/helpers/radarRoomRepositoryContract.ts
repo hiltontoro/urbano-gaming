@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { hashPlayerToken, newPlayerToken } from "../../lib/duel/playerToken";
+import { playerNameKey } from "../../lib/duel/rules";
 import type { RadarRepository } from "../../lib/radar/db/radarRepository";
 import { RadarError, type RadarErrorCode, type RadarForm, type RadarSide } from "../../lib/radar/types";
 import { RoomCodeRegistryCollisionError } from "../../lib/rooms/types";
@@ -243,6 +244,30 @@ export function describeRadarRepositoryContract(label: string, build: () => Rada
       expect(room.players.map((p) => [p.seriesWins, p.rematchRequested])).toEqual([[1, false], [0, false]]);
       expect(await outcomeOf(repo.requestRematch(roomId, "AWAY", 1))).toBe("STALE_MATCH");
       expect(await outcomeOf(repo.commitForms(roomId, "HOME", 1, LAYOUT))).toBe("STALE_MATCH");
+    });
+
+    it("finds a seat by its player's name key, in a live room only", async () => {
+      const { roomId, roomCode } = await seated();
+      expect(await repo.findSeatByNameKey(roomCode, playerNameKey("ANA"))).toEqual({ roomId, side: "HOME" });
+      expect(await repo.findSeatByNameKey(roomCode, playerNameKey("Luis"))).toEqual({ roomId, side: "AWAY" });
+      expect(await repo.findSeatByNameKey(roomCode, playerNameKey("Eva"))).toBeNull();
+      expect(await repo.findSeatByNameKey(radarCode(), playerNameKey("Ana"))).toBeNull();
+      await h.elapse(roomId, 24 * 60 * 60 * 1000 + 60_000);
+      expect(await repo.findSeatByNameKey(roomCode, playerNameKey("Ana"))).toBeNull();
+    });
+
+    it("reissues a seat's token only for the name that holds it, and the old one stops working", async () => {
+      const { roomId, home, away } = await seated();
+      const wrong = seatKeys();
+      expect(await repo.replaceSeatToken({ roomId, side: "HOME" }, playerNameKey("Luis"), wrong.tokenHash)).toBe(false);
+      expect(await repo.findSeatByTokenHash(wrong.tokenHash)).toBeNull();
+      expect(await repo.findSeatByTokenHash(home.tokenHash)).toEqual({ roomId, side: "HOME" });
+
+      const next = seatKeys();
+      expect(await repo.replaceSeatToken({ roomId, side: "HOME" }, playerNameKey("Ana"), next.tokenHash)).toBe(true);
+      expect(await repo.findSeatByTokenHash(home.tokenHash)).toBeNull();
+      expect(await repo.findSeatByTokenHash(next.tokenHash)).toEqual({ roomId, side: "HOME" });
+      expect(await repo.findSeatByTokenHash(away.tokenHash)).toEqual({ roomId, side: "AWAY" });
     });
 
     it("closes a room nobody used for a day", async () => {

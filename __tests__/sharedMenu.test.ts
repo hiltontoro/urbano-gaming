@@ -189,3 +189,121 @@ describe("shared menu", () => {
       expect(read(page + ".html")).toMatch(/<script src="\/urbanoMenu\.js(?:\?[^"]*)?"><\/script>/);    }
   });
 });
+
+// The screen audit of 2026-12-30 (H5): the menu changed from page to page. It is now the Home's, on every page with the shared header.
+describe("the menu of the other pages is the Home's", () => {
+  const home = new JSDOM(read("index.html").replace(/<script[\s\S]*?<\/script>/g, "")).window.document.querySelector("#menu")!;
+  const words = (selector: string) => Array.from(home.querySelectorAll(selector)).map((e) => e.textContent!.trim());
+  const CONTROL = (state: string, extra = "") =>
+    `<div class="header-tools"><div class="lang-switch"></div><button id="btn-signin" data-urbano-state="${state}">${state === "authenticated" ? "Hola, Ana" : "Iniciar sesión"}</button>${extra}</div>`;
+
+  async function menu(o: { header?: string; auth?: Record<string, any> | null; pathname?: string; loginOnly?: boolean }) {
+    const dom = new JSDOM(`<!doctype html><header class="shell-header">${o.header ?? ""}</header>`, { url: "https://gaming.example" + (o.pathname ?? "/rewards.html"), runScripts: "outside-only" });
+    const window = dom.window as any;
+    window.HTMLDialogElement.prototype.showModal = function (this: any) { this.setAttribute("open", ""); };
+    window.HTMLDialogElement.prototype.close = function (this: any) { this.removeAttribute("open"); };
+    window.matchMedia = () => ({ matches: true });
+    const auth = o.auth === undefined ? { state: "unauthenticated" } : o.auth;
+    window.fetch = async () => ({ status: auth?.owner ? 200 : 403 });
+    if (auth) {
+      window.__auth = {
+        getAccessToken: async () => (auth.state === "authenticated" ? "t" : null),
+        onIdentityReset: (cb: () => void) => { auth.reset = cb; return Promise.resolve(); },
+        onAuthStateChange: () => Promise.resolve(),
+        getState: async () => ({ status: auth.state, displayName: auth.name }),
+        openSignIn: () => true,
+        signOut: async () => { auth.signedOut = (auth.signedOut ?? 0) + 1; return auth.fails ? { status: "error", message: "No se pudo cerrar la sesión." } : {}; },
+      };
+    }
+    if (o.loginOnly) window.document.documentElement.setAttribute("data-urbano-login-only", ""); // the staff's pages
+    window.eval(read("urbanoI18n.js"));
+    window.eval((auth ? "var UrbanoAuth = window.__auth;\n" : "") + SOURCE);
+    await tick();
+    window.document.querySelector(".ug-burger").click();
+    await tick();
+    const drawer = window.document.querySelector(".ug-drawer");
+    const shown = (selector: string) => (Array.from(drawer.querySelectorAll(selector)) as any[]).filter((e) => !e.closest("[hidden]") && e.textContent.trim()).map((e) => e.textContent.trim());
+    const press = async (label: string) => { (Array.from(drawer.querySelectorAll("a,button")) as any[]).find((e) => e.textContent === label && !e.closest("[hidden]")).click(); await tick(); };
+    return { window, drawer, auth: auth as Record<string, any>, shown, press };
+  }
+
+  it("signed out: the Home's brand, places, ways in and language, in that order", async () => {
+    const page = await menu({ header: CONTROL("unauthenticated") });
+    expect(page.drawer.querySelector(".ug-brand .ug-tag").textContent).toBe(home.querySelector(".menu-brand .tag")!.textContent);
+    expect(page.drawer.querySelector(".ug-brand img").getAttribute("src")).toBe(home.querySelector(".menu-brand img")!.getAttribute("src"));
+    expect(page.shown(".ug-nav a")).toEqual(words(".menu-nav a"));
+    expect(page.shown(".ug-account button")).toEqual(words('[data-account-when="signed-out"]'));
+    expect(page.shown(".ug-langs p")).toEqual(words(".menu-lang-label"));
+    expect(page.shown("a,button,p")).toEqual(["Inicio", "Experiencias", "Premios", "Iniciar sesión", "Crear cuenta", "Idioma", "Español", "English"]);
+    // The page you are on is marked and has no arrow; the others point onwards.
+    const links = Array.from(page.drawer.querySelectorAll(".ug-nav a")) as any[];
+    expect(links.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["Premios"]);
+    expect(links.map((a) => !!a.querySelector("svg"))).toEqual([true, true, false, true]);
+  });
+
+  it("signed in: the greeting, the profile and the way out, and the portal for the owner only", async () => {
+    let pressed = 0;
+    const page = await menu({ header: CONTROL("authenticated", '<a data-urbano-signout href="#">Cerrar sesión</a>'), auth: { state: "authenticated", owner: true } });
+    page.window.document.querySelector("[data-urbano-signout]").addEventListener("click", () => { pressed += 1; });
+    expect(page.shown(".ug-foot a,.ug-account button,.ug-account p")).toEqual(["Hola, Ana", "Ver mi perfil", "Cerrar sesión", "Acceso admin"]);
+    expect(page.shown(".ug-nav a")).toEqual(["Inicio", "Experiencias", "Premios"]);
+    await page.press("Cerrar sesión");
+    expect(pressed).toBe(1); // the header's own way out, with its error handling
+    expect(page.drawer.hasAttribute("open")).toBe(false);
+
+    const member = await menu({ header: CONTROL("authenticated"), auth: { state: "authenticated" } });
+    expect(member.shown(".ug-account a")).toEqual(["Ver mi perfil"]);
+  });
+
+  it("on a game, which has no header button: the account module greets and signs out, and a failure is said", async () => {
+    const page = await menu({ auth: { state: "authenticated", name: "<b>Beto</b>", fails: true }, pathname: "/radar.html" });
+    expect(page.shown(".ug-account p")).toEqual(["Hola, <b>Beto</b>"]); // a name is text, never markup
+    expect(page.drawer.querySelector(".ug-account b")).toBeNull();
+    await page.press("Cerrar sesión");
+    expect(page.auth.signedOut).toBe(1);
+    expect(page.drawer.hasAttribute("open")).toBe(true);
+    expect(page.shown(".ug-note")).toEqual(["No se pudo cerrar la sesión."]);
+    page.auth.fails = false;
+    await page.press("Cerrar sesión");
+    expect(page.drawer.hasAttribute("open")).toBe(false);
+  });
+
+  it("a change of language with the menu open greets in that language (a game has no header button that would say it)", async () => {
+    const page = await menu({ header: '<div class="header-tools"><div class="lang-switch"></div></div>', auth: { state: "authenticated", name: "Ana" }, pathname: "/radar.html" });
+    expect(page.shown(".ug-account p")).toEqual(["Hola, Ana"]);
+    page.drawer.querySelector('[data-lang="en"]').click();
+    await tick();
+    expect(page.shown(".ug-account p")).toEqual(["Hi, Ana"]);
+  });
+
+  it("where only logging in is offered, that one button takes the whole row", async () => {
+    const only = await menu({ header: CONTROL("unauthenticated"), loginOnly: true });
+    expect(only.shown(".ug-account button")).toEqual(["Iniciar sesión"]);
+    expect(only.drawer.querySelector(".ug-account button:not([hidden])").classList.contains("ug-wide")).toBe(true);
+    const both = await menu({ header: CONTROL("unauthenticated") });
+    expect(both.drawer.querySelector(".ug-account button:not([hidden])").classList.contains("ug-wide")).toBe(false);
+  });
+
+  it("closes when the person changes: it may be greeting the previous one, with their way out", async () => {
+    const page = await menu({ auth: { state: "authenticated", name: "Ana" } });
+    expect(page.drawer.hasAttribute("open")).toBe(true);
+    page.auth.reset();
+    expect(page.drawer.hasAttribute("open")).toBe(false);
+  });
+
+  it("offers no account and no profile on a page without accounts (a big screen, the staff's station)", async () => {
+    const page = await menu({ auth: null, pathname: "/pantalla.html" });
+    expect(page.shown("a,button,p")).toEqual(["Inicio", "Experiencias", "Premios"]);
+  });
+
+  it("keeps the plain profile link while it cannot be known who is here", async () => {
+    const page = await menu({ header: CONTROL("unavailable") });
+    expect(page.shown(".ug-nav a")).toEqual(["Inicio", "Experiencias", "Premios", "Ver mi perfil"]);
+    expect(page.shown(".ug-account button")).toEqual([]);
+  });
+
+  it("has the same rules in the linked stylesheet as in the script", async () => {
+    const injected = (await load({})).q("style[data-urbano-menu-style]").textContent as string;
+    expect(read("urbanoMenu.css").trim()).toBe(injected.trim());
+  });
+});

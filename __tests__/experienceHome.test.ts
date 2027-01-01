@@ -150,7 +150,7 @@ describe("the Home: a featured card, then four experiences with one way into eac
     const keys = Array.from(new Set(Array.from(doc.querySelectorAll("main [data-i18n]"), (e) => e.getAttribute("data-i18n")!)));
     expect(keys).toContain("home.play.duel.line");
     expect(keys.length).toBeGreaterThan(35);
-    expect(EN["home.chip.soon"]).toBe("Coming soon"); // the one exception: it translates the approved "Pronto"
+    expect(EN["home.chip.soon"]).toBe("Coming soon"); // the one exception: it translates "Próximamente" (the Tickets card, screen audit of 2026-12-30)
     for (const key of keys.filter((k) => k !== "home.chip.soon")) for (const lang of [ES, EN]) expect(lang[key], key).not.toMatch(PUSHY);
   });
 

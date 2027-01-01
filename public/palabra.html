@@ -31,10 +31,11 @@
 <body class="ug-site">
 
 <header class="shell-header">
-  <span class="brand">
-    <span class="brand-word">URBANO Palabra</span>
+  <!-- The page's one title: the shared frame shows it under the header. -->
+  <div class="brand">
+    <h1 class="brand-word">URBANO Palabra</h1>
     <span class="brand-badge">Solo</span>
-  </span>
+  </div>
   <div class="header-tools">
     <div class="lang-switch" role="group" aria-label="Idioma">
       <button type="button" data-lang="es" lang="es">ES</button>
@@ -47,12 +48,11 @@
   </div>
 </header>
 <p class="signin-status" id="signin-status"></p>
-<a class="back-link" href="/" data-pal="back">← Volver a URBANO Gaming</a>
+<a class="back-link" href="/" data-pal="back">← Volver al inicio</a>
 
 <main class="panel">
   <div class="card juego-corner ug-glow" id="card">
     <button type="button" class="juego-info icon-btn" data-juego-reglas="palabra" hidden></button>
-    <h1>URBANO Palabra</h1>
     <p class="sub"><span data-pal="tagline">La palabra del día</span> <span id="number"></span></p>
 
     <section class="gate" id="gate" hidden aria-labelledby="gate-title">

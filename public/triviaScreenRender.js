@@ -207,6 +207,7 @@
       var answered = screen.answered + " de " + screen.playerCount + " respondieron";
       return screen.closed ? "Respuestas cerradas · " + answered : answered;
     }
+    if (!screen.answered) return "Nadie respondió"; // «0 de 0 respuestas acertaron» says nothing
     var correct = screen.counts[screen.correctOptionIndex];
     var silent = screen.noAnswer > 0 ? " · " + screen.noAnswer + " sin responder" : "";
     return correct + " de " + plural(screen.answered, "respuesta", "respuestas") + " " + (correct === 1 ? "acertó" : "acertaron") + silent;
@@ -321,7 +322,7 @@
       h("div", { class: "stats" }, [
         screen.questionCount ? stat(screen.questionCount, screen.questionCount === 1 ? "pregunta" : "preguntas") : null,
         stat(screen.playerCount, screen.playerCount === 1 ? "jugador" : "jugadores"),
-        screen.correctAnswers === null ? null : stat(screen.correctAnswers, (screen.correctAnswers === 1 ? "acierto" : "aciertos") + " en " + plural(screen.sentAnswers, "respuesta", "respuestas")),
+        screen.correctAnswers === null || screen.sentAnswers === 0 ? null : stat(screen.correctAnswers, (screen.correctAnswers === 1 ? "acierto" : "aciertos") + " en " + plural(screen.sentAnswers, "respuesta", "respuestas")),
       ]),
       screen.podium ? h("p", { class: "sub", text: "El podio está listo." }) : null,
     ];

@@ -411,9 +411,9 @@ describe("unified green table", () => {
       expect(table.querySelector(selector), `${selector} must not be inside the table`).toBeNull();
     }
     expect(Array.from(info.querySelectorAll(".seat-name")).map(ownText)).toEqual(["Maya (you)", "Sam", "Alex", "Jordan"]);
-    expect(Array.from(info.querySelectorAll(".status-pill")).map((e) => e.textContent)).toEqual(["Room ABC234", "Hand 4", "Pre-flop"]);
+    expect(Array.from(info.querySelectorAll(".status-pill")).map((e) => e.textContent)).toEqual(["Table ABC234", "Hand 4", "Pre-flop"]);
     expect(text(info, ".pk-street-note")).toBe("No community cards yet");
-    expect(info.querySelector('[aria-label="Room details"]')).toBeTruthy();
+    expect(info.querySelector('[aria-label="Table details"]')).toBeTruthy();
     expect(info.querySelector('[aria-label="Players"]')).toBeTruthy();
     expect(info.querySelector(".pk-turn, .action-btn, input, .hole-cards, .board-cards")).toBeNull();
   });
@@ -1580,7 +1580,7 @@ describe("server-derived values are escaped as well", () => {
   it.each(HOSTILE)("room code, hand number, pot and hand description written as hostile text stay text: $label", async ({ value }) => {
     const { win, container } = await mount(newTable(waitingState(["Maya", "Sam", "Alex"], { roomCode: value, currentHandOrdinal: value, pot: value })));
     expect(violations(container)).toEqual([]);
-    expect(text(container, ".status-pill")).toBe(`Room ${value}`.replace(/\s+/g, " ").trim());
+    expect(text(container, ".status-pill")).toBe(`Table ${value}`.replace(/\s+/g, " ").trim());
     expect(container.querySelector(".pk-pot-value")!.textContent).toBe(value);
     expect(win.__xss).toBeUndefined();
 

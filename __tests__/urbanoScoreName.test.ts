@@ -14,6 +14,9 @@ import path from "node:path";
  * identity rather than text was renamed: the route, the file, the API paths and the code keep their historical names and every existing
  * link still works.
  *
+ * Update of 2026-12-30 (screen audit): basketball is published too, so the scope sentence now reads "Fútbol y básquetbol." / "Soccer and
+ * basketball." and basketball left the list of other sports below.
+ *
  * Out of scope (reported, not touched): other products' pages that still say "Soccer Predictions" (see the delivery inventory).
  *
  * Update of 2026-10-31 (Founder direction: the Home shows four experiences): the Home no longer carries the "Próximos partidos" card. The name is now the title
@@ -58,7 +61,7 @@ const closers: Array<() => void> = [];
 afterEach(() => { while (closers.length) closers.pop()!(); });
 
 const OLD_NAME = /soccer[\s-]*predictions?/i;
-const OTHER_SPORTS = /\b(NFL|NBA|MLB|NHL|MLS|baloncesto|basketball|b[eé]isbol|baseball|tenis|tennis|rugby|golf|boxeo|boxing|hockey|f[uú]tbol americano|american football|multi-?deporte|multi-?sport|todos los deportes|all sports|cualquier deporte|any sport|more sports|m[aá]s deportes)\b/i;
+const OTHER_SPORTS = /\b(NFL|NBA|MLB|NHL|MLS|b[eé]isbol|baseball|tenis|tennis|rugby|golf|boxeo|boxing|hockey|f[uú]tbol americano|american football|multi-?deporte|multi-?sport|todos los deportes|all sports|cualquier deporte|any sport|more sports|m[aá]s deportes)\b/i;
 
 async function open(page: PageName, lang: "es" | "en", participations: unknown[] = []) {
   const dom = new JSDOM(HTML[page], {
@@ -156,8 +159,8 @@ describe("the old public name is gone from every public text of the current jour
 
 describe("URBANO Score is named, described and bounded where a person meets it", () => {
   const COPY = {
-    es: { descriptor: "Tus predicciones deportivas", scope: "Por ahora solo hay fútbol disponible.", loading: "Cargando URBANO Score…", profileEdit: "Editar en URBANO Score →", homeLine: "Preselección de los próximos partidos de URBANO Score.", homePill: "Próximos partidos", homePast: "Mis participaciones y premios", homeLineup: "Ver cartelera de Score", homeChip: "Preselección" },
-    en: { descriptor: "Your sports predictions", scope: "For now, only soccer is available.", loading: "Loading URBANO Score…", profileEdit: "Edit in URBANO Score →", homeLine: "Shortlist of the upcoming URBANO Score matches.", homePill: "Upcoming matches", homePast: "My participations and prizes", homeLineup: "See the Score fixtures", homeChip: "Shortlisted" },
+    es: { descriptor: "Tus predicciones deportivas", scope: "Fútbol y básquetbol.", loading: "Cargando URBANO Score…", profileEdit: "Editar en URBANO Score →", homeLine: "Preselección de los próximos partidos de URBANO Score.", homePill: "Próximos partidos", homePast: "Mis participaciones y premios", homeLineup: "Ver cartelera de Score", homeChip: "Preselección" },
+    en: { descriptor: "Your sports predictions", scope: "Soccer and basketball.", loading: "Loading URBANO Score…", profileEdit: "Edit in URBANO Score →", homeLine: "Shortlist of the upcoming URBANO Score matches.", homePill: "Upcoming matches", homePast: "My participations and prizes", homeLineup: "See the Score fixtures", homeChip: "Shortlisted" },
   } as const;
 
   for (const lang of ["es", "en"] as const) {
@@ -263,7 +266,7 @@ describe("the name does not enable other sports or a multi-sport architecture", 
     expect(HTML["soccer-predictions.html"]).not.toMatch(/sportKey|sport_key/);
   });
 
-  it("the scope sentence is the product's only statement about sports, and it is about soccer: the words of the Home and of the Score page that mention sport say soccer (or repeat the approved descriptor)", () => {
+  it("the scope sentence names soccer and basketball, and the other words of the Home and of the Score page that mention sport say soccer (or repeat the approved descriptor)", () => {
     for (const lang of ["es", "en"] as const) {
       const mentions = Object.entries(dictionary[lang]).filter(([key, value]) => /^(home|pred|profile|lp)\./.test(key) && !key.startsWith("pred.sport.") && /f[uú]tbol|soccer|deport|sport/i.test(value) && !/^pred\.(f\.|dim\.|geo\.)/.test(key));
       const keys = mentions.map(([key]) => key).sort();
@@ -271,6 +274,7 @@ describe("the name does not enable other sports or a multi-sport architecture", 
       expect(keys, lang).toEqual(expect.arrayContaining(["pred.descriptor", "pred.scope", "home.xp.score.desc", "lp.score.lead"]));
       expect(dictionary[lang]["home.xp.score.desc"]).toMatch(/f[uú]tbol|soccer/i);
       expect(dictionary[lang]["lp.score.lead"]).toBe(`${dictionary[lang]["pred.descriptor"]}. ${dictionary[lang]["pred.scope"]}`);
+      expect(dictionary[lang]["pred.scope"]).toMatch(lang === "es" ? /^Fútbol y básquetbol\.$/ : /^Soccer and basketball\.$/);
     }
   });
 });

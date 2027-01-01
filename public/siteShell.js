@@ -15,7 +15,7 @@
     body.insertBefore(header, body.firstChild);
   }
   header.classList.add('ug-site-header');
-  var brandMarkup = '<a class="brand-link" href="https://urbanohn.com/" aria-label="URBANO — ir a urbanohn.com"><img class="ug-logo" src="/assets/brand/urbano-horizontal.png" alt="URBANO" width="120" height="29"></a><a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio">Gaming</a>';
+  var brandMarkup = '<a class="brand-link" href="https://urbanohn.com/" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano"><img class="ug-logo" src="/assets/brand/urbano-horizontal.png" alt="URBANO" width="120" height="29"></a><a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>';
   if (isHome) header.querySelector('.brand').innerHTML = brandMarkup;
   if (!isHome) {
     var brand = header.querySelector('.brand');
@@ -33,6 +33,8 @@
       header.insertBefore(brand, header.firstChild);
     }
     brand.innerHTML = brandMarkup;
+    // In a room or a match the logo would take the game with it: there it opens urbanohn.com in another tab.
+    if (/^\/(sala|level33|participant|host|palabra|sudoku|sumazo|towers|rutas|poker-torneo|fifa-torneo|ajedrez|duelo|radar|cruza|linea|tictactoe|cuatro)(\.html)?(\/[^/]*)?$/.test(location.pathname)) apart(brand.querySelector('.brand-link'));
     if (!header.querySelector('#btn-signin, #account-link')) {
       var profile = document.createElement('a');
       profile.className = 'ug-profile-shortcut';
@@ -54,20 +56,105 @@
     sessionMenu.classList.add('ug-drawer');
     var sessionInner = sessionMenu.querySelector('.session-menu-inner');
     var sessionLangs = sessionMenu.querySelector('.session-langs');
+    // Laid out as the menu of the other pages, which is the Home's: the brand on top, the places, and at the foot the account and
+    // the language (urbanoMenu.js draws that one, and its styles draw this one).
+    sessionInner.classList.add('ug-drawer-inner');
+    var made = function (tag, name) { var node = document.createElement(tag); node.className = name; return node; };
+    var say = function (node, words) { (node.querySelector('span') || node).textContent = words; };
+    var top = made('div', 'ug-top');
+    var shut = sessionInner.querySelector('[data-close]');
+    shut.classList.add('ug-burger', 'ug-close');
+    var brandTop = made('span', 'ug-brand');
+    brandTop.setAttribute('aria-hidden', 'true');
+    brandTop.innerHTML = '<img src="/assets/brand/urbano-horizontal.png" alt="" width="120" height="29"><span class="ug-tag">Gaming</span>';
+    top.appendChild(shut);
+    top.appendChild(brandTop);
+    var nav = made('nav', 'ug-nav');
+    // A place keeps its words in a span beside the arrow, so that a change of language changes the words alone.
+    var place = function (link) {
+      var words = document.createElement('span');
+      words.textContent = link.textContent;
+      link.textContent = '';
+      link.appendChild(words);
+      // The way back to the portal already points backwards.
+      if (link.getAttribute('href') !== '/admin.html') link.innerHTML += '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M9.5 6l6 6-6 6"/></svg>';
+      link.classList.add('ug-link');
+      nav.appendChild(link);
+    };
+    Array.prototype.slice.call(sessionInner.querySelectorAll('a')).forEach(place);
     var addedLinks = [];
     [['/rewards.html', 'Premios', 'Rewards'], ['/profile.html', 'Ver mi perfil', 'My profile']].forEach(function (item) {
       var link = document.createElement('a');
-      link.className = 'ug-link'; link.href = item[0];
+      link.href = item[0];
       link.addEventListener('click', function () { sessionMenu.close(); });
-      sessionInner.insertBefore(link, sessionLangs);
+      place(link);
       addedLinks.push([link, item]);
     });
-    var admin = document.createElement('a');
-    admin.className = 'ug-link'; admin.href = '/admin.html'; admin.textContent = 'Admin'; admin.hidden = true;
+    // Signed out, this menu offers the two ways in, as the other pages' does, in place of a profile that does not exist yet; signed
+    // in, the profile is at the foot, as on the Home. While the account cannot be read, the profile stays among the places.
+    var profileLink = addedLinks[1][0];
+    var account = made('div', 'ug-account'); account.hidden = true;
+    var ways = [
+      ['unauthenticated', 'login', 'ug-link', 'Iniciar sesión', 'Log in'],
+      ['unauthenticated', 'register', 'ug-link ug-quiet', 'Crear cuenta', 'Create account'],
+      ['profile_incomplete', '', 'ug-link ug-wide', 'Terminá de crear tu cuenta', 'Finish creating your account']
+    ].map(function (item) {
+      var button = made('button', item[2]);
+      button.type = 'button';
+      button.addEventListener('click', function () {
+        sessionMenu.close();
+        // The window is urbanoAuth.js's. A page that never attached one sends the person to the profile, which has it.
+        if (typeof UrbanoAuth !== 'undefined' && UrbanoAuth.openSignIn && UrbanoAuth.openSignIn(item[1] ? { mode: item[1] } : undefined)) return;
+        profileLink.click();
+      });
+      account.appendChild(button);
+      addedLinks.push([button, [null, item[3], item[4]]]);
+      return { state: item[0], button: button };
+    });
+    var mine = made('a', 'ug-link ug-wide'); // no "Sign out" beside it here, so it takes the whole row
+    mine.href = '/profile.html'; mine.hidden = true;
+    mine.addEventListener('click', function () { sessionMenu.close(); });
+    account.appendChild(mine);
+    addedLinks.push([mine, [null, 'Ver mi perfil', 'My profile']]);
+    var admin = made('a', 'ug-admin');
+    admin.href = '/admin.html'; admin.hidden = true;
     admin.setAttribute('data-ug-admin-link', '');
-    sessionInner.insertBefore(admin, sessionLangs);
+    account.appendChild(admin);
+    addedLinks.push([admin, [null, 'Acceso admin', 'Admin access']]);
+    var foot = made('div', 'ug-foot');
+    var langs = made('div', 'ug-langs');
+    var named = document.createElement('p');
+    addedLinks.push([named, [null, 'Idioma', 'Language']]);
+    langs.appendChild(named);
+    sessionLangs.classList.add('ug-seg');
+    // Marked as language buttons, as the other menus' are, so that the pages' button styles leave them alone.
+    Array.prototype.forEach.call(sessionLangs.querySelectorAll('[data-session-lang]'), function (button) {
+      button.setAttribute('data-lang', button.getAttribute('data-session-lang'));
+    });
+    langs.appendChild(sessionLangs);
+    foot.appendChild(account);
+    foot.appendChild(langs);
+    sessionInner.appendChild(top);
+    sessionInner.appendChild(nav);
+    sessionInner.appendChild(foot);
+    var asked = 0;
+    sessionButton.addEventListener('click', function () {
+      var turn = ++asked;
+      if (typeof UrbanoAuth === 'undefined' || !UrbanoAuth.getState) return; // a page without accounts: the links alone
+      Promise.resolve().then(function () { return UrbanoAuth.getState(); }).then(function (state) {
+        if (turn !== asked) return;
+        var status = state && state.status;
+        var out = status === 'unauthenticated' || status === 'profile_incomplete';
+        var inside = status === 'authenticated';
+        ways.forEach(function (way) { way.button.hidden = way.state !== status; });
+        mine.hidden = !inside;
+        account.hidden = !(out || inside);
+        profileLink.hidden = out || inside;
+      }).catch(function () {});
+    });
     function labelSessionLinks() {
-      addedLinks.forEach(function (pair) { pair[0].textContent = pair[1][document.documentElement.lang === 'en' ? 2 : 1]; });
+      var column = document.documentElement.lang === 'en' ? 2 : 1;
+      addedLinks.forEach(function (pair) { say(pair[0], pair[1][column]); });
     }
     labelSessionLinks();
     sessionLangs.addEventListener('click', labelSessionLinks);
@@ -80,6 +167,20 @@
     if (getComputedStyle(node).position === 'fixed' || getComputedStyle(node).position === 'absolute') return;
     node.classList.add('ug-frame');
   });
+  // One way back, with one name, on the information pages that have none of their own. Game screens get none.
+  var main = document.querySelector('main');
+  if (main && /^\/(profile|rewards|leaderboards|legal)(\.html)?$/.test(location.pathname) && !document.querySelector('.back-link, .lp-back')) {
+    var back = document.createElement('a');
+    var words = window.UrbanoI18n;
+    back.className = 'back-link ug-back';
+    back.href = '/';
+    if (words && words.has && words.has('lp.common.back')) {
+      back.setAttribute('data-i18n', 'lp.common.back');
+      back.textContent = words.t('lp.common.back');
+    } else back.textContent = '← Volver al inicio';
+    var first = document.querySelector('.page-heading') || main;
+    first.parentNode.insertBefore(back, first);
+  }
   // The password page already has a logo-only header. Keep just the common one.
   var oldPasswordHeader = body.querySelector(':scope > header:not(.shell-header)');
   if (oldPasswordHeader && location.pathname === '/password.html') oldPasswordHeader.hidden = true;
@@ -147,7 +248,9 @@
       }
     }
 
-    trigger.setAttribute('aria-label', 'Mi cuenta');
+    function nameTrigger() { trigger.setAttribute('aria-label', document.documentElement.lang === 'en' ? 'My account' : 'Mi cuenta'); }
+    nameTrigger();
+    if (window.UrbanoI18n && window.UrbanoI18n.onChange) window.UrbanoI18n.onChange(nameTrigger);
     trigger.setAttribute('aria-haspopup', 'dialog');
     trigger.addEventListener('click', function (event) {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return; // a tab or a window was asked for: the link does that

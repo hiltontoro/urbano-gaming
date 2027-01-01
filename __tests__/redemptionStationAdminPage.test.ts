@@ -75,7 +75,7 @@ describe("who sees the station", () => {
   it("nobody signed in sees nothing of the station, and no request for it is made", async () => {
     const p = await load({ auth: "none" });
     expect(p.$("admin").hidden).toBe(true);
-    expect(p.$("access-msg").textContent).toBe("Entra con tu cuenta de administración.");
+    expect(p.$("access-msg").textContent).toBe("Entrá con tu cuenta de administración.");
     expect(p.calls).toHaveLength(0);
     p.close();
   });
@@ -154,16 +154,16 @@ describe("setting the PIN", () => {
     p.type("pin", "73920461"); p.type("pin2", "73920462");
     await p.submit();
     expect(p.calls.filter((c) => c.method === "POST")).toHaveLength(0);
-    expect(p.$("pin-msg").textContent).toBe("Los dos PIN no coinciden. Escríbelos de nuevo.");
+    expect(p.$("pin-msg").textContent).toBe("Los dos PIN no coinciden. Escribilos de nuevo.");
     expect(p.$("pin").value).toBe("");
     p.close();
   });
 
   it("when the server refuses the PIN (too obvious, malformed) it says why and nothing is saved", async () => {
-    const p = await load({ postCode: 400, postJson: { error: "Ese PIN es demasiado obvio (dígitos consecutivos): elige otro." } });
+    const p = await load({ postCode: 400, postJson: { error: "Ese PIN es demasiado obvio (dígitos consecutivos): elegí otro." } });
     p.type("pin", "12345678"); p.type("pin2", "12345678");
     await p.submit();
-    expect(p.$("pin-msg").textContent).toBe("Ese PIN es demasiado obvio (dígitos consecutivos): elige otro.");
+    expect(p.$("pin-msg").textContent).toBe("Ese PIN es demasiado obvio (dígitos consecutivos): elegí otro.");
     expect(p.$("pin-msg").className).toContain("error");
     expect(p.$("pin").value).toBe("");
     expect(p.$("s-version").textContent).toBe("0");

@@ -15,9 +15,9 @@
 
   var TEXT = {
     es: {
-      back: '← Volver a URBANO Gaming', tagline: 'La palabra del día', number: '· #{n}', loading: 'Cargando…',
+      back: '← Volver al inicio', tagline: 'La palabra del día', number: '· #{n}', loading: 'Cargando…',
       gateTitle: 'Para jugar necesitás tu cuenta', gateBody: 'Iniciá sesión o creá tu cuenta URBANO. Tu racha queda guardada en tu perfil.',
-      gateProfile: 'Completá tu perfil para jugar.', gateButton: 'Iniciar sesión / Crear cuenta', board: 'Tus intentos', keyboard: 'Teclado',
+      gateProfile: 'Completá tu perfil para jugar.', gateFinish: 'Terminar mi perfil', gateButton: 'Iniciar sesión / Crear cuenta', board: 'Tus intentos', keyboard: 'Teclado',
       short: 'Faltan letras.', notAWord: 'Esa palabra no está en la lista.', tried: 'Ya probaste esa palabra.', newDay: 'Hay palabra nueva.',
       failed: 'No pudimos enviar tu intento. Probá de nuevo.', loadFailed: 'No pudimos cargar la palabra de hoy.', retry: 'Reintentar',
       send: 'Enviar', erase: 'Borrar', won1: '¡A la primera!', won: '¡La sacaste en {n}!', lost: 'Se acabaron los intentos',
@@ -26,9 +26,9 @@
       tileHit: '{letter}, en su lugar', tileNear: '{letter}, está en otro lugar', tileMiss: '{letter}, no está',
     },
     en: {
-      back: '← Back to URBANO Gaming', tagline: 'Word of the day', number: '· #{n}', loading: 'Loading…',
+      back: '← Back to home', tagline: 'Word of the day', number: '· #{n}', loading: 'Loading…',
       gateTitle: 'You need your account to play', gateBody: 'Sign in or create your URBANO account. Your streak is kept in your profile.',
-      gateProfile: 'Finish your profile to play.', gateButton: 'Sign in / Create account', board: 'Your tries', keyboard: 'Keyboard',
+      gateProfile: 'Finish your profile to play.', gateFinish: 'Finish my profile', gateButton: 'Sign in / Create account', board: 'Your tries', keyboard: 'Keyboard',
       short: 'Not enough letters.', notAWord: 'That word is not in the list.', tried: 'You already tried that word.', newDay: 'There is a new word.',
       failed: 'We could not send your try. Try again.', loadFailed: 'We could not load today’s word.', retry: 'Try again',
       send: 'Enter', erase: 'Delete', won1: 'First try!', won: 'You got it in {n}!', lost: 'Out of tries',
@@ -265,6 +265,8 @@
     keys.erase.setAttribute('aria-label', t('erase'));
 
     $('gate').hidden = who !== null;
+    // signed in with the profile unfinished: the card must not ask to sign in again
+    if (unfinished) { $('gate-title').textContent = t('gateFinish'); $('btn-gate').textContent = t('gateFinish'); }
     $('gate-body').textContent = t(unfinished ? 'gateProfile' : 'gateBody');
     $('number').textContent = view ? t('number', { n: view.number }) : '';
 

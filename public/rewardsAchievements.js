@@ -14,7 +14,13 @@
   var close=el('button');close.type='button';close.className='achievement-close';close.autofocus=true;close.addEventListener('click',function(){dialog.close();});
   var detailArt=document.createElement('img');detailArt.alt='';detailArt.width=280;detailArt.height=280;detailArt.decoding='async';
   var title=el('h2');title.id='achievement-detail-title';var description=el('p');description.id='achievement-detail-description';var status=el('span');status.className='achievement-status';var action=el('button');action.type='button';action.className='btn-primary';
-  action.addEventListener('click',function(){dialog.close();var signin=document.getElementById('btn-signin');if(signin)signin.click();});
+  // A guest who presses «Crear mi cuenta» lands on the sign-up screen, not on the log-in one the header button opens. An account that is
+  // still incomplete is asked to finish it by the same window, so it keeps going through the header button.
+  action.addEventListener('click',function(){
+    dialog.close();
+    if(model.mode==='guest'&&typeof UrbanoAuth!=='undefined'&&UrbanoAuth.openSignIn&&UrbanoAuth.openSignIn({mode:'register'}))return;
+    var signin=document.getElementById('btn-signin');if(signin)signin.click();
+  });
   dialog.append(close,detailArt,title,status,description,action);document.body.appendChild(dialog);
   function owned(id){return model.badges.indexOf(id)!==-1;}
   function detail(){if(!active||!catalog[active])return;var badge=catalog[active];detailArt.src=badge.art;title.textContent=badge.name;description.textContent=badge.description();close.textContent=say('Cerrar','Close');status.textContent=owned(active)?say('Obtenida','Earned'):say('Por obtener','Not earned yet');status.dataset.owned=String(owned(active));action.hidden=owned(active)||model.mode==='authenticated';action.textContent=model.mode==='incomplete'?say('Completar mi cuenta','Complete my account'):say('Crear mi cuenta URBANO','Create my URBANO account');}

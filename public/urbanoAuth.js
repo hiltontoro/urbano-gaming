@@ -84,7 +84,7 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "passwordEntry.mismatch": "Las contraseñas no coinciden.",
   "passwordEntry.saved": "Contraseña guardada. Ya podés ingresar con tu correo y contraseña.",
   "passwordRecovery.verifyAgain": "Esta verificación ya no permite cambiar tu contraseña. Solicitá un nuevo código de recuperación para continuar.",
-  "passwordRecovery.unconfirmed": "No pudimos confirmar el cambio de contraseña. No lo vuelvas a enviar desde esta pantalla. Probá ingresar con la contraseña elegida o solicitá un nuevo código de recuperación.",
+  "passwordRecovery.unconfirmed": "No pudimos confirmar el cambio de contraseña. No lo volvás a enviar desde esta pantalla. Probá ingresar con la contraseña elegida o solicitá un nuevo código de recuperación.",
   "signup.note": "Completá estos datos para crear tu cuenta.",
   "signup.name": "Nombre de usuario",
   "signup.nameHint": "Es tu nombre en URBANO Gaming. No puede haber otro igual.",
@@ -1778,12 +1778,19 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   // has no finished profile simply stays signed out of anything administrative. Omitting the option keeps every other page exactly
   // as it was. This shapes what THIS panel does; it is not a security boundary (the server checks authority on every request).
   const loginOnly = !!(options && options.accountEntry === "login-only");
+  // The page is told too: the menu (urbanoMenu.js) has its own ways in, and must not offer there what this panel cannot do.
+  if (loginOnly) document.documentElement.setAttribute("data-urbano-login-only", "");
   // Opt-in, independent of the entry mode: the KEY of a fixed return destination for the sign-in email link (see SIGN_IN_RETURN_TARGETS).
   // The panel never interprets it; requestCode resolves it, and a key that is not in the table changes nothing.
   const returnTo = options && typeof options.returnTo === "string" ? options.returnTo : null;
-  // The panel's own wording in this mode is plain English: the administration portal does not load the language module (see the header of
-  // urbanoI18n.js), and adding keys would change the generated Spanish blocks of the public pages.
-  const signedOutLabel = () => (loginOnly ? "Sign in" : tr("auth.btn.signedOut", "Log in / Create account"));
+  // The wording of this mode is plain English of its own. Where the language module is loaded and set to Spanish, the same words come
+  // from its table, under keys the ordinary window already uses: a new key would change the generated Spanish blocks of the public
+  // pages. A page without the module reads as it always has.
+  const portalText = (english, key) => {
+    const i18n = typeof window !== "undefined" ? window.UrbanoI18n : undefined;
+    return i18n && typeof i18n.getLang === "function" && i18n.getLang() === "es" && typeof i18n.has === "function" && i18n.has(key) ? i18n.t(key) : english;
+  };
+  const signedOutLabel = () => (loginOnly ? portalText("Sign in", "auth.login") : tr("auth.btn.signedOut", "Log in / Create account"));
   // The server will not send a second code to the same address inside its
   // per-user window (60 s on the production project as inspected on
   // 2026-10-22), so a shorter wait here would only turn a legitimate resend
@@ -1821,7 +1828,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   const panel = document.createElement("div");
   panel.setAttribute("data-urbano-signin-panel", "");
   panel.setAttribute("role", "dialog");
-  panel.setAttribute("aria-label", loginOnly ? "Sign in" : tr("auth.panel.aria", "Log in or create an account"));
+  panel.setAttribute("aria-label", loginOnly ? portalText("Sign in", "auth.login") : tr("auth.panel.aria", "Log in or create an account"));
   panel.style.cssText = [
     "display:none",
     // A window in the middle of the screen over a dimmed page, not a box that hangs from the header: it is the same on every page
@@ -1996,8 +2003,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   function secretField(labelText, name, input) {
     const wrapper = field(labelText, name, input);
     wrapper.className = "us-field us-secret";
-    const showLabel = () => (loginOnly ? "Show password" : tr("auth.password.show", "Show password"));
-    const hideLabel = () => (loginOnly ? "Hide password" : tr("auth.password.hide", "Hide password"));
+    const showLabel = () => (loginOnly ? portalText("Show password", "auth.password.show") : tr("auth.password.show", "Show password"));
+    const hideLabel = () => (loginOnly ? portalText("Hide password", "auth.password.hide") : tr("auth.password.hide", "Hide password"));
     const eye = node("button", { className: "us-eye", attrs: { type: "button", "data-reveal": "", "aria-pressed": "false", "aria-label": showLabel() } });
     eye.appendChild(icon([["path", { d: "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" }], ["circle", { cx: "12", cy: "12", r: "3" }]]));
     eye.addEventListener("click", () => {
@@ -2053,7 +2060,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
       // Made on the first draw, not with the window: a page nobody signs in on never asks for the picture.
       lockup = node("div", { className: "us-lockup" }, [node("img", { attrs: { src: "/assets/brand/urbano-horizontal.png", alt: "URBANO", width: "172", height: "41" } })]);
     }
-    closeControl.setAttribute("aria-label", loginOnly ? "Close" : tr("auth.close", "Close"));
+    closeControl.setAttribute("aria-label", loginOnly ? portalText("Close", "auth.close") : tr("auth.close", "Close"));
     closeControl.hidden = step === "welcomeBack"; // that screen is left with its own button
     panel.replaceChildren(closeControl, lockup, ...children.filter(Boolean));
   }
@@ -2243,7 +2250,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     });
     input.value = typedIdentifier;
     show(
-      title(loginOnly ? "Sign in" : isLogin ? tr("auth.login", "Log in") : tr("auth.register", "Create account")),
+      title(loginOnly ? portalText("Sign in", "auth.login") : isLogin ? tr("auth.login", "Log in") : tr("auth.register", "Create account")),
       note(isLogin ? tr("auth.method.loginNote", "Choose how to get your code.") : tr("auth.method.registerNote", "We'll send a code to confirm it's really you.")),
       node("div", { className: "us-toggles" }, [emailToggle, phoneToggle]),
       field(emailActive ? tr("auth.input.emailAria", "Email address") : tr("auth.input.phoneAria", "Phone number"), "contact", input),
@@ -2555,14 +2562,14 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const email = node("input", { attrs: { type: "email", "data-contact": "", autocomplete: "username", placeholder: tr("auth.input.emailPlaceholder", "you@example.com"), "aria-label": tr("auth.input.emailAria", "Email address") } });
     email.value = typedIdentifier;
     const password = node("input", { attrs: { type: "password", "data-password": "", autocomplete: "current-password", "aria-label": tr("passwordEntry.label", "Password") } });
-    const recovery = node("a", { text: loginOnly ? "Set or recover my password" : tr("passwordEntry.recover", "Set or recover my password"), attrs: { href: "/password.html" }, className: "us-link" });
+    const recovery = node("a", { text: loginOnly ? portalText("Set or recover my password", "passwordEntry.recover") : tr("passwordEntry.recover", "Set or recover my password"), attrs: { href: "/password.html" }, className: "us-link" });
     show(
-      title(loginOnly ? "Sign in" : tr("auth.login", "Log in")),
-      note(loginOnly ? "Sign in with your email and password." : tr("auth.login.note", "Sign in with your email and password.")),
-      field(loginOnly ? "Email address" : tr("auth.input.emailAria", "Email address"), "email", email),
-      secretField(loginOnly ? "Password" : tr("passwordEntry.label", "Password"), "password", password),
+      title(loginOnly ? portalText("Sign in", "auth.login") : tr("auth.login", "Log in")),
+      note(loginOnly ? portalText("Sign in with your email and password.", "auth.login.note") : tr("auth.login.note", "Sign in with your email and password.")),
+      field(loginOnly ? portalText("Email address", "auth.input.emailAria") : tr("auth.input.emailAria", "Email address"), "email", email),
+      secretField(loginOnly ? portalText("Password", "passwordEntry.label") : tr("passwordEntry.label", "Password"), "password", password),
       node("div", { className: "us-forgot" }, [recovery]),
-      button(loginOnly ? "Sign in" : tr("auth.login", "Log in"), "data-password-submit"),
+      button(loginOnly ? portalText("Sign in", "auth.login") : tr("auth.login", "Log in"), "data-password-submit"),
       messageLine(),
       loginOnly ? null : node("div", { className: "us-new" }, [
         node("span", { text: tr("auth.login.firstTime", "First time here?") }),
@@ -3342,7 +3349,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   }
 
   function relabel() {
-    panel.setAttribute("aria-label", loginOnly ? "Sign in" : tr("auth.panel.aria", "Log in or create an account"));
+    panel.setAttribute("aria-label", loginOnly ? portalText("Sign in", "auth.login") : tr("auth.panel.aria", "Log in or create an account"));
     if (shownStatus === "authenticated") {
       paintSignedInLabel();
       const signOutLink = buttonEl.parentElement.querySelector("[data-urbano-signout]");

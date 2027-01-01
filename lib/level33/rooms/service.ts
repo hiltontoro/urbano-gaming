@@ -72,7 +72,7 @@ export class Level33RoomService {
    * One open room each. With `replace`, the one still open is deleted first:
    * that is how somebody who lost their phone opens a new one.
    */
-  async create(name: unknown, ownerKey: unknown, replace: boolean, now: number): Promise<{ code: string; memberId: string; token: string }> {
+  async create(name: unknown, ownerKey: unknown, replace: boolean, now: number, account?: string): Promise<{ code: string; memberId: string; token: string }> {
     // Before anything: with `replace` the room still open is erased, and a refused name must not cost it.
     if (hasBlockedWord(cleanName(name))) throw new RoomError("NAME_NOT_ALLOWED");
     const owner = hashOwner(ownerKey);
@@ -81,7 +81,7 @@ export class Level33RoomService {
     else if (existing) throw new RoomError("ALREADY_OPEN", existing.code);
     for (let attempt = 0; ; attempt += 1) {
       const store: RoomStore = new Map();
-      const created = createRoom(store, name, now);
+      const created = createRoom(store, name, now, account);
       try {
         await this.repo.create({ roomId: randomUUID(), code: created.code, ownerKey: owner, document: documentOf(store.get(created.code)!), expiresAt: now + ROOM_LIFETIME_MS });
         return created;
@@ -104,8 +104,8 @@ export class Level33RoomService {
     throw new RoomError("BUSY");
   }
 
-  join(code: unknown, name: unknown, now: number) {
-    return this.write(code, now, (store, room) => joinRoom(store, room.code, name));
+  join(code: unknown, name: unknown, now: number, account?: string, take = false) {
+    return this.write(code, now, (store, room) => joinRoom(store, room.code, name, account, take));
   }
 
   async act(code: unknown, token: unknown, action: Record<string, unknown>, now: number): Promise<void> {

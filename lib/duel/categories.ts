@@ -23,9 +23,9 @@ export interface DuelCategory {
 
 /** In the order the creation screen lists them. */
 export const DUEL_CATEGORIES: readonly DuelCategory[] = [
-  { key: MIX_CATEGORY_KEY, label: "Sorpréndeme" },
+  { key: MIX_CATEGORY_KEY, label: "Sorprendeme" },
   { key: MATH_CATEGORY_KEY, label: "Matemáticas" },
-  { key: "refranes", label: "Completa el refrán" },
+  { key: "refranes", label: "Completá el refrán" },
   { key: "cultura_general", label: "Cultura general" },
   { key: "honduras", label: "Honduras" },
   { key: "futbol", label: "Fútbol" },

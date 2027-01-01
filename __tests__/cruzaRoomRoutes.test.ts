@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import * as joinModule from "../app/api/cruza/rooms/[code]/join/route";
 import * as previewModule from "../app/api/cruza/rooms/[code]/route";
+import * as seatModule from "../app/api/cruza/rooms/[code]/seat/route";
 import * as createModule from "../app/api/cruza/rooms/route";
 import * as playModule from "../app/api/cruza/room/play/route";
 import * as rematchModule from "../app/api/cruza/room/rematch/route";
@@ -11,6 +12,7 @@ import { InMemoryCruzaRepository } from "../lib/cruza/db/inMemoryCruzaRepository
 import {
   CRUZA_TOKEN_HEADER,
   createCruzaRoom,
+  cruzaRoomSeat,
   joinCruzaRoom,
   playCruzaTurn,
   previewCruzaRoom,
@@ -140,11 +142,75 @@ describe("cruza routes", () => {
       await createModule.POST(request()),
       await previewModule.GET(request(), { params: { code: "A" } }),
       await joinModule.POST(request(), { params: { code: "A" } }),
+      await seatModule.POST(request(), { params: { code: "A" } }),
       await readModule.GET(request()),
       await playModule.POST(request()),
       await resignModule.POST(request()),
       await rematchModule.POST(request()),
     ];
     for (const response of responses) expect(response.status).toBe(500);
+  });
+});
+
+/** A seat is held by a token in one browser; the account that holds it may move it to another. */
+describe("cruza seat on another phone", () => {
+  type Room = Awaited<ReturnType<typeof pair>>;
+  // `post` signs the request as the account named in the body; the route reads nothing else from that name.
+  const ask = (s: Room, name: string, body: Record<string, unknown> = {}, env = s.env, code = s.code) =>
+    cruzaRoomSeat(env, s.post({ displayName: name, ...body }), code);
+  const answer = async (response: Promise<Response>) => (await response).json();
+  const reads = async (s: Room, token: string) => (await readCruzaRoom(s.env, s.get(token))).status;
+
+  it("tells a player which seat is theirs, and telling changes nothing", async () => {
+    const s = await pair();
+    expect(await answer(ask(s, "Ana"))).toEqual({ seat: { side: "HOME" } });
+    expect(await answer(ask(s, "Luis"))).toEqual({ seat: { side: "AWAY" } });
+    expect(await answer(ask(s, "Eva"))).toEqual({ seat: null });
+    expect([await reads(s, s.home), await reads(s, s.away)]).toEqual([200, 200]);
+    // Asking is not using the room: it does not keep it alive.
+    s.clock.now += 24 * 60 * 60 * 1000 - 1_000;
+    expect(await answer(ask(s, "Ana"))).toEqual({ seat: { side: "HOME" } });
+    s.clock.now += 2_000;
+    expect(await answer(ask(s, "Ana"))).toEqual({ seat: null });
+  });
+
+  it("gives the seat a new token, and the old one stops working", async () => {
+    const s = await pair();
+    const response = await ask(s, "Ana", { take: true });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const taken = await response.json();
+    expect(taken.side).toBe("HOME");
+    expect(taken.state).toMatchObject({ you: "HOME", code: s.code });
+    expect(taken.token).not.toBe(s.home);
+    expect(await status(readCruzaRoom(s.env, s.get(s.home)))).toEqual([401, "INVALID_TOKEN"]);
+    expect([await reads(s, taken.token), await reads(s, s.away)]).toEqual([200, 200]);
+  });
+
+  it("never gives a seat to another account, to nobody, or for a name others may carry", async () => {
+    const s = await pair();
+    expect(await status(ask(s, "Eva", { take: true }))).toEqual([404, "SEAT_NOT_FOUND"]);
+    for (const body of [{}, { take: true }]) {
+      expect(await status(cruzaRoomSeat(s.env, s.post(body), s.code))).toEqual([401, "SIGN_IN_REQUIRED"]);
+      const unfinished: CruzaHttpEnv = { ...s.env, player: async () => ({ status: "profile_incomplete" }) };
+      expect(await status(cruzaRoomSeat(unfinished, s.post(body), s.code))).toEqual([403, "PROFILE_INCOMPLETE"]);
+    }
+    const shared: CruzaHttpEnv = { ...s.env, player: async () => ({ status: "player", displayName: "Ana", nameMayBeShared: true }) };
+    expect(await answer(ask(s, "Ana", {}, shared))).toEqual({ seat: null });
+    expect(await status(ask(s, "Ana", { take: true }, shared))).toEqual([404, "SEAT_NOT_FOUND"]);
+    expect([await reads(s, s.home), await reads(s, s.away)]).toEqual([200, 200]);
+    // Anything but exactly `true` only asks.
+    expect(await answer(ask(s, "Ana", { take: "true" }))).toEqual({ seat: { side: "HOME" } });
+    expect(await reads(s, s.home)).toBe(200);
+    expect(await status(cruzaRoomSeat(s.env, s.post("{"), s.code))).toEqual([400, "INVALID_BODY"]);
+  });
+
+  it("finds no seat in a room nobody used for a day, or for a code that leads nowhere", async () => {
+    const s = await pair();
+    expect(await answer(ask(s, "Ana", {}, s.env, "NOPE1"))).toEqual({ seat: null });
+    expect(await answer(ask(s, "Ana", {}, s.env, "no existe!"))).toEqual({ seat: null });
+    s.clock.now += 24 * 60 * 60 * 1000 + 1_000;
+    expect(await answer(ask(s, "Ana"))).toEqual({ seat: null });
+    expect(await status(ask(s, "Ana", { take: true }))).toEqual([404, "SEAT_NOT_FOUND"]);
   });
 });

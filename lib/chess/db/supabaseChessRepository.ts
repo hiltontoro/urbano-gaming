@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { playerNameKey } from "../../duel/rules";
 import { RoomCodeRegistryCollisionError } from "../../rooms/types";
+import { CHESS_RULES } from "../rules";
 import {
   ChessError,
   type ChessDrawAction,
@@ -108,6 +109,38 @@ export class SupabaseChessRepository implements ChessRepository {
       .maybeSingle();
     if (error) throw error;
     return data ? { roomId: data.chess_room_id as string, side: data.side as ChessSide } : null;
+  }
+
+  async findSeatByName(roomCode: string, nameKey: string): Promise<ChessSeat | null> {
+    const room = await this.client
+      .from("chess_rooms")
+      .select("chess_room_id, status, last_activity_at")
+      .eq("room_code", roomCode)
+      .maybeSingle();
+    if (room.error) throw room.error;
+    // The rule of chess_lock_live_room: a room that is closed, or unused for a day, holds no seats.
+    if (!room.data || room.data.status === "CLOSED") return null;
+    if (Date.parse(room.data.last_activity_at as string) < Date.now() - CHESS_RULES.idleMs) return null;
+    const { data, error } = await this.client
+      .from("chess_room_players")
+      .select("chess_room_id, side")
+      .eq("chess_room_id", room.data.chess_room_id as string)
+      .eq("display_name_key", nameKey)
+      .maybeSingle();
+    if (error) throw error;
+    return data ? { roomId: data.chess_room_id as string, side: data.side as ChessSide } : null;
+  }
+
+  async replaceSeatToken(seat: ChessSeat, nameKey: string, tokenHash: string): Promise<boolean> {
+    const { data, error } = await this.client
+      .from("chess_room_players")
+      .update({ token_hash: tokenHash })
+      .eq("chess_room_id", seat.roomId)
+      .eq("side", seat.side)
+      .eq("display_name_key", nameKey)
+      .select("side");
+    if (error) throw error;
+    return (data?.length ?? 0) > 0;
   }
 
   async readRoom(roomId: string): Promise<ChessSnapshot> {

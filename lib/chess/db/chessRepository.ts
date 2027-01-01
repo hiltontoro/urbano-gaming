@@ -24,6 +24,13 @@ export interface ChessRepository {
   /** Takes the AWAY seat and starts the first match. A third person is refused. */
   joinRoom(input: { roomCode: string; displayName: string; tokenHash: string }): Promise<{ roomId: string }>;
   findSeatByTokenHash(tokenHash: string): Promise<ChessSeat | null>;
+  /**
+   * The seat that name key holds in the room with that code, while the room is live (not closed, used within the
+   * last day); otherwise null. Only reads.
+   */
+  findSeatByName(roomCode: string, nameKey: string): Promise<ChessSeat | null>;
+  /** Gives that seat another token, if the name key still holds it, and says whether it did. The old one stops working. */
+  replaceSeatToken(seat: ChessSeat, nameKey: string, tokenHash: string): Promise<boolean>;
   /** The server's picture: show a player projectChess() of it. */
   readRoom(roomId: string): Promise<ChessSnapshot>;
   /**

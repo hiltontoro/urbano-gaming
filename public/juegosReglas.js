@@ -1,10 +1,11 @@
 // URBANO Gaming — the (i) button and the pop-up with how it is played, for URBANO Palabra, URBANO Race, URBANO Rutas,
-// URBANO Towers, URBANO Sumazo, URBANO Sudoku, Votaciones and the Duelo de preguntas. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
+// URBANO Towers, URBANO Sumazo, URBANO Sudoku, Votaciones and the two-player Quiz. (The Sala's minigames, Trivia, Score and Poker have files of their own.)
 // The words follow what each engine does; a number that changes in an engine changes here too:
 // __tests__/juegosReglas.test.ts reads them from the engines and looks for every button name the text quotes on its page.
 //
 // A page puts a <button data-juego-reglas="race|rutas|towers|sumazo-solo|sudoku|voting"> where the (i) goes, plus /juegosReglas.css and
-// this script. A page that draws its cards from script (the Duel) calls UrbanoJuegoReglas.corner(card, "duelo").
+// this script. A page that draws its cards from script (the Quiz) calls UrbanoJuegoReglas.corner(card, "duelo"): "duelo" is the Quiz's
+// name inside the code.
 // Votaciones has no rules written here: its pop-up repeats the page's own "Cómo funciona", so the two cannot disagree.
 (function (root) {
   "use strict";
@@ -17,8 +18,7 @@
     en: { how: "How to play {game}", works: "How {game} works", ok: "Got it", close: "Close", vote: "To vote" }
   };
 
-  // Each section: a heading and its lines; `numbered` when the order matters. The Duel's screens are in Spanish only, so
-  // its rules are too.
+  // Each section: a heading and its lines; `numbered` when the order matters.
   var RULES = {
     es: {
       palabra: {
@@ -155,11 +155,11 @@
         ]
       },
       duelo: {
-        name: "el Duelo de preguntas",
+        name: "Quiz",
         lead: "Dos personas, cada una en su teléfono y con su cuenta URBANO.",
         sections: [
           { title: "Antes de empezar", numbered: true, lines: [
-            "Quien crea el duelo elige la categoría y cuántas preguntas: 5, 10, 15 o 20.",
+            "Quien crea el Quiz elige la categoría y cuántas preguntas: 5, 10, 15 o 20.",
             "Envía el enlace a su rival, que entra con su cuenta y toca «Aceptar el reto».",
             "Cuando los dos tocan «¡Vamos!», empieza."
           ] },
@@ -171,8 +171,8 @@
           { title: "Cómo se gana", lines: [
             "Un punto por respuesta correcta: gana quien acierte más.",
             "Si empatan, muerte súbita: gana quien acierte cuando el otro falle.",
-            "Si nadie responde dos preguntas seguidas, el duelo se anula.",
-            "Al terminar se puede pedir la revancha, con preguntas nuevas. Quien creó el duelo puede cambiar de categoría."
+            "Si nadie responde dos preguntas seguidas, el Quiz se anula.",
+            "Al terminar se puede pedir la revancha, con preguntas nuevas. Quien creó el Quiz puede cambiar de categoría."
           ] }
         ]
       }
@@ -308,6 +308,28 @@
             "Every one can be solved by thinking, without guessing.",
             "Leave a level half done and you can go on later on this phone, with the same time. “Restart” sets it to zero.",
             "You need your URBANO account to play: your solved levels are kept there."
+          ] }
+        ]
+      },
+      duelo: {
+        name: "Quiz",
+        lead: "Two people, each on their own phone and with their URBANO account.",
+        sections: [
+          { title: "Before you start", numbered: true, lines: [
+            "Whoever creates the Quiz picks the category and how many questions: 5, 10, 15 or 20.",
+            "They send the link to their rival, who signs in and taps “Accept the challenge”.",
+            "When both tap “Let's go!”, it starts."
+          ] },
+          { title: "Each question", lines: [
+            "You have 15 seconds.",
+            "You pick one option; in Math you type the number.",
+            "No answer in time counts as a mistake."
+          ] },
+          { title: "How to win", lines: [
+            "One point per right answer: whoever gets more right wins.",
+            "On a tie, sudden death: whoever answers right when the other misses wins.",
+            "If nobody answers two questions in a row, the Quiz is cancelled.",
+            "At the end you can ask for a rematch, with new questions. Whoever created the Quiz can change the category."
           ] }
         ]
       }

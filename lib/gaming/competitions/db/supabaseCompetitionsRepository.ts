@@ -758,6 +758,12 @@ export class SupabaseCompetitionsRepository implements CompetitionsRepository, C
     return Array.from(ids);
   }
 
+  async listCompetitionIdsWithTeamMembership(gamingMemberId: string): Promise<string[]> {
+    const { data, error } = await this.client.from("competition_team_memberships").select("competition_id").eq("gaming_member_id", gamingMemberId);
+    if (error) throw error;
+    return (data ?? []).map((row) => row.competition_id as string);
+  }
+
   private mapCompetition(data: Record<string, any>, bindings: Map<string, boolean>): CompetitionRecord {
     const record: CompetitionRecord = {
       competitionId: data.competition_id, publicCode: data.public_code, activityKey: data.activity_key, name: data.name,

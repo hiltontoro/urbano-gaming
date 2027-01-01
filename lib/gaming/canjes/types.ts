@@ -33,14 +33,14 @@ export const CANJE_REFUSALS: Record<string, [number, string]> = {
   CANJE_ACCOUNT_NOT_FOUND: [404, "No hay una cuenta URBANO confirmada con ese correo."],
   CANJE_MATCH_NOT_FOUND: [404, "El comercio no está en ese partido."],
   CANJE_MATCH_CLOSED: [409, "Los premios de ese partido ya no se pueden cambiar."],
-  CANJE_PRIZES_INVALID: [400, "Escribe los premios desde el nivel 1, sin saltar niveles (máximo 80 letras cada uno)."],
+  CANJE_PRIZES_INVALID: [400, "Escribí los premios desde el nivel 1, sin saltar niveles (máximo 80 letras cada uno)."],
   OFFER_FROZEN: [409, "Ya hay participaciones: los premios de este partido quedaron fijos."],
 };
 
 export const REDEEM_REFUSAL_TEXT: Record<RedeemRefusal, string> = {
   RAFFLE_ENTRY: "Es una entrada al sorteo, no un premio para entregar.",
-  OWN_PRIZE: "No puedes entregarte tu propio premio. Pídeselo a otra persona del comercio.",
-  SUPERSEDED: "El resultado se corrigió y este premio ya no vale. Consulta con URBANO.",
-  FULFILLED: "Este premio ya se entregó antes. Consulta con URBANO.",
-  HELD: "Este premio está en revisión. Consulta con URBANO.",
+  OWN_PRIZE: "No podés entregarte tu propio premio. Pedíselo a otra persona del comercio.",
+  SUPERSEDED: "El resultado se corrigió y este premio ya no vale. Consultá con URBANO.",
+  FULFILLED: "Este premio ya se entregó antes. Consultá con URBANO.",
+  HELD: "Este premio está en revisión. Consultá con URBANO.",
 };

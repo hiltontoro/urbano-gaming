@@ -135,6 +135,7 @@ export type CruzaErrorCode =
   | "NOT_YOUR_TURN"
   | "INVALID_LETTERS"
   | "INVALID_TOKEN"
+  | "SEAT_NOT_FOUND"
   | "NO_PUZZLES"
   | "CODE_ALLOCATION_FAILED";
 

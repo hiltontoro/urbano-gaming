@@ -6,6 +6,14 @@
 .duel-page { max-width: 480px; }
 /* The shared header spans the page; the game column stays narrow. */
 body.duel-page.ug-site > .ug-frame { max-width: 480px !important; }
+/* The Quiz's header carries the ES/EN switch. With the menu drawer the choice lives in it (urbanoMenu.js), so the holder stays
+   out of the account icon's place; without a drawer the switch takes a row of its own under it. The other pages that load this
+   file say the same in their own stylesheets. */
+html.ug-has-drawer body.quiz-page .ug-site-header > .header-tools { display: none; }
+html:not(.ug-has-drawer) body.quiz-page .ug-site-header > .header-tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
+/* These pages have no account button of their own: the Admin pill that urbanoMenu.js puts beside the language choice would
+   sit on the account icon. The menu keeps its «Admin» entry. */
+.duel-page .ug-site-header > .header-tools .ug-admin-pill { display: none; }
 [hidden] { display: none !important; }
 
 .card { padding: 16px; }
@@ -26,7 +34,7 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 .counts button { font-size: 16px; }
 /* siteShell.css paints every ghost button (body.ug-site :is(… .btn-ghost …)) and outweighs a plain
    «group button[aria-checked]» rule: without .btn-ghost here the chosen tile looked like the others. */
-.cats button.btn-ghost[aria-checked="true"], .counts button.btn-ghost[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
+.cats button.btn-ghost[aria-checked="true"], .counts button.btn-ghost[aria-checked="true"] { border: 2px solid var(--exp-purple); color: var(--ink); background: var(--exp-purple-bg); box-shadow: 0 0 14px var(--exp-purple-glow); }
 /* Room for the foot below: a tile reached with the keyboard is brought out from behind it. */
 .cats button { scroll-margin-bottom: 130px; }
 /* The button that acts on the list stays at the foot of the screen while the list is long, and sits at its end otherwise. */
@@ -52,14 +60,17 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 .prompt-text { font-size: 20px; padding: 16px; margin: 0; }
 .option-btn { min-height: 52px; padding: 10px 14px; font-size: 15.5px; }
 .option-btn-list { gap: 9px; }
+/* What a player has chosen is purple and glows; gold is only for who wins. session-shell.css draws it gold. */
+.duel-page .option-btn.selected { border-color: var(--exp-purple); background: var(--exp-purple-bg); box-shadow: 0 0 0 1px var(--exp-purple), 0 0 22px var(--exp-purple-glow); }
+.duel-page .option-btn.selected .option-index-badge { background: var(--exp-purple); color: var(--ink); -webkit-text-fill-color: var(--ink); }
 .progress-fill { transition: width 0.2s linear; }
 
-/* The arena of session-shell.css, in Spanish. */
-.duel-side.duel-home::before { content: "Local"; }
-.duel-side.duel-away::before { content: "Visita"; }
-.duel-side[data-you]::after { content: "Tú"; }
-.duel-side[data-won]::after { content: "Ganador"; }
-.duel-side[data-you][data-won]::after { content: "Ganaste"; }
+/* The arena of session-shell.css, in Spanish. With English chosen (urbanoI18n.js sets the page's lang) its own words stand. */
+html:not([lang="en"]) .duel-side.duel-home::before { content: "Local"; }
+html:not([lang="en"]) .duel-side.duel-away::before { content: "Visita"; }
+html:not([lang="en"]) .duel-side[data-you]::after { content: "Vos"; }
+html:not([lang="en"]) .duel-side[data-won]::after { content: "Ganador"; }
+html:not([lang="en"]) .duel-side[data-you][data-won]::after { content: "Ganaste"; }
 .duel-side .name { max-width: 100%; overflow-wrap: anywhere; }
 .duel-side .pts { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
 .duel-side.ghost { border-style: dashed; color: var(--muted); padding-left: 4px; padding-right: 4px; font-size: clamp(12px, 3.8vw, 14px); /* «Esperando» whole, down to 320 px */ }
@@ -68,10 +79,14 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 
 .rev { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin-bottom: 5px; font-size: 12px; }
 .rev > div { min-width: 0; overflow-wrap: anywhere; }
-.rev .what { flex: 1 1 auto; }
+.rev .what { flex: 1 1 0; }
 .rev .asked { display: block; color: var(--muted); }
 .rev strong { display: block; font-size: 13px; }
-.rev .who { flex: 0 1 40%; text-align: right; line-height: 1.5; }
+/* A name and its mark are one line however long the question is: the names keep their width, and a long one is cut short. */
+.rev .who { flex: 0 0 auto; max-width: 42%; text-align: right; line-height: 1.5; }
+.rev .who > div { display: flex; justify-content: flex-end; gap: 4px; white-space: nowrap; }
+.rev .whose { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rev .who b { flex: none; }
 .ok { color: var(--done); }
 .no { color: var(--wrong); }
 
@@ -87,7 +102,7 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 .number-input { flex: 1 1 auto; min-width: 0; margin: 0; min-height: 56px; font-size: 28px; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
 .number-entry button { flex: 0 0 auto; margin: 0; min-height: 56px; padding: 0 20px; font-size: 16px; }
 .form-error { margin: 8px 0 0; padding: 8px 12px; font-size: 13px; font-weight: 600; color: var(--wrong); background: var(--wrong-bg); border: 1px solid var(--wrong); border-radius: 10px; }
-.number-sent { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; padding: 8px 16px; border: 1.5px solid var(--gold); border-radius: 14px; background: var(--gold-bg); font-size: 12px; font-weight: 700; color: var(--muted); }
+.number-sent { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; padding: 8px 16px; border: 1.5px solid var(--exp-purple); border-radius: 14px; background: var(--exp-purple-bg); box-shadow: 0 0 14px var(--exp-purple-glow); font-size: 12px; font-weight: 700; color: var(--muted); }
 .number-sent .caps { text-transform: uppercase; }
 .number-value { font-size: 28px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .number-board { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
@@ -100,3 +115,10 @@ a.wide { font-size: 14px; font-weight: 700; text-decoration: none; }
 /* A mark that is not only color, as on the options of a question. */
 .number-row.is-correct .number-value::after { content: "\2713"; margin-left: 10px; font-size: 18px; color: var(--done); }
 .number-row.is-wrong-selected .number-value::after { content: "\2717"; margin-left: 10px; font-size: 18px; color: var(--wrong); }
+
+/* The way back to the Home, above every card but those of a game being played. */
+.duel-back { display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 600; color: var(--muted); text-decoration: none; }
+.duel-back:hover { color: var(--ink); }
+/* The way out while no clock runs yet (the Quiz and Radar): quiet, under what the screen is for. */
+.leave { margin-top: 16px; border-top: 1px solid var(--line); }
+.leave .wide { font-size: 13px; }

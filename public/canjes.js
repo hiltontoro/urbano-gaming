@@ -71,7 +71,7 @@
     }
     if (mine !== serial) return;
     if (!answer || answer.status !== 200 || !answer.body || !Array.isArray(answer.body.venues)) {
-      close(answer && answer.status === 401 ? "Vuelve a iniciar sesión." : failed(answer, "No se pudo cargar. Toca «Iniciar sesión» o recarga la página."));
+      close(answer && answer.status === 401 ? "Volvé a iniciar sesión." : failed(answer, "No se pudo cargar. Tocá «Iniciar sesión» o recargá la página."));
       return;
     }
     venues = answer.body.venues;
@@ -80,11 +80,8 @@
     draw();
     const scanned = compact(pendingCode());
     if (scanned) {
-      const owner = venues.find((v) => v.prizes.some((p) => compact(p.code) === scanned));
-      if (owner) current = owner.venueId;
       byId("code").value = "CL-" + scanned;
       forgetCode();
-      draw();
       find();
     }
   }
@@ -150,13 +147,20 @@
     byId("prizes").replaceChildren(...sorted.map((p) => prizeItem(p, true)));
   }
 
+  // A code, typed or scanned, is looked for in every business this account works for (the chosen one first), and the page changes to
+  // the business that holds it: a winner is never turned away because another business happens to be chosen.
   function find() {
     byId("found").replaceChildren();
     const code = compact(byId("code").value);
-    const prize = venue() && venue().prizes.find((p) => compact(p.code) === code);
-    if (!prize) return say("redeem-msg", "Ese código no es un premio de tu comercio.", "error");
+    const holds = (p) => compact(p.code) === code;
+    const owner = [venue(), ...venues].find((v) => v && v.prizes.some(holds));
+    if (!owner) return say("redeem-msg", "Ese código no es un premio de tu comercio.", "error");
+    if (owner.venueId !== current) {
+      current = owner.venueId;
+      draw();
+    }
     say("redeem-msg", "");
-    const item = prizeItem(prize, true);
+    const item = prizeItem(owner.prizes.find(holds), true);
     item.classList.add("found");
     byId("found").appendChild(item);
   }
@@ -181,7 +185,7 @@
       const again = answer.body.outcome === "ALREADY_REDEEMED";
       say("redeem-msg", again ? "Ese premio ya estaba entregado." : "Entregado: " + prize.prizeLabel + " a " + prize.displayName + ".", again ? "error" : "success");
     } else {
-      say("redeem-msg", failed(answer, "No se pudo confirmar. Revisa la lista antes de entregar otra vez."), "error");
+      say("redeem-msg", failed(answer, "No se pudo confirmar. Revisá la lista antes de entregar otra vez."), "error");
     }
   }
 
@@ -245,13 +249,13 @@
     try {
       state = await UrbanoAuth.getState();
     } catch (error) {
-      return close("No se pudo comprobar tu sesión. Recarga la página.");
+      return close("No se pudo comprobar tu sesión. Recargá la página.");
     }
     const next = state.status === "authenticated" ? String(state.authUserId || state.gamingMemberId) : "";
     if (next !== account) close("");
     else if (next) return;
     account = next;
-    if (!account) return close(pendingCode() ? "Inicia sesión para entregar ese premio." : "");
+    if (!account) return close(pendingCode() ? "Iniciá sesión para entregar ese premio." : "");
     return load();
   }
 

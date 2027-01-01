@@ -1543,10 +1543,10 @@ describe("administration: prizes by ladder level", () => {
   it("shows what each venue offers: the levels set, up to which level it takes participations, and why it does not", async () => {
     const page = await loadAdmin();
     const cell = (matchId: string) => (page.doc.querySelector(`#table-activations td[data-match-id="${matchId}"]`)!.parentElement!.children[3].textContent ?? "").replace(/\s+/g, " ").trim();
-    expect(cell("m1")).toBe("L1 Easy: Easy prize, L2 Medium: Medium prize — takes participations up to level 2");
+    expect(cell("m1")).toBe("N1 Fácil: Easy prize, N2 Mediana: Medium prize — recibe participaciones hasta el nivel 2");
     expect(cell("m2")).toBe("4/4: Jersey"); // a historical match reads as before
-    expect(cell("m3")).toBe("L1 Easy: One, L3 Hard: Three — NOT OFFERED: the levels have a gap, so it takes no participations");
-    expect(cell("m4")).toBe("none — NOT OFFERED: no prizes set, so it takes no participations (1 old count tier ignored)");
+    expect(cell("m3")).toBe("N1 Fácil: One, N3 Difícil: Three — NO SE OFRECE: hay un salto entre niveles, así que no recibe participaciones");
+    expect(cell("m4")).toBe("ninguno — NO SE OFRECE: no tiene premios, así que no recibe participaciones (se ignora 1 premio antiguo por aciertos)");
     page.close();
   });
 
@@ -1557,8 +1557,8 @@ describe("administration: prizes by ladder level", () => {
     await page.select("pt-activation", "act-ok");
     expect(level.hidden).toBe(false);
     expect(count.hidden).toBe(true);
-    expect(page.text("#note-tier")).toContain("a consecutive set of levels starting at Level 1");
-    expect(page.text("#note-tier")).toContain("can no longer change");
+    expect(page.text("#note-tier")).toContain("niveles seguidos desde el Nivel 1");
+    expect(page.text("#note-tier")).toContain("ya no se pueden cambiar");
     level.value = "3";
     (page.doc.getElementById("pt-label") as HTMLInputElement).value = "Hard prize";
     (page.doc.getElementById("btn-create-tier") as HTMLButtonElement).click();
@@ -1587,7 +1587,7 @@ describe("administration: prizes by ladder level", () => {
     (page.doc.getElementById("pt-label") as HTMLInputElement).value = "Late prize";
     (page.doc.getElementById("btn-create-tier") as HTMLButtonElement).click();
     await new Promise((r) => setTimeout(r, 40));
-    expect(page.text("#msg-tier")).toBe("This venue's prizes can no longer change: participants have already accepted this offer.");
+    expect(page.text("#msg-tier")).toBe("Los premios de esta sede ya no se pueden cambiar: hay participantes que aceptaron esta oferta.");
     page.close();
   });
 });
@@ -1888,13 +1888,12 @@ describe("My participation", () => {
     p.close();
   });
 
-  it("the labels of the card say what the time is: the start of the match and the close of participation are one instant", async () => {
+  it("the card writes the time once: the start of the match, then that one can take part until it starts", async () => {
     const p = await loadScore({ mine: mineAt(1), openEdit: false });
     const lines = p.qa("[data-match-times] p").map((n) => p.text(n));
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^Inicio del partido: /);
-    expect(lines[1]).toMatch(/^Cierre de participación: .* \(al inicio del partido\)$/);
-    expect(lines[0].split(": ")[1]).toBe(lines[1].split(": ")[1].replace(" (al inicio del partido)", ""));
+    expect(lines[1]).toBe("Podés participar hasta que empiece.");
     p.close();
   });
 });
@@ -2237,7 +2236,7 @@ describe("the participation window on the Score page", () => {
     expect(esLines).toHaveLength(3);
     expect(esLines[0]).toMatch(/^Apertura de participación: /);
     expect(esLines[1]).toMatch(/^Inicio del partido: /);
-    expect(esLines[2]).toMatch(/^Cierre de participación: /);
+    expect(esLines[2]).toMatch(/^Podés participar hasta que empiece\./);
     es.close();
     const en = await loadScore({ lang: "en", match: { participationOpensAt: OPENS_ISO } });
     expect(timesText(en)[0]).toMatch(/^Participation opens: /);
@@ -2250,7 +2249,7 @@ describe("the participation window on the Score page", () => {
   it("shows nothing about an opening for a match without a window: the two usual lines, exactly as before", async () => {
     for (const match of [{}, { participationOpensAt: null }, { participationOpensAt: "not a date" }]) {
       const p = await loadScore({ match });
-      expect(timesText(p).map((line) => line.split(":")[0])).toEqual(["Inicio del partido", "Cierre de participación"]);
+      expect(timesText(p).map((line) => line.split(":")[0])).toEqual(["Inicio del partido", "Podés participar hasta que empiece."]);
       p.close();
     }
   });

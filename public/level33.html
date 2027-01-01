@@ -21,44 +21,57 @@
 <link rel="icon" href="/favicon.ico" />
 <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 <link rel="stylesheet" href="/glow.css" />
+<link rel="stylesheet" href="/playGate.css" />
 <style>
-  :root { --bg:#0a0a0a; --card:#161616; --line:#262626; --line2:#343434; --ink:#f5f1e8; --mute:#a39d90; --gold:#d4af37; --goldink:#0a0a0a; --blue:#2f6fed; --red:#d03a32; --good:#3ecf8e; }
+  :root { --bg:#0a0a0a; --card:#161616; --line:#262626; --line2:#343434; --ink:#f5f1e8; --mute:#a39d90; --muted:#a39d90; --gold:#d4af37; --blue:#2f6fed; --red:#d03a32; --good:#3ecf8e; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.45 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
   main { max-width:560px; margin:0 auto; padding:12px 12px 150px; }
   h1 { font-size:18px; margin:4px 0; }
   h2 { font-size:21px; margin:2px 0 10px; }
-  .eyebrow { color:var(--gold); font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+  /* gold is for what is won (.ug-win) and the board's own art; what is chosen, and your turn, are purple with glow */
+  .eyebrow { color:var(--mute); font-size:12px; font-weight:700; letter-spacing:.14em; text-transform:uppercase; }
+  .eyebrow.mine { color:#b57cff; text-shadow:0 0 12px #7c3aed; }
+  /* the way home, on the screens before a game */
+  .back-link { display:inline-flex; align-items:center; min-height:44px; color:var(--mute); font-size:13px; font-weight:600; text-decoration:none; }
   .mute { color:var(--mute); font-size:14px; }
+  /* the game is only in Spanish for now: with English chosen, the page says so */
+  .es-only { display:none; margin:6px 0 0; }
+  html[lang="en"] .es-only { display:block; }
   .card { background:var(--ug-glow-bg), var(--card); border:1px solid var(--ug-glow-border); box-shadow:var(--ug-glow-shadow); border-radius:16px; padding:14px; margin:12px 0; }
   .card.ug-win, #modal .sheet.ug-win { background:var(--ug-win-bg), var(--card); border:1px solid var(--ug-win-border); box-shadow:var(--ug-win-shadow); }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:10px; }
   .grow { flex:1 1 auto; }
-  button { font:inherit; font-weight:700; color:var(--goldink); background:var(--gold); border:0; border-radius:12px; padding:12px 16px; min-height:48px; cursor:pointer; }
+  /* the main button is the light one: gold is kept for winners and the URBANO sign-in */
+  button { font:inherit; font-weight:700; color:var(--bg); background:var(--ink); border:0; border-radius:12px; padding:12px 16px; min-height:48px; cursor:pointer; }
   button.ghost { background:transparent; color:var(--ink); border:1px solid var(--line2); }
   button.small { min-height:36px; padding:6px 12px; font-size:14px; }
   button:disabled { opacity:.35; cursor:default; }
   input, textarea, select { font:inherit; color:var(--ink); background:#0e0e0e; border:1px solid var(--line2); border-radius:10px; padding:11px 12px; width:100%; }
   label { display:block; font-size:14px; color:var(--mute); margin:10px 0 4px; }
   .big { font-size:44px; font-weight:800; line-height:1.1; margin:8px 0; }
-  .code { font-size:34px; font-weight:800; letter-spacing:.18em; color:var(--gold); }
+  .code { font-size:34px; font-weight:800; letter-spacing:.18em; color:var(--ink); }
   .avatars { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
   .avatars button { font-size:28px; padding:6px 0; background:#0e0e0e; border:2px solid var(--line2); }
-  .avatars button.mine { border-color:var(--gold); background:#17130a; }
+  .avatars button.mine { border-color:#7c3aed; background:#21143a; box-shadow:0 0 14px #7c3aed99; }
+  /* the sign-in block's button (public/playGate.js) fills its card */
+  .pg-box .wide { width:100%; }
   #error { color:var(--red); min-height:20px; font-size:14px; }
 
   #board { display:block; width:100%; height:auto; touch-action:manipulation; }
   .piece { transition:transform .22s ease; }
+  .piece.turn { filter:drop-shadow(0 0 10px #7c3aed); }
   .players { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
   .chip { display:flex; align-items:center; gap:6px; background:var(--card); border:2px solid var(--line); border-radius:999px; padding:3px 10px 3px 6px; font-size:14px; }
   .chip b { font-variant-numeric:tabular-nums; }
   .chip.blue { border-color:var(--blue); } .chip.red { border-color:var(--red); }
-  .chip.turn { background:#2a220c; }
+  .chip.turn { background:#21143a; box-shadow:0 0 14px #7c3aed99; }
+  .chip.turn:not(.blue):not(.red) { border-color:#7c3aed; }
 
   #dock { position:fixed; left:0; right:0; bottom:0; background:#101010f2; border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:none; }
   #dock .inner { max-width:560px; margin:0 auto; display:flex; gap:12px; align-items:center; }
   #dock .say { flex:1; min-width:0; }
-  .dicebtn { width:76px; height:76px; border-radius:50%; padding:0; display:grid; place-items:center; flex:none; }
+  .dicebtn { width:76px; height:76px; border-radius:50%; padding:0; display:grid; place-items:center; flex:none; background:#7c3aed; box-shadow:0 0 18px #7c3aed80; }
 
   .die { width:56px; height:56px; background:#fff; border-radius:12px; display:grid; grid-template:repeat(3,1fr)/repeat(3,1fr); padding:8px; gap:2px; }
   .die i { width:10px; height:10px; border-radius:50%; align-self:center; justify-self:center; }
@@ -72,7 +85,7 @@
   #modal { background:#000b; overflow:auto; }
   #modal .sheet { width:100%; max-width:520px; margin:auto; background:var(--card); border:1px solid var(--line2); border-radius:20px; padding:18px; box-shadow:0 20px 60px #000c; animation:pop .18s ease; }
   #stage { pointer-events:none; }
-  #stage .bubble { display:flex; flex-direction:column; align-items:center; gap:10px; background:#000d; border:1px solid var(--gold); border-radius:24px; padding:20px 26px; text-align:center; animation:pop .18s ease; }
+  #stage .bubble { display:flex; flex-direction:column; align-items:center; gap:10px; background:#000d; border:1px solid #7c3aed; box-shadow:0 0 30px #7c3aed66; border-radius:24px; padding:20px 26px; text-align:center; animation:pop .18s ease; }
   @keyframes pop { from { transform:scale(.92); opacity:0 } to { transform:scale(1); opacity:1 } }
   .land { font-size:26px; font-weight:800; padding:8px 18px; border-radius:14px; }
   .land.BLUE { background:var(--blue); } .land.RED { background:var(--red); }
@@ -105,11 +118,11 @@
   button.danger { background:var(--red); color:#fff; }
   .farewell { color:var(--good); }
   .choices { display:grid; gap:8px; margin-top:10px; }
-  .arrow { cursor:pointer; }
+  .arrow { cursor:pointer; filter:drop-shadow(0 0 10px #7c3aed); }
   .arrow circle { animation:pulse .9s ease-in-out infinite alternate; }
   @keyframes pulse { from { stroke-width:4 } to { stroke-width:12 } }
   .pointer { position:absolute; left:50%; top:-10px; transform:translateX(-50%); width:0; height:0; border-left:12px solid transparent; border-right:12px solid transparent; border-top:22px solid var(--ink); }
-  .timer { float:right; font-weight:800; color:var(--gold); font-variant-numeric:tabular-nums; }
+  .timer { float:right; font-weight:800; color:var(--ink); font-variant-numeric:tabular-nums; }
   .sides { display:grid; grid-template-columns:1fr auto 1fr; gap:8px; align-items:center; margin:10px 0; text-align:center; }
   .side { border-radius:14px; padding:8px; font-size:14px; } .side.BLUE { background:#2f6fed33; border:1px solid var(--blue); } .side.RED { background:#d03a3233; border:1px solid var(--red); }
   .side span { font-size:28px; display:block; }
@@ -143,7 +156,9 @@
 </header>
 <p class="signin-status" id="signin-status"></p>
 <main>
+  <a class="back-link" href="/" data-i18n="lp.common.back">← Volver al inicio</a>
   <h1><span class="eyebrow">Juego de mesa</span><br />URBANO Level 33</h1>
+  <p class="es-only mute" lang="en">Level 33 is in Spanish for now.</p>
   <p id="error"></p>
   <div id="invited"></div>
   <div id="app"></div>
@@ -154,8 +169,9 @@
 <div id="closer" class="overlay" role="dialog" aria-modal="true"></div>
 <script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>
+<script src="/playGate.js"></script>
 <script>
-  // The account is only the header's; the game never asks for one. (UrbanoAuth is a global binding, not a property of window.)
+  // The header's account button. Creating or joining a room takes the same account: playGate.js, in the form. (UrbanoAuth is a global binding, not a property of window.)
   if (typeof UrbanoAuth !== "undefined") UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("signin-status"), { accountLink: document.getElementById("account-link") });
 </script>
 <script src="/siteShell.js?v=early-20261217"></script>
@@ -185,7 +201,9 @@
   var invited = readInvite();  // the room a shared link or QR brought, until it is used or set aside
   var joinMode = invited ? "join" : null;  // before a room: null (choose), "join" or "create"
   var showingQr = false;
-  var stillOpen = null;    // creating was refused: this phone's room that is still open, and the name typed
+  var stillOpen = null;    // creating was refused: this phone's room that is still open
+  var elsewhere = null;    // joining: the request that found this account already seated from another phone, waiting for a yes
+  var entering = false;    // creating or joining is on its way
   var farewell = "";       // said once, after closing a room
   var closer = document.getElementById("closer");
 
@@ -213,6 +231,17 @@
   }
   function load() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
   function save() { try { if (session) localStorage.setItem(KEY, JSON.stringify(session)); else localStorage.removeItem(KEY); } catch (e) {} }
+  // "Salir" only forgets the room on this phone: the seat stays, so its token is kept (the last five) to take it again.
+  // The server gives it back only to the account whose name it carries.
+  var LEFT = "level33-salidas";
+  function leftSeats() { try { return JSON.parse(localStorage.getItem(LEFT) || "{}") || {}; } catch (e) { return {}; } }
+  function keepSeat(seat) {
+    var all = leftSeats();
+    delete all[seat.code];
+    all[seat.code] = seat.token;
+    Object.keys(all).slice(0, -5).forEach(function (old) { delete all[old]; });
+    try { localStorage.setItem(LEFT, JSON.stringify(all)); } catch (e) {}
+  }
   function serverNow() { return Date.now() + offset; }
   function wait(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 
@@ -240,23 +269,29 @@
 
   var MESSAGES = {
     NOT_FOUND: "Esa sala no existe o ya la cerraron.",
-    BUSY: "Vuelve a intentarlo.",
-    UNAUTHORIZED: "Esta sala ya no te reconoce. Vuelve a entrar.",
+    BUSY: "Volvé a intentarlo.",
+    UNAUTHORIZED: "Esta sala ya no te reconoce. Volvé a entrar.",
     FORBIDDEN: "Eso solo puede hacerlo quien creó la sala.",
     NAME_TAKEN: "Ya lo tiene otra persona.",
     ROOM_FULL: "La sala está llena (12).",
     ALREADY_STARTED: "La partida ya empezó.",
-    BAD_INPUT: "Revisa lo que escribiste.",
-    NAME_NOT_ALLOWED: "Ese nombre no está permitido. Elige otro.",
+    BAD_INPUT: "Revisá lo que escribiste.",
+    NAME_NOT_ALLOWED: "Tu nombre de usuario no se puede usar en este juego. Cambialo en tu perfil.",
+    NAME_SHARED: "Ya hay alguien con tu nombre en esta sala. Si sos vos, seguí desde ese teléfono; si no, cambiá tu nombre de usuario en tu perfil.",
+    SIGN_IN_REQUIRED: "Iniciá sesión para jugar.",
+    PROFILE_INCOMPLETE: "Terminá de crear tu cuenta para jugar.",
     NOT_YOUR_TURN: "No es tu turno.",
-    STALE_TURN: "", WRONG_PHASE: "", GAME_FINISHED: "", NOT_ALLOWED: "Eso no te toca a ti."
+    STALE_TURN: "", WRONG_PHASE: "", GAME_FINISHED: "", NOT_ALLOWED: "Eso no te toca a vos."
   };
   function fail(code) { errorBox.textContent = MESSAGES[code] === undefined ? "Algo falló (" + code + ")." : MESSAGES[code]; }
 
-  function api(method, path, body) {
+  function api(method, path, body, door) {
     var headers = { "content-type": "application/json" };
     if (session && session.token) headers["x-level33-token"] = session.token;
     else if (method === "POST" && path === "") headers["x-level33-owner"] = ownerKey();
+    // creating and joining go signed in, and joining brings the token of a seat this phone left
+    if (door && door.account) headers.authorization = "Bearer " + door.account;
+    if (door && door.seat) headers["x-level33-token"] = door.seat;
     return fetch("/api/level33/rooms" + path, { method: method, headers: headers, cache: "no-store", body: body ? JSON.stringify(body) : undefined })
       .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, status: res.status, data: data }; }); });
   }
@@ -265,6 +300,8 @@
       fail(result.data && result.data.error);
       if (result.status === 401 || result.status === 404) {
         session = null; view = null; seen = null; save();
+        // the seat may have moved to another phone: nothing opened over the room stays open
+        showingQr = false; closer.style.display = "none"; closer.textContent = "";
         // an old room that is gone says nothing about the one this phone was invited to
         if (invited) { joinMode = "join"; errorBox.textContent = ""; }
         render();
@@ -288,7 +325,7 @@
     busy = true;
     api("POST", "/" + session.code, action).then(function (r) { busy = false; take(r); }).catch(function () { busy = false; });
   }
-  function leave() { session = null; view = null; seen = null; queue = []; joinMode = invited ? "join" : null; stillOpen = null; photoCache = {}; save(); render(); }
+  function leave() { if (session) keepSeat(session); session = null; view = null; seen = null; queue = []; joinMode = invited ? "join" : null; stillOpen = null; elsewhere = null; photoCache = {}; save(); render(); }
 
   // ------------------------------------------------------------------ names
   function member(id) { return (view && view.members.filter(function (x) { return x.id === id; })[0]) || { name: "?", avatar: "❔" }; }
@@ -301,20 +338,20 @@
   var SIDE = { BLUE: "Azules", RED: "Rojos" };
   var FORMAT = { ALL: "Todos contra todos", ONE_VS_ALL: "Uno contra todos", IMPOSTOR: "Impostores (ese juego llega después: hoy van por bandos)", TEAMS: "Por equipos" };
   var HOW = {
-    "P-01": "Escribe tu respuesta. Luego todos votan la mejor.",
-    "P-02": "Inventa tu excusa. Luego todos votan la mejor.",
-    "P-03": "Inventa un nombre. Luego todos votan el mejor.",
-    "P-19": "Dibújalo de memoria con el dedo. Luego todos votan el mejor.",
-    "P-20": "Pinta sobre la selfie que te tocó. Luego todos votan.",
-    "P-21": "Escribe la frase de la selfie que te tocó. Luego todos votan.",
-    "P-22": "Súbete una selfie haciendo esto. Luego todos votan.",
-    "P-06": "Elige en secreto. Puntúa quien elija lo mismo que la mayoría.",
-    "P-07": "Elige a una persona. Puntúa quien coincida con la mayoría.",
-    "P-09": "Elige un número. Gana el más bajo que nadie más haya elegido.",
+    "P-01": "Escribí tu respuesta. Luego todos votan la mejor.",
+    "P-02": "Inventá tu excusa. Luego todos votan la mejor.",
+    "P-03": "Inventá un nombre. Luego todos votan el mejor.",
+    "P-19": "Dibujalo de memoria con el dedo. Luego todos votan el mejor.",
+    "P-20": "Pintá sobre la selfie que te tocó. Luego todos votan.",
+    "P-21": "Escribí la frase de la selfie que te tocó. Luego todos votan.",
+    "P-22": "Subite una selfie haciendo esto. Luego todos votan.",
+    "P-06": "Elegí en secreto. Puntúa quien elija lo mismo que la mayoría.",
+    "P-07": "Elegí a una persona. Puntúa quien coincida con la mayoría.",
+    "P-09": "Elegí un número. Gana el más bajo que nadie más haya elegido.",
     "P-10": "Seguro o arriesgado: arriesgar paga solo si pocos arriesgan.",
-    "P-11": "Toca EMPEZAR y para el reloj cuando creas que van 10 segundos. Se esconde en el segundo 7.",
+    "P-11": "Tocá EMPEZAR y pará el reloj cuando creas que van 10 segundos. Se esconde en el segundo 7.",
     "P-14": "Cinco preguntas. Gana quien acierte más, y más rápido.",
-    "P-15": "Di si cada frase es verdadera o falsa."
+    "P-15": "Decí si cada frase es verdadera o falsa."
   };
 
   // ------------------------------------------------------------------ board
@@ -348,7 +385,7 @@
       case "TRUTH_OR_DARE": return { fill: "#1d1d1d", icon: "🎭", text: "Verdad/reto" };
       case "DUEL": return { fill: "#1d1d1d", icon: "⚔️", text: "Duelo" };
       case "ROULETTE": return space.wheel === "BAD" ? { fill: "#3a0f0c", icon: "💀", text: "Ruleta negra" } : { fill: "#12351f", icon: "🍀", text: "Suerte" };
-      case "CHOICE": return adult ? { fill: "#1d1d1d", icon: "🥃", text: "Trago" } : { fill: "#1d1d1d", icon: "🎲", text: "Elige" };
+      case "CHOICE": return adult ? { fill: "#1d1d1d", icon: "🥃", text: "Trago" } : { fill: "#1d1d1d", icon: "🎲", text: "Elegí" };
       default: return { fill: "#d4af37", icon: "⭐", text: "Centro +10" };
     }
   }
@@ -408,7 +445,8 @@
         var x = POS[space][0] + (i % cols - (cols - 1) / 2) * gap, y = POS[space][1] + (Math.floor(i / cols) - (lines - 1) / 2) * gap - 30;
         var turn = g.turn && g.turn.playerId === id;
         piece.style.transform = "translate(" + x + "px," + y + "px) scale(" + (n <= 1 ? (turn ? .95 : .85) : scale * .9) + ")";
-        piece.firstChild.setAttribute("stroke", colorOf(id) === "BLUE" ? "#2f6fed" : colorOf(id) === "RED" ? "#d03a32" : turn ? "#d4af37" : "#555");
+        piece.classList.toggle("turn", !!turn);
+        piece.firstChild.setAttribute("stroke", colorOf(id) === "BLUE" ? "#2f6fed" : colorOf(id) === "RED" ? "#d03a32" : turn ? "#7c3aed" : "#555");
         piece.lastChild.textContent = member(id).avatar;
       });
     });
@@ -429,8 +467,8 @@
       var b = POS[to], dx = b[0] - a[0], dy = b[1] - a[1], length = Math.sqrt(dx * dx + dy * dy);
       var x = a[0] + dx / length * 80, y = a[1] + dy / length * 80;
       var arrow = svg("g", { class: "arrow", role: "button", "aria-label": route ? "Ir por el atajo" : "Seguir por fuera", transform: "translate(" + x + "," + y + ")" });
-      arrow.appendChild(svg("circle", { r: 40, fill: "#d4af37", stroke: "#f5f1e8" }));
-      arrow.appendChild(svg("path", { d: "M-18,-9 L2,-9 L2,-22 L24,0 L2,22 L2,9 L-18,9 Z", fill: "#0a0a0a", transform: "rotate(" + (Math.atan2(dy, dx) * 180 / Math.PI) + ")" }));
+      arrow.appendChild(svg("circle", { r: 40, fill: "#7c3aed", stroke: "#f5f1e8" }));
+      arrow.appendChild(svg("path", { d: "M-18,-9 L2,-9 L2,-22 L24,0 L2,22 L2,9 L-18,9 Z", fill: "#f5f1e8", transform: "rotate(" + (Math.atan2(dy, dx) * 180 / Math.PI) + ")" }));
       arrow.addEventListener("click", function () { act({ type: "route", turnSeq: turn.seq, fork: turn.forksDecided, route: route }); });
       layer.appendChild(arrow);
     });
@@ -570,7 +608,7 @@
     var c = card("Te invitaron a otra sala");
     c.classList.add("invited");
     add(c, el("p", "La invitación es para la sala " + invited + " y ahora estás en la " + view.code + ".", { class: "mute" }));
-    if (view.you.isHost) add(c, el("p", "Tú abriste esta: para entrar a la otra, primero ciérrala.", { class: "mute" }),
+    if (view.you.isHost) add(c, el("p", "Vos abriste esta: para entrar a la otra, primero cerrala.", { class: "mute" }),
       row(button("Cerrar mi sala", openCloser), button("Quedarme aquí", clearInvite, "ghost")));
     else add(c, row(button("Salir y entrar a la otra", leave), button("Quedarme aquí", clearInvite, "ghost")));
     box.appendChild(c);
@@ -585,7 +623,7 @@
       navigator.clipboard.writeText(link).then(function () { pressed.textContent = "Enlace copiado ✓"; }, openQr);
     };
     if (!navigator.share) return copy();
-    navigator.share({ title: "URBANO Level 33", text: "Entra a mi sala de URBANO Level 33 (código " + view.code + ")", url: link })
+    navigator.share({ title: "URBANO Level 33", text: "Entrá a mi sala de URBANO Level 33 (código " + view.code + ")", url: link })
       .catch(function (error) { if (!error || error.name !== "AbortError") copy(); });
   }
   function qrPicture(text) {
@@ -602,7 +640,7 @@
   }
   function openQr() {
     var sheet = el("div", null, { class: "sheet" });
-    add(sheet, el("h2", "Escanea para entrar"), qrPicture(inviteLink()),
+    add(sheet, el("h2", "Escaneá para entrar"), qrPicture(inviteLink()),
       el("div", view.code, { class: "code invited" }), el("p", inviteLink(), { class: "link" }),
       row(button("Listo", closeQr)));
     closer.textContent = "";
@@ -631,8 +669,10 @@
     if (!view || view.started) closeQr();
     drawInvited();
     document.querySelector("h1").style.display = view && view.started ? "none" : "";
+    document.querySelector(".es-only").style.display = view && view.started ? "none" : "";
+    document.querySelector("main > .back-link").style.display = view && view.started ? "none" : "";
     showHeader(!(view && view.started));
-    if (!session || !view) { show("lobby", "lobby:" + joinMode + ":" + (stillOpen && stillOpen.room) + ":" + farewell, lobby); closeGame(); return; }
+    if (!session || !view) { show("lobby", "lobby:" + joinMode + ":" + (stillOpen && stillOpen.room) + ":" + elsewhere + ":" + farewell, lobby); closeGame(); return; }
     if (!view.started) { show("waiting", JSON.stringify([view.members, view.settings, view.you]), waiting); closeGame(); return; }
     var g = view.game;
     if (screen !== "game:" + g.createdAt + g.adultMode) {
@@ -663,30 +703,52 @@
   }
   function closeGame() { dock.style.display = "none"; modal.style.display = "none"; sigs.modal = ""; if (!animating) hideStage(); }
 
-  // Two doors first, then only what that door needs: one gold button per screen,
+  // Two doors first, then only what that door needs: one filled button per screen,
   // so nobody creates a room while trying to join one.
   function lobby() {
-    var go = function (mode) { joinMode = mode; stillOpen = null; farewell = ""; errorBox.textContent = ""; if (mode !== "join") clearInvite(); render(); };
-    var enter = function (path, body) {
-      api("POST", path, body).then(function (r) {
-        if (r.data.error === "ALREADY_OPEN") { stillOpen = { room: r.data.room, name: body.name }; errorBox.textContent = ""; return render(); }
-        if (!r.ok) return fail(r.data.error);
-        joinMode = null; stillOpen = null; farewell = ""; clearInvite();
+    var go = function (mode) { joinMode = mode; stillOpen = null; elsewhere = null; farewell = ""; errorBox.textContent = ""; if (mode !== "join") clearInvite(); render(); };
+    var enter = function (path, body, seat, pressed) {
+      if (entering) return;      // a second press would ask twice, and the second answer would say this account is already in
+      entering = true;
+      if (pressed) pressed.disabled = true;
+      var done = function () { entering = false; if (pressed) pressed.disabled = false; };
+      PlayGate.token().then(function (account) { return api("POST", path, body, { account: account, seat: seat }); }).then(function (r) {
+        done();
+        if (r.data.error === "ALREADY_OPEN") { stillOpen = { room: r.data.room }; errorBox.textContent = ""; return render(); }
+        // this account is already seated from another phone: whoever holds this one says whether the seat moves here
+        if (r.data.error === "SEAT_ELSEWHERE") { elsewhere = path; errorBox.textContent = ""; return render(); }
+        if (!r.ok) {
+          // the sign-in no longer holds: read it again. Then, as with a room that is gone, back to the form, where it is offered
+          var signIn = r.status === 401 || r.status === 403;
+          if (signIn) PlayGate.refresh();
+          if (signIn || r.status === 404) { stillOpen = null; elsewhere = null; render(); }
+          // at the door a taken name is somebody else's, or a seat that knows no account: never say it is the one asking
+          return fail(path && r.data.error === "NAME_TAKEN" ? "NAME_SHARED" : r.data.error);
+        }
+        joinMode = null; stillOpen = null; elsewhere = null; farewell = ""; errorBox.textContent = ""; clearInvite();
         session = { code: r.data.code, token: r.data.token }; save(); refresh();
-      });
+      }).catch(function () { done(); fail("BUSY"); });
     };
     if (stillOpen) {
-      var open = card("Ya tienes una sala abierta");
+      var open = card("Ya tenés una sala abierta");
       add(open, stillOpen.room ? el("div", stillOpen.room, { class: "code" }) : null,
-        el("p", "Solo puedes tener una. Si abres otra, esa se cierra y se borra con sus fotos.", { class: "mute" }),
-        row(button("Borrar esa y abrir una nueva", function () { enter("", { name: stillOpen.name, replace: true }); }, "danger"),
+        el("p", "Solo podés tener una. Si abrís otra, esa se cierra y se borra con sus fotos.", { class: "mute" }),
+        row(button("Borrar esa y abrir una nueva", function (event) { enter("", { replace: true }, null, event.currentTarget); }, "danger"),
           button("Cancelar", function () { go(null); }, "ghost")));
       app.appendChild(open);
       return;
     }
+    if (elsewhere) {
+      var moved = card("Ya estás en esta sala");
+      add(moved, el("p", "¿Seguís en este teléfono? El otro deja de funcionar.", { class: "mute" }),
+        row(button("Seguir en este teléfono", function (event) { enter(elsewhere, { take: true }, null, event.currentTarget); }),
+          button("Volver", function () { go(null); }, "ghost")));
+      app.appendChild(moved);
+      return;
+    }
     if (!joinMode) {
       if (farewell) app.appendChild(el("p", farewell, { class: "farewell" }));
-      var start = card("¿Cómo quieres jugar?");
+      var start = card("¿Cómo querés jugar?");
       add(start,
         add(button("", function () { go("join"); }, "door"), el("b", "Tengo un código"), el("span", "Entrar a la sala de alguien")),
         add(button("", function () { go("create"); }, "door ghost"), el("b", "Crear una sala"), el("span", "Yo invito a los demás")));
@@ -695,33 +757,34 @@
     }
     var joining = joinMode === "join";
     var form = el("form", null, { class: "card" });
-    var name = el("input", null, { id: "f-name", maxlength: "40", placeholder: "Tu nombre", autocomplete: "off" });
     var code = el("input", null, { id: "f-code", maxlength: "6", placeholder: "Los 6 caracteres", autocomplete: "off", autocapitalize: "characters", class: "codeinput" });
     if (joining && invited) code.value = invited;
     add(form, el("h2", joining ? (invited ? "Te invitaron a una sala" : "Entrar a una sala") : "Crear una sala"));
     if (joining) add(form, el("label", "Código de la sala", { for: "f-code" }), code);
-    add(form, el("label", "Tu nombre", { for: "f-name" }), name,
-      row(el("button", joining ? "Entrar a la sala" : "Crear sala", { type: "submit" }), button("Volver", function () { go(null); }, "ghost")));
+    var submit = el("button", joining ? "Entrar a la sala" : "Crear sala", { type: "submit" });
+    // the name is the account's: this block says who you play as or leads to the sign-in, and the button waits for an account
+    add(form, PlayGate.block(submit), row(submit, button("Volver", function () { go(null); }, "ghost")));
     form.addEventListener("submit", function (event) {
       event.preventDefault();
-      var path = "";
+      var path = "", seat = null;
       if (joining) {
         var typed = code.value.trim().toUpperCase();
-        if (!typed) { errorBox.textContent = "Escribe el código de la sala."; code.focus(); return; }
+        if (!typed) { errorBox.textContent = "Escribí el código de la sala."; code.focus(); return; }
         path = "/" + encodeURIComponent(typed) + "/join";
+        seat = leftSeats()[typed] || null;
       }
-      enter(path, { name: name.value });
+      if (!PlayGate.signedIn()) return PlayGate.open();
+      enter(path, {}, seat, submit);
     });
     app.appendChild(form);
-    if (joining && invited) name.focus();
   }
 
   function waiting() {
     var c = card("Sala");
     add(c, el("div", view.code, { class: "code" }), row(button("📤 Compartir enlace", shareRoom), button("Mostrar QR", openQr, "ghost")),
-      el("p", "Invita con el enlace o el QR. También pueden entrar escribiendo el código.", { class: "mute" }),
+      el("p", "Invitá con el enlace o el QR. También pueden entrar escribiendo el código.", { class: "mute" }),
       el("p", "La sala y todo lo que hay en ella se borran al cerrarla, o solas el " + new Date(view.expiresAt).toLocaleString("es", { weekday: "long", hour: "numeric", minute: "2-digit" }) + ".", { class: "mute" }));
-    view.members.forEach(function (m) { add(c, el("div", m.avatar + " " + m.name + (m.id === view.you.id ? " (tú)" : ""))); });
+    view.members.forEach(function (m) { add(c, el("div", m.avatar + " " + m.name + (m.id === view.you.id ? " (vos)" : ""))); });
     app.appendChild(c);
 
     var mine = member(view.you.id).avatar;
@@ -763,7 +826,8 @@
   function drawTop(g) {
     var top = document.getElementById("top");
     top.textContent = "";
-    add(top, el("div", g.status === "FINISHED" ? "Fin de la partida" : "Ronda " + g.round + " de " + g.rounds, { class: "eyebrow" }));
+    // The code stays in sight: somebody who moves to another phone mid-game has to get it from the table.
+    add(top, el("div", (g.status === "FINISHED" ? "Fin de la partida" : "Ronda " + g.round + " de " + g.rounds) + " · Sala " + view.code, { class: "eyebrow" }));
   }
   function drawPeople(g) {
     var box = document.getElementById("people");
@@ -771,7 +835,7 @@
     var list = el("div", null, { class: "players" });
     g.players.slice().sort(function (a, b) { return b.score - a.score; }).forEach(function (p) {
       var cls = "chip" + (colorOf(p.id) ? " " + colorOf(p.id).toLowerCase() : "") + (g.turn && g.turn.playerId === p.id ? " turn" : "");
-      add(list, add(el("div", null, { class: cls }), el("span", member(p.id).avatar), el("span", nameOf(p.id) + (p.id === view.you.id ? " (tú)" : "") + (p.automatic ? " 💤" : "")), el("b", pendingMover() === p.id || spinning() === p.id ? seen.scores[p.id] : p.score)));
+      add(list, add(el("div", null, { class: cls }), el("span", member(p.id).avatar), el("span", nameOf(p.id) + (p.id === view.you.id ? " (vos)" : "") + (p.automatic ? " 💤" : "")), el("b", pendingMover() === p.id || spinning() === p.id ? seen.scores[p.id] : p.score)));
     });
     box.appendChild(list);
   }
@@ -817,8 +881,8 @@
     inner.textContent = "";
     var say = el("div", null, { class: "say" });
     var mine = turn && turn.playerId === view.you.id;
-    if (turn) add(say, el("div", mine ? "Te toca" : "Turno de " + faceOf(turn.playerId), { class: "eyebrow" }),
-      el("div", turn.phase === "AWAITING_ROLL" ? (mine ? "Toca el dado cuando quieras." : "Esperando a que tire.") : turn.phase === "AWAITING_ROUTE" ? (mine ? "Elige una flecha. Te quedan " + turn.stepsLeft + " pasos." : "Eligiendo camino.") : "Jugando su casilla.", { class: "mute" }));
+    if (turn) add(say, el("div", mine ? "Te toca" : "Turno de " + faceOf(turn.playerId), { class: mine ? "eyebrow mine" : "eyebrow" }),
+      el("div", turn.phase === "AWAITING_ROLL" ? (mine ? "Tocá el dado cuando quieras." : "Esperando a que tire.") : turn.phase === "AWAITING_ROUTE" ? (mine ? "Elegí una flecha. Te quedan " + turn.stepsLeft + " pasos." : "Eligiendo camino.") : "Jugando su casilla.", { class: "mute" }));
     else add(say, el("div", "Juego de la ronda", { class: "eyebrow" }), el("div", "Todos juegan.", { class: "mute" }));
     var skip = skipButton(g);
     if (skip && !moving) say.appendChild(row(skip));
@@ -893,9 +957,9 @@
     head(sheet, "Antes de empezar", "Cómo se juega");
     var list = el("ul", null, { class: "rules" });
     [
-      "Por turnos: toca el dado y tu ficha avanza. Gana quien tenga más puntos tras " + g.rounds + " rondas.",
+      "Por turnos: tocá el dado y tu ficha avanza. Gana quien tenga más puntos tras " + g.rounds + " rondas.",
       "Las casillas azules suman, las rojas restan o te ponen a jugar.",
-      "En un cruce eliges la flecha. Cuenta tú dónde vas a caer.",
+      "En un cruce elegís la flecha. Contá vos dónde vas a caer.",
       "Caer exacto en el Centro da +10. Del Centro se vuelve a Salida.",
       "Al final de cada ronda juegan todos. El color en el que quedaste decide los bandos.",
       "No hay prisa para tirar: el juego espera."
@@ -990,7 +1054,7 @@
       sigs.modal = "";
       render();
     };
-    img.onerror = function () { URL.revokeObjectURL(url); errorBox.textContent = "No pude leer esa foto. Prueba con otra."; };
+    img.onerror = function () { URL.revokeObjectURL(url); errorBox.textContent = "No pude leer esa foto. Probá con otra."; };
     img.src = url;
   });
 
@@ -1082,13 +1146,13 @@
     var sheet = el("div", null, { class: "sheet" });
     showingQr = false;
     var shut = function () { closer.style.display = "none"; closer.textContent = ""; };
-    add(sheet, el("h2", "¿Seguro que quieres cerrar la sala?"),
+    add(sheet, el("h2", "¿Seguro que querés cerrar la sala?"),
       el("p", "Se borra todo lo que hay en ella: jugadores, puntos y fotos. No se puede deshacer."));
     if (album.length) {
       var ready = null;
       var save = button("Preparando las fotos…", function () { if (ready) savePictures(ready); });
       save.disabled = true;
-      add(sheet, el("p", "Si quieres quedarte con las fotos de los juegos (" + album.length + "), descárgalas antes.", { class: "mute" }), row(save));
+      add(sheet, el("p", "Si querés quedarte con las fotos de los juegos (" + album.length + "), descargalas antes.", { class: "mute" }), row(save));
       Promise.all(album.map(function (entry) {
         var bytes = api("GET", "/" + code + "/photos/" + encodeURIComponent(entry.photo)).then(function (r) { return r.ok ? r.data.image : null; });
         return compose(bytes, entry.strokes, entry.caption);
@@ -1124,7 +1188,7 @@
     } else {
       add(sheet, row(button("📸 Tomar selfie", function () { picker.click(); })));
     }
-    add(sheet, el("p", "La verán los de esta sala y van a jugar con ella. Quien creó la sala puede guardar las fotos de los juegos. Puedes quitarla cuando quieras; todo se borra al cerrar la sala.", { class: "mute" }),
+    add(sheet, el("p", "La verán los de esta sala y van a jugar con ella. Quien creó la sala puede guardar las fotos de los juegos. Podés quitarla cuando quieras; todo se borra al cerrar la sala.", { class: "mute" }),
       el("p", "Listas " + ch.selfies.length + " de " + ch.participants.length + ".", { class: "mute" }));
   }
 
@@ -1242,10 +1306,10 @@
       }
     } else if (e.kind === "DUEL_CHOICE") {
       head(sheet, who, "⚔️ Duelo", turn.deadline);
-      add(sheet, el("p", mine ? "Elige a quién retar. Quien gane le quita puntos al otro." : "Está eligiendo rival."));
+      add(sheet, el("p", mine ? "Elegí a quién retar. Quien gane le quita puntos al otro." : "Está eligiendo rival."));
       if (mine) { var r = row(); e.candidates.forEach(function (id) { add(r, button(faceOf(id), function () { act({ type: "opponent", turnSeq: seq, opponentId: id }); })); }); add(sheet, r); }
     } else if (e.kind === "DUEL_PICK") {
-      head(sheet, who + " contra " + faceOf(e.opponentId), "⚔️ Elige el duelo", turn.deadline);
+      head(sheet, who + " contra " + faceOf(e.opponentId), "⚔️ Elegí el duelo", turn.deadline);
       if (!mine) add(sheet, el("p", "Está eligiendo en qué se van a batir.", { class: "mute" }));
       else {
         var menu = el("div", null, { class: "choices" });
@@ -1272,7 +1336,7 @@
       if (!e.questions) add(sheet, el("p", "Solo ellos ven las preguntas. El primero que acierta se la lleva.", { class: "mute" }));
       else {
         var q = e.questions[e.index];
-        if (!q || !t.question) add(sheet, el("div", "Prepárate…", { class: "big" }));
+        if (!q || !t.question) add(sheet, el("div", "Preparate…", { class: "big" }));
         else if ((e.answered[view.you.id] || 0) > e.index) add(sheet, el("p", "Fallaste. Tu rival todavía puede contestar.", { class: "mute" }));
         else {
           add(sheet, el("p", "El primero que acierta se la lleva. Un intento.", { class: "mute" }));
@@ -1287,7 +1351,7 @@
     } else if (e.kind === "ROULETTE") {
       var bad = e.wheel === "BAD";
       head(sheet, who, bad ? "💀 Ruleta negra" : "🍀 Ruleta de la suerte", turn.deadline);
-      add(sheet, el("p", mine ? "Toca Frenar: la ruleta se va deteniendo sola y te toca donde quede la flecha." : "Está girando la ruleta.", { class: "mute" }));
+      add(sheet, el("p", mine ? "Tocá Frenar: la ruleta se va deteniendo sola y te toca donde quede la flecha." : "Está girando la ruleta.", { class: "mute" }));
       var wheel = wheelNode(e.wheel);
       wheel.id = "wheel";
       wheel.setAttribute("data-start", e.startAngle);
@@ -1297,13 +1361,13 @@
       if (mine) add(sheet, row(button("¡Frenar!", function () { act({ type: "stop", turnSeq: seq }); })));
     } else {
       var labels = t.choice || ["Opción 1", "Opción 2"];
-      head(sheet, who, "🎲 Elige", turn.deadline);
+      head(sheet, who, "🎲 Elegí", turn.deadline);
       if (mine) add(sheet, row(button(labels[0], function () { act({ type: "option", turnSeq: seq, option: 0 }); }, "ghost"), button(labels[1], function () { act({ type: "option", turnSeq: seq, option: 1 }); })));
       else add(sheet, el("p", "Está eligiendo entre: " + labels[0] + " / " + labels[1], { class: "mute" }));
     }
   }
 
-  var DUELS = { GENERAL: "🧠 Cultura general", HONDURAS: "🇭🇳 Honduras", FUTBOL: "⚽ Fútbol", CINE: "🎬 Cine y música", MATH: "🧮 Matemáticas", CLOCK: "⏱️ Para el reloj", CHUG: "🥃 Trago más rápido" };
+  var DUELS = { GENERAL: "🧠 Cultura general", HONDURAS: "🇭🇳 Honduras", FUTBOL: "⚽ Fútbol", CINE: "🎬 Cine y música", MATH: "🧮 Matemáticas", CLOCK: "⏱️ Pará el reloj", CHUG: "🥃 Trago más rápido" };
 
   function contestHead(sheet, e, turn) {
     head(sheet, DUELS[e.topic], "⚔️ " + faceOf(turn.playerId) + " contra " + faceOf(e.opponentId), turn.deadline);
@@ -1369,14 +1433,14 @@
     // the games where everybody makes something show no countdown: nobody is hurried (founder, 2026-12-19)
     head(sheet, FORMAT[ch.format] || "", surprise ? "Selfie sorpresa" : t.challengeName || ch.id, ch.mechanic === "WRITE_VOTE" ? null : ch.deadline);
     if (ch.sides) add(sheet, sidesBox(ch.sides));
-    add(sheet, el("p", surprise ? "Súbete una selfie. Ya verás para qué." : HOW[ch.id] || "", { class: "mute" }));
+    add(sheet, el("p", surprise ? "Subite una selfie. Ya verás para qué." : HOW[ch.id] || "", { class: "mute" }));
     if (ch.deadline === null) {
       if (view.you.isHost) add(sheet, row(button("Empezar juego", function () { act({ type: "startChallenge", round: round }); })));
       else add(sheet, el("p", "Empieza cuando quien creó la sala lo diga."));
       return;
     }
     if (t.prompt && ch.mechanic !== "TIMED_TAP") add(sheet, el("p", t.prompt));
-    if (!inIt) { add(sheet, el("p", "Esta la miras desde fuera.", { class: "mute" })); return; }
+    if (!inIt) { add(sheet, el("p", "Esta la mirás desde fuera.", { class: "mute" })); return; }
     if (ch.mechanic === "WRITE_VOTE" && view.you.isHost) {
       // whoever has not handed in or voted yet; the host goes on without them when it is time
       var done = ch.step === "SELFIE" ? ch.selfies : ch.step === "WRITE" ? ch.submitted : ch.voted;
@@ -1396,7 +1460,7 @@
       else if (ch.step === "WRITE") {
         if (subject) add(sheet, el("p", "Te tocó la foto de " + faceOf(subject) + ".", { class: "mute" }));
         if (ch.yourText !== null) add(sheet, show(ch.yourText, subject, "thumb"), el("p", "Enviado. Van " + ch.submitted.length + " de " + ch.participants.length + ".", { class: "mute" }));
-        else if ((onPhoto || ch.input === "CAPTION") && !subject) add(sheet, el("p", "No quedó ninguna foto para ti en esta ronda."));
+        else if ((onPhoto || ch.input === "CAPTION") && !subject) add(sheet, el("p", "No quedó ninguna foto para vos en esta ronda."));
         else if (strokes) drawingPad(sheet, round, onPhoto ? subject : null);
         else {
           var area = el("textarea", null, { id: "entry-" + round, maxlength: "140", rows: "3", placeholder: "Máximo 140 caracteres" });
@@ -1404,7 +1468,7 @@
         }
         if (ch.selfies.indexOf(me) >= 0) add(sheet, row(takeBackButton()));
       } else {
-        add(sheet, el("p", ch.yourVote !== null ? "Ya votaste. Votaron " + ch.voted.length + " de " + ch.participants.length + "." : "Vota por la mejor (no la tuya)."));
+        add(sheet, el("p", ch.yourVote !== null ? "Ya votaste. Votaron " + ch.voted.length + " de " + ch.participants.length + "." : "Votá por la mejor (no la tuya)."));
         ch.entries.forEach(function (entry) {
           if (entry.hidden) return;
           var line = row(show(entry.text, entry.subjectId, "thumb"));
@@ -1435,7 +1499,7 @@
     } else if (ch.mechanic === "QUIZ") {
       var q = ch.questions[ch.index];
       add(sheet, el("p", "Pregunta " + Math.min(ch.index + 1, ch.questionCount) + " de " + ch.questionCount, { class: "mute" }));
-      if (!q) add(sheet, el("div", "Prepárate…", { class: "big" }));
+      if (!q) add(sheet, el("div", "Preparate…", { class: "big" }));
       else if ((ch.answered[me] || 0) > ch.index) add(sheet, el("p", "Respondiste. Esperando a los demás.", { class: "mute" }));
       else if (q.kind === "CHOICE" && t.question) fourChoices(sheet, t.question, function (v) { act({ type: "quizAnswer", round: round, question: ch.index, value: v }); });
       else add(sheet, el("p", t.statement || ""), row(button("Verdadero", function () { act({ type: "quizAnswer", round: round, question: ch.index, value: true }); }), button("Falso", function () { act({ type: "quizAnswer", round: round, question: ch.index, value: false }); }, "ghost")));

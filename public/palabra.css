@@ -27,7 +27,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .shell-header { display: flex; align-items: center; justify-content: space-between; max-width: 620px; margin: 0 auto; padding: 20px 20px 0; }
 .brand { display: inline-flex; align-items: center; gap: 10px; }
-.brand-word { font-size: 17px; font-weight: 700; }
+.brand-word { font-size: 17px; font-weight: 700; margin: 0; }
 .brand-badge { background: rgba(124, 58, 237, .12); border: 1px solid var(--exp-purple); color: var(--exp-purple); font-size: 10px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
 .back-link { max-width: 620px; margin: 10px auto 0; padding: 0 20px; font-size: 13px; color: var(--muted); display: block; }
 .back-link:hover { color: var(--ink); }
@@ -36,8 +36,7 @@ button { font-family: inherit; cursor: pointer; }
 
 .panel { max-width: 520px; margin: 10px auto 0; padding: 0 14px; }
 .card { border: 1px solid var(--line); border-radius: 16px; background-color: var(--bg-card); padding: 16px 10px; }
-h1 { font-size: 22px; margin: 0 0 4px; text-align: center; }
-.sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; text-align: center; }
+.sub { color: var(--muted); font-size: 13px; margin: 4px 0 12px; text-align: center; }
 .juego-corner > .juego-info + * { padding-left: 36px; }
 
 /* Signed out, or with the profile unfinished. There is no playing without an account. */

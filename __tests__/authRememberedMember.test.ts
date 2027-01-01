@@ -218,7 +218,7 @@ describe("the member remembered for this tab", () => {
     const box = page.win.PlayGate.block(action);
     page.win.document.body.append(box, action);
     await tick();
-    expect(box.textContent).toContain("Juegas como PersonaA");
+    expect(box.textContent).toContain("Jugás como PersonaA");
     expect(action.hidden).toBe(false);
     page.releaseMember();
     await tick(60);

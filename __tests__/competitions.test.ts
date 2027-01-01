@@ -180,6 +180,7 @@ function makeFakeRepository(): CompetitionsRepository {
     voidFixture: vi.fn(),
     listCompetitions: vi.fn(),
     listCompetitionIdsInvolvingMember: vi.fn(),
+    listCompetitionIdsWithTeamMembership: vi.fn(),
     getCompetitionById: vi.fn(),
     getCompetitionTeams: vi.fn(),
     getCompetitionTeamById: vi.fn(),
@@ -1025,6 +1026,23 @@ describe("Competitions API routes — client-supplied field rejection and malfor
 
       expect(res.status).toBe(200);
       expect(json.competitions.map((c: { competitionId: string }) => c.competitionId).sort()).toEqual(["c-my-draft", "c-open"]);
+    });
+
+    it("marks only the competitions the caller holds a team place in, and a place never unlocks one they may not see", async () => {
+      const { GET } = await import("../app/api/gaming/competitions/route");
+      const other = { activityKey: "SOCCER_5V5", organizerGamingMemberId: "some-other-organizer", cancelledReason: null, createdAt: "x", publishedAt: null };
+      (repo.listCompetitions as ReturnType<typeof vi.fn>).mockResolvedValue([
+        { ...other, competitionId: "c-joined", publicCode: "c-joined-code", name: "Joined", state: "PUBLISHED" },
+        { ...other, competitionId: "c-open", publicCode: "c-open-code", name: "Open", state: "TEAM_REGISTRATION_OPEN" },
+        { ...other, competitionId: "c-hidden", publicCode: "c-hidden-code", name: "Hidden", state: "DRAFT" },
+      ]);
+      (repo.listCompetitionIdsWithTeamMembership as ReturnType<typeof vi.fn>).mockResolvedValue(["c-joined", "c-hidden"]);
+
+      const res = await GET(new Request("http://localhost/probe", { headers: { authorization: "Bearer token" } }));
+      const json = (await res.json()) as any;
+
+      expect(json.competitions.map((c: { competitionId: string; myTeamPlace?: boolean }) => [c.competitionId, c.myTeamPlace])).toEqual([["c-joined", true], ["c-open", undefined]]);
+      expect(repo.listCompetitionIdsWithTeamMembership).toHaveBeenCalledWith("auth-derived-member");
     });
   });
 

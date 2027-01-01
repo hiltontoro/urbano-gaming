@@ -37,7 +37,7 @@ export async function POST(request: Request) {
         const { name, latitude, longitude, radiusMeters } = body;
         if (typeof name !== "string" || !name.trim() || name.length > 80 || typeof latitude !== "number" || typeof longitude !== "number" ||
             typeof radiusMeters !== "number" || Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || radiusMeters <= 0) {
-          throw new CanjeError(400, "Escribe el nombre, la ubicación y el radio del comercio.");
+          throw new CanjeError(400, "Escribí el nombre, la ubicación y el radio del comercio.");
         }
         await createVenue(deps.predictions, { name, latitude, longitude, radiusMeters });
         break;

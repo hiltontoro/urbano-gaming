@@ -280,6 +280,31 @@ export function describeCruzaRepositoryContract(label: string, build: () => Cruz
       for (let i = 0; i < 4; i++) expect((await repo.pickPuzzle(roomId))!.id).not.toBe(puzzle.id);
     });
 
+    it("finds a seat by its name's key, and gives it another token only for that key", async () => {
+      const { roomId, roomCode, home } = await open();
+      expect(await repo.findSeatByName(roomCode, "ana")).toEqual({ roomId, side: "HOME" });
+      expect(await repo.findSeatByName(roomCode, "luis")).toBeNull();
+      expect(await repo.findSeatByName(cruzaCode(), "ana")).toBeNull();
+      const away = seatKeys();
+      await repo.joinRoom({ roomCode, displayName: "Luis", tokenHash: away.tokenHash, opening: newOpening(puzzle, "HOME", first) });
+      expect(await repo.findSeatByName(roomCode, "luis")).toEqual({ roomId, side: "AWAY" });
+
+      expect(await repo.replaceSeatToken({ roomId, side: "HOME" }, "luis", seatKeys().tokenHash)).toBe(false);
+      expect(await repo.findSeatByTokenHash(home.tokenHash)).toEqual({ roomId, side: "HOME" });
+      const next = seatKeys();
+      expect(await repo.replaceSeatToken({ roomId, side: "HOME" }, "ana", next.tokenHash)).toBe(true);
+      expect(await repo.findSeatByTokenHash(home.tokenHash)).toBeNull();
+      expect(await repo.findSeatByTokenHash(next.tokenHash)).toEqual({ roomId, side: "HOME" });
+      expect(await repo.findSeatByTokenHash(away.tokenHash)).toEqual({ roomId, side: "AWAY" });
+    });
+
+    it("has no seat to find in a room nobody used for a day", async () => {
+      const { roomId, roomCode } = await open();
+      expect(await repo.findSeatByName(roomCode, "ana")).not.toBeNull();
+      await h.elapse(roomId, 24 * 60 * 60 * 1000 + 1_000);
+      expect(await repo.findSeatByName(roomCode, "ana")).toBeNull();
+    });
+
     it("closes a room nobody used for a day", async () => {
       const { roomId, roomCode } = await seated();
       await h.elapse(roomId, 24 * 60 * 60 * 1000 + 1_000);

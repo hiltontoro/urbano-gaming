@@ -28,6 +28,7 @@ const ERROR_STATUS: Record<RadarErrorCode, number> = {
   INVALID_TOKEN: 401,
   ROOM_NOT_FOUND: 404,
   PLAYER_NOT_FOUND: 404,
+  SEAT_NOT_FOUND: 404,
   NAME_TAKEN: 409,
   ROOM_CLOSED: 409,
   ROOM_FULL: 409,
@@ -102,6 +103,22 @@ export async function joinRadarRoom(env: RadarHttpEnv, request: Request, roomCod
     if ("error" in player) return jsonResponse({ error: player.error }, player.status);
     const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
+  });
+}
+
+/**
+ * POST /api/radar/rooms/[code]/seat, signed in: seat recovery, for a game opened on another phone or browser.
+ * {} says whether the account holds a seat in that live room ({ seat: { side } } or { seat: null }) and changes nothing; it is
+ * a POST because Next 14 may keep a GET's answer. { take: true } moves the seat here: { token, side, state }.
+ */
+export async function radarSeat(env: RadarHttpEnv, request: Request, roomCode: string): Promise<Response> {
+  return withBody(env, "RADAR_SEAT", request, async (body) => {
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    const claim = { roomCode, displayName: player.displayName, nameMayBeShared: player.nameMayBeShared };
+    if (body.take !== true) return jsonResponse({ seat: await env.service.findSeat(claim) }, 200);
+    const entry = await env.service.takeSeat(claim);
+    return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 200);
   });
 }
 

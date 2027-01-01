@@ -89,10 +89,19 @@
     }
   }
 
+  // The window is urbanoAuth.js's; this only opens it. The click stays here, so it is not read as one outside the window.
+  function openSignIn(event) {
+    event.stopPropagation();
+    if (typeof UrbanoAuth.openSignIn === "function" && UrbanoAuth.openSignIn()) return;
+    var header = doc.getElementById("btn-signin");
+    if (header) header.click();
+  }
+
   function signedOut() {
     rootBox.replaceChildren();
     var box = card(code ? "Torneo " + code : "Entrá con tu cuenta");
-    box.appendChild(el("p", {}, "Iniciá sesión o creá tu cuenta con el botón de arriba para ver el torneo e inscribirte."));
+    box.appendChild(el("p", {}, "Iniciá sesión o creá tu cuenta para ver el torneo e inscribirte."));
+    button(box, "Iniciar sesión / Crear cuenta", openSignIn);
   }
 
   // ---------- No code: create a tournament, or go to one ----------

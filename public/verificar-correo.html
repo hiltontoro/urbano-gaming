@@ -1,5 +1,73 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verificar correo · URBANO</title><style>body{background:#100d18;color:#f5f1e8;font:18px system-ui}main{max-width:640px;margin:40px auto;padding:20px}button,input{font:inherit;padding:12px;margin:10px 0}a{color:#c9a7ff}</style><link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Verificar correo — URBANO Gaming</title>
+<link rel="icon" href="/favicon.ico" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/glow.css">
+<link rel="stylesheet" href="/experience.css">
+<style>
+  .task-title { margin: 0; font-size: clamp(28px, 4vw, 38px); font-weight: 800; letter-spacing: -0.018em; line-height: 1.16; }
+  .task-sub { max-width: 65ch; margin: 10px 0 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+  .task-card { margin-top: 20px; padding: clamp(20px, 3vw, 32px); border: 1px solid var(--ug-glow-border); border-radius: 18px; background: var(--ug-glow-bg), var(--bg-card); box-shadow: var(--ug-glow-shadow); }
+  .task-card p { max-width: 65ch; margin: 0 0 14px; line-height: 1.6; overflow-wrap: anywhere; }
+  .task-card p:empty { margin: 0; }
+  .task-card label { display: block; margin: 0 0 14px; font-size: 13px; font-weight: 700; }
+  .task-card input { display: block; width: 100%; max-width: 420px; min-height: 44px; margin-top: 8px; padding: 10px 14px; border: 1px solid #48443d; border-radius: 10px; background: var(--bg-page); color: var(--ink); font: inherit; font-size: 16px; }
+  .task-card button { margin: 0 8px 12px 0; cursor: pointer; }
+</style>
+<link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
-</head><body class="ug-site ug-compact"><main><a href="/profile.html">← Mi cuenta</a><h1>Verificar mi correo</h1><p>Podés jugar con tu cuenta. Para organizar o canjear premios necesitamos confirmar que el correo te pertenece.</p><button id="signin">Iniciar sesión</button><span id="signin-status"></span><div id="verification"></div><p id="result" role="status"></p></main><script src="/urbanoI18n.js?v=early-20261217"></script><script src="/urbanoAuth.js"></script><script src="/verifyEmail.js"></script><script src="/siteShell.js?v=early-20261217"></script>
+</head>
+<body class="ug-site">
+
+<header class="shell-header">
+  <div class="brand">
+    <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano">
+      <span class="brand-mark-wrap"><img class="brand-mark" src="/urbano-mark.svg" alt="" /></span>
+      <span class="brand-word">URBANO</span>
+    </a>
+    <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>
+  </div>
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+      <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+    </div>
+    <div class="account-group">
+      <a class="signin-btn" id="account-link" href="/profile.html" hidden></a>
+      <button class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión / Crear cuenta</button>
+    </div>
+  </div>
+</header>
+<p class="signin-status" id="signin-status" role="status"></p>
+
+<!-- The page's own words carry their English in data-en; /verifyEmail.js writes them in the chosen language. -->
+<main class="lp">
+  <a class="lp-back" href="/profile.html" data-en="← My account">← Mi cuenta</a>
+  <h1 class="task-title" data-en="Verify my email">Verificar mi correo</h1>
+  <p class="task-sub" data-en="You can play with your account. To host or to redeem prizes we need to confirm that the email is yours.">Podés jugar con tu cuenta. Para organizar o canjear premios necesitamos confirmar que el correo te pertenece.</p>
+  <section class="task-card">
+    <div id="verification"></div>
+    <p id="result" role="status" data-en="Checking your account…">Consultando tu cuenta…</p>
+    <button type="button" class="btn-primary" id="signin" data-en="Log in" hidden>Iniciar sesión</button>
+  </section>
+</main>
+
+<footer>
+  <p data-i18n="shell.footer.part">URBANO Gaming — parte de URBANO</p>
+  <p>Powered by <a href="https://www.tecnomovi.com/" rel="noopener" aria-label="TecnoMovi — ir a tecnomovi.com" data-i18n-attr="aria-label:shell.footer.tecnomovi">TecnoMovi</a></p>
+</footer>
+
+<script src="/urbanoI18n.js?v=early-20261217"></script>
+<script src="/urbanoAuth.js"></script>
+<script src="/verifyEmail.js?v=cuenta-20261230"></script>
+<script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>
-</body></html>
+</body>
+</html>

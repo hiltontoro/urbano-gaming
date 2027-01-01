@@ -311,7 +311,7 @@ describe("Home — header and footer", () => {
 });
 
 describe("Home — honest panels", () => {
-  it("the Founder's order; every experience card is informational: its one control is the link to its own page (Voting also opens its past event), and nothing on a card is a status that promises availability", async () => {
+  it("the Founder's order; every experience card is informational: its one control is the link to its own page (Voting also opens its past event), and nothing on a card is a status that promises availability (the Tickets card alone says it is coming)", async () => {
     const page = await loadHome();
     const panels = Array.from(page.doc.querySelectorAll("article.xp"));
     expect(panels.map((c) => c.querySelector(".xp-title")!.textContent)).toEqual(["URBANO Score", "URBANO Trivia", "URBANO Voting", "URBANO Poker", "URBANO Tickets"]);
@@ -321,7 +321,10 @@ describe("Home — honest panels", () => {
       expect(Array.from(panel.querySelectorAll("button")).map((b) => b.classList.contains("past-toggle")), panel.className).toEqual(voting ? [true] : []);
       expect(panel.querySelector("form, input, select, [tabindex]"), panel.className).toBeNull();
       expect(panel.querySelector(".status-pill"), panel.className).toBeNull();
-      expect(panel.textContent, panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
+      // Screen audit of 2026-12-30: ticket sales are not open, and the Tickets card says so with one chip.
+      const soon = panel.querySelector(".tickets-soon");
+      expect(soon?.textContent, panel.className).toBe(panel.classList.contains("tickets-card") ? "Próximamente" : undefined);
+      expect(panel.textContent!.replace(soon?.textContent ?? "", ""), panel.className).not.toMatch(/Playtest|Próximamente|Coming soon/i);
     }
     // In the VS tab the two are «Math» (its button opens a duel of arithmetic) and «Quiz»; neither is called a duel in English.
     expect(visibleStrings(page.doc).join(" ")).not.toMatch(/\bDuel\b/);
@@ -419,6 +422,8 @@ interface PredOpts extends StorageOpts {
   noMatches?: boolean;
   /** Replaces the answer of the public matches list (an error status, a body without the list…). */
   answerMatches?: () => Promise<unknown>;
+  /** The device's distance from UTC in minutes, as the page reads it (Honduras is 360), whatever zone this machine is in. */
+  offset?: number;
 }
 
 function predMatch(over: Record<string, unknown> = {}) {
@@ -445,6 +450,7 @@ async function loadPredictions(opts: PredOpts = {}) {
     beforeParse(window) {
       const w = window as any;
       prepareWindow(w, opts);
+      if (opts.offset !== undefined) w.Date.prototype.getTimezoneOffset = () => opts.offset;
       const position = opts.position === undefined ? { latitude: 14.07, longitude: -87.19, accuracy: 8 } : opts.position;
       Object.defineProperty(w.navigator, "geolocation", {
         configurable: true,
@@ -495,7 +501,7 @@ describe("Predictions — Spanish first, header, footer and navigation", () => {
     expect(page.doc.documentElement.lang).toBe("es");
     expect(page.doc.title).toBe("URBANO Score — URBANO Gaming");
     expect(page.doc.querySelector(".primary-nav")).toBeNull(); // Founder, 2026-12-14: no tabs here, the menu and the way back are enough
-    expect(page.text(".back-link")).toBe("← Volver a URBANO Gaming");
+    expect(page.text(".back-link")).toBe("← Volver al inicio");
     expect(page.q(".back-link")!.getAttribute("href")).toBe("/");
     expect(page.doc.querySelector("a.brand-link")!.getAttribute("href")).toBe("https://urbanohn.com/");
     expect(page.doc.querySelector('footer a[href^="https://"]')!.getAttribute("href")).toBe("https://www.tecnomovi.com/");
@@ -510,11 +516,11 @@ describe("Predictions — Spanish first, header, footer and navigation", () => {
     page.en();
     expect(page.doc.documentElement.lang).toBe("en");
     expect(page.win.localStorage.getItem("urbano.lang")).toBe("en");
-    expect(page.text(".back-link")).toBe("← Back to URBANO Gaming");
+    expect(page.text(".back-link")).toBe("← Back to home");
     const saved = await loadPredictions({ authenticated: false, stored: "en" });
-    expect(saved.text(".back-link")).toBe("← Back to URBANO Gaming");
+    expect(saved.text(".back-link")).toBe("← Back to home");
     const blocked = await loadPredictions({ authenticated: false, storage: "blocked" });
-    expect(blocked.text(".back-link")).toBe("← Volver a URBANO Gaming");
+    expect(blocked.text(".back-link")).toBe("← Volver al inicio");
   });
 });
 
@@ -811,21 +817,49 @@ describe("Predictions — results, prizes and times", () => {
     expect((await loadPredictions({ match: past, mine: MINE })).doc.body.textContent).toContain("Tu predicción: 2–1. Esperando el resultado oficial.");
   });
 
-  it("the kick-off time follows the language for month and weekday names, and the time-zone policy is the one it always had (the device's)", async () => {
-    // One instant is both the start of the match and the end of participation: two labelled lines, the same time, the zone written out.
-    const when = (locale: string, iso: string) => new Intl.DateTimeFormat(locale, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit", timeZoneName: "short" }).format(new Date(iso));
+  it("the kick-off time is short, written once, and follows the language; the time-zone policy is the one it always had (the device's)", async () => {
+    // Weekday, day, month, hour and minute (screen audit of 2026-12-30): the year only when it has gone by, the zone only off Honduras time.
+    const NOW = "2026-06-01T12:00:00.000Z";
+    const when = (locale: "es-HN" | "en-US", iso: string) => {
+      const date = new Date(iso);
+      const year = date.getFullYear() < new Date(NOW).getFullYear() ? { year: "numeric" as const } : {};
+      const zone = date.getTimezoneOffset() === 360 ? {} : { timeZoneName: "short" as const };
+      const day = new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", ...year }).format(date);
+      const clock = new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit", ...zone }).format(date);
+      return `${locale === "es-HN" ? day.replace(",", "") : day}, ${clock}`;
+    };
+    // One instant is both the start of the match and the end of participation: the start with its time, then the sentence about taking part.
     const OPEN = "2031-10-24T20:00:00.000Z";
-    const page = await loadPredictions({ authenticated: false, match: { kickoffAt: OPEN } });
-    const lines = () => Array.from(page.doc.querySelectorAll("[data-time-key]")).map((n) => n.textContent);
-    expect(lines()).toEqual([`Inicio del partido: ${when("es-HN", OPEN)}`, `Cierre de participación: ${when("es-HN", OPEN)} (al inicio del partido)`]);
+    const page = await loadPredictions({ authenticated: false, now: NOW, match: { kickoffAt: OPEN } });
+    const lines = () => Array.from(page.doc.querySelectorAll("[data-match-times] p")).map((n) => n.textContent);
+    expect(lines()).toEqual([`Inicio del partido: ${when("es-HN", OPEN)}`, "Podés participar hasta que empiece."]);
     page.en();
-    expect(lines()).toEqual([`Match start: ${when("en-US", OPEN)}`, `Participation closes: ${when("en-US", OPEN)} (when the match starts)`]);
-    // Once the instant has passed the participation is closed since then: one line, the same time.
-    const CLOSED = "2026-01-24T20:00:00.000Z";
-    const closed = await loadPredictions({ authenticated: false, match: { kickoffAt: CLOSED } });
-    expect(Array.from(closed.doc.querySelectorAll("[data-time-key]")).map((n) => n.textContent)).toEqual([`Participación cerrada desde el inicio del partido: ${when("es-HN", CLOSED)}`]);
-    expect(when("es-HN", OPEN)).toMatch(/GMT|UTC|[A-Z]{2,5}/); // the zone is part of what is shown
+    expect(lines()).toEqual([`Match start: ${when("en-US", OPEN)}`, "You can take part until it starts."]);
+    // Once the instant has passed the participation is closed since then: one line with that time; a year that has gone by is written.
+    for (const closedAt of ["2026-01-24T20:00:00.000Z", "2025-01-24T20:00:00.000Z"]) {
+      const closed = await loadPredictions({ authenticated: false, now: NOW, match: { kickoffAt: closedAt } });
+      expect(Array.from(closed.doc.querySelectorAll("[data-match-times] p")).map((n) => n.textContent)).toEqual([`Participación cerrada desde el inicio del partido: ${when("es-HN", closedAt)}`]);
+    }
+    expect(when("es-HN", "2025-01-24T20:00:00.000Z")).toContain("2025");
+    expect(when("es-HN", "2026-01-24T20:00:00.000Z")).not.toContain("2026");
     expect(PRED_HTML).not.toMatch(/timeZone\s*:/); // Predictions never forced a zone (it only writes the device's out), and still does not
+  });
+
+  it("writes the zone on a match's time when the device is off Honduras time, and leaves it out when it is on it", async () => {
+    // The page is told its offset, so both sides are checked on any machine: the test above only sees the one this machine is on.
+    const NOW = "2026-06-01T12:00:00.000Z";
+    const OPEN = "2031-10-24T20:00:00.000Z";
+    const start = (zone: Intl.DateTimeFormatOptions) => {
+      const date = new Date(OPEN);
+      const day = new Intl.DateTimeFormat("es-HN", { weekday: "short", day: "numeric", month: "short" }).format(date).replace(",", "");
+      return `Inicio del partido: ${day}, ${new Intl.DateTimeFormat("es-HN", { hour: "numeric", minute: "2-digit", ...zone }).format(date)}`;
+    };
+    const written = async (offset: number) =>
+      (await loadPredictions({ authenticated: false, now: NOW, offset, match: { kickoffAt: OPEN } })).text("[data-match-times] p");
+    const plain = (line: string) => line.replace(/\s+/g, " "); // as page.text reads it: es-HN puts a no-break space in «p. m.»
+    expect(start({ timeZoneName: "short" })).not.toBe(start({}));
+    expect(await written(300)).toBe(plain(start({ timeZoneName: "short" })));
+    expect(await written(360)).toBe(plain(start({})));
   });
 
   it("the page script keeps the shared module as the only owner of the saved choice, and touches browser storage for one purpose only: the unsent progressive draft, in session storage, in one marked region, with no credentials", () => {
@@ -850,5 +884,45 @@ describe("Predictions — results, prizes and times", () => {
     expect(code).toContain('"urbano.score.draft."');
     // The other pages still own no storage of their own.
     expect(INDEX_HTML.slice(INDEX_HTML.lastIndexOf("<script>"))).not.toMatch(/localStorage|sessionStorage/);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// The solo games' way back says what every other page's does (screen audit of 2026-12-30), in the page as shipped and once its own
+// script has painted it, in both languages.
+describe("the solo games' link back", () => {
+  /** The page with its scripts taken out, and a stand-in for the saved language that a test can change. */
+  function shipped(file: string) {
+    const dom = new JSDOM(readFileSync(path.join(ROOT, "public", file), "utf8").replace(/<script[\s\S]*?<\/script>/g, ""), {
+      url: "http://localhost/" + file, runScripts: "outside-only",
+    });
+    closers.push(() => dom.window.close());
+    const win = dom.window as any;
+    let current = "es";
+    let changed = () => {};
+    win.UrbanoI18n = { getLang: () => current, onChange: (listener: () => void) => { changed = listener; } };
+    return {
+      link: () => (win.document.querySelector("a.back-link") as HTMLElement).textContent,
+      run: (script: string) => win.eval(readFileSync(path.join(ROOT, "public", script), "utf8")),
+      english: () => { current = "en"; changed(); },
+    };
+  }
+
+  it.each(["towers.html", "rutas.html", "sudoku.html", "sumazo.html"])("%s: «Volver al inicio», and \"Back to home\" in English", (file) => {
+    const page = shipped(file);
+    expect(page.link()).toBe("← Back to home");
+    page.run("puzzleLanguage.js");
+    expect(page.link()).toBe("← Volver al inicio");
+    page.english();
+    expect(page.link()).toBe("← Back to home");
+  });
+
+  it("palabra.html says the same, before and after its script paints it", () => {
+    const page = shipped("palabra.html");
+    expect(page.link()).toBe("← Volver al inicio");
+    page.run("palabra.js");
+    expect(page.link()).toBe("← Volver al inicio");
+    page.english();
+    expect(page.link()).toBe("← Back to home");
   });
 });

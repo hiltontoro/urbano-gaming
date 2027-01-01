@@ -71,7 +71,11 @@ export async function GET(request: Request) {
   // An account keeps working with the name it has; this only tells the sign-in window to ask for one that follows the rules.
   const { holdsNoNameKey, ...gamingMember } = authState.gamingMember;
   const name = cleanDisplayName(gamingMember.displayName);
-  const repeated = holdsNoNameKey === true && (await repo.isDisplayNameShared(gamingMember));
+  // A look that fails asks for nothing here: this route only prompts a rename.
+  const repeated = holdsNoNameKey === true && (await repo.isDisplayNameShared(gamingMember).catch((error) => {
+    console.error("RESOLVE_GAMING_MEMBER name check failed:", error);
+    return false;
+  }));
   // A repeated name comes first, even if it also breaks the rule: the database would take the same name written another way
   // («José» as «Jose») without making it unique, so the window is told which one it must not accept.
   const problem = usernameProblem(name);

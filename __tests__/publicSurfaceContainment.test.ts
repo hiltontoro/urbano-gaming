@@ -123,6 +123,8 @@ describe("Premios: Spanish and English on the shared header, with the same hones
     expect(Array.from(page.doc.querySelectorAll(".reward-section h2")).map((h) => (h.textContent ?? "").replace(/\s+/g, " ").trim())).toEqual([
       "Insignias", "Logros", "Avatar", "Beneficios del ecosistema URBANO Con Lifestyle",
     ]);
+    // there are no avatars to choose, so that section is kept out of sight; the others are shown
+    expect(Array.from(page.doc.querySelectorAll(".reward-section")).map((s) => (s as HTMLElement).hidden)).toEqual([false, false, true, false]);
     expect(page.text(".boundary-card")).toBe("Estamos preparando la llegada de URBANO Lifestyle Member Card. Con su lanzamiento anunciaremos los beneficios disponibles y cómo acceder. Por ahora, tus insignias y tu progreso pertenecen a URBANO Gaming; no activan una Member Card ni se convierten automáticamente en Points.");
     expect(page.requests).toEqual([]);
   });

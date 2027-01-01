@@ -25,17 +25,46 @@
     ".ug-admin-pill{display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid rgba(124,58,237,.6);color:#f5f1e8;font-size:12.5px;font-weight:700;text-decoration:none;flex:none}",
     ".ug-admin-pill[hidden]{display:none}",
     ".ug-burger{display:inline-flex;flex:none;width:44px;height:44px;min-height:0;margin:0;padding:0;align-items:center;justify-content:center;border-radius:99px;border:1px solid rgba(245,241,232,.22);background:transparent;color:#f5f1e8;cursor:pointer}",
-    ".ug-drawer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:#0a0a0a;color:#f5f1e8;font-family:inherit;overflow-y:auto}",
-    ".ug-drawer[open]{display:block}",
+    // The menu is the Home's (public/index.html, .menu): the same order, sizes and colours, on every page.
+    ".ug-drawer{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0 16px calc(24px + env(safe-area-inset-bottom));border:0;background:radial-gradient(560px 340px at 100% 0%,rgba(124,58,237,.22),rgba(124,58,237,0) 70%),#0a0a0a;color:#f5f1e8;font-family:inherit;overflow-y:auto;overscroll-behavior:contain}",
+    ".ug-drawer[open]{display:flex;flex-direction:column}",
     ".ug-drawer::backdrop{background:#0a0a0a}",
-    ".ug-drawer .ug-drawer-inner{max-width:560px;margin:0 auto}",
-    ".ug-drawer a.ug-link{display:flex;align-items:center;min-height:56px;font-size:22px;font-weight:700;color:#f5f1e8;text-decoration:none;border-bottom:1px solid #1f1f1f}",
-    ".ug-drawer a.ug-link[aria-current=page]{color:#b57cff}",
+    ".ug-drawer .ug-drawer-inner{flex:1 0 auto;display:flex;flex-direction:column}",
+    // The close button sits where the menu button was, and stays on screen however far the menu is scrolled.
+    ".ug-drawer .ug-top{position:sticky;top:0;z-index:1;flex:none;display:grid;grid-template-columns:44px minmax(0,1fr) 44px;align-items:center;column-gap:8px;margin:0 -16px;padding:14px 16px 6px;background:radial-gradient(560px 340px at 100% 0%,rgba(124,58,237,.22),rgba(124,58,237,0) 70%),#0a0a0a}",
+    "@media (min-width:900px){.ug-drawer .ug-top{padding-inline:max(24px,calc(50% - 520px))}}",
+    ".ug-drawer .ug-brand{justify-self:center;display:inline-flex;align-items:center;gap:9px;white-space:nowrap}",
+    ".ug-drawer .ug-brand img{display:block;width:120px;height:auto}",
+    ".ug-drawer .ug-tag{display:inline-block;padding:2px 7px 2px 8px;border:1px solid #7c3aed;border-radius:999px;color:#b57cff;font-size:10px;font-weight:800;letter-spacing:.12em;line-height:1.5;text-transform:uppercase}",
+    ".ug-drawer .ug-nav{box-sizing:border-box;width:100%;max-width:560px;margin:16px auto 0;padding:0 14px}",
+    ".ug-drawer a.ug-link{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;font-size:28px;font-weight:800;letter-spacing:-.015em;line-height:1.2;color:#f5f1e8;text-decoration:none;border-bottom:1px solid #2a2a2a}",
+    ".ug-drawer a.ug-link svg{flex:none;color:#9b9689}",
+    ".ug-drawer a.ug-link[aria-current=page] span{position:relative}",
+    ".ug-drawer a.ug-link[aria-current=page] span::before{content:\"\";position:absolute;top:50%;left:-12px;width:4px;height:26px;margin-top:-13px;border-radius:4px;background:#b57cff}",
     ".ug-drawer a.ug-link[hidden]{display:none}",
-    ".ug-drawer .ug-langs{display:flex;gap:8px;margin-top:24px}",
-    ".ug-drawer .ug-langs button{flex:1;min-height:44px;border-radius:12px;border:1px solid #2a2a2a;background:transparent;color:#98948b;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}",
-    ".ug-drawer .ug-langs button[aria-pressed=true]{color:#f5f1e8;border-color:#7c3aed}",
-    ".ug-drawer .ug-close{display:flex;margin-bottom:8px}",
+    // At the foot, as on the Home: the account in two columns, then the language.
+    ".ug-drawer .ug-foot{box-sizing:border-box;width:100%;max-width:560px;margin:auto auto 0;padding:24px 14px 0}",
+    ".ug-drawer .ug-account{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}",
+    ".ug-drawer .ug-account[hidden]{display:none}",
+    ".ug-drawer .ug-account .ug-link{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;min-height:46px;margin:0;padding:10px;border:1px solid transparent;border-radius:999px;background:#f5f1e8;color:#0a0a0a;font-family:inherit;font-size:14px;font-weight:700;letter-spacing:0;line-height:1.2;text-align:center;cursor:pointer}",
+    ".ug-drawer .ug-account .ug-quiet{background:rgba(10,10,10,.35);color:#f5f1e8;border-color:rgba(245,241,232,.46)}",
+    ".ug-drawer .ug-account .ug-link[hidden]{display:none}",
+    ".ug-drawer .ug-account .ug-wide,.ug-drawer .ug-account p,.ug-drawer .ug-account .ug-admin{grid-column:1 / -1}",
+    ".ug-drawer .ug-account p{margin:0;font-size:16px;font-weight:700;overflow-wrap:anywhere}",
+    ".ug-drawer .ug-account p[hidden]{display:none}",
+    ".ug-drawer .ug-account .ug-note{color:#ffb4a9;font-size:14px;font-weight:600}",
+    ".ug-drawer .ug-account a.ug-admin{justify-self:center;padding:8px 12px;color:#807b71;font-size:12px;text-decoration:none}",
+    ".ug-drawer .ug-account a.ug-admin[hidden]{display:none}",
+    ".ug-drawer .ug-langs{padding-top:18px}",
+    ".ug-drawer .ug-langs p{margin:0 0 8px;color:#9b9689;font-size:14px;font-weight:600}",
+    ".ug-drawer .ug-seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border:1px solid #2a2a2a;border-radius:999px;background:#161616}",
+    ".ug-drawer .ug-seg button{min-height:48px;margin:0;padding:4px;border:1px solid transparent;border-radius:999px;background:transparent;color:#9b9689;font-family:inherit;font-size:14px;font-weight:700;line-height:1.25;cursor:pointer}",
+    ".ug-drawer .ug-seg button[aria-pressed=true]{border-color:rgba(181,124,255,.6);background:rgba(124,58,237,.24);color:#f5f1e8}",
+    ".ug-drawer .ug-close{display:flex}",
+    "@media (max-height:640px){.ug-drawer .ug-nav{margin-top:6px}.ug-drawer .ug-nav a.ug-link{min-height:58px;font-size:24px}.ug-drawer .ug-foot{padding-top:16px}.ug-drawer .ug-langs{padding-top:12px}}",
+    "@media (max-height:480px){.ug-drawer .ug-nav{margin-top:0}.ug-drawer .ug-nav a.ug-link{min-height:52px;font-size:22px}}",
+    // Landscape phones: two columns, so account and language are on screen when the menu opens.
+    "@media (max-height:520px) and (min-width:560px){.ug-drawer .ug-nav,.ug-drawer .ug-foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:28px;max-width:640px}.ug-drawer .ug-foot{align-items:end}.ug-drawer .ug-account .ug-link{min-height:58px}.ug-drawer .ug-langs{padding-top:0}}",
     "@media (max-width:899px){.shell-header{padding-bottom:8px}}",
     ".ug-has-drawer .header-tools .lang-switch{display:none}",
     ".ug-logo{display:block;width:120px;height:auto}",
@@ -115,39 +144,146 @@
 
     var drawer = make("dialog", { "class": "ug-drawer", "aria-label": "Menú" });
     var inner = make("div", { "class": "ug-drawer-inner" });
+    var top = make("div", { "class": "ug-top" });
     var close = make("button", { type: "button", "class": "ug-burger ug-close", "aria-label": "Cerrar menú" });
     close.innerHTML = svg("M6 6l12 12M18 6L6 18");
     if (i18n) close.setAttribute("data-i18n-attr", "aria-label:home.menu.close");
-    inner.appendChild(close);
+    top.appendChild(close);
+    var brand = make("span", { "class": "ug-brand", "aria-hidden": "true" });
+    brand.appendChild(make("img", { src: "/assets/brand/urbano-horizontal.png", width: "120", height: "29", alt: "" }));
+    brand.appendChild(make("span", { "class": "ug-tag" }, "Gaming"));
+    top.appendChild(brand);
+    inner.appendChild(top);
 
+    var nav = make("nav", { "class": "ug-nav", "aria-label": "Navegación principal" });
+    if (i18n) nav.setAttribute("data-i18n-attr", "aria-label:shell.nav.label");
+    var profileItem = null;
     [["/", "shell.nav.home", "Inicio"], ["/#experiences", "shell.nav.experiences", "Experiencias"],
       ["/rewards.html", "shell.nav.rewards", "Premios"],
       ["/profile.html", "auth.profile.title", "Mi perfil"]].forEach(function (item) {
-      var link = make("a", { "class": "ug-link", href: item[0] }, item[2]);
-      if (i18n && i18n.has(item[1])) link.setAttribute("data-i18n", item[1]);
+      var link = make("a", { "class": "ug-link", href: item[0] });
+      var words = make("span", {}, item[2]);
+      if (i18n && i18n.has(item[1])) words.setAttribute("data-i18n", item[1]);
+      link.appendChild(words);
+      // As on the Home: the page you are on is marked, the others point onwards.
       if (item[0] === location.pathname) link.setAttribute("aria-current", "page");
+      else link.innerHTML += svg("M9.5 6l6 6-6 6"); // the big screen loads this file: markup only from fixed text
       link.addEventListener("click", function () { drawer.close(); });
-      inner.appendChild(link);
+      nav.appendChild(link);
+      if (item[0] === "/profile.html") profileItem = link;
     });
-    drawerAdmin = make("a", { "class": "ug-link", href: "/admin.html", hidden: "" }, "Admin");
-    inner.appendChild(drawerAdmin);
+    inner.appendChild(nav);
+
+    var foot = make("div", { "class": "ug-foot" });
+    var showAccount = menuAccount(foot, drawer, profileItem);
 
     // Only where the page already offers the two languages.
     if (i18n && header.querySelector(".lang-switch")) {
       var langs = make("div", { "class": "ug-langs", role: "group", "aria-label": "Idioma", "data-i18n-attr": "aria-label:shell.lang.label" });
+      var named = make("p", {}, "Idioma");
+      if (i18n.has("shell.lang.label")) named.setAttribute("data-i18n", "shell.lang.label");
+      langs.appendChild(named);
+      var seg = make("div", { "class": "ug-seg" });
       [["es", "Español"], ["en", "English"]].forEach(function (pair) {
-        langs.appendChild(make("button", { type: "button", "data-lang": pair[0], lang: pair[0], "aria-pressed": "false" }, pair[1]));
+        seg.appendChild(make("button", { type: "button", "data-lang": pair[0], lang: pair[0], "aria-pressed": "false" }, pair[1]));
       });
-      inner.appendChild(langs);
+      langs.appendChild(seg);
+      foot.appendChild(langs);
       document.documentElement.classList.add("ug-has-drawer");
     }
+    inner.appendChild(foot);
 
     drawer.appendChild(inner);
     header.insertBefore(burger, header.firstChild);
     document.body.appendChild(drawer);
-    burger.addEventListener("click", function () { drawer.showModal(); });
+    burger.addEventListener("click", function () { drawer.showModal(); showAccount(); });
     close.addEventListener("click", function () { drawer.close(); });
     if (i18n) { i18n.apply(drawer); i18n.apply(header); }
+  }
+
+  // ---- the account at the foot of the menu, as on the Home: the two ways in, or the person with their profile and the way out --------
+
+  // Returns the function that paints it each time the menu is opened: from what the header's control already shows, or, on a page
+  // without one (a game), from the account module. Until that is known, and when it cannot be known, the plain profile link stays.
+  function menuAccount(foot, drawer, profileItem) {
+    var box = make("div", { "class": "ug-account", hidden: "" });
+    function keyed(node, key) { if (i18n && i18n.has(key)) node.setAttribute("data-i18n", key); return node; }
+    function greeting(name) { return i18n && i18n.has("auth.btn.hi") ? i18n.t("auth.btn.hi", { name: name }) : "Hola, " + name; }
+
+    var hello = make("p", { hidden: "" });
+    box.appendChild(hello);
+    var entries = [["unauthenticated", "login", "auth.login", "Iniciar sesión", "ug-link"],
+      ["unauthenticated", "register", "auth.register", "Crear cuenta", "ug-link ug-quiet"],
+      ["profile_incomplete", "", "auth.btn.finish", "Terminá de crear tu cuenta", "ug-link ug-wide"]].map(function (item) {
+      var button = keyed(make("button", { type: "button", "class": item[4], hidden: "" }, item[3]), item[2]);
+      button.addEventListener("click", function () {
+        drawer.close();
+        // The window is urbanoAuth.js's. A page that never attached one sends the person to the profile, which has it.
+        if (typeof UrbanoAuth !== "undefined" && UrbanoAuth.openSignIn && UrbanoAuth.openSignIn(item[1] ? { mode: item[1] } : undefined)) return;
+        profileItem.click();
+      });
+      box.appendChild(button);
+      return { state: item[0], mode: item[1], button: button };
+    });
+
+    var account = header.querySelector("#account-link");
+    var mine = keyed(make("a", { "class": "ug-link", href: (account && account.getAttribute("href")) || "/profile.html", hidden: "" }, "Ver mi perfil"), "auth.profile.title");
+    mine.addEventListener("click", function () { drawer.close(); });
+    var out = keyed(make("button", { type: "button", "class": "ug-link ug-quiet", hidden: "" }, "Cerrar sesión"), "auth.signOut");
+    var note = make("p", { "class": "ug-note", role: "alert", hidden: "" });
+    out.addEventListener("click", function () {
+      // the header's own way out where there is one, with its error handling; the portal's button also clears what it had on screen
+      var exit = header.querySelector("#btn-signout") || header.querySelector("[data-urbano-signout]");
+      if (exit) { drawer.close(); return exit.click(); }
+      if (typeof UrbanoAuth === "undefined" || !UrbanoAuth.signOut) return;
+      note.hidden = true;
+      Promise.resolve(UrbanoAuth.signOut()).then(function (result) {
+        // Still signed in: the menu stays and says why.
+        if (result && result.status === "error") { note.textContent = result.message; note.hidden = false; return; }
+        drawer.close();
+      }, function () {});
+    });
+    drawerAdmin = keyed(make("a", { "class": "ug-admin", href: "/admin.html", hidden: "" }, "Acceso admin"), "auth.adminAccess");
+    [mine, out, note, drawerAdmin].forEach(function (node) { box.appendChild(node); });
+    foot.appendChild(box);
+
+    var control = header.querySelector("#btn-signin");
+    var reading = 0;
+    function paint(state, hi) {
+      // On a page that only logs in (urbanoAuth.js marks it) nothing offers to create or finish an account, and somebody whose account
+      // is unfinished keeps the way to the profile. Read at each painting: the mark appears when the page attaches its panel.
+      var loginOnly = document.documentElement.hasAttribute("data-urbano-login-only");
+      var ways = state === "unauthenticated" || (state === "profile_incomplete" && !loginOnly);
+      var inside = state === "authenticated";
+      entries.forEach(function (entry) { entry.button.hidden = entry.state !== state || (loginOnly && entry.mode !== "login"); });
+      entries[0].button.classList.toggle("ug-wide", loginOnly); // alone, it takes the whole row
+      mine.hidden = out.hidden = !inside;
+      hello.textContent = inside ? hi || "" : "";
+      hello.hidden = !hello.textContent;
+      note.hidden = true;
+      box.hidden = !(ways || inside);
+      // A page with no account at all (a big screen, the staff's station) offers no profile either.
+      profileItem.hidden = ways || inside || !(control || typeof UrbanoAuth !== "undefined");
+    }
+    function refresh() {
+      var turn = ++reading;
+      var shown = control && control.getAttribute("data-urbano-state");
+      var link = header.querySelector("#account-link");
+      paint(shown || "", shown === "authenticated" ? (link && !link.hidden ? link : control).textContent : "");
+      if (shown || typeof UrbanoAuth === "undefined" || !UrbanoAuth.getState) return;
+      Promise.resolve()
+        .then(function () { return UrbanoAuth.getState({ remembered: true }); })
+        .then(function (state) {
+          if (turn === reading && state) paint(state.status, state.displayName ? greeting(state.displayName) : "");
+        })
+        .catch(function () {});
+    }
+    if (control && window.MutationObserver) {
+      new MutationObserver(function () { if (drawer.hasAttribute("open")) refresh(); }).observe(control, { attributes: true, attributeFilter: ["data-urbano-state"] });
+    }
+    // The greeting is composed here, so a change of language composes it again (a game has no header button to watch).
+    if (i18n && i18n.onChange) i18n.onChange(function () { if (drawer.hasAttribute("open")) refresh(); });
+    return refresh;
   }
 
   // ---- the account icon -----------------------------------------------------------------------------------------------------------
@@ -236,6 +372,7 @@
     asked += 1;
     show(false);
     if (choices && choices.open) choices.close(); // they greeted the previous person, and "Sign out" would now end another one's session
+    if (drawer && drawer.hasAttribute("open")) drawer.close(); // the same for the menu
   })).catch(function () {});
   if (portal) return;
   Promise.resolve(UrbanoAuth.onAuthStateChange(function () { setTimeout(check, 0); })).catch(function () {});

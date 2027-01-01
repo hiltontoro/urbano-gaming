@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { fakeUrbanoAuth } from "./helpers/players";
 import { actInRoom, createRoom, joinRoom, readRoom } from "../lib/level33/rehearsal/room";
 import type { RoomStore } from "../lib/level33/rehearsal/room";
 
@@ -14,6 +15,7 @@ import type { RoomStore } from "../lib/level33/rehearsal/room";
 const html = readFileSync(join(__dirname, "..", "public", "level33.html"), "utf8");
 const script = html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>"));
 const menu = readFileSync(join(__dirname, "..", "public", "urbanoMenu.js"), "utf8");
+const playGate = readFileSync(join(__dirname, "..", "public", "playGate.js"), "utf8");
 const open: JSDOM[] = [];
 afterEach(() => { open.splice(0).forEach((dom) => dom.window.close()); });
 async function settle() { for (let i = 0; i < 10; i += 1) await new Promise((r) => setTimeout(r, 0)); }
@@ -28,6 +30,8 @@ async function phone(store: RoomStore, seat: { code: string; token: string } | n
   window.requestAnimationFrame = () => 0;
   window.fetch = async () => ({ ok: true, status: 200, json: async () => readRoom(store, seat!.code, seat!.token, Date.now()) });
   window.eval(menu);
+  fakeUrbanoAuth(window, "Hix"); // the account, for the sign-in block of the two forms
+  window.eval(playGate);
   window.eval(script);
   await settle();
   const q = (selector: string) => window.document.querySelector(selector);
@@ -51,7 +55,8 @@ describe("the header of Level 33", () => {
     for (const door of [0, 1]) {
       (page.window.document.querySelectorAll("button.door")[door] as any).click();
       await settle();
-      expect(page.q("#f-name")).toBeTruthy();
+      expect(page.q("form .pg-box")).toBeTruthy(); // the account, where a name used to be asked
+      expect(page.q("#f-name")).toBeNull();
       expect(page.header()).toBe(true);
       (Array.from(page.window.document.querySelectorAll("form button")).find((b: any) => b.textContent === "Volver") as any).click();
       await settle();

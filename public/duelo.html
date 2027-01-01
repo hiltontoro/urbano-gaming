@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Duelo de preguntas — URBANO Gaming</title>
+<title>Quiz — URBANO Gaming</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet">
@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
 <link rel="stylesheet" href="/juegosReglas.css">
 </head>
-<body class="duel-page ug-site">
+<body class="duel-page quiz-page ug-site">
 
 <!-- The shared header: /siteShell.js and /urbanoMenu.js draw the menu, the logo and the account icon. -->
 <header class="shell-header">
@@ -26,9 +26,16 @@
     <a class="brand-link" href="https://urbanohn.com/" rel="noopener" aria-label="URBANO — ir a urbanohn.com" data-i18n-attr="aria-label:shell.brand.urbano"><img class="brand-mark" src="/urbano-mark.svg" alt="URBANO" /></a>
     <a class="brand-badge" href="/" aria-label="URBANO Gaming — inicio" data-i18n-attr="aria-label:shell.brand.gaming">Gaming</a>
   </div>
+  <!-- The language choice: urbanoMenu.js puts it in the menu and hides this one. -->
+  <div class="header-tools">
+    <div class="lang-switch" role="group" aria-label="Idioma" data-i18n-attr="aria-label:shell.lang.label">
+      <button type="button" data-lang="es" lang="es" aria-pressed="true" aria-label="Cambiar a español" data-i18n-attr="aria-label:shell.lang.es">ES</button>
+      <button type="button" data-lang="en" lang="en" aria-pressed="false" aria-label="Cambiar a inglés" data-i18n-attr="aria-label:shell.lang.en">EN</button>
+    </div>
+  </div>
 </header>
 
-<h1 class="sr-only">Duelo de preguntas</h1>
+<h1 class="sr-only">Quiz</h1>
 <div id="status-banner" class="notice" role="alert" hidden></div>
 <p id="offline" class="notice notice-info" role="status" hidden></p>
 
@@ -37,7 +44,7 @@
 </main>
 
 <p id="announce" class="sr-only" aria-live="polite"></p>
-<noscript><p class="waiting">Para jugar el duelo hace falta activar JavaScript.</p></noscript>
+<noscript><p class="waiting">Para jugar el Quiz hace falta activar JavaScript.</p></noscript>
 
 <script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>

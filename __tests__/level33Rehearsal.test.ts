@@ -3,6 +3,7 @@ import { questionText } from "../lib/level33/rehearsal/texts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { handleAct, handleCreate, handleJoin, handleRead } from "../lib/level33/rehearsal/http";
+import { bearer, testPlayers } from "./helpers/players";
 import { AVATARS, actInRoom, cleanName, cleanPhoto, readPhoto, createRoom, joinRoom, readRoom, RoomError } from "../lib/level33/rehearsal/room";
 import type { RoomStore } from "../lib/level33/rehearsal/room";
 
@@ -168,28 +169,31 @@ describe("the rehearsal's HTTP routes", () => {
     if (previous === undefined) delete process.env.LEVEL33_REHEARSAL;
     else process.env.LEVEL33_REHEARSAL = previous;
   });
-  const post = (body: unknown, token?: string) =>
-    new Request("http://localhost/api/level33/rooms", { method: "POST", body: JSON.stringify(body), headers: { "x-level33-owner": "owner-of-the-test-phone", ...(token ? { "x-level33-token": token } : {}) } });
+  // `player` is the signed-in account that sends the request: creating and joining take one
+  const post = (body: unknown, token?: string, player?: string) =>
+    new Request("http://localhost/api/level33/rooms", { method: "POST", body: JSON.stringify(body), headers: { "x-level33-owner": "owner-of-the-test-phone", ...(token ? { "x-level33-token": token } : {}), ...(player ? { authorization: bearer(player) } : {}) } });
+  const create = (player: string, now?: number) => handleCreate(post({}, undefined, player), now, testPlayers);
+  const join = (player: string, code: string) => handleJoin(post({}, undefined, player), code, undefined, testPlayers);
 
   it("answer 404 to everything unless the rehearsal is switched on", async () => {
     delete process.env.LEVEL33_REHEARSAL;
-    expect((await handleCreate(post({ name: "Hilton" }))).status).toBe(404);
-    expect((await handleJoin(post({ name: "Ana" }), "ABCDEF")).status).toBe(404);
+    expect((await create("Hilton")).status).toBe(404);
+    expect((await join("Ana", "ABCDEF")).status).toBe(404);
     expect((await handleRead(new Request("http://localhost/x"), "ABCDEF")).status).toBe(404);
     expect((await handleAct(post({ type: "start" }), "ABCDEF")).status).toBe(404);
     process.env.LEVEL33_REHEARSAL = "true"; // only the exact value switches it on
-    expect((await handleCreate(post({ name: "Hilton" }))).status).toBe(404);
+    expect((await create("Hilton")).status).toBe(404);
   });
 
   it("create, join, read and act when it is on, with honest status codes", async () => {
     process.env.LEVEL33_REHEARSAL = "1";
-    const created = await handleCreate(post({ name: "Hilton" }), T0);
+    const created = await create("Hilton", T0);
     expect(created.status).toBe(201);
     expect(created.headers.get("cache-control")).toBe("no-store");
     const { code, token } = (await created.json()) as { code: string; token: string };
-    const joined = await handleJoin(post({ name: "Ana" }), code);
+    const joined = await join("Ana", code);
     expect(joined.status).toBe(201);
-    expect((await handleJoin(post({ name: "Ana" }), code)).status).toBe(409);
+    expect((await join("Ana", code)).status).toBe(409);
     expect((await handleRead(new Request("http://localhost/x"), code, T0)).status).toBe(401);
     expect((await handleRead(new Request("http://localhost/x", { headers: { "x-level33-token": token } }), "NOPE22", T0)).status).toBe(404);
     const ana = ((await joined.json()) as { token: string }).token;
@@ -246,7 +250,7 @@ describe("the rehearsal page", () => {
     const sources = Array.from(html.matchAll(/<script[^>]+src="([^"]*)"/g), (found) => found[1]);
     expect(sources.every((src) => src.startsWith("/") && !src.startsWith("//")), sources.join(" ")).toBe(true); // none from another site
     expect(sources.map((src) => src.split("?")[0].replace(/^\//, "").replace(/\.js$/, "")).sort()).toEqual(
-      ["siteShell", "urbanoAuth", "urbanoI18n", "urbanoMenu", "vendor/qrcode-generator-2.0.4"]
+      ["playGate", "siteShell", "urbanoAuth", "urbanoI18n", "urbanoMenu", "vendor/qrcode-generator-2.0.4"]
     );
     // three addresses are allowed: the SVG namespace, never fetched; the header's link to urbanohn.com, followed only if pressed; and the address of the
     // link-preview picture (og:image, on our own site), which this page never loads: the app that shows a pasted link asks for it
@@ -260,7 +264,7 @@ describe("the rehearsal page", () => {
   });
 
   it("asks for the drawing from memory, with no sample picture", () => {
-    expect(html).toContain("Dibújalo de memoria");
+    expect(html).toContain("Dibujalo de memoria");
     expect(html).not.toMatch(/refpic|REFERENCES/);
   });
 

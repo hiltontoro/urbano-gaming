@@ -239,6 +239,10 @@
   /* The shared glow (public/glow.css, Founder 2026-12-13). */
   .admin .card { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
   .admin #winners-box { background: var(--ug-win-bg), var(--bg-card); border-color: var(--ug-win-border); box-shadow: var(--ug-win-shadow); }
+
+  /* siteShell.css paints this bar over the page's glow and keeps it one column wide: here the paint reaches both edges, and what is in it stays in the column, the admin mark with it. */
+  body.ug-site > .shell-header.ug-site-header { max-width: none; padding-inline: max(var(--ug-page-gutter), calc((100% - var(--ug-page-width)) / 2 + var(--ug-page-gutter))); }
+  body.ug-site > .ug-site-header > .ug-admin-indicator { right: calc(max(var(--ug-page-gutter), calc((100% - var(--ug-page-width)) / 2 + var(--ug-page-gutter))) - 4px); }
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
@@ -254,7 +258,7 @@
   </div>
   <div class="header-tools">
     <div class="account account-group">
-      <button type="button" class="signin-btn" id="btn-signin" style="visibility:hidden">Sign in</button>
+      <button type="button" class="signin-btn" id="btn-signin" style="visibility:hidden">Iniciar sesión</button>
       <button type="button" class="signin-btn" id="btn-signout" hidden>Cerrar sesión</button>
     </div>
   </div>
@@ -275,6 +279,7 @@
       <p class="muted" id="gate-detail"></p>
     </div>
     <div class="actions" id="gate-actions" hidden>
+      <button type="button" id="btn-gate-signin" hidden>Iniciar sesión</button>
       <button type="button" id="btn-gate-retry">Volver a comprobar</button>
     </div>
   </section>

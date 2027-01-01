@@ -5,13 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="theme-color" content="#0a0a0a" />
 <title>URBANO Gaming — Play</title>
-<meta name="description" content="Entrá con el código de tu anfitrión, elegí tu nombre y jugá con tu grupo en URBANO Gaming." />
+<meta name="description" content="Entrá con el código de tu anfitrión y tu cuenta URBANO, y jugá con tu grupo en URBANO Gaming." />
 <!-- Link preview (Open Graph) and browser icons. The pictures are made by scripts/buildSharePreviewAssets.cjs from the Home photographs. -->
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="URBANO Gaming" />
 <meta property="og:locale" content="es_LA" />
 <meta property="og:title" content="Unite a la partida" />
-<meta property="og:description" content="Entrá con el código de tu anfitrión, elegí tu nombre y jugá con tu grupo en URBANO Gaming." />
+<meta property="og:description" content="Entrá con el código de tu anfitrión y tu cuenta URBANO, y jugá con tu grupo en URBANO Gaming." />
 <meta property="og:image" content="https://gaming.urbanohn.com/assets/og/urbano-gaming.jpg" />
 <meta property="og:image:type" content="image/jpeg" />
 <meta property="og:image:width" content="1200" />
@@ -51,6 +51,8 @@
 
   /* ------------------------------------------------------------ join screen */
   #join-panel { margin-top: 4px; }
+  .join-back { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); font-size: 14px; text-decoration: none; }
+  .join-back:hover { color: var(--ink); }
   .join-card { padding: 22px; }
   .join-card input { width: 100%; margin-bottom: 16px; }
   .join-card label { display: block; margin-bottom: 8px; }
@@ -60,6 +62,9 @@
   }
   .code-input::placeholder { font-size: 16px; font-weight: 500; letter-spacing: 0.02em; text-transform: none; }
   .join-card .btn-primary { margin: 4px 0 0; min-height: 54px; font-size: 16px; }
+  /* Signed out: what joining needs, and the way to get it, above the code. */
+  .join-account { text-align: center; }
+  .join-account p { margin: 0 0 14px; font-weight: 600; line-height: 1.5; }
 
   /* ------------------------------------------------------------- game screen */
   /* Signed in, the name is the account's own and cannot be typed over: it reads as locked, not as an empty field. */
@@ -675,15 +680,27 @@
 <div id="syncDebugPanel" style="display:none; font-family:'SF Mono',Menlo,monospace; font-size:11px; line-height:1.5; background:#111; color:#4ade80; padding:8px 10px; border-radius:6px; margin-bottom:14px; white-space:pre-wrap;">(sync debug loading…)</div>
 
 <div id="join-panel">
+  <!-- The way out of the entry screen. Inside this panel, so no room or table ever shows it. -->
+  <a class="join-back" href="/">← Back to home</a>
   <div class="hero">
     <h2 class="hero-title">Join the game</h2>
-    <p class="hero-sub">Enter the room code from your host and pick a name.</p>
+    <p class="hero-sub">Enter the room or table code your host gave you.</p>
+  </div>
+  <!-- Signed out: joining takes the URBANO account, said before anything is typed. Gone once signed in (showJoinAccount). The
+       sign-in window is built beside this button and then moved to the end of the page, so that hiding the box never hides it. -->
+  <div class="card join-account" id="trivia-account-entry" hidden>
+    <p>To join you need your URBANO account.</p>
+    <button type="button" class="btn-primary" id="trivia-signin">Log in / Create account</button>
+    <span id="trivia-signin-status" role="status"></span>
   </div>
   <div class="card card-glow join-card">
-    <label for="p-roomCode">Room code</label>
+    <label for="p-roomCode">Room or table code</label>
     <input id="p-roomCode" class="code-input" placeholder="e.g. AB23CD" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" />
-    <label for="p-displayName">Your name</label>
-    <input id="p-displayName" placeholder="e.g. Alex" autocomplete="nickname" />
+    <!-- Not offered: a seat carries the account's own name. It comes back only when there is nothing else to go by (askForName). -->
+    <div id="p-name-block" hidden>
+      <label for="p-displayName">Your name</label>
+      <input id="p-displayName" placeholder="e.g. Alex" autocomplete="nickname" />
+    </div>
     <p class="msg" id="p-name-note" hidden>You join with your account's name.</p>
     <button class="btn-primary" onclick="joinSession()">Join</button>
   </div>
@@ -827,10 +844,13 @@
     <!-- Founder, 2026-12-14: rarely needed, and open it confused people who only had to wait for the rematch. -->
     <details id="joinAnotherSection">
       <summary>Join Another Session</summary>
-      <label>Room code</label>
+      <label>Room or table code</label>
       <input id="ja-roomCode" placeholder="e.g. AB23CD" />
-      <label>Your name</label>
-      <input id="ja-displayName" placeholder="e.g. Alex" />
+      <!-- Signed in, the name is the account's: nothing to type. -->
+      <div id="ja-name-block">
+        <label>Your name</label>
+        <input id="ja-displayName" placeholder="e.g. Alex" />
+      </div>
       <button class="btn-primary" onclick="joinAnotherSession()">Join</button>
     </details>
   </div>
@@ -890,7 +910,8 @@
   <pre id="output">(nothing yet)</pre>
 </details>
 
-<aside id="trivia-account-entry" hidden style="padding:16px;border:1px solid #8b5cf6;border-radius:12px;margin:16px"><p>Para jugar Trivia necesitás tu cuenta URBANO. Podés crearla con email y contraseña.</p><button type="button" id="trivia-signin">Iniciar sesión / Crear cuenta</button><span id="trivia-signin-status" role="status"></span><p>Después de iniciar sesión, tocá de nuevo el botón para entrar a la sala.</p></aside>
+<!-- Before urbanoAuth.js: the account window takes its words, and their language, from it. -->
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>
 <script src="/sessionSync.js"></script>
 <script src="/triviaScreenQr.js"></script>
@@ -923,6 +944,8 @@ let gamingAccessToken = null;
 // Signed in, the name on the join forms is the account's own and is locked (read-only, so it still goes with the form); signed out, or
 // as another person, the fields are free again and a name that was only the account's is taken out of them.
 let lockedAccountName = null;
+// Set when a join was refused for want of an account: signing in answers that refusal, and the notice goes.
+let joinAskedForAccount = false;
 function lockAccountName(name) {
   const previous = lockedAccountName;
   lockedAccountName = name || null;
@@ -942,8 +965,25 @@ function lockAccountName(name) {
   const note = document.getElementById("p-name-note");
   if (note) note.hidden = !lockedAccountName;
 }
+
+// What the join screen asks depends on who is there. Signed out, it says from the start that joining needs a URBANO account
+// (Founder, 2026-12-27) and offers to sign in. Signed in, that box goes at once and so do the name fields, which could not be
+// changed: the room code is all there is to ask.
+function showJoinAccount(signedIn) {
+  document.getElementById("trivia-account-entry").hidden = signedIn;
+  document.getElementById("ja-name-block").hidden = signedIn;
+  if (signedIn) document.getElementById("p-name-block").hidden = true;
+}
+// The name field of the join screen, for the cases with no account to take a name from: a page whose account module did not load,
+// and a room that refuses the name of somebody without an account (a room that still admits a typed name).
+function askForName() {
+  document.getElementById("p-name-block").hidden = false;
+}
 async function initGamingAuthPrefill() {
-  if (typeof UrbanoAuth === "undefined") return;
+  if (typeof UrbanoAuth === "undefined") {
+    askForName();
+    return;
+  }
   try {
     const state = await UrbanoAuth.getState();
     if (state.status === "authenticated" && typeof state.displayName === "string" && state.displayName.trim()) {
@@ -952,8 +992,10 @@ async function initGamingAuthPrefill() {
     } else {
       lockAccountName(null);
     }
+    showJoinAccount(state.status === "authenticated");
   } catch (e) {
     console.warn("UrbanoAuth: failed to resolve initial state:", e);
+    showJoinAccount(false); // the box's button offers to check the account again
   }
 }
 
@@ -2138,7 +2180,8 @@ function renderVotingResults(votingResults) {
       const name = domEl("div", "result-name", `#${r.rank} — ${r.label}`);
       if (isOwnPick) name.append(" ", domEl("span", "you", "(your vote)"));
       resultCard.appendChild(name);
-      resultCard.appendChild(domEl("div", "result-text", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`));
+      // .vote-count: the page's own words inside a list of people's words, so sessionSpanish.js may translate them.
+      resultCard.appendChild(domEl("div", "result-text vote-count", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`));
       return resultCard;
     })
   );
@@ -4309,8 +4352,29 @@ function openPartyRoom(roomCode, displayName) {
   window.location.assign(`/sala.html?sala=${encodeURIComponent(roomCode)}`);
 }
 
+// A Trivia or a Quiz room seats signed-in accounts only, and refuses everyone else with a code of its own.
+const ACCOUNT_ROOM_CODES = ["TRIVIA_ACCOUNT_REQUIRED", "QUIZ_ACCOUNT_REQUIRED"];
+
+// What is missing, in words: an account that is signed in but was never finished is asked for its last step, not to sign in.
+// Written in English like the rest of the page (sessionSpanish.js shows it in Spanish).
+async function accountNeededNotice() {
+  let unfinished = false;
+  if (typeof UrbanoAuth !== "undefined") {
+    try {
+      unfinished = (await UrbanoAuth.getState()).status === "profile_incomplete";
+    } catch (e) {
+      // the account cannot be read: the ordinary words stand
+    }
+  }
+  return {
+    category: "validation",
+    message: unfinished ? "Finish creating your URBANO account and tap Join again." : "Sign in with your URBANO account and tap Join again.",
+  };
+}
+
 // Participant Unified Entry Slice 002. The one unified join path: a
-// single room code + display name resolved through the Room Registry
+// single room code (and the name the account gives, or a typed one where
+// askForName offers it) resolved through the Room Registry
 // (GET /api/rooms/[code]) before anything else is called, then
 // dispatched to exactly one runtime's own existing, unchanged join
 // command. Once the resolver names a runtime, a join failure inside
@@ -4319,7 +4383,7 @@ function openPartyRoom(roomCode, displayName) {
 // runtime's error surface only.
 async function joinSession() {
   const roomCode = document.getElementById("p-roomCode").value.trim().toUpperCase();
-  const displayName = document.getElementById("p-displayName").value.trim();
+  const typedName = document.getElementById("p-displayName").value.trim();
 
   // The creator's way back to their own table: no name is needed when there is no chair to choose.
   const ownTable = creatorFor(roomCode);
@@ -4330,10 +4394,17 @@ async function joinSession() {
     return;
   }
 
-  if (!roomCode || !displayName) {
+  if (!roomCode) {
+    renderNotice({ category: "validation", message: "Enter the room or table code." });
+    return;
+  }
+  // A name is required here only where the page offers to type one. Without the field, the room itself decides who may enter.
+  if (!typedName && !document.getElementById("p-name-block").hidden) {
     renderNotice({ category: "validation", message: "Room code and display name are required." });
     return;
   }
+  // Signed in, the name is the account's own: asked of the account when the field is not filled yet (a very quick tap).
+  const displayName = typedName || (await accountName());
 
   const resolved = await getJson(`/api/rooms/${roomCode}`);
   show("RESOLVE_ROOM (" + resolved.status + ")", resolved.json);
@@ -4406,10 +4477,11 @@ async function joinSession() {
   // currently issues. Unchanged from the pre-Slice-002 join call.
   gamingAccessToken = typeof UrbanoAuth !== "undefined" ? await UrbanoAuth.getAccessToken() : null;
   const r = await postJson(`/api/sessions/${roomCode}/join`, { displayName }, gamingAccessToken);
-  if (r.json?.code === "TRIVIA_ACCOUNT_REQUIRED") {
+  if (ACCOUNT_ROOM_CODES.includes(r.json?.code)) {
     document.getElementById("trivia-account-entry").hidden = false;
-    setTriviaInfo(true);
-    renderNotice({ category: "validation", message: "Iniciá sesión con tu cuenta URBANO y volvé a tocar Entrar." });
+    if (r.json.code === "TRIVIA_ACCOUNT_REQUIRED") setTriviaInfo(true); // Trivia's own (i): no other room shows it
+    renderNotice(await accountNeededNotice());
+    joinAskedForAccount = true;
     document.getElementById("trivia-signin").focus();
     return;
   }
@@ -4419,6 +4491,8 @@ async function joinSession() {
     switchToJoinedSession(r.json);
     await participantRefresh();
   } else {
+    // A room that admits a typed name refused it (or the lack of it): without an account, the field has to be there to fix it.
+    if (/name/i.test(r.json?.error || "") && !lockedAccountName) askForName();
     renderNotice(classifyError(r));
   }
 }
@@ -4441,7 +4515,8 @@ async function joinNextSession() {
     switchToJoinedSession(r.json);
     await participantRefresh();
   } else {
-    renderNotice(classifyError(r));
+    // Signed out since the last game: say what is missing (the menu signs in without leaving the room).
+    renderNotice(ACCOUNT_ROOM_CODES.includes(r.json?.code) ? await accountNeededNotice() : classifyError(r));
   }
 }
 
@@ -4538,8 +4613,18 @@ let linkedHostView = false;
 initGamingAuthPrefill();
 if (typeof UrbanoAuth !== "undefined") {
   UrbanoAuth.attachSignInButton(document.getElementById("trivia-signin"), document.getElementById("trivia-signin-status"));
+  // The window is built beside its button, inside a box that is hidden once signed in, on a join screen that is hidden while a
+  // Poker chair is chosen. It goes to the end of the page, so that it opens from anywhere (host.html keeps it out of its box too).
+  for (const part of document.getElementById("trivia-account-entry").querySelectorAll("[data-urbano-signin-panel], [data-urbano-signin-backdrop]")) {
+    document.body.appendChild(part);
+  }
   UrbanoAuth.onIdentityReset(() => { gamingAccessToken = null; lockAccountName(null); });
   UrbanoAuth.onIdentityChange(initGamingAuthPrefill);
+  UrbanoAuth.onIdentityChange((state) => {
+    if (!joinAskedForAccount || !state || state.status !== "authenticated") return;
+    joinAskedForAccount = false;
+    renderNotice(null);
+  });
   // Whoever signs in (or out) while choosing a seat sees the table's note change at once: who they would sit as.
   UrbanoAuth.onIdentityChange(() => {
     const open = openSeatChoice;

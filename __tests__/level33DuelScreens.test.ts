@@ -53,7 +53,7 @@ async function phone(room: ReturnType<typeof duelRoom>, who: number) {
     await settle();
   };
   // the explanations that come before the duel are read first
-  for (let i = 0; i < 6 && !/Elige el duelo|contra/.test(modal().textContent ?? ""); i += 1) modal().querySelector<HTMLButtonElement>("button")?.click(), await settle();
+  for (let i = 0; i < 6 && !/Elegí el duelo|contra/.test(modal().textContent ?? ""); i += 1) modal().querySelector<HTMLButtonElement>("button")?.click(), await settle();
   return { doc, press, text: () => modal().textContent ?? "" };
 }
 
@@ -62,7 +62,7 @@ const game = (room: ReturnType<typeof duelRoom>): Game => room.store.get(room.co
 describe("the duel screens", () => {
   it("lets the player in turn pick from the menu, with the drink only in rooms with alcohol", async () => {
     const host = await phone(duelRoom(), 0);
-    for (const label of ["Cultura general", "Honduras", "Fútbol", "Cine y música", "Matemáticas", "Para el reloj", "Trago más rápido"]) {
+    for (const label of ["Cultura general", "Honduras", "Fútbol", "Cine y música", "Matemáticas", "Pará el reloj", "Trago más rápido"]) {
       expect(host.text(), label).toContain(label);
     }
     const dry = await phone(duelRoom(false), 0);
@@ -72,7 +72,7 @@ describe("the duel screens", () => {
   it("runs the stopwatch duel on screen", async () => {
     const room = duelRoom();
     const host = await phone(room, 0);
-    await host.press("Para el reloj");
+    await host.press("Pará el reloj");
     expect(host.text()).toContain("Se esconde en el 7");
     await host.press("EMPEZAR");
     await host.press("PARAR");

@@ -60,6 +60,12 @@ const nextConfig = {
         destination: "/halloween-2026.html",
         permanent: false,
       },
+      // Old pages nothing links to any more: a saved address lands on the page that replaced it.
+      { source: "/poker-host.html", destination: "/poker.html", permanent: false },
+      { source: "/poker-table.html", destination: "/poker.html", permanent: false },
+      { source: "/trivia-playtest.html", destination: "/trivia.html", permanent: false },
+      { source: "/quiz-playtest.html", destination: "/", permanent: false },
+      { source: "/race.html", destination: "/", permanent: false },
     ];
   },
   // The redemption station page of the venue: never cached, never indexed, never framed, and it may only load its own script and talk to its own server.

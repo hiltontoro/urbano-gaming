@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import { handleAct, handleClose, handleCreate, handleRead } from "../lib/level33/rehearsal/http";
+import { bearer, testPlayers } from "./helpers/players";
 import { RoomError } from "../lib/level33/rehearsal/room";
 import { InMemoryLevel33RoomRepository } from "../lib/level33/rooms/inMemoryRepository";
 import type { Level33RoomRepository } from "../lib/level33/rooms/repository";
@@ -185,9 +186,9 @@ describe("the routes of a room that can be closed", () => {
   it("says which room is still open, lets its opener close it, and is inert when switched off", async () => {
     try {
       process.env.LEVEL33_REHEARSAL = "1";
-      const headers = { "x-level33-owner": owner() };
-      const made = (await (await handleCreate(request({ name: "Hix" }, headers))).json()) as { code: string; token: string };
-      const again = await handleCreate(request({ name: "Hix" }, headers));
+      const headers = { "x-level33-owner": owner(), authorization: bearer("Hix") };
+      const made = (await (await handleCreate(request({}, headers), NOW, testPlayers)).json()) as { code: string; token: string };
+      const again = await handleCreate(request({}, headers), NOW, testPlayers);
       expect([again.status, await again.json()]).toEqual([409, { error: "ALREADY_OPEN", room: made.code }]);
       const mine = { "x-level33-token": made.token };
       expect((await handleClose(request({}, {}), made.code)).status).toBe(401);
