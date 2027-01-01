@@ -1734,9 +1734,11 @@ describe("no public surface", () => {
         "next/server": ["NextResponse"],
         "./httpAuth": ["getSupabaseCredentials", "requireCompetitionsSchemaReady", "requireGamingMember"],
         "./db/supabaseLifetimeTeamsRepository": ["SupabaseLifetimeTeamsRepository"],
+        // the administration account runs tournaments and joins no team (Founder, 2027-01-01)
+        "../organizers/build": ["OPERATOR_DOES_NOT_PLAY", "operatorMayNotPlay"],
         "./lifetimeTeams": ["LifetimeProblem", "LifetimeTeamError", "checkLifetimeTeamName", "createLifetimeTeam", "disbandLifetimeTeam", "normalizeLifetimeTeamName", "requireUuid"],
       });
-      expect([...code.matchAll(/^import\b/gm)], "no other form of import (default, namespace, side-effect, type-only statement)").toHaveLength(4);
+      expect([...code.matchAll(/^import\b/gm)], "no other form of import (default, namespace, side-effect, type-only statement)").toHaveLength(5);
       expect(code).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
     });
 
@@ -1839,9 +1841,11 @@ describe("no public surface", () => {
         "next/server": ["NextResponse"],
         "./httpAuth": ["getSupabaseCredentials", "requireCompetitionsSchemaReady", "requireGamingMember"],
         "./db/supabaseLifetimeTeamsRepository": ["SupabaseLifetimeTeamsRepository"],
+        // the administration account runs tournaments and joins no team (Founder, 2027-01-01)
+        "../organizers/build": ["OPERATOR_DOES_NOT_PLAY", "operatorMayNotPlay"],
         "./lifetimeTeams": [...ALLOWED.filter((n) => n !== "requireUuid"), "LifetimeTeamError", "requireUuid"].sort(),
       });
-      expect([...code.matchAll(/^import\b/gm)], "no other form of import (default, namespace, side-effect, type-only statement)").toHaveLength(4);
+      expect([...code.matchAll(/^import\b/gm)], "no other form of import (default, namespace, side-effect, type-only statement)").toHaveLength(5);
       expect(code).not.toMatch(/\bimport\s*\(|\brequire\s*\(/);
     });
 

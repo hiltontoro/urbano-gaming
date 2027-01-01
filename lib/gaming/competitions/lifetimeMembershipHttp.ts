@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { getSupabaseCredentials, requireCompetitionsSchemaReady, requireGamingMember } from "./httpAuth";
 import { SupabaseLifetimeTeamsRepository } from "./db/supabaseLifetimeTeamsRepository";
+import { OPERATOR_DOES_NOT_PLAY, operatorMayNotPlay } from "../organizers/build";
 import {
   LifetimeTeamError, decideLifetimeLeadership, decideLifetimeMembership, endLifetimeLeadership, endLifetimeMembership, findLifetimeTeamByJoinCode, listPendingLifetimeOffers,
   offerLifetimeLeadership, parseOfferDecision, parseOfferKind, proposeLifetimeMembership, requireUuid, withdrawLifetimeOffer, type LifetimeProblem,
@@ -183,6 +184,7 @@ export async function handleProposeMembership(request: Request, lifetimeTeamId: 
     const read = await readBody(request, SUBJECT_BODY);
     if ("response" in read) return read.response;
     const subject = requireUuid(read.body.gamingMemberId);
+    if ((await operatorMayNotPlay(credentials, actor)) || (await operatorMayNotPlay(credentials, subject))) return respond({ error: OPERATOR_DOES_NOT_PLAY }, 403);
     const offer = await proposeLifetimeMembership(repositoryFor(credentials), team, actor, subject);
     return respond({ membership: { lifetimeTeamMembershipId: offer.lifetimeTeamMembershipId, status: offer.status, initiatedBySide: offer.initiatedBySide, expiresAt: offer.expiresAt } }, 201);
   });
@@ -195,6 +197,7 @@ export async function handleDecideMembership(request: Request, membershipId: unk
     const read = await readBody(request, DECISION_BODY);
     if ("response" in read) return read.response;
     const decision = parseOfferDecision(read.body.decision);
+    if (decision === "ACCEPT" && (await operatorMayNotPlay(credentials, actor))) return respond({ error: OPERATOR_DOES_NOT_PLAY }, 403);
     const answered = await decideLifetimeMembership(repositoryFor(credentials), offer, actor, decision);
     return respond({ membership: { lifetimeTeamMembershipId: answered.lifetimeTeamMembershipId, status: answered.status, joinedAt: answered.joinedAt } }, 200);
   });
@@ -248,6 +251,7 @@ export async function handleDecideLeadership(request: Request, leadershipId: unk
     const read = await readBody(request, DECISION_BODY);
     if ("response" in read) return read.response;
     const decision = parseOfferDecision(read.body.decision);
+    if (decision === "ACCEPT" && (await operatorMayNotPlay(credentials, actor))) return respond({ error: OPERATOR_DOES_NOT_PLAY }, 403);
     const answered = await decideLifetimeLeadership(repositoryFor(credentials), offer, actor, decision);
     return respond({ leadership: { lifetimeTeamLeadershipId: answered.lifetimeTeamLeadershipId, status: answered.status, startedAt: answered.startedAt } }, 200);
   });
