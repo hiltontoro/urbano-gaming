@@ -74,7 +74,7 @@
       if (!answer || mine !== seq) return;
       const body = answer.status === 200 ? answer.body : null;
       if (!body || !Array.isArray(body.venues) || !Array.isArray(body.matches)) {
-        status.textContent = (after ? after + " " : "") + "No se pudo cargar. Usa «Actualizar».";
+        status.textContent = (after ? after + " " : "") + "No se pudo cargar. Usá «Actualizar».";
         return;
       }
       data = body;
@@ -91,7 +91,7 @@
         if (onDone) onDone();
         return load(done);
       }
-      const reason = answer.body && typeof answer.body.error === "string" ? answer.body.error : "No se pudo confirmar. Usa «Actualizar» antes de repetirlo.";
+      const reason = answer.body && typeof answer.body.error === "string" ? answer.body.error : "No se pudo confirmar. Usá «Actualizar» antes de repetirlo.";
       status.textContent = reason;
       status.focus();
     }
@@ -122,7 +122,7 @@
       const grant = node("button", "Dar acceso", { type: "button", id: "canjes-grant" });
       grant.addEventListener("click", () => {
         const value = email.input.value.trim();
-        if (!value) return void (status.textContent = "Escribe el correo.");
+        if (!value) return void (status.textContent = "Escribí el correo.");
         if (!root.confirm("¿Dar a " + value + " acceso a los canjes de " + venue.name + "?")) return;
         save({ action: "grant", venueId: venue.venueId, email: value }, "Acceso dado.");
       });
@@ -139,7 +139,7 @@
       const { inputs, parts } = labelInputs("canjes-default", venue.defaults, 3);
       const button = node("button", "Guardar premios habituales", { type: "button", id: "canjes-defaults" });
       button.addEventListener("click", () => save({ action: "defaults", venueId: venue.venueId, labels: inputs.map((i) => i.value) }, "Premios habituales guardados."));
-      return block("Premios habituales", "Se copian a cada partido donde agregues el comercio.", ...parts, row(button));
+      return block("Premios habituales", "Se copian a cada partido donde agregués el comercio.", ...parts, row(button));
     }
 
     function matchCard(match) {
@@ -199,7 +199,7 @@
       const venue = data.venues.find((v) => v.venueId === chosen);
       open.setAttribute("href", "/canjes.html" + (venue ? "?comercio=" + encodeURIComponent(venue.venueId) : ""));
       drawStats(venue);
-      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Créalo en Score, al elegir un partido.", { class: "muted" }));
+      if (!venue) return void detail.replaceChildren(node("p", "Todavía no hay comercios. Crealo en Score, al elegir un partido.", { class: "muted" }));
       detail.replaceChildren(wrap("div", "cj-grid", staffSection(venue), defaultsSection(venue), matchSection(venue)));
     }
 
@@ -220,17 +220,17 @@
     let seq = 0;
 
     const name = field("canjes-name", "Nombre del comercio", { maxlength: "80" });
-    const where = field("canjes-where", "Ubicación", { maxlength: "600", placeholder: "Pega el enlace de Google Maps o las coordenadas" });
+    const where = field("canjes-where", "Ubicación", { maxlength: "600", placeholder: "Pegá el enlace de Google Maps o las coordenadas" });
     const radius = field("canjes-radius", "Distancia máxima para participar (metros)", { inputmode: "numeric" });
     radius.input.value = "150";
     const here = node("button", "Usar mi ubicación", { type: "button" });
     here.addEventListener("click", () => {
-      if (!navigator.geolocation) return void (status.textContent = "Este equipo no da ubicación: escríbela.");
+      if (!navigator.geolocation) return void (status.textContent = "Este equipo no da ubicación: escribila.");
       navigator.geolocation.getCurrentPosition(
         (position) => {
           where.input.value = position.coords.latitude + ", " + position.coords.longitude;
         },
-        () => (status.textContent = "No se pudo leer la ubicación: escríbela.")
+        () => (status.textContent = "No se pudo leer la ubicación: escribila.")
       );
     });
     const create = node("button", "Crear comercio", { type: "button", id: "canjes-create" });
@@ -238,9 +238,9 @@
       const place = readPlace(where.input.value);
       const meters = Number(radius.input.value.trim().replace(",", "."));
       const label = name.input.value.trim();
-      if (!label || !(meters > 0)) return void (status.textContent = "Escribe el nombre y la distancia.");
+      if (!label || !(meters > 0)) return void (status.textContent = "Escribí el nombre y la distancia.");
       if (!place) {
-        return void (status.textContent = "No entendí la ubicación. En Google Maps mantén presionado el lugar, copia los dos números y pégalos aquí.");
+        return void (status.textContent = "No entendí la ubicación. En Google Maps mantené presionado el lugar, copiá los dos números y pegalos aquí.");
       }
       save({ action: "create_venue", name: label, latitude: place.latitude, longitude: place.longitude, radiusMeters: meters }, "Comercio creado.", () => {
         name.input.value = where.input.value = "";
@@ -286,7 +286,7 @@
         if (onDone) onDone();
         return load(done);
       }
-      status.textContent = answer.body && typeof answer.body.error === "string" ? answer.body.error : "No se pudo confirmar. Revisa antes de repetirlo.";
+      status.textContent = answer.body && typeof answer.body.error === "string" ? answer.body.error : "No se pudo confirmar. Revisá antes de repetirlo.";
       status.focus();
     }
 
@@ -318,7 +318,7 @@
       const open = data.matches.some((m) => m.matchId === matchId);
       list.replaceChildren(...(open ? data.venues.map(venueRow) : []));
       if (!open) status.textContent = "Este partido ya empezó o no admite comercios.";
-      else if (!data.venues.length) status.textContent = "Todavía no hay comercios. Crea el primero abajo.";
+      else if (!data.venues.length) status.textContent = "Todavía no hay comercios. Creá el primero abajo.";
     }
 
     return {

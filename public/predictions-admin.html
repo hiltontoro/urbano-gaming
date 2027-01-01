@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="es">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -86,7 +86,7 @@
 
 <h1>URBANO Score — Administración</h1>
 <div class="row">
-  <button id="btn-signin" style="visibility:hidden">Sign in</button>
+  <button id="btn-signin" style="visibility:hidden">Iniciar sesión</button>
   <span class="msg" id="auth-status"></span>
 </div>
 
@@ -112,116 +112,118 @@
     <span class="msg" id="fixture-view-note" role="status"></span>
   </div>
 
-  <h2>Teams &amp; Rosters</h2>
+  <h2>Equipos y planteles</h2>
   <div class="row" data-requires="OPERATIONAL">
-    <input id="t-name" placeholder="Team name" />
-    <select id="t-sport" aria-label="Sport"><option value="SOCCER">Football</option><option value="BASKETBALL">Basketball (NBA)</option></select>
-    <button id="btn-create-team">Create Team</button>
+    <input id="t-name" placeholder="Nombre del equipo" />
+    <select id="t-sport" aria-label="Deporte"><option value="SOCCER">Fútbol</option><option value="BASKETBALL">Básquetbol (NBA)</option></select>
+    <button id="btn-create-team">Crear equipo</button>
   </div>
   <p class="msg" id="msg-team"></p>
   <div class="row" data-requires="OPERATIONAL">
     <select id="p-team"></select>
-    <input id="p-name" placeholder="Player name" />
-    <button id="btn-create-player">Add Player</button>
+    <input id="p-name" placeholder="Nombre del jugador" />
+    <button id="btn-create-player">Agregar jugador</button>
   </div>
   <p class="msg" id="msg-player"></p>
   <div class="roster-paste" data-requires="OPERATIONAL">
-    <label for="p-bulk">Add many players to the team selected above: one name per line. Shirt numbers such as "10." or "10 -" are removed. Up to 60 names per paste; names already on the roster are skipped.</label>
+    <label for="p-bulk">Agregá varios jugadores al equipo elegido arriba: un nombre por línea. Se quitan los números de camiseta como «10.» o «10 -». Hasta 60 nombres cada vez; los que ya están en el plantel se saltan.</label>
     <textarea id="p-bulk" placeholder="Lionel Messi&#10;10. Kylian Mbappé&#10;7 - Cristiano Ronaldo"></textarea>
     <div class="row">
-      <button id="btn-create-players">Add Players</button>
+      <button id="btn-create-players">Agregar jugadores</button>
     </div>
     <p class="msg multiline" id="msg-bulk" role="status"></p>
   </div>
-  <div class="table-wrap"><table id="table-roster"><thead><tr><th>Team</th><th>Player</th><th>Active</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="table-wrap"><table id="table-roster"><thead><tr><th>Equipo</th><th>Jugador</th><th>Activo</th><th></th></tr></thead><tbody></tbody></table></div>
 
-  <h2>Matches</h2>
+  <h2>Partidos</h2>
   <div class="row" data-requires="OPERATIONAL">
     <select id="m-home"></select>
     <select id="m-away"></select>
-    <input id="m-competition" placeholder="Competition" />
+    <input id="m-competition" placeholder="Competencia" />
     <input id="m-kickoff" type="datetime-local" />
-    <button id="btn-create-match">Create Match</button>
+    <button id="btn-create-match">Crear partido</button>
   </div>
   <p class="msg" id="msg-match"></p>
-  <p class="msg" id="classification-help">Predictions open for a match only when it is classified (Official for a real match, Trial / test run for a rehearsal) AND it has an enabled venue activation (see Venue Activations below). This page sets only Official or Trial / test run; the classification locks as soon as a prediction or a result exists for the match.</p>
-  <div class="table-wrap"><table id="table-matches" class="stack"><thead><tr><th>Teams</th><th>Kickoff</th><th>Status</th><th>Classification</th><th></th></tr></thead><tbody></tbody></table></div>
+  <p class="msg" id="classification-help">Un partido recibe pronósticos solo cuando tiene clasificación (Oficial si es un partido real, Prueba / ensayo si es de práctica) Y además tiene una activación de sede habilitada (mirá «Activaciones de sedes» más abajo). Esta página solo define Oficial o Prueba / ensayo; la clasificación queda fija apenas hay un pronóstico o un resultado del partido.</p>
+  <div class="table-wrap"><table id="table-matches" class="stack"><thead><tr><th>Equipos</th><th>Inicio</th><th>Estado</th><th>Clasificación</th><th></th></tr></thead><tbody></tbody></table></div>
 
-  <h2>Venues</h2>
+  <h2>Sedes</h2>
   <div class="row" data-requires="OPERATIONAL">
-    <input id="v-name" placeholder="Venue name" />
-    <input id="v-lat" placeholder="Latitude" type="number" step="0.000001" />
-    <input id="v-lng" placeholder="Longitude" type="number" step="0.000001" />
-    <input id="v-radius" placeholder="Radius (m)" type="number" />
-    <button id="btn-create-venue">Create Venue</button>
+    <input id="v-name" placeholder="Nombre de la sede" />
+    <input id="v-lat" placeholder="Latitud" type="number" step="0.000001" />
+    <input id="v-lng" placeholder="Longitud" type="number" step="0.000001" />
+    <input id="v-radius" placeholder="Radio (m)" type="number" />
+    <button id="btn-create-venue">Crear sede</button>
   </div>
   <p class="msg" id="msg-venue"></p>
-  <div class="table-wrap"><table id="table-venues"><thead><tr><th>Name</th><th>Lat/Lng</th><th>Radius</th></tr></thead><tbody></tbody></table></div>
+  <div class="table-wrap"><table id="table-venues"><thead><tr><th>Nombre</th><th>Latitud, longitud</th><th>Radio</th></tr></thead><tbody></tbody></table></div>
 
-  <h2>Venue Activations</h2>
+  <h2>Activaciones de sedes</h2>
   <div class="row" data-requires="OPERATIONAL">
     <select id="a-match"></select>
     <select id="a-venue"></select>
-    <button id="btn-create-activation">Activate</button>
+    <button id="btn-create-activation">Activar</button>
   </div>
   <p class="msg" id="msg-activation"></p>
-  <div class="table-wrap"><table id="table-activations"><thead><tr><th>Match</th><th>Venue</th><th>Enabled</th><th>Prize tiers</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="table-wrap"><table id="table-activations"><thead><tr><th>Partido</th><th>Sede</th><th>Habilitada</th><th>Premios</th><th></th></tr></thead><tbody></tbody></table></div>
   <div class="row" data-requires="OPERATIONAL">
     <select id="pt-activation"></select>
     <select id="pt-count"><option value="1">1/4</option><option value="2">2/4</option><option value="3">3/4</option><option value="4">4/4</option></select>
-    <select id="pt-level" hidden><option value="1">Level 1 · Easy (scoreline)</option><option value="2">Level 2 · Medium (first team)</option><option value="3">Level 3 · Hard (goalscorer)</option><option value="4">Level 4 · Legendary (goal minute)</option></select>
-    <input id="pt-label" placeholder="Prize label" />
-    <button id="btn-create-tier">Add Prize Tier</button>
+    <select id="pt-level" hidden><option value="1">Nivel 1 · Fácil (marcador)</option><option value="2">Nivel 2 · Mediana (primer equipo)</option><option value="3">Nivel 3 · Difícil (goleador)</option><option value="4">Nivel 4 · Legendaria (minuto de gol)</option></select>
+    <input id="pt-label" placeholder="Nombre del premio" />
+    <button id="btn-create-tier">Agregar premio</button>
   </div>
   <p class="msg" id="msg-tier"></p>
-  <p class="msg" id="note-tier" hidden>Progressive match: members attempt Easy first, then Medium, Hard and Legendary, and can send after completing any level. A venue offers a consecutive set of levels starting at Level 1 (Easy; Easy + Medium; Easy + Medium + Hard; or all four): with no prizes, or with a gap, it takes no participations. A member wins only the prize of the highest level reached. From the first prediction at a venue its levels, labels and highest level can no longer change.</p>
+  <p class="msg" id="note-tier" hidden>Partido por niveles: la persona intenta primero Fácil, después Mediana, Difícil y Legendaria, y puede enviar al completar cualquiera. Una sede ofrece niveles seguidos desde el Nivel 1 (Fácil; Fácil + Mediana; Fácil + Mediana + Difícil; o los cuatro): sin premios, o con un salto, no recibe participaciones. Cada persona gana solo el premio del nivel más alto que acierte. Desde el primer pronóstico en una sede ya no se pueden cambiar sus niveles, los nombres de los premios ni el nivel máximo.</p>
 
-  <h2>Result</h2>
+  <h2>Resultado</h2>
   <div class="row">
     <select id="r-match"></select>
-    <button id="btn-load-result">Load</button>
+    <button id="btn-load-result">Cargar</button>
   </div>
   <p class="msg" id="result-state" role="status"></p>
   <div id="result-editor" data-edit-requires="OPERATIONAL">
   <div class="row">
-    <input id="r-home" placeholder="Home score" type="number" min="0" />
-    <input id="r-away" placeholder="Away score" type="number" min="0" />
+    <input id="r-home" placeholder="Marcador local" type="number" min="0" />
+    <input id="r-away" placeholder="Marcador visitante" type="number" min="0" />
   </div>
-  <p class="msg">The score is the score after 90 minutes plus stoppage time. Goal events — select the scoring Player (own goals still select the Player who touched it last; the credited Team is derived automatically). Goals after minute 90 (extra time, penalties) are kept as evidence but do not count toward the score or toward any prediction.</p>
+  <p class="msg">El marcador es el de los 90 minutos más el tiempo agregado. Goles: elegí al jugador que anotó (en un autogol, el último que tocó la pelota; el equipo que suma se calcula solo). Los goles después del minuto 90 (prórroga, penales) quedan como registro, pero no cuentan para el marcador ni para ningún pronóstico.</p>
   <div id="r-events-list"></div>
   <div class="row">
-    <button id="btn-add-goal-event" type="button" class="secondary">Add Goal Event</button>
+    <button id="btn-add-goal-event" type="button" class="secondary">Agregar gol</button>
   </div>
   <p class="msg" id="r-tally" role="status"></p>
   <div class="row">
-    <input id="r-reason" type="text" maxlength="300" placeholder="Reason (needed for corrections)" aria-label="Reason for correcting a finalized result" />
+    <input id="r-reason" type="text" maxlength="300" placeholder="Motivo (obligatorio para corregir)" aria-label="Motivo para corregir un resultado finalizado" />
   </div>
   </div>
   <div class="row">
-    <button id="btn-save-draft" data-requires="OPERATIONAL">Save Draft</button>
-    <button id="btn-finalize" class="secondary" data-requires="CONSEQUENTIAL_FINALIZER">Finalize</button>
-    <button id="btn-check-finalize" class="secondary" type="button" hidden>Check result status</button>
+    <button id="btn-save-draft" data-requires="OPERATIONAL">Guardar borrador</button>
+    <button id="btn-finalize" class="secondary" data-requires="CONSEQUENTIAL_FINALIZER">Finalizar</button>
+    <button id="btn-check-finalize" class="secondary" type="button" hidden>Revisar estado del resultado</button>
   </div>
   <p class="msg" id="msg-result"></p>
 
-  <h2>Prizes</h2>
+  <h2>Premios</h2>
   <div class="row">
     <select id="q-activation"></select>
-    <button id="btn-load-qualifications">Load Qualifications</button>
+    <button id="btn-load-qualifications">Cargar ganadores</button>
   </div>
   <p class="msg" id="prizes-heading"></p>
   <p class="msg" id="prizes-summary"></p>
   <div class="row">
-    <input id="q-filter" type="search" placeholder="Find a winner by name or member ID" aria-label="Find a winner by name or member ID" autocomplete="off" />
+    <input id="q-filter" type="search" placeholder="Buscá un ganador por nombre o ID de miembro" aria-label="Buscá un ganador por nombre o ID de miembro" autocomplete="off" />
   </div>
   <div class="row" data-requires="CONSEQUENTIAL_FINALIZER">
-    <input id="q-release-reason" type="text" maxlength="300" placeholder="Reason for releasing a prize on hold" aria-label="Reason for releasing a prize on hold" />
+    <input id="q-release-reason" type="text" maxlength="300" placeholder="Motivo para liberar un premio en revisión" aria-label="Motivo para liberar un premio en revisión" />
   </div>
   <p class="msg" id="msg-prizes" role="status"></p>
-  <div class="table-wrap"><table id="table-qualifications" class="stack"><thead><tr><th>Player</th><th>Prize</th><th>Status</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="table-wrap"><table id="table-qualifications" class="stack"><thead><tr><th>Ganador</th><th>Premio</th><th>Estado</th><th></th></tr></thead><tbody></tbody></table></div>
 
 </section>
 
+<!-- The sign-in window and its button in Spanish, like the rest of the portals. -->
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>
 <script>
 // This portal only LETS AN EXISTING ACCOUNT IN. Its sign-in panel offers no way to open an account and never makes an account or a
@@ -283,7 +285,7 @@ function h(tag, attrs, ...children) {
 
 function shortId(id) {
   const text = typeof id === "string" ? id.trim() : "";
-  return text ? text.slice(0, 8) : "unknown";
+  return text ? text.slice(0, 8) : "desconocido";
 }
 
 function teamNameById(teamId) {
@@ -302,7 +304,7 @@ function playerNameById(playerId) {
     const found = (cachedRosters[teamId] || []).find((p) => p.playerId === playerId);
     if (found) return found.name;
   }
-  return "player " + shortId(playerId);
+  return "jugador " + shortId(playerId);
 }
 
 // A request that is given a timeout is aborted when it stalls, so it ends through the caller's ordinary failure path instead of
@@ -356,12 +358,12 @@ function describeRequestFailure(err) {
     return {
       sent: false,
       text: err.tokenTimeout
-        ? "The sign-in did not answer in time, so nothing was sent."
-        : "The request could not be signed (the sign-in failed), so nothing was sent.",
+        ? "El inicio de sesión no respondió a tiempo, así que no se envió nada."
+        : "No se pudo firmar la solicitud (falló el inicio de sesión), así que no se envió nada.",
     };
   }
-  if (err && err.name === "AbortError") return { sent: true, text: "The server did not answer in time." };
-  return { sent: true, text: "The connection failed." };
+  if (err && err.name === "AbortError") return { sent: true, text: "El servidor no respondió a tiempo." };
+  return { sent: true, text: "Falló la conexión." };
 }
 
 function setNodeMsg(elm, text, kind) {
@@ -374,18 +376,126 @@ function setMsg(id, text, kind) {
   setNodeMsg(document.getElementById(id), text, kind);
 }
 
-function serverMessage(res) {
+// The server answers in English (that is its contract, and it stays that way). The refusals this screen can meet are shown in
+// Spanish; any other text is shown exactly as the server sent it.
+const SERVER_MESSAGES_ES = {
+  "Server misconfiguration: Supabase credentials not set.": "El servidor no está bien configurado: faltan las credenciales de Supabase.",
+  "Request body must be valid JSON.": "El servidor no entendió la solicitud (JSON no válido).",
+  "A valid Authorization header for an authenticated Gaming Member is required.": "Hace falta iniciar sesión con una cuenta de URBANO Gaming.",
+  "Insufficient platform authority.": "Tu cuenta no tiene el permiso necesario.",
+  "This account has no administrative access.": "Esta cuenta no tiene acceso administrativo.",
+  "Invalid team payload.": "Datos del equipo no válidos.",
+  "Invalid player payload.": "Datos del jugador no válidos.",
+  "Invalid match payload.": "Datos del partido no válidos.",
+  "Unknown prediction contract.": "Tipo de pronóstico desconocido.",
+  "Invalid venue payload.": "Datos de la sede no válidos.",
+  "Invalid venue activation payload.": "Datos de la activación no válidos.",
+  "Invalid prize tier payload.": "Datos del premio no válidos.",
+  "Invalid result payload.": "Datos del resultado no válidos.",
+  "Invalid payload.": "Datos no válidos.",
+  "activityClassification is required and must be a string.": "Falta la clasificación.",
+  "saveBase is required: send the saveBase returned when you loaded this result.": "Para guardar hace falta cargar el resultado de nuevo.",
+  "matchResultId and contentDigest are required: load and review the result, then finalize it.": "Falta revisar el resultado: cargalo, revisalo y después finalizalo.",
+  "Failed to create venue activation.": "No se pudo crear la activación.",
+  "Failed to create prize tier.": "No se pudo agregar el premio.",
+  "Failed to declare Activity Classification.": "No se pudo definir la clasificación.",
+  "Failed to load the result.": "No se pudo cargar el resultado.",
+  "Failed to save draft result.": "No se pudo guardar el borrador.",
+  "Failed to finalize result.": "No se pudo finalizar el resultado.",
+  "Failed to redeem prize qualification.": "No se pudo marcar el premio como entregado.",
+  "An NBA game cannot end tied.": "Un partido de la NBA no puede terminar empatado.",
+  "Points must be whole numbers, zero or more.": "Los puntos tienen que ser números enteros, de 0 en adelante.",
+  "Failed to release the prize hold.": "No se pudo liberar el premio.",
+  "No match exists for this id.": "No existe ese partido.",
+  "This match has been cancelled.": "Este partido está cancelado.",
+  "No venue activation exists for this id.": "No existe esa activación de sede.",
+  "This venue activation is not for the supplied match.": "Esa activación de sede no es de este partido.",
+  "This venue activation is not currently enabled.": "Esa activación de sede no está habilitada.",
+  "Both teams must play the sport of this match.": "Los dos equipos tienen que jugar el deporte de este partido.",
+  "This match already has Prediction or Result evidence and its Activity Classification cannot change.": "Este partido ya tiene pronósticos o un resultado, así que su clasificación no puede cambiar.",
+  "This venue's prizes can no longer change: participants have already accepted this offer.": "Los premios de esta sede ya no se pueden cambiar: hay participantes que aceptaron esta oferta.",
+  "A prize tier of this match must use the key its prediction contract defines.": "El premio tiene que usar el nivel o los aciertos que define este partido.",
+  "Prize tier ladder level must be a whole number from 1 to 4.": "El nivel del premio va de 1 a 4.",
+  "Prize tier dimension count must be between 1 and 4.": "Los aciertos del premio van de 1 a 4.",
+  "No draft result exists for this id.": "No existe ese borrador de resultado.",
+  "An un-finalized draft result already exists for this match.": "Este partido ya tiene un borrador sin finalizar.",
+  "This result does not supersede a prior finalized result.": "Este resultado no reemplaza a uno finalizado antes.",
+  "The result being corrected is not itself finalized.": "El resultado que se corrige no está finalizado.",
+  "This match has no finalized result to correct yet.": "Este partido todavía no tiene un resultado finalizado para corregir.",
+  "The current finalized result already has a correction in progress.": "El resultado finalizado ya tiene una corrección en curso.",
+  "This result corrects a prior finalized result and must be finalized as a correction.": "Este resultado corrige uno ya finalizado: hay que finalizarlo como corrección.",
+  "A finalized result and its goal evidence cannot be changed.": "Un resultado finalizado y sus goles no se pueden cambiar.",
+  "The digest of the reviewed result content is required.": "Falta revisar el resultado antes de finalizarlo.",
+  "The result changed since it was reviewed. Load it and review it again.": "El resultado cambió desde que lo revisaste. Cargalo y revisalo de nuevo.",
+  "The save base from your last load of this result is required to save.": "Para guardar hace falta cargar el resultado de nuevo.",
+  "The result changed since you loaded it (it was saved, finalized or corrected). Reload before saving.": "El resultado cambió desde que lo cargaste (se guardó, finalizó o corrigió). Cargalo de nuevo antes de guardar.",
+  "The result changed while it was loading. Try again.": "El resultado cambió mientras se cargaba. Probá de nuevo.",
+  "This action requires a reason.": "Esta acción necesita un motivo.",
+  "Scores must be non-negative whole numbers.": "Los marcadores tienen que ser números enteros, de 0 en adelante.",
+  "Official goal events are malformed.": "Los goles no están bien cargados.",
+  "A goal event minute must be a whole minute from 1 to 120, and a stoppage offset is only valid at minute 45, 90, 105 or 120.": "El minuto de un gol va del 1 al 120, y el tiempo agregado solo vale en los minutos 45, 90, 105 o 120.",
+  "An official goal event's stoppage offset is only valid when the regulation minute is a period boundary (45, 90, 105, or 120).": "El tiempo agregado solo vale en los minutos 45, 90, 105 o 120.",
+  "Every goal scorer must be a player on one of this match's two teams.": "Cada goleador tiene que ser de uno de los dos equipos del partido.",
+  "The regulation-time goal events do not add up to the score. Own goals count for the opposing team; goals after minute 90 are not part of the score.": "Los goles de tiempo reglamentario no suman el marcador. Un autogol cuenta para el otro equipo; los goles después del minuto 90 no son parte del marcador.",
+  "An NBA game cannot end tied: enter the final score with overtime.": "Un partido de la NBA no puede terminar empatado: poné el marcador final con la prórroga.",
+  "An NBA result has no goal events.": "Un resultado de la NBA no lleva goles.",
+  "Official goal events must be a list.": "Los goles no están bien cargados.",
+  "A finalized NBA result cannot be corrected yet.": "Por ahora un resultado finalizado de la NBA no se puede corregir.",
+  "No qualification exists for this id.": "No existe ese premio ganado.",
+  "This qualification is no longer supported by the current result.": "Este premio ya no corresponde según el resultado actual.",
+  "This prize is on hold until a Consequential Finalizer releases it.": "Este premio está en revisión hasta que un finalizador lo libere.",
+  "An earlier delivery already satisfies this prize; it cannot be delivered again.": "Una entrega anterior ya cubre este premio; no se puede entregar otra vez.",
+  "This prize is not on hold.": "Este premio no está en revisión.",
+  "RAFFLE_ENTRY_NOT_REDEEMABLE: The organizer must verify the draw; an entry is not a prize.": "Es una entrada a la rifa, no un premio: el organizador tiene que verificar el sorteo.",
+};
+const AUTHORITY_CLASS_ES = { OPERATIONAL: "permiso operativo", CONSEQUENTIAL_FINALIZER: "permiso de finalizador", PRODUCT_GOVERNANCE: "permiso de gobierno del producto" };
+const AUTHORITY_ES = { admin: "permiso de administración", operational: AUTHORITY_CLASS_ES.OPERATIONAL, finalizer: AUTHORITY_CLASS_ES.CONSEQUENTIAL_FINALIZER };
+
+// The same refusal arrives capitalised and with a period from the server's own checks, and in lower case without one when the
+// database raises it, so both forms are matched.
+const messageShape = (message) => message.replace(/\.$/, "").toLowerCase();
+const SERVER_MESSAGES_BY_SHAPE = new Map(Object.entries(SERVER_MESSAGES_ES).map(([english, spanish]) => [messageShape(english), spanish]));
+const GOAL_REFUSALS = [
+  [/^regulation-time goal events credit (\d+) home and (\d+) away, but the score is (\d+-\d+)$/, (home, away, score) => `Los goles de tiempo reglamentario dan ${home} al local y ${away} al visitante, pero el marcador es ${score}.`],
+  [/^goal event (\d+) is malformed$/, (n) => `El gol ${n} no está bien cargado.`],
+  [/^goal event (\d+) needs a scorer$/, (n) => `Al gol ${n} le falta el goleador.`],
+  [/^goal event (\d+) has an invalid own-goal flag$/, (n) => `El gol ${n} tiene mal marcado el autogol.`],
+  [/^goal event (\d+) needs a whole minute from 1 to 120$/, (n) => `Al gol ${n} le falta un minuto entero del 1 al 120.`],
+  [/^goal event (\d+) has an invalid stoppage offset$/, (n) => `El gol ${n} tiene un tiempo agregado no válido.`],
+  [/^goal event (\d+) has an invalid minute; stoppage is only valid at minute 45, 90, 105 or 120$/, (n) => `El gol ${n} tiene un minuto no válido: el tiempo agregado solo vale en los minutos 45, 90, 105 o 120.`],
+  [/^goal event (\d+) is not by a player on one of this match's two teams$/, (n) => `El gol ${n} no es de un jugador de los equipos del partido.`],
+];
+
+function spanishServerMessage(message) {
+  const shape = messageShape(message);
+  if (SERVER_MESSAGES_BY_SHAPE.has(shape)) return SERVER_MESSAGES_BY_SHAPE.get(shape);
+  const needs = /^This action requires (OPERATIONAL|CONSEQUENTIAL_FINALIZER|PRODUCT_GOVERNANCE) authority\.$/.exec(message);
+  if (needs) return "Esta acción necesita " + AUTHORITY_CLASS_ES[needs[1]] + ".";
+  for (const [pattern, write] of GOAL_REFUSALS) {
+    const found = pattern.exec(shape);
+    if (found) return write(...found.slice(1));
+  }
+  return message;
+}
+
+// The exact text the server sent, for matching; serverMessage() is what a person reads.
+function rawServerMessage(res) {
   return res && res.json && typeof res.json.error === "string" ? res.json.error.trim() : "";
 }
 
+function serverMessage(res) {
+  return spanishServerMessage(rawServerMessage(res));
+}
+
 function describeFailure(res, fallback, authority) {
-  const message = serverMessage(res);
+  const raw = rawServerMessage(res);
+  const message = spanishServerMessage(raw);
   if (res.status === 401) {
-    return "Not signed in, or the session expired. Sign in with an account that has " + authority + " authority, then try again.";
+    return "No iniciaste sesión o la sesión venció. Iniciá sesión con una cuenta que tenga " + AUTHORITY_ES[authority] + " y probá de nuevo.";
   }
   if (res.status === 403) {
-    if (message && message.toLowerCase().includes(authority + " authority")) return message;
-    return (message ? message + " " : "") + "This action needs " + authority + " authority.";
+    if (raw && raw.toLowerCase().includes(authority + " authority")) return message;
+    return (message ? message + " " : "") + "Esta acción necesita " + AUTHORITY_ES[authority] + ".";
   }
   return message || fallback + " (HTTP " + res.status + ")";
 }
@@ -456,11 +566,11 @@ function setGate(message, detail, actions) {
 }
 
 function describeAuthority(classes) {
-  const held = classes.length ? classes.join(", ") : "none";
+  const held = classes.length ? classes.join(", ") : "ninguno";
   const notes = [];
-  if (!classes.includes("OPERATIONAL")) notes.push("Without OPERATIONAL authority the forms that create or change teams, matches, venues, activations, prize tiers and result drafts are hidden.");
-  if (!classes.includes("CONSEQUENTIAL_FINALIZER")) notes.push("Without CONSEQUENTIAL_FINALIZER authority classification, finalizing results, redeeming prizes and releasing holds are hidden.");
-  return "Authority on this account: " + held + "." + (notes.length ? " " + notes.join(" ") : "");
+  if (!classes.includes("OPERATIONAL")) notes.push("Sin el permiso OPERATIONAL se ocultan los formularios para crear o cambiar equipos, partidos, sedes, activaciones, premios y borradores de resultados.");
+  if (!classes.includes("CONSEQUENTIAL_FINALIZER")) notes.push("Sin el permiso CONSEQUENTIAL_FINALIZER se ocultan la clasificación, la finalización de resultados, la entrega de premios y la liberación de premios en revisión.");
+  return "Permisos de esta cuenta: " + held + "." + (notes.length ? " " + notes.join(" ") : "");
 }
 
 // The one place that decides what is on screen. Leaving ADMIN always clears first (callers do), so nothing of an earlier state survives.
@@ -492,8 +602,8 @@ function renderAccessState(next, classes, options) {
   document.getElementById("authority-note").textContent = "";
   gate.hidden = false;
   if (next === "CHECKING") setGate("Comprobando acceso…", "", []);
-  else if (next === "SIGNED_OUT") setGate("Inicia sesión con una cuenta administrativa.", "", []);
-  else if (next === "NO_ACCESS") setGate("Esta cuenta no tiene acceso administrativo", "This account does not have administrative access.", ["btn-gate-signout", "btn-gate-switch"]);
+  else if (next === "SIGNED_OUT") setGate("Iniciá sesión con una cuenta administrativa.", "", []);
+  else if (next === "NO_ACCESS") setGate("Esta cuenta no tiene acceso administrativo", "Cerrá la sesión o entrá con otra cuenta.", ["btn-gate-signout", "btn-gate-switch"]);
   else setGate("No se pudo comprobar el acceso.", "No se muestra ningún dato ni control hasta confirmarlo.", ["btn-gate-retry", "btn-gate-signout"]);
 }
 
@@ -551,14 +661,14 @@ async function refreshAuthState(options) {
   } catch (err) {
     if (seq !== refreshSeq) return;
     leaveAdmin();
-    statusEl.textContent = "Could not read the sign-in state. Reload the page.";
+    statusEl.textContent = "No se pudo leer el estado de la sesión. Recargá la página.";
     renderAccessState("CHECK_FAILED");
     return;
   }
   if (seq !== refreshSeq) return; // a newer sign-in event has already been handled
   if (!state || state.status === "unauthenticated") {
     leaveAdmin();
-    statusEl.textContent = "Not signed in.";
+    statusEl.textContent = "No iniciaste sesión.";
     renderAccessState("SIGNED_OUT");
     return;
   }
@@ -581,7 +691,7 @@ async function refreshAuthState(options) {
   const probe = await probeAccess();
   if (seq !== refreshSeq) return;
   if (probe.kind === "granted") {
-    statusEl.textContent = "Signed in as " + state.displayName + ".";
+    statusEl.textContent = "Sesión iniciada como " + state.displayName + ".";
     renderAccessState("ADMIN", probe.classes);
     if (!sameConfirmedMember || reload) await loadAll();
   } else if (probe.kind === "denied") {
@@ -590,7 +700,7 @@ async function refreshAuthState(options) {
     renderAccessState("NO_ACCESS");
   } else if (probe.kind === "signed-out") {
     leaveAdmin();
-    statusEl.textContent = "Not signed in.";
+    statusEl.textContent = "No iniciaste sesión.";
     renderAccessState("SIGNED_OUT");
   } else if (sameConfirmedMember) {
     // The same member, confirmed moments ago: keep what is on screen (it may hold the only mark of a redemption whose outcome is unknown),
@@ -619,7 +729,7 @@ function clearLoadError(id) {
 }
 
 function loadFailureNote(hasStaleData) {
-  return hasStaleData ? " The lists below are the last ones loaded and may be out of date." : "";
+  return hasStaleData ? " Las listas de abajo son las últimas que se cargaron y pueden estar desactualizadas." : "";
 }
 
 async function loadTeams() {
@@ -635,10 +745,10 @@ async function loadTeams() {
   try {
     res = await authedFetch("/api/gaming/predictions/admin/teams" + catalogQuery());
   } catch (err) {
-    return fail("Could not load teams. " + describeRequestFailure(err).text);
+    return fail("No se pudieron cargar los equipos. " + describeRequestFailure(err).text);
   }
   if (stale()) return false;
-  if (res.status !== 200 || !res.json || !Array.isArray(res.json.teams)) return fail(describeFailure(res, "Could not load teams.", "admin"));
+  if (res.status !== 200 || !res.json || !Array.isArray(res.json.teams)) return fail(describeFailure(res, "No se pudieron cargar los equipos.", "admin"));
   const teams = res.json.teams;
 
   const rosters = {};
@@ -647,11 +757,11 @@ async function loadTeams() {
     try {
       playersRes = await authedFetch(`/api/gaming/predictions/admin/teams/${t.teamId}/players`);
     } catch (err) {
-      return fail(`Could not load the roster of ${t.name}. ` + describeRequestFailure(err).text);
+      return fail(`No se pudo cargar el plantel de ${t.name}. ` + describeRequestFailure(err).text);
     }
     if (stale()) return false;
     if (playersRes.status !== 200 || !playersRes.json || !Array.isArray(playersRes.json.players)) {
-      return fail(`Could not load the roster of ${t.name}. ` + describeFailure(playersRes, "The server refused.", "admin"));
+      return fail(`No se pudo cargar el plantel de ${t.name}. ` + describeFailure(playersRes, "El servidor lo rechazó.", "admin"));
     }
     rosters[t.teamId] = playersRes.json.players;
   }
@@ -684,7 +794,7 @@ function renderTeams() {
     for (const p of cachedRosters[t.teamId] || []) {
       const toggle = h("button", {
         type: "button",
-        text: p.active ? "Deactivate" : "Activate",
+        text: p.active ? "Desactivar" : "Activar",
         dataset: { togglePlayer: p.playerId, active: String(p.active), requires: "OPERATIONAL" },
       });
       toggle.addEventListener("click", () => guarded("player-toggle:" + p.playerId, toggle, async () => {
@@ -696,45 +806,45 @@ function renderTeams() {
             body: JSON.stringify({ active: !active }),
           });
         } catch (err) {
-          setMsg("msg-player", `Could not ${active ? "deactivate" : "activate"} ${p.name}. ${describeRequestFailure(err).text} Check the roster before trying again.`, "error");
+          setMsg("msg-player", `No se pudo ${active ? "desactivar" : "activar"} a ${p.name}. ${describeRequestFailure(err).text} Revisá el plantel antes de volver a probar.`, "error");
           return;
         }
         if (res.status !== 200) {
-          setMsg("msg-player", describeFailure(res, `Could not ${active ? "deactivate" : "activate"} ${p.name}.`, "operational"), "error");
+          setMsg("msg-player", describeFailure(res, `No se pudo ${active ? "desactivar" : "activar"} a ${p.name}.`, "operational"), "error");
           return;
         }
         setMsg("msg-player", "", "");
         await loadTeams();
       }));
-      tbody.appendChild(h("tr", null, h("td", { text: t.name }), h("td", { text: p.name }), h("td", { text: p.active ? "Yes" : "No" }), h("td", null, toggle)));
+      tbody.appendChild(h("tr", null, h("td", { text: t.name }), h("td", { text: p.name }), h("td", { text: p.active ? "Sí" : "No" }), h("td", null, toggle)));
     }
   }
 }
 
 const CLASSIFICATION_LABELS = {
-  OFFICIAL: "Official",
-  TRAINING: "Trial / test run",
-  CASUAL: "Casual (set outside this page)",
-  RANKED: "Ranked (set outside this page)",
+  OFFICIAL: "Oficial",
+  TRAINING: "Prueba / ensayo",
+  CASUAL: "Casual (se define fuera de esta página)",
+  RANKED: "Clasificatorio (se define fuera de esta página)",
 };
 
 function classificationLabel(value) {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(CLASSIFICATION_LABELS, value)
     ? CLASSIFICATION_LABELS[value]
-    : "Not set - predictions are closed";
+    : "Sin definir: no se reciben pronósticos";
 }
 
-const CLASSIFICATION_SHORT = { OFFICIAL: "Official", TRAINING: "Trial", CASUAL: "Casual", RANKED: "Ranked" };
+const CLASSIFICATION_SHORT = { OFFICIAL: "Oficial", TRAINING: "Prueba", CASUAL: "Casual", RANKED: "Clasificatorio" };
 
 // Names the match by teams, kickoff and classification: a trial and an official
 // match of the same fixture must never look alike in a dropdown.
 function matchLabel(m) {
   const status = m.cancelledAt
-    ? "Cancelled"
+    ? "Cancelado"
     : Object.prototype.hasOwnProperty.call(CLASSIFICATION_SHORT, m.activityClassification)
       ? CLASSIFICATION_SHORT[m.activityClassification]
-      : "Not set";
-  const kickoff = new Date(m.kickoffAt).toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      : "Sin definir";
+  const kickoff = new Date(m.kickoffAt).toLocaleString("es-HN", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   return `${teamNameById(m.homeTeamId)} vs ${teamNameById(m.awayTeamId)} - ${kickoff} - ${status}`;
 }
 
@@ -758,19 +868,19 @@ function buildClassificationCell(m) {
   const current = h("strong", { class: "class-current", text: classificationLabel(m.activityClassification) });
   const select = h(
     "select",
-    { "aria-label": "Match classification", dataset: { classificationFor: m.matchId, requires: "CONSEQUENTIAL_FINALIZER" } },
-    h("option", { value: "OFFICIAL", text: "Official" }),
-    h("option", { value: "TRAINING", text: "Trial / test run" })
+    { "aria-label": "Clasificación del partido", dataset: { classificationFor: m.matchId, requires: "CONSEQUENTIAL_FINALIZER" } },
+    h("option", { value: "OFFICIAL", text: "Oficial" }),
+    h("option", { value: "TRAINING", text: "Prueba / ensayo" })
   );
   select.value = m.activityClassification === "TRAINING" ? "TRAINING" : "OFFICIAL";
-  const save = h("button", { type: "button", class: "secondary", text: "Set", dataset: { classificationSave: m.matchId, requires: "CONSEQUENTIAL_FINALIZER" } });
+  const save = h("button", { type: "button", class: "secondary", text: "Definir", dataset: { classificationSave: m.matchId, requires: "CONSEQUENTIAL_FINALIZER" } });
   const msg = h("div", { class: "msg", role: "status", dataset: { classificationMsg: m.matchId } });
 
   save.addEventListener("click", async () => {
     const requested = select.value;
     save.disabled = true;
     select.disabled = true;
-    setNodeMsg(msg, "Saving…", "");
+    setNodeMsg(msg, "Guardando…", "");
     try {
       const res = await authedFetch(`/api/gaming/predictions/admin/matches/${m.matchId}/activity-classification`, {
         method: "PATCH",
@@ -781,19 +891,19 @@ function buildClassificationCell(m) {
         m.activityClassification = typeof saved === "string" ? saved : requested;
         current.textContent = classificationLabel(m.activityClassification);
         relabelSelects();
-        setNodeMsg(msg, "Saved. Predictions open once this match also has an enabled venue activation.", "success");
+        setNodeMsg(msg, "Guardado. Se reciben pronósticos cuando el partido tenga además una activación de sede habilitada.", "success");
       } else {
-        setNodeMsg(msg, describeFailure(res, "Could not set the classification.", "finalizer"), "error");
+        setNodeMsg(msg, describeFailure(res, "No se pudo definir la clasificación.", "finalizer"), "error");
       }
     } catch (err) {
-      setNodeMsg(msg, "Network error - the classification was not changed.", "error");
+      setNodeMsg(msg, "Error de red: la clasificación no cambió.", "error");
     } finally {
       save.disabled = false;
       select.disabled = false;
     }
   });
 
-  return h("td", { class: "class-cell" }, h("div", null, "Now: ", current), h("div", { class: "row" }, select, save), msg);
+  return h("td", { class: "class-cell" }, h("div", null, "Ahora: ", current), h("div", { class: "row" }, select, save), msg);
 }
 
 async function loadMatches() {
@@ -804,12 +914,12 @@ async function loadMatches() {
   try {
     res = await authedFetch("/api/gaming/predictions/admin/matches" + catalogQuery());
   } catch (err) {
-    if (!stale()) setMsg("msg-match", "Could not load matches. " + describeRequestFailure(err).text + loadFailureNote(cachedMatches.length > 0), "error");
+    if (!stale()) setMsg("msg-match", "No se pudieron cargar los partidos. " + describeRequestFailure(err).text + loadFailureNote(cachedMatches.length > 0), "error");
     return false;
   }
   if (stale()) return false;
   if (res.status !== 200 || !res.json || !Array.isArray(res.json.matches)) {
-    setMsg("msg-match", describeFailure(res, "Could not load matches.", "admin") + loadFailureNote(cachedMatches.length > 0), "error");
+    setMsg("msg-match", describeFailure(res, "No se pudieron cargar los partidos.", "admin") + loadFailureNote(cachedMatches.length > 0), "error");
     return false;
   }
   cachedMatches = res.json.matches;
@@ -821,11 +931,11 @@ async function loadMatches() {
   matchSelects.forEach((s) => (s.innerHTML = ""));
   for (const m of cachedMatches) {
     const label = `${teamNameById(m.homeTeamId)} vs ${teamNameById(m.awayTeamId)}`;
-    const cancelButton = m.cancelledAt ? null : h("button", { type: "button", text: "Cancel", dataset: { cancel: m.matchId, requires: "OPERATIONAL" } });
+    const cancelButton = m.cancelledAt ? null : h("button", { type: "button", text: "Cancelar partido", dataset: { cancel: m.matchId, requires: "OPERATIONAL" } });
     const cancelMsg = cancelButton ? h("div", { class: "msg", role: "status" }) : null;
     if (cancelButton) {
       cancelButton.addEventListener("click", () => guarded("cancel-match:" + m.matchId, cancelButton, async () => {
-        if (!window.confirm(`Cancel this match?\n\n${matchLabel(m)}\n\nPlayers will stop seeing it and it cannot be un-cancelled.`)) return;
+        if (!window.confirm(`¿Cancelar este partido?\n\n${matchLabel(m)}\n\nLa gente dejará de verlo y la cancelación no se puede deshacer.`)) return;
         setNodeMsg(cancelMsg, "", "");
         try {
           const cancelRes = await authedFetch(`/api/gaming/predictions/admin/matches/${cancelButton.dataset.cancel}`, { method: "DELETE" });
@@ -833,18 +943,18 @@ async function loadMatches() {
             await loadMatches();
             relabelSelects();
           } else {
-            setNodeMsg(cancelMsg, describeFailure(cancelRes, "Could not cancel the match.", "operational"), "error");
+            setNodeMsg(cancelMsg, describeFailure(cancelRes, "No se pudo cancelar el partido.", "operational"), "error");
           }
         } catch (err) {
-          setNodeMsg(cancelMsg, "Network error - check whether the match was cancelled before trying again.", "error");
+          setNodeMsg(cancelMsg, "Error de red: revisá si el partido quedó cancelado antes de volver a probar.", "error");
         }
       }));
     }
     tbody.appendChild(h("tr", null,
       h("td", { class: "cell-primary", text: label }),
-      h("td", { "data-label": "Kickoff", text: new Date(m.kickoffAt).toLocaleString() }),
-      h("td", { "data-label": "Status", text: m.cancelledAt ? "Cancelled" : "Active" }),
-      m.cancelledAt ? h("td", { "data-label": "Classification", text: "-" }) : buildClassificationCell(m),
+      h("td", { "data-label": "Inicio", text: new Date(m.kickoffAt).toLocaleString("es-HN") }),
+      h("td", { "data-label": "Estado", text: m.cancelledAt ? "Cancelado" : "Activo" }),
+      m.cancelledAt ? h("td", { "data-label": "Clasificación", text: "-" }) : buildClassificationCell(m),
       h("td", { class: "cell-action" }, cancelButton, cancelMsg)
     ));
     for (const s of matchSelects) {
@@ -868,12 +978,12 @@ async function loadVenues() {
   try {
     res = await authedFetch("/api/gaming/predictions/admin/venues" + catalogQuery());
   } catch (err) {
-    if (!stale()) setMsg("msg-venue", "Could not load venues. " + describeRequestFailure(err).text + loadFailureNote(cachedVenues.length > 0), "error");
+    if (!stale()) setMsg("msg-venue", "No se pudieron cargar las sedes. " + describeRequestFailure(err).text + loadFailureNote(cachedVenues.length > 0), "error");
     return false;
   }
   if (stale()) return false;
   if (res.status !== 200 || !res.json || !Array.isArray(res.json.venues)) {
-    setMsg("msg-venue", describeFailure(res, "Could not load venues.", "admin") + loadFailureNote(cachedVenues.length > 0), "error");
+    setMsg("msg-venue", describeFailure(res, "No se pudieron cargar las sedes.", "admin") + loadFailureNote(cachedVenues.length > 0), "error");
     return false;
   }
   cachedVenues = res.json.venues;
@@ -901,13 +1011,13 @@ async function loadActivations() {
   } catch (err) {
     if (stale()) return false;
     activationsState = "failed";
-    setMsg("msg-activation", "Network error - could not load activations." + loadFailureNote(cachedActivations.length > 0), "error");
+    setMsg("msg-activation", "Error de red: no se pudieron cargar las activaciones." + loadFailureNote(cachedActivations.length > 0), "error");
     return false;
   }
   if (stale()) return false;
   if (res.status !== 200 || !res.json || !Array.isArray(res.json.activations)) {
     activationsState = "failed";
-    setMsg("msg-activation", describeFailure(res, "Could not load activations.", "admin") + loadFailureNote(cachedActivations.length > 0), "error");
+    setMsg("msg-activation", describeFailure(res, "No se pudieron cargar las activaciones.", "admin") + loadFailureNote(cachedActivations.length > 0), "error");
     return false;
   }
 
@@ -923,13 +1033,13 @@ async function loadActivations() {
   for (const activation of res.json.activations) {
     cachedActivations.push(activation);
     const match = cachedMatches.find((x) => x.matchId === activation.matchId);
-    const label = match ? matchLabel(match) : "Unknown match";
+    const label = match ? matchLabel(match) : "Partido desconocido";
     const venueName = activation.venue ? activation.venue.name : "?";
     activationInfo[activation.venueActivationId] = { matchId: activation.matchId, venueName };
     const tiers = describePrizeTiers(activation);
     const toggle = h("button", {
       type: "button",
-      text: activation.enabled ? "Disable" : "Enable",
+      text: activation.enabled ? "Deshabilitar" : "Habilitar",
       dataset: { toggle: activation.venueActivationId, enabled: String(activation.enabled), requires: "OPERATIONAL" },
     });
     toggle.addEventListener("click", () => guarded("activation-toggle:" + activation.venueActivationId, toggle, async () => {
@@ -941,17 +1051,17 @@ async function loadActivations() {
           body: JSON.stringify({ enabled: !enabled }),
         });
       } catch (err) {
-        setMsg("msg-activation", `Could not ${enabled ? "disable" : "enable"} this activation. ${describeRequestFailure(err).text} Check its state before trying again.`, "error");
+        setMsg("msg-activation", `No se pudo ${enabled ? "deshabilitar" : "habilitar"} esta activación. ${describeRequestFailure(err).text} Revisá cómo quedó antes de volver a probar.`, "error");
         return;
       }
       if (toggled.status !== 200) {
-        setMsg("msg-activation", describeFailure(toggled, `Could not ${enabled ? "disable" : "enable"} this activation.`, "operational"), "error");
+        setMsg("msg-activation", describeFailure(toggled, `No se pudo ${enabled ? "deshabilitar" : "habilitar"} esta activación.`, "operational"), "error");
         return;
       }
       setMsg("msg-activation", "", "");
       await loadActivations();
     }));
-    tbody.appendChild(h("tr", null, h("td", { text: label, dataset: { matchId: activation.matchId } }), h("td", { text: venueName }), h("td", { text: activation.enabled ? "Yes" : "No" }), h("td", { text: tiers }), h("td", null, toggle)));
+    tbody.appendChild(h("tr", null, h("td", { text: label, dataset: { matchId: activation.matchId } }), h("td", { text: venueName }), h("td", { text: activation.enabled ? "Sí" : "No" }), h("td", { text: tiers }), h("td", null, toggle)));
     [ptSelect, qSelect].forEach((s) => {
       s.appendChild(h("option", { value: activation.venueActivationId, text: `${label} @ ${venueName}` }));
     });
@@ -984,7 +1094,7 @@ async function loadAll() {
 function createFailureText(err, what) {
   const failure = describeRequestFailure(err);
   return failure.sent
-    ? `${failure.text} Check whether the ${what} was created before trying again.`
+    ? `${failure.text} Revisá si se creó ${what} antes de volver a probar.`
     : failure.text;
 }
 
@@ -999,7 +1109,7 @@ syncFixtureView();
 
 document.getElementById("btn-create-team").addEventListener("click", (event) => guarded("create-team", event.currentTarget, async () => {
   const name = document.getElementById("t-name").value.trim();
-  if (!name) { setMsg("msg-team", "Team name is required.", "error"); return; }
+  if (!name) { setMsg("msg-team", "Falta el nombre del equipo.", "error"); return; }
   setMsg("msg-team", "", "");
   let res;
   try {
@@ -1008,20 +1118,20 @@ document.getElementById("btn-create-team").addEventListener("click", (event) => 
       body: JSON.stringify({ name, ...(document.getElementById("t-sport").value === "BASKETBALL" ? { sport: "BASKETBALL" } : {}) }),
     });
   } catch (err) {
-    setMsg("msg-team", createFailureText(err, "team"), "error");
+    setMsg("msg-team", createFailureText(err, "el equipo"), "error");
     return;
   }
   if (res.status === 201) {
-    setMsg("msg-team", "Team created.", "success");
+    setMsg("msg-team", "Equipo creado.", "success");
     document.getElementById("t-name").value = "";
     await loadTeams();
-  } else setMsg("msg-team", (res.json && res.json.error) || "Failed to create team.", "error");
+  } else setMsg("msg-team", serverMessage(res) || "No se pudo crear el equipo.", "error");
 }));
 
 document.getElementById("btn-create-player").addEventListener("click", (event) => guarded("create-player", event.currentTarget, async () => {
   const teamId = document.getElementById("p-team").value;
   const name = document.getElementById("p-name").value.trim();
-  if (!teamId || !name) { setMsg("msg-player", "Select a team and enter a player name.", "error"); return; }
+  if (!teamId || !name) { setMsg("msg-player", "Elegí un equipo y escribí el nombre del jugador.", "error"); return; }
   setMsg("msg-player", "", "");
   let res;
   try {
@@ -1030,14 +1140,14 @@ document.getElementById("btn-create-player").addEventListener("click", (event) =
       body: JSON.stringify({ name }),
     });
   } catch (err) {
-    setMsg("msg-player", createFailureText(err, "player"), "error");
+    setMsg("msg-player", createFailureText(err, "el jugador"), "error");
     return;
   }
   if (res.status === 201) {
-    setMsg("msg-player", "Player added.", "success");
+    setMsg("msg-player", "Jugador agregado.", "success");
     document.getElementById("p-name").value = "";
     await loadTeams();
-  } else setMsg("msg-player", (res.json && res.json.error) || "Failed to add player.", "error");
+  } else setMsg("msg-player", serverMessage(res) || "No se pudo agregar el jugador.", "error");
 }));
 
 const ROSTER_PASTE_LIMIT = 60;
@@ -1080,10 +1190,10 @@ document.getElementById("btn-create-players").addEventListener("click", async ()
   const msg = document.getElementById("msg-bulk");
   if (guardedControls.has("roster-paste")) return;
   const teamId = document.getElementById("p-team").value;
-  if (!teamId) { setNodeMsg(msg, "Select a team first.", "error"); return; }
+  if (!teamId) { setNodeMsg(msg, "Primero elegí un equipo.", "error"); return; }
 
   const parsed = parseRosterPaste(textarea.value);
-  if (parsed.names.length === 0) { setNodeMsg(msg, "Paste at least one player name (one per line).", "error"); return; }
+  if (parsed.names.length === 0) { setNodeMsg(msg, "Pegá al menos un nombre de jugador (uno por línea).", "error"); return; }
 
   const onRoster = new Map((cachedRosters[teamId] || []).map((p) => [foldName(p.name), p]));
   const toAdd = [];
@@ -1095,8 +1205,8 @@ document.getElementById("btn-create-players").addEventListener("click", async ()
   }
   const skipped = parsed.names.length - toAdd.length - inactive.length;
 
-  if (toAdd.length > 0 && !window.confirm(`Add ${toAdd.length} player${toAdd.length === 1 ? "" : "s"} to ${teamNameById(teamId)}?`)) {
-    setNodeMsg(msg, "Cancelled - no players were added.", "");
+  if (toAdd.length > 0 && !window.confirm(`¿Agregar ${toAdd.length === 1 ? "1 jugador" : toAdd.length + " jugadores"} a ${teamNameById(teamId)}?`)) {
+    setNodeMsg(msg, "Cancelado: no se agregó ningún jugador.", "");
     return;
   }
 
@@ -1113,7 +1223,7 @@ document.getElementById("btn-create-players").addEventListener("click", async ()
   try {
     for (let i = 0; i < toAdd.length; i++) {
       const name = toAdd[i];
-      setNodeMsg(msg, `Adding ${i + 1} of ${toAdd.length}…`, "");
+      setNodeMsg(msg, `Agregando ${i + 1} de ${toAdd.length}…`, "");
       let res;
       try {
         res = await authedFetch(`/api/gaming/predictions/admin/teams/${teamId}/players`, {
@@ -1121,7 +1231,7 @@ document.getElementById("btn-create-players").addEventListener("click", async ()
           body: JSON.stringify({ name }),
         });
       } catch (err) {
-        failed.push(name + " (network error)");
+        failed.push(name + " (error de red)");
         continue;
       }
       if (epoch !== authEpoch) return;
@@ -1137,7 +1247,7 @@ document.getElementById("btn-create-players").addEventListener("click", async ()
         continue;
       }
       if (res.status === 401 || res.status === 403) {
-        stoppedBecause = describeFailure(res, "Not permitted.", "operational");
+        stoppedBecause = describeFailure(res, "No tenés permiso.", "operational");
         notAdded = toAdd.length - i;
         break;
       }
@@ -1145,15 +1255,15 @@ document.getElementById("btn-create-players").addEventListener("click", async ()
     }
 
     const lines = [];
-    if (stoppedBecause) lines.push("Stopped: " + stoppedBecause);
-    lines.push(`${teamNameById(teamId)}: Added ${added}, Skipped ${skipped} (already on roster), Failed ${failed.length}.`);
-    if (parsed.repeated) lines.push(`${parsed.repeated} repeated name(s) in the paste were ignored.`);
-    if (inactive.length) lines.push("Not added, on the roster but deactivated (press Activate in the roster table): " + inactive.join(", ") + ".");
-    if (failed.length) lines.push("Failed: " + failed.join("; "));
-    if (notAdded) lines.push(`${notAdded} name(s) were not added.`);
-    if (parsed.overflow) lines.push(`${parsed.overflow} more name(s) beyond the ${ROSTER_PASTE_LIMIT}-name limit were not processed. Paste them as a second batch.`);
+    if (stoppedBecause) lines.push("Se detuvo: " + stoppedBecause);
+    lines.push(`${teamNameById(teamId)}: agregados ${added}, saltados ${skipped} (ya en el plantel), fallidos ${failed.length}.`);
+    if (parsed.repeated) lines.push(`Nombres repetidos en lo que pegaste, ignorados: ${parsed.repeated}.`);
+    if (inactive.length) lines.push("Sin agregar porque están en el plantel pero desactivados (tocá «Activar» en la tabla del plantel): " + inactive.join(", ") + ".");
+    if (failed.length) lines.push("Fallaron: " + failed.join("; "));
+    if (notAdded) lines.push(`Nombres que no se agregaron: ${notAdded}.`);
+    if (parsed.overflow) lines.push(`Nombres por encima del límite de ${ROSTER_PASTE_LIMIT}, sin procesar: ${parsed.overflow}. Pegalos en una segunda tanda.`);
     const clean = !stoppedBecause && failed.length === 0 && parsed.overflow === 0;
-    if (!clean) lines.push("Press Add Players again to retry: names already on the roster are skipped.");
+    if (!clean) lines.push("Tocá «Agregar jugadores» otra vez para reintentar: los nombres que ya están en el plantel se saltan.");
     setNodeMsg(msg, lines.join("\n"), !clean ? "error" : inactive.length ? "warning" : "success");
     if (clean) textarea.value = "";
     await loadTeams();
@@ -1171,8 +1281,8 @@ document.getElementById("btn-create-match").addEventListener("click", (event) =>
   const awayTeamId = document.getElementById("m-away").value;
   const competition = document.getElementById("m-competition").value.trim();
   const kickoff = document.getElementById("m-kickoff").value;
-  if (!homeTeamId || !awayTeamId || !competition || !kickoff) { setMsg("msg-match", "All fields are required.", "error"); return; }
-  if (homeTeamId === awayTeamId) { setMsg("msg-match", "Home and away teams must be different.", "error"); return; }
+  if (!homeTeamId || !awayTeamId || !competition || !kickoff) { setMsg("msg-match", "Completá todos los campos.", "error"); return; }
+  if (homeTeamId === awayTeamId) { setMsg("msg-match", "El equipo local y el visitante tienen que ser distintos.", "error"); return; }
   try {
     const res = await authedFetch("/api/gaming/predictions/admin/matches", {
       method: "POST",
@@ -1180,10 +1290,10 @@ document.getElementById("btn-create-match").addEventListener("click", (event) =>
       body: JSON.stringify({ homeTeamId, awayTeamId, competition, kickoffAt: new Date(kickoff).toISOString(),
         ...((cachedTeams.find((t) => t.teamId === homeTeamId) || {}).sport === "BASKETBALL" ? { predictionContract: "SCORE_NBA_WINNER_MARGIN_TOTAL_V1" } : {}) }),
     });
-    if (res.status === 201) { setMsg("msg-match", "Match created.", "success"); await loadAll(); }
-    else setMsg("msg-match", (res.json && res.json.error) || "Failed to create match.", "error");
+    if (res.status === 201) { setMsg("msg-match", "Partido creado.", "success"); await loadAll(); }
+    else setMsg("msg-match", serverMessage(res) || "No se pudo crear el partido.", "error");
   } catch (err) {
-    setMsg("msg-match", "Network error - check whether the match was created before trying again.", "error");
+    setMsg("msg-match", "Error de red: revisá si se creó el partido antes de volver a probar.", "error");
   }
 }));
 
@@ -1193,7 +1303,7 @@ document.getElementById("btn-create-venue").addEventListener("click", (event) =>
   const longitude = parseFloat(document.getElementById("v-lng").value);
   const radiusMeters = parseFloat(document.getElementById("v-radius").value);
   if (!name || !Number.isFinite(latitude) || !Number.isFinite(longitude) || !Number.isFinite(radiusMeters)) {
-    setMsg("msg-venue", "All fields are required.", "error"); return;
+    setMsg("msg-venue", "Completá todos los campos.", "error"); return;
   }
   setMsg("msg-venue", "", "");
   let res;
@@ -1203,17 +1313,17 @@ document.getElementById("btn-create-venue").addEventListener("click", (event) =>
       body: JSON.stringify({ name, latitude, longitude, radiusMeters }),
     });
   } catch (err) {
-    setMsg("msg-venue", createFailureText(err, "venue"), "error");
+    setMsg("msg-venue", createFailureText(err, "la sede"), "error");
     return;
   }
-  if (res.status === 201) { setMsg("msg-venue", "Venue created.", "success"); await loadAll(); }
-  else setMsg("msg-venue", (res.json && res.json.error) || "Failed to create venue.", "error");
+  if (res.status === 201) { setMsg("msg-venue", "Sede creada.", "success"); await loadAll(); }
+  else setMsg("msg-venue", serverMessage(res) || "No se pudo crear la sede.", "error");
 }));
 
 document.getElementById("btn-create-activation").addEventListener("click", (event) => guarded("create-activation", event.currentTarget, async () => {
   const matchId = document.getElementById("a-match").value;
   const venueId = document.getElementById("a-venue").value;
-  if (!matchId || !venueId) { setMsg("msg-activation", "Select a match and venue.", "error"); return; }
+  if (!matchId || !venueId) { setMsg("msg-activation", "Elegí un partido y una sede.", "error"); return; }
   setMsg("msg-activation", "", "");
   let res;
   try {
@@ -1222,11 +1332,11 @@ document.getElementById("btn-create-activation").addEventListener("click", (even
       body: JSON.stringify({ matchId, venueId }),
     });
   } catch (err) {
-    setMsg("msg-activation", createFailureText(err, "activation"), "error");
+    setMsg("msg-activation", createFailureText(err, "la activación"), "error");
     return;
   }
-  if (res.status === 201) { setMsg("msg-activation", "Activation created.", "success"); await loadActivations(); }
-  else setMsg("msg-activation", (res.json && res.json.error) || "Failed to create activation.", "error");
+  if (res.status === 201) { setMsg("msg-activation", "Activación creada.", "success"); await loadActivations(); }
+  else setMsg("msg-activation", serverMessage(res) || "No se pudo crear la activación.", "error");
 }));
 
 document.getElementById("pt-activation").addEventListener("change", syncTierKeyControls);
@@ -1235,7 +1345,7 @@ document.getElementById("btn-create-tier").addEventListener("click", (event) => 
   const venueActivationId = document.getElementById("pt-activation").value;
   const selected = cachedActivations.find((a) => a.venueActivationId === venueActivationId);
   const prizeLabel = document.getElementById("pt-label").value.trim();
-  if (!venueActivationId || !prizeLabel) { setMsg("msg-tier", "Select an activation and enter a label.", "error"); return; }
+  if (!venueActivationId || !prizeLabel) { setMsg("msg-tier", "Elegí una activación y escribí el nombre del premio.", "error"); return; }
   // A progressive match's tier is keyed by the ladder level; a historical match's by the count of correct dimensions.
   const key = isProgressive(selected)
     ? { ladderLevel: parseInt(document.getElementById("pt-level").value, 10) }
@@ -1248,11 +1358,11 @@ document.getElementById("btn-create-tier").addEventListener("click", (event) => 
       body: JSON.stringify({ ...key, prizeLabel }),
     });
   } catch (err) {
-    setMsg("msg-tier", createFailureText(err, "prize tier"), "error");
+    setMsg("msg-tier", createFailureText(err, "el premio"), "error");
     return;
   }
-  if (res.status === 201) { setMsg("msg-tier", "Prize tier added.", "success"); await loadActivations(); }
-  else setMsg("msg-tier", (res.json && res.json.error) || "Failed to add prize tier.", "error");
+  if (res.status === 201) { setMsg("msg-tier", "Premio agregado.", "success"); await loadActivations(); }
+  else setMsg("msg-tier", serverMessage(res) || "No se pudo agregar el premio.", "error");
 }));
 
 // ---------------------------------------------------------------------------------------------------------------------------------
@@ -1315,22 +1425,22 @@ function addGoalEventRow(existing) {
     playerSelect.appendChild(opt);
   }
 
-  const minute = h("input", { class: "ge-minute", type: "number", min: "1", max: "120", placeholder: "Minute", style: "max-width:90px" });
+  const minute = h("input", { class: "ge-minute", type: "number", min: "1", max: "120", placeholder: "Minuto", style: "max-width:90px" });
   minute.value = existing && existing.minuteRegulation !== null && existing.minuteRegulation !== undefined ? existing.minuteRegulation : "";
 
-  const stoppage = h("input", { class: "ge-stoppage", type: "number", min: "1", placeholder: "+stoppage", style: "max-width:70px" });
+  const stoppage = h("input", { class: "ge-stoppage", type: "number", min: "1", placeholder: "+agregado", style: "max-width:70px" });
   stoppage.value = existing && existing.minuteStoppage ? existing.minuteStoppage : "";
 
   const ownGoal = h("input", { class: "ge-own-goal", type: "checkbox" });
   ownGoal.checked = !!(existing && existing.isOwnGoal);
 
-  const remove = h("button", { type: "button", class: "secondary ge-remove", text: "Remove" });
+  const remove = h("button", { type: "button", class: "secondary ge-remove", text: "Quitar" });
   remove.addEventListener("click", () => { row.remove(); updateTally(); });
 
   row.appendChild(playerSelect);
   row.appendChild(minute);
   row.appendChild(h("label", { style: "font-size:12.5px;" }, stoppage));
-  row.appendChild(h("label", { style: "font-size:12.5px;" }, ownGoal, " Own goal"));
+  row.appendChild(h("label", { style: "font-size:12.5px;" }, ownGoal, " Autogol"));
   row.appendChild(remove);
   document.getElementById("r-events-list").appendChild(row);
   updateTally();
@@ -1373,14 +1483,14 @@ function updateTally() {
   const rows = readGoalEventRows();
   if (!match || rows.length === 0) { setNodeMsg(note, "", ""); return; }
   const counted = countedGoals(rows, match);
-  let text = `Goals that count toward the score (up to minute 90; an own goal counts for the other team): ${teamNameById(match.homeTeamId)} ${counted.home} - ${counted.away} ${teamNameById(match.awayTeamId)}.`;
-  if (counted.extraTime) text += ` ${counted.extraTime} goal${counted.extraTime === 1 ? "" : "s"} after minute 90 ${counted.extraTime === 1 ? "is" : "are"} kept as evidence but not counted.`;
-  if (counted.unplaced) text += ` ${counted.unplaced} goal${counted.unplaced === 1 ? " has" : "s have"} no minute or no scorer on this match's rosters yet.`;
+  let text = `Goles que cuentan para el marcador (hasta el minuto 90; un autogol suma al otro equipo): ${teamNameById(match.homeTeamId)} ${counted.home} - ${counted.away} ${teamNameById(match.awayTeamId)}.`;
+  if (counted.extraTime) text += counted.extraTime === 1 ? " 1 gol después del minuto 90 queda como registro, sin contar." : ` ${counted.extraTime} goles después del minuto 90 quedan como registro, sin contar.`;
+  if (counted.unplaced) text += ` Goles sin minuto o sin un goleador del plantel de este partido: ${counted.unplaced}.`;
   const homeRaw = document.getElementById("r-home").value.trim();
   const awayRaw = document.getElementById("r-away").value.trim();
   let kind = "";
   if (homeRaw !== "" && awayRaw !== "" && (parseInt(homeRaw, 10) !== counted.home || parseInt(awayRaw, 10) !== counted.away) && !counted.unplaced) {
-    text += ` The score typed above is ${homeRaw}-${awayRaw}: it must equal these counted goals.`;
+    text += ` El marcador escrito arriba es ${homeRaw}-${awayRaw}: tiene que coincidir con estos goles.`;
     kind = "warning";
   }
   setNodeMsg(note, text, kind);
@@ -1435,7 +1545,7 @@ function describeEvent(e) {
     if ((cachedRosters[match.awayTeamId] || []).some((p) => p.playerId === e.scorerPlayerId)) return teamNameById(match.awayTeamId);
     return "";
   })();
-  return `${minute}' ${playerNameById(e.scorerPlayerId)}${team ? " (" + team + ")" : ""}${e.isOwnGoal ? " (own goal)" : ""}${e.minuteRegulation > 90 ? " - extra time, not counted" : ""}`;
+  return `${minute}' ${playerNameById(e.scorerPlayerId)}${team ? " (" + team + ")" : ""}${e.isOwnGoal ? " (autogol)" : ""}${e.minuteRegulation > 90 ? " - prórroga, no cuenta" : ""}`;
 }
 
 function scorelineFor(match, result) {
@@ -1475,23 +1585,23 @@ function renderResultState(extra) {
   checkButton.hidden = !unknown;
   if (!match) { setNodeMsg(note, "", ""); return; }
   if (unknown) {
-    setNodeMsg(note, `Finalize status UNKNOWN for ${unknown.scoreline}: the answer never arrived, so the result may or may not be finalized. Saving and finalizing are paused. Press Check result status.`, "error");
+    setNodeMsg(note, `Finalización SIN CONFIRMAR de ${unknown.scoreline}: la respuesta nunca llegó, así que el resultado puede o no haber quedado finalizado. Guardar y finalizar están en pausa. Tocá «Revisar estado del resultado».`, "error");
     return;
   }
   if (!resultState.loaded || resultState.matchId !== matchId) {
-    setNodeMsg(note, extra || "Press Load to read this match's saved result before saving or finalizing.", extra ? "warning" : "");
+    setNodeMsg(note, extra || "Tocá «Cargar» para leer el resultado guardado de este partido antes de guardar o finalizar.", extra ? "warning" : "");
     return;
   }
   const parts = [];
-  if (resultState.finalized) parts.push(`Finalized result: ${scorelineFor(match, resultState.finalized)}.`);
+  if (resultState.finalized) parts.push(`Resultado finalizado: ${scorelineFor(match, resultState.finalized)}.`);
   if (resultState.draft) {
     parts.push(resultState.draft.supersedesMatchResultId
-      ? `Saved correction draft: ${scorelineFor(match, resultState.draft)}. Review the score and goals above, then press Finalize.`
-      : `Saved draft: ${scorelineFor(match, resultState.draft)}. Review the score and goals above, then press Finalize.`);
+      ? `Borrador de corrección guardado: ${scorelineFor(match, resultState.draft)}. Revisá el marcador y los goles de arriba y después tocá «Finalizar».`
+      : `Borrador guardado: ${scorelineFor(match, resultState.draft)}. Revisá el marcador y los goles de arriba y después tocá «Finalizar».`);
   } else if (resultState.finalized) {
-    parts.push("To correct it, enter the corrected score and goals, press Save Draft, then Finalize with a reason.");
+    parts.push("Para corregirlo, poné el marcador y los goles correctos, tocá «Guardar borrador» y después «Finalizar» con un motivo.");
   } else {
-    parts.push("No result saved yet.");
+    parts.push("Todavía no hay resultado guardado.");
   }
   if (extra) parts.push(extra);
   setNodeMsg(note, parts.join(" "), "");
@@ -1520,7 +1630,7 @@ document.getElementById("r-match").addEventListener("change", () => {
   const previous = lastResultMatchId;
   if (previous && previous !== select.value && formHasContent()) {
     const old = cachedMatches.find((m) => m.matchId === previous);
-    if (!window.confirm(`Discard the score and goals typed for ${old ? matchLabel(old) : "the previous match"}?\n\nNothing has been saved for them if they differ from the saved draft.`)) {
+    if (!window.confirm(`¿Descartar el marcador y los goles escritos para ${old ? matchLabel(old) : "el partido anterior"}?\n\nSi son distintos del borrador guardado, no quedaron guardados.`)) {
       select.value = previous;
       return;
     }
@@ -1549,7 +1659,7 @@ async function loadResult(options) {
   const auth = authEpoch;
   const seq = ++resultSeq;
   const outdated = () => epoch !== resultEpoch || auth !== authEpoch || seq !== resultSeq || selectedResultMatchId() !== matchId;
-  if (!opts.quiet) setMsg("msg-result", "Loading…", "");
+  if (!opts.quiet) setMsg("msg-result", "Cargando…", "");
 
   let res;
   try {
@@ -1557,7 +1667,7 @@ async function loadResult(options) {
   } catch (err) {
     if (outdated()) return false;
     resultState.loaded = false;
-    setMsg("msg-result", `Could not load the result. ${describeRequestFailure(err).text} What is on screen was left as it is, and saving and finalizing wait until a load succeeds.`, "error");
+    setMsg("msg-result", `No se pudo cargar el resultado. ${describeRequestFailure(err).text} Lo que está en pantalla quedó igual; para guardar o finalizar, primero hay que cargarlo bien.`, "error");
     renderResultState();
     return false;
   }
@@ -1567,9 +1677,9 @@ async function loadResult(options) {
   if (!view) {
     resultState.loaded = false;
     const reason = res.status === 200
-      ? "The server's answer was not understood."
-      : describeFailure(res, "Could not load the result.", "admin");
-    setMsg("msg-result", `${reason} What is on screen was left as it is, and saving and finalizing wait until a load succeeds.`, "error");
+      ? "No se entendió la respuesta del servidor."
+      : describeFailure(res, "No se pudo cargar el resultado.", "admin");
+    setMsg("msg-result", `${reason} Lo que está en pantalla quedó igual; para guardar o finalizar, primero hay que cargarlo bien.`, "error");
     renderResultState();
     return false;
   }
@@ -1593,18 +1703,18 @@ async function loadResult(options) {
   const match = cachedMatches.find((m) => m.matchId === matchId);
   if (opts.expectDigest) {
     if (view.draft && view.draft.contentDigest === opts.expectDigest) {
-      setMsg("msg-result", opts.savedMessage || "Draft saved.", "success");
+      setMsg("msg-result", opts.savedMessage || "Borrador guardado.", "success");
     } else {
-      setMsg("msg-result", "The draft was saved, but the saved result has changed again since. Press Load to review the current draft before finalizing.", "warning");
+      setMsg("msg-result", "El borrador se guardó, pero el resultado guardado volvió a cambiar. Tocá «Cargar» para revisar el borrador actual antes de finalizar.", "warning");
     }
   } else if (outcomeNote) {
     // the unknown-outcome settlement wrote its own message
   } else if (view.draft) {
-    setMsg("msg-result", view.draft.supersedesMatchResultId ? "Loaded correction draft." : "Loaded draft.", "success");
+    setMsg("msg-result", view.draft.supersedesMatchResultId ? "Borrador de corrección cargado." : "Borrador cargado.", "success");
   } else if (view.finalized && match) {
-    setMsg("msg-result", `No draft - this match already has a finalized result (${scorelineFor(match, view.finalized)}). Click Save Draft to start a correction.`, "");
+    setMsg("msg-result", `Sin borrador: este partido ya tiene un resultado finalizado (${scorelineFor(match, view.finalized)}). Tocá «Guardar borrador» para empezar una corrección.`, "");
   } else {
-    setMsg("msg-result", "No draft yet.", "");
+    setMsg("msg-result", "Todavía no hay borrador.", "");
   }
   renderResultState();
   return true;
@@ -1616,7 +1726,7 @@ document.getElementById("btn-load-result").addEventListener("click", async () =>
   if (resultBusy) return;
   const showsSavedDraft = resultState.loaded && resultState.matchId === matchId && !!resultState.draft && formMatchesDraft(resultState.draft);
   const dirty = formHasContent() && !showsSavedDraft;
-  if (dirty && !window.confirm("Loading replaces the score and goals on screen with the saved result. Discard what you typed?")) return;
+  if (dirty && !window.confirm("Al cargar, el resultado guardado reemplaza el marcador y los goles en pantalla. ¿Descartar lo que escribiste?")) return;
   await loadResult({});
 });
 
@@ -1626,17 +1736,17 @@ function readResultFormForSave() {
   const homeScore = /^\d+$/.test(homeRaw) ? parseInt(homeRaw, 10) : NaN;
   const awayScore = /^\d+$/.test(awayRaw) ? parseInt(awayRaw, 10) : NaN;
   if (!Number.isInteger(homeScore) || !Number.isInteger(awayScore)) {
-    return { error: "Enter the home and away scores as whole numbers (0 or more)." };
+    return { error: "Poné el marcador local y el visitante en números enteros (0 o más)." };
   }
   const events = readGoalEventRows();
   for (let i = 0; i < events.length; i++) {
     const e = events[i];
-    if (!e.scorerPlayerId) return { error: `Goal ${i + 1} needs a scorer.` };
+    if (!e.scorerPlayerId) return { error: `Al gol ${i + 1} le falta el goleador.` };
     if (!Number.isInteger(e.minuteRegulation) || e.minuteRegulation < 1 || e.minuteRegulation > 120) {
-      return { error: `Goal ${i + 1} needs a whole minute from 1 to 120.` };
+      return { error: `Al gol ${i + 1} le falta un minuto entero del 1 al 120.` };
     }
     if (e.minuteStoppage !== null && (!Number.isInteger(e.minuteStoppage) || e.minuteStoppage < 1)) {
-      return { error: `Goal ${i + 1} has an invalid stoppage time.` };
+      return { error: `El gol ${i + 1} tiene un tiempo agregado no válido.` };
     }
   }
   return { homeScore, awayScore, events };
@@ -1650,13 +1760,13 @@ function setResultButtons(disabled) {
 document.getElementById("btn-save-draft").addEventListener("click", async () => {
   if (resultBusy) return;
   const matchId = selectedResultMatchId();
-  if (!matchId) { setMsg("msg-result", "Select a match.", "error"); return; }
+  if (!matchId) { setMsg("msg-result", "Elegí un partido.", "error"); return; }
   if (finalizeUnknowns.has(matchId)) {
-    setMsg("msg-result", "A finalize attempt for this match has an UNKNOWN outcome. Press Check result status before saving anything.", "error");
+    setMsg("msg-result", "Un intento de finalizar este partido quedó SIN CONFIRMAR. Tocá «Revisar estado del resultado» antes de guardar algo.", "error");
     return;
   }
   if (!resultState.loaded || resultState.matchId !== matchId || !resultState.saveBase) {
-    setMsg("msg-result", "Press Load first, so this page knows the current state of this match's result before you save over it. What you typed is kept.", "error");
+    setMsg("msg-result", "Primero tocá «Cargar», para que la página sepa cómo está el resultado de este partido antes de guardar encima. Lo que escribiste se conserva.", "error");
     return;
   }
   const form = readResultFormForSave();
@@ -1667,7 +1777,7 @@ document.getElementById("btn-save-draft").addEventListener("click", async () => 
   const epoch = resultEpoch;
   const auth = authEpoch;
   const saveBase = resultState.saveBase;
-  setMsg("msg-result", "Saving…", "");
+  setMsg("msg-result", "Guardando…", "");
   try {
     let res;
     try {
@@ -1680,9 +1790,9 @@ document.getElementById("btn-save-draft").addEventListener("click", async () => 
       const failure = describeRequestFailure(err);
       if (failure.sent) {
         setStale("");
-        setMsg("msg-result", `${failure.text} The draft may or may not have been saved. What you typed is still on screen. Press Load to see what is saved before saving or finalizing again.`, "error");
+        setMsg("msg-result", `${failure.text} El borrador puede o no haberse guardado. Lo que escribiste sigue en pantalla. Tocá «Cargar» para ver qué quedó guardado antes de volver a guardar o finalizar.`, "error");
       } else {
-        setMsg("msg-result", `${failure.text} Nothing was saved, and what you typed is still on screen.`, "error");
+        setMsg("msg-result", `${failure.text} No se guardó nada y lo que escribiste sigue en pantalla.`, "error");
       }
       return;
     }
@@ -1692,56 +1802,56 @@ document.getElementById("btn-save-draft").addEventListener("click", async () => 
       const saved = res.json && res.json.result;
       if (!saved || typeof saved.matchResultId !== "string" || typeof saved.contentDigest !== "string") {
         setStale("");
-        setMsg("msg-result", "The server answered 201 without the saved draft's details, so this page cannot tell what was saved. Press Load before saving or finalizing again.", "error");
+        setMsg("msg-result", "El servidor respondió 201 sin los datos del borrador guardado, así que la página no sabe qué se guardó. Tocá «Cargar» antes de volver a guardar o finalizar.", "error");
         return;
       }
       resultState.saveBase = saved.contentDigest;
       resultState.loaded = false;
       const savedMessage = saved.isCorrection
-        ? "Correction draft saved. It replaces the finalized result only when you finalize it, with a reason."
-        : "Draft saved.";
+        ? "Borrador de corrección guardado. Reemplaza al resultado finalizado solo cuando lo finalicés, con un motivo."
+        : "Borrador guardado.";
       const reloaded = await loadResult({ quiet: true, keepForm: true, expectDigest: saved.contentDigest, savedMessage });
       if (!reloaded && epoch === resultEpoch && auth === authEpoch) {
-        setMsg("msg-result", "Draft saved, but this page could not read it back. Press Load to review it before finalizing.", "warning");
+        setMsg("msg-result", "El borrador se guardó, pero la página no pudo volver a leerlo. Tocá «Cargar» para revisarlo antes de finalizar.", "warning");
       }
       return;
     }
 
     if (res.status === 409) {
-      setStale("The saved result changed since you loaded it.");
-      setMsg("msg-result", `${serverMessage(res) || "The saved result changed since you loaded it."} What you typed is still on screen. Press Load to see the current result; nothing was saved.`, "error");
+      setStale("El resultado guardado cambió desde que lo cargaste.");
+      setMsg("msg-result", `${serverMessage(res) || "El resultado guardado cambió desde que lo cargaste."} Lo que escribiste sigue en pantalla. Tocá «Cargar» para ver el resultado actual; no se guardó nada.`, "error");
       return;
     }
-    setMsg("msg-result", `${describeFailure(res, "Failed to save draft.", "operational")} What you typed is still on screen.`, "error");
+    setMsg("msg-result", `${describeFailure(res, "No se pudo guardar el borrador.", "operational")} Lo que escribiste sigue en pantalla.`, "error");
   } finally {
     resultBusy = false;
     if (auth === authEpoch) setResultButtons(false);
   }
 });
 
-const LADDER_NAMES = { 1: "Easy", 2: "Medium", 3: "Hard", 4: "Legendary" };
+const LADDER_NAMES = { 1: "Fácil", 2: "Mediana", 3: "Difícil", 4: "Legendaria" };
 function isThreeQuestion(activation) { return !!activation && activation.predictionContract === "SCORE_SCORER_MINUTE_V1"; }
 function isNba(activation) { return !!activation && activation.predictionContract === "SCORE_NBA_WINNER_MARGIN_TOTAL_V1"; }
 // Prizes keyed by level: both football ladders and the NBA one.
 function isProgressive(activation) { return !!activation && (activation.predictionContract === "PROGRESSIVE_LADDER_V1" || isThreeQuestion(activation) || isNba(activation)); }
-const NBA_LADDER_NAMES = { 1: "Winner", 2: "Winning margin", 3: "Total points" };
-const THREE_LADDER_NAMES = { 1: "Scoreline · raffle entry", 2: "Goalscorer · direct prize", 3: "Legendary · any goal minute" };
+const NBA_LADDER_NAMES = { 1: "Ganador", 2: "Margen de victoria", 3: "Total de puntos" };
+const THREE_LADDER_NAMES = { 1: "Marcador · entra a la rifa", 2: "Goleador · premio directo", 3: "Legendaria · minuto de cualquier gol" };
 const FOUR_TIER_NOTE = document.getElementById("note-tier").textContent;
 // The tiers of an activation as text, and — for a progressive match — what the venue actually offers members.
 function describePrizeTiers(activation) {
   const tiers = activation.prizeTiers || [];
   if (!isProgressive(activation)) {
-    return tiers.map((t) => t.correctDimensionCount + "/4: " + t.prizeLabel).join(", ") || "none";
+    return tiers.map((t) => t.correctDimensionCount + "/4: " + t.prizeLabel).join(", ") || "ninguno";
   }
   const ladder = tiers.filter((t) => t.ladderLevel !== null && t.ladderLevel !== undefined).sort((a, b) => a.ladderLevel - b.ladderLevel);
-  const levels = ladder.map((t) => `L${t.ladderLevel} ${(isNba(activation) ? NBA_LADDER_NAMES : isThreeQuestion(activation) ? THREE_LADDER_NAMES : LADDER_NAMES)[t.ladderLevel]}: ${t.prizeLabel}`).join(", ") || "none";
+  const levels = ladder.map((t) => `N${t.ladderLevel} ${(isNba(activation) ? NBA_LADDER_NAMES : isThreeQuestion(activation) ? THREE_LADDER_NAMES : LADDER_NAMES)[t.ladderLevel]}: ${t.prizeLabel}`).join(", ") || "ninguno";
   const offer = activation.offer;
   let status;
-  if (offer && offer.available) status = `takes participations up to level ${offer.maxLevel}`;
-  else if (offer && offer.problem === "GAP") status = "NOT OFFERED: the levels have a gap, so it takes no participations";
-  else status = "NOT OFFERED: no prizes set, so it takes no participations";
+  if (offer && offer.available) status = `recibe participaciones hasta el nivel ${offer.maxLevel}`;
+  else if (offer && offer.problem === "GAP") status = "NO SE OFRECE: hay un salto entre niveles, así que no recibe participaciones";
+  else status = "NO SE OFRECE: no tiene premios, así que no recibe participaciones";
   const inert = tiers.filter((t) => t.ladderLevel === null || t.ladderLevel === undefined).length;
-  return levels + " — " + status + (inert > 0 ? ` (${inert} old count tier${inert === 1 ? "" : "s"} ignored)` : "");
+  return levels + " — " + status + (inert > 0 ? ` (${inert === 1 ? "se ignora 1 premio antiguo por aciertos" : "se ignoran " + inert + " premios antiguos por aciertos"})` : "");
 }
 // Shows the key that fits the contract of the selected activation: a ladder level for a progressive match, a count for a historical one.
 function syncTierKeyControls() {
@@ -1753,10 +1863,10 @@ function syncTierKeyControls() {
   levels.replaceChildren();
   const nba = isNba(selected);
   const names = nba ? NBA_LADDER_NAMES : three ? THREE_LADDER_NAMES : LADDER_NAMES;
-  const categories = { 1: "scoreline", 2: "first team", 3: "goalscorer", 4: "goal minute" };
-  for (let n = 1; n <= (three || nba ? 3 : 4); n++) { const option = document.createElement("option"); option.value = String(n); option.textContent = `Level ${n} · ${names[n]}` + (three || nba ? "" : ` (${categories[n]})`); levels.appendChild(option); }
+  const categories = { 1: "marcador", 2: "primer equipo", 3: "goleador", 4: "minuto de gol" };
+  for (let n = 1; n <= (three || nba ? 3 : 4); n++) { const option = document.createElement("option"); option.value = String(n); option.textContent = `Nivel ${n} · ${names[n]}` + (three || nba ? "" : ` (${categories[n]})`); levels.appendChild(option); }
   if ([...levels.options].some(o => o.value === previous)) levels.value = previous;
-  document.getElementById("note-tier").textContent = nba ? "NBA ladder: winner, then winning margin, then total points. Each level requires the earlier ones; overtime counts. A member wins only the prize of the highest level reached. Offer levels must be consecutive from 1, up to 3. The offer freezes after the first prediction." : three ? "Three-question ladder: exact score, then a goalscorer, then the minute of any goal. Every level requires all earlier ones. Level 1 is eligibility for a separate raffle, NOT an automatically won bucket. Only the highest achieved level applies; direct-prize winners do not enter the raffle. Offer levels must be consecutive from 1, up to 3. The offer freezes after the first prediction." : FOUR_TIER_NOTE;
+  document.getElementById("note-tier").textContent = nba ? "Niveles de la NBA: ganador, después margen de victoria y después total de puntos. Cada nivel pide acertar los anteriores; la prórroga cuenta. Cada persona gana solo el premio del nivel más alto que acierte. Los niveles ofrecidos tienen que ser seguidos desde el 1, hasta el 3. La oferta queda fija con el primer pronóstico." : three ? "Tres preguntas: marcador exacto, después un goleador y después el minuto de cualquier gol. Cada nivel pide acertar todos los anteriores. El Nivel 1 solo da entrada a una rifa aparte: NO es un cubetazo ganado automáticamente. Solo vale el nivel más alto acertado; quien gana un premio directo no entra a la rifa. Los niveles ofrecidos tienen que ser seguidos desde el 1, hasta el 3. La oferta queda fija con el primer pronóstico." : FOUR_TIER_NOTE;
   levels.hidden = !progressive;
   document.getElementById("pt-count").hidden = progressive;
   document.getElementById("note-tier").hidden = !progressive;
@@ -1765,13 +1875,13 @@ function syncTierKeyControls() {
 function prizeTierWarning(matchId) {
   const activations = cachedActivations.filter((a) => a.matchId === matchId);
   if (activations.length === 0) {
-    return "WARNING: this match has no venue activation, so nobody can win a prize.\n\n";
+    return "ATENCIÓN: este partido no tiene ninguna activación de sede, así que nadie puede ganar un premio.\n\n";
   }
   const bare = activations.filter((a) => (a.prizeTiers || []).length === 0).map((a) => (a.venue ? a.venue.name : "?"));
   const notOffered = activations.filter((a) => isProgressive(a) && a.offer && !a.offer.available && (a.prizeTiers || []).length > 0).map((a) => (a.venue ? a.venue.name : "?"));
-  const notOfferedNote = notOffered.length === 0 ? "" : "NOTE: " + notOffered.join(", ") + (notOffered.length === 1 ? " has" : " have") + " prize levels that do not form a consecutive set from Level 1, so no participation could be taken there.\n\n";
+  const notOfferedNote = notOffered.length === 0 ? "" : "NOTA: " + notOffered.join(", ") + (notOffered.length === 1 ? " tiene" : " tienen") + " niveles de premio que no son seguidos desde el Nivel 1, así que ahí no se pudo recibir ninguna participación.\n\n";
   if (bare.length === 0) return notOfferedNote;
-  return notOfferedNote + "WARNING: no prize tiers are set for " + bare.join(", ") + ". Winners are created only for tiers that exist when you finalize, so there would be NO winners. Press Cancel, add the prize tiers, then finalize.\n\n";
+  return notOfferedNote + "ATENCIÓN: no hay premios configurados en " + bare.join(", ") + ". Solo hay ganadores de premios que existan al finalizar, así que NO habría ganadores. Tocá «Cancelar», agregá los premios y después finalizá.\n\n";
 }
 
 function isFinalizeConfirmation(res, matchResultId) {
@@ -1790,52 +1900,52 @@ function classifyFinalize(res, matchResultId) {
 document.getElementById("btn-finalize").addEventListener("click", async () => {
   if (resultBusy) return;
   const matchId = selectedResultMatchId();
-  if (!matchId) { setMsg("msg-result", "Select a match.", "error"); return; }
+  if (!matchId) { setMsg("msg-result", "Elegí un partido.", "error"); return; }
   const match = cachedMatches.find((m) => m.matchId === matchId);
-  if (!match) { setMsg("msg-result", "Match not found. Reload the page.", "error"); return; }
+  if (!match) { setMsg("msg-result", "No se encontró el partido. Recargá la página.", "error"); return; }
   if (finalizeUnknowns.has(matchId)) {
-    setMsg("msg-result", "A finalize attempt for this match has an UNKNOWN outcome. Press Check result status; do not finalize again until it is settled.", "error");
+    setMsg("msg-result", "Un intento de finalizar este partido quedó SIN CONFIRMAR. Tocá «Revisar estado del resultado»; no volvás a finalizar hasta que se aclare.", "error");
     return;
   }
   if (!resultState.loaded || resultState.matchId !== matchId) {
-    setMsg("msg-result", "Press Load to read and review this match's saved draft before finalizing. Nothing was finalized.", "error");
+    setMsg("msg-result", "Tocá «Cargar» para leer y revisar el borrador guardado de este partido antes de finalizar. No se finalizó nada.", "error");
     return;
   }
   const draft = resultState.draft;
   if (!draft) {
     setMsg("msg-result", resultState.finalized
-      ? "This match already has a finalized result and no draft. To change it, enter the corrected score and goals, press Save Draft, then Finalize with a reason. Nothing was finalized."
-      : "There is no saved draft for this match. Enter the score and goals, press Save Draft, then Finalize. Nothing was finalized.", "error");
+      ? "Este partido ya tiene un resultado finalizado y no tiene borrador. Para cambiarlo, poné el marcador y los goles correctos, tocá «Guardar borrador» y después «Finalizar» con un motivo. No se finalizó nada."
+      : "Este partido no tiene borrador guardado. Poné el marcador y los goles, tocá «Guardar borrador» y después «Finalizar». No se finalizó nada.", "error");
     return;
   }
   if (!formMatchesDraft(draft)) {
-    setMsg("msg-result", `The score or goals on screen are not the saved draft (${draft.homeScore}-${draft.awayScore}). Press Save Draft to keep your changes, or Load to review the saved draft. Nothing was finalized.`, "error");
+    setMsg("msg-result", `El marcador o los goles en pantalla no son los del borrador guardado (${draft.homeScore}-${draft.awayScore}). Tocá «Guardar borrador» para conservar tus cambios o «Cargar» para revisar el borrador guardado. No se finalizó nada.`, "error");
     return;
   }
   const isCorrection = Boolean(draft.supersedesMatchResultId);
   const reasonInput = document.getElementById("r-reason");
   const reason = (reasonInput.value || "").replace(/\s+/g, " ").trim();
   if (isCorrection && !reason) {
-    setMsg("msg-result", "A correction needs a reason. Type it in the Reason box, then press Finalize again. Nothing was finalized.", "error");
+    setMsg("msg-result", "Una corrección necesita un motivo. Escribilo en la casilla «Motivo» y volvé a tocar «Finalizar». No se finalizó nada.", "error");
     reasonInput.focus();
     return;
   }
 
   const scoreline = scorelineFor(match, draft);
-  const verb = isCorrection ? "Finalize this CORRECTION" : "Finalize";
-  const goals = draft.goalEvents.length ? "Goals:\n" + draft.goalEvents.map((e) => "  " + describeEvent(e)).join("\n") + "\n" : "No goals.\n";
-  const reasonLine = reason ? `Reason: ${reason}\n` : "";
+  const question = isCorrection ? "¿Finalizar esta CORRECCIÓN?" : "¿Finalizar este resultado?";
+  const goals = draft.goalEvents.length ? "Goles:\n" + draft.goalEvents.map((e) => "  " + describeEvent(e)).join("\n") + "\n" : "Sin goles.\n";
+  const reasonLine = reason ? `Motivo: ${reason}\n` : "";
   const prizeNote = isCorrection
-    ? " A prize that was already handed over is never handed over twice: an unchanged prize is linked to the earlier handover, and a changed prize is put on hold for you to review."
+    ? " Un premio que ya se entregó nunca se entrega dos veces: si el premio no cambió, queda ligado a la entrega anterior; si cambió, queda en revisión para que lo veas."
     : "";
-  if (!window.confirm(`${verb}?\n\n${scoreline}\n${matchLabel(match)}\n${goals}${reasonLine}\n${prizeTierWarning(matchId)}Predictions are scored and prize winners are created right away.${prizeNote}`)) return;
+  if (!window.confirm(`${question}\n\n${scoreline}\n${matchLabel(match)}\n${goals}${reasonLine}\n${prizeTierWarning(matchId)}Los pronósticos se califican y los ganadores se crean en el momento.${prizeNote}`)) return;
 
   resultBusy = true;
   setResultButtons(true);
   const epoch = resultEpoch;
   const auth = authEpoch;
   const target = { matchResultId: draft.matchResultId, contentDigest: draft.contentDigest, isCorrection, scoreline };
-  setMsg("msg-result", "Finalizing…", "");
+  setMsg("msg-result", "Finalizando…", "");
   try {
     let res = null;
     let failure = null;
@@ -1850,7 +1960,7 @@ document.getElementById("btn-finalize").addEventListener("click", async () => {
 
     if (failure && failure.requestNotSent) {
       const text = describeRequestFailure(failure).text;
-      if (epoch === resultEpoch) setMsg("msg-result", `${text} Nothing was finalized. Reload the page and sign in again before trying again.`, "error");
+      if (epoch === resultEpoch) setMsg("msg-result", `${text} No se finalizó nada. Recargá la página e iniciá sesión otra vez antes de volver a probar.`, "error");
       return;
     }
 
@@ -1863,9 +1973,9 @@ document.getElementById("btn-finalize").addEventListener("click", async () => {
       resultState.loaded = false;
       if (epoch === resultEpoch) {
         const cause = res
-          ? res.status === 200 ? "The server answered HTTP 200 without a finalize confirmation." : `The server answered HTTP ${res.status}${serverMessage(res) ? " (" + serverMessage(res) + ")" : ""} instead of confirming.`
-          : failure && failure.name === "AbortError" ? "No answer arrived from the server in time." : "The connection failed before the server's answer arrived.";
-        setMsg("msg-result", `Finalize status UNKNOWN for ${scoreline}. ${cause} The result may or may not be finalized, so do NOT assume it failed and do NOT enter it again. Press Check result status.`, "error");
+          ? res.status === 200 ? "El servidor respondió HTTP 200 sin confirmar la finalización." : `El servidor respondió HTTP ${res.status}${serverMessage(res) ? " (" + serverMessage(res) + ")" : ""} en vez de confirmar.`
+          : failure && failure.name === "AbortError" ? "No llegó a tiempo la respuesta del servidor." : "Falló la conexión antes de que llegara la respuesta del servidor.";
+        setMsg("msg-result", `Finalización SIN CONFIRMAR de ${scoreline}. ${cause} El resultado puede o no haber quedado finalizado, así que NO des por hecho que falló ni lo cargués otra vez. Tocá «Revisar estado del resultado».`, "error");
         renderResultState();
       }
       return;
@@ -1873,13 +1983,13 @@ document.getElementById("btn-finalize").addEventListener("click", async () => {
 
     if (outcome === "success") {
       reasonInput.value = "";
-      const text = `${isCorrection ? "Correction finalized" : "Finalized"}: ${scoreline}.`;
+      const text = `${isCorrection ? "Corrección finalizada" : "Finalizado"}: ${scoreline}.`;
       if (epoch === resultEpoch) {
         resultState.loaded = false;
         setMsg("msg-result", text, "success");
         const reloaded = await loadResult({ quiet: true, keepForm: true });
         if (reloaded) setMsg("msg-result", text, "success");
-        else setMsg("msg-result", text + " This page could not read the result back; press Load to refresh it.", "success");
+        else setMsg("msg-result", text + " La página no pudo volver a leer el resultado; tocá «Cargar» para actualizarlo.", "success");
       }
       return;
     }
@@ -1887,11 +1997,11 @@ document.getElementById("btn-finalize").addEventListener("click", async () => {
     // A definitive refusal: this request recorded nothing.
     if (epoch !== resultEpoch) return;
     if (res.status === 409) {
-      setStale("The result changed after you reviewed it.");
-      setMsg("msg-result", `${serverMessage(res) || "The result changed after you reviewed it."} Nothing was finalized. Press Load to review the current result.`, "error");
+      setStale("El resultado cambió después de que lo revisaste.");
+      setMsg("msg-result", `${serverMessage(res) || "El resultado cambió después de que lo revisaste."} No se finalizó nada. Tocá «Cargar» para revisar el resultado actual.`, "error");
       return;
     }
-    setMsg("msg-result", describeFailure(res, "Failed to finalize.", "finalizer"), "error");
+    setMsg("msg-result", describeFailure(res, "No se pudo finalizar.", "finalizer"), "error");
   } finally {
     resultBusy = false;
     if (auth === authEpoch) setResultButtons(false);
@@ -1907,19 +2017,19 @@ function settleFinalizeUnknown(matchId, view, explicit) {
   const match = cachedMatches.find((m) => m.matchId === matchId);
   if (view.finalized && view.finalized.matchResultId === unknown.matchResultId) {
     finalizeUnknowns.delete(matchId);
-    const text = `The server shows this result as FINALIZED${match ? " (" + scorelineFor(match, view.finalized) + ")" : ""}: the earlier request was recorded. Nothing more is needed here; check the Prizes list.`;
+    const text = `El servidor muestra este resultado como FINALIZADO${match ? " (" + scorelineFor(match, view.finalized) + ")" : ""}: la solicitud anterior quedó registrada. No hace falta nada más aquí; revisá la lista de Premios.`;
     setMsg("msg-result", text, "success");
     return text;
   }
   if (view.draft && view.draft.matchResultId === unknown.matchResultId && view.draft.contentDigest === unknown.contentDigest) {
     if (!explicit) return "";
     finalizeUnknowns.delete(matchId);
-    const text = "As of this check the result is NOT finalized and the draft is unchanged. The earlier request could still be recorded. Finalize is available again: pressing it is safe, because a result is finalized only once and the server reports if it already was.";
+    const text = "Según esta revisión, el resultado NO está finalizado y el borrador no cambió. La solicitud anterior todavía podría registrarse. Podés volver a tocar «Finalizar»: es seguro, porque un resultado se finaliza una sola vez y el servidor avisa si ya lo estaba.";
     setMsg("msg-result", text, "warning");
     return text;
   }
   finalizeUnknowns.delete(matchId);
-  const text = "The saved result is no longer the content you tried to finalize: it was changed or replaced. Review the current result before doing anything.";
+  const text = "El resultado guardado ya no es el que intentaste finalizar: lo cambiaron o lo reemplazaron. Revisá el resultado actual antes de hacer nada.";
   setMsg("msg-result", text, "error");
   return text;
 }
@@ -1934,14 +2044,14 @@ document.getElementById("btn-check-finalize").addEventListener("click", async ()
   const epoch = resultEpoch;
   const auth = authEpoch;
   const episode = unknown.episode;
-  setMsg("msg-result", "Checking…", "");
+  setMsg("msg-result", "Revisando…", "");
   try {
     let res;
     try {
       res = await authedFetch(`/api/gaming/predictions/admin/matches/${matchId}/result`, undefined, RESULT_REQUEST_TIMEOUT_MS);
     } catch (err) {
       if (epoch !== resultEpoch || auth !== authEpoch) return;
-      setMsg("msg-result", `Status could not be confirmed: ${describeRequestFailure(err).text.replace(/[.\s]+$/, "")}. The outcome is still UNKNOWN. Press Check result status to try again.`, "error");
+      setMsg("msg-result", `No se pudo confirmar el estado: ${describeRequestFailure(err).text.replace(/[.\s]+$/, "")}. Sigue SIN CONFIRMAR. Tocá «Revisar estado del resultado» para volver a probar.`, "error");
       return;
     }
     if (epoch !== resultEpoch || auth !== authEpoch) return;
@@ -1949,8 +2059,8 @@ document.getElementById("btn-check-finalize").addEventListener("click", async ()
     if (!current || current.episode !== episode) return;
     const view = parseResultView(res);
     if (!view) {
-      const why = res.status === 200 ? "the server's answer could not be read" : describeFailure(res, "the check failed", "admin");
-      setMsg("msg-result", `Status could not be confirmed: ${why.replace(/[.\s]+$/, "")}. The outcome is still UNKNOWN. Press Check result status to try again.`, "error");
+      const why = res.status === 200 ? "no se pudo leer la respuesta del servidor" : describeFailure(res, "falló la revisión", "admin");
+      setMsg("msg-result", `No se pudo confirmar el estado: ${why.replace(/[.\s]+$/, "")}. Sigue SIN CONFIRMAR. Tocá «Revisar estado del resultado» para volver a probar.`, "error");
       return;
     }
     resultState.matchId = matchId;
@@ -1971,7 +2081,7 @@ document.getElementById("btn-check-finalize").addEventListener("click", async ()
 // Prizes
 // ---------------------------------------------------------------------------------------------------------------------------------
 
-const STATUS_LABELS = { pending: "Pending", redeemed: "Redeemed", superseded: "Superseded", unknown: "Status unknown", held: "On hold", fulfilled: "Already delivered" };
+const STATUS_LABELS = { pending: "Por entregar", redeemed: "Entregado", superseded: "Reemplazado", unknown: "Sin confirmar", held: "En revisión", fulfilled: "Ya entregado antes" };
 const STATUS_ORDER = { unknown: 0, held: 1, pending: 2, fulfilled: 3, redeemed: 4, superseded: 5 };
 
 /*
@@ -2032,7 +2142,7 @@ function qualificationPlayer(q) {
   const name = typeof q.memberDisplayName === "string"
     ? q.memberDisplayName.replace(/\s+/g, " ").replace(/(?![‌‍])[\p{Cc}\p{Cf}]/gu, "").replace(/ {2,}/g, " ").trim()
     : "";
-  return name || "Member " + shortId(q.gamingMemberId);
+  return name || "Miembro " + shortId(q.gamingMemberId);
 }
 
 // The prize and player are member- and admin-chosen text. In a banner they sit inside quotes, so wording inside a name cannot
@@ -2043,7 +2153,7 @@ function quoted(label) {
 
 function qualificationPrize(q) {
   const label = typeof q.prizeLabel === "string" ? q.prizeLabel.trim() : "";
-  return label || "Tier " + shortId(q.prizeTierId);
+  return label || "Premio " + shortId(q.prizeTierId);
 }
 
 // A 200 counts as the server's confirmation only when it carries the redeem route's own answer for this row. The route answers
@@ -2074,33 +2184,33 @@ function unknownRedeemMessage(label, res, failure) {
   const detail = res ? serverMessage(res) : "";
   const cause = res
     ? res.status === 200
-      ? "The server answered HTTP 200 without a redemption confirmation."
-      : "The server answered HTTP " + res.status + (detail ? " (" + detail + ")" : "") + " instead of confirming."
+      ? "El servidor respondió HTTP 200 sin confirmar la entrega."
+      : "El servidor respondió HTTP " + res.status + (detail ? " (" + detail + ")" : "") + " en vez de confirmar."
     : failure && failure.name === "AbortError"
-      ? "No answer arrived from the server in time."
-      : "The connection failed before the server's answer arrived.";
-  return `Redemption status UNKNOWN for ${quoted(label)}. ${cause} The prize may or may not be recorded as redeemed. Do NOT hand it over: withhold it until the status is confirmed. Press Check status on that row.`;
+      ? "No llegó a tiempo la respuesta del servidor."
+      : "Falló la conexión antes de que llegara la respuesta del servidor.";
+  return `Entrega SIN CONFIRMAR de ${quoted(label)}. ${cause} El premio puede o no haber quedado registrado como entregado. NO lo entregués: retenelo hasta que se confirme. Tocá «Revisar estado» en esa fila.`;
 }
 
 function reconcileMessage(labels) {
-  return `The server now shows ${labels.map(quoted).join("; ")} as redeemed, but this screen cannot tell whether that was your earlier tap or someone else's, nor whether the prize was already physically handed over. Reconcile with the winner and your colleagues before handing anything over.`;
+  return `El servidor ahora muestra ${labels.map(quoted).join("; ")} como entregado, pero esta pantalla no puede saber si fue tu toque anterior o el de otra persona, ni si el premio ya se entregó en mano. Aclaralo con el ganador y tu equipo antes de entregar algo.`;
 }
 
 // A correction supersedes the old row and, when the corrected result still earns a prize, adds a new row for the same member.
 function supersededMessage(labels) {
-  return `A result correction replaced ${labels.map(quoted).join("; ")}, so this entry is no longer a valid prize. Do NOT hand it over on this entry. If the member qualifies for a replacement prize, it is a separate row in the list.`;
+  return `Una corrección del resultado reemplazó ${labels.map(quoted).join("; ")}, así que esta fila ya no es un premio válido. NO lo entregués con esta fila. Si a la persona le toca un premio de reemplazo, aparece en otra fila de la lista.`;
 }
 
 function stillUnknownMessage(count) {
-  return `${count === 1 ? "1 prize" : count + " prizes"} on this list still ${count === 1 ? "has" : "have"} an UNKNOWN redemption status. Do NOT hand ${count === 1 ? "it" : "them"} over: withhold ${count === 1 ? "it" : "them"} until Check status confirms.`;
+  return `${count === 1 ? "1 premio de esta lista sigue" : count + " premios de esta lista siguen"} SIN CONFIRMAR. NO ${count === 1 ? "lo entregués: retenelo" : "los entregués: retenelos"} hasta que «Revisar estado» lo confirme.`;
 }
 
 function unconfirmedMessage(label, reason) {
-  return `Status could not be confirmed for ${quoted(label)}: ${reason.replace(/[.\s]+$/, "")}. The outcome is still UNKNOWN and handover stays withheld. Do NOT hand over this prize; press Check status to try again.`;
+  return `No se pudo confirmar el estado de ${quoted(label)}: ${reason.replace(/[.\s]+$/, "")}. Sigue SIN CONFIRMAR y la entrega queda retenida. NO entregués este premio; tocá «Revisar estado» para volver a probar.`;
 }
 
 function pendingAfterCheckMessage(label) {
-  return `As of this check the server shows ${quoted(label)} as NOT redeemed. The earlier request could still be recorded, so hand over only after this screen confirms a fresh redemption. Mark Redeemed is available again: pressing it is safe, because the server records a prize only once and will report if it was already recorded.`;
+  return `Según esta revisión, el servidor muestra ${quoted(label)} como NO entregado. La solicitud anterior todavía podría registrarse, así que entregalo solo cuando esta pantalla confirme una entrega nueva. Podés volver a tocar «Marcar entregado»: es seguro, porque el servidor registra un premio una sola vez y avisa si ya estaba registrado.`;
 }
 
 // Applies what a successful list read proves about rows that are in the unknown state: redeemed or superseded is
@@ -2127,13 +2237,13 @@ function absorbObservations(list) {
 async function redeemPrize(q, prize, player) {
   const id = q.prizeQualificationId;
   if (redeemInFlight.has(id) || unknownOutcomes.has(id)) return;
-  const label = `${prize} for ${player}`;
-  const ok = window.confirm(`Mark this prize as redeemed?\n\nPrize: ${prize}\nPlayer: ${player}\nMember ID: ${shortId(q.gamingMemberId)}\n\nThe prize is handed over only AFTER this screen shows it recorded on the server.`);
+  const label = `${prize} para ${player}`;
+  const ok = window.confirm(`¿Marcar este premio como entregado?\n\nPremio: ${prize}\nGanador: ${player}\nID de miembro: ${shortId(q.gamingMemberId)}\n\nEl premio se entrega solo DESPUÉS de que esta pantalla muestre que quedó registrado en el servidor.`);
   if (!ok) return;
   redeemInFlight.add(id);
   const auth = authEpoch;
   setRowButtonsDisabled("redeem", id, true);
-  setMsg("msg-prizes", "Marking redeemed…", "");
+  setMsg("msg-prizes", "Marcando como entregado…", "");
   const venueActivationId = q.venueActivationId || qualListActivationId;
   let res = null;
   let failure = null;
@@ -2149,8 +2259,8 @@ async function redeemPrize(q, prize, player) {
   // The sign-in client failed before a request existed: nothing was sent, so there is no outcome to wait for.
   if (failure && failure.requestNotSent) {
     setMsg("msg-prizes", failure.tokenTimeout
-      ? "The sign-in did not answer in time, so nothing was sent and nothing was recorded. Reload the page and sign in again before trying again."
-      : "The request could not be signed (the sign-in failed), so nothing was sent and nothing was recorded. Reload the page and sign in again before trying again.", "error");
+      ? "El inicio de sesión no respondió a tiempo, así que no se envió nada y no se registró nada. Recargá la página e iniciá sesión otra vez antes de volver a probar."
+      : "No se pudo firmar la solicitud (falló el inicio de sesión), así que no se envió nada y no se registró nada. Recargá la página e iniciá sesión otra vez antes de volver a probar.", "error");
     setRowButtonsDisabled("redeem", id, false);
     return;
   }
@@ -2174,8 +2284,8 @@ async function redeemPrize(q, prize, player) {
     unknownOutcomes.delete(id);
     redeemedNotes.set(id, { reconcile: !recordedNow });
     const text = recordedNow
-      ? `Recorded on the server as redeemed: ${quoted(label)}. You can hand it over now.`
-      : `Already redeemed earlier: the server shows ${quoted(label)} as redeemed before this tap. This screen cannot tell whether it was physically handed over. Reconcile with the winner and your colleagues before handing anything over.`;
+      ? `Registrado en el servidor como entregado: ${quoted(label)}. Ya podés entregarlo.`
+      : `Ya estaba entregado: el servidor muestra ${quoted(label)} como entregado antes de este toque. Esta pantalla no puede saber si se entregó en mano. Aclaralo con el ganador y tu equipo antes de entregar algo.`;
     const kind = recordedNow ? "success" : "warning";
     // The row shows the confirmed redemption at once, whatever the follow-up reload does. The reload keeps this text as the
     // lead of the banner and adds any warning it finds about other rows, so a green confirmation never hides a standing one.
@@ -2187,8 +2297,8 @@ async function redeemPrize(q, prize, player) {
 
   const stale = res.status === 409;
   const refreshed = stale ? await loadQualifications() : false;
-  const staleNote = refreshed ? " Do NOT hand over this prize. The list was refreshed." : " Do NOT hand over this prize. The list could not be refreshed - reload before acting.";
-  setMsg("msg-prizes", describeFailure(res, "Could not mark the prize redeemed.", "finalizer") + (stale ? staleNote : ""), "error");
+  const staleNote = refreshed ? " NO entregués este premio. La lista se actualizó." : " NO entregués este premio. No se pudo actualizar la lista: recargá antes de actuar.";
+  setMsg("msg-prizes", describeFailure(res, "No se pudo marcar el premio como entregado.", "finalizer") + (stale ? staleNote : ""), "error");
   setRowButtonsDisabled("redeem", id, false);
 }
 
@@ -2201,16 +2311,16 @@ async function checkRedemptionStatus(id) {
   const auth = authEpoch;
   checkInFlight.add(id);
   setRowButtonsDisabled("checkStatus", id, true);
-  setMsg("msg-prizes", "Checking status…", "");
+  setMsg("msg-prizes", "Revisando estado…", "");
 
   let res = null;
   let failure = "";
   try {
     res = await authedFetch(`/api/gaming/predictions/admin/qualifications?venueActivationId=${encodeURIComponent(entry.venueActivationId)}`, undefined, REDEMPTION_REQUEST_TIMEOUT_MS);
   } catch (err) {
-    failure = err && err.requestNotSent ? (err.tokenTimeout ? "the sign-in did not answer in time, so nothing was sent" : "the request could not be signed (the sign-in failed), so nothing was sent")
-      : err && err.name === "AbortError" ? "the server did not answer in time"
-      : "the connection failed";
+    failure = err && err.requestNotSent ? (err.tokenTimeout ? "el inicio de sesión no respondió a tiempo, así que no se envió nada" : "no se pudo firmar la solicitud (falló el inicio de sesión), así que no se envió nada")
+      : err && err.name === "AbortError" ? "el servidor no respondió a tiempo"
+      : "falló la conexión";
   }
   checkInFlight.delete(id);
   if (auth !== authEpoch) return;
@@ -2222,12 +2332,12 @@ async function checkRedemptionStatus(id) {
 
   let found = null;
   if (!failure) {
-    if (res.status === 401 || res.status === 403) failure = describeFailure(res, "Not permitted.", "admin");
-    else if (res.status !== 200) failure = "the server answered HTTP " + res.status + (serverMessage(res) ? " (" + serverMessage(res) + ")" : "");
-    else if (!res.json || typeof res.json !== "object" || !Array.isArray(res.json.qualifications)) failure = "the server's answer could not be read";
+    if (res.status === 401 || res.status === 403) failure = describeFailure(res, "No tenés permiso.", "admin");
+    else if (res.status !== 200) failure = "el servidor respondió HTTP " + res.status + (serverMessage(res) ? " (" + serverMessage(res) + ")" : "");
+    else if (!res.json || typeof res.json !== "object" || !Array.isArray(res.json.qualifications)) failure = "no se pudo leer la respuesta del servidor";
     else {
       found = res.json.qualifications.find((x) => x && x.prizeQualificationId === id) || null;
-      if (!found) failure = "this prize was not in the server's list";
+      if (!found) failure = "este premio no está en la lista del servidor";
     }
   }
   if (failure) {
@@ -2257,7 +2367,7 @@ async function checkRedemptionStatus(id) {
     const text = supersededMessage([current.label]);
     const reloaded = await loadQualifications({ quiet: true, lead: { text, kind: "error" } });
     if (!reloaded && epoch === qualEpoch) {
-      setMsg("msg-prizes", text + " The list could not be reloaded, so a replacement prize, if there is one, is not shown yet: press Load Qualifications.", "error");
+      setMsg("msg-prizes", text + " No se pudo volver a cargar la lista, así que un premio de reemplazo, si lo hay, todavía no se ve: tocá «Cargar ganadores».", "error");
     }
   }
 }
@@ -2269,20 +2379,20 @@ async function releaseHold(q, prize, player) {
   const reasonInput = document.getElementById("q-release-reason");
   const reason = (reasonInput.value || "").replace(/\s+/g, " ").trim();
   if (!reason) {
-    setMsg("msg-prizes", "Releasing a hold needs a reason. Type it in the Reason box above the list, then press Release hold again. Nothing was released.", "error");
+    setMsg("msg-prizes", "Para liberar un premio en revisión hace falta un motivo. Escribilo en la casilla «Motivo» arriba de la lista y volvé a tocar «Liberar premio». No se liberó nada.", "error");
     reasonInput.focus();
     return;
   }
   const prior = qualList.find((x) => x.prizeQualificationId === q.holdPriorPrizeQualificationId);
   const delivered = deliveredPrizeText(prior);
-  const unverified = holdNeedsVenueCheck(q) ? "The earlier delivery is not on record as a specific prize: confirm with the venue what was actually handed over before releasing.\n" : "";
-  const ok = window.confirm(`Release the hold on this prize?\n\nPrize: ${prize}\nPlayer: ${player}\nMember ID: ${shortId(q.gamingMemberId)}\n${delivered ? "Already delivered earlier: " + delivered + "\n" : ""}${unverified}Reason: ${reason}\n\nThis does NOT hand anything over. It only allows Mark Redeemed for this prize.`);
+  const unverified = holdNeedsVenueCheck(q) ? "La entrega anterior no quedó registrada como un premio en particular: confirmá con la sede qué se entregó antes de liberar.\n" : "";
+  const ok = window.confirm(`¿Liberar este premio en revisión?\n\nPremio: ${prize}\nGanador: ${player}\nID de miembro: ${shortId(q.gamingMemberId)}\n${delivered ? "Ya entregado antes: " + delivered + "\n" : ""}${unverified}Motivo: ${reason}\n\nEsto NO entrega nada. Solo permite «Marcar entregado» para este premio.`);
   if (!ok) return;
   releaseInFlight.add(id);
   const auth = authEpoch;
-  const label = `${prize} for ${player}`;
+  const label = `${prize} para ${player}`;
   setRowButtonsDisabled("releaseHold", id, true);
-  setMsg("msg-prizes", "Releasing the hold…", "");
+  setMsg("msg-prizes", "Liberando el premio…", "");
   let res = null;
   let failure = null;
   try {
@@ -2297,38 +2407,38 @@ async function releaseHold(q, prize, player) {
   const confirmed = !!res && res.status === 200 && !!result && result.prizeQualificationId === id && typeof result.alreadyReleased === "boolean";
   if (confirmed) {
     reasonInput.value = "";
-    const text = `Hold released on ${quoted(label)}. Nothing has been handed over: press Mark Redeemed only when you hand the prize over.`;
+    const text = `Se liberó ${quoted(label)}. Todavía no se entregó nada: tocá «Marcar entregado» solo cuando entregués el premio.`;
     setMsg("msg-prizes", text, "success");
     await loadQualifications({ quiet: true, lead: { text, kind: "success" } });
     return;
   }
   if (res && res.status >= 400 && res.status < 500 && res.status !== 408) {
     const refreshed = res.status === 409 ? await loadQualifications() : false;
-    setMsg("msg-prizes", describeFailure(res, "Could not release the hold.", "finalizer") + (res.status === 409 ? (refreshed ? " The list was refreshed." : " The list could not be refreshed - reload before acting.") : ""), "error");
+    setMsg("msg-prizes", describeFailure(res, "No se pudo liberar el premio.", "finalizer") + (res.status === 409 ? (refreshed ? " La lista se actualizó." : " No se pudo actualizar la lista: recargá antes de actuar.") : ""), "error");
     setRowButtonsDisabled("releaseHold", id, false);
     return;
   }
-  const why = failure ? describeRequestFailure(failure).text : res && res.status === 200 ? "The server answered HTTP 200 without a release confirmation." : `The server answered HTTP ${res ? res.status : "?"} instead of confirming.`;
-  setMsg("msg-prizes", `Could not confirm that the hold on ${quoted(label)} was released. ${why} Press Load Qualifications to see the current state. Pressing Release hold again is safe: a hold is released only once.`, "error");
+  const why = failure ? describeRequestFailure(failure).text : res && res.status === 200 ? "El servidor respondió HTTP 200 sin confirmar la liberación." : `El servidor respondió HTTP ${res ? res.status : "?"} en vez de confirmar.`;
+  setMsg("msg-prizes", `No se pudo confirmar que ${quoted(label)} se haya liberado. ${why} Tocá «Cargar ganadores» para ver cómo está. Volver a tocar «Liberar premio» es seguro: un premio se libera una sola vez.`, "error");
   setRowButtonsDisabled("releaseHold", id, false);
 }
 
 function buildRedeemButton(q, prize, player) {
   const id = q.prizeQualificationId;
-  const redeem = h("button", { type: "button", text: "Mark Redeemed", disabled: redeemInFlight.has(id), dataset: { redeem: id, requires: "CONSEQUENTIAL_FINALIZER" } });
+  const redeem = h("button", { type: "button", text: "Marcar entregado", disabled: redeemInFlight.has(id), dataset: { redeem: id, requires: "CONSEQUENTIAL_FINALIZER" } });
   redeem.addEventListener("click", () => redeemPrize(q, prize, player));
   return redeem;
 }
 
 function buildCheckStatusButton(id) {
-  const check = h("button", { type: "button", class: "secondary", text: "Check status", disabled: checkInFlight.has(id), dataset: { checkStatus: id } });
+  const check = h("button", { type: "button", class: "secondary", text: "Revisar estado", disabled: checkInFlight.has(id), dataset: { checkStatus: id } });
   check.addEventListener("click", () => checkRedemptionStatus(id));
   return check;
 }
 
 function buildReleaseHoldButton(q, prize, player) {
   const id = q.prizeQualificationId;
-  const release = h("button", { type: "button", class: "secondary", text: "Release hold", disabled: releaseInFlight.has(id), dataset: { releaseHold: id, requires: "CONSEQUENTIAL_FINALIZER" } });
+  const release = h("button", { type: "button", class: "secondary", text: "Liberar premio", disabled: releaseInFlight.has(id), dataset: { releaseHold: id, requires: "CONSEQUENTIAL_FINALIZER" } });
   release.addEventListener("click", () => releaseHold(q, prize, player));
   return release;
 }
@@ -2337,10 +2447,10 @@ function buildReleaseHoldButton(q, prize, player) {
 // were kept says so instead: today's definition of that prize is shown as a clue, never as what was handed over.
 function deliveredPrizeText(prior) {
   if (!prior || !prior.redeemedAt) return "";
-  const when = " on " + new Date(prior.redeemedAt).toLocaleString();
+  const when = " el " + new Date(prior.redeemedAt).toLocaleString("es-HN");
   if (prior.redeemedPrizeLabelBasis === "SNAPSHOT_AT_REDEMPTION" && prior.redeemedPrizeLabel) return prior.redeemedPrizeLabel + when;
-  const clue = prior.legacyObservedPrizeLabel ? ` (its definition today is "${prior.legacyObservedPrizeLabel}", which may not be what was handed over)` : "";
-  return "a prize whose label was not recorded" + when + clue;
+  const clue = prior.legacyObservedPrizeLabel ? ` (hoy ese premio se define como "${prior.legacyObservedPrizeLabel}", que puede no ser lo que se entregó)` : "";
+  return "un premio cuyo nombre no quedó registrado" + when + clue;
 }
 
 // A hold whose earlier delivery cannot be tied to a specific prize needs a word with the venue before it is released.
@@ -2359,36 +2469,36 @@ function isRaffleEntry(q) {
 function buildQualificationRow(q, nameShared) {
   const view = qualificationView(q);
   const status = view.status;
-  const player = nameShared ? `${qualificationPlayer(q)} (member ${shortId(q.gamingMemberId)})` : qualificationPlayer(q);
+  const player = nameShared ? `${qualificationPlayer(q)} (miembro ${shortId(q.gamingMemberId)})` : qualificationPlayer(q);
   const prize = qualificationPrize(q);
   let statusText = STATUS_LABELS[status];
-  if (status === "redeemed" && view.reconcile) statusText += " - reconcile";
-  if (status === "superseded" && view.wasRedeemed) statusText += " (was redeemed)";
+  if (status === "redeemed" && view.reconcile) statusText += " - verificar";
+  if (status === "superseded" && view.wasRedeemed) statusText += " (ya estaba entregado)";
   const actionCell = h("td", { class: "cell-action" });
 
-  if (status === "pending" && isRaffleEntry(q)) actionCell.appendChild(h("span", { text: "Raffle entry only. Record the separate draw before awarding a bucket." }));
+  if (status === "pending" && isRaffleEntry(q)) actionCell.appendChild(h("span", { text: "Solo entrada a la rifa. Anotá el sorteo aparte antes de entregar un cubetazo." }));
   else if (status === "pending") actionCell.appendChild(buildRedeemButton(q, prize, player));
   else if (status === "unknown") actionCell.appendChild(buildCheckStatusButton(q.prizeQualificationId));
   else if (status === "held") actionCell.appendChild(buildReleaseHoldButton(q, prize, player));
 
-  const statusCell = h("td", { "data-label": "Status" }, h("span", { class: "pill " + status + (status === "redeemed" && view.reconcile ? " reconcile" : ""), text: statusText }));
+  const statusCell = h("td", { "data-label": "Estado" }, h("span", { class: "pill " + status + (status === "redeemed" && view.reconcile ? " reconcile" : ""), text: statusText }));
   if (status === "held") {
     const delivered = deliveredNote(q);
-    statusCell.appendChild(h("div", { class: "hold-note", text: "Do NOT hand this over. " + (delivered ? "Already delivered earlier: " + delivered + ". " : "") + (q.holdReason ? "Why it is on hold: " + q.holdReason : "A correction changed this prize.") + (holdNeedsVenueCheck(q) ? " Confirm with the venue what was actually handed over before releasing." : "") }));
+    statusCell.appendChild(h("div", { class: "hold-note", text: "NO lo entregués. " + (delivered ? "Ya entregado antes: " + delivered + ". " : "") + (q.holdReason ? "Por qué está en revisión: " + q.holdReason : "Una corrección cambió este premio.") + (holdNeedsVenueCheck(q) ? " Confirmá con la sede qué se entregó antes de liberar." : "") }));
   } else if (status === "fulfilled") {
     const delivered = deliveredNote(q);
-    statusCell.appendChild(h("div", { class: "hold-note", text: "An earlier handover already satisfies this prize" + (delivered ? " (" + delivered + ")" : "") + ". Do NOT hand it over again." }));
+    statusCell.appendChild(h("div", { class: "hold-note", text: "Una entrega anterior ya cubre este premio" + (delivered ? " (" + delivered + ")" : "") + ". NO lo entregués otra vez." }));
   } else if (status === "pending" && q.releasedAt) {
-    statusCell.appendChild(h("div", { class: "hold-note", text: "Hold released" + (q.releaseReason ? ": " + q.releaseReason : "") + ". Mark Redeemed only when you hand the prize over." }));
+    statusCell.appendChild(h("div", { class: "hold-note", text: "Liberado de revisión" + (q.releaseReason ? ": " + q.releaseReason : "") + ". Marcalo entregado solo cuando entregués el premio." }));
   } else if (status === "redeemed" && q.redeemedPrizeLabelBasis === "SNAPSHOT_AT_REDEMPTION" && q.redeemedPrizeLabel && q.redeemedPrizeLabel !== prize) {
-    statusCell.appendChild(h("div", { class: "member-id", text: "Delivered as: " + q.redeemedPrizeLabel }));
+    statusCell.appendChild(h("div", { class: "member-id", text: "Se entregó como: " + q.redeemedPrizeLabel }));
   } else if (status === "redeemed" && q.redeemedPrizeLabelBasis && q.redeemedPrizeLabelBasis !== "SNAPSHOT_AT_REDEMPTION") {
-    statusCell.appendChild(h("div", { class: "member-id", text: "Delivered before delivery records were kept: what was handed over is not recorded." }));
+    statusCell.appendChild(h("div", { class: "member-id", text: "Se entregó antes de que se guardaran estos registros: no quedó anotado qué se entregó." }));
   }
 
   return h("tr", { dataset: { qualification: q.prizeQualificationId, status, memberId: q.gamingMemberId, player: searchKey(player + " " + (q.gamingMemberId || "")) } },
-    h("td", { class: "cell-primary" }, h("div", { class: "player-name", text: player }), h("div", { class: "member-id", text: "Member ID " + shortId(q.gamingMemberId) })),
-    h("td", { "data-label": "Prize", text: prize }),
+    h("td", { class: "cell-primary" }, h("div", { class: "player-name", text: player }), h("div", { class: "member-id", text: "ID de miembro " + shortId(q.gamingMemberId) })),
+    h("td", { "data-label": "Premio", text: prize }),
     statusCell,
     actionCell
   );
@@ -2411,7 +2521,7 @@ function applyQualificationFilter() {
     if (!tr.hidden) shown += 1;
   }
   if (rows.length === 0) return;
-  setMsg("prizes-summary", prizesSummaryText + (needle ? ` Showing ${shown} matching "${raw.trim()}".` : ""), "");
+  setMsg("prizes-summary", prizesSummaryText + (needle ? ` ${shown === 1 ? "Se muestra 1" : "Se muestran " + shown} con "${raw.trim()}".` : ""), "");
 }
 
 // Draws the table from qualList and what this screen knows about each row. Unknown rows sort first so they cannot hide in a long list.
@@ -2436,12 +2546,13 @@ function renderQualifications() {
     counts[status] += 1;
     tbody.appendChild(buildQualificationRow(q, nameShared));
   }
+  const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`;
   prizesSummaryText =
-    (counts.unknown ? `${counts.unknown} status unknown, ` : "") +
-    (counts.held ? `${counts.held} on hold, ` : "") +
-    `${counts.pending} pending, ` +
-    (counts.fulfilled ? `${counts.fulfilled} already delivered, ` : "") +
-    `${counts.redeemed} redeemed, ${counts.superseded} superseded.`;
+    (counts.unknown ? `${counts.unknown} sin confirmar, ` : "") +
+    (counts.held ? `${counts.held} en revisión, ` : "") +
+    `${counts.pending} por entregar, ` +
+    (counts.fulfilled ? `${counted(counts.fulfilled, "ya entregado antes", "ya entregados antes")}, ` : "") +
+    `${counted(counts.redeemed, "entregado", "entregados")}, ${counted(counts.superseded, "reemplazado", "reemplazados")}.`;
   setMsg("prizes-summary", prizesSummaryText, "");
   applyQualificationFilter();
 }
@@ -2466,14 +2577,14 @@ function clearQualifications() {
 async function loadQualifications(options) {
   const quiet = !!(options && options.quiet);
   const lead = options && options.lead;
-  const outOfDate = () => (qualList.length ? " The list below is the last one loaded and may be out of date." : "");
+  const outOfDate = () => (qualList.length ? " La lista de abajo es la última que se cargó y puede estar desactualizada." : "");
   const activationSelect = document.getElementById("q-activation");
   const venueActivationId = activationSelect.value;
   if (!venueActivationId) {
     if (!quiet) {
       setMsg("msg-prizes", activationsState === "failed"
-        ? "The activations could not be loaded, so there is nothing to choose from yet. Press Load Qualifications to try again; this is not the same as having no activation."
-        : "No activation to load. Create a venue activation for the match in the Venue Activations section first.", "error");
+        ? "No se pudieron cargar las activaciones, así que todavía no hay nada para elegir. Tocá «Cargar ganadores» para volver a probar; esto no quiere decir que no haya activaciones."
+        : "No hay activación para cargar. Primero creá una activación de sede para el partido en «Activaciones de sedes».", "error");
     }
     return false;
   }
@@ -2488,7 +2599,7 @@ async function loadQualifications(options) {
   } catch (err) {
     if (outdated()) return false;
     qualAppliedSeq = seq;
-    if (!quiet) setMsg("msg-prizes", "Network error - could not load prizes." + outOfDate(), "error");
+    if (!quiet) setMsg("msg-prizes", "Error de red: no se pudieron cargar los premios." + outOfDate(), "error");
     return false;
   }
   if (outdated()) return false;
@@ -2499,7 +2610,7 @@ async function loadQualifications(options) {
     : null;
   if (rows === null) {
     if (quiet) return false;
-    setMsg("msg-prizes", (res.status !== 200 ? describeFailure(res, "Could not load prizes.", "admin") : "Could not read the prize list: the server's answer was not understood.") + outOfDate(), "error");
+    setMsg("msg-prizes", (res.status !== 200 ? describeFailure(res, "No se pudieron cargar los premios.", "admin") : "No se pudo leer la lista de premios: no se entendió la respuesta del servidor.") + outOfDate(), "error");
     return false;
   }
 
@@ -2507,13 +2618,13 @@ async function loadQualifications(options) {
   qualList = rows;
   qualListActivationId = venueActivationId;
   const selected = activationSelect.options[activationSelect.selectedIndex];
-  setMsg("prizes-heading", "Prizes for: " + (selected ? selected.textContent : ""), "");
+  setMsg("prizes-heading", "Premios de: " + (selected ? selected.textContent : ""), "");
   if (rows.length === 0) {
     renderQualifications();
     prizesSummaryText = "";
     setMsg("prizes-summary", "", "");
     if (lead) setMsg("msg-prizes", lead.text, lead.kind);
-    else setMsg("msg-prizes", "No prize qualifications yet. Winners are created when the match result is finalized, and only for prize tiers that already existed at that moment.", "");
+    else setMsg("msg-prizes", "Todavía no hay ganadores. Se crean cuando se finaliza el resultado del partido, y solo para los premios que ya existían en ese momento.", "");
     return true;
   }
   renderQualifications();
@@ -2526,7 +2637,7 @@ async function loadQualifications(options) {
   const stillUnknown = rows.filter((q) => unknownOutcomes.has(q.prizeQualificationId)).length;
   if (stillUnknown) { notes.push(stillUnknownMessage(stillUnknown)); kind = "error"; }
   const onHold = rows.filter((q) => qualificationStatus(q) === "held").length;
-  if (onHold && !quiet) { notes.push(`${onHold === 1 ? "1 prize is" : onHold + " prizes are"} ON HOLD because a correction changed a prize that was already handed over. Do not hand ${onHold === 1 ? "it" : "them"} over until the hold is released.`); if (!kind) kind = "warning"; }
+  if (onHold && !quiet) { notes.push(`${onHold === 1 ? "1 premio está" : onHold + " premios están"} EN REVISIÓN porque una corrección cambió un premio que ya se había entregado. No ${onHold === 1 ? "lo entregués hasta que se libere" : "los entregués hasta que se liberen"}.`); if (!kind) kind = "warning"; }
   if (lead) {
     if (notes.length) notes.unshift(lead.text);
     else { notes.push(lead.text); kind = lead.kind; }

@@ -134,12 +134,29 @@
   /* Trivia-only session with no question queued: the lone (disabled) turn-type pill is collapsed
      above, and Start Trivia would otherwise be a silent no-op. Say why. */
   #triviaNextQuestionHint:empty::before { content: "Add questions to start Trivia: pick a category above, or write your own under Manage Content."; }
-  html[lang="es"] #triviaNextQuestionHint:empty::before { content: "Elegí una categoría arriba, o agregá tus preguntas en «Manage Content»."; }
+  html[lang="es"] #triviaNextQuestionHint:empty::before { content: "Elegí una categoría arriba, o agregá tus preguntas en «Manejar contenido»."; }
   .trivia-clock { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
   .trivia-clock label { font-size: 12px; font-weight: 700; color: var(--muted); }
   .trivia-clock select { width: auto; margin: 0; }
   .trivia-clock .clock-left { font-size: 20px; font-weight: 800; min-width: 3ch; }
   .trivia-clock button { width: auto; margin: 0 0 0 auto; }
+  /* The pinned card on a phone covers part of the page: tighter inside, and the clock on one line, leaves more in sight.
+     These come after the rules they override (same specificity). */
+  @media not all and (min-width: 980px) {
+    .host-dock .dock-head { margin-bottom: 6px; }
+    .host-dock .stepper { margin-bottom: 8px; }
+    .host-dock #progressCard { margin-bottom: 8px; }
+    .host-dock .trivia-clock { flex-wrap: nowrap; gap: 8px; margin-bottom: 8px; }
+    .host-dock .trivia-clock label { flex: 1 1 0; min-width: 0; line-height: 1.25; }
+    .host-dock .trivia-clock button { flex: none; padding: 8px 12px; }
+    /* A finished Trivia leaves the category picker and the closing words in the card: pinned, it would cover most of the
+       screen and the positions it points at. Nothing is urgent any more, so it stops sticking and waits at its own place,
+       after the positions. (A sticky box without offsets is an ordinary one.) */
+    .host-dock.is-finished {
+      bottom: auto; max-height: none; overflow: visible;
+      background: #171717; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: var(--shadow-2);
+    }
+  }
   .trivia-categories { margin-bottom: 12px; }
   .trivia-categories > div { display: flex; flex-wrap: wrap; gap: 8px; }
   .trivia-categories button { width: auto; margin: 0; }
@@ -199,23 +216,29 @@
   .room-code-card { text-align: center; padding: 22px 20px 18px; }
   .room-code {
     font-family: inherit; font-weight: 800; font-size: clamp(40px, 12vw, 72px); letter-spacing: 0.16em;
-    line-height: 1.05; text-align: center; color: var(--gold); padding: 6px 0 6px 0.16em;
-    text-shadow: 0 0 32px rgba(212, 175, 55, 0.3); font-variant-numeric: tabular-nums;
+    line-height: 1.05; text-align: center; color: var(--exp-purple-soft); padding: 6px 0 6px 0.16em;
+    text-shadow: 0 0 32px var(--exp-purple-glow); font-variant-numeric: tabular-nums;
   }
   .room-code-card .room-code-hint { margin-top: 4px; }
   .room-code-card.compact {
-    display: flex; align-items: center; justify-content: flex-start; gap: 14px; text-align: left;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px 14px; text-align: left;
     padding: 12px 16px; border-color: var(--line-strong); background: var(--bg-card); box-shadow: var(--shadow-1);
   }
   .room-code-card.compact::before {
     content: "Room code"; font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted);
   }
+  html[lang="es"] .room-code-card.compact::before { content: "Código de la sala"; }
   .room-code-card.compact .room-code { font-size: 26px; padding: 0 0 0 0.12em; letter-spacing: 0.12em; text-shadow: none; }
-  .room-code-card.compact .room-code-hint { display: none; }
+  .room-code-card.compact .room-code-hint, .room-code-card.compact .room-share { display: none; }
+  /* The Trivia room's QR, a little smaller than on its own page so that it stays clear of the pinned controls. */
+  .room-share .rs-qr { width: min(168px, 48vw); }
+  .join-address { overflow-wrap: anywhere; }
   .btn-big-screen { margin: 14px 0 6px; }
   #roomCodeCard { position: relative; }
   #roomCodeCard .trivia-info.in-card { position: absolute; top: 10px; right: 10px; }
-  .room-code-card.compact .btn-big-screen { width: auto; margin: 0 0 0 auto; min-height: 40px; padding: 8px 14px; font-size: 13px; }
+  .room-code-card.compact .btn-big-screen { order: 1; width: auto; margin: 0 0 0 auto; min-height: 40px; padding: 8px 14px; font-size: 13px; }
+  /* In the slim strip the (i) takes a place in the row, after that button: placed on the corner it covered it. */
+  #roomCodeCard.compact .trivia-info.in-card { position: static; order: 2; }
   .room-code-card.compact h2 { display: none; }
 
   .kv { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; }
@@ -235,6 +258,7 @@
     background: var(--exp-purple-soft); box-shadow: 0 0 10px var(--exp-purple-glow);
   }
   .participant-list:empty::before { content: "Waiting for players to join…"; color: var(--muted); font-size: 14px; }
+  html[lang="es"] .participant-list:empty::before { content: "Esperando que entren los jugadores…"; }
 
   /* ----------------------------------------------------------- authoring */
   .card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -417,7 +441,8 @@
     </div>
   </div>
 
-  <p id="host-signin-note" hidden>Sign in to open a room. Whoever joins does not need an account.</p>
+  <!-- Poker, Trivia and Quiz all ask whoever joins for an account too. -->
+  <p id="host-signin-note" hidden>Sign in to open a room. <span id="host-signin-note-join">Whoever joins needs their URBANO account too.</span></p>
   <!-- The shared sign-in control and what it draws beside itself ("Hi, name" and "Sign out"). Signed in, the page does not repeat who
        they are above the Create button, so the whole box is put away (showHostSignIn); signed out it is the gate. -->
   <div id="host-signin-box">
@@ -439,10 +464,10 @@
 <div id="poker-host-panels" style="display:none;">
   <div class="card card-glow room-code-card pkr-corner" id="pokerRoomCodeCard">
     <button type="button" data-poker-rules></button>
-    <h2>Room Code</h2>
+    <h2>Table code</h2>
     <div class="room-code" id="pokerRoomCodeDisplay">——————</div>
     <div id="pokerRoomShare"></div>
-    <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
+    <div class="room-code-hint">Share this with participants at <strong class="join-address" id="pokerJoinAddress">/participant.html</strong></div>
   </div>
 
   <div class="card">
@@ -697,7 +722,8 @@
         <div class="card card-glow room-code-card o-room" id="roomCodeCard">
     <h2>Room Code</h2>
     <div class="room-code" id="roomCodeDisplay">——————</div>
-    <div class="room-code-hint">Share this with participants at <strong>/participant.html</strong></div>
+    <div class="room-share" id="roomShare"></div>
+    <div class="room-code-hint">Share this with participants at <strong class="join-address" id="roomJoinAddress">/participant.html</strong></div>
     <button type="button" class="btn-ghost btn-big-screen" id="btn-big-screen" onclick="openBigScreen()" style="display:none;">Big screen</button>
     <div class="room-code-hint" id="bigScreenHint" style="display:none;">For a TV: drag the new window there and choose full screen.</div>
   </div>
@@ -1444,7 +1470,8 @@ function tickClock() {
   const text = counting ? String(view.remaining) : "";
   if (left.textContent !== text) left.textContent = text;
   const pause = document.getElementById("btn-clock-pause");
-  pause.style.display = auto && running ? "" : "none";
+  // after the last answer of the game there is nothing left to hold
+  pause.style.display = auto && running && !(view && view.phase === "last") ? "" : "none";
   const label = triviaClock.isPaused() ? "Resume" : "Pause";
   if (pause.dataset.label !== label) {
     pause.dataset.label = label;
@@ -1597,12 +1624,31 @@ function describeHostRole(isPoker) {
   document.querySelector(".subtitle").textContent = isPoker ? "Runs the table and can play at it." : "Drives the session forward; does not participate.";
 }
 
+// The full address a phone opens to join, with the room code filled in (participant.html takes ?code=).
+function joinAddress(code) {
+  return location.origin + "/participant.html" + (code ? "?code=" + encodeURIComponent(code) : "");
+}
+
+// The room of a Trivia or a Quiz shows its QR on the host's phone too, not only on the big screen.
+function showRoomShare(code) {
+  document.getElementById("roomJoinAddress").textContent = joinAddress(code);
+  const share = document.getElementById("roomShare");
+  share.textContent = "";
+  const picture = code && typeof RoomShare !== "undefined" ? RoomShare.qr(joinAddress(code), "QR code to join the room") : null;
+  if (!picture) return; // the pieces did not load: the code and the address still work
+  const box = domEl("div", "rs-invite");
+  box.appendChild(picture);
+  box.appendChild(domEl("p", "rs-help", "Have them scan this QR with their phone camera."));
+  share.appendChild(box);
+}
+
 function showSessionPanels() {
   describeHostRole(false);
   document.getElementById("pre-create").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "none";
   document.getElementById("session-panels").style.display = "block";
   document.getElementById("roomCodeDisplay").textContent = hostState.roomCode || "——————";
+  showRoomShare(hostState.roomCode);
   document.getElementById("sessionIdDisplay").textContent = hostState.sessionId || "—";
   document.getElementById("hostTokenDisplay").textContent = hostState.hostToken || "—";
 }
@@ -1615,6 +1661,7 @@ function showPokerHostPanels() {
   document.getElementById("session-panels").style.display = "none";
   document.getElementById("poker-host-panels").style.display = "block";
   document.getElementById("pokerRoomCodeDisplay").textContent = pokerHostState.roomCode || "——————";
+  document.getElementById("pokerJoinAddress").textContent = joinAddress(pokerHostState.roomCode);
   // Every table has its QR: whoever is next to the creator scans it instead of being sent a link or typing the code.
   const share = document.getElementById("pokerRoomShare");
   share.textContent = "";
@@ -1730,7 +1777,7 @@ async function refreshMyTables() {
     const open = domEl("button", "btn-secondary", "Open my table");
     open.type = "button";
     open.onclick = () => takeOverTable(room.id, open);
-    row.append(domEl("span", "", "Room " + room.roomCode), open);
+    row.append(domEl("span", "", "Table " + room.roomCode), open);
     return row;
   }));
   document.getElementById("poker-my-tables").hidden = false;
@@ -2447,6 +2494,17 @@ function toggleManageContent() {
 // explicit Turn Type selection (selectedTurnType) plus, for Voting, a
 // single explicit candidate-source selection (selectedVotingSource) —
 // see selectTurnType()/selectVotingSource() and startTurn().
+
+// A Trivia that has run out of questions: the banner says so, the positions it points at open (once, so that the host can
+// close them again), and on a phone the dock stops covering them (.is-finished).
+let triviaFinishedShown = false;
+function showTriviaFinished(finished) {
+  document.getElementById("triviaFinalResultsBanner").style.display = finished ? "block" : "none";
+  document.getElementById("hostDock").classList.toggle("is-finished", finished);
+  if (finished && !triviaFinishedShown) document.getElementById("standingsDisclosure").open = true;
+  triviaFinishedShown = finished;
+}
+
 function resolvePrimaryAction() {
   const bar = document.getElementById("primaryActionBar");
   const btn = document.getElementById("btn-primary-action");
@@ -2474,7 +2532,7 @@ function resolvePrimaryAction() {
     triviaForm.classList.add("collapsed");
     votingForm.classList.add("collapsed");
     quizForm.classList.add("collapsed");
-    document.getElementById("triviaFinalResultsBanner").style.display = "none";
+    showTriviaFinished(false);
     document.getElementById("quizFinalResultsBanner").style.display = "none";
   }
 
@@ -2594,7 +2652,6 @@ function resolvePrimaryAction() {
     !quizJustClosed
   ) {
     hideTurnTypeUI();
-    document.getElementById("triviaFinalResultsBanner").style.display = "none";
     btn.textContent = "Next Question";
     btn.onclick = triviaNextQuestion;
     return;
@@ -2664,8 +2721,7 @@ function resolvePrimaryAction() {
     interactionLifecycleState === "RESULT_REVEAL" &&
     !hasNextQuestion &&
     !quizJustClosed;
-  document.getElementById("triviaFinalResultsBanner").style.display =
-    triviaJustFinished ? "block" : "none";
+  showTriviaFinished(triviaJustFinished);
   document.getElementById("quizFinalResultsBanner").style.display =
     quizJustClosed ? "block" : "none";
 
@@ -2936,7 +2992,8 @@ function renderVotingResults(votingResults) {
     sorted.map((r) => {
       const resultCard = domEl("div", "result-card");
       resultCard.appendChild(domEl("div", "result-name", `#${r.rank} — ${r.label}`));
-      resultCard.appendChild(domEl("div", "result-text", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`));
+      // .vote-count: the page's own words inside a list of people's words, so sessionSpanish.js may translate them.
+      resultCard.appendChild(domEl("div", "result-text vote-count", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`));
       return resultCard;
     })
   );

@@ -282,8 +282,9 @@ describe("the private question file", () => {
     ]);
   });
 
-  it("takes the label Cine y series, the one it had before and Banderas", () => {
-    for (const [given, key] of [["Cine y series", "cine_tv"], ["cine y tv", "cine_tv"], ["cine_tv", "cine_tv"], ["Banderas", "banderas"]]) {
+  it("takes a category by its label, by its key and by a label it had before", () => {
+    for (const [given, key] of [["Cine y series", "cine_tv"], ["cine y tv", "cine_tv"], ["cine_tv", "cine_tv"], ["Banderas", "banderas"],
+      ["Completá el refrán", "refranes"], ["Completa el refrán", "refranes"], ["refranes", "refranes"]]) {
       expect(parse([entry({ categoria: given })]).questions.map((q) => q.category), given).toEqual([key]);
     }
   });
@@ -328,7 +329,7 @@ describe("the private question file", () => {
 
   it.each([
     ["an unknown category", { categoria: "Astrología" }],
-    ["the mix, which holds no questions of its own", { categoria: "Sorpréndeme" }],
+    ["the mix, which holds no questions of its own", { categoria: "Sorprendeme" }],
     ["the arithmetic, which is generated and holds no questions", { categoria: "Matemáticas" }],
     ["the arithmetic by its key", { categoria: "matematicas" }],
     ["no text", { pregunta: "   " }],

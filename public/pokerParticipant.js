@@ -865,7 +865,7 @@
   function buildRoomHtml(state) {
     const live = bettingOpen(state);
     const street = state.street;
-    const pills = [`<span class="status-pill">Room ${escapeHtml(state.roomCode)}</span>`];
+    const pills = [`<span class="status-pill">Table ${escapeHtml(state.roomCode)}</span>`];
     if (state.currentHandOrdinal) pills.push(`<span class="status-pill">Hand ${escapeHtml(String(state.currentHandOrdinal))}</span>`);
     if (isClosed(state)) {
       pills.push(`<span class="status-pill pk-street idle">Table ended</span>`);
@@ -876,8 +876,8 @@
     }
     const note = !isClosed(state) && street && STREET_NOTES[street] ? `<span class="pk-street-note">${STREET_NOTES[street]}</span>` : "";
     // A tournament table's own block comes first, above the room details (nothing else for any other table).
-    return `${buildTournamentHtml(state)}<div class="pk-room" role="group" aria-label="Room details">
-      <div class="pk-title"><span>Room details</span></div>
+    return `${buildTournamentHtml(state)}<div class="pk-room" role="group" aria-label="Table details">
+      <div class="pk-title"><span>Table details</span></div>
       <div class="pk-status">${pills.join("")}${note}</div>
     </div>`;
   }
@@ -1234,10 +1234,10 @@
       panel.id = "poker-room-code";
       panel.className = "pk-panel pk-code";
       panel.setAttribute("role", "group");
-      panel.setAttribute("aria-label", "Room code");
+      panel.setAttribute("aria-label", "Table code");
       panel.innerHTML =
         `<button type="button" class="pk-code-toggle" aria-expanded="true" aria-controls="poker-room-code-value">` +
-        `<span class="pk-code-label">Room code</span><span class="pk-code-hint"></span><span class="pk-code-chev" aria-hidden="true"></span></button>` +
+        `<span class="pk-code-label">Table code</span><span class="pk-code-hint"></span><span class="pk-code-chev" aria-hidden="true"></span></button>` +
         `<div class="pk-code-value" id="poker-room-code-value"></div><div class="pk-share"></div>`;
       appendRoomQr(panel.querySelector(".pk-share"), state.roomCode);
       panel.querySelector(".pk-code-toggle").addEventListener("click", () => setRoomCodeOpen(panel, panel.getAttribute("data-open") !== "true"));
@@ -1355,7 +1355,7 @@
       `<div class="pk-table felt pk-picker" role="group" aria-label="Choose your seat">` +
       `<div class="pk-title"><span>Choose your seat</span></div>` +
       (holdsKeyForRoom(roomCode)
-        ? `<div class="pk-code" role="group" aria-label="Room code"><div class="pk-title"><span>Room code</span></div><div class="pk-code-value"></div><div class="pk-share"></div></div>`
+        ? `<div class="pk-code" role="group" aria-label="Table code"><div class="pk-title"><span>Table code</span></div><div class="pk-code-value"></div><div class="pk-share"></div></div>`
         : "") +
       `<div class="pk-dealer" aria-hidden="true"><div class="pk-dealer-art"></div></div>` +
       `<div class="pk-ring"></div>` +

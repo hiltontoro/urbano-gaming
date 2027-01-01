@@ -4,6 +4,8 @@
 // The proposer chooses the game, creates its room on that game's own screen (so quiz category, chess clock and the rest
 // stay where they were) and this phone tells the finished room where to. Both ends ask /api/vs/next with the token of
 // that finished room. Load it before the page's own script; its style is /otroJuego.css.
+//
+// It speaks the language chosen on the site (urbanoI18n.js), and Spanish on a page that does not load it.
 (function (root) {
   "use strict";
 
@@ -18,13 +20,82 @@
 
   // In the order of the Home's VS tab. `create` opens the game's own screen; `room` is where a code leads.
   var GAMES = [
-    { key: "ajedrez", name: "Ajedrez", create: "/ajedrez.html?cambio=1", room: "/ajedrez/" },
+    { key: "ajedrez", name: "Ajedrez", en: "Chess", create: "/ajedrez.html?cambio=1", room: "/ajedrez/" },
     { key: "tictactoe", name: "Tic Tac Toe", create: "/linea.html?juego=tictactoe&cambio=1", room: "/tictactoe/" },
     { key: "quiz", name: "Quiz", create: "/duelo.html?cambio=1", room: "/duelo/" },
     { key: "radar", name: "Radar", create: "/radar.html?cambio=1", room: "/radar/" },
-    { key: "cuatro", name: "4 en línea", create: "/linea.html?juego=cuatro&cambio=1", room: "/cuatro/" },
+    { key: "cuatro", name: "4 en línea", en: "4 in a row", create: "/linea.html?juego=cuatro&cambio=1", room: "/cuatro/" },
     { key: "cruza", name: "Cruza", create: "/cruza.html?cambio=1", room: "/cruza/" },
   ];
+
+  // ------------------------------------------------------------------ words
+
+  var WORDS = {
+    es: {
+      proposes: "{rival} propone jugar {game}.",
+      accept: "Aceptar",
+      notNow: "Ahora no",
+      gone: "Esa invitación ya no está.",
+      invited: "Invitaste a {rival} a {game}.",
+      thatGame: "Volver a esa partida",
+      declined: "{rival} dijo que ahora no.",
+      change: "Cambiar de juego",
+      choose: "Elegí el juego",
+      which: "¿A qué querés jugar con {rival}?",
+      close: "Cerrar",
+      intro: "Creá la partida y a {rival} le llega la invitación.",
+      youDeclined: "Le dijiste que ahora no a {rival}.",
+      inviteAgain: "Volver a invitar a {rival}",
+      lastGame: "Volver a la partida anterior",
+      failed: "No pudimos avisarle a {rival}. Compartile el código o el enlace.",
+      tellAgain: "Avisarle otra vez",
+      telling: "Avisando a {rival}…",
+      sent: "Invitación enviada a {rival}. Esperando su respuesta…",
+    },
+    en: {
+      proposes: "{rival} wants to play {game}.",
+      accept: "Accept",
+      notNow: "Not now",
+      gone: "That invite is gone.",
+      invited: "You invited {rival} to play {game}.",
+      thatGame: "Back to that game",
+      declined: "{rival} said not now.",
+      change: "Change game",
+      choose: "Choose the game",
+      which: "What do you want to play with {rival}?",
+      close: "Close",
+      intro: "Create the game and {rival} gets the invite.",
+      youDeclined: "You told {rival} not now.",
+      inviteAgain: "Invite {rival} again",
+      lastGame: "Back to the last game",
+      failed: "We couldn't let {rival} know. Share the code or the link with them.",
+      tellAgain: "Send it again",
+      telling: "Letting {rival} know…",
+      sent: "Invite sent to {rival}. Waiting for their answer…",
+    },
+  };
+
+  /** The site's language module, or null when the page has none that can tell the language. */
+  function i18n() {
+    return typeof UrbanoI18n !== "undefined" && UrbanoI18n && typeof UrbanoI18n.getLang === "function" ? UrbanoI18n : null;
+  }
+
+  function lang() {
+    var module = i18n();
+    var chosen = module ? module.getLang() : "es";
+    return WORDS[chosen] ? chosen : "es";
+  }
+
+  /** A sentence in the chosen language. What goes into it (a username) is put in as it is, never read as part of it. */
+  function say(key, values) {
+    return WORDS[lang()][key].replace(/\{(\w+)\}/g, function (whole, name) {
+      return values && Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : whole;
+    });
+  }
+
+  function titleOf(to) {
+    return (lang() === "en" && to.en) || to.name;
+  }
 
   // Read before the page's own script rewrites the address.
   var fromPicker = /[?&]cambio=1(&|$)/.test(root.location.search);
@@ -198,12 +269,12 @@
       one.revealed = offer.code;
       one.reveal = true;
     }
-    one.box.appendChild(note(rival + " propone jugar " + to.name + "."));
+    one.box.appendChild(note(say("proposes", { rival: rival, game: titleOf(to) })));
     var row = el("div", "oj-row");
-    var yes = button("btn-primary", "Aceptar", "oj-yes", function () {
+    var yes = button("btn-primary", say("accept"), "oj-yes", function () {
       answer(true);
     });
-    var no = button("btn-secondary", "Ahora no", "oj-no", function () {
+    var no = button("btn-secondary", say("notNow"), "oj-no", function () {
       answer(false);
     });
     yes.disabled = no.disabled = !!one.busy;
@@ -227,20 +298,20 @@
       var rival = (one.view && one.view.rivalName) || rivalFallback;
       var offer = offerOf(one);
       if (offer && !offer.mine && offer.status === "PENDING") return incoming(one, rival, offer);
-      if (one.gone) one.box.appendChild(note("Esa invitación ya no está."));
+      if (one.gone) one.box.appendChild(note(say("gone")));
       if (offer && offer.mine && offer.status === "PENDING") {
-        one.box.appendChild(note("Invitaste a " + rival + " a " + game(offer.game).name + "."));
+        one.box.appendChild(note(say("invited", { rival: rival, game: titleOf(game(offer.game)) })));
         one.box.appendChild(
-          button("btn-secondary", "Volver a esa partida", "oj-back", function () {
+          button("btn-secondary", say("thatGame"), "oj-back", function () {
             api.navigate(game(offer.game).room + offer.code);
           })
         );
       } else if (offer && offer.mine && offer.status === "DECLINED") {
-        one.box.appendChild(note(rival + " dijo que ahora no."));
+        one.box.appendChild(note(say("declined", { rival: rival })));
       }
       if (!one.picking) {
         one.box.appendChild(
-          button("btn-secondary", "Cambiar de juego", "oj-open", function () {
+          button("btn-secondary", say("change"), "oj-open", function () {
             one.picking = true;
             one.reveal = true;
             one.draw(true);
@@ -250,20 +321,20 @@
       }
       var list = el("div", "oj-games");
       list.setAttribute("role", "group");
-      list.setAttribute("aria-label", "Elige el juego");
+      list.setAttribute("aria-label", say("choose"));
       GAMES.forEach(function (to) {
         if (to.key === current) return;
         list.appendChild(
-          button("btn-secondary", to.name, "oj-" + to.key, function () {
+          button("btn-secondary", titleOf(to), "oj-" + to.key, function () {
             keep("intent", { family: one.seat.family, token: one.seat.token, rival: rival, game: to.key, from: from });
             api.navigate(to.create);
           })
         );
       });
-      one.box.appendChild(el("p", "hint", "¿A qué quieres jugar con " + rival + "?"));
+      one.box.appendChild(el("p", "hint", say("which", { rival: rival })));
       one.box.appendChild(list);
       one.box.appendChild(
-        button("btn-ghost", "Cerrar", "oj-close", function () {
+        button("btn-ghost", say("close"), "oj-close", function () {
           one.picking = false;
           one.draw(true);
         })
@@ -285,7 +356,7 @@
         { family: options.family, token: options.token },
         paintResult(options.current, options.rival, from)
       );
-    }
+    } else one.seat = { family: options.family, token: options.token }; // a seat taken back has a new token
     one.start();
     return one.box;
   }
@@ -300,7 +371,10 @@
   /** On the create screen reached from the picker: what creating will do. */
   function intro(gameKey) {
     var intent = intentFor(gameKey);
-    return intent ? note("Crea la partida y a " + intent.rival + " le llega la invitación.") : null;
+    if (!intent) return null;
+    var node = note(say("intro", { rival: intent.rival }));
+    node.setAttribute("data-oj-intro", intent.rival);
+    return node;
   }
 
   /** The room now exists: tell the finished one where it is. */
@@ -346,15 +420,15 @@
       );
     }
     if (offer && !offer.mine && offer.status === "DECLINED") {
-      one.box.appendChild(note("Le dijiste que ahora no a " + rival + "."));
-      return again("Volver a invitar a " + rival);
+      one.box.appendChild(note(say("youDeclined", { rival: rival })));
+      return again(say("inviteAgain", { rival: rival }));
     }
     if (ours && offer.status === "DECLINED") {
-      one.box.appendChild(note(rival + " dijo que ahora no."));
+      one.box.appendChild(note(say("declined", { rival: rival })));
       var back = sent.from && game(sent.from.game);
       if (back && CODE.test(sent.from.code)) {
         one.box.appendChild(
-          button("btn-secondary", "Volver a la partida anterior", "oj-back", function () {
+          button("btn-secondary", say("lastGame"), "oj-back", function () {
             api.navigate(back.room + sent.from.code);
           })
         );
@@ -364,11 +438,11 @@
     // A send cut short by a reload never reports back: after a while it counts as failed.
     var failed = !ours && (sent.state === "failed" || (sent.state === "sending" && Date.now() - sent.at > 15000));
     if (failed) {
-      one.box.appendChild(note("No pudimos avisarle a " + rival + ". Compártele el código o el enlace."));
-      return again("Avisarle otra vez");
+      one.box.appendChild(note(say("failed", { rival: rival })));
+      return again(say("tellAgain"));
     }
-    if (!ours && sent.state === "sending") return one.box.appendChild(note("Avisando a " + rival + "…"));
-    one.box.appendChild(note("Invitación enviada a " + rival + ". Esperando su respuesta…"));
+    if (!ours && sent.state === "sending") return one.box.appendChild(note(say("telling", { rival: rival })));
+    one.box.appendChild(note(say("sent", { rival: rival })));
   }
 
   /** On the waiting screen of a room made to go on playing with the same rival; null for any other room. */
@@ -397,6 +471,18 @@
       }
       if (++tries < 50) root.setTimeout(press, 200);
     })();
+  }
+
+  // What is on screen is said again when the language changes.
+  if (i18n() && i18n().onChange) {
+    i18n().onChange(function () {
+      live.forEach(function (one) {
+        one.draw(true);
+      });
+      Array.prototype.forEach.call(doc.querySelectorAll("[data-oj-intro]"), function (node) {
+        node.textContent = say("intro", { rival: node.getAttribute("data-oj-intro") });
+      });
+    });
   }
 
   var api = {

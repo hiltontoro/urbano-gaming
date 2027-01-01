@@ -901,7 +901,7 @@ describe("host.html: the creator's way to the table screen", () => {
       });
       const list = page.byId("poker-my-tables-list");
       expect(page.byId("poker-my-tables").hidden).toBe(false);
-      expect(Array.from(list.querySelectorAll("span")).map((e) => e.textContent)).toEqual(["Room <img src=x>"]);
+      expect(Array.from(list.querySelectorAll("span")).map((e) => e.textContent)).toEqual(["Table <img src=x>"]);
       expect(list.querySelector("img")).toBeNull();
       expect(page.calls.find((c) => c.url === "/api/gaming/my-rooms")!.auth).toBe("Bearer account-token");
 

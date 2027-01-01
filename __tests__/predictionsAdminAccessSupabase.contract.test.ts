@@ -365,7 +365,7 @@ describe("end to end, real page + real sign-in + real Auth + real routes", () =>
     const page = await openRealPortal();
     try {
       // 1. nobody is signed in: only the gate, and the panel can only log in
-      await page.until(() => page.gate() === "Inicia sesión con una cuenta administrativa.", "the signed-out gate");
+      await page.until(() => page.gate() === "Iniciá sesión con una cuenta administrativa.", "the signed-out gate");
       expect(page.sectionsVisible()).toBe(false);
       expect(page.doc.getElementById("btn-signin")!.textContent).toBe("Sign in");
 
@@ -394,7 +394,7 @@ describe("end to end, real page + real sign-in + real Auth + real routes", () =>
       const founderAsked = await page.sendCodeTo(founderEmail);
       page.enterCode(await oneTimeCodeFor(founderEmail, founderAsked));
       await page.until(() => page.sectionsVisible(), "the administrator's screen");
-      expect(page.doc.getElementById("authority-note")!.textContent).toContain("Authority on this account: OPERATIONAL, CONSEQUENTIAL_FINALIZER, PRODUCT_GOVERNANCE.");
+      expect(page.doc.getElementById("authority-note")!.textContent).toContain("Permisos de esta cuenta: OPERATIONAL, CONSEQUENTIAL_FINALIZER, PRODUCT_GOVERNANCE.");
       expect(page.drawn("#btn-create-team")).toBe(true);
       expect(page.drawn("#btn-finalize")).toBe(true);
       await page.until(() => page.calls.filter((c) => c.path === "/api/gaming/predictions/admin/matches" && c.status === 200).length > 0, "the real lists");
@@ -409,7 +409,7 @@ describe("end to end, real page + real sign-in + real Auth + real routes", () =>
       expect(refused.status).toBe(403);
       await page.until(() => !page.drawn("#btn-finalize"), "the finalizer's controls leaving");
       expect(page.drawn("#btn-create-team")).toBe(true); // the operational half stays
-      expect(page.doc.getElementById("authority-note")!.textContent).toContain("Authority on this account: OPERATIONAL, PRODUCT_GOVERNANCE.");
+      expect(page.doc.getElementById("authority-note")!.textContent).toContain("Permisos de esta cuenta: OPERATIONAL, PRODUCT_GOVERNANCE.");
       expect(page.calls.filter((c) => c.method === "POST" && c.path === redeemPath)).toHaveLength(1); // sent once, never repeated
       expect(await authorityRepo.hasActiveAuthority(founder.memberId!, "OPERATIONAL")).toBe(true);
     } finally {

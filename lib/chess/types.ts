@@ -92,6 +92,7 @@ export type ChessErrorCode =
   | "ROOM_CLOSED"
   | "ROOM_FULL"
   | "PLAYER_NOT_FOUND"
+  | "SEAT_NOT_FOUND"
   | "NOT_READY"
   | "STALE_MATCH"
   | "STALE_POSITION"

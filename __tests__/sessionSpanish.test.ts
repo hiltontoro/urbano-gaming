@@ -63,6 +63,24 @@ describe("Spanish on the host and join screens", () => {
     expect(page.q("option").value).toBe("Home");
   });
 
+  it("counts the votes of the results in Spanish, inside the lists that keep people's words as written", async () => {
+    const page = load(`<div id="votingResultsList"></div><div id="resultsList"><div class="result-text" id="typed">2 votes</div></div>`);
+    for (const [english, spanish] of [["0 votes", "0 votos"], ["1 vote", "1 voto"], ["2 votes", "2 votos"]]) {
+      // As the pages draw it (participant.html and host.html, renderVotingResults).
+      page.q("#votingResultsList").innerHTML = `<div class="result-card"><div class="result-name">#1 — Ana</div><div class="result-text vote-count">${english}</div></div>`;
+      await tick();
+      expect(page.q(".vote-count").textContent).toBe(spanish);
+    }
+    // Negative control: the same words without the page's mark are somebody's answer, and stay as typed.
+    expect(page.q("#typed").textContent).toBe("2 votes");
+    page.pick("en");
+    expect(page.q(".vote-count").textContent).toBe("2 votes");
+  });
+
+  it("is the mark both pages put on their vote counts", () => {
+    for (const page of ["participant.html", "host.html"]) expect(read(page)).toContain('domEl("div", "result-text vote-count", `${r.voteCount} vote${r.voteCount === 1 ? "" : "s"}`)');
+  });
+
   it("offers the way back to the portal only to whoever came from it", () => {
     expect(load("").q('.session-menu a[href="/admin.html"]')).toBeNull();
     const dom = new JSDOM(`<!doctype html><body><div class="brand"></div></body>`, { url: "https://gaming.example/host.html?experience=quiz&from=admin", runScripts: "outside-only" });
@@ -136,6 +154,9 @@ describe("Spanish at the Poker table", () => {
     const page = await seated(myTurn());
     expect(page.english()).toEqual([]);
     const text = page.text();
+    // A Poker table is a «mesa» everywhere (H63): its code and its details are not a «sala»'s.
+    for (const said of ["Datos de la mesa", "Mesa ABC234"]) expect(text).toContain(said);
+    for (const before of ["Datos de la sala", "Sala ABC234"]) expect(text).not.toContain(before);
     for (const said of ["As de picas", "Rey de diamantes", "Maya (vos)", "Fold", "Call 25", "Raise a", "Para el call: 25 · Pot 45", "Mín. 50 · Máx. 1,000 (all-in). Tu apuesta en esta ronda quedaría en 50 (50 fichas más)."]) expect(text).toContain(said);
     expect(text).not.toMatch(/igualar|subir/i);
     page.window.document.querySelector('[data-session-lang="en"]').click();
@@ -273,7 +294,7 @@ describe("Spanish at the Poker table", () => {
     const key = { urbano_poker_host: JSON.stringify({ pokerTableId: "t", roomCode: "ABC234", hostToken: "h" }) };
     const page = await seated(dealt, undefined, key);
     expect(page.english()).toEqual([]);
-    for (const said of ["Asientos de la mesa", "Asiento 1: Maya (vos)", "Asiento 3: Home", "Asiento 5: libre", "Libre", "Vos", "Botón de dealer", "Entra en la siguiente", "Controles del host", "Sos el host", "Continuar", "Cerrar mesa"]) expect(page.text()).toContain(said);
+    for (const said of ["Asientos de la mesa", "Asiento 1: Maya (vos)", "Asiento 3: Home", "Asiento 5: libre", "Libre", "Vos", "Botón de dealer", "Entra en la siguiente", "Controles del anfitrión", "Sos el anfitrión", "Continuar", "Cerrar mesa"]) expect(page.text()).toContain(said);
     expect(Array.from(page.panel.querySelectorAll(".pk-spot-name")).map((e) => e.textContent)).toEqual(["Maya", "Sam", "Home", "Alex"]);
     page.window.close();
 
@@ -288,7 +309,7 @@ describe("Spanish at the Poker table", () => {
     const key = { urbano_poker_host: JSON.stringify({ pokerTableId: "t", roomCode: "ABC234", hostToken: "h", playing: true }) };
     const page = await seated(idle, undefined, key);
     expect(page.english()).toEqual([]);
-    for (const said of ["Empezar juego", "¿Quién reparte primero?", "Automático", "Sos el host", "Cerrar mesa"]) expect(page.text()).toContain(said);
+    for (const said of ["Empezar juego", "¿Quién reparte primero?", "Automático", "Sos el anfitrión", "Cerrar mesa"]) expect(page.text()).toContain(said);
     expect(Array.from(page.panel.querySelectorAll(".pk-choice-name")).map((e) => e.textContent)).toEqual(["Maya", "Home"]);
     page.window.close();
   });
@@ -297,7 +318,7 @@ describe("Spanish at the Poker table", () => {
     const late = table({ ...finished([{ seatNumber: 1, amount: 300 }]), continueAvailableInMs: 0 });
     const page = await seated(late);
     expect(page.english()).toEqual([]);
-    expect(page.panel.querySelector("#poker-continue .pk-continue-line")!.textContent).toBe("El host no siguió. Cualquiera de la mesa puede repartir.");
+    expect(page.panel.querySelector("#poker-continue .pk-continue-line")!.textContent).toBe("El anfitrión no siguió. Cualquiera de la mesa puede repartir.");
     expect(page.panel.querySelector("#poker-continue button")!.textContent).toBe("Continuar");
     page.window.close();
   });
@@ -323,7 +344,7 @@ describe("Spanish at the Poker table", () => {
   it("says the way back to the table and the pointer to Host in Spanish", async () => {
     const page = load(`<p id="a"><a href="/host.html?experience=poker">Is this your table? Open it from Host</a></p><button id="b">Back to the table</button>`);
     await tick();
-    expect(page.q("#a a").textContent).toBe("¿Es tu mesa? Abrila desde la pantalla del host");
+    expect(page.q("#a a").textContent).toBe("¿Es tu mesa? Abrila desde la pantalla del anfitrión");
     expect(page.q("#b").textContent).toBe("Volver a la mesa");
   });
 
@@ -339,11 +360,12 @@ describe("Spanish at the Poker table", () => {
     expect(said("#btn-poker-open")).toBe("Abrir la mesa");
     expect(said(".poker-my-tables-title")).toBe("Tus mesas abiertas");
 
-    q("#poker-my-tables-list").innerHTML = "<div><span>Room ABC234</span><button>Open my table</button></div>";
+    q("#poker-my-tables-list").innerHTML = "<div><span>Table ABC234</span><button>Open my table</button></div>";
     q("#status-banner").textContent = "You have no open table with that id.";
     await tick();
-    expect(said("#poker-my-tables-list span")).toBe("Sala ABC234");
+    expect(said("#poker-my-tables-list span")).toBe("Mesa ABC234");
     expect(said("#poker-my-tables-list button")).toBe("Abrir mi mesa");
+    expect(said("#pokerRoomCodeCard h2")).toBe("Código de la mesa");
     expect(said("#status-banner")).toBe("No tenés ninguna mesa abierta con ese identificador.");
     window.close();
   });

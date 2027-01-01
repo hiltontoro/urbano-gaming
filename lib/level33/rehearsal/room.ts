@@ -59,10 +59,12 @@ import {
 /**
  * URBANO Level 33 — the room of the LOCAL REHEARSAL.
  *
- * It lives in the memory of one process: no database, no Room Registry, no
- * account. It exists so the game can be played on phones in one house
- * before the real room (a later slice) is built, and it is switched off
- * unless LEVEL33_REHEARSAL=1 (see `isRehearsalEnabled`).
+ * It lives in the memory of one process: no database and no Room Registry. It
+ * exists so the game can be played on phones in one house before the real
+ * room (a later slice) is built, and it is switched off unless
+ * LEVEL33_REHEARSAL=1 (see `isRehearsalEnabled`). Who may create or join is
+ * decided in http.ts (an account); the rules here see its name, and its id so
+ * that the same account can take its own seat back.
  *
  * What it already does the way the real room must: a member proves who
  * they are with a token of which only the hash is kept; a phone never
@@ -89,6 +91,11 @@ interface Member {
   avatar: string;
   tokenHash: string;
   noAlcohol: boolean;
+  /**
+   * The id of the account that took this seat, so that it can take it back from another phone. Stored with the room and
+   * never part of a view. Seats of rooms opened before this was kept have none, and are never taken.
+   */
+  account?: string;
 }
 
 export interface AlbumEntry {
@@ -125,7 +132,7 @@ export interface Room {
 
 export type RoomStore = Map<string, Room>;
 
-export type RoomErrorCode = "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "BAD_INPUT" | "NAME_NOT_ALLOWED" | "ROOM_FULL" | "ALREADY_STARTED" | "NAME_TAKEN" | "ALREADY_OPEN" | "BUSY";
+export type RoomErrorCode = "NOT_FOUND" | "UNAUTHORIZED" | "FORBIDDEN" | "BAD_INPUT" | "NAME_NOT_ALLOWED" | "ROOM_FULL" | "ALREADY_STARTED" | "NAME_TAKEN" | "SEAT_ELSEWHERE" | "ALREADY_OPEN" | "BUSY";
 
 export class RoomError extends Error {
   readonly code: RoomErrorCode;
@@ -162,7 +169,7 @@ export function cleanName(raw: unknown): string {
 
 const DEFAULT_SETTINGS: RoomSettings = { rounds: 10, adultMode: false, spice: 2, finalAwards: true, stealDuels: true };
 
-function addMember(room: Room, rawName: unknown): { memberId: string; token: string } {
+function addMember(room: Room, rawName: unknown, account?: string): { memberId: string; token: string } {
   const name = cleanName(rawName);
   if (name.length === 0) throw new RoomError("BAD_INPUT", "a name is needed");
   if (hasBlockedWord(name)) throw new RoomError("NAME_NOT_ALLOWED");
@@ -171,14 +178,14 @@ function addMember(room: Room, rawName: unknown): { memberId: string; token: str
   const token = newToken();
   const memberId = `m${room.members.length + 1}-${randomBytes(4).toString("hex")}`;
   const avatar = AVATARS.find((a) => !room.members.some((m) => m.avatar === a)) ?? AVATARS[0];
-  room.members.push({ id: memberId, name, avatar, tokenHash: hash(token), noAlcohol: false });
+  room.members.push({ id: memberId, name, avatar, tokenHash: hash(token), noAlcohol: false, ...(account ? { account } : {}) });
   return { memberId, token };
 }
 
-export function createRoom(store: RoomStore, name: unknown, now: number): { code: string; memberId: string; token: string } {
+export function createRoom(store: RoomStore, name: unknown, now: number, account?: string): { code: string; memberId: string; token: string } {
   const room: Room = { code: newCode(store), hostId: "", members: [], settings: { ...DEFAULT_SETTINGS }, game: null,
     photos: new Map(), current: {}, album: [], archived: "", createdAt: now };
-  const joined = addMember(room, name);
+  const joined = addMember(room, name, account);
   room.hostId = joined.memberId;
   store.set(room.code, room);
   return { code: room.code, ...joined };
@@ -233,10 +240,21 @@ export function readPhoto(store: RoomStore, code: unknown, token: unknown, membe
   return { image: photo.image };
 }
 
-export function joinRoom(store: RoomStore, code: unknown, name: unknown): { code: string; memberId: string; token: string } {
+/**
+ * A new member; or, for an account that is already in, its own seat. That one is found by the account's id and never by a
+ * name, moves only when asked (`take`), and can move at any stage of the game: a new token, and the old one stops working.
+ */
+export function joinRoom(store: RoomStore, code: unknown, name: unknown, account?: string, take = false): { code: string; memberId: string; token: string } {
   const room = roomOf(store, code);
+  const held = account ? room.members.find((m) => m.account === account) : undefined;
+  if (held) {
+    if (!take) throw new RoomError("SEAT_ELSEWHERE");
+    const token = newToken();
+    held.tokenHash = hash(token);
+    return { code: room.code, memberId: held.id, token };
+  }
   if (room.game) throw new RoomError("ALREADY_STARTED"); // RM-3
-  return { code: room.code, ...addMember(room, name) };
+  return { code: room.code, ...addMember(room, name, account) };
 }
 
 function memberOf(room: Room, token: unknown): Member {
@@ -532,7 +550,7 @@ function perform(store: RoomStore, code: unknown, token: unknown, action: Record
 /** Maps what went wrong to an HTTP status and a code a page can show. */
 export function errorResponse(error: unknown): { status: number; code: string; room?: string } {
   if (error instanceof RoomError) {
-    const status = { NOT_FOUND: 404, UNAUTHORIZED: 401, FORBIDDEN: 403, BAD_INPUT: 400, NAME_NOT_ALLOWED: 400, ROOM_FULL: 409, ALREADY_STARTED: 409, NAME_TAKEN: 409, ALREADY_OPEN: 409, BUSY: 503 }[error.code];
+    const status = { NOT_FOUND: 404, UNAUTHORIZED: 401, FORBIDDEN: 403, BAD_INPUT: 400, NAME_NOT_ALLOWED: 400, ROOM_FULL: 409, ALREADY_STARTED: 409, NAME_TAKEN: 409, SEAT_ELSEWHERE: 409, ALREADY_OPEN: 409, BUSY: 503 }[error.code];
     // the owner of an open room is told its code, so they know which one it is
     return { status, code: error.code, ...(error.code === "ALREADY_OPEN" && error.detail ? { room: error.detail } : {}) };
   }

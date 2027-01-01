@@ -32,6 +32,7 @@
   .top h1 { font-size: 15px; font-weight: 800; margin: 0; flex: 1; min-width: 140px; }
   .who { font-size: 12px; color: var(--muted); max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .clockchip { background: var(--accent-bg); border: 1px solid var(--ug-glow-border); border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: 13px; }
+  .clockchip:empty { display: none; } /* no time to tell (signed out, or no contest yet): no empty pill */
   nav.tabs { display: flex; gap: 6px; max-width: 880px; margin: 0 auto; padding: 0 16px 10px; }
   nav.tabs button { flex: 1; padding: 10px 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface-2); font-size: 13px; font-weight: 700; min-height: 44px; }
   nav.tabs button[aria-selected="true"] { background: var(--accent-bg); border-color: var(--purple); color: var(--accent); }
@@ -412,6 +413,15 @@
   const SW = () => Op.stationWords(media());
   const say = (code) => Op.describeError(code, media());
   const step = () => R.identityStep(state.auth.status);
+  // Why a sign-in step failed, when the shared component knows. This page does not load the language module, so the component's
+  // own words are in English here: the sentence is chosen from its classification of the failure instead.
+  const signInReason = (r) => {
+    if (r.kind === "rate_limited") return r.retryAfterSeconds ? `Demasiadas solicitudes. Esperá ${r.retryAfterSeconds} segundos e intentá de nuevo.` : "Hay demasiadas solicitudes de acceso. Intentá más tarde; no hace falta cambiar tus datos.";
+    if (r.kind === "network") return "No pudimos conectarnos con el servidor. Revisá tu conexión e intentá de nuevo.";
+    if (r.kind === "invalid_input") return "Ese correo electrónico no se puede usar.";
+    if (r.kind === "signup_closed") return "Por ahora no se pueden crear cuentas nuevas.";
+    return null;
+  };
   const saveKeys = () => { try {
     if (state.keys) { workspaces = Op.rememberContest(workspaces, state.keys); store.setItem(Op.STORE_KEY, JSON.stringify(state.keys)); }
     else store.removeItem(Op.STORE_KEY);
@@ -622,7 +632,9 @@
             const r = await UrbanoAuth.requestOtp(state.email);
             if (run !== contextRun) return; // another tab changed the person while the code was being asked for: this answer is not for this screen
             state.busy = false;
-            if (r.status === "sent") { state.authStep = "code"; state.notice = "Te enviamos un código."; } else state.error = say("INVALID_REQUEST");
+            // The reason is said when it is known (too soon to ask again, no connection, an address it cannot use).
+            if (r.status === "sent") { state.authStep = "code"; state.notice = "Te enviamos un código."; }
+            else state.error = signInReason(r) || (r.kind === "unknown" ? "No pudimos enviar el código. Intentá de nuevo." : r.message || say());
             render();
           } })]
         : [h("p", { text: `Código enviado a ${state.email}` }), code, h("button", { class: "btn primary", id: "verifyEmail", disabled: state.busy, text: "Verificar y entrar", onclick: async () => {
@@ -642,7 +654,8 @@
               if (!state.identityPending && step() === "SIGN_IN") { state.error = "Tu código fue aceptado, pero no pudimos cargar tu perfil. Recargá la página para continuar."; render(); }
               return;
             }
-            if (r.status === "error") { if (run !== contextRun) return; state.error = "El código no es correcto o ya venció."; render(); return; }
+            // A code is called wrong only when that is what failed: too many tries and no connection say so.
+            if (r.status === "error") { if (run !== contextRun) return; state.error = signInReason(r) || (!r.kind || r.kind === "code_invalid" ? "El código no es correcto o ya venció." : "No pudimos comprobar el código. Intentá de nuevo."); render(); return; }
             state.authStep = "email"; state.code = ""; state.notice = null;
             await afterIdentity();
           } }), h("button", { class: "btn link", text: "Usar otro correo", onclick: () => { state.authStep = "email"; state.notice = null; render(); } })]);
@@ -1590,12 +1603,16 @@
       if (changed && persistKeys) saveKeys(); // a copy still being checked changes nothing that is stored
     }
     const saved = contest.schedule && contest.schedule.instants;
-    if (saved && !state.sched) {
+    // A form nobody has written in takes the saved schedule too: choosing another contest draws a blank one while that contest is still being
+    // read, and it must not stand in for what is stored.
+    if (saved && (!state.sched || untouched(state.sched))) {
       state.sched = { registrationOpensAt: "", contestantCutoffAt: "", votingOpensAt: "", votingClosesAt: "", confirmed: contest.schedule.status === "CONFIRMED" };
       for (const f of ["registrationOpensAt", "contestantCutoffAt", "votingOpensAt", "votingClosesAt"]) if (saved[f]) state.sched[f] = saved[f].local;
     }
   }
   const emptySched = () => ({ registrationOpensAt: "", contestantCutoffAt: "", votingOpensAt: "", votingClosesAt: "", confirmed: false, zone: null });
+  /** Blank, unticked and never typed in: typing sets the zone the times are meant in, even if the box is emptied again. */
+  const untouched = (sc) => !sc.zone && !sc.confirmed && !sc.registrationOpensAt && !sc.contestantCutoffAt && !sc.votingOpensAt && !sc.votingClosesAt;
   const newDraft = () => ({ name: "", purpose: "REHEARSAL", zone: Op.browserZone(), entryMedia: "PHOTO", categories: [{ displayName: "", kind: "INDIVIDUAL", prompt: "" }, { displayName: "", kind: "INDIVIDUAL", prompt: "" }] });
 
   /** The form that creates a contest: its name, its purpose, its zone, and 2 to 8 categories, each individual or group. Nothing is created until the operator asks. */

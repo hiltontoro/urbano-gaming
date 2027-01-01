@@ -86,6 +86,8 @@ export type RadarErrorCode =
   | "INVALID_CELL"
   | "ALREADY_FIRED"
   | "INVALID_TOKEN"
+  /** Seat recovery: this account holds no seat in a live room with that code. */
+  | "SEAT_NOT_FOUND"
   | "CODE_ALLOCATION_FAILED";
 
 export class RadarError extends Error {

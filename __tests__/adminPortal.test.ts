@@ -634,7 +634,7 @@ describe("first render and every state without confirmed access: no section, no 
 
   it("signed out: a sign-in prompt and no administrative request", async () => {
     const page = openPortal({ session: null });
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     await pause(20);
     expect(page.count(ACCESS) + page.count(MATCHES)).toBe(0);
     expect(page.section()).toBeNull();
@@ -655,7 +655,7 @@ describe("sign-in through the shared component, login only (Auth client is a dou
   it("offers no account creation, asks for no return destination, requests no code, and opens the section once the password sign-in is accepted", async () => {
     const staff = person("staff", { classes: ["OPERATIONAL"] });
     const page = openPortal({ session: null });
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     await page.until(() => (page.doc.getElementById("btn-signin") as HTMLElement).style.visibility === "", "the sign-in button");
     page.click("#btn-signin");
     const panel = page.doc.querySelector("[data-urbano-signin-panel]") as HTMLElement;
@@ -909,7 +909,7 @@ describe("sign-out and account change (Auth client is a double)", () => {
     page.emit(null);
     expect(page.section()).toBeNull();
     expect(page.portalText()).toBe("");
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
   });
 
   it("checking again on an account without a profile reloads the page, because the shared module keeps that lookup", async () => {
@@ -967,7 +967,7 @@ describe("sign-out and account change (Auth client is a double)", () => {
     await page.until(() => page.count(ACCESS) === 1, "the access request");
     page.emit(null);
     late.resolve(OK_ACCESS);
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     await pause(30);
     expect(page.section()).toBeNull();
     expect(page.count(MATCHES)).toBe(0);
@@ -1047,7 +1047,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
       await gateIs(page, notice);
       await pause(20);
       pressSignOut(page);
-      await gateIs(page, /Inicia sesión/);
+      await gateIs(page, /Iniciá sesión/);
       expect(page.signOutButton().hidden).toBe(true);
       expect(await page.token()).toBeNull();
     }
@@ -1058,7 +1058,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
     pressSignOut(page);
     expect(page.section()).toBeNull();
     expect(page.portalText()).toBe("");
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     expect(page.signOutButton().hidden).toBe(true);
     expect(page.doc.activeElement?.id).toBe("btn-signin");
     expect(await page.token()).toBeNull();
@@ -1074,12 +1074,12 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
     await loaded(page);
     await pause(20);
     pressSignOut(page);
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     page.emit(uno);
     await loaded(page);
     expect(page.signOutButton().textContent).toBe("Cerrar sesión");
     pressSignOut(page);
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     page.emit(dos);
     await loaded(page);
     expect(page.calls.filter((c) => c.url === MATCHES).map((c) => c.authorization)).toEqual(["Bearer token-uno", "Bearer token-uno", "Bearer token-dos"]);
@@ -1168,7 +1168,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
     page.setSignOut(undefined);
     pressSignOut(page);
     expect(page.gate()).toBe("Cerrando sesión…");
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     expect(page.signOutButton().hidden).toBe(true);
     expect(page.doc.activeElement?.id).toBe("btn-signin");
     expect(page.signOutCalls()).toBe(2);
@@ -1198,7 +1198,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
     // Auth finally ends the session: it announces it, then answers
     page.emit(null);
     answer.resolve({ error: null });
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     expect(button.hidden).toBe(true);
     expect(adminRequests(page)).toEqual([1, 1]);
   });
@@ -1255,7 +1255,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
       pressSignOut(page);
       expect(request.signal!.aborted).toBe(true);
       late.resolve(OK_MATCHES("Secreto de uno"));
-      await (outcome === "succeeds" ? gateIs(page, /Inicia sesión/) : unconfirmed(page));
+      await (outcome === "succeeds" ? gateIs(page, /Iniciá sesión/) : unconfirmed(page));
       await pause(30);
       expect(page.screenText()).not.toMatch(/Secreto de uno/);
       expect(page.section()).toBeNull();
@@ -1293,7 +1293,7 @@ describe("sign-out: one control, closed until the exit is confirmed (Auth client
     pressSignOut(page);
     await unconfirmed(page);
     page.emit(null);
-    await gateIs(page, /Inicia sesión/);
+    await gateIs(page, /Iniciá sesión/);
     expect(page.signOutButton().hidden).toBe(true);
   });
 
@@ -1574,7 +1574,7 @@ describe("URBANO Score: winners and handover", () => {
     async (_label, script, outcome) => {
       const page = await withWinner({ scripts: { redeem: script } });
       redeemButton(page).click();
-      await saying(page, "winners-message", /No lo entregues/);
+      await saying(page, "winners-message", /No lo entregués/);
       // unless the server's list already shows it, the row offers only the check
       expect(page.doc.querySelector("[data-redeem]")).toBeNull();
       (page.doc.querySelector('[data-write="check"]') as HTMLButtonElement).click();
@@ -1736,7 +1736,7 @@ describe("host applications", () => {
     press(page, "Rechazar");
     press(page, "Confirmar rechazo");
     expect(posts(page)).toHaveLength(0);
-    expect(page.text("#hosts-message")).toMatch(/Escribe el motivo/);
+    expect(page.text("#hosts-message")).toMatch(/Escribí el motivo/);
     press(page, "Cancelar");
     expect(page.doc.querySelector("#hosts-list input")).toBeNull();
 
@@ -1878,7 +1878,7 @@ describe("negative controls: removing a protection from a COPY of the portal mak
     await finalized(page);
     await isTrue(page, () => page.rows().length === 1, "the winner");
     redeemButton(page).click();
-    await saying(page, "winners-message", /No lo entregues/);
+    await saying(page, "winners-message", /No lo entregués/);
     expect(redeemButton(page)).not.toBeNull();
   });
 });

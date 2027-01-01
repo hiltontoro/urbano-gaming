@@ -8,14 +8,15 @@ import { ChessError, type ChessErrorCode } from "../types";
  *
  * Create and join need a signed-in account (lib/gaming/playerAccount.ts), which plays
  * under its own name. After that, the caller is whoever holds the token in
- * the X-Chess-Token header; it never travels in a URL.
+ * the X-Chess-Token header; it never travels in a URL. The same account can move
+ * its seat to another phone or browser (…/seat).
  */
 
 export const CHESS_TOKEN_HEADER = "x-chess-token";
 
 export interface ChessHttpEnv {
   service: ChessService;
-  /** The account behind create and join. */
+  /** The account behind create, join and the seat. */
   player: ResolvePlayer;
   logError?: (message: string, error: unknown) => void;
 }
@@ -27,6 +28,7 @@ const ERROR_STATUS: Record<ChessErrorCode, number> = {
   INVALID_TOKEN: 401,
   ROOM_NOT_FOUND: 404,
   PLAYER_NOT_FOUND: 404,
+  SEAT_NOT_FOUND: 404,
   NAME_TAKEN: 409,
   ROOM_CLOSED: 409,
   ROOM_FULL: 409,
@@ -102,6 +104,24 @@ export async function joinChessRoom(env: ChessHttpEnv, request: Request, roomCod
     if ("error" in player) return jsonResponse({ error: player.error }, player.status);
     const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
+  });
+}
+
+/**
+ * POST /api/chess/rooms/[code]/seat, signed in: the seat this account holds in that room.
+ *   {}             -> { seat: { side } }, or { seat: null }. Only reads.
+ *   { take: true } -> { token, side, state }: the seat gets a new token and the old one stops working.
+ * A POST even to ask: Next 14 keeps the database answers of a route that exports only GET.
+ */
+export async function chessRoomSeat(env: ChessHttpEnv, request: Request, roomCode: string): Promise<Response> {
+  return withBody(env, "CHESS_ROOM_SEAT", request, async (body) => {
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    // An older account whose name another account may carry too: that name proves nothing about a seat.
+    const who = { roomCode, displayName: player.nameMayBeShared ? null : player.displayName };
+    if (body.take !== true) return jsonResponse({ seat: await env.service.findSeat(who) }, 200);
+    const entry = await env.service.takeSeat(who);
+    return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 200);
   });
 }
 

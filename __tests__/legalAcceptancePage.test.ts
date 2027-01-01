@@ -110,7 +110,7 @@ describe("with texts published", () => {
     const groups = p.qa(".legal-group");
     expect(groups.map((g) => p.text(g.querySelector("h3")))).toEqual(["Términos de cuenta", "Aviso de privacidad", "Reglas del evento y canje"]);
     const terms = groups[0];
-    expect(p.qa(".legal-group:first-child .legal-versions li").map((li) => p.text(li))).toEqual(["Versión fixture-2Vigente", "Versión fixture-1Anterior"]);
+    expect(p.qa(".legal-group:first-child .legal-versions li").map((li) => p.text(li))).toEqual(["Versión fixture-2Versión vigente", "Versión fixture-1Anterior"]);
     expect((terms.querySelectorAll("a")[0] as HTMLAnchorElement).getAttribute("href")).toBe("/legal.html?doc=ACCOUNT_TERMS&version=fixture-2");
     expect((terms.querySelectorAll("a")[1] as HTMLAnchorElement).getAttribute("href")).toBe("/legal.html?doc=ACCOUNT_TERMS&version=fixture-1");
     const rules = groups[2].querySelector("a") as HTMLAnchorElement;
@@ -152,7 +152,7 @@ describe("with texts published", () => {
     const url = `/api/gaming/legal/documents/EVENT_RULES?version=fixture-2&kickoffAt=${encodeURIComponent(KICKOFF)}`;
     const p = await loadLegal({ documents, search: `?doc=EVENT_RULES&version=fixture-2&kickoffAt=${encodeURIComponent(KICKOFF)}`, texts: { [url]: fullText(entry) } });
     expect(p.text(p.q("#legal-doc h1"))).toBe("Fixture EVENT_RULES");
-    expect(p.text(p.q("#legal-doc .legal-meta"))).toContain("Vigente");
+    expect(p.text(p.q("#legal-doc .legal-meta"))).toContain("Versión vigente");
     p.close();
   });
 

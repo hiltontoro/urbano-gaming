@@ -65,11 +65,11 @@
 
     <div class="card">
       <h2>Definir o cambiar el PIN</h2>
-      <div class="warning"><strong>Al guardar, se cierran todas las sesiones abiertas</strong> y el PIN anterior deja de servir. Elige tú el PIN en privado: 8 a 12 dígitos, nada obvio. No lo pongas en el PDF, en el QR, en un enlace ni en un chat con el PDF; compártelo por separado.</div>
+      <div class="warning"><strong>Al guardar, se cierran todas las sesiones abiertas</strong> y el PIN anterior deja de servir. Elegí vos el PIN en privado: 8 a 12 dígitos, nada obvio. No lo pongás en el PDF, en el QR, en un enlace ni en un chat con el PDF; compartilo por separado.</div>
       <form id="pin-form" autocomplete="off">
         <label for="pin">PIN nuevo</label>
         <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password" autocapitalize="off" spellcheck="false">
-        <label for="pin2">Repite el PIN</label>
+        <label for="pin2">Repetí el PIN</label>
         <input id="pin2" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="12" autocomplete="new-password" autocapitalize="off" spellcheck="false">
         <div class="row"><button id="btn-save" class="primary" type="submit" disabled>Guardar PIN</button></div>
       </form>
@@ -89,13 +89,14 @@
 
     <div class="card">
       <h2>Cerrar el puesto</h2>
-      <p class="muted">Cierra el puesto para siempre (no se puede reabrir), termina todas las sesiones y borra las huellas de los intentos. Hazlo al terminar el 31 de octubre o si hay un problema que cambiar el PIN no resuelve.</p>
+      <p class="muted">Cierra el puesto para siempre (no se puede reabrir), termina todas las sesiones y borra las huellas de los intentos. Hacelo al terminar el 31 de octubre o si hay un problema que cambiar el PIN no resuelve.</p>
       <label class="check"><input id="close-sure" type="checkbox"><span>Entiendo que el puesto no se puede reabrir.</span></label>
       <div class="row"><button id="btn-close" class="danger" type="button" disabled>Cerrar el puesto</button></div>
       <p id="close-msg" class="msg" role="status"></p>
     </div>
   </section>
 </main>
+<script src="/urbanoI18n.js?v=early-20261217"></script>
 <script src="/urbanoAuth.js"></script>
 <script src="/canjeAdmin.js"></script>
 <script src="/siteShell.js?v=early-20261217"></script>

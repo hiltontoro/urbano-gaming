@@ -28,6 +28,9 @@
   .xp-level33 { --accent: var(--violet); --art-x: 80%; }
   /* the shared glow (glow.css) behind this page's step cards */
   .xp-level33 .lp-step { background: var(--ug-glow-bg), var(--bg-card); border-color: var(--ug-glow-border); box-shadow: var(--ug-glow-shadow); }
+  /* the game and this page are only in Spanish for now: with English chosen, the page says so */
+  .es-only { display: none; margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--ug-glow-border); border-radius: 12px; font-size: 13.5px; }
+  html[lang="en"] .es-only { display: block; }
 </style>
 <link rel="stylesheet" href="/urbanoMenu.css?v=shell-20261217" data-urbano-menu-css>
 <link rel="stylesheet" href="/siteShell.css?v=early-20261217">
@@ -62,7 +65,8 @@
 </nav>
 
 <main class="lp xp-level33" id="content">
-  <a class="lp-back" href="/#experiences" data-i18n="lp.common.back">← Todas las experiencias</a>
+  <a class="lp-back" href="/#experiences" data-i18n="lp.common.back">← Volver al inicio</a>
+  <p class="es-only" lang="en">Level 33 is in Spanish for now.</p>
 
   <section class="xp xp--hero xp-level33" aria-labelledby="lp-title">
     <img class="xp-art" src="/assets/home/urbano-level33.webp" alt="" width="1280" height="720" decoding="async">
@@ -84,10 +88,10 @@
     <ol class="lp-steps">
       <li class="lp-step">
         <h3>Un anfitrión abre la sala</h3>
-        <p>Crea la sala y comparte el código o el QR. Cada quien entra desde su celular, sin instalar nada.</p>
+        <p>Creá la sala y compartí el código o el QR. Cada quien entra desde su celular, sin instalar nada.</p>
       </li>
       <li class="lp-step">
-        <h3>Por turnos, tiras el dado</h3>
+        <h3>Por turnos, tirás el dado</h3>
         <p>Tu ficha avanza por el tablero de 33 casillas. Las azules suman; las rojas restan o te ponen a jugar.</p>
       </li>
       <li class="lp-step">
@@ -101,7 +105,7 @@
     <h2 class="lp-h2" id="lp-rules">Las reglas en corto</h2>
     <ul class="lp-know">
       <li>Gana quien tenga más puntos al terminar las rondas que eligió el anfitrión.</li>
-      <li>En un cruce eliges la flecha: cuentas tú dónde vas a caer. Si te detienes justo en el cruce, cuenta como casilla azul.</li>
+      <li>En un cruce elegís la flecha: contás vos dónde vas a caer. Si te detenés justo en el cruce, cuenta como casilla azul.</li>
       <li>Caer exacto en el Centro da +10 puntos. Del Centro se vuelve a la Salida.</li>
       <li>En las casillas de duelo, quien tiene el turno elige el duelo: preguntas, matemáticas o parar el reloj.</li>
       <li>Si alguien no participa en un reto, el juego sigue con quienes sí lo hicieron; si a un bando le falta gente, pierde por defecto.</li>
@@ -111,7 +115,7 @@
   <section class="lp-section" aria-labelledby="lp-know">
     <h2 class="lp-h2" id="lp-know" data-i18n="lp.common.know">Bueno saber</h2>
     <ul class="lp-know">
-      <li>No hace falta cuenta ni instalar nada: se juega desde el navegador del celular.</li>
+      <li>Para jugar necesitás tu cuenta URBANO. No hay que instalar nada: se juega desde el navegador del celular.</li>
       <li>En los juegos de crear algo (selfie, dibujo, chiste) no hay cuenta regresiva: nadie va con prisa.</li>
       <li>El juego explica sus reglas otra vez antes de empezar.</li>
     </ul>

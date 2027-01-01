@@ -63,6 +63,8 @@
 </nav>
 
 <main class="sala" id="content">
+  <!-- The way back, on the entry screen only: inside a room a stray tap would leave the game behind. -->
+  <a class="lp-back" id="sala-back" href="/" data-sala="back" hidden>← Volver al inicio</a>
   <!-- The header follows the game: the one the room is playing, else the one the link asked for, else the room's own name. -->
   <div class="sala-game" id="sala-game">
     <img class="sala-game-mark" id="sala-mark" src="/urbano-mark.svg" alt="">
@@ -133,6 +135,9 @@
       <p class="sala-hint" id="host-hint" data-sala="host.hint" hidden>¿Alguien perdió su lugar? Tocá ⋯ junto a su nombre.</p>
     </div>
 
+    <!-- For who does not run the room, while no game is on: the cards below have nothing to press. -->
+    <p class="sala-wait" id="games-wait" data-sala="games.wait" role="status" hidden>Esperando que quien maneja la sala elija un juego.</p>
+
     <!-- The room's games. Each one is filled and run by its own file; the room above knows nothing about them. -->
     <div id="games">
     <!-- URBANO Papelitos, run by papelitos.js. -->
@@ -141,7 +146,6 @@
         <h2><img class="pp-mark" src="/papelitos-mark.svg" alt=""> <span data-pp="name">URBANO Papelitos</span></h2>
         <p class="sala-hint" data-pp="idle.lead">Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.</p>
         <button class="sala-primary" id="pp-prepare" type="button" data-pp="idle.prepare" hidden>Preparar partida</button>
-        <p class="sala-hint" id="pp-wait" data-pp="idle.wait" hidden>Esperando que preparen la partida.</p>
       </div>
 
       <form class="sala-card" id="pp-config" novalidate hidden>

@@ -69,9 +69,10 @@ describe("opening a game", () => {
     const guest = await guestJoins(srv, "Beto");
     await refresh(host, guest);
     expect(visible(host, "pp-prepare")).toBe(true);
-    expect(visible(host, "pp-wait")).toBe(false);
+    expect(visible(host, "games-wait")).toBe(false);
     expect(visible(guest, "pp-prepare")).toBe(false);
-    expect(text(guest, "pp-wait")).toBe("Esperando que preparen la partida.");
+    expect(visible(guest, "games-wait")).toBe(true);
+    expect(text(guest, "games-wait")).toBe("Esperando que quien maneja la sala elija un juego.");
     // Without a game, nothing is read about one, and it sits under the people.
     expect(guest.calls.some((c) => c.path === "/api/party/match")).toBe(false);
     expect(host.$("games").nextElementSibling).toBe(host.$("room-actions"));

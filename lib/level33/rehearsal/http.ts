@@ -1,14 +1,28 @@
-import { errorResponse, isRehearsalEnabled } from "./room";
+import { cleanName, errorResponse, isRehearsalEnabled, RoomError } from "./room";
 import { InMemoryLevel33RoomRepository } from "../rooms/inMemoryRepository";
 import { Level33RoomService } from "../rooms/service";
 import { SupabaseLevel33RoomRepository } from "../rooms/supabaseRepository";
+import { playerOrRefusal, supabasePlayerResolver, type ResolvePlayer } from "../../gaming/playerAccount";
 
 /**
  * HTTP for the Level 33 rooms. Every route answers 404 unless the rooms are
  * switched on: LEVEL33_REHEARSAL=1 keeps them in this process's memory (local
  * rehearsal), LEVEL33_ROOMS=database keeps them in Supabase. With neither,
  * this code is inert.
+ *
+ * Creating and joining a room takes a signed-in URBANO account, and the member
+ * carries its username: no name is read from the request. Everything after
+ * that is governed by the room's own token, as before. The member also keeps
+ * the account's id, on the server only, so that the same account can move its
+ * seat to another phone.
  */
+
+/** The account behind a request. Where there is no account service, nobody has one. */
+const accountPlayers: ResolvePlayer = async (authorizationHeader) => {
+  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY } = process.env;
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) return { status: "sign_in_required" };
+  return supabasePlayerResolver(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)(authorizationHeader);
+};
 
 const KEY = Symbol.for("urbano.level33.room-repository");
 function service(): Level33RoomService | null {
@@ -47,14 +61,46 @@ async function guarded(run: (rooms: Level33RoomService) => Promise<Response>): P
 
 const tokenOf = (request: Request): string | null => request.headers.get("x-level33-token");
 
-export const handleCreate = (request: Request, now = Date.now()): Promise<Response> =>
+export const handleCreate = (request: Request, now = Date.now(), players: ResolvePlayer = accountPlayers): Promise<Response> =>
   guarded(async (rooms) => {
+    const player = await playerOrRefusal(players, request);
+    if ("error" in player) return json({ error: player.error }, player.status);
     const sent = await body(request);
-    return json(await rooms.create(sent.name, request.headers.get("x-level33-owner"), sent.replace === true, now), 201);
+    return json(await rooms.create(player.displayName, request.headers.get("x-level33-owner"), sent.replace === true, now, player.accountId), 201);
   });
 
-export const handleJoin = (request: Request, code: string, now = Date.now()): Promise<Response> =>
-  guarded(async (rooms) => json(await rooms.join(code, (await body(request)).name, now), 201));
+/**
+ * A player who left and comes back on the same phone takes their own seat again, also after the game started: the phone
+ * sends the token it kept, and the seat has to carry this account's username.
+ */
+async function ownSeat(rooms: Level33RoomService, code: string, token: string | null, name: string, now: number) {
+  if (!token) return null;
+  try {
+    const view = await rooms.read(code, token, now);
+    if (view.you.name.toLocaleLowerCase() !== cleanName(name).toLocaleLowerCase()) return null;
+    return { code: view.code, memberId: view.you.id, token };
+  } catch (error) {
+    if (error instanceof RoomError && error.code === "UNAUTHORIZED") return null; // the token is not of this room
+    throw error;
+  }
+}
+
+export const handleJoin = (request: Request, code: string, now = Date.now(), players: ResolvePlayer = accountPlayers): Promise<Response> =>
+  guarded(async (rooms) => {
+    const player = await playerOrRefusal(players, request);
+    if ("error" in player) return json({ error: player.error }, player.status);
+    const seat = await ownSeat(rooms, code, tokenOf(request), player.displayName, now);
+    if (seat) return json(seat, 201);
+    // an account that is already in from another phone is told so (SEAT_ELSEWHERE); { take: true } moves its seat here
+    const take = (await body(request)).take === true;
+    try {
+      return json(await rooms.join(code, player.displayName, now, player.accountId, take), 201);
+    } catch (error) {
+      // an older account may share its username with another one: then a taken name does not say it is this person
+      if (player.nameMayBeShared && error instanceof RoomError && error.code === "NAME_TAKEN") return json({ error: "NAME_SHARED" }, 409);
+      throw error;
+    }
+  });
 
 export const handleRead = (request: Request, code: string, now = Date.now()): Promise<Response> =>
   guarded(async (rooms) => json(await rooms.read(code, tokenOf(request), now)));

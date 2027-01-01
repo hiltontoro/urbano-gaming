@@ -17,7 +17,7 @@ export function canjeFailure(action: string, err: unknown): NextResponse {
   const status = statusForPredictionsError(err);
   if (status) return NextResponse.json({ error: (err as Error).message }, { status, headers: NO_STORE });
   console.error(action + " failed:", err);
-  return NextResponse.json({ error: "No se pudo completar. Inténtalo de nuevo." }, { status: 500, headers: NO_STORE });
+  return NextResponse.json({ error: "No se pudo completar. Intentalo de nuevo." }, { status: 500, headers: NO_STORE });
 }
 
 export const unconfigured = () => NextResponse.json({ error: "Server misconfiguration: Supabase credentials not set." }, { status: 500, headers: NO_STORE });

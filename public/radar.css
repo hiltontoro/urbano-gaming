@@ -33,7 +33,7 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 /* On your own board: a hit on your boat stands out over it, and a boat you lost is red, not gold. */
 .board .is-ship.is-hit { color: #fff; text-shadow: 0 0 3px #000, 0 0 6px #000; }
 .board .is-ship.is-found { background: var(--wrong-bg); border-color: var(--wrong); }
-.board .is-selected { outline: 3px solid var(--gold); outline-offset: -1px; }
+.board .is-selected { outline: 3px solid var(--exp-purple-soft, #b57cff); outline-offset: -1px; }
 .board.small { max-width: 260px; margin-left: auto; margin-right: auto; gap: 2px; }
 .board.small .cell { font-size: 11px; border-radius: 3px; }
 
@@ -41,7 +41,7 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pieces button, .tools button { margin: 0; min-height: 44px; padding: 4px; font-size: 12px; }
 /* The button class is named so this outweighs siteShell.css, which paints every secondary button alike. */
-.pieces button.btn-secondary[aria-checked="true"] { border: 2px solid var(--gold); color: var(--ink); background: var(--gold-bg); }
+.pieces button.btn-secondary[aria-checked="true"] { border: 2px solid var(--exp-purple, #7c3aed); color: var(--ink); background: var(--exp-purple-bg, rgba(124, 58, 237, 0.12)); box-shadow: 0 0 16px var(--exp-purple-glow, rgba(124, 58, 237, 0.45)); }
 /* Four in a row on a 375 px phone: little side padding, and the tick sits on the corner so the name keeps one line. */
 .pieces button { position: relative; padding: 5px 1px; }
 .pieces svg { display: block; max-width: 100%; margin: 0 auto 3px; overflow: visible; }
@@ -50,7 +50,27 @@ body.radar-page.ug-site > .ug-frame { max-width: 480px !important; }
 .pieces .tick { position: absolute; top: -5px; right: -2px; width: 16px; height: 16px; border-radius: 50%; background: var(--done); color: #0a0a0a; font-size: 10px; font-weight: 800; line-height: 16px; }
 
 .turn { text-align: center; font-weight: 800; font-size: 17px; margin: 10px 0 0; overflow-wrap: anywhere; }
-.turn.mine { color: var(--gold); }
+.turn.mine { color: var(--exp-purple-soft, #b57cff); text-shadow: 0 0 18px var(--exp-purple-glow, rgba(124, 58, 237, 0.45)); }
 .clock { text-align: center; font-size: 34px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .legend { font-size: 11.5px; color: var(--muted); text-align: center; margin: 2px 0 6px; }
 .warning { margin: 6px 0; padding: 8px 12px; font-size: 13px; font-weight: 700; color: var(--wrong); background: var(--wrong-bg); border: 1px solid var(--wrong); border-radius: 10px; text-align: center; }
+
+/* The question about a seat held elsewhere, and the quiet way out while no clock runs. */
+.seat-text { margin: 8px 0 12px; font-size: 14px; line-height: 1.45; text-align: center; }
+body.radar-page .leave .hint { margin: 10px 0 4px; font-size: 12px; }
+
+/* The tags of the two names come from duelo.css: here in voseo, and in English when that is chosen. */
+body.radar-page .duel-side[data-you]::after { content: "Vos"; }
+body.radar-page .duel-side[data-you][data-won]::after { content: "Ganaste"; }
+html[lang="en"] body.radar-page .duel-side.duel-home::before { content: "Home"; }
+html[lang="en"] body.radar-page .duel-side.duel-away::before { content: "Away"; }
+html[lang="en"] body.radar-page .duel-side[data-won]::after { content: "Winner"; }
+html[lang="en"] body.radar-page .duel-side[data-you]::after { content: "You"; }
+html[lang="en"] body.radar-page .duel-side[data-you][data-won]::after { content: "You won"; }
+
+/*
+ * The header carries the ES/EN switch. With the menu drawer the choice lives in it (urbanoMenu.js), so the holder stays
+ * out of the account icon's place; without a drawer the switch takes a row of its own under it.
+ */
+html.ug-has-drawer body.radar-page .ug-site-header > .header-tools { display: none; }
+html:not(.ug-has-drawer) body.radar-page .ug-site-header > .header-tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }

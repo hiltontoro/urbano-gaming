@@ -3,10 +3,32 @@
 // Where a game used to ask for a name, this block says who you play as, or takes you through the sign-in window that
 // urbanoAuth.js draws. The server asks for the same account and uses its name, so what is shown here is what the rival
 // sees. Load it after /urbanoAuth.js and before the page's own script; its style is /playGate.css.
+//
+// It speaks the language chosen on the site (urbanoI18n.js), and Spanish on a page that does not load it.
 (function (root) {
   "use strict";
 
   var TOKEN_TIMEOUT_MS = 8000;
+  var WORDS = {
+    es: {
+      checking: "Comprobando tu cuenta…",
+      playingAs: "Jugás como ",
+      unread: "No pudimos comprobar tu cuenta. Revisá tu conexión.",
+      retry: "Reintentar",
+      needed: "Para jugar necesitás tu cuenta URBANO.",
+      finish: "Terminar de crear mi cuenta",
+      signIn: "Iniciar sesión o crear cuenta",
+    },
+    en: {
+      checking: "Checking your account…",
+      playingAs: "Playing as ",
+      unread: "We couldn't check your account. Check your connection.",
+      retry: "Try again",
+      needed: "You need your URBANO account to play.",
+      finish: "Finish creating my account",
+      signIn: "Sign in or create an account",
+    },
+  };
   var doc = root.document;
   var who = null; // null until it is read; then { signedIn, name } or { signedIn: false, incomplete, unavailable }
   var boxes = []; // { box, paint }
@@ -14,6 +36,16 @@
 
   function auth() {
     return typeof UrbanoAuth === "undefined" ? null : UrbanoAuth;
+  }
+
+  /** The site's language module, or null when the page has none that can tell the language. */
+  function i18n() {
+    return typeof UrbanoI18n !== "undefined" && UrbanoI18n && typeof UrbanoI18n.getLang === "function" ? UrbanoI18n : null;
+  }
+
+  function words() {
+    var module = i18n();
+    return (module && WORDS[module.getLang()]) || WORDS.es;
   }
 
   function el(tag, className, text) {
@@ -35,11 +67,16 @@
     return { signedIn: false, incomplete: !!state && state.status === "profile_incomplete" };
   }
 
+  /** `wordsOnly`: the account is the same, so what a page did with its own button is left as it is. */
+  function repaint(wordsOnly) {
+    boxes.forEach(function (one) {
+      one.paint(wordsOnly);
+    });
+  }
+
   function set(next) {
     who = next;
-    boxes.forEach(function (one) {
-      one.paint();
-    });
+    repaint();
   }
 
   function read() {
@@ -92,20 +129,21 @@
   }
 
   function draw(box, action) {
+    var w = words();
     box.textContent = "";
     if (action) action.hidden = !(who && who.signedIn);
     if (!who) {
-      box.appendChild(el("p", "pg-text", "Comprobando tu cuenta…"));
+      box.appendChild(el("p", "pg-text", w.checking));
     } else if (who.signedIn) {
-      var line = el("p", "pg-who", "Juegas como ");
+      var line = el("p", "pg-who", w.playingAs);
       line.appendChild(el("strong", "", who.name));
       box.appendChild(line);
     } else if (who.unavailable) {
-      box.appendChild(el("p", "pg-text", "No pudimos comprobar tu cuenta. Revisa tu conexión."));
-      box.appendChild(button("btn-ghost wide", "Reintentar", read));
+      box.appendChild(el("p", "pg-text", w.unread));
+      box.appendChild(button("btn-ghost wide", w.retry, read));
     } else {
-      box.appendChild(el("p", "pg-text", "Para jugar necesitas tu cuenta URBANO."));
-      box.appendChild(button("btn-primary wide", who.incomplete ? "Terminar de crear mi cuenta" : "Iniciar sesión o crear cuenta", open));
+      box.appendChild(el("p", "pg-text", w.needed));
+      box.appendChild(button("btn-primary wide", who.incomplete ? w.finish : w.signIn, open));
     }
   }
 
@@ -118,8 +156,8 @@
       return one.box.isConnected;
     });
     var box = el("div", "pg-box");
-    var paint = function () {
-      draw(box, action);
+    var paint = function (wordsOnly) {
+      draw(box, wordsOnly ? null : action);
     };
     boxes.push({ box: box, paint: paint });
     start();
@@ -149,6 +187,13 @@
         }
       );
     return Promise.race([value, slow]);
+  }
+
+  // What is on screen is said again when the language changes.
+  if (i18n() && i18n().onChange) {
+    i18n().onChange(function () {
+      repaint(true);
+    });
   }
 
   root.PlayGate = {

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { hashPlayerToken, newPlayerToken } from "../duel/playerToken";
-import { cleanPlayerName } from "../duel/rules";
+import { cleanPlayerName, playerNameKey } from "../duel/rules";
 import { DuelError } from "../duel/types";
 import { RoomCodeRegistryCollisionError } from "../rooms/types";
 import { generateRoomCode } from "../session/roomCode";
@@ -124,6 +124,25 @@ export class CruzaService {
     return { token, side: "AWAY", view: await this.viewFor({ roomId, side: "AWAY" }) };
   }
 
+  /**
+   * The seat an account holds in a live room: the one under its own name. Null, never an error, when it holds none,
+   * and when no name is given, because another account may carry the same one. Only reads.
+   */
+  async findSeat(input: { roomCode: unknown; displayName: string | null }): Promise<{ side: CruzaSide } | null> {
+    const held = await this.seatOfName(input);
+    return held ? { side: held.seat.side } : null;
+  }
+
+  /** Moves that seat to whoever asks: a new token, and the previous one stops working. */
+  async takeSeat(input: { roomCode: unknown; displayName: string | null }): Promise<CruzaEntry> {
+    const held = await this.seatOfName(input);
+    const token = this.newToken();
+    if (!held || !(await this.repo.replaceSeatToken(held.seat, held.nameKey, hashPlayerToken(token)))) {
+      throw new CruzaError("SEAT_NOT_FOUND");
+    }
+    return { token, side: held.seat.side, view: await this.viewFor(held.seat) };
+  }
+
   async read(token: string | null): Promise<CruzaView> {
     return this.viewFor(await this.seat(token));
   }
@@ -170,6 +189,22 @@ export class CruzaService {
     const puzzle = await this.repo.pickPuzzle(roomId);
     if (!puzzle) throw new CruzaError("NO_PUZZLES");
     return puzzle;
+  }
+
+  private async seatOfName(input: { roomCode: unknown; displayName: string | null }): Promise<{ seat: CruzaSeat; nameKey: string } | null> {
+    if (input.displayName === null) return null;
+    let nameKey: string;
+    let roomCode: string;
+    try {
+      // Cleaned as on the way in, so that it is the key the seat was taken with.
+      nameKey = playerNameKey(playerName(input.displayName));
+      roomCode = roomCodeOf(input.roomCode);
+    } catch (err) {
+      if (err instanceof CruzaError) return null;
+      throw err;
+    }
+    const seat = await this.repo.findSeatByName(roomCode, nameKey);
+    return seat ? { seat, nameKey } : null;
   }
 
   private async seat(token: string | null): Promise<CruzaSeat> {

@@ -246,5 +246,40 @@ export function describeLineaRepositoryContract(label: string, build: () => Line
       expect(await outcomeOf(repo.readRoom(roomId))).toBe("ROOM_CLOSED");
       expect(await outcomeOf(repo.previewRoom(roomCode))).toBe("ROOM_CLOSED");
     });
+
+    it("finds the seat a name key holds in the room of a code, and no other", async () => {
+      const { roomId, roomCode } = await seated();
+      const elsewhere = await open();
+      expect(await repo.findSeatByName(roomCode, "ana")).toEqual({ roomId, side: "HOME" });
+      expect(await repo.findSeatByName(roomCode, "luis")).toEqual({ roomId, side: "AWAY" });
+      expect(await repo.findSeatByName(roomCode, "eva")).toBeNull();
+      expect(await repo.findSeatByName(roomCode, "Ana")).toBeNull(); // it takes the key, not the name as written
+      expect(await repo.findSeatByName(elsewhere.roomCode, "luis")).toBeNull();
+      expect(await repo.findSeatByName(lineaCode(), "ana")).toBeNull();
+    });
+
+    it("moves a seat to a new token only for the name key that holds it", async () => {
+      const { roomId, roomCode, home } = await open();
+      const away = seatKeys();
+      await repo.joinRoom({ roomCode, displayName: "Luis", tokenHash: away.tokenHash });
+      const next = seatKeys();
+      expect(await repo.replaceSeatToken({ roomId, side: "AWAY" }, "ana", next.tokenHash)).toBe(false);
+      expect(await repo.replaceSeatToken({ roomId: randomUUID(), side: "AWAY" }, "luis", next.tokenHash)).toBe(false);
+      expect(await repo.findSeatByTokenHash(away.tokenHash)).toEqual({ roomId, side: "AWAY" });
+      expect(await repo.findSeatByTokenHash(next.tokenHash)).toBeNull();
+
+      expect(await repo.replaceSeatToken({ roomId, side: "AWAY" }, "luis", next.tokenHash)).toBe(true);
+      expect(await repo.findSeatByTokenHash(away.tokenHash)).toBeNull();
+      expect(await repo.findSeatByTokenHash(next.tokenHash)).toEqual({ roomId, side: "AWAY" });
+      expect(await repo.findSeatByTokenHash(home.tokenHash)).toEqual({ roomId, side: "HOME" });
+    });
+
+    it("holds no seat in a room nobody used for a day", async () => {
+      const { roomId, roomCode } = await seated();
+      expect(await repo.findSeatByName(roomCode, "ana")).not.toBeNull();
+      await h.elapse(roomId, 24 * 60 * 60 * 1000 + 1_000);
+      expect(await repo.findSeatByName(roomCode, "ana")).toBeNull();
+      expect(await repo.findSeatByName(roomCode, "ana")).toBeNull(); // and asking did not bring it back to life
+    });
   });
 }

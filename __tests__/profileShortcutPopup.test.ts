@@ -16,27 +16,30 @@ const tick = () => new Promise((r) => setTimeout(r, 20));
 
 const SESSION_PAGES = ["participant.html", "host.html"];
 const GAME_PAGES = [...SESSION_PAGES, "ajedrez.html", "duelo.html", "linea.html", "radar.html", "cruza.html"];
+// The screens whose menu is sessionSpanish.js's own: the two room screens and the two older Poker pages.
+const ROOM_SCREENS = [...SESSION_PAGES, "poker-host.html", "poker-table.html"];
 
 type State = { status: string; displayName?: string };
 
-async function load(page: string, opts: { state?: State | (() => Promise<State>); accounts?: boolean; dialogs?: boolean; lang?: "en" } = {}) {
+async function load(page: string, opts: { state?: State | (() => Promise<State>); accounts?: boolean; dialogs?: boolean; lang?: "en"; owner?: boolean } = {}) {
   const dom = new JSDOM(read(page), { url: "http://127.0.0.1/" + page, runScripts: "outside-only" });
   const window = dom.window as any;
   window.HTMLDialogElement.prototype.showModal = opts.dialogs === false ? undefined : function (this: any) { this.setAttribute("open", ""); };
   window.HTMLDialogElement.prototype.close = function () { this.removeAttribute("open"); };
   window.matchMedia = (media: string) => ({ media, matches: true, addEventListener() {}, removeEventListener() {} });
-  window.fetch = async () => ({ ok: false, status: 401, json: async () => ({}) });
+  // "owner": the server says this account may enter the administration portal.
+  window.fetch = async () => ({ ok: !!opts.owner, status: opts.owner ? 200 : 401, json: async () => ({}) });
   const resets: Array<() => void> = [];
   let asked = 0;
   const state = opts.state ?? { status: "authenticated", displayName: "Ana_prueba" };
   window.__auth = {
     getState: () => { asked += 1; return typeof state === "function" ? state() : Promise.resolve(state); },
-    getAccessToken: async () => null,
+    getAccessToken: async () => (opts.owner ? "token" : null),
     onIdentityReset: (cb: () => void) => { resets.push(cb); return Promise.resolve(); },
     onAuthStateChange: () => Promise.resolve(),
   };
   const prefix = opts.accounts === false ? "" : "const UrbanoAuth = window.__auth;\n";
-  if (SESSION_PAGES.includes(page)) window.eval(SESSION);
+  if (ROOM_SCREENS.includes(page)) window.eval(SESSION);
   window.eval(prefix + SHELL);
   window.eval(prefix + MENU);
   if (opts.lang) window.document.documentElement.lang = opts.lang;
@@ -276,5 +279,132 @@ describe("the account button of a game page", () => {
       expect(profile.getAttribute("target")).toBeNull();
       view.window.close();
     }
+  });
+});
+
+// Screen audit of 2026-12-30 (H5/H65): the menu of these screens offered «Ver mi perfil» to somebody with no session.
+describe("the menu of a room screen, by who is there", () => {
+  const OUT = { status: "unauthenticated" };
+  /** The words of the menu's links and buttons that are on screen, in order. */
+  const offered = (view: Awaited<ReturnType<typeof load>>) =>
+    [...view.q("dialog.ug-drawer").querySelectorAll(".ug-link:not([data-home]):not([data-experiences])")].filter((node: any) => !node.closest("[hidden]")).map((node: any) => node.textContent);
+  const openMenu = (view: Awaited<ReturnType<typeof load>>) => view.press(view.q(".ug-site-header .menu-btn"));
+
+  it.each(ROOM_SCREENS)("%s: loads the account module the menu asks", (page) => {
+    expect(read(page)).toMatch(/<script src="\/urbanoAuth\.js/);
+  });
+
+  it.each(ROOM_SCREENS)("%s: signed out it offers signing in and creating the account, in place of the profile", async (page) => {
+    const view = await load(page, { state: OUT });
+    await openMenu(view);
+    expect(view.q("dialog.ug-drawer").hasAttribute("open")).toBe(true);
+    expect(offered(view)).toEqual(["Premios", "Iniciar sesión", "Crear cuenta"]);
+    view.window.close();
+  });
+
+  it.each(ROOM_SCREENS)("%s: an account still to be finished is offered just that", async (page) => {
+    const view = await load(page, { state: { status: "profile_incomplete" } });
+    await openMenu(view);
+    expect(offered(view)).toEqual(["Premios", "Terminá de crear tu cuenta"]);
+    view.window.close();
+  });
+
+  // Negative control for the two above, and the cases where nothing is known: the profile stays, with no way in beside it.
+  it.each([
+    ["signed in", { state: { status: "authenticated", displayName: "Ana" } }],
+    ["a lookup that fails", { state: () => Promise.reject(new Error("offline")) }],
+    ["a page without the account module", { accounts: false }],
+  ])("keeps the profile and offers no way in when %s", async (_label, opts) => {
+    const view = await load("participant.html", opts);
+    await openMenu(view);
+    expect(offered(view)).toEqual(["Premios", "Ver mi perfil"]);
+    view.window.close();
+  });
+
+  it("opens the sign-in window on the page, each button on its own journey, and closes the menu", async () => {
+    const view = await load("participant.html", { state: OUT });
+    const asked: unknown[] = [];
+    view.window.__auth.openSignIn = (options: unknown) => { asked.push(JSON.parse(JSON.stringify(options ?? null))); return true; };
+    const profile = view.q('dialog.ug-drawer a[href="/profile.html"]');
+    let followed = 0;
+    profile.addEventListener("click", (event: any) => { followed += 1; event.preventDefault(); });
+    for (const words of ["Iniciar sesión", "Crear cuenta"]) {
+      await openMenu(view);
+      await view.press([...view.window.document.querySelectorAll("dialog.ug-drawer .ug-account button")].find((b: any) => b.textContent === words));
+      expect(view.q("dialog.ug-drawer").hasAttribute("open")).toBe(false);
+    }
+    expect(asked).toEqual([{ mode: "login" }, { mode: "register" }]);
+    expect(followed).toBe(0);
+    view.window.close();
+  });
+
+  it("goes to the profile, in another tab, from a page that has no sign-in window of its own", async () => {
+    const view = await load("poker-table.html", { state: OUT });
+    view.window.__auth.openSignIn = () => false; // urbanoAuth.js answers this where no sign-in button was attached
+    const profile = view.q('dialog.ug-drawer a[href="/profile.html"]');
+    let followed: string[] = [];
+    profile.addEventListener("click", (event: any) => { followed.push(profile.target); event.preventDefault(); });
+    await openMenu(view);
+    await view.press(view.q("dialog.ug-drawer .ug-account button"));
+    expect(followed).toEqual(["_blank"]);
+    view.window.close();
+  });
+
+  it("speaks English when the menu is put in English, and asks again each time it is opened", async () => {
+    let state = OUT;
+    const view = await load("host.html", { state: () => Promise.resolve(state) });
+    await openMenu(view);
+    await view.press(view.q('dialog.ug-drawer [data-session-lang="en"]'));
+    expect(offered(view)).toEqual(["Rewards", "Log in", "Create account"]);
+    state = { status: "authenticated" };
+    await openMenu(view);
+    expect(offered(view)).toEqual(["Rewards", "My profile"]);
+    view.window.close();
+  });
+
+  // These screens draw their menu from their own dialog: it takes the shape of the other pages' menu, which is the Home's (H5).
+  const places = (view: Awaited<ReturnType<typeof load>>) => [...view.q("dialog.ug-drawer").querySelectorAll(".ug-nav a")].filter((node: any) => !node.hidden) as any[];
+  const words = (nodes: any[]) => nodes.map((node) => node.textContent);
+
+  it.each(ROOM_SCREENS)("%s: the brand on top, then the places, and the account and the language at the foot", async (page) => {
+    const view = await load(page, { state: OUT });
+    await openMenu(view);
+    const drawer = view.q("dialog.ug-drawer");
+    const inner = drawer.querySelector(".ug-drawer-inner");
+    expect([...inner.children].map((node: any) => node.className)).toEqual(["ug-top", "ug-nav", "ug-foot"]);
+    expect(inner.querySelector(".ug-top [data-close]")).not.toBeNull();
+    expect(words(places(view))).toEqual(["Inicio", "Experiencias", "Premios"]);
+    expect(places(view).every((node) => node.classList.contains("ug-link") && node.querySelector("svg"))).toBe(true);
+    // The page's own menu styles are for a page without the shell: with it, they would shrink the menu to a narrow column.
+    expect(view.window.getComputedStyle(inner).maxWidth).not.toBe("560px");
+    drawer.classList.remove("ug-drawer");
+    expect(view.window.getComputedStyle(inner).maxWidth).toBe("560px");
+    view.window.close();
+  });
+
+  it.each(SESSION_PAGES)("%s: signed in, the profile is at the foot, with the way to the portal for its owner", async (page) => {
+    const view = await load(page, { owner: true });
+    await openMenu(view);
+    const drawer = view.q("dialog.ug-drawer");
+    const foot = () => [...drawer.querySelectorAll(".ug-account a")].filter((node: any) => !node.closest("[hidden]")) as any[];
+    expect(words(foot())).toEqual(["Ver mi perfil", "Acceso admin"]);
+    expect(foot()[0].classList.contains("ug-wide")).toBe(true);
+    expect(words(places(view))).toEqual(["Inicio", "Experiencias", "Premios"]);
+    // In the other language only the words change: each place keeps its arrow.
+    await view.press(drawer.querySelector('[data-session-lang="en"]'));
+    expect(words(places(view))).toEqual(["Home", "Experiences", "Rewards"]);
+    expect(places(view).every((node) => node.querySelector("svg"))).toBe(true);
+    expect(words(foot())).toEqual(["My profile", "Admin access"]);
+    expect(drawer.querySelector(".ug-langs p").textContent).toBe("Language");
+    view.window.close();
+  });
+
+  it("an account still to be finished: that one button takes the whole row", async () => {
+    const view = await load("host.html", { state: { status: "profile_incomplete" } });
+    await openMenu(view);
+    const shown = [...view.q("dialog.ug-drawer").querySelectorAll(".ug-account button")].filter((node: any) => !node.closest("[hidden]")) as any[];
+    expect(words(shown)).toEqual(["Terminá de crear tu cuenta"]);
+    expect(shown[0].classList.contains("ug-wide")).toBe(true);
+    view.window.close();
   });
 });

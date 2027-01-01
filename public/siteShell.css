@@ -22,6 +22,10 @@ body.ug-site .ug-site-header .header-row .menu-btn { grid-column:1; grid-row:1; 
 body.ug-site .ug-site-header .header-row .auth-slot { grid-column:3; grid-row:1; justify-self:end; }
 body.ug-site > .primary-nav, body.ug-site > .back-link, body.ug-site > .page-heading, body.ug-site > .score-top, body.ug-site > .score-sports { max-width:var(--ug-page-width); }
 body.ug-site > footer { max-width:var(--ug-page-width); }
+/* The way back that siteShell.js adds to information pages. On a reading page it sits on the reading column (720px and the gutters). */
+body.ug-site .ug-back { display:block; min-height:44px; margin-top:12px; margin-bottom:0; padding-top:12px; padding-bottom:12px; font-size:13px; font-weight:600; color:#9b9689; text-decoration:none; }
+body.ug-site .ug-back:hover { color:#f5f1e8; }
+body.ug-reading > .ug-back { width:100%; max-width:752px; margin-left:auto; margin-right:auto; padding-left:16px; padding-right:16px; }
 /* Button semantics are preserved: primary, secondary, destructive, tabs and game controls remain distinct.
    The header's account button is an icon (urbanoMenu.css), not a text button, so the sizing rule below leaves it out; it is listed inside :where() so
    that the rule weighs exactly what it did before. While the account cannot be reached the button says so in words and keeps the rule. */
@@ -34,7 +38,8 @@ body.ug-site .ug-site-header :is(.ug-burger,.icon-btn,.ug-profile-shortcut) { wi
 body.ug-site .ug-drawer, body.ug-site .menu { font-family:Montserrat,system-ui,sans-serif; }
 /* Dense boards, short forms and long prose use a readable inner column, not a different site header. */
 body.ug-compact > .ug-frame :is(.card,.form-card,.panel) { max-width:680px; margin-left:auto; margin-right:auto; }
-body.ug-reading > main.ug-frame > :not(.lp-back):not(.xp-cta) { max-width:76ch; margin-left:auto; margin-right:auto; }
+/* One width in px, not ch: a ch measured in each block's own font gave every block a different left edge. */
+body.ug-reading > main.ug-frame > :not(.lp-back):not(.xp-cta) { max-width:720px; margin-left:auto; margin-right:auto; }
 body.ug-site #msg-prizes { top:72px; }
 /* Dedicated presentation screens retain their canvas, below the same header. */
 body.ug-presentation { height:100dvh; padding-bottom:0; overflow:hidden; }

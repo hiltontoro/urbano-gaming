@@ -27,6 +27,7 @@ const ERROR_STATUS: Record<CruzaErrorCode, number> = {
   INVALID_TOKEN: 401,
   ROOM_NOT_FOUND: 404,
   PLAYER_NOT_FOUND: 404,
+  SEAT_NOT_FOUND: 404,
   NAME_TAKEN: 409,
   ROOM_CLOSED: 409,
   ROOM_FULL: 409,
@@ -101,6 +102,23 @@ export async function joinCruzaRoom(env: CruzaHttpEnv, request: Request, roomCod
     if ("error" in player) return jsonResponse({ error: player.error }, player.status);
     const entry = await env.service.joinRoom({ roomCode, displayName: player.displayName });
     return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 201);
+  });
+}
+
+/**
+ * POST /api/cruza/rooms/[code]/seat, signed in: the seat this account holds in that room.
+ *   {}             -> { seat: { side } }, or { seat: null }. Only reads.
+ *   { take: true } -> { token, side, state }: the seat gets a new token and the old one stops working.
+ */
+export async function cruzaRoomSeat(env: CruzaHttpEnv, request: Request, roomCode: string): Promise<Response> {
+  return withBody(env, "CRUZA_ROOM_SEAT", request, async (body) => {
+    const player = await playerOrRefusal(env.player, request);
+    if ("error" in player) return jsonResponse({ error: player.error }, player.status);
+    // An older account whose name another account may carry too: that name proves nothing about a seat.
+    const who = { roomCode, displayName: player.nameMayBeShared ? null : player.displayName };
+    if (body.take !== true) return jsonResponse({ seat: await env.service.findSeat(who) }, 200);
+    const entry = await env.service.takeSeat(who);
+    return jsonResponse({ token: entry.token, side: entry.side, state: entry.view }, 200);
   });
 }
 

@@ -20,6 +20,7 @@ import {
   requestDuelRematch,
   type DuelHttpEnv,
 } from "../lib/duel/http/handlers";
+import { DUEL_CATEGORIES } from "../lib/duel/categories";
 import { DuelService } from "../lib/duel/service";
 import { evaluateStatement } from "./helpers/duelMathStatements";
 import { fictitiousImageQuestions, fictitiousQuestions, memoryDuelWorld } from "./helpers/duelRoomMemory";
@@ -34,6 +35,7 @@ import { fakeUrbanoAuth, testPlayers } from "./helpers/players";
 const read = (relative: string) => readFileSync(path.join(process.cwd(), relative), "utf8");
 const PAGE = read("public/duelo.html");
 const SCRIPT = read("public/duelo.js");
+const I18N = read("public/urbanoI18n.js");
 // The code field and the QR, loaded by the page before its own script.
 const SHARED = read("public/triviaScreenQr.js") + "\n;" + read("public/roomShare.js") + "\n;" + read("public/playGate.js");
 const ORIGIN = "http://duelo.test";
@@ -106,6 +108,8 @@ interface Options {
   clipboard?: (text: string) => Promise<void>;
   /** The number of questions to choose when creating; left alone, the screen's own default. */
   count?: number;
+  /** Loads the language module, as the page does, with this language chosen; left alone, the module is absent. */
+  language?: "es" | "en";
 }
 
 /** One phone. */
@@ -131,6 +135,10 @@ function open(srv: Server, options: Options = {}) {
   const win = dom.window as any;
   const doc: Document = dom.window.document;
   const auth = fakeUrbanoAuth(win, options.account === undefined ? "Jugador" : options.account);
+  if (options.language) {
+    win.localStorage.setItem("urbano.lang", options.language);
+    win.eval(I18N); // before the shared pieces, as in the page: they listen to it as they load
+  }
   win.eval(SHARED);
   win.eval(options.script ?? SCRIPT); // what the script tag would load
 
@@ -155,13 +163,13 @@ type Phone = ReturnType<typeof open>;
 
 async function created(srv: Server, name = "Ana", category = "Historia", options: Options = {}) {
   const phone = open(srv, options);
-  await until(() => expect(phone.screen()).toContain("Juegas como"));
+  await until(() => expect(phone.screen()).toContain("Jugás como"));
   phone.type(name);
   if (options.count) phone.button(String(options.count)).click();
   phone.button(category).click();
   expect(phone.doc.querySelector("#rs-code")).not.toBeNull();
-  phone.button("Crear duelo").click();
-  await until(() => expect(phone.screen()).toContain("Duelo creado"));
+  phone.button("Crear Quiz").click();
+  await until(() => expect(phone.screen()).toContain("Quiz creado"));
   expect(phone.doc.querySelector(".rs-code")!.textContent).toBe(phone.code());
   expect(phone.doc.querySelector("svg.rs-qr path")!.getAttribute("d")).toContain("h1v1h-1z");
   return phone;
@@ -169,7 +177,7 @@ async function created(srv: Server, name = "Ana", category = "Historia", options
 
 async function joined(srv: Server, home: Phone, name = "Luis", options: Options = {}) {
   const phone = open(srv, { address: `/duelo/${home.code()}`, ...options });
-  await until(() => expect(phone.screen()).toContain("te retó a un duelo"));
+  await until(() => expect(phone.screen()).toContain("te retó a un Quiz"));
   phone.type(name);
   phone.button("Aceptar el reto").click();
   await until(() => expect(phone.screen()).toContain("Gana quien más acierte"));
@@ -234,10 +242,10 @@ describe("creating a duel (/duelo)", () => {
   it("offers only the categories the server offers, and asks for an account first", async () => {
     const srv = server();
     const phone = open(srv, { account: null });
-    await until(() => expect(phone.screen()).toContain("Para jugar necesitas tu cuenta URBANO."));
+    await until(() => expect(phone.screen()).toContain("Para jugar necesitás tu cuenta URBANO."));
     await until(() => expect(phone.doc.querySelector(".cats")).not.toBeNull());
     const categories = [...phone.doc.querySelectorAll(".cats button")].map((b) => [b.textContent, b.getAttribute("aria-checked")]);
-    expect(categories).toEqual([["Sorpréndeme", "true"], ["Matemáticas", "false"], ["Historia", "false"], ["Ciencia", "false"]]);
+    expect(categories).toEqual([["Sorprendeme", "true"], ["Matemáticas", "false"], ["Historia", "false"], ["Ciencia", "false"]]);
     const foot = () => phone.doc.querySelector<HTMLElement>('form[data-form="create"] .foot')!;
     expect(foot().hidden).toBe(true);
     expect(phone.doc.querySelector("#duel-name")).toBeNull();
@@ -251,7 +259,7 @@ describe("creating a duel (/duelo)", () => {
     expect(srv.count("POST", "/api/duel/rooms")).toBe(0);
 
     phone.auth.signInAs("Ana");
-    expect(phone.screen()).toContain("Juegas como Ana");
+    expect(phone.screen()).toContain("Jugás como Ana");
     expect(foot().hidden).toBe(false);
     expect(phone.errors).toEqual([]);
   });
@@ -260,14 +268,14 @@ describe("creating a duel (/duelo)", () => {
     const srv = server();
     const copied: string[] = [];
     const phone = open(srv, { clipboard: async (value) => void copied.push(value) });
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
     phone.type("Ana");
     phone.button("Historia").click();
-    const submit = phone.button("Crear duelo");
+    const submit = phone.button("Crear Quiz");
     submit.click();
     submit.click();
     phone.doc.querySelector("form")!.dispatchEvent(new phone.win.Event("submit", { cancelable: true }));
-    await until(() => expect(phone.screen()).toContain("Duelo creado · Historia"));
+    await until(() => expect(phone.screen()).toContain("Quiz creado · Historia"));
     expect(srv.count("POST", "/api/duel/rooms")).toBe(1);
 
     const code = phone.code();
@@ -285,7 +293,7 @@ describe("creating a duel (/duelo)", () => {
     const whatsapp = phone.doc.querySelector<HTMLAnchorElement>("a.btn-primary")!;
     expect(whatsapp.textContent).toBe("Enviar por WhatsApp");
     expect(whatsapp.getAttribute("href")).toBe(
-      `https://wa.me/?text=${encodeURIComponent(`Te reto a un duelo de preguntas en URBANO Gaming: ${link}`)}`
+      `https://wa.me/?text=${encodeURIComponent(`Te reto a un Quiz en URBANO Gaming: ${link}`)}`
     );
     expect(whatsapp.getAttribute("rel")).toBe("noopener noreferrer");
     phone.button("Copiar enlace").click();
@@ -297,15 +305,15 @@ describe("creating a duel (/duelo)", () => {
   it("says there is no connection, creates nothing twice and works when the connection returns", async () => {
     const srv = server();
     const phone = open(srv);
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
     phone.type("Ana");
     srv.network.down = true;
-    phone.button("Crear duelo").click();
+    phone.button("Crear Quiz").click();
     await until(() => expect(phone.text("#status-banner")).toContain("Sin conexión"));
-    expect(phone.button("Crear duelo").disabled).toBe(false);
+    expect(phone.button("Crear Quiz").disabled).toBe(false);
     srv.network.down = false;
-    phone.button("Crear duelo").click();
-    await until(() => expect(phone.screen()).toContain("Duelo creado"));
+    phone.button("Crear Quiz").click();
+    await until(() => expect(phone.screen()).toContain("Quiz creado"));
     expect(srv.count("POST", "/api/duel/rooms")).toBe(2);
   });
 });
@@ -315,14 +323,14 @@ describe("entering by the link (/duelo/CODE)", () => {
     const srv = server();
     const home = await created(srv);
     const away = open(srv, { address: `/duelo/${home.code().toLowerCase()}` });
-    await until(() => expect(away.screen()).toContain("Ana te retó a un duelo"));
+    await until(() => expect(away.screen()).toContain("Ana te retó a un Quiz"));
     expect(away.text(".prompt-text")).toBe("Historia");
-    expect(away.text(".duel-side.duel-away")).toBe("Tú");
+    expect(away.text(".duel-side.duel-away")).toBe("Vos");
     expect(srv.calls.filter((c) => c.path.startsWith("/api/duel/rooms/")).map((c) => [c.method, c.token])).toEqual([["GET", null]]);
 
     away.type("aNA");
     away.button("Aceptar el reto").click();
-    await until(() => expect(away.text("#status-banner")).toBe("Con esa cuenta ya estás en el duelo. Tu rival tiene que entrar con la suya."));
+    await until(() => expect(away.text("#status-banner")).toBe("Ya hay alguien con tu nombre en este Quiz. Si sos vos, seguí desde ese teléfono; si no, cambiá tu nombre de usuario en tu perfil."));
     away.type("Luis");
     const accept = away.button("Aceptar el reto");
     accept.click();
@@ -339,7 +347,7 @@ describe("entering by the link (/duelo/CODE)", () => {
     const home = await created(srv);
     const code = home.code();
     const again = open(srv, { address: `/duelo/${code}`, storage: { [STORE + code]: home.token() } });
-    await until(() => expect(again.screen()).toContain("Duelo creado · Historia"));
+    await until(() => expect(again.screen()).toContain("Quiz creado · Historia"));
     expect(again.doc.querySelector(".duel-home")!.hasAttribute("data-you")).toBe(true);
     expect(srv.calls.filter((c) => c.path === `/api/duel/rooms/${code}`)).toEqual([]);
     expect(srv.count("POST", `/api/duel/rooms/${code}/join`)).toBe(0);
@@ -350,14 +358,14 @@ describe("entering by the link (/duelo/CODE)", () => {
     const home = await created(srv);
     await joined(srv, home);
     const cases: Array<[string, string]> = [
-      [`/duelo/${home.code()}`, "Este duelo ya tiene dos jugadores."],
-      ["/duelo/NADIE1", "No existe un duelo con ese código."],
-      ["/duelo/%3Cimg%3E", "No existe un duelo con ese código."],
+      [`/duelo/${home.code()}`, "Este Quiz ya tiene dos jugadores."],
+      ["/duelo/NADIE1", "No existe un Quiz con ese código."],
+      ["/duelo/%3Cimg%3E", "No existe un Quiz con ese código."],
     ];
     for (const [address, message] of cases) {
       const phone = open(srv, { address });
       await until(() => expect(phone.screen()).toContain(message));
-      expect(phone.doc.querySelector('a[href="/duelo"]')!.textContent).toBe("Crear otro duelo");
+      expect(phone.doc.querySelector('a[href="/duelo"]')!.textContent).toBe("Crear otro Quiz");
       expect(phone.doc.querySelector(".pg-box")).toBeNull();
     }
     srv.world.advance(25 * 60 * 60 * 1000);
@@ -370,7 +378,7 @@ describe("entering by the link (/duelo/CODE)", () => {
     const home = await created(srv);
     const code = home.code();
     const stale = open(srv, { address: `/duelo/${code}`, storage: { [STORE + code]: "un-asiento-inventado" } });
-    await until(() => expect(stale.screen()).toContain("Tu lugar en este duelo ya no es válido."));
+    await until(() => expect(stale.screen()).toContain("Tu lugar en este Quiz ya no es válido."));
     expect(stale.win.localStorage.getItem(STORE + code)).toBeNull();
     expect(stale.doc.querySelector('a[href="/duelo"]')).not.toBeNull();
 
@@ -393,7 +401,7 @@ describe("entering by the link (/duelo/CODE)", () => {
     home.look();
     await until(() => expect(home.text("#offline")).toBe("Sin conexión. Reintentando…"));
     srv.network.down = false;
-    await until(() => expect(away.screen()).toContain("te retó a un duelo")); // by itself
+    await until(() => expect(away.screen()).toContain("te retó a un Quiz")); // by itself
     expect(away.doc.querySelector<HTMLElement>("#offline")!.hidden).toBe(true);
     home.look();
     await until(() => expect(home.doc.querySelector<HTMLElement>("#offline")!.hidden).toBe(true));
@@ -561,7 +569,7 @@ describe("rematch", () => {
     await until(() => expect(home.screen()).toContain("Revancha pedida en «Ciencia»"));
 
     away.button("Revancha con preguntas nuevas").click(); // this phone has not looked yet
-    await until(() => expect(away.text("#status-banner")).toBe("La categoría cambió. Mira la nueva y decide."));
+    await until(() => expect(away.text("#status-banner")).toBe("La categoría cambió. Mirá la nueva y decidí."));
     await until(() => expect(away.screen()).toContain("Ana quiere la revancha en «Ciencia»."));
     expect((await srv.view(home.token())).match.number).toBe(1);
   }, 30_000);
@@ -608,15 +616,15 @@ async function walkWithHostileText(script: string) {
   };
 
   const home = open(srv, { script });
-  await until(() => expect(home.screen()).toContain("Juegas como"));
+  await until(() => expect(home.screen()).toContain("Jugás como"));
   home.type(HOSTILE_NAMES[0]);
   home.button("Historia").click();
-  home.button("Crear duelo").click();
-  await until(() => expect(home.screen()).toContain("Duelo creado"));
+  home.button("Crear Quiz").click();
+  await until(() => expect(home.screen()).toContain("Quiz creado"));
   check("waiting", home);
 
   const away = open(srv, { address: `/duelo/${home.code()}`, script });
-  await until(() => expect(away.screen()).toContain("Juegas como"));
+  await until(() => expect(away.screen()).toContain("Jugás como"));
   check("challenge", away);
   const challengeTitle = away.text("h2");
   away.type(HOSTILE_NAMES[1]);
@@ -669,7 +677,7 @@ describe("text from people is text", () => {
     ]);
     for (const [where, elements] of Object.entries(found)) expect(elements, where).toEqual([]);
     expect(shown.names).toEqual(HOSTILE_NAMES);
-    expect(shown.challengeTitle).toBe(`${HOSTILE_NAMES[0]} te retó a un duelo`);
+    expect(shown.challengeTitle).toBe(`${HOSTILE_NAMES[0]} te retó a un Quiz`);
     expect(HOSTILE_BANK.map((q) => q.prompt)).toContain(shown.prompt);
     const asked = HOSTILE_BANK.find((q) => q.prompt === shown.prompt)!;
     expect([...shown.options].sort()).toEqual([...asked.options].sort());
@@ -683,11 +691,11 @@ describe("text from people is text", () => {
     const unsafe = SCRIPT.replace(asText, 'else node.insertAdjacentHTML("beforeend", String(child));');
     const srv = server({ bank: HOSTILE_BANK });
     const home = open(srv, { script: unsafe });
-    await until(() => expect(home.screen()).toContain("Juegas como"));
+    await until(() => expect(home.screen()).toContain("Jugás como"));
     home.type(HOSTILE_NAMES[0]);
     home.button("Historia").click();
-    home.button("Crear duelo").click();
-    await until(() => expect(home.screen()).toContain("Duelo creado"));
+    home.button("Crear Quiz").click();
+    await until(() => expect(home.screen()).toContain("Quiz creado"));
     expect(smuggled(home.doc)).toContain("img");
   });
 
@@ -747,7 +755,7 @@ describe("arithmetic rounds (Matemáticas)", () => {
   it("is offered, and starts without a question of the bank behind it", async () => {
     const srv = server({ bank: [] });
     const phone = open(srv);
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
     expect([...phone.doc.querySelectorAll(".cats button")].map((b) => b.textContent)).toEqual(["Matemáticas"]);
     expect(phone.errors).toEqual([]);
   });
@@ -774,7 +782,7 @@ describe("arithmetic rounds (Matemáticas)", () => {
     expect(home.doc.querySelector(".report-btn")).toBeNull();
     // It opens with the field ready, and says what was asked.
     expect(home.doc.activeElement).toBe(input);
-    expect(home.text("#announce")).toMatch(/^Pregunta 1 de 5\. Calcula: /);
+    expect(home.text("#announce")).toMatch(/^Pregunta 1 de 5\. Calculá: /);
     expect(home.errors).toEqual([]);
   });
 
@@ -813,7 +821,7 @@ describe("arithmetic rounds (Matemáticas)", () => {
       const rows = [...phone.doc.querySelectorAll(".number-board li")].map((li) => li.textContent!.replace(/\s+/g, " ").trim());
       expect(rows, phone.screen()).toEqual([
         `Respuesta correcta ${right}`,
-        `Tú ${mine} (${mine === right ? "correcta" : "incorrecta"})`,
+        `Vos ${mine} (${mine === right ? "correcta" : "incorrecta"})`,
         `${who} ${theirs} (${theirs === right ? "correcta" : "incorrecta"})`,
       ]);
       expect(phone.doc.querySelector(".report-btn, .report-row")).toBeNull();
@@ -831,7 +839,7 @@ describe("arithmetic rounds (Matemáticas)", () => {
     expect(home.screen()).toContain("Pregunta extra 1");
     expect(home.doc.querySelector(".card")!.classList.contains("card-gold")).toBe(true);
     expect(operation(home)).toMatch(/^\d+ [×+−÷] \d+( − \d+)?$|^\d+ × \d+ − \d+$/);
-    expect(home.text("#announce")).toMatch(/^Pregunta extra 1\. Calcula: /);
+    expect(home.text("#announce")).toMatch(/^Pregunta extra 1\. Calculá: /);
     // Silence is a miss: the rival writes nothing and the time runs out.
     typeNumber(home, String(rightNumber(home)));
     sendNumber(home);
@@ -855,27 +863,27 @@ describe("arithmetic rounds (Matemáticas)", () => {
   }, 60_000);
 
   it.each([
-    ["nothing", "", "Escribe un número para responder."],
-    ["only spaces", "   ", "Escribe un número para responder."],
-    ["letters", "abc", "Escribe solo cifras, por ejemplo 84."],
-    ["digits and letters", "8a4", "Escribe solo cifras, por ejemplo 84."],
-    ["a sign alone", "-", "Escribe solo cifras, por ejemplo 84."],
-    ["a plus sign", "+5", "Escribe solo cifras, por ejemplo 84."],
-    ["digits apart", "12 34", "Escribe solo cifras, por ejemplo 84."],
-    ["two signs", "--5", "Escribe solo cifras, por ejemplo 84."],
-    ["an exponent", "1e5", "Escribe solo cifras, por ejemplo 84."],
-    ["an operation", "7*13", "Escribe solo cifras, por ejemplo 84."],
+    ["nothing", "", "Escribí un número para responder."],
+    ["only spaces", "   ", "Escribí un número para responder."],
+    ["letters", "abc", "Escribí solo cifras, por ejemplo 84."],
+    ["digits and letters", "8a4", "Escribí solo cifras, por ejemplo 84."],
+    ["a sign alone", "-", "Escribí solo cifras, por ejemplo 84."],
+    ["a plus sign", "+5", "Escribí solo cifras, por ejemplo 84."],
+    ["digits apart", "12 34", "Escribí solo cifras, por ejemplo 84."],
+    ["two signs", "--5", "Escribí solo cifras, por ejemplo 84."],
+    ["an exponent", "1e5", "Escribí solo cifras, por ejemplo 84."],
+    ["an operation", "7*13", "Escribí solo cifras, por ejemplo 84."],
     ["a decimal point", "1.5", "Solo se aceptan números enteros, sin decimales."],
     ["a decimal comma", "1,5", "Solo se aceptan números enteros, sin decimales."],
     ["a trailing point", "5.", "Solo se aceptan números enteros, sin decimales."],
     ["a leading point", ".5", "Solo se aceptan números enteros, sin decimales."],
     ["a negative decimal", "-0.5", "Solo se aceptan números enteros, sin decimales."],
-    ["one more than fits", "2147483648", "Ese número es demasiado grande. Escribe uno más cercano a cero."],
-    ["a huge number", "99999999999999999999", "Ese número es demasiado grande. Escribe uno más cercano a cero."],
-    ["a huge number with zeros before", "00000000009999999999", "Ese número es demasiado grande. Escribe uno más cercano a cero."],
-    ["one less than fits", "-2147483649", "Ese número es demasiado pequeño. Escribe uno más cercano a cero."],
-    ["a huge negative", "-99999999999", "Ese número es demasiado pequeño. Escribe uno más cercano a cero."],
-    ["a huge negative with the typographic minus", "−99999999999", "Ese número es demasiado pequeño. Escribe uno más cercano a cero."],
+    ["one more than fits", "2147483648", "Ese número es demasiado grande. Escribí uno más cercano a cero."],
+    ["a huge number", "99999999999999999999", "Ese número es demasiado grande. Escribí uno más cercano a cero."],
+    ["a huge number with zeros before", "00000000009999999999", "Ese número es demasiado grande. Escribí uno más cercano a cero."],
+    ["one less than fits", "-2147483649", "Ese número es demasiado pequeño. Escribí uno más cercano a cero."],
+    ["a huge negative", "-99999999999", "Ese número es demasiado pequeño. Escribí uno más cercano a cero."],
+    ["a huge negative with the typographic minus", "−99999999999", "Ese número es demasiado pequeño. Escribí uno más cercano a cero."],
   ])("explains %s and sends nothing", async (_, typed, message) => {
     const srv = server();
     const { home, away } = await started(srv, ["Ana", "Luis"], {}, "Matemáticas");
@@ -977,12 +985,12 @@ describe("arithmetic rounds (Matemáticas)", () => {
     await until(() => expect(home.screen()).toContain("Luis quiere la revancha."));
     home.button("Cambiar categoría").click();
     await until(() => expect(home.doc.querySelectorAll(".cats button")).toHaveLength(4));
-    home.button("Sorpréndeme").click();
+    home.button("Sorprendeme").click();
     home.button("Pedir revancha en esa categoría").click();
-    await until(() => expect(home.screen()).toContain("Revancha pedida en «Sorpréndeme». Esperando a Luis…"));
+    await until(() => expect(home.screen()).toContain("Revancha pedida en «Sorprendeme». Esperando a Luis…"));
     away.look();
-    await until(() => expect(away.screen()).toContain("Ana quiere la revancha en «Sorpréndeme»."));
-    away.button("Aceptar revancha en «Sorpréndeme»").click();
+    await until(() => expect(away.screen()).toContain("Ana quiere la revancha en «Sorprendeme»."));
+    away.button("Aceptar revancha en «Sorprendeme»").click();
     await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
     home.look();
     await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
@@ -1020,7 +1028,7 @@ describe("arithmetic rounds (Matemáticas)", () => {
     await playMathRound(srv, home, away, true, false);
     expect([...home.doc.querySelectorAll(".number-row .label")].map((n) => n.textContent)).toEqual([
       "Respuesta correcta",
-      "Tú",
+      "Vos",
       HOSTILE_NAMES[1],
     ]);
     expect(smuggled(home.doc)).toEqual([]);
@@ -1055,7 +1063,7 @@ describe("choosing how many questions and which category", () => {
   it("offers 5 (chosen), 10, 15 or 20 on the same screen as the categories", async () => {
     const srv = server();
     const phone = open(srv);
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
     expect(radios(phone, ".counts").map((r) => r.textContent)).toEqual(["5", "10", "15", "20"]);
     expect(checked(phone, ".counts")).toEqual(["5"]);
     expect(phone.doc.querySelector(".counts")!.getAttribute("role")).toBe("radiogroup");
@@ -1065,8 +1073,8 @@ describe("choosing how many questions and which category", () => {
     phone.type("Ana");
     phone.button("20").click();
     expect(checked(phone, ".counts")).toEqual(["20"]);
-    phone.button("Crear duelo").click();
-    await until(() => expect(phone.screen()).toContain("Duelo creado"));
+    phone.button("Crear Quiz").click();
+    await until(() => expect(phone.screen()).toContain("Quiz creado"));
     expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
       category: "sorprendeme",
       questionCount: 20,
@@ -1078,13 +1086,13 @@ describe("choosing how many questions and which category", () => {
   it("holds arithmetic too: the Matemáticas category creates an arithmetic duel", async () => {
     const srv = server();
     const phone = open(srv);
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
 
     phone.type("Ana");
     phone.button("Matemáticas").click();
     phone.button("10").click();
-    phone.button("Crear duelo").click();
-    await until(() => expect(phone.screen()).toContain("Duelo creado · Matemáticas"));
+    phone.button("Crear Quiz").click();
+    await until(() => expect(phone.screen()).toContain("Quiz creado · Matemáticas"));
     expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
       category: "matematicas",
       questionCount: 10,
@@ -1104,7 +1112,7 @@ describe("choosing how many questions and which category", () => {
     // These tests load no CSS, so the choice was registered and could not be seen (2026-12-28). This holds the two
     // things that make it show: the tiles are ghost buttons, and the chosen rule names that class to outweigh the site's.
     const phone = open(server());
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
     for (const group of ["counts", "cats"]) {
       expect(phone.doc.querySelector(`.${group} [role="radio"]`)!.classList.contains("btn-ghost")).toBe(true);
       expect(read("public/duelo.css")).toContain(`.${group} button.btn-ghost[aria-checked="true"]`);
@@ -1114,7 +1122,7 @@ describe("choosing how many questions and which category", () => {
   it("lists all seventeen categories, each group one tab stop that the arrows move and choose", async () => {
     const srv = server({ bank: EVERY_BANK });
     const phone = open(srv);
-    await until(() => expect(phone.screen()).toContain("Juegas como"));
+    await until(() => expect(phone.screen()).toContain("Jugás como"));
     expect(radios(phone, ".cats")).toHaveLength(17);
     expect(radios(phone, ".cats").map((r) => r.textContent)).toContain("Banderas");
     expect(radios(phone, ".cats").map((r) => r.textContent)).toContain("Cine y series");
@@ -1126,7 +1134,7 @@ describe("choosing how many questions and which category", () => {
     // The button that creates is held at the foot of the form, after both groups.
     const form = phone.doc.querySelector('form[data-form="create"]')!;
     expect(form.lastElementChild!.className).toBe("foot");
-    expect(form.lastElementChild!.textContent).toBe("Crear duelo");
+    expect(form.lastElementChild!.textContent).toBe("Crear Quiz");
 
     radios(phone, ".counts")[0].focus();
     expect(press(phone, "ArrowRight")).toBe(true);
@@ -1149,7 +1157,7 @@ describe("choosing how many questions and which category", () => {
     expect(checked(phone, ".cats")).toEqual(["Tecnología"]);
     expect(tabStops(phone, ".cats")).toEqual(["Tecnología"]);
     press(phone, "ArrowRight");
-    expect(checked(phone, ".cats")).toEqual(["Sorpréndeme"]);
+    expect(checked(phone, ".cats")).toEqual(["Sorprendeme"]);
     press(phone, "ArrowUp");
     press(phone, "Home");
     press(phone, "ArrowDown");
@@ -1158,8 +1166,8 @@ describe("choosing how many questions and which category", () => {
     expect(press(phone, "Tab")).toBe(false); // the Tab key is left to the browser
 
     phone.type("Ana");
-    phone.button("Crear duelo").click();
-    await until(() => expect(phone.screen()).toContain("Duelo creado · Matemáticas"));
+    phone.button("Crear Quiz").click();
+    await until(() => expect(phone.screen()).toContain("Quiz creado · Matemáticas"));
     expect(srv.calls.find((c) => c.method === "POST" && c.path === "/api/duel/rooms")!.body).toEqual({
       category: "matematicas",
       questionCount: 10,
@@ -1173,7 +1181,7 @@ describe("choosing how many questions and which category", () => {
     expect(home.screen()).toContain("10 preguntas"); // the waiting room
 
     const away = open(srv, { address: `/duelo/${home.code()}` });
-    await until(() => expect(away.screen()).toContain("te retó a un duelo"));
+    await until(() => expect(away.screen()).toContain("te retó a un Quiz"));
     expect(away.screen()).toContain("10 preguntas");
     away.type("Luis");
     away.button("Aceptar el reto").click();
@@ -1356,7 +1364,7 @@ describe("how the duel is played, one tap away", () => {
     const home = await created(srv, "Ana", "Historia", options);
     info(home)!.click();
     expect(rules(home)!.hidden).toBe(false);
-    expect(home.doc.getElementById("jr-title")!.textContent).toBe("Cómo se juega el Duelo de preguntas");
+    expect(home.doc.getElementById("jr-title")!.textContent).toBe("Cómo se juega Quiz");
     home.doc.getElementById("jr-ok")!.click();
     expect(home.doc.activeElement).toBe(info(home));
 
@@ -1402,5 +1410,449 @@ describe("how the duel is played, one tap away", () => {
     expect(rules(home)!.hidden).toBe(true);
     expect(info(home)).toBeNull();
     expect(home.errors).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Screen audit of 2026-12-30: leaving before the start, the way back to the Home, the colours and the two languages.
+// ---------------------------------------------------------------------------
+
+const LEAVE = "Salir de la partida";
+const find = (phone: Phone, label: string) => phone.buttons().find((b) => b.textContent === label);
+const back = (phone: Phone) => phone.doc.querySelector('#screen a.duel-back[href="/"]');
+const card = (phone: Phone) => phone.doc.querySelector("#screen .card")!;
+
+describe("leaving before the start (H12)", () => {
+  it("is offered on the waiting screen and to whoever has not confirmed, and never once the game is on", async () => {
+    const srv = server();
+    const home = await created(srv);
+    expect(home.screen()).toContain("Si tu rival no vuelve, podés salir: esta partida no cuenta.");
+    expect(find(home, LEAVE)!.className).toContain("btn-ghost");
+
+    const away = await joined(srv, home);
+    home.look();
+    await until(() => expect(home.screen()).toContain("Gana quien más acierte"));
+    for (const phone of [home, away]) expect(find(phone, LEAVE)!.disabled).toBe(false);
+
+    home.button("¡Vamos!").click();
+    await until(() => expect(home.screen()).toContain("Esperando a"));
+    expect(find(home, LEAVE)).toBeUndefined(); // the rival's «¡Vamos!» would start the match without them
+    away.look();
+    await until(() => expect(away.screen()).toContain("ya confirmó"));
+    expect(find(away, LEAVE)!.disabled).toBe(false); // not confirmed yet: still no clock to lose
+    away.button("¡Vamos!").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    home.look();
+    await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
+    for (const phone of [home, away]) expect(find(phone, LEAVE)).toBeUndefined();
+    await question(srv, home, away);
+    for (const phone of [home, away]) expect(find(phone, LEAVE)).toBeUndefined();
+    expect([...home.errors, ...away.errors]).toEqual([]);
+  }, 30_000);
+
+  it("goes back to creating, telling the server nothing, and the same link brings the game back", async () => {
+    const srv = server();
+    const home = await created(srv);
+    const first = home.code();
+    const seat = home.token();
+    const before = srv.calls.length;
+    home.button(LEAVE).click();
+    await until(() => expect(home.screen()).toContain("Jugás como"));
+    expect(home.button("Crear Quiz")).toBeDefined();
+    expect(home.win.location.pathname).toBe("/duelo");
+    expect(home.win.localStorage.getItem(STORE + first)).toBe(seat);
+    expect(home.doc.activeElement).toBe(home.doc.querySelector("#screen [data-heading]"));
+    home.look();
+    await settle();
+    expect(srv.calls.slice(before).map((c) => `${c.method} ${c.path}`)).toEqual(["GET /api/duel/categories"]);
+
+    // The link again, on the same phone.
+    const again = open(srv, { address: `/duelo/${first}`, storage: { [STORE + first]: home.win.localStorage.getItem(STORE + first)! } });
+    await until(() => expect(again.screen()).toContain("Quiz creado · Historia"));
+    expect(srv.count("POST", `/api/duel/rooms/${first}/join`)).toBe(0);
+
+    home.button("Crear Quiz").click();
+    await until(() => expect(home.screen()).toContain("Quiz creado"));
+    expect(home.code()).not.toBe(first);
+    expect([...home.errors, ...again.errors]).toEqual([]);
+  });
+
+  it("cannot be pressed while this phone's «¡Vamos!» is on its way", async () => {
+    const srv = server();
+    const { home } = await pair(srv);
+    const real = home.win.fetch;
+    home.win.fetch = (url: string, init: unknown) => (url === "/api/duel/room/confirm" ? new Promise(() => {}) : real(url, init));
+    home.button("¡Vamos!").click();
+    expect(find(home, LEAVE)!.disabled).toBe(true);
+  });
+
+  it("is not offered after a «¡Vamos!» whose answer was lost, and comes back once a later read says nothing changed", async () => {
+    const srv = server();
+    const { home } = await pair(srv);
+    const real = home.win.fetch;
+    let signal: "ok" | "it never arrives" | "answer lost" = "ok";
+    let reads = 0;
+    /** The next read of the room is answered, and then waits until `release` is called. */
+    let holdRead = false;
+    let release = () => {};
+    home.win.fetch = async (url: string, init: unknown) => {
+      const sending = url === "/api/duel/room/confirm";
+      const reading = url === "/api/duel/room";
+      if (reading) reads += 1;
+      if (reading && holdRead) {
+        holdRead = false;
+        const older = await real(url, init); // answered as things stood then
+        await new Promise<void>((resolve) => (release = resolve));
+        return older;
+      }
+      if (signal === "it never arrives" && (sending || reading)) throw new TypeError("no signal");
+      const answer = await real(url, init);
+      if (signal === "answer lost" && (sending || reading)) throw new TypeError("no signal");
+      return answer;
+    };
+    const tryConfirm = async () => {
+      const before = reads;
+      home.button("¡Vamos!").click();
+      await until(() => expect(reads).toBeGreaterThan(before)); // it failed and the page tried to read
+      await settle();
+      expect(find(home, LEAVE)).toBeUndefined();
+    };
+
+    signal = "it never arrives";
+    await tryConfirm();
+    signal = "ok";
+    home.look();
+    await until(() => expect(find(home, LEAVE)).toBeDefined()); // read again: not confirmed
+
+    // A read that left before the command, and arrives after its answer was lost, does not bring the way out back.
+    holdRead = true;
+    home.look();
+    await until(() => expect(holdRead).toBe(false));
+    signal = "it never arrives"; // the command does not get through, nor does any later read
+    home.button("¡Vamos!").click();
+    await settle();
+    release();
+    await settle();
+    expect(find(home, LEAVE)).toBeUndefined();
+    signal = "ok";
+    home.look();
+    await until(() => expect(find(home, LEAVE)).toBeDefined());
+
+    signal = "answer lost";
+    await tryConfirm();
+    signal = "ok";
+    home.look();
+    await until(() => expect(home.screen()).toContain("Esperando a"));
+    expect(find(home, LEAVE)).toBeUndefined(); // it was confirmed
+    expect(home.errors).toEqual([]);
+  }, 30_000);
+
+  const GUARD = "if (app.token !== seat) return;";
+  it.each([
+    ["as shipped, it is dropped", SCRIPT, false],
+    ["without that guard, the room comes back: the test can tell", SCRIPT.replace(GUARD, ""), true],
+  ])("a read still on its way when someone leaves: %s", async (_, script, comesBack) => {
+    expect(SCRIPT).toContain(GUARD);
+    const srv = server();
+    const home = await created(srv, "Ana", "Historia", { script });
+    const real = home.win.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = 0;
+    home.win.fetch = (url: string, init: unknown) => {
+      if (url !== "/api/duel/room") return real(url, init);
+      asked += 1;
+      return held.then(() => real(url, init));
+    };
+    home.look();
+    await until(() => expect(asked).toBeGreaterThan(0));
+    home.button(LEAVE).click();
+    await until(() => expect(home.screen()).toContain("Jugás como"));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(home.screen().includes("Quiz creado")).toBe(comesBack);
+  });
+});
+
+describe("the way back to the Home (H66)", () => {
+  it("is on the create, invite, waiting, confirm, result and message screens, and on none while a game is played", async () => {
+    const srv = server();
+    const creating = open(srv);
+    await until(() => expect(creating.screen()).toContain("Jugás como"));
+    expect(back(creating)!.textContent).toBe("← Volver al inicio");
+
+    const home = await created(srv);
+    expect(back(home)).not.toBeNull();
+    const away = open(srv, { address: `/duelo/${home.code()}` });
+    await until(() => expect(away.screen()).toContain("te retó a un Quiz"));
+    expect(back(away)).not.toBeNull();
+    away.type("Luis");
+    away.button("Aceptar el reto").click();
+    await until(() => expect(away.screen()).toContain("Gana quien más acierte"));
+    expect(back(away)).not.toBeNull();
+    home.look();
+    await until(() => expect(home.screen()).toContain("Gana quien más acierte"));
+    home.button("¡Vamos!").click();
+    await until(() => expect(home.screen()).toContain("Esperando a"));
+    away.look();
+    await until(() => expect(away.screen()).toContain("ya confirmó"));
+    away.button("¡Vamos!").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    expect(back(away)).toBeNull();
+    home.look();
+    await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
+    await question(srv, home, away);
+    expect(back(home)).toBeNull();
+    rightOption(home).click();
+    await until(() => expect(home.screen()).toContain("Respuesta enviada"));
+    wrongOption(away).click();
+    await until(() => expect(away.doc.querySelector(".correctness-banner")).not.toBeNull());
+    expect(back(away)).toBeNull();
+    home.look();
+    await until(() => expect(home.doc.querySelector(".correctness-banner")).not.toBeNull());
+    for (let i = 1; i < 5; i++) await playRound(srv, home, away, true, false);
+    await until(() => expect(home.doc.querySelector(".rev")).not.toBeNull());
+    expect(back(home)).not.toBeNull();
+
+    const nowhere = open(srv, { address: "/duelo/NADIE1" });
+    await until(() => expect(nowhere.screen()).toContain("No existe un Quiz con ese código."));
+    expect(back(nowhere)).not.toBeNull();
+  }, 30_000);
+});
+
+describe("colours and the list of answers (H16, H17, H71)", () => {
+  it("glows gold for a winner and not for a game called off", async () => {
+    const srv = server();
+    const won = await finished(srv);
+    await until(() => expect(card(won.home).classList.contains("ug-win")).toBe(true));
+
+    const { home, away } = await started(srv);
+    for (let i = 0; i < 2; i++) {
+      await question(srv, home, away);
+      srv.world.advance(15_000); // nobody answers: the round closes, and the next one has not opened yet
+      home.look();
+      away.look();
+      await until(() => expect(home.doc.querySelector("#duel-clock")).toBeNull());
+    }
+    await until(() => expect(home.text(".winner-banner")).toBe("Quiz anulado: sin resultado. Nadie respondió dos preguntas seguidas."));
+    expect([...card(home).classList]).toContain("card-glow");
+    expect(card(home).classList.contains("ug-win")).toBe(false);
+    expect(card(home).classList.contains("card-gold")).toBe(false);
+  }, 30_000);
+
+  it("keeps each name and its mark on one line in the list of answers", async () => {
+    const srv = server();
+    const { home } = await finished(srv);
+    await until(() => expect(home.doc.querySelector(".rev")).not.toBeNull());
+    const row = home.doc.querySelector(".rev .who > div")!;
+    expect([...row.children].map((node) => `${node.tagName}.${node.className}`)).toEqual(["SPAN.whose", "B.ok", "SPAN.sr-only"]);
+    // jsdom lays nothing out: what holds the line together is in the stylesheet.
+    const css = read("public/duelo.css");
+    expect(css).toContain(".rev .who { flex: 0 0 auto;");
+    expect(css).toContain(".rev .who > div { display: flex; justify-content: flex-end; gap: 4px; white-space: nowrap; }");
+    expect(css).toContain(".rev .whose { min-width: 0; overflow: hidden; text-overflow: ellipsis; }");
+  }, 30_000);
+
+  it("draws what a player has chosen purple, and leaves gold to whoever wins", () => {
+    const css = read("public/duelo.css");
+    expect(css).not.toContain("var(--gold");
+    for (const selector of ['.cats button.btn-ghost[aria-checked="true"]', ".duel-page .option-btn.selected {", ".number-sent {"]) {
+      const rule = css.slice(css.indexOf(selector), css.indexOf("}", css.indexOf(selector)));
+      expect(css.indexOf(selector), selector).toBeGreaterThan(-1);
+      expect(rule, selector).toContain("var(--exp-purple)");
+      expect(rule, selector).toContain("var(--exp-purple-glow)");
+    }
+  });
+});
+
+// Whatever on a screen is not a question, an answer or a person's name, searched for words that only Spanish has.
+const SPANISH = /Esperando|preguntas|Pregunta \d|Volver|Crear|Respuesta|Revancha|Gan[aó]|Salir|Eleg|Categor|Serie:|Resultado|Siguiente|Acert|Fallaste|Enviar|Copiar|Jugás|Cargando|Local|Visita|Empate|Cuántas|Aceptar|Vamos|acertó|falló|respondi/;
+function words(phone: Phone) {
+  const copy = phone.doc.querySelector("#screen")!.cloneNode(true) as Element;
+  copy.querySelectorAll(".asked, .what strong, .option-btn-list, div.prompt-text").forEach((node) => node.remove());
+  return copy.textContent ?? "";
+}
+const choose = (phone: Phone, language: "es" | "en") =>
+  phone.doc.querySelector<HTMLButtonElement>(`.header-tools .lang-switch [data-lang="${language}"]`)!.click();
+const NOTE = "Questions are in Spanish for now.";
+
+describe("in English (H15, H64)", () => {
+  const en: Options = { language: "en" };
+
+  it("says every screen of a game in English, and that the questions are in Spanish", async () => {
+    expect("Pregunta 1 de 5 · Esperando a Luis").toMatch(SPANISH); // the search can find something
+    const srv = server();
+    const home = open(srv, en);
+    await until(() => expect(home.screen()).toContain("Playing as"));
+    expect(home.doc.documentElement.lang).toBe("en"); // duelo.css leaves the arena its English words
+    home.type("Ana");
+    expect(home.screen()).toContain(NOTE);
+    expect(back(home)!.textContent).toBe("← Back to home");
+    expect(words(home)).not.toMatch(SPANISH);
+    home.button("History").click();
+    home.button("Create Quiz").click();
+    await until(() => expect(home.screen()).toContain("Quiz created · History"));
+    expect(home.screen()).toContain("If your rival doesn't come back, you can leave: this game doesn't count.");
+    expect(find(home, "Leave the game")).toBeDefined();
+    const link = `${ORIGIN}/duelo/${home.code()}`;
+    expect(home.doc.querySelector("a.btn-primary")!.getAttribute("href")).toBe(
+      `https://wa.me/?text=${encodeURIComponent(`I challenge you to a Quiz on URBANO Gaming: ${link}`)}`
+    );
+    expect(words(home)).not.toMatch(SPANISH);
+
+    const away = open(srv, { address: `/duelo/${home.code()}`, ...en });
+    await until(() => expect(away.screen()).toContain("Ana challenged you to a Quiz"));
+    away.type("Luis");
+    expect(away.screen()).toContain(NOTE);
+    expect(away.text(".duel-side.duel-away")).toBe("You");
+    expect(away.text("div.prompt-text")).toBe("History");
+    expect(words(away)).not.toMatch(SPANISH);
+    away.button("Accept the challenge").click();
+    await until(() => expect(away.screen()).toContain("Whoever gets more of the 5 right wins."));
+    expect(away.screen()).toContain(NOTE);
+    expect(words(away)).not.toMatch(SPANISH);
+
+    home.look();
+    await until(() => expect(home.screen()).toContain("Whoever gets more"));
+    home.button("Let's go!").click();
+    await until(() => expect(home.screen()).toContain("Waiting for Luis…"));
+    away.look();
+    await until(() => expect(away.screen()).toContain("Ana has confirmed ✓"));
+    away.button("Let's go!").click();
+    await until(() => expect(away.doc.querySelector(".countdown")).not.toBeNull());
+    home.look();
+    await until(() => expect(home.doc.querySelector(".countdown")).not.toBeNull());
+    expect(words(home)).not.toMatch(SPANISH);
+
+    for (let i = 1; i <= 5; i++) {
+      await question(srv, home, away);
+      expect(home.screen()).toContain(`Question ${i} of 5`);
+      expect(words(home)).not.toMatch(SPANISH);
+      rightOption(home).click();
+      await until(() => expect(home.screen()).toContain("Answer sent. Waiting for Luis…"));
+      wrongOption(away).click();
+      await until(() => expect(away.doc.querySelector("#duel-clock")).toBeNull());
+      home.look();
+      await until(() => expect(home.doc.querySelector("#duel-clock")).toBeNull());
+      expect(words(home)).not.toMatch(SPANISH);
+      expect(words(away)).not.toMatch(SPANISH);
+      if (i < 5) {
+        // The reveal, including what a screen reader is told of the options.
+        expect(home.text(".correctness-banner")).toBe("Right! +1");
+        expect(home.text(".is-correct")).toContain("(right answer)");
+        expect(away.text(".is-wrong-selected")).toContain("(your answer, wrong)");
+      }
+    }
+    await until(() => expect(home.text(".winner-banner")).toBe("You won 5 – 0!"));
+    await until(() => expect(away.text(".winner-banner")).toBe("Ana won 5 – 0"));
+    expect(home.screen()).toContain("Series: Ana 1 · Luis 0");
+    expect(find(home, "Rematch with new questions")).toBeDefined();
+    expect(words(home)).not.toMatch(SPANISH);
+    expect(words(away)).not.toMatch(SPANISH);
+    expect([...home.errors, ...away.errors]).toEqual([]);
+  }, 30_000);
+
+  it("translates the name of every category the catalogue has", async () => {
+    const phone = open(server({ bank: EVERY_BANK }), en);
+    await until(() => expect(phone.screen()).toContain("Playing as"));
+    const names = radios(phone, ".cats").map((radio) => radio.textContent);
+    expect(names).toEqual([
+      "Surprise me", "Math", "Finish the saying", "General knowledge", "Honduras", "Soccer", "Other sports", "History", "Geography",
+      "Flags", "Science", "Animals", "Movies and TV", "Music", "Video games", "Food", "Technology",
+    ]);
+    expect(names).toHaveLength(DUEL_CATEGORIES.length);
+    for (const category of DUEL_CATEGORIES) if (category.key !== "honduras") expect(names).not.toContain(category.label);
+  });
+
+  it("says nothing about Spanish for arithmetic, which has no words", async () => {
+    const srv = server();
+    const home = open(srv, en);
+    await until(() => expect(home.screen()).toContain("Playing as"));
+    home.type("Ana");
+    home.button("Math").click();
+    home.button("Create Quiz").click();
+    await until(() => expect(home.screen()).toContain("Quiz created · Math"));
+    const away = open(srv, { address: `/duelo/${home.code()}`, ...en });
+    await until(() => expect(away.screen()).toContain("challenged you"));
+    away.type("Luis");
+    expect(away.screen()).not.toContain(NOTE);
+    away.button("Accept the challenge").click();
+    await until(() => expect(away.screen()).toContain("Whoever gets more"));
+    expect(away.screen()).not.toContain(NOTE);
+  });
+
+  it("changes language where it stands, keeping what was chosen and typed", async () => {
+    const srv = server();
+    const home = open(srv, { language: "es" });
+    await until(() => expect(home.screen()).toContain("Jugás como"));
+    home.type("Ana");
+    home.button("Ciencia").click();
+    home.button("10").click();
+    const typedCode = () => home.doc.querySelector<HTMLInputElement>("#rs-code")!;
+    typedCode().value = "ABC";
+    expect(home.screen()).not.toContain(NOTE);
+
+    choose(home, "en");
+    expect(home.button("Create Quiz")).toBeDefined();
+    expect(checked(home, ".cats")).toEqual(["Science"]);
+    expect(checked(home, ".counts")).toEqual(["10"]);
+    expect(typedCode().value).toBe("ABC");
+    expect(home.screen()).toContain("Have a code?");
+    choose(home, "es");
+    expect(home.button("Crear Quiz")).toBeDefined();
+    expect(checked(home, ".cats")).toEqual(["Ciencia"]);
+
+    home.button("Crear Quiz").click();
+    await until(() => expect(home.screen()).toContain("Quiz creado · Ciencia"));
+    choose(home, "en");
+    expect(home.screen()).toContain("Quiz created · Science");
+    expect(home.screen()).toContain("10 questions");
+    expect(home.errors).toEqual([]);
+  });
+
+  it("writes a message screen and the notice over it again in the other language", async () => {
+    const nowhere = open(server(), { address: "/duelo/NADIE1", language: "es" });
+    await until(() => expect(nowhere.screen()).toContain("No existe un Quiz con ese código."));
+    choose(nowhere, "en");
+    expect(nowhere.screen()).toContain("There's no Quiz with that code.");
+    expect(nowhere.doc.querySelector('a[href="/duelo"]')!.textContent).toBe("Create another Quiz");
+    expect(back(nowhere)!.textContent).toBe("← Back to home");
+
+    const srv = server();
+    const home = await created(srv, "Ana", "Historia", { language: "es" });
+    const same = open(srv, { address: `/duelo/${home.code()}`, language: "es" });
+    await until(() => expect(same.screen()).toContain("te retó a un Quiz"));
+    same.type("Ana");
+    same.button("Aceptar el reto").click();
+    await until(() => expect(same.text("#status-banner")).toContain("Ya hay alguien con tu nombre en este Quiz"));
+    choose(same, "en");
+    expect(same.text("#status-banner")).toBe("Someone with your name is already in this Quiz. If that's you, carry on from that phone; if not, change your username in your profile.");
+    expect(same.button("Accept the challenge")).toBeDefined();
+  });
+
+  it("keeps a number half typed when the language changes during a question", async () => {
+    const srv = server();
+    const { home, away } = await started(srv, ["Ana", "Luis"], { language: "es" }, "Matemáticas");
+    await mathQuestion(srv, home, away);
+    typeNumber(home, "12");
+    choose(home, "en");
+    expect(home.screen()).toContain("Question 1 of 5");
+    expect(numberField(home).value).toBe("12");
+    expect(home.doc.querySelector('label[for="duel-number"]')!.textContent).toBe("Your answer");
+    expect(back(home)).toBeNull();
+    expect(home.errors).toEqual([]);
+  });
+
+  it("offers both languages in the header, as the other pages do", () => {
+    const header = new JSDOM(PAGE).window.document.querySelector("header .header-tools .lang-switch")!;
+    expect([...header.querySelectorAll("button[data-lang]")].map((b) => b.getAttribute("data-lang"))).toEqual(["es", "en"]);
+    // The switch never sits on the account icon: it lives in the menu drawer, or on a row of its own without one.
+    const css = read("public/duelo.css");
+    expect(new JSDOM(PAGE).window.document.body.classList.contains("quiz-page")).toBe(true);
+    expect(css).toContain("html.ug-has-drawer body.quiz-page .ug-site-header > .header-tools { display: none; }");
+    expect(css).toContain("html:not(.ug-has-drawer) body.quiz-page .ug-site-header > .header-tools { grid-column: 1 / -1; grid-row: 2; justify-self: end; }");
+    expect(css).toContain(".duel-page .ug-site-header > .header-tools .ug-admin-pill { display: none; }");
   });
 });

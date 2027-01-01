@@ -12,7 +12,7 @@ vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof im
 vi.mock("@/lib/gaming/db/supabaseGamingRepository", () => ({ SupabaseGamingRepository: class {} }));
 vi.mock("@/lib/session/joinSession", () => ({ joinSession: h.join }));
 vi.mock("@/lib/session/db/supabaseSessionRepository", () => ({
-  SupabaseSessionRepository: class { async getActiveSessionByRoomCode() { return { declaredCapabilities: [] }; } },
+  SupabaseSessionRepository: class { async getActiveSessionByRoomCode() { return { declaredCapabilities: [] }; } async getParticipantsForSession() { return []; } },
 }));
 vi.mock("@/lib/gaming/communityVoting/rounds/identity", () => ({ resolveRoundVoter: h.voter }));
 vi.mock("@/lib/gaming/competitions/httpAuth", () => ({

@@ -4,6 +4,8 @@
  * Phone first: one column, every control at least 44 px high.
  */
 .sala { max-width: 480px; margin: 0 auto; padding: 22px 16px 0; }
+/* The way back on the entry screen: a full-size target that takes back most of the room's top padding. */
+.sala > .lp-back { display: inline-flex; align-items: center; min-height: 44px; margin: -14px 0 8px; padding: 0; }
 .sala-game { margin: 0 0 18px; text-align: center; }
 .sala-game-mark { display: block; width: 88px; height: 88px; margin: 0 auto 6px; }
 .sala-title { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.01em; }
@@ -19,6 +21,10 @@
   background: var(--surface-2); border: 1px solid var(--gold);
 }
 .sala-offline { border-color: var(--line); color: var(--muted); }
+.sala-wait {
+  margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 600; line-height: 1.5; text-align: center;
+  background: var(--ug-glow-bg), var(--bg-card); border: 1px solid var(--ug-glow-border);
+}
 
 /* A purple light behind every card of the room (glow.css, shared with the other experiences): with plain dark cards and ivory
    buttons the page read as black and white. The glow reaches 14 px, the gap between cards. */

@@ -482,7 +482,7 @@
 <h1 class="sr-only" id="score-title">URBANO Score</h1>
 
 <div class="score-top">
-<a class="back-link" href="/" data-i18n="pred.back">← Volver a URBANO Gaming</a>
+<a class="back-link" href="/" data-i18n="pred.back">← Volver al inicio</a>
 
 <!-- The separate, always visible way into the history: what the person sent and the prizes of FINISHED matches. It points to the history
      section below, which exists once the list has been drawn (with or without matches). Chosen while the list is still loading, it takes the
@@ -653,9 +653,9 @@
     "auth.link.retry": "Iniciar sesión",
     "auth.link.recovery": "Ese enlace era para recuperar tu contraseña y no funciona así. Pedí un código de recuperación.",
     "pred.title": "URBANO Score — URBANO Gaming",
-    "pred.back": "← Volver a URBANO Gaming",
+    "pred.back": "← Volver al inicio",
     "pred.descriptor": "Tus predicciones deportivas",
-    "pred.scope": "Por ahora solo hay fútbol disponible.",
+    "pred.scope": "Fútbol y básquetbol.",
     "pred.sport.label": "Deporte",
     "pred.sport.soccer": "Fútbol",
     "pred.sport.basketball": "Básquetbol",
@@ -845,7 +845,7 @@
     "pred.notOpen.btn": "Participar — apertura prevista {time}",
     "pred.notOpen.pending": "Apertura pendiente",
     "pred.kickoffLabel": "Inicio del partido: {time}",
-    "pred.closesLabel": "Cierre de participación: {time} (al inicio del partido)",
+    "pred.closesLabel": "Podés participar hasta que empiece.",
     "pred.closedLabel": "Participación cerrada desde el inicio del partido: {time}",
     "pred.prize.qualified": "Premio obtenido: ",
     "pred.prize.superseded": "(reemplazado por una corrección del resultado).",
@@ -1043,8 +1043,7 @@ function setServerMessage(node, raw) {
 }
 
 // An instant, with the time zone written out. The zone policy is unchanged (the device's own); the language of month names follows the
-// page. The match start and the end of participation are ONE instant (kickoffAt), so both labels show the same time, seconds included:
-// rounding it would claim a cut-off that is not the real one.
+// page. This is the full form, seconds included, for the member's records: when a participation was sent or changed, when a text was accepted.
 function formatInstant(iso) {
   const date = new Date(iso);
   try {
@@ -1056,6 +1055,25 @@ function formatInstant(iso) {
   }
 }
 
+// The short form for a match's own times: "dom 10 ene, 2:00 p. m.". The year is written only for a past year, and the zone only when
+// the device is not on Honduras time (UTC-6). The device's own zone, as above. Seconds are cut off, never rounded up.
+function formatMatchTime(iso) {
+  const date = new Date(iso);
+  try {
+    const dayOptions = { weekday: "short", day: "numeric", month: "short" };
+    if (date.getFullYear() < new Date().getFullYear()) dayOptions.year = "numeric";
+    const clockOptions = { hour: "numeric", minute: "2-digit" };
+    if (date.getTimezoneOffset() !== 360) clockOptions.timeZoneName = "short";
+    const day = new Intl.DateTimeFormat(UrbanoI18n.locale(), dayOptions).format(date);
+    const clock = new Intl.DateTimeFormat(UrbanoI18n.locale(), clockOptions).format(date);
+    return (UrbanoI18n.getLang() === "es" ? day.replace(",", "") : day) + ", " + clock;
+  } catch (err) {
+    return formatInstant(iso);
+  }
+}
+const MATCH_TIME_KEYS = new Set(["pred.opensLabel", "pred.kickoffLabel", "pred.closedLabel", "pred.mine.open"]);
+function timeFor(key, iso) { return MATCH_TIME_KEYS.has(key) ? formatMatchTime(iso) : formatInstant(iso); }
+
 // A sentence that carries a time. The time is not a plain table lookup (it follows the language and the device), so these nodes are
 // redrawn by renderTimeNodes on a change of language instead of through data-i18n.
 function setTimeText(node, key, iso) {
@@ -1063,11 +1081,12 @@ function setTimeText(node, key, iso) {
   node.removeAttribute("data-i18n-vars");
   node.setAttribute("data-time-key", key);
   node.setAttribute("data-time-iso", iso);
-  node.textContent = t(key, { time: formatInstant(iso) });
+  node.textContent = t(key, { time: timeFor(key, iso) });
 }
 function renderTimeNodes(scope) {
   for (const node of scope.querySelectorAll("[data-time-key]")) {
-    node.textContent = t(node.getAttribute("data-time-key"), { time: formatInstant(node.getAttribute("data-time-iso")) });
+    const key = node.getAttribute("data-time-key");
+    node.textContent = t(key, { time: timeFor(key, node.getAttribute("data-time-iso")) });
   }
   for (const node of scope.querySelectorAll("[data-clock-key]")) {
     node.textContent = t(node.getAttribute("data-clock-key"), { time: hondurasClock(node.getAttribute("data-clock-iso")) });
@@ -3251,7 +3270,7 @@ function renderMatch(match, ready) {
   if (window.UrbanoClubCrests) window.UrbanoClubCrests.decorate(card);
   const body = card.querySelector(`#match-body-${match.matchId}`);
   // ONE instant (kickoffAt) is both the start of the match and the end of participation; the contract has no separate close time, so
-  // the two labels show the same time and say so. Open: both. Closed or finished: the participation is closed since that instant.
+  // the time is written once. Open: the start, and that one can take part until then. Closed or finished: closed since that instant.
   const timesHost = card.querySelector("[data-match-times]");
   const timeLine = (key) => { const line = document.createElement("p"); setTimeText(line, key, match.kickoffAt); timesHost.appendChild(line); };
   if (kickoffPassed || match.finalized) timeLine("pred.closedLabel");
@@ -3264,7 +3283,9 @@ function renderMatch(match, ready) {
       timesHost.appendChild(opens);
     }
     timeLine("pred.kickoffLabel");
-    timeLine("pred.closesLabel");
+    const closes = document.createElement("p");
+    setText(closes, "pred.closesLabel");
+    timesHost.appendChild(closes);
   }
 
   if (match.finalized) {

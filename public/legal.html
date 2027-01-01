@@ -239,7 +239,7 @@
     "legalpage.doc.PRIVACY_NOTICE": "Aviso de privacidad",
     "legalpage.doc.EVENT_RULES": "Reglas del evento y canje",
     "legalpage.version": "Versión {version}",
-    "legalpage.current": "Vigente",
+    "legalpage.current": "Versión vigente",
     "legalpage.old": "Anterior",
     "legalpage.event": "Evento: {time}",
     "legalpage.notFound": "Ese texto no está publicado.",
@@ -247,6 +247,7 @@
     "legalpage.mine.title": "Tu registro",
     "legalpage.mine.empty": "Todavía no registraste ninguna aceptación.",
     "legalpage.mine.signin": "Iniciá sesión para ver qué aceptaste y cuándo.",
+    "legalpage.mine.signinBtn": "Iniciar sesión o crear cuenta",
     "legalpage.mine.accepted": "Aceptado el {time}",
     "legalpage.mine.read": "Leído el {time}",
     "auth.btn.signedOut": "Iniciar sesión / Crear cuenta",
@@ -565,8 +566,11 @@ async function showDocument() {
   docHost.focus();
 }
 
+let mineAsked = 0; // only the newest reading is drawn
 async function showMine() {
+  const asked = ++mineAsked;
   const result = await authedFetch("/api/gaming/legal/acceptances");
+  if (asked !== mineAsked) return;
   mineHost.hidden = false;
   mineHost.replaceChildren();
   const title = make("h2", null, "legalpage.mine.title");
@@ -574,6 +578,10 @@ async function showMine() {
   mineHost.appendChild(title);
   if (!result.signedIn || result.status === 401) {
     mineHost.appendChild(make("p", "msg", "legalpage.mine.signin"));
+    const signIn = make("button", "btn-primary", "legalpage.mine.signinBtn");
+    signIn.type = "button";
+    signIn.addEventListener("click", () => { if (typeof UrbanoAuth.openSignIn === "function") UrbanoAuth.openSignIn(); });
+    mineHost.appendChild(signIn);
     return;
   }
   const rows = result.status === 200 && result.json && Array.isArray(result.json.acceptances) ? result.json.acceptances : null;
@@ -611,6 +619,14 @@ async function load() {
   await showMine();
 }
 load();
+
+// The record belongs to whoever is signed in: it leaves the screen with them, and is read again for whoever comes.
+if (typeof UrbanoAuth.onIdentityReset === "function") {
+  Promise.resolve(UrbanoAuth.onIdentityReset(() => { mineAsked += 1; mineHost.replaceChildren(); mineHost.hidden = true; })).catch(() => {});
+}
+if (typeof UrbanoAuth.onIdentityChange === "function") {
+  Promise.resolve(UrbanoAuth.onIdentityChange(() => { showMine().catch(() => {}); })).catch(() => {});
+}
 </script>
 <script src="/siteShell.js?v=early-20261217"></script>
 <script src="/urbanoMenu.js?v=early-20261217"></script>

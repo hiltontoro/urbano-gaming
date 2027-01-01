@@ -23,11 +23,11 @@ export function hashPin(pin: string, saltHex: string): string {
  */
 export function newPinProblem(pin: unknown): string | null {
   if (typeof pin !== "string" || !PIN_PATTERN.test(pin)) return "El PIN debe tener de 8 a 12 dígitos, solo números.";
-  if (/^(\d)\1+$/.test(pin)) return "Ese PIN es demasiado obvio (todos los dígitos iguales): elige otro.";
+  if (/^(\d)\1+$/.test(pin)) return "Ese PIN es demasiado obvio (todos los dígitos iguales): elegí otro.";
   const digits = [...pin].map(Number);
   const step = (d: number) => digits.every((x, i) => i === 0 || x - digits[i - 1]! === d);
-  if (step(1) || step(-1)) return "Ese PIN es demasiado obvio (dígitos consecutivos): elige otro.";
-  if (/^(\d{2,4})\1+$/.test(pin)) return "Ese PIN es demasiado obvio (un bloque repetido): elige otro.";
+  if (step(1) || step(-1)) return "Ese PIN es demasiado obvio (dígitos consecutivos): elegí otro.";
+  if (/^(\d{2,4})\1+$/.test(pin)) return "Ese PIN es demasiado obvio (un bloque repetido): elegí otro.";
   return null;
 }
 

@@ -51,10 +51,12 @@ export class SupabaseGamingRepository implements GamingRepository {
   async isDisplayNameShared(member: GamingMemberRecord): Promise<boolean> {
     const key = displayNameKey(member.displayName);
     const holder = await this.client.from("gaming_members").select("gaming_member_id").eq("display_name_key", key).maybeSingle();
-    if (holder.data) return holder.data.gaming_member_id !== member.gamingMemberId;
-    // Nobody holds it: the only others that can have it are old repeats without a key, like this one.
+    if (holder.error) throw holder.error;
+    if (holder.data && holder.data.gaming_member_id !== member.gamingMemberId) return true;
+    // The holder is this member, or nobody: the others that can still have the name are old repeats without a key.
     const rest = await this.client.from("gaming_members").select("display_name").is("display_name_key", null)
       .neq("gaming_member_id", member.gamingMemberId);
+    if (rest.error) throw rest.error;
     return !!rest.data?.some((row) => displayNameKey(row.display_name) === key);
   }
 

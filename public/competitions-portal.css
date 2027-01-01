@@ -12,6 +12,10 @@ body { background: radial-gradient(900px 440px at 88% -140px, rgba(124, 58, 237,
 .shell-header .header-tools { display: flex; align-items: center; gap: 12px; margin-left: auto; min-width: 0; max-width: 100%; }
 .shell-header .account-group { display: flex; align-items: center; gap: 8px; min-width: 0; justify-content: flex-end; position: relative; }
 body .shell-header .signin-btn { min-height: 44px; }
+/* siteShell.css paints this bar over the page's glow and keeps it one column wide: here the paint reaches both edges, and what is in it stays in the column. */
+body.ug-site > .shell-header.ug-site-header { max-width: none; padding-inline: max(var(--ug-page-gutter), calc((100% - var(--ug-page-width)) / 2 + var(--ug-page-gutter))); }
+/* The administrator's mark stays beside the account icon, not at the edge of the window. */
+body.ug-site > .ug-site-header > .ug-admin-indicator { right: calc(max(var(--ug-page-gutter), calc((100% - var(--ug-page-width)) / 2 + var(--ug-page-gutter))) - 4px); }
 
 body > .back-link { display: block; box-sizing: border-box; width: 100%; max-width: 1240px; margin: 14px auto 0; padding: 8px 20px; }
 body > .signin-status { box-sizing: border-box; max-width: 1240px; margin-inline: auto; }

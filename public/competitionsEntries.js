@@ -506,6 +506,23 @@
     return line;
   }
 
+  /** Which competition each unanswered proposal is for, with a tap to open it — only for those the page can name (`options.competitionName`). */
+  function buildProposalLinks(region, claims) {
+    const { competitionName, onOpenCompetition } = region.options;
+    if (typeof competitionName !== "function" || typeof onOpenCompetition !== "function") return null;
+    const links = make("div", "ce-actions");
+    const named = new Set();
+    for (const claim of claims) {
+      const name = claim.status === "PROPOSED" && !named.has(claim.competitionId) ? competitionName(claim.competitionId) : null;
+      if (!name) continue;
+      named.add(claim.competitionId);
+      const open = button(say("Open {0}", name), "secondary", "open-competition");
+      open.addEventListener("click", () => onOpenCompetition(claim.competitionId));
+      put(links, open);
+    }
+    return links.firstChild ? links : null;
+  }
+
   function buildMember(region) {
     const model = region.model;
     const competition = region.options.competition;
@@ -531,9 +548,17 @@
     else toggle.hidden = true; // the member's own team is not folded away on the list page
     if (competition && stageOf(model.state) !== "OPEN") put(body, make("p", "ce-note ce-stage", MEMBER_STAGE_NOTE[stageOf(model.state)]));
     put(body, buildInvitations(region, model), buildTeams(region, model, competition));
+    // On the list page only the places still waiting for an answer are announced: an accepted one asks nothing of this member.
+    const unanswered = (model.claims || []).filter((c) => c.status === "PROPOSED");
     if (competition) put(body, buildOwnProposals(region, model, competition));
-    else if (model.claims && model.claims.length > 0) {
-      put(body, make("p", "ce-msg", model.claims.length === 1 ? say("A team proposed you for a roster. Open the competition it is for to answer.") : say("Teams proposed you for {0} rosters. Open the competitions they are for to answer.", model.claims.length)));
+    else if (unanswered.length > 0) {
+      put(body, make("p", "ce-msg", unanswered.length === 1 ? say("A team proposed you for a roster. Open the competition it is for to answer.") : say("Teams proposed you for {0} rosters. Open the competitions they are for to answer.", unanswered.length)));
+      put(body, buildProposalLinks(region, unanswered));
+    }
+    // On the list page, «My competitions» shows where this member holds a roster place, or leads a team that entered, from these same reads.
+    if (!competition && typeof region.options.onMine === "function") {
+      const idsOf = (rows) => (rows || []).map((row) => row.competitionId);
+      region.options.onMine(idsOf((model.claims || []).filter((c) => c.status === "ACCEPTED")), idsOf(model.entries));
     }
     put(body, statusLine(region));
     put(root, body);

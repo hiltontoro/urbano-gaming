@@ -160,7 +160,7 @@ async function venuesOfMember(deps: CanjeDeps, gamingMemberId: string): Promise<
     return excludeFixtures(await deps.predictions.listVenues(), "venues", (v) => v.venueId).map((v) => v.venueId);
   }
   const staff = await deps.canjes.listActiveStaffForMember(gamingMemberId);
-  if (staff.length === 0) throw new CanjeError(403, "Esta cuenta no tiene acceso a ningún comercio. Pídelo a URBANO.");
+  if (staff.length === 0) throw new CanjeError(403, "Esta cuenta no tiene acceso a ningún comercio. Pedilo a URBANO.");
   return [...new Set(staff.map((s) => s.venueId))];
 }
 
@@ -171,7 +171,7 @@ export async function portalFor(deps: CanjeDeps, gamingMemberId: string): Promis
 }
 
 export async function redeemByCode(deps: CanjeDeps, gamingMemberId: string, input: { code: unknown; confirm: unknown }) {
-  if (input.confirm !== true) throw new CanjeError(400, "Confirma que ya entregaste el premio.");
+  if (input.confirm !== true) throw new CanjeError(400, "Confirmá que ya entregaste el premio.");
   const venueIds = await venuesOfMember(deps, gamingMemberId);
   const code = cleanCode(input.code);
   const found = code ? (await read(deps, venueIds)).listed.find((l) => l.view.code === code) : undefined;
@@ -222,7 +222,7 @@ export async function setDefaults(deps: CanjeDeps, venueId: unknown, labels: unk
 
 export async function grantAccess(deps: CanjeDeps, actorId: string, venueId: unknown, email: unknown) {
   if (typeof venueId !== "string") throw refuse("CANJE_VENUE_NOT_FOUND");
-  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) throw new CanjeError(400, "Escribe el correo de la cuenta.");
+  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+$/.test(email.trim())) throw new CanjeError(400, "Escribí el correo de la cuenta.");
   await deps.canjes.grantStaff(actorId, venueId, email.trim());
 }
 
@@ -241,9 +241,9 @@ export async function addVenueToMatch(deps: CanjeDeps, actorId: string, venueId:
     .sort((a, b) => a.ladderLevel - b.ladderLevel)
     .map((p) => p.prizeLabel)
     .slice(0, maxLadderLevel(match.predictionContract));
-  if (labels.length === 0) throw new CanjeError(409, "Primero guarda los premios habituales del comercio.");
+  if (labels.length === 0) throw new CanjeError(409, "Primero guardá los premios habituales del comercio.");
   const existing = (await deps.predictions.listVenueActivationsForMatch(match.matchId)).find((a) => a.venueId === venueId);
-  if (existing?.enabled) throw new CanjeError(409, "El comercio ya está en ese partido: cambia sus premios abajo.");
+  if (existing?.enabled) throw new CanjeError(409, "El comercio ya está en ese partido: cambiá sus premios abajo.");
   // a business that was taken off comes back on the same activation; prizes people already accepted stay as they were
   const activation = existing
     ? await deps.predictions.setVenueActivationEnabled(existing.venueActivationId, true)

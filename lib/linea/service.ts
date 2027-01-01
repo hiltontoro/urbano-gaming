@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { hashPlayerToken, newPlayerToken } from "../duel/playerToken";
-import { cleanPlayerName } from "../duel/rules";
+import { cleanPlayerName, playerNameKey } from "../duel/rules";
 import { DuelError } from "../duel/types";
 import { RoomCodeRegistryCollisionError } from "../rooms/types";
 import { generateRoomCode } from "../session/roomCode";
@@ -102,6 +102,25 @@ export class LineaService {
     return { token, side: "AWAY", view: await this.viewFor({ roomId, side: "AWAY" }) };
   }
 
+  /**
+   * The seat an account's name holds in a live room, or null: for someone who opens their own game on another phone or
+   * browser. Only reads. `displayName` is null when the name cannot prove whose seat it is.
+   */
+  async findSeat(input: { roomCode: unknown; displayName: string | null }): Promise<{ side: LineaSide } | null> {
+    const held = await this.seatOfName(input);
+    return held ? { side: held.seat.side } : null;
+  }
+
+  /** Moves that seat to whoever asks: a new token, and the previous one stops working. */
+  async takeSeat(input: { roomCode: unknown; displayName: string | null }): Promise<LineaEntry> {
+    const held = await this.seatOfName(input);
+    const token = this.newToken();
+    if (!held || !(await this.repo.replaceSeatToken(held.seat, held.nameKey, hashPlayerToken(token)))) {
+      throw new LineaError("SEAT_NOT_FOUND");
+    }
+    return { token, side: held.seat.side, view: await this.viewFor(held.seat) };
+  }
+
   async read(token: string | null): Promise<LineaView> {
     return this.viewFor(await this.seat(token));
   }
@@ -121,6 +140,22 @@ export class LineaService {
     if (!smallInt(input.matchNumber)) throw new LineaError("STALE_MATCH");
     await this.repo.requestRematch(seat.roomId, seat.side, input.matchNumber);
     return this.viewFor(seat);
+  }
+
+  private async seatOfName(input: { roomCode: unknown; displayName: string | null }): Promise<{ seat: LineaSeat; nameKey: string } | null> {
+    if (input.displayName === null) return null;
+    let nameKey: string;
+    let roomCode: string;
+    try {
+      // Cleaned as on the way in, so that it is the key the seat was taken with.
+      nameKey = playerNameKey(playerName(input.displayName));
+      roomCode = roomCodeOf(input.roomCode);
+    } catch (err) {
+      if (err instanceof LineaError) return null;
+      throw err;
+    }
+    const seat = await this.repo.findSeatByName(roomCode, nameKey);
+    return seat ? { seat, nameKey } : null;
   }
 
   private async seat(token: string | null): Promise<LineaSeat> {

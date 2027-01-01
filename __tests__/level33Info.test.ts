@@ -26,6 +26,12 @@ describe("the Level 33 presentation page", () => {
     }
   });
 
+  it("says an account is needed to play, and never that none is", () => {
+    const text = doc.querySelector("main")!.textContent!;
+    expect(text).toContain("Para jugar necesitás tu cuenta URBANO.");
+    expect(text).not.toMatch(/no hace falta cuenta|sin cuenta/i);
+  });
+
   it("is a page that can be found and shared (no noindex), has the shared header and loads scripts only from its own site", () => {
     expect(html).not.toMatch(/noindex/i);
     expect(doc.querySelector(".shell-header")).not.toBeNull();

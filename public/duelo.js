@@ -6,6 +6,9 @@
 //
 // Names, questions and options are typed by people: they reach the page only as text (text nodes), never as markup.
 //
+// It speaks the language chosen on the site (urbanoI18n.js), and Spanish on a page that does not load it. The questions and their
+// answers are Spanish whatever is chosen: they are shown as the bank has them.
+//
 // The clock on screen is the server's: each answer carries serverNow, measured against this device's monotonic timer, so the
 // phone's own clock never matters. The server decides everything; this page only shows it.
 (function (root) {
@@ -27,28 +30,338 @@
   var TICK_MS = 200;
   var TIMEOUT_MS = 8000;
 
-  var MESSAGES = {
-    INVALID_NAME: "Tu nombre de usuario no se puede usar en este juego. Cámbialo en tu perfil.",
-    NAME_NOT_ALLOWED: "Tu nombre de usuario no se puede usar en los juegos. Cámbialo en tu perfil.",
-    NAME_TAKEN: "Con esa cuenta ya estás en el duelo. Tu rival tiene que entrar con la suya.",
-    SIGN_IN_REQUIRED: "Inicia sesión para jugar.",
-    PROFILE_INCOMPLETE: "Termina de crear tu cuenta para jugar.",
-    ROOM_FULL: "Esta sala ya está llena.",
-    ROOM_NOT_FOUND: "No existe un duelo con ese código.",
-    ROOM_CLOSED: "Esta sala ya se cerró.",
-    INVALID_TOKEN: "Tu lugar en este duelo ya no es válido.",
-    PLAYER_NOT_FOUND: "Tu lugar en este duelo ya no es válido.",
-    CATEGORY_UNAVAILABLE: "Esa categoría ya no está disponible. Elige otra.",
-    INVALID_CATEGORY: "Esa categoría ya no está disponible. Elige otra.",
-    INVALID_QUESTION_COUNT: "Elige 5, 10, 15 o 20 preguntas.",
-    INVALID_ANSWER: "Esa respuesta no es válida. Escribe un número entero.",
-    CATEGORY_CHANGED: "La categoría cambió. Mira la nueva y decide.",
-    ROUND_CLOSED: "Se acabó el tiempo para esa pregunta.",
-    REPORT_FAILED: "No se pudo reportar la pregunta.",
-    OFFLINE: "Sin conexión. Revisa tu internet e inténtalo de nuevo.",
-    NO_STORAGE: "Este navegador no puede guardar tu lugar. No cierres esta pestaña.",
-    UNEXPECTED: "Algo salió mal. Inténtalo de nuevo.",
+  // ------------------------------------------------------------------ words
+
+  // Every line a person reads or hears. A line under "error." answers a code of the server (or one of this page's own).
+  var STRINGS = {
+    es: {
+      "error.INVALID_NAME": "Tu nombre de usuario no se puede usar en este juego. Cambialo en tu perfil.",
+      "error.NAME_NOT_ALLOWED": "Tu nombre de usuario no se puede usar en los juegos. Cambialo en tu perfil.",
+      "error.NAME_TAKEN": "Ya hay alguien con tu nombre en este Quiz. Si sos vos, seguí desde ese teléfono; si no, cambiá tu nombre de usuario en tu perfil.",
+      "error.SIGN_IN_REQUIRED": "Iniciá sesión para jugar.",
+      "error.PROFILE_INCOMPLETE": "Terminá de crear tu cuenta para jugar.",
+      "error.ROOM_FULL": "Esta sala ya está llena.",
+      "error.ROOM_NOT_FOUND": "No existe un Quiz con ese código.",
+      "error.ROOM_CLOSED": "Esta sala ya se cerró.",
+      "error.INVALID_TOKEN": "Tu lugar en este Quiz ya no es válido.",
+      "error.PLAYER_NOT_FOUND": "Tu lugar en este Quiz ya no es válido.",
+      "error.CATEGORY_UNAVAILABLE": "Esa categoría ya no está disponible. Elegí otra.",
+      "error.INVALID_CATEGORY": "Esa categoría ya no está disponible. Elegí otra.",
+      "error.INVALID_QUESTION_COUNT": "Elegí 5, 10, 15 o 20 preguntas.",
+      "error.INVALID_ANSWER": "Esa respuesta no es válida. Escribí un número entero.",
+      "error.CATEGORY_CHANGED": "La categoría cambió. Mirá la nueva y decidí.",
+      "error.ROUND_CLOSED": "Se acabó el tiempo para esa pregunta.",
+      "error.REPORT_FAILED": "No se pudo reportar la pregunta.",
+      "error.OFFLINE": "Sin conexión. Revisá tu internet e intentalo de nuevo.",
+      "error.NO_STORAGE": "Este navegador no puede guardar tu lugar. No cierres esta pestaña.",
+      "error.UNEXPECTED": "Algo salió mal. Intentalo de nuevo.",
+      offlineRetry: "Sin conexión. Reintentando…",
+      serverRetry: "El servidor no responde. Reintentando…",
+      loading: "Cargando…",
+      backHome: "← Volver al inicio",
+      quiz: "Quiz",
+      // Said only in English: in Spanish there is nothing to warn about.
+      questionsNote: "",
+      noImage: "Sin imagen",
+      imageFailed: "No se pudo cargar la imagen.",
+      imageAlt: "Imagen de la pregunta",
+      "say.times": " por ",
+      "say.over": " entre ",
+      "say.minus": " menos ",
+      "say.plus": " más ",
+      "say.squared": " al cuadrado",
+      "say.cubed": " al cubo",
+      "problem.empty": "Escribí un número para responder.",
+      "problem.decimal": "Solo se aceptan números enteros, sin decimales.",
+      "problem.text": "Escribí solo cifras, por ejemplo 84.",
+      "problem.big": "Ese número es demasiado grande. Escribí uno más cercano a cero.",
+      "problem.small": "Ese número es demasiado pequeño. Escribí uno más cercano a cero.",
+      yourAnswer: "Tu respuesta",
+      send: "Enviar",
+      sendRest: " respuesta",
+      answers: "Respuestas",
+      correctAnswer: "Respuesta correcta",
+      you: "Vos",
+      youSilent: "no respondiste",
+      silent: "no respondió",
+      markSilent: " (sin respuesta)",
+      markRight: " (correcta)",
+      markWrong: " (incorrecta)",
+      options: "Opciones",
+      spokenCorrect: " (respuesta correcta)",
+      spokenWrong: " (tu respuesta, incorrecta)",
+      spokenSelected: " (tu respuesta)",
+      reportLabel: "Reportar la pregunta: {prompt}",
+      reportedLabel: "Pregunta reportada: {prompt}",
+      reported: "Reportada ✓",
+      sending: "Enviando…",
+      report: "Reportar",
+      reportQuestion: "Reportar pregunta",
+      createAnother: "Crear otro Quiz",
+      noSuchCode: "Código inexistente",
+      unavailable: "Quiz no disponible",
+      roomFull: "Sala llena",
+      fullPlayers: "Este Quiz ya tiene dos jugadores.",
+      fullYou: "Si eras vos, abrí el enlace en el mismo teléfono y navegador donde entraste.",
+      category: "Categoría",
+      chooseCategory: "Elegí categoría",
+      noQuestions: "Todavía no hay preguntas disponibles. Volvé más tarde.",
+      create: "Crear Quiz",
+      howMany: "Cuántas preguntas",
+      questionCount: "{count} preguntas",
+      secondsEach: "15 s cada una",
+      challenged: "{name} te retó a un Quiz",
+      accept: "Aceptar el reto",
+      waitingRival: "Esperando rival…",
+      rivalFallback: "tu rival",
+      created: "Quiz creado · {category}",
+      shareText: "Te reto a un Quiz en URBANO Gaming: ",
+      whatsapp: "Enviar por WhatsApp",
+      copyLink: "Copiar enlace",
+      copied: "Enlace copiado.",
+      copyFailed: "No se pudo copiar. Mantené presionado el enlace para copiarlo.",
+      startsWhen: "Empieza cuando tu amigo entre y los dos confirmen.",
+      leaveNote: "Si tu rival no vuelve, podés salir: esta partida no cuenta.",
+      leaveGame: "Salir de la partida",
+      alreadyConfirmed: "{name} ya confirmó ✓",
+      ruleMost: "Gana quien más acierte de las {count}.",
+      ruleTie: "Si empatan, muerte súbita.",
+      ruleSilent: "Sin respuesta a tiempo cuenta como error.",
+      ruleApp: "La app corrige y marca los puntos.",
+      waitingFor: "Esperando a {name}…",
+      go: "¡Vamos!",
+      starting: "La primera pregunta está por empezar…",
+      tiedScore: "Empate {home} – {away} · Muerte súbita",
+      tiedRule: "Gana quien acierte cuando el otro falle.",
+      questionOf: "Pregunta {number} de {total}",
+      extraQuestion: "Pregunta extra {number}",
+      answerSentWaiting: "Respuesta enviada. Esperando a {name}…",
+      sendingAnswer: "Enviando tu respuesta…",
+      timeLeft: "Tiempo restante",
+      timeUp: "Se acabó el tiempo.",
+      tooLate: "No respondiste a tiempo",
+      gotIt: "¡Acertaste! +1",
+      missed: "Fallaste",
+      resultOf: "{question}: resultado",
+      picked: "{name} eligió «{answer}»",
+      didNotAnswer: "{name} no respondió",
+      nextIn: "Siguiente pregunta en ",
+      voided: "Quiz anulado: sin resultado.",
+      voidedSilent: " Nadie respondió dos preguntas seguidas.",
+      youWon: "¡Ganaste {mine} – {theirs}!",
+      theyWon: "Ganó {name} {theirs} – {mine}",
+      gotRight: "acertó",
+      gotWrong: "falló",
+      extra: "Extra: ",
+      result: "Resultado",
+      series: "Serie: {home} {homeWins} · {away} {awayWins}",
+      wantsRematch: "{name} quiere la revancha.",
+      wantsRematchIn: "{name} quiere la revancha en «{category}».",
+      rematchAsked: "Revancha pedida. Esperando a {name}…",
+      rematchAskedIn: "Revancha pedida en «{category}». Esperando a {name}…",
+      acceptRematchIn: "Aceptar revancha en «{category}»",
+      rematchNew: "Revancha con preguntas nuevas",
+      changeCategory: "Cambiar categoría",
+      loadingCategories: "Cargando categorías…",
+      askThatCategory: "Pedir revancha en esa categoría",
+      cancel: "Cancelar",
+      spokenCreated: "Quiz creado. Compartí el enlace con tu amigo.",
+      spokenConfirm: "Los dos están en la sala. Confirmá para empezar.",
+      spokenStarting: "El Quiz está por empezar.",
+      spokenCalculate: "Calculá: ",
+      spokenRight: "Acertaste. ",
+      spokenMissed: "No acertaste. ",
+      spokenAnswerWas: "La respuesta era {answer}.",
+      spokenSent: "Respuesta enviada. Esperando a {name}.",
+    },
+    en: {
+      "error.INVALID_NAME": "Your username can't be used in this game. Change it in your profile.",
+      "error.NAME_NOT_ALLOWED": "Your username can't be used in games. Change it in your profile.",
+      "error.NAME_TAKEN": "Someone with your name is already in this Quiz. If that's you, carry on from that phone; if not, change your username in your profile.",
+      "error.SIGN_IN_REQUIRED": "Sign in to play.",
+      "error.PROFILE_INCOMPLETE": "Finish creating your account to play.",
+      "error.ROOM_FULL": "This room is already full.",
+      "error.ROOM_NOT_FOUND": "There's no Quiz with that code.",
+      "error.ROOM_CLOSED": "This room has already closed.",
+      "error.INVALID_TOKEN": "Your seat in this Quiz is no longer valid.",
+      "error.PLAYER_NOT_FOUND": "Your seat in this Quiz is no longer valid.",
+      "error.CATEGORY_UNAVAILABLE": "That category isn't available anymore. Choose another one.",
+      "error.INVALID_CATEGORY": "That category isn't available anymore. Choose another one.",
+      "error.INVALID_QUESTION_COUNT": "Choose 5, 10, 15 or 20 questions.",
+      "error.INVALID_ANSWER": "That answer isn't valid. Type a whole number.",
+      "error.CATEGORY_CHANGED": "The category changed. Look at the new one and decide.",
+      "error.ROUND_CLOSED": "Time ran out for that question.",
+      "error.REPORT_FAILED": "The question couldn't be reported.",
+      "error.OFFLINE": "No connection. Check your internet and try again.",
+      "error.NO_STORAGE": "This browser can't save your seat. Don't close this tab.",
+      "error.UNEXPECTED": "Something went wrong. Try again.",
+      offlineRetry: "No connection. Retrying…",
+      serverRetry: "The server isn't responding. Retrying…",
+      loading: "Loading…",
+      backHome: "← Back to home",
+      quiz: "Quiz",
+      questionsNote: "Questions are in Spanish for now.",
+      noImage: "No picture",
+      imageFailed: "The picture couldn't be loaded.",
+      imageAlt: "Picture for the question",
+      "say.times": " times ",
+      "say.over": " divided by ",
+      "say.minus": " minus ",
+      "say.plus": " plus ",
+      "say.squared": " squared",
+      "say.cubed": " cubed",
+      "problem.empty": "Type a number to answer.",
+      "problem.decimal": "Only whole numbers, without decimals.",
+      "problem.text": "Type digits only, for example 84.",
+      "problem.big": "That number is too big. Type one closer to zero.",
+      "problem.small": "That number is too small. Type one closer to zero.",
+      yourAnswer: "Your answer",
+      send: "Send",
+      sendRest: " answer",
+      answers: "Answers",
+      correctAnswer: "Right answer",
+      you: "You",
+      youSilent: "you didn't answer",
+      silent: "didn't answer",
+      markSilent: " (no answer)",
+      markRight: " (right)",
+      markWrong: " (wrong)",
+      options: "Options",
+      spokenCorrect: " (right answer)",
+      spokenWrong: " (your answer, wrong)",
+      spokenSelected: " (your answer)",
+      reportLabel: "Report the question: {prompt}",
+      reportedLabel: "Question reported: {prompt}",
+      reported: "Reported ✓",
+      sending: "Sending…",
+      report: "Report",
+      reportQuestion: "Report question",
+      createAnother: "Create another Quiz",
+      noSuchCode: "No such code",
+      unavailable: "Quiz not available",
+      roomFull: "Room full",
+      fullPlayers: "This Quiz already has two players.",
+      fullYou: "If that was you, open the link on the same phone and browser you joined with.",
+      category: "Category",
+      chooseCategory: "Choose a category",
+      noQuestions: "There are no questions available yet. Come back later.",
+      create: "Create Quiz",
+      howMany: "How many questions",
+      questionCount: "{count} questions",
+      secondsEach: "15 s each",
+      challenged: "{name} challenged you to a Quiz",
+      accept: "Accept the challenge",
+      waitingRival: "Waiting for a rival…",
+      rivalFallback: "your rival",
+      created: "Quiz created · {category}",
+      shareText: "I challenge you to a Quiz on URBANO Gaming: ",
+      whatsapp: "Send by WhatsApp",
+      copyLink: "Copy link",
+      copied: "Link copied.",
+      copyFailed: "Couldn't copy. Press and hold the link to copy it.",
+      startsWhen: "It starts when your friend joins and you both confirm.",
+      leaveNote: "If your rival doesn't come back, you can leave: this game doesn't count.",
+      leaveGame: "Leave the game",
+      alreadyConfirmed: "{name} has confirmed ✓",
+      ruleMost: "Whoever gets more of the {count} right wins.",
+      ruleTie: "On a tie, sudden death.",
+      ruleSilent: "No answer in time counts as a mistake.",
+      ruleApp: "The app checks the answers and keeps score.",
+      waitingFor: "Waiting for {name}…",
+      go: "Let's go!",
+      starting: "The first question is about to start…",
+      tiedScore: "Tied {home} – {away} · Sudden death",
+      tiedRule: "Whoever answers right when the other misses wins.",
+      questionOf: "Question {number} of {total}",
+      extraQuestion: "Extra question {number}",
+      answerSentWaiting: "Answer sent. Waiting for {name}…",
+      sendingAnswer: "Sending your answer…",
+      timeLeft: "Time left",
+      timeUp: "Time's up.",
+      tooLate: "You didn't answer in time",
+      gotIt: "Right! +1",
+      missed: "Wrong",
+      resultOf: "{question}: result",
+      picked: "{name} picked “{answer}”",
+      didNotAnswer: "{name} didn't answer",
+      nextIn: "Next question in ",
+      voided: "Quiz cancelled: no result.",
+      voidedSilent: " Nobody answered two questions in a row.",
+      youWon: "You won {mine} – {theirs}!",
+      theyWon: "{name} won {theirs} – {mine}",
+      gotRight: "got it right",
+      gotWrong: "got it wrong",
+      extra: "Extra: ",
+      result: "Result",
+      series: "Series: {home} {homeWins} · {away} {awayWins}",
+      wantsRematch: "{name} wants a rematch.",
+      wantsRematchIn: "{name} wants a rematch in “{category}”.",
+      rematchAsked: "Rematch requested. Waiting for {name}…",
+      rematchAskedIn: "Rematch requested in “{category}”. Waiting for {name}…",
+      acceptRematchIn: "Accept the rematch in “{category}”",
+      rematchNew: "Rematch with new questions",
+      changeCategory: "Change category",
+      loadingCategories: "Loading categories…",
+      askThatCategory: "Ask for a rematch in that category",
+      cancel: "Cancel",
+      spokenCreated: "Quiz created. Share the link with your friend.",
+      spokenConfirm: "You're both in the room. Confirm to start.",
+      spokenStarting: "The Quiz is about to start.",
+      spokenCalculate: "Work out: ",
+      spokenRight: "You got it right. ",
+      spokenMissed: "You didn't get it. ",
+      spokenAnswerWas: "The answer was {answer}.",
+      spokenSent: "Answer sent. Waiting for {name}.",
+    },
   };
+
+  // The categories' names are part of the screen, so they are translated by their key. The server sends the Spanish name with it; a
+  // key missing here keeps that one.
+  var CATEGORY_NAMES_EN = {
+    sorprendeme: "Surprise me",
+    matematicas: "Math",
+    refranes: "Finish the saying",
+    cultura_general: "General knowledge",
+    honduras: "Honduras",
+    futbol: "Soccer",
+    otros_deportes: "Other sports",
+    historia: "History",
+    geografia: "Geography",
+    banderas: "Flags",
+    ciencia: "Science",
+    animales: "Animals",
+    cine_tv: "Movies and TV",
+    musica: "Music",
+    videojuegos: "Video games",
+    comida: "Food",
+    tecnologia: "Technology",
+  };
+
+  function i18n() {
+    return typeof UrbanoI18n === "undefined" ? null : UrbanoI18n;
+  }
+  function lang() {
+    var module = i18n();
+    return module && module.getLang() === "en" ? "en" : "es";
+  }
+  /** A line in the chosen language. What goes into it (a username, an answer) is put in as it is, never read as part of it. */
+  function t(key, vars) {
+    return STRINGS[lang()][key].replace(/\{(\w+)\}/g, function (whole, name) {
+      return vars && Object.prototype.hasOwnProperty.call(vars, name) ? String(vars[name]) : whole;
+    });
+  }
+  function errorKey(code) {
+    return Object.prototype.hasOwnProperty.call(STRINGS.es, "error." + code) ? "error." + code : "error.UNEXPECTED";
+  }
+  function categoryName(category) {
+    return lang() === "en" && Object.prototype.hasOwnProperty.call(CATEGORY_NAMES_EN, category.key) ? CATEGORY_NAMES_EN[category.key] : category.label;
+  }
+  /** Before a game starts, in English: the bank's questions stay in Spanish. Arithmetic has no words to say it of. */
+  function questionsNote(categoryKey) {
+    var note = t("questionsNote");
+    return note && categoryKey !== "matematicas" ? el("p", { class: "hint questions-note" }, note) : null;
+  }
+
   // The seat or the room is gone: say so and offer to start another duel.
   var TERMINAL = { INVALID_TOKEN: true, ROOM_CLOSED: true, ROOM_NOT_FOUND: true, PLAYER_NOT_FOUND: true };
   // The game moved on while the command travelled: reading the room again explains it better than a message.
@@ -63,6 +376,7 @@
     reading: false,
     readAgain: false,
     busy: null, // the command on its way, so it is not sent twice
+    unsure: null, // when an answer to a command was lost: it may have been taken, so leaving is not offered until a later read
     picked: null, // {roundId, value}: the option tapped (or the number sent), until the server shows it
     draft: null, // {roundId, text}: what is typed for a number, kept when the screen is rebuilt
     numberError: null, // {roundId, text}: why the number typed was not sent
@@ -77,6 +391,11 @@
     waitRead: 0,
     pollTimer: null,
     bannerTimer: null,
+    bannerCode: null, // what the banner is saying, to say it again in another language
+    retrying: null,
+    redraw: null, // writes the screen again while there is no room on it (create, invite, a message)
+    codeForm: null, // the «I have a code» form of the create screen: kept, so what was typed stays
+    focusCreate: false,
   };
   var memory = {}; // the token, for a browser that refuses to store it
 
@@ -185,19 +504,27 @@
 
   function notify(code) {
     var banner = doc.getElementById("status-banner");
-    banner.textContent = MESSAGES[code] || MESSAGES.UNEXPECTED;
+    app.bannerCode = code;
+    paintBanner();
     banner.hidden = false;
     root.clearTimeout(app.bannerTimer);
     app.bannerTimer = root.setTimeout(function () {
       banner.hidden = true;
     }, 5000);
   }
+  function paintBanner() {
+    if (app.bannerCode) doc.getElementById("status-banner").textContent = t(errorKey(app.bannerCode));
+  }
 
   /** A standing line while reads keep failing; they are retried by themselves. */
   function setRetrying(code) {
+    app.retrying = code;
+    paintRetrying();
+  }
+  function paintRetrying() {
     var line = doc.getElementById("offline");
-    line.textContent = !code ? "" : code === "OFFLINE" ? "Sin conexión. Reintentando…" : "El servidor no responde. Reintentando…";
-    line.hidden = !code;
+    line.textContent = !app.retrying ? "" : t(app.retrying === "OFFLINE" ? "offlineRetry" : "serverRetry");
+    line.hidden = !app.retrying;
   }
 
   function announce(text) {
@@ -261,18 +588,18 @@
   }
   function rivalName(view) {
     var rival = player(view, rivalSide(view));
-    return rival ? rival.displayName : "tu rival";
+    return rival ? rival.displayName : t("rivalFallback");
   }
   function roomArena(view, extra) {
     var home = player(view, "HOME");
     var away = player(view, "AWAY");
-    var options = { home: home ? home.displayName : "", away: away ? away.displayName : "Esperando rival…", waiting: !away, you: view.you };
+    var options = { home: home ? home.displayName : "", away: away ? away.displayName : t("waitingRival"), waiting: !away, you: view.you };
     for (var key in extra || {}) options[key] = extra[key];
     return arena(options);
   }
 
   function questionLabel(view, round) {
-    return round.phase === "SUDDEN_DEATH" ? "Pregunta extra " + (round.number - view.questionCount) : "Pregunta " + round.number + " de " + view.questionCount;
+    return round.phase === "SUDDEN_DEATH" ? t("extraQuestion", { number: round.number - view.questionCount }) : t("questionOf", { number: round.number, total: view.questionCount });
   }
   function answerText(round, value) {
     return round.options ? String(round.options[value]) : String(value);
@@ -291,11 +618,11 @@
     function failed() {
       plate.textContent = "";
       plate.className += " is-missing";
-      append(plate, small ? el("span", {}, "Sin imagen") : el("p", { role: "status" }, "No se pudo cargar la imagen."));
+      append(plate, small ? el("span", {}, t("noImage")) : el("p", { role: "status" }, t("imageFailed")));
     }
     if (IMAGE_NAME.test(round.image)) {
       // The listener goes on before the address, so no failure can slip past it.
-      append(plate, el("img", { on: { error: failed }, alt: "Imagen de la pregunta", src: IMAGE_PATH + round.image }));
+      append(plate, el("img", { on: { error: failed }, alt: t("imageAlt"), src: IMAGE_PATH + round.image }));
     } else failed();
     return plate;
   }
@@ -303,18 +630,18 @@
   // ------------------------------------------------------------------ arithmetic rounds
 
   var SPOKEN_SYMBOLS = [
-    [/ × /g, " por "],
-    [/ ÷ /g, " entre "],
-    [/ − /g, " menos "],
-    [/ \+ /g, " más "],
-    [/²/g, " al cuadrado"],
-    [/³/g, " al cubo"],
+    [/ × /g, "say.times"],
+    [/ ÷ /g, "say.over"],
+    [/ − /g, "say.minus"],
+    [/ \+ /g, "say.plus"],
+    [/²/g, "say.squared"],
+    [/³/g, "say.cubed"],
   ];
   /** The operation as it should be read aloud: a screen reader does not say "×" or "÷" the same way everywhere. */
   function spokenOperation(prompt) {
     var text = String(prompt);
     SPOKEN_SYMBOLS.forEach(function (pair) {
-      text = text.replace(pair[0], pair[1]);
+      text = text.replace(pair[0], t(pair[1]));
     });
     return text;
   }
@@ -328,13 +655,6 @@
     );
   }
 
-  var NUMBER_PROBLEMS = {
-    empty: "Escribe un número para responder.",
-    decimal: "Solo se aceptan números enteros, sin decimales.",
-    text: "Escribe solo cifras, por ejemplo 84.",
-    big: "Ese número es demasiado grande. Escribe uno más cercano a cero.",
-    small: "Ese número es demasiado pequeño. Escribe uno más cercano a cero.",
-  };
   // The limits of a 32-bit whole number, as text: a number that long is judged by its digits, never rounded first.
   var LIMIT_POSITIVE = "2147483647";
   var LIMIT_NEGATIVE = "2147483648";
@@ -357,8 +677,8 @@
   function submitNumber(round, input, errorLine) {
     var read = readNumber(input.value);
     if (read.problem) {
-      app.numberError = { roundId: round.id, text: NUMBER_PROBLEMS[read.problem] };
-      errorLine.textContent = app.numberError.text;
+      app.numberError = { roundId: round.id, problem: read.problem };
+      errorLine.textContent = t("problem." + read.problem);
       errorLine.hidden = false;
       input.setAttribute("aria-invalid", "true");
       input.focus();
@@ -371,7 +691,7 @@
   /** The field a number is typed in. Its text survives the screen being rebuilt (the clock, a poll) because it lives in app.draft. */
   function numberForm(round, over) {
     var draft = app.draft && app.draft.roundId === round.id ? app.draft : null;
-    var problem = app.numberError && app.numberError.roundId === round.id ? app.numberError.text : "";
+    var problem = app.numberError && app.numberError.roundId === round.id ? t("problem." + app.numberError.problem) : "";
     var input = el("input", {
       id: "duel-number",
       class: "number-input",
@@ -411,12 +731,12 @@
           },
         },
       },
-      el("label", { for: "duel-number" }, "Tu respuesta"),
+      el("label", { for: "duel-number" }, t("yourAnswer")),
       el(
         "div",
         { class: "number-entry" },
         input,
-        el("button", { type: "submit", class: "btn-primary", disabled: over }, "Enviar", el("span", { class: "sr-only" }, " respuesta"))
+        el("button", { type: "submit", class: "btn-primary", disabled: over }, t("send"), el("span", { class: "sr-only" }, t("sendRest")))
       ),
       errorLine
     );
@@ -427,7 +747,7 @@
     return el(
       "div",
       { class: "number-sent" },
-      el("span", { class: "caps" }, "Tu respuesta"),
+      el("span", { class: "caps" }, t("yourAnswer")),
       " ",
       el("strong", { class: "number-value" }, String(value))
     );
@@ -451,14 +771,14 @@
       return !given ? "is-silent" : given.correct ? "is-correct" : "is-wrong-selected";
     }
     function markOf(given) {
-      return !given ? " (sin respuesta)" : given.correct ? " (correcta)" : " (incorrecta)";
+      return t(!given ? "markSilent" : given.correct ? "markRight" : "markWrong");
     }
     return el(
       "ul",
-      { class: "number-board", "aria-label": "Respuestas" },
-      row("Respuesta correcta", String(round.correctAnswer), "is-correct", ""),
-      row("Tú", wrote(mine, "no respondiste"), toneOf(mine), markOf(mine)),
-      row(rivalName(view), wrote(theirs, "no respondió"), toneOf(theirs), markOf(theirs))
+      { class: "number-board", "aria-label": t("answers") },
+      row(t("correctAnswer"), String(round.correctAnswer), "is-correct", ""),
+      row(t("you"), wrote(mine, t("youSilent")), toneOf(mine), markOf(mine)),
+      row(rivalName(view), wrote(theirs, t("silent")), toneOf(theirs), markOf(theirs))
     );
   }
 
@@ -466,10 +786,10 @@
   function optionList(options, marks, onPick) {
     return el(
       "div",
-      { class: "option-btn-list", role: "group", "aria-label": "Opciones" },
+      { class: "option-btn-list", role: "group", "aria-label": t("options") },
       options.map(function (text, index) {
         var mark = marks[index];
-        var spoken = mark === "correct" ? " (respuesta correcta)" : mark === "wrong" ? " (tu respuesta, incorrecta)" : mark === "selected" ? " (tu respuesta)" : "";
+        var spoken = mark === "correct" ? t("spokenCorrect") : mark === "wrong" ? t("spokenWrong") : mark === "selected" ? t("spokenSelected") : "";
         return el(
           "button",
           {
@@ -503,19 +823,21 @@
         disabled: !!state,
         "data-focus": "report-" + round.id,
         "data-report": round.id,
-        "aria-label": (state === "done" ? "Pregunta reportada: " : "Reportar la pregunta: ") + round.prompt,
+        "aria-label": t(state === "done" ? "reportedLabel" : "reportLabel", { prompt: round.prompt }),
         on: {
           click: function () {
             report(round.id);
           },
         },
       },
-      state === "done" ? "Reportada ✓" : state ? "Enviando…" : label
+      state === "done" ? t("reported") : state ? t("sending") : label
     );
   }
 
-  function show(section) {
+  /** `bare` leaves out the way back to the Home: while a game is being played, and while it is not known yet what comes. */
+  function show(section, bare) {
     main.textContent = "";
+    if (!bare) main.appendChild(el("a", { class: "duel-back", href: "/", "data-focus": "home" }, t("backHome")));
     main.appendChild(section);
     // How the duel is played (juegosReglas.js): on the cards that open with their title.
     if (root.UrbanoJuegoReglas) root.UrbanoJuegoReglas.corner(section, "duelo");
@@ -523,18 +845,26 @@
 
   // ------------------------------------------------------------------ before there is a seat
 
-  function renderMessage(heading, lines, withCreate) {
-    show(
-      card(
-        "",
-        title(heading),
-        lines.map(function (line) {
-          return el("p", { class: "waiting" }, line);
-        }),
-        withCreate ? el("a", { class: "btn-primary wide", href: "/duelo" }, "Crear otro duelo") : null
-      )
-    );
-    announce(heading + ". " + lines.join(" "));
+  /** A screen that only says something. It is kept as keys, so that a change of language writes it again. */
+  function renderMessage(headingKey, lineKeys, withCreate) {
+    app.redraw = function () {
+      var heading = t(headingKey);
+      var lines = lineKeys.map(function (key) {
+        return t(key);
+      });
+      show(
+        card(
+          "",
+          title(heading),
+          lines.map(function (line) {
+            return el("p", { class: "waiting" }, line);
+          }),
+          withCreate ? el("a", { class: "btn-primary wide", href: "/duelo" }, t("createAnother")) : null
+        )
+      );
+      return heading + ". " + lines.join(" ");
+    };
+    announce(app.redraw());
   }
 
   /** The seat or the room is gone for good. */
@@ -545,16 +875,12 @@
     if (app.code) forgetToken(app.code);
     app.token = null;
     setRetrying(null);
-    renderMessage(code === "ROOM_NOT_FOUND" ? "Código inexistente" : "Duelo no disponible", [MESSAGES[code] || MESSAGES.UNEXPECTED], true);
+    renderMessage(code === "ROOM_NOT_FOUND" ? "noSuchCode" : "unavailable", [errorKey(code)], true);
   }
 
   function renderFull() {
     app.gone = true;
-    renderMessage(
-      "Sala llena",
-      ["Este duelo ya tiene dos jugadores.", "Si eras tú, abre el enlace en el mismo teléfono y navegador donde entraste."],
-      true
-    );
+    renderMessage("roomFull", ["fullPlayers", "fullYou"], true);
   }
 
   function loadCategories(done) {
@@ -623,9 +949,9 @@
 
   function categoryGrid(categories, chosen, onChoose) {
     var options = categories.map(function (category) {
-      return { key: category.key, text: category.label };
+      return { key: category.key, text: categoryName(category) };
     });
-    return choiceGroup("category", "Categoría", "cats", options, chosen, onChoose);
+    return choiceGroup("category", t("category"), "cats", options, chosen, onChoose);
   }
 
   function startCreate() {
@@ -641,19 +967,20 @@
 
   function renderCreate() {
     if (!app.categories.length) {
-      renderMessage("Duelo de preguntas", ["Todavía no hay preguntas disponibles. Vuelve más tarde."], false);
+      renderMessage("quiz", ["noQuestions"], false);
       return;
     }
-    var submit = el("button", { type: "submit", class: "btn-primary wide" }, "Crear duelo");
+    app.redraw = renderCreate;
+    var submit = el("button", { type: "submit", class: "btn-primary wide" }, t("create"));
     var foot = el("div", { class: "foot" }, submit);
     var form = el(
       "form",
       { novalidate: true, "data-form": "create" },
       root.PlayGate.block(foot),
-      meta("Cuántas preguntas", "15 s cada una", true),
+      meta(t("howMany"), t("secondsEach"), true),
       choiceGroup(
         "count",
-        "Cuántas preguntas",
+        t("howMany"),
         "counts",
         QUESTION_COUNTS.map(function (count) {
           return { key: String(count), text: String(count) };
@@ -663,7 +990,7 @@
           app.questionCount = Number(key);
         }
       ),
-      meta("Elige categoría", null, true),
+      meta(t("chooseCategory"), null, true),
       categoryGrid(app.categories, app.category, function (key) {
         app.category = key;
       }),
@@ -674,8 +1001,13 @@
       event.preventDefault();
       create(submit);
     });
-    show(card("", title("Duelo de preguntas"), root.OtroJuego ? root.OtroJuego.intro("quiz") : null, root.RoomShare.codeEntry(), form));
+    app.codeForm = app.codeForm || root.RoomShare.codeEntry();
+    show(card("", title(t("quiz")), questionsNote(null), root.OtroJuego ? root.OtroJuego.intro("quiz") : null, app.codeForm, form));
     app.screen = "before"; // so the next screen takes the focus
+    if (app.focusCreate) {
+      app.focusCreate = false;
+      main.querySelector("[data-heading]").focus();
+    }
   }
 
   /** Creating and joining carry the account: the server takes the player's name from it. */
@@ -735,22 +1067,28 @@
   }
 
   function renderChallenge(preview) {
-    var submit = el("button", { type: "submit", class: "btn-primary wide" }, "Aceptar el reto");
+    var submit = el("button", { type: "submit", class: "btn-primary wide" });
     var form = el("form", { novalidate: true, "data-form": "join" }, root.PlayGate.block(submit), submit);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       join(submit);
     });
-    show(
-      card(
-        "",
-        title(preview.challenger + " te retó a un duelo"),
-        arena({ home: preview.challenger, away: "Tú" }),
-        el("div", { class: "prompt-text" }, preview.category.label),
-        meta(preview.questionCount + " preguntas", "15 s cada una"),
-        form
-      )
-    );
+    // The form is built once: its account line, and an accept that otroJuego.js may be about to press, outlive a change of language.
+    app.redraw = function () {
+      submit.textContent = t("accept");
+      show(
+        card(
+          "",
+          title(t("challenged", { name: preview.challenger })),
+          arena({ home: preview.challenger, away: t("you") }),
+          el("div", { class: "prompt-text" }, categoryName(preview.category)),
+          questionsNote(preview.category.key),
+          meta(t("questionCount", { count: preview.questionCount }), t("secondsEach")),
+          form
+        )
+      );
+    };
+    app.redraw();
     app.screen = "before";
     if (root.OtroJuego) root.OtroJuego.join(app.code, form);
   }
@@ -803,25 +1141,25 @@
     var status = el("p", { class: "hint", role: "status" });
     return card(
       "card-glow",
-      title("Duelo creado · " + view.category.label),
+      title(t("created", { category: categoryName(view.category) })),
       root.OtroJuego ? root.OtroJuego.waiting(app.code) : null,
       roomArena(view),
-      meta(view.questionCount + " preguntas", "15 s cada una"),
+      meta(t("questionCount", { count: view.questionCount }), t("secondsEach")),
       root.RoomShare.invite(app.code, link),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),
       el(
         "a",
         {
           class: "btn-primary wide",
-          href: "https://wa.me/?text=" + encodeURIComponent("Te reto a un duelo de preguntas en URBANO Gaming: " + link),
+          href: "https://wa.me/?text=" + encodeURIComponent(t("shareText") + link),
           target: "_blank",
           rel: "noopener noreferrer",
           "data-focus": "whatsapp",
         },
-        "Enviar por WhatsApp"
+        t("whatsapp")
       ),
       button(
-        "Copiar enlace",
+        t("copyLink"),
         "btn-secondary",
         function () {
           copy(link, status);
@@ -829,8 +1167,40 @@
         { "data-focus": "copy" }
       ),
       status,
-      hint("Empieza cuando tu amigo entre y los dos confirmen.")
+      hint(t("startsWhen")),
+      leaveBlock()
     );
+  }
+
+  /** While leaving costs nothing: a way out for whoever is left waiting for a rival who does not come back. */
+  function leaveBlock() {
+    if (app.unsure !== null) return null;
+    return el("div", { class: "leave" }, hint(t("leaveNote")), button(t("leaveGame"), "btn-ghost", quit, { disabled: !!app.busy, "data-focus": "leave-game" }));
+  }
+
+  /**
+   * Walking out before the first clock: back to creating. Nothing is sent. A game that never started has no match, no answers
+   * and no score; an idle room is removed by the server by itself. The seat stays saved: the same link brings the game back.
+   */
+  function quit() {
+    if (app.busy || app.gone || !app.token) return;
+    root.clearTimeout(app.pollTimer);
+    app.code = null;
+    app.token = null;
+    app.view = null;
+    app.signature = null;
+    app.screen = null;
+    app.reading = false; // a read still on its way is about the room just left: refresh() drops its answer
+    app.readAgain = false;
+    app.reported = {};
+    app.codeForm = null;
+    app.focusCreate = true;
+    setRetrying(null);
+    doc.getElementById("status-banner").hidden = true;
+    root.history.replaceState(null, "", "/duelo");
+    app.redraw = paintLoading;
+    paintLoading();
+    startCreate();
   }
 
   function inviteLink() {
@@ -839,12 +1209,12 @@
 
   function copy(text, status) {
     function manual() {
-      status.textContent = "No se pudo copiar. Mantén presionado el enlace para copiarlo.";
+      status.textContent = t("copyFailed");
     }
     var clipboard = root.navigator && root.navigator.clipboard;
     if (!clipboard || typeof clipboard.writeText !== "function") return manual();
     clipboard.writeText(text).then(function () {
-      status.textContent = "Enlace copiado.";
+      status.textContent = t("copied");
     }, manual);
   }
 
@@ -853,42 +1223,45 @@
     var rival = player(view, rivalSide(view));
     return card(
       "card-glow",
-      title(view.category.label),
+      title(categoryName(view.category)),
       roomArena(view),
-      rival.confirmed ? el("div", { class: "submitted-note" }, rival.displayName + " ya confirmó ✓") : null,
+      questionsNote(view.category.key),
+      rival.confirmed ? el("div", { class: "submitted-note" }, t("alreadyConfirmed", { name: rival.displayName })) : null,
       el(
         "ul",
         { class: "rules" },
-        el("li", {}, "Gana quien más acierte de las " + view.questionCount + "."),
-        el("li", {}, "Si empatan, muerte súbita."),
-        el("li", {}, "Sin respuesta a tiempo cuenta como error."),
-        el("li", {}, "La app corrige y marca los puntos.")
+        el("li", {}, t("ruleMost", { count: view.questionCount })),
+        el("li", {}, t("ruleTie")),
+        el("li", {}, t("ruleSilent")),
+        el("li", {}, t("ruleApp"))
       ),
       button(
-        me.confirmed ? "Esperando a " + rival.displayName + "…" : "¡Vamos!",
+        me.confirmed ? t("waitingFor", { name: rival.displayName }) : t("go"),
         "btn-primary",
         function () {
           command("confirm", "/api/duel/room/confirm");
         },
         { disabled: me.confirmed || app.busy === "confirm", "data-focus": "confirm" }
-      )
+      ),
+      // Not after «¡Vamos!»: the rival's would then start the match, and whoever is away would lose it.
+      me.confirmed ? null : leaveBlock()
     );
   }
 
   function renderCountdown(view) {
     return card(
       "card-glow",
-      title(view.match.category.label),
+      title(categoryName(view.match.category)),
       roomArena(view, { score: view.match.score }),
       el("p", { class: "countdown", "data-countdown": true, "aria-hidden": "true" }),
-      hint("La primera pregunta está por empezar…")
+      hint(t("starting"))
     );
   }
 
   function suddenDeathBanner(view) {
     return [
-      el("div", { class: "winner-banner tone-neutral top0" }, "Empate " + view.match.score.HOME + " – " + view.match.score.AWAY + " · Muerte súbita"),
-      hint("Gana quien acierte cuando el otro falle."),
+      el("div", { class: "winner-banner tone-neutral top0" }, t("tiedScore", { home: view.match.score.HOME, away: view.match.score.AWAY })),
+      hint(t("tiedRule")),
     ];
   }
 
@@ -902,9 +1275,9 @@
     if (picked !== null && !numeric) marks[picked] = "selected";
     var note =
       round.yourAnswer !== null
-        ? "Respuesta enviada. Esperando a " + rivalName(view) + "…"
+        ? t("answerSentWaiting", { name: rivalName(view) })
         : picked !== null && !over
-          ? "Enviando tu respuesta…"
+          ? t("sendingAnswer")
           : null;
     return card(
       sudden ? "card-gold" : "card-glow",
@@ -915,7 +1288,7 @@
         "div",
         { class: "meta" },
         el("span", { class: "caps", "aria-hidden": "true" }, questionLabel(view, round)),
-        el("span", { id: "duel-clock", role: "timer", "aria-label": "Tiempo restante" })
+        el("span", { id: "duel-clock", role: "timer", "aria-label": t("timeLeft") })
       ),
       el("div", { class: "progress-bar", "aria-hidden": "true" }, el("div", { class: "progress-fill", id: "duel-fill" })),
       numeric ? operationBlock(round) : el("div", { class: "prompt-text" }, round.prompt),
@@ -935,7 +1308,7 @@
               : null
           ),
       note ? [el("div", { class: "gap" }), el("div", { class: "submitted-note", role: "status" }, note)] : null,
-      over && round.yourAnswer === null ? hint("Se acabó el tiempo.") : null
+      over && round.yourAnswer === null ? hint(t("timeUp")) : null
     );
   }
 
@@ -948,11 +1321,11 @@
     var marks = {};
     marks[round.correctAnswer] = "correct";
     if (mine && !mine.correct) marks[mine.value] = "wrong";
-    var verdict = !mine ? "No respondiste a tiempo" : mine.correct ? "¡Acertaste! +1" : "Fallaste";
+    var verdict = t(!mine ? "tooLate" : mine.correct ? "gotIt" : "missed");
     var tie = next.phase === "SUDDEN_DEATH" && round.phase === "STANDARD";
     return card(
       next.phase === "SUDDEN_DEATH" ? "card-gold" : "",
-      hiddenTitle(questionLabel(view, round) + ": resultado"),
+      hiddenTitle(t("resultOf", { question: questionLabel(view, round) })),
       roomArena(view, { score: view.match.score }),
       meta(questionLabel(view, round), null, true),
       el("div", { class: "correctness-banner " + (mine && mine.correct ? "correct" : "wrong") }, verdict),
@@ -960,11 +1333,11 @@
       picture(round),
       el("div", { class: "gap" }),
       numeric ? numberBoard(view, round, mine, theirs) : optionList(round.options || [], marks, null),
-      numeric ? null : meta(theirs ? rivalName(view) + " eligió «" + answerText(round, theirs.value) + "»" : rivalName(view) + " no respondió"),
+      numeric ? null : meta(theirs ? t("picked", { name: rivalName(view), answer: answerText(round, theirs.value) }) : t("didNotAnswer", { name: rivalName(view) })),
       tie ? suddenDeathBanner(view) : null,
-      hint("Siguiente pregunta en ", el("span", { "data-countdown": true }), "…"),
+      hint(t("nextIn"), el("span", { "data-countdown": true }), "…"),
       // An arithmetic round has no question of the bank behind it: nothing to report.
-      numeric ? null : el("div", { class: "report-row" }, reportButton(round, "Reportar pregunta"))
+      numeric ? null : el("div", { class: "report-row" }, reportButton(round, t("reportQuestion")))
     );
   }
 
@@ -977,12 +1350,12 @@
         last.every(function (round) {
           return !round.answers.HOME && !round.answers.AWAY;
         });
-      return { tone: "tone-neutral", text: "Duelo anulado: sin resultado." + (silent ? " Nadie respondió dos preguntas seguidas." : "") };
+      return { tone: "tone-neutral", text: t("voided") + (silent ? t("voidedSilent") : "") };
     }
     var mine = match.score[view.you];
     var theirs = match.score[rivalSide(view)];
-    if (match.winner === view.you) return { tone: "exp-celebrate", text: "¡Ganaste " + mine + " – " + theirs + "!" };
-    return { tone: "tone-neutral", text: "Ganó " + rivalName(view) + " " + theirs + " – " + mine };
+    if (match.winner === view.you) return { tone: "exp-celebrate", text: t("youWon", { mine: mine, theirs: theirs }) };
+    return { tone: "tone-neutral", text: t("theyWon", { name: rivalName(view), mine: mine, theirs: theirs }) };
   }
 
   function reviewRow(view, round) {
@@ -993,9 +1366,11 @@
       return el(
         "div",
         {},
-        player(view, side).displayName + " ",
+        // The name may be cut short on a narrow phone; its mark stays beside it, on the same line (.rev .who in duelo.css).
+        el("span", { class: "whose" }, player(view, side).displayName),
+        " ",
         el("b", { class: right ? "ok" : "no", "aria-hidden": "true" }, right ? "✓" : "✗"),
-        el("span", { class: "sr-only" }, right ? "acertó" : given ? "falló" : "no respondió")
+        el("span", { class: "sr-only" }, t(right ? "gotRight" : given ? "gotWrong" : "silent"))
       );
     }
     return el(
@@ -1005,9 +1380,9 @@
       el(
         "div",
         { class: "what" },
-        el("span", { class: "asked" }, (round.phase === "SUDDEN_DEATH" ? "Extra: " : "") + round.prompt),
+        el("span", { class: "asked" }, (round.phase === "SUDDEN_DEATH" ? t("extra") : "") + round.prompt),
         el("strong", {}, (numeric ? "= " : "") + answerText(round, round.correctAnswer)),
-        numeric ? null : reportButton(round, "Reportar")
+        numeric ? null : reportButton(round, t("report"))
       ),
       el("div", { class: "who" }, mark("HOME"), mark("AWAY"))
     );
@@ -1018,11 +1393,12 @@
     var home = player(view, "HOME");
     var away = player(view, "AWAY");
     return card(
-      "card-gold ug-win",
-      hiddenTitle("Resultado"),
+      // Gold is for a winner: a match called off has none.
+      view.match.winner ? "card-gold ug-win" : "card-glow",
+      hiddenTitle(t("result")),
       roomArena(view, { score: view.match.score, winner: view.match.winner }),
       el("div", { class: "winner-banner top0 " + verdict.tone }, verdict.text),
-      meta("Respuestas", "Serie: " + home.displayName + " " + home.seriesWins + " · " + away.displayName + " " + away.seriesWins, true),
+      meta(t("answers"), t("series", { home: home.displayName, homeWins: home.seriesWins, away: away.displayName, awayWins: away.seriesWins }), true),
       view.match.resolved.map(function (round) {
         return reviewRow(view, round);
       }),
@@ -1045,15 +1421,15 @@
     var out = [];
 
     if (view.you === "AWAY" && changed && !me.rematchRequested) {
-      out.push(el("div", { class: "submitted-note", role: "status" }, rival.displayName + " quiere la revancha en «" + view.category.label + "»."));
+      out.push(el("div", { class: "submitted-note", role: "status" }, t("wantsRematchIn", { name: rival.displayName, category: categoryName(view.category) })));
     } else if (rival.rematchRequested && !me.rematchRequested) {
-      out.push(el("div", { class: "submitted-note", role: "status" }, rival.displayName + " quiere la revancha."));
+      out.push(el("div", { class: "submitted-note", role: "status" }, t("wantsRematch", { name: rival.displayName })));
     } else if (me.rematchRequested) {
       out.push(
         el(
           "div",
           { class: "submitted-note", role: "status" },
-          "Revancha pedida" + (changed ? " en «" + view.category.label + "»" : "") + ". Esperando a " + rival.displayName + "…"
+          t(changed ? "rematchAskedIn" : "rematchAsked", { name: rival.displayName, category: categoryName(view.category) })
         )
       );
     }
@@ -1061,7 +1437,7 @@
     if (!me.rematchRequested) {
       out.push(
         button(
-          view.you === "AWAY" && changed ? "Aceptar revancha en «" + view.category.label + "»" : "Revancha con preguntas nuevas",
+          view.you === "AWAY" && changed ? t("acceptRematchIn", { category: categoryName(view.category) }) : t("rematchNew"),
           "btn-primary",
           function () {
             // The rival agrees to the category on screen; if it changed meanwhile, the server says so.
@@ -1074,14 +1450,14 @@
 
     if (view.you !== "HOME") return out;
     if (!app.picker) {
-      out.push(button("Cambiar categoría", "btn-secondary", openPicker, { disabled: sending, "data-focus": "change-category" }));
+      out.push(button(t("changeCategory"), "btn-secondary", openPicker, { disabled: sending, "data-focus": "change-category" }));
       return out;
     }
     if (!app.picker.categories) {
-      out.push(hint("Cargando categorías…"));
+      out.push(hint(t("loadingCategories")));
       return out;
     }
-    out.push(meta("Elige categoría", null, true));
+    out.push(meta(t("chooseCategory"), null, true));
     out.push(
       categoryGrid(app.picker.categories, app.picker.chosen, function (key) {
         app.picker.chosen = key;
@@ -1092,7 +1468,7 @@
         "div",
         { class: "foot" },
         button(
-          "Pedir revancha en esa categoría",
+          t("askThatCategory"),
           "btn-primary",
           function () {
             var chosen = app.picker.chosen;
@@ -1102,7 +1478,7 @@
           { disabled: sending, "data-focus": "rematch-category" }
         ),
         button(
-          "Cancelar",
+          t("cancel"),
           "btn-ghost",
           function () {
             app.picker = null;
@@ -1140,17 +1516,17 @@
   };
 
   function spoken(view, screen) {
-    if (screen === "waiting") return "Duelo creado. Comparte el enlace con tu amigo.";
-    if (screen === "confirm") return "Los dos están en la sala. Confirma para empezar.";
-    if (screen === "countdown") return "El duelo está por empezar.";
+    if (screen === "waiting") return t("spokenCreated");
+    if (screen === "confirm") return t("spokenConfirm");
+    if (screen === "countdown") return t("spokenStarting");
     if (screen === "question") {
       var open = view.match.round;
-      return questionLabel(view, open) + ". " + (open.answerType === "NUMBER" ? "Calcula: " + spokenOperation(open.prompt) : open.prompt);
+      return questionLabel(view, open) + ". " + (open.answerType === "NUMBER" ? t("spokenCalculate") + spokenOperation(open.prompt) : open.prompt);
     }
     if (screen === "result") return verdictOf(view).text;
     var round = view.match.resolved[view.match.resolved.length - 1];
     var mine = round.answers[view.you];
-    return (mine && mine.correct ? "Acertaste. " : "No acertaste. ") + "La respuesta era " + answerText(round, round.correctAnswer) + ".";
+    return t(mine && mine.correct ? "spokenRight" : "spokenMissed") + t("spokenAnswerWas", { answer: answerText(round, round.correctAnswer) });
   }
 
   /** Rebuilds only when something on screen changed, so a poll does not take the focus or restart anything. */
@@ -1161,11 +1537,11 @@
     var shown = {};
     for (var field in view) if (field !== "serverNow") shown[field] = view[field];
     app.expiredShown = expired();
-    var signature = JSON.stringify([shown, app.busy, app.picked, app.reported, app.picker, app.expiredShown]);
+    var signature = JSON.stringify([shown, app.busy, app.unsure, app.picked, app.reported, app.picker, app.expiredShown, lang()]);
     if (signature !== app.signature) {
       var active = doc.activeElement;
       var focusKey = active && main.contains(active) ? active.getAttribute("data-focus") : null;
-      show(SCREENS[screen](view));
+      show(SCREENS[screen](view), screen === "countdown" || screen === "question" || screen === "reveal");
       app.signature = signature;
       var key = screenKey(view);
       var heading = main.querySelector("[data-heading]");
@@ -1221,6 +1597,8 @@
     // An older answer that arrives late does not undo a newer one.
     if (app.view && view.serverNow < app.view.serverNow) return;
     app.offset = view.serverNow - (sentAt + monotonic()) / 2;
+    // Only a read asked for after the answer was lost says how things stand.
+    if (app.unsure !== null && sentAt >= app.unsure) app.unsure = null;
     if (view.status !== "FINISHED") app.picker = null;
     app.view = view;
     render();
@@ -1250,7 +1628,9 @@
     app.reading = true;
     root.clearTimeout(app.pollTimer);
     var sentAt = monotonic();
+    var seat = app.token;
     api("GET", "/api/duel/room").then(function (result) {
+      if (app.token !== seat) return; // the seat was given up while this was on its way
       app.reading = false;
       if (app.gone) return;
       var delay;
@@ -1288,6 +1668,8 @@
       }
       var code = errorOf(result);
       if (TERMINAL[code]) return leave(code);
+      // No answer, or one that says nothing: the command may have been taken all the same.
+      if (result.status === 0 || result.status >= 500 || !result.body.error) app.unsure = monotonic();
       if (!QUIET[code]) notify(code);
       render();
       refresh();
@@ -1321,7 +1703,7 @@
         setRetrying(null);
         apply(result.body.state, sentAt);
         schedulePoll();
-        if (stillOpen(pick.roundId)) announce("Respuesta enviada. Esperando a " + rivalName(app.view) + ".");
+        if (stillOpen(pick.roundId)) announce(t("spokenSent", { name: rivalName(app.view) }));
         return;
       }
       var code = errorOf(result);
@@ -1359,6 +1741,18 @@
 
   // ------------------------------------------------------------------ start
 
+  function paintLoading() {
+    show(card("", el("p", { class: "waiting" }, t("loading"))), true);
+  }
+
+  /** The language changed: the notices and whatever screen is up are written again. */
+  function relang() {
+    paintBanner();
+    paintRetrying();
+    if (app.view && !app.gone) render();
+    else if (app.redraw) app.redraw();
+  }
+
   function resume() {
     app.token = savedToken(app.code);
     refresh();
@@ -1383,8 +1777,11 @@
     if (event.persisted) refresh();
   });
   root.setInterval(tick, TICK_MS);
+  if (i18n() && i18n().onChange) i18n().onChange(relang);
 
   var code = codeInAddress();
+  app.redraw = paintLoading;
+  paintLoading();
   if (code === null) startCreate();
   else if (!ROOM_CODE.test(code)) leave("ROOM_NOT_FOUND");
   else {

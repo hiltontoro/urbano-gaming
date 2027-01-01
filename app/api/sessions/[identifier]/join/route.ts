@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { hasBlockedWord, isKeptName, NAME_PROBLEM_MESSAGE } from "@/lib/gaming/nameRules";
 import { joinSession } from "@/lib/session/joinSession";
+import { findOwnSeat } from "@/lib/session/findOwnSeat";
 import { SupabaseSessionRepository } from "@/lib/session/db/supabaseSessionRepository";
 import {
   SessionNotFoundError,
@@ -10,6 +11,7 @@ import {
   DisplayNameTooLongError,
   GamingMemberAlreadyInSessionError,
   SessionCapabilitiesNotDeclaredError,
+  type SessionRecord,
 } from "@/lib/session/types";
 import { SupabaseGamingRepository } from "@/lib/gaming/db/supabaseGamingRepository";
 import {
@@ -44,6 +46,16 @@ import {
  * Session display name; the body's displayName, if supplied and
  * non-empty, overrides it for this Session only (the persistent
  * Gaming Member display_name itself is never modified by this route).
+ *
+ * Trivia and Quiz rooms take signed-in accounts only (Founder; Quiz since
+ * 2026-12-31): a session that declares either capability refuses everyone
+ * else before any of the above, under a code of its own. Sessions that
+ * declare neither keep the two paths described here.
+ *
+ * A signed-in account that already has a seat in the room's active session is
+ * answered with that same seat (findOwnSeat): the participant token lives in
+ * one tab, and a new tab would otherwise be refused the player's own name.
+ * Nothing is written and the name sent is not looked at, in any state.
  */
 export async function POST(
   request: Request,
@@ -86,14 +98,32 @@ export async function POST(
     request.headers.get("authorization")
   );
 
+  const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
+  let joiningSession: SessionRecord | null = null;
   try {
-    const sessionRepo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
-    const joiningSession = await sessionRepo.getActiveSessionByRoomCode(roomCode.trim().toUpperCase());
-    if (joiningSession?.declaredCapabilities?.includes("TRIVIA") && authState.status !== "authenticated") {
-      return NextResponse.json({ code: "TRIVIA_ACCOUNT_REQUIRED", error: "Iniciá sesión con tu cuenta URBANO para jugar Trivia." }, { status: 401 });
+    joiningSession = await repo.getActiveSessionByRoomCode(roomCode.trim().toUpperCase());
+    const declared = joiningSession?.declaredCapabilities ?? [];
+    if (authState.status !== "authenticated") {
+      if (declared.includes("TRIVIA")) {
+        return NextResponse.json({ code: "TRIVIA_ACCOUNT_REQUIRED", error: "Iniciá sesión con tu cuenta URBANO para jugar Trivia." }, { status: 401 });
+      }
+      if (declared.includes("QUIZ")) {
+        return NextResponse.json({ code: "QUIZ_ACCOUNT_REQUIRED", error: "Iniciá sesión con tu cuenta URBANO para jugar el Quiz." }, { status: 401 });
+      }
     }
   } catch {
     return NextResponse.json({ code: "TRIVIA_ACCESS_UNAVAILABLE" }, { status: 503 });
+  }
+
+  // Back from another tab: before any rule about the name a new player would join under.
+  if (authState.status === "authenticated" && joiningSession) {
+    try {
+      const seat = await findOwnSeat(repo, joiningSession, authState.gamingMember.gamingMemberId);
+      if (seat) return NextResponse.json(seat, { status: 201 });
+    } catch (err) {
+      console.error("JOIN_SESSION failed:", err);
+      return NextResponse.json({ error: "Failed to join session." }, { status: 500 });
+    }
   }
 
   let effectiveDisplayName: string;
@@ -134,8 +164,6 @@ export async function POST(
   if (typeof displayName === "string" && hasBlockedWord(displayName) && !isKeptName(displayName, ownName)) {
     return NextResponse.json({ error: NAME_PROBLEM_MESSAGE.NAME_NOT_ALLOWED, code: "NAME_NOT_ALLOWED" }, { status: 400 });
   }
-
-  const repo = new SupabaseSessionRepository(supabaseUrl, supabaseServiceKey);
 
   try {
     const result = await joinSession(

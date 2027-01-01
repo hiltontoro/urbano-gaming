@@ -68,6 +68,23 @@ export class InMemoryRadarRepository implements RadarRepository {
     return seat ? { ...seat } : null;
   }
 
+  async findSeatByNameKey(roomCode: string, nameKey: string): Promise<RadarSeat | null> {
+    const record = this.registry.findByRoomCode(roomCode);
+    if (!record || record.runtimeType !== "RADAR_ROOM") return null;
+    const state = this.rooms.get(record.runtimeId);
+    if (!state || state.lastActivityAt < this.now() - RADAR_RULES.idleMs) return null;
+    const player = state.players.find((p) => playerNameKey(p.displayName) === nameKey);
+    return player ? { roomId: state.id, side: player.side } : null;
+  }
+
+  async replaceSeatToken(seat: RadarSeat, nameKey: string, tokenHash: string): Promise<boolean> {
+    const player = this.rooms.get(seat.roomId)?.players.find((p) => p.side === seat.side);
+    if (!player || playerNameKey(player.displayName) !== nameKey) return false;
+    for (const [hash, held] of this.seats) if (held.roomId === seat.roomId && held.side === seat.side) this.seats.delete(hash);
+    this.seats.set(tokenHash, { roomId: seat.roomId, side: seat.side });
+    return true;
+  }
+
   async readRoom(roomId: string): Promise<RadarSnapshot> {
     const { state, now } = this.live(roomId);
     return { now, room: roomData(state) };

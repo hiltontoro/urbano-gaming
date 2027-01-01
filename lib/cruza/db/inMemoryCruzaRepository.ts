@@ -78,6 +78,23 @@ export class InMemoryCruzaRepository implements CruzaRepository {
     return seat ? { ...seat } : null;
   }
 
+  async findSeatByName(roomCode: string, nameKey: string): Promise<CruzaSeat | null> {
+    const record = this.registry.findByRoomCode(roomCode);
+    const state = record?.runtimeType === "CRUZA_ROOM" ? this.rooms.get(record.runtimeId) : undefined;
+    // The rule of assertLive: a room nobody used for a day holds no seats.
+    if (!state || state.lastActivityAt < this.now() - CRUZA_RULES.idleMs) return null;
+    const player = state.players.find((p) => playerNameKey(p.displayName) === nameKey);
+    return player ? { roomId: state.id, side: player.side } : null;
+  }
+
+  async replaceSeatToken(seat: CruzaSeat, nameKey: string, tokenHash: string): Promise<boolean> {
+    const player = this.rooms.get(seat.roomId)?.players.find((p) => p.side === seat.side);
+    if (!player || playerNameKey(player.displayName) !== nameKey) return false;
+    for (const [hash, held] of this.seats) if (held.roomId === seat.roomId && held.side === seat.side) this.seats.delete(hash);
+    this.seats.set(tokenHash, { roomId: seat.roomId, side: seat.side });
+    return true;
+  }
+
   async readRoom(roomId: string): Promise<CruzaSnapshot> {
     const { state, now } = this.live(roomId);
     const puzzle = this.puzzles.find((p) => p.id === state.match?.puzzleId) ?? null;

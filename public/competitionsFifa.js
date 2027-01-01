@@ -152,13 +152,35 @@
   function playerPage() {
     var content = doc.getElementById("content");
     if (!content) return;
+    // A read that failed is said where FIFA's cards would be, with a way to ask again: a blank list would read as «there are none».
+    function notRead(openBox, mineBox) {
+      [openBox, mineBox].forEach(function (box) {
+        var note = el("div", { class: "empty-state", "data-type": "FIFA", role: "status" });
+        var again = el("button", { type: "button", class: "btn-secondary" }, say("Try again"));
+        again.addEventListener("click", function () {
+          again.disabled = true;
+          openBox.removeAttribute("data-asked");
+          mount();
+        });
+        note.append(el("p", {}, say("FIFA tournaments could not be loaded.")), again);
+        box.replaceChildren(note);
+      });
+      var section = openBox.parentNode;
+      var chosen = section.getAttribute("data-chosen");
+      if (chosen && chosen !== "ALL" && chosen !== "FIFA") openBox.firstChild.hidden = true;
+      // «There are no tournaments available yet» would speak for FIFA's too, so it waits until they are read.
+      var none = section.querySelector("[data-none]");
+      if (none) { openBox.setAside = none; none.remove(); }
+      openBox.dispatchEvent(new root.Event("fifa-cards", { bubbles: true }));
+    }
     async function mount() {
       var openBox = content.querySelector("[data-fifa-open]");
       var mineBox = content.querySelector("[data-fifa-mine]");
       if (!openBox || !mineBox || openBox.hasAttribute("data-asked")) return;
       openBox.setAttribute("data-asked", "");
       var response = await call("GET");
-      if (response.status !== 200 || !openBox.isConnected) return;
+      if (!openBox.isConnected) return;
+      if (response.status !== 200 || !response.json) return notRead(openBox, mineBox);
       var lists = response.json;
       var full = function (t) { return t.registeredCount >= t.playerLimit; };
       // Leaving is offered until the draw; after that the server refuses it.
@@ -188,6 +210,10 @@
       if (chosen && chosen !== "ALL" && chosen !== "FIFA") Array.prototype.forEach.call(openBox.children, function (c) { c.hidden = true; });
       var none = section.querySelector("[data-none]");
       if (none && lists.open.length) none.remove();
+      if (openBox.setAside && !lists.open.length) section.insertBefore(openBox.setAside, openBox);
+      // The page's filter can now answer for FIFA too.
+      openBox.setAttribute("data-read", "");
+      openBox.dispatchEvent(new root.Event("fifa-cards", { bubbles: true }));
     }
     new root.MutationObserver(mount).observe(content, { childList: true, subtree: true });
     mount();

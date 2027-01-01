@@ -123,6 +123,9 @@ body {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   width: 100%; padding-top: 20px; margin: 0 0 18px;
 }
+/* Inside the shared header the brand is the middle column: logo and «Gaming» sit together, centred, as on every
+ * other page (siteShell.css). The full-width, spread-apart layout above is only for a page without that header. */
+body.ug-site .ug-site-header > .brand { width: auto; justify-content: center; }
 .brand-identity { display: inline-flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
 .brand-mark-wrap { position: relative; display: inline-flex; width: 24px; height: 26px; flex-shrink: 0; }
 .brand-mark-wrap::before {
@@ -349,11 +352,12 @@ button:where(:not(.pk-root *)):not(:disabled):active { transform: scale(0.985); 
   border: 1px solid var(--line); border-radius: var(--r-md); padding: 12px 14px; margin-bottom: 10px;
   background: rgba(255, 255, 255, 0.02); overflow-wrap: anywhere;
 }
-.result-card.own { background: var(--own); border-color: rgba(212, 175, 55, 0.6); }
+/* Purple marks what is yours; gold is kept for winners (and for signing in with URBANO). */
+.result-card.own { background: var(--exp-purple-bg); border-color: rgba(124, 58, 237, 0.7); }
 .result-card.is-correct { border-color: var(--done); background: var(--done-bg); }
 .result-card.is-wrong { border-color: var(--wrong); background: var(--wrong-bg); }
 .result-name { font-weight: 700; font-size: 13px; margin-bottom: 4px; display: flex; align-items: center; gap: 6px; min-width: 0; }
-.result-name .you { color: var(--accent); }
+.result-name .you { color: var(--exp-purple-soft); }
 .result-text { font-size: 15px; min-width: 0; }
 .correctness-badge { font-size: 12px; }
 
@@ -366,10 +370,11 @@ button:where(:not(.pk-root *)):not(:disabled):active { transform: scale(0.985); 
   display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 8px; min-width: 0;
   border-radius: var(--r-md); background: rgba(255, 255, 255, 0.03); border: 1px solid transparent;
 }
-.standing-row.own { border-color: rgba(212, 175, 55, 0.6); background: var(--own); }
+.standing-row.own { border-color: rgba(124, 58, 237, 0.7); background: var(--exp-purple-bg); }
 .standing-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-.standing-row.own .standing-name { color: var(--accent); font-weight: 700; }
-.standing-score { font-weight: 800; font-size: 17px; min-width: 40px; text-align: right; color: var(--gold); font-variant-numeric: tabular-nums; }
+.standing-row.own .standing-name { color: var(--exp-purple-soft); font-weight: 700; }
+/* Never gold: before anybody scores every row would look like the leader's. The winner banner and the card's glow say who won. */
+.standing-score { font-weight: 800; font-size: 17px; min-width: 40px; text-align: right; color: var(--exp-purple-soft); font-variant-numeric: tabular-nums; }
 .award-btn { padding: 8px 14px; font-size: 13px; margin: 0; min-height: 44px; }
 
 /* ----------------------------------------------------------- winner banner */

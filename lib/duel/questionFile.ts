@@ -42,7 +42,7 @@ export interface ParsedQuestionFile {
 }
 
 /** Labels a category had before: files written with them still load. */
-const FORMER_LABELS: Record<string, string> = { "cine y tv": "cine_tv" };
+const FORMER_LABELS: Record<string, string> = { "cine y tv": "cine_tv", "completa el refrán": "refranes" };
 
 function categoryKeyOf(raw: unknown): string | null {
   if (typeof raw !== "string") return null;

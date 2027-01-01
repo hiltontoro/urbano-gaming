@@ -85,15 +85,18 @@
 
   // ---- the gate: what is shown instead of the portal ------------------------------------------------------------------------------
 
-  function showGate(title, detail, offerRetry) {
+  // The signed-out gate carries its own sign-in button: the header draws that control as an icon with no words.
+  function showGate(title, detail, offerRetry, offerSignIn) {
     byId("gate").hidden = false;
     byId("gate-title").textContent = title;
     byId("gate-detail").textContent = detail || "";
-    byId("gate-actions").hidden = !offerRetry;
+    byId("gate-actions").hidden = !(offerRetry || offerSignIn);
+    byId("btn-gate-retry").hidden = !offerRetry;
+    byId("btn-gate-signin").hidden = !offerSignIn;
   }
 
   const showChecking = () => showGate("Comprobando acceso…", "");
-  const showCheckFailed = () => showGate("No se pudo comprobar el acceso", "No se muestra ninguna sección. Vuelve a intentarlo.", true);
+  const showCheckFailed = () => showGate("No se pudo comprobar el acceso", "No se muestra ninguna sección. Volvé a intentarlo.", true);
 
   // Closes everything and starts over from an unknown identity.
   function close() {
@@ -139,7 +142,7 @@
     close();
     servedIdentity = identity;
     if (state.status === "unauthenticated") {
-      showGate("Inicia sesión para continuar", "Usa el botón «Sign in» con tu cuenta URBANO existente.");
+      showGate("Iniciá sesión para continuar", "Entrá con tu cuenta URBANO existente.", false, true);
       return;
     }
     if (state.status === "profile_incomplete") {
@@ -281,7 +284,7 @@
     } else if (answer.status === 403) {
       showGate("Esta cuenta no tiene acceso administrativo", "", true);
     } else if (answer.status === 401) {
-      showGate("El servidor no aceptó tu sesión", "Cierra sesión y vuelve a entrar.", true);
+      showGate("El servidor no aceptó tu sesión", "Cerrá sesión y volvé a entrar.", true);
     } else {
       showCheckFailed();
     }
@@ -410,9 +413,9 @@
     refreshTournaments.addEventListener("click", () => loadTournaments());
     tournamentsBox.append(
       node("h2", "Torneos", { id: "tournaments-title" }),
-      node("p", "Cuando te pagan por llevar un torneo, lo creas aquí: queda en tu cuenta y tú pones los resultados. Si quieren manejarlo solos, dales permiso en «Organizadores».", { class: "muted" }),
+      node("p", "Cuando te pagan por llevar un torneo, lo creás aquí: queda en tu cuenta y vos ponés los resultados. Si quieren manejarlo solos, dales permiso en «Organizadores».", { class: "muted" }),
       node("a", "Crear torneo", { href: "/competitions-admin.html", class: "open-tool" }),
-      node("h3", "Los que llevas tú"),
+      node("h3", "Los que llevás vos"),
       tournamentsStatus,
       tournamentsList,
       refreshTournaments
@@ -440,7 +443,7 @@
           .filter((c) => isRecord(c) && c.access === "ORGANIZER")
           .map((c) => tournamentRow(clean(c.name), "Fútbol", "/competitions-admin.html")),
       ];
-      tournamentsStatus.textContent = !virtual || !played ? "No se pudo cargar toda la lista. Usa «Actualizar»." : rows.length ? "" : "No estás llevando ningún torneo.";
+      tournamentsStatus.textContent = !virtual || !played ? "No se pudo cargar toda la lista. Usá «Actualizar»." : rows.length ? "" : "No estás llevando ningún torneo.";
       tournamentsList.append(...rows);
     }
 
@@ -657,7 +660,7 @@
         return found && teams ? { found, teams } : null;
       });
       if (listing === "gone") return;
-      if (!listing) return say(matchesStatus, "No se pudieron cargar los partidos. Usa «Actualizar partidos».", true);
+      if (!listing) return say(matchesStatus, "No se pudieron cargar los partidos. Usá «Actualizar partidos».", true);
       teamNames = new Map(listing.teams.map((team) => [team.id, team.name]));
       const now = Date.now();
       // The matches already played come first, newest first: they are the ones that need a result. Then what is coming.
@@ -682,7 +685,7 @@
       const hidden = matches.length - offered.length;
       const count = pending === 0 ? "No hay partidos pendientes." : pending === 1 ? "1 partido pendiente." : pending + " partidos pendientes.";
       say(matchesStatus, matches.length === 0 ? "No hay partidos cargados." : count + (hidden ? " Terminados sin mostrar: " + hidden + "." : ""));
-      matchSelect.replaceChildren(node("option", "Elige un partido", { value: "" }));
+      matchSelect.replaceChildren(node("option", "Elegí un partido", { value: "" }));
       offered.forEach((m) => {
         const state = m.cancelled ? "cancelado" : m.finalized ? "terminado" : m.kickoff > now ? "próximo" : "falta el resultado";
         matchSelect.appendChild(node("option", matchName(m) + " · " + dateText(m.kickoff) + " · " + state, { value: m.id }));
@@ -731,7 +734,7 @@
           const players = await read(SCORE_PATH + "/teams/" + encodeURIComponent(teamId) + "/players", (body) => entriesOf(body, "players", playerEntry));
           if (players === "gone" || outdated()) return false;
           if (!players) {
-            say(resultState, "No se pudo cargar la plantilla. Usa «Volver a cargar».", true);
+            say(resultState, "No se pudo cargar la plantilla. Usá «Volver a cargar».", true);
             paint();
             return false;
           }
@@ -748,7 +751,7 @@
       });
       if (view === "gone" || outdated()) return false;
       if (!view) {
-        say(resultState, "No se pudo cargar el resultado. Usa «Volver a cargar».", true);
+        say(resultState, "No se pudo cargar el resultado. Usá «Volver a cargar».", true);
         paint();
         return false;
       }
@@ -769,7 +772,7 @@
       const parts = [];
       if (result.finalized) parts.push("Resultado finalizado: " + scoreline(match, result.finalized) + ".");
       if (result.draft) parts.push("Hay un borrador guardado" + (result.draft.correction ? " que corrige el resultado" : "") + ": " + scoreline(match, result.draft) + ".");
-      else if (result.finalized) parts.push(match.nba ? "Por ahora un resultado finalizado de la NBA no se puede corregir." : "Para corregirlo, cambia los datos, escribe el motivo y finaliza.");
+      else if (result.finalized) parts.push(match.nba ? "Por ahora un resultado finalizado de la NBA no se puede corregir." : "Para corregirlo, cambiá los datos, escribí el motivo y finalizá.");
       else parts.push("Todavía no hay resultado.");
       say(resultState, parts.join(" "));
     }
@@ -832,7 +835,7 @@
       const whole = (value) => (/^\d+$/.test(value.trim()) ? Number(value.trim()) : null);
       const form = { home: whole(homeInput.value), away: whole(awayInput.value), goals: [], problem: "" };
       const fail = (message) => (form.problem = form.problem || message);
-      if (form.home === null || form.away === null) fail("Escribe el marcador de los dos equipos (0 o más).");
+      if (form.home === null || form.away === null) fail("Escribí el marcador de los dos equipos (0 o más).");
       Array.from(goalsList.children).forEach((element, index) => {
         const value = (selector) => element.querySelector(selector).value.trim();
         const goal = {
@@ -848,7 +851,7 @@
       });
       // The goals up to minute 90 (plus added time) must add up to the score; an own goal counts for the other team.
       if (match.nba) {
-        if (!form.problem && form.home === form.away) fail("Un juego de la NBA no termina empatado. Escribe el marcador final, con la prórroga.");
+        if (!form.problem && form.home === form.away) fail("Un juego de la NBA no termina empatado. Escribí el marcador final, con la prórroga.");
       } else if (!form.problem) {
         const credited = { [match.homeId]: 0, [match.awayId]: 0 };
         form.goals.forEach((goal) => {
@@ -860,7 +863,7 @@
         if (credited[match.homeId] !== form.home || credited[match.awayId] !== form.away) {
           fail(
             "Los goles anotados suman " + credited[match.homeId] + " – " + credited[match.awayId] + " y el marcador dice " +
-              form.home + " – " + form.away + ". Revisa los goleadores."
+              form.home + " – " + form.away + ". Revisá los goleadores."
           );
         }
       }
@@ -887,7 +890,8 @@
       // A closed NBA result stays as it is: there is no correction yet.
       const closed = match.nba && !!(result && result.finalized);
       const editable = !!result && !!roster && canWrite && !doubtful && !closed;
-      resultBox.querySelector("#result-title").textContent = match.nba ? "2. Resultado" : "2. Resultado y goleadores";
+      // Same number as when the card was made: with the businesses card in place it is the third step, not a second «2».
+      resultBox.querySelector("#result-title").textContent = (venuesCard ? "3" : "2") + (match.nba ? ". Resultado" : ". Resultado y goleadores");
       resultNote.textContent = match.nba ? "Puntos finales, contando la prórroga." : "Marcador a los 90 minutos más el tiempo agregado.";
       homeInput.setAttribute("aria-label", match.nba ? "Puntos del local" : "Goles del local");
       awayInput.setAttribute("aria-label", match.nba ? "Puntos del visitante" : "Goles del visitante");
@@ -924,11 +928,11 @@
       if (sending) names.push(sending);
       unsettled.forEach((target) => names.push(target.label));
       doubtfulPrizes.forEach((target) => names.push(target.label));
-      return names.length === 0 ? "" : " No se pudo confirmar: " + [...new Set(names)].join("; ") + ". Compruébalo antes de repetirlo.";
+      return names.length === 0 ? "" : " No se pudo confirmar: " + [...new Set(names)].join("; ") + ". Comprobalo antes de repetirlo.";
     }
 
     function rejectSession() {
-      closeSection("El servidor no aceptó tu sesión", "Cierra sesión y vuelve a entrar." + doubt());
+      closeSection("El servidor no aceptó tu sesión", "Cerrá sesión y volvé a entrar." + doubt());
     }
 
     // A write was refused: what the account may still do is asked again, and the actions it lost go.
@@ -986,7 +990,7 @@
         say(resultMessage, message, true);
         return false;
       };
-      if (answer.kind === "unsent") return fail("No se envió nada. Vuelve a intentarlo.");
+      if (answer.kind === "unsent") return fail("No se envió nada. Volvé a intentarlo.");
       if (answer.status === 401) return rejectSession(), false;
       if (answer.status === 403) {
         await refused(resultMessage, "El servidor rechazó el guardado: tu cuenta no puede guardar resultados.");
@@ -1000,13 +1004,13 @@
         say(resultState, "Hay que volver a cargar el resultado antes de guardar.", true);
         return fail(
           (answer.status === 409 ? "No se guardó: el resultado cambió mientras lo editabas." : "No se pudo confirmar si el borrador se guardó.") +
-            " Lo que escribiste sigue en pantalla. Usa «Volver a cargar»."
+            " Lo que escribiste sigue en pantalla. Usá «Volver a cargar»."
         );
       }
-      if (!(await loadResult(true))) return fail("El borrador se guardó, pero no se pudo leer de vuelta. Usa «Volver a cargar».");
+      if (!(await loadResult(true))) return fail("El borrador se guardó, pero no se pudo leer de vuelta. Usá «Volver a cargar».");
       if (!result.draft || result.draft.digest !== saved.contentDigest) {
         fillForm(result.draft || result.finalized);
-        return fail("El borrador cambió después de guardarlo. Revisa lo que aparece antes de finalizar.");
+        return fail("El borrador cambió después de guardarlo. Revisá lo que aparece antes de finalizar.");
       }
       say(resultMessage, "Borrador guardado. Todavía no está finalizado.");
       return true;
@@ -1047,7 +1051,7 @@
       const correction = !!result.finalized;
       const reason = reasonInput.value.replace(/\s+/g, " ").trim();
       if (correction && !reason) {
-        say(resultMessage, "Una corrección necesita un motivo. Escríbelo y vuelve a finalizar.", true);
+        say(resultMessage, "Una corrección necesita un motivo. Escribilo y volvé a finalizar.", true);
         return reasonInput.focus();
       }
       writeOnce(async () => {
@@ -1075,7 +1079,7 @@
         });
         if (answer === STALE) return;
         sending = "";
-        if (answer.kind === "unsent") return say(resultMessage, "No se envió nada. Vuelve a intentarlo.", true);
+        if (answer.kind === "unsent") return say(resultMessage, "No se envió nada. Volvé a intentarlo.", true);
         if (answer.status === 401) return rejectSession();
         if (answer.status === 403) return refused(resultMessage, "El servidor rechazó la finalización: tu cuenta no puede finalizar resultados.");
         const confirmed = answer.status === 200 && isRecord(answer.body) && isRecord(answer.body.result) &&
@@ -1092,7 +1096,7 @@
         unsettled.set(current.id, { resultId: draft.id, label });
         say(
           resultMessage,
-          "No se sabe si quedó finalizado " + scoreline(current, draft) + ". No lo vuelvas a escribir: usa «Comprobar estado».",
+          "No se sabe si quedó finalizado " + scoreline(current, draft) + ". No lo volvás a escribir: usá «Comprobar estado».",
           true
         );
       });
@@ -1108,7 +1112,7 @@
           reasonInput.value = "";
           return say(resultMessage, "Comprobado: el resultado sí quedó finalizado.");
         }
-        say(resultMessage, "Al comprobar, el servidor todavía no lo muestra finalizado. Puedes volver a finalizar: el mismo resultado no se cuenta dos veces.", true);
+        say(resultMessage, "Al comprobar, el servidor todavía no lo muestra finalizado. Podés volver a finalizar: el mismo resultado no se cuenta dos veces.", true);
       });
     }
 
@@ -1126,7 +1130,7 @@
       say(winnersStatus, "Cargando ganadores…");
       if (!(await loadVenues()) || outdated()) return false;
       if (!venues) {
-        say(winnersStatus, "No se pudieron cargar los ganadores. Usa «Actualizar ganadores».", true);
+        say(winnersStatus, "No se pudieron cargar los ganadores. Usá «Actualizar ganadores».", true);
         paint();
         return false;
       }
@@ -1140,7 +1144,7 @@
         });
         if (rows === "gone" || outdated()) return false;
         if (!rows) {
-          say(winnersStatus, "No se pudieron cargar los ganadores. Usa «Actualizar ganadores».", true);
+          say(winnersStatus, "No se pudieron cargar los ganadores. Usá «Actualizar ganadores».", true);
           paint();
           return false;
         }
@@ -1215,7 +1219,7 @@
         await navigator.clipboard.writeText(value);
         if (mine === epoch) say(winnersMessage, done);
       } catch (error) {
-        if (mine === epoch) say(winnersMessage, "No se pudo copiar. Selecciona el correo y cópialo a mano.", true);
+        if (mine === epoch) say(winnersMessage, "No se pudo copiar. Seleccioná el correo y copialo a mano.", true);
       }
     }
 
@@ -1223,7 +1227,7 @@
       if (writing || !canFinalize || statusOfPrize(q) !== "pending") return;
       const id = q.prizeQualificationId;
       const what = prizeName(q) + " para " + winnerName(q);
-      if (!window.confirm("¿Marcar como entregado?\n\nPremio: " + prizeName(q) + "\nGanador: " + winnerName(q) + (emailOf(q) ? "\nCorreo: " + emailOf(q) : "") + "\n\nEntrégalo solo cuando esta pantalla confirme que quedó registrado.")) return;
+      if (!window.confirm("¿Marcar como entregado?\n\nPremio: " + prizeName(q) + "\nGanador: " + winnerName(q) + (emailOf(q) ? "\nCorreo: " + emailOf(q) : "") + "\n\nEntregalo solo cuando esta pantalla confirme que quedó registrado.")) return;
       writeOnce(async () => {
         const label = "la entrega de " + what;
         say(winnersMessage, "Registrando la entrega…");
@@ -1233,7 +1237,7 @@
         });
         if (answer === STALE) return;
         sending = "";
-        if (answer.kind === "unsent") return say(winnersMessage, "No se envió nada. Vuelve a intentarlo.", true);
+        if (answer.kind === "unsent") return say(winnersMessage, "No se envió nada. Volvé a intentarlo.", true);
         if (answer.status === 401) return rejectSession();
         if (answer.status === 403) return refused(winnersMessage, "El servidor rechazó la entrega: tu cuenta no puede registrar entregas.");
         const done = answer.status === 200 && isRecord(answer.body) && isRecord(answer.body.result) &&
@@ -1243,16 +1247,16 @@
         if (done) {
           await loadWinners();
           return done.alreadyRedeemed
-            ? say(winnersMessage, "Ya figuraba como entregado antes: " + what + ". Confirma con tu equipo antes de entregar nada.", true)
-            : say(winnersMessage, "Entrega registrada: " + what + ". Ya puedes entregarlo.");
+            ? say(winnersMessage, "Ya figuraba como entregado antes: " + what + ". Confirmá con tu equipo antes de entregar nada.", true)
+            : say(winnersMessage, "Entrega registrada: " + what + ". Ya podés entregarlo.");
         }
         if (answer.kind === "answer" && answer.status >= 400 && answer.status < 500 && answer.status !== 408) {
           await loadWinners();
-          return say(winnersMessage, "No se registró. No lo entregues." + serverSays(answer), true);
+          return say(winnersMessage, "No se registró. No lo entregués." + serverSays(answer), true);
         }
         doubtfulPrizes.set(id, { label });
         paintWinners();
-        say(winnersMessage, "No se sabe si quedó registrada la entrega de " + what + ". No lo entregues: usa «Comprobar estado».", true);
+        say(winnersMessage, "No se sabe si quedó registrada la entrega de " + what + ". No lo entregués: usá «Comprobar estado».", true);
       });
     }
 
@@ -1261,7 +1265,7 @@
       if (writing || !canFinalize || statusOfPrize(q) !== "held") return;
       const id = q.prizeQualificationId;
       const what = prizeName(q) + " para " + winnerName(q);
-      const typed = window.prompt("Liberar " + what + "\n\nYa se había entregado un premio antes de corregir el resultado. Confirma con el comercio qué se entregó y escribe el motivo:");
+      const typed = window.prompt("Liberar " + what + "\n\nYa se había entregado un premio antes de corregir el resultado. Confirmá con el comercio qué se entregó y escribí el motivo:");
       const reason = typeof typed === "string" ? typed.replace(/\s+/g, " ").trim() : "";
       if (!reason) return say(winnersMessage, "No se liberó nada: hace falta escribir el motivo.", true);
       writeOnce(async () => {
@@ -1269,13 +1273,13 @@
         const path = "/api/gaming/predictions/admin/qualifications/" + encodeURIComponent(id) + "/release-hold";
         const answer = await postAs(userId, path, { reason }, mine, () => canFinalize);
         if (answer === STALE) return;
-        if (answer.kind === "unsent") return say(winnersMessage, "No se envió nada. Vuelve a intentarlo.", true);
+        if (answer.kind === "unsent") return say(winnersMessage, "No se envió nada. Volvé a intentarlo.", true);
         if (answer.status === 401) return rejectSession();
         if (answer.status === 403) return refused(winnersMessage, "El servidor rechazó la liberación: tu cuenta no puede hacerlo.");
         const done = answer.status === 200 && isRecord(answer.body) && isRecord(answer.body.result) && answer.body.result.prizeQualificationId === id;
         await loadWinners();
         if (done) return say(winnersMessage, "Liberado: " + what + ". Todavía no se entregó nada.");
-        say(winnersMessage, "No se pudo confirmar la liberación. Revisa la lista antes de entregar." + serverSays(answer), true);
+        say(winnersMessage, "No se pudo confirmar la liberación. Revisá la lista antes de entregar." + serverSays(answer), true);
       });
     }
 
@@ -1283,14 +1287,14 @@
       if (writing) return;
       const id = q.prizeQualificationId;
       writeOnce(async () => {
-        if (!(await loadWinners())) return say(winnersMessage, "No se pudo comprobar. No lo entregues.", true);
+        if (!(await loadWinners())) return say(winnersMessage, "No se pudo comprobar. No lo entregués.", true);
         const found = winners.find((entry) => entry.prizeQualificationId === id);
-        if (!found) return say(winnersMessage, "Ese premio ya no aparece en la lista. No lo entregues.", true);
+        if (!found) return say(winnersMessage, "Ese premio ya no aparece en la lista. No lo entregués.", true);
         const status = statusOfPrize(found);
         doubtfulPrizes.delete(id);
         paintWinners();
-        if (status === "redeemed") return say(winnersMessage, "Figura como entregado. Confirma con tu equipo si ya se entregó antes de dar nada.", true);
-        if (status === "pending") return say(winnersMessage, "Al comprobar, no figura como entregado. Puedes volver a marcarlo: el servidor lo registra una sola vez.", true);
+        if (status === "redeemed") return say(winnersMessage, "Figura como entregado. Confirmá con tu equipo si ya se entregó antes de dar nada.", true);
+        if (status === "pending") return say(winnersMessage, "Al comprobar, no figura como entregado. Podés volver a marcarlo: el servidor lo registra una sola vez.", true);
         say(winnersMessage, "Ese premio ya no está disponible para entregar.", true);
       });
     }
@@ -1311,7 +1315,7 @@
     const refreshHosts = button("Actualizar", "btn-hosts-refresh");
     hostsBox.append(
       node("h2", "Solicitudes de anfitrión", { id: "hosts-title" }),
-      node("p", "Personas que piden organizar torneos. Al aprobar reciben el permiso que pidieron (virtual o presencial); luego puedes quitarles el acceso.", { class: "muted" }),
+      node("p", "Personas que piden organizar torneos. Al aprobar reciben el permiso que pidieron (virtual o presencial); luego podés quitarles el acceso.", { class: "muted" }),
       row(...hostViews.values(), refreshHosts),
       hostsStatus,
       hostsMessage,
@@ -1343,7 +1347,7 @@
             ? "Tu cuenta no tiene el permiso para revisar solicitudes de anfitrión."
             : answer.status === 503
               ? "La inscripción de anfitriones todavía no está abierta en este servidor."
-              : "No se pudieron cargar las solicitudes. Usa «Actualizar».",
+              : "No se pudieron cargar las solicitudes. Usá «Actualizar».",
           true
         );
         return false;
@@ -1413,7 +1417,7 @@
         confirm.addEventListener("click", () => {
           const reason = input.value.replace(/\s+/g, " ").trim();
           if (!reason) {
-            say(hostsMessage, "Escribe el motivo. Solo lo ve el equipo interno.", true);
+            say(hostsMessage, "Escribí el motivo. Solo lo ve el equipo interno.", true);
             return input.focus();
           }
           send(reason);
@@ -1447,15 +1451,15 @@
         });
         if (answer === STALE) return;
         sending = "";
-        if (answer.kind === "unsent") return say(hostsMessage, "No se envió nada. Vuelve a intentarlo.", true);
+        if (answer.kind === "unsent") return say(hostsMessage, "No se envió nada. Volvé a intentarlo.", true);
         if (answer.status === 401) return rejectSession();
-        if (answer.status === 403) return say(hostsMessage, "El servidor no permitió la decisión con tu cuenta (no puedes decidir tu propia solicitud).", true);
-        if (answer.status === 400) return say(hostsMessage, "No se guardó: revisa el motivo.", true);
+        if (answer.status === 403) return say(hostsMessage, "El servidor no permitió la decisión con tu cuenta (no podés decidir tu propia solicitud).", true);
+        if (answer.status === 400) return say(hostsMessage, "No se guardó: revisá el motivo.", true);
         // Whatever else happened, the list is read again so that what is on screen is what the server holds.
         await loadHosts();
         if (answer.status === 200) return say(hostsMessage, done);
         if (answer.status === 404 || answer.status === 409) return say(hostsMessage, "No se guardó: la solicitud había cambiado. Arriba está como quedó.", true);
-        say(hostsMessage, "No se pudo confirmar " + label + ". Mira cómo aparece arriba antes de repetirlo.", true);
+        say(hostsMessage, "No se pudo confirmar " + label + ". Mirá cómo aparece arriba antes de repetirlo.", true);
       });
     }
 
@@ -1549,7 +1553,7 @@
     } else {
       showGate(
         "No se pudo confirmar el cierre de sesión",
-        "El portal queda cerrado, pero la sesión puede seguir abierta en este navegador. Usa «Reintentar cierre de sesión»."
+        "El portal queda cerrado, pero la sesión puede seguir abierta en este navegador. Usá «Reintentar cierre de sesión»."
       );
     }
     paintSignOut();
@@ -1625,6 +1629,7 @@
       return;
     }
     auth.attachSignInButton(byId("btn-signin"), byId("signin-status"), { accountEntry: "login-only" });
+    byId("btn-gate-signin").addEventListener("click", () => auth.openSignIn({ mode: "login" }));
     try {
       await bounded(Promise.all([auth.onIdentityReset(onIdentityReset), auth.onIdentityChange(serve)]));
     } catch (error) {

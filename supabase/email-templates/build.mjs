@@ -1,19 +1,22 @@
 #!/usr/bin/env node
 // Builds the URBANO Gaming authentication email templates from one skeleton, so the
-// messages can only differ in their words (same code, same layout; the password one has no link).
+// messages can only differ in their words (same code, same layout).
 //
 //   node supabase/email-templates/build.mjs            write the committed files here
 //   node supabase/email-templates/build.mjs --check    fail if the committed files are stale
 //   node supabase/email-templates/build.mjs --register=tu --out=<dir>
 //                                                      write the tú variant elsewhere (the default is voseo)
 //
+// Layout (Founder, 2026-12-31): ivory page, white card, the logo, one short
+// sentence, the code large and spaced in a dark box, when it expires, what to do if it was not asked for, and «Built by
+// TecnoMovi». The logo sits on a carbón band because its letters are ivory. No message has a link: the app asks for the
+// code on its own screen.
+//
 // Output per template: <name>.html (the Supabase template body), <name>.txt (plain-text
 // equivalent), and subjects.json. Supabase Go-template variables are left in place:
 //   {{ .Token }}            the one-time code, any length the project issues
-//   {{ .ConfirmationURL }}  the alternate access link (same token as the code)
 //   {{ .SiteURL }}          the project's Auth site URL, used to address the logo
-//   {{ .Email }}            the recipient address
-// No code length is written anywhere: the project decides it (8 digits in Production).
+// No code length is written anywhere: the project decides it (the Founder's rule is 6 digits, set in the Supabase dashboard).
 
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -21,28 +24,33 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-// Brandbook v2.0 palette (carbón / marfil / dorado) plus the app's card tokens. Gold is
-// used for the single accent rule only, never for letters. Purple appears only on the
-// small GAMING context tag, as the live app header does (#B57CFF text, #7C3AED border).
+// Brandbook v2.0 palette (carbón / marfil / dorado) on a light page. Gold is used for the
+// single accent rule only, never for letters. Purple appears only on the small GAMING
+// context tag, as the live app header does (#B57CFF text, #7C3AED border).
 const C = {
   carbon: "#0A0A0A",
-  card: "#161616",
-  line: "#2A2A2A",
   ivory: "#F5F1E8",
-  muted: "#BDB7AC",
-  faint: "#9B9689",
+  white: "#FFFFFF",
+  line: "#E7E2D6",
+  muted: "#5C5850",
+  faint: "#6F6A61",
   gold: "#D4AF37",
   purple: "#7C3AED",
   purpleSoft: "#B57CFF",
   purpleTint: "#1B1530",
 };
 const FONT = "Montserrat,'Segoe UI','Helvetica Neue',Helvetica,Arial,sans-serif";
+// Some mail apps' dark mode repaints flat colours and letters but leaves background images alone. The logo is an image, so
+// its band gets a one-colour gradient and stays dark under the ivory letters. The code box must NOT: an app that keeps the
+// background but repaints the letters would leave dark digits on a dark box. With a flat colour both are repainted together.
+const DARK = `background-color:${C.carbon};background-image:linear-gradient(${C.carbon},${C.carbon});`;
 
-// Where the logo is expected. {{ .SiteURL }} resolves per environment (the rehearsal's
-// local site in the rehearsal, the Production site URL in Production). The PNG must be
-// published at this path by a deployment; it is NOT published by this change.
+// Where the logo is expected. {{ .SiteURL }} resolves per environment (the rehearsal's local site in the rehearsal, the
+// Production site URL in Production). The app publishes the PNG at this path, under public/email/.
 export const LOGO_PATH = "/email/urbano-lockup-email.png";
 const LOGO_SRC = "{{ .SiteURL }}" + LOGO_PATH;
+// Invisible characters after the preview line, so the inbox list does not run on into the body (and into the code).
+const INBOX_FILLER = "&#847;&zwnj;&nbsp;".repeat(90);
 
 // Spanish. The controlling Brandbook (v2.0, "premium, corto, en voseo") sets the voice, so the
 // default register is voseo, used throughout (the Founder confirmed that an earlier example
@@ -54,20 +62,16 @@ export const DEFAULT_REGISTER = "voseo";
 const pick = (reg, pair) => (typeof pair === "string" ? pair : pair[reg === "voseo" ? 1 : 0]);
 
 const SHARED = {
-  linkIntro: ["¿Prefieres usar un enlace?", "¿Preferís usar un enlace?"],
   expiry: [
-    "El código y el enlace vencen en 1 hora y solo se pueden usar una vez. Si pides otro código, el anterior deja de funcionar.",
-    "El código y el enlace vencen en 1 hora y solo se pueden usar una vez. Si pedís otro código, el anterior deja de funcionar.",
+    "El código vence en 1 hora y solo se puede usar una vez. Si pides otro código, el anterior deja de funcionar.",
+    "El código vence en 1 hora y solo se puede usar una vez. Si pedís otro código, el anterior deja de funcionar.",
   ],
   share: [
     "Nunca compartas este código con nadie. El equipo de URBANO no te lo pedirá.",
     "Nunca compartás este código con nadie. El equipo de URBANO no te lo pedirá.",
   ],
   ignore: ["Si no lo solicitaste, puedes ignorar este correo.", "Si no lo solicitaste, podés ignorar este correo."],
-  footerBrand: "URBANO Gaming · Una experiencia URBANO",
-  tagline: "ACCESS | EXPERIENCES | COMMUNITY",
-  powered: "Powered by TecnoMovi",
-  sentTo: ["Enviado a {{ .Email }}. Mensaje automático de seguridad: no respondas a este correo.", "Enviado a {{ .Email }}. Mensaje automático de seguridad: no respondás a este correo."],
+  builtBy: "Built by TecnoMovi",
   logoAlt: "URBANO",
   tag: "GAMING",
 };
@@ -78,76 +82,40 @@ export const TEMPLATES = {
     supabaseName: "Confirm sign up",
     subject: "Tu código de verificación · URBANO Gaming",
     preheader: ["Gracias por iniciar tu registro. Usa este código para verificar tu correo.", "Gracias por iniciar tu registro. Usá este código para verificar tu correo."],
-    eyebrow: "Verificación de correo",
-    heading: "Te damos la bienvenida a URBANO Gaming",
-    lead: "Gracias por iniciar tu registro. Tu correo aún no está verificado: quedará verificado al ingresar el código o usar el enlace.",
+    sentence: [
+      "Gracias por iniciar tu registro. Ingresa este código en URBANO Gaming para verificar tu correo.",
+      "Gracias por iniciar tu registro. Ingresá este código en URBANO Gaming para verificar tu correo.",
+    ],
     codeLabel: "Código de verificación",
-    instruction: ["Ingresa este código en la pantalla de URBANO Gaming donde iniciaste tu registro.", "Ingresá este código en la pantalla de URBANO Gaming donde iniciaste tu registro."],
-    button: "Verificar con este enlace",
   },
-  // Supabase "Magic Link": an address that already has an account asking for a code.
+  // Supabase "Magic Link": an address that already has an account asking for a code. That is signing in by code AND the
+  // app's «Verificá tu correo» (quick registration creates the account already confirmed), so the words fit both.
   magic_link: {
     supabaseName: "Magic Link",
-    subject: "Tu código de acceso · URBANO Gaming",
-    preheader: ["Usa este código para entrar a tu cuenta de URBANO Gaming.", "Usá este código para entrar a tu cuenta de URBANO Gaming."],
-    eyebrow: "Acceso a tu cuenta",
-    heading: "Tu código de acceso",
-    lead: "Se solicitó un código para entrar a tu cuenta de URBANO Gaming.",
-    codeLabel: "Código de acceso",
-    instruction: ["Ingresa este código en la pantalla donde pediste el acceso.", "Ingresá este código en la pantalla donde pediste el acceso."],
-    button: "Entrar con este enlace",
+    subject: "Tu código · URBANO Gaming",
+    preheader: ["Usa este código para confirmar que eres tú en URBANO Gaming.", "Usá este código para confirmar que sos vos en URBANO Gaming."],
+    sentence: ["Ingresa este código en URBANO Gaming para confirmar que eres tú.", "Ingresá este código en URBANO Gaming para confirmar que sos vos."],
+    codeLabel: "Tu código",
   },
-  // Supabase "Reset Password": someone asked for a new password. The code and no link: the app asks for the code on its own
-  // screen (verifyOtp, type "recovery") and is not built to receive a recovery link.
+  // Supabase "Reset Password": someone asked for a new password (verifyOtp, type "recovery", on the app's own screen).
   recovery: {
     supabaseName: "Reset Password",
     subject: "Tu código para la contraseña · URBANO Gaming",
     preheader: ["Usa este código para crear tu contraseña nueva.", "Usá este código para crear tu contraseña nueva."],
-    eyebrow: "Tu contraseña",
-    heading: "Código para tu contraseña nueva",
-    lead: "Se solicitó un código para crear una contraseña nueva en tu cuenta de URBANO Gaming.",
+    sentence: ["Ingresa este código en URBANO Gaming para crear tu contraseña nueva.", "Ingresá este código en URBANO Gaming para crear tu contraseña nueva."],
     codeLabel: "Código de contraseña",
-    instruction: ["Ingresa este código en la pantalla donde pediste la contraseña nueva.", "Ingresá este código en la pantalla donde pediste la contraseña nueva."],
-    button: null,
-    expiry: [
-      "El código vence en 1 hora y solo se puede usar una vez. Si pides otro código, el anterior deja de funcionar.",
-      "El código vence en 1 hora y solo se puede usar una vez. Si pedís otro código, el anterior deja de funcionar.",
-    ],
     note: "Tu cuenta sigue igual.",
   },
 };
 
 const text = (reg, v) => pick(reg, v);
 
-const para = (content, extra = "") =>
-  `<p style="margin:0 0 14px 0;font-family:${FONT};font-size:16px;line-height:24px;color:${C.ivory};${extra}">${content}</p>`;
-
-// The alternate way in, under the code. Empty for a message without a link.
-export function linkSection(name, reg = DEFAULT_REGISTER) {
-  const t = TEMPLATES[name];
-  if (!t.button) return "";
-  const s = (k) => text(reg, SHARED[k]);
-  const p = (k) => text(reg, t[k]);
-  return `    <tr><td class="px" style="padding:24px 32px 0 32px;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="1" bgcolor="${C.line}" style="height:1px;line-height:1px;font-size:1px;background-color:${C.line};">&nbsp;</td></tr></table>
-    </td></tr>
-    <tr><td class="px" style="padding:20px 32px 0 32px;">
-      ${para(s("linkIntro"), "margin-bottom:10px;")}
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="center" style="border:1px solid ${C.ivory};border-radius:8px;">
-          <a href="{{ .ConfirmationURL }}" style="display:inline-block;padding:12px 22px;font-family:${FONT};font-size:14px;line-height:20px;font-weight:700;color:${C.ivory};text-decoration:none;">${p("button")}</a>
-        </td>
-      </tr></table>
-    </td></tr>
-`;
-}
-
 function renderHtml(name, reg) {
   const t = TEMPLATES[name];
   const s = (k) => text(reg, SHARED[k]);
   const p = (k) => text(reg, t[k]);
   const small = (content) =>
-    `<p style="margin:0 0 8px 0;font-family:${FONT};font-size:14px;line-height:21px;color:${C.muted};">${content}</p>`;
+    `<p style="margin:0 0 8px 0;font-family:${FONT};font-size:13px;line-height:20px;text-align:center;color:${C.muted};">${content}</p>`;
 
   return `<!DOCTYPE html>
 <html lang="es">
@@ -157,8 +125,8 @@ function renderHtml(name, reg) {
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="x-apple-disable-message-reformatting">
 <meta name="format-detection" content="telephone=no, date=no, address=no, email=no, url=no">
-<meta name="color-scheme" content="dark">
-<meta name="supported-color-schemes" content="dark">
+<meta name="color-scheme" content="light">
+<meta name="supported-color-schemes" content="light">
 <title>${t.subject}</title>
 <style type="text/css">
   body, table, td, a { -webkit-text-size-adjust:100%; -ms-text-size-adjust:100%; }
@@ -169,50 +137,42 @@ function renderHtml(name, reg) {
   .code { -webkit-user-select:all; -moz-user-select:all; user-select:all; }
   @media only screen and (max-width: 480px) {
     .px { padding-left:20px !important; padding-right:20px !important; }
-    .h1 { font-size:24px !important; line-height:30px !important; }
-    .code { font-size:28px !important; letter-spacing:4px !important; }
+    .code { font-size:30px !important; letter-spacing:6px !important; }
   }
 </style>
 </head>
-<body id="body" style="margin:0;padding:0;width:100%;background-color:${C.carbon};">
-<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${C.carbon};opacity:0;">${p("preheader")}&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;&#847;&zwnj;&nbsp;</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.carbon}" style="background-color:${C.carbon};">
-<tr><td align="center" style="padding:24px 12px;">
-  <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.card}" style="width:100%;max-width:560px;background-color:${C.card};border:1px solid ${C.line};border-radius:14px;">
-    <tr><td class="px" style="padding:28px 32px 8px 32px;">
-      <img src="${LOGO_SRC}" width="200" height="51" alt="${s("logoAlt")}" style="display:block;width:200px;height:auto;border:0;font-family:${FONT};font-size:24px;line-height:30px;font-weight:700;letter-spacing:3px;color:${C.ivory};">
-      <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-top:12px;"><tr>
+<body id="body" style="margin:0;padding:0;width:100%;background-color:${C.ivory};">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${C.ivory};opacity:0;">${p("preheader")}${INBOX_FILLER}</div>
+<table role="presentation" lang="es" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.ivory}" style="background-color:${C.ivory};">
+<tr><td align="center" style="padding:28px 12px;">
+  <table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.white}" style="width:100%;max-width:480px;background-color:${C.white};border-radius:18px;">
+    <tr><td align="center" bgcolor="${C.carbon}" style="${DARK}border-radius:18px 18px 0 0;padding:26px 24px 20px 24px;">
+      <img src="${LOGO_SRC}" width="200" height="51" alt="${s("logoAlt")}" style="display:block;width:200px;height:auto;margin:0 auto;border:0;font-family:${FONT};font-size:24px;line-height:30px;font-weight:700;letter-spacing:3px;color:${C.ivory};">
+      <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:12px auto 0 auto;"><tr>
         <td bgcolor="${C.purpleTint}" style="background-color:${C.purpleTint};border:1px solid ${C.purple};border-radius:999px;padding:4px 10px;font-family:${FONT};font-size:11px;line-height:14px;font-weight:700;letter-spacing:1.5px;color:${C.purpleSoft};">${s("tag")}</td>
       </tr></table>
     </td></tr>
-    <tr><td class="px" style="padding:20px 32px 0 32px;">
-      <table role="presentation" width="40" cellpadding="0" cellspacing="0" border="0"><tr><td height="2" bgcolor="${C.gold}" style="height:2px;line-height:2px;font-size:2px;background-color:${C.gold};">&nbsp;</td></tr></table>
+    <tr><td height="3" bgcolor="${C.gold}" style="height:3px;line-height:3px;font-size:3px;background-color:${C.gold};">&nbsp;</td></tr>
+    <tr><td class="px" align="center" style="padding:28px 32px 0 32px;">
+      <p style="margin:0;font-family:${FONT};font-size:17px;line-height:26px;text-align:center;color:${C.carbon};">${p("sentence")}</p>
     </td></tr>
-    <tr><td class="px" style="padding:20px 32px 0 32px;">
-      <p style="margin:0 0 8px 0;font-family:${FONT};font-size:12px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.muted};">${p("eyebrow")}</p>
-      <h1 class="h1" style="margin:0 0 14px 0;font-family:${FONT};font-size:26px;line-height:32px;font-weight:700;color:${C.ivory};">${p("heading")}</h1>
-      ${para(p("lead"))}
-    </td></tr>
-    <tr><td class="px" style="padding:6px 32px 0 32px;">
-      <p style="margin:0 0 8px 0;font-family:${FONT};font-size:12px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:${C.muted};">${p("codeLabel")}</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td align="center" bgcolor="${C.ivory}" style="background-color:${C.ivory};border-radius:10px;padding:16px 12px;">
-          <div class="code" style="font-family:${FONT};font-size:32px;line-height:40px;font-weight:700;letter-spacing:6px;color:${C.carbon};white-space:nowrap;">{{ .Token }}</div>
+    <tr><td class="px" align="center" style="padding:20px 32px 0 32px;">
+      <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;"><tr>
+        <td align="center" bgcolor="${C.carbon}" style="background-color:${C.carbon};border-radius:12px;padding:16px 16px 16px 24px;">
+          <div class="code" style="font-family:${FONT};font-size:34px;line-height:42px;font-weight:700;letter-spacing:8px;color:${C.ivory};white-space:nowrap;">{{ .Token }}</div>
         </td>
       </tr></table>
-      <p style="margin:14px 0 0 0;font-family:${FONT};font-size:16px;line-height:24px;color:${C.ivory};">${p("instruction")}</p>
     </td></tr>
-${linkSection(name, reg)}    <tr><td class="px" style="padding:24px 32px 0 32px;">
-      ${small(text(reg, t.expiry ?? SHARED.expiry))}
+    <tr><td class="px" align="center" style="padding:22px 32px 10px 32px;">
+      ${small(s("expiry"))}
       ${small(s("share"))}
       ${small(t.note ? `${s("ignore")} ${t.note}` : s("ignore"))}
     </td></tr>
-    <tr><td class="px" style="padding:20px 32px 28px 32px;">
+    <tr><td class="px" style="padding:0 32px;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td height="1" bgcolor="${C.line}" style="height:1px;line-height:1px;font-size:1px;background-color:${C.line};">&nbsp;</td></tr></table>
-      <p style="margin:16px 0 4px 0;font-family:${FONT};font-size:12px;line-height:18px;color:${C.faint};">${s("footerBrand")}</p>
-      <p style="margin:0 0 4px 0;font-family:${FONT};font-size:11px;line-height:16px;letter-spacing:1.5px;color:${C.faint};">${s("tagline")}</p>
-      <p style="margin:0 0 10px 0;font-family:${FONT};font-size:11px;line-height:16px;color:${C.faint};">${s("powered")}</p>
-      <p style="margin:0;font-family:${FONT};font-size:11px;line-height:16px;color:${C.faint};">${s("sentTo")}</p>
+    </td></tr>
+    <tr><td class="px" align="center" style="padding:16px 32px 22px 32px;">
+      <p style="margin:0;font-family:${FONT};font-size:11px;line-height:16px;font-weight:700;letter-spacing:2px;text-transform:uppercase;text-align:center;color:${C.faint};">${s("builtBy")}</p>
     </td></tr>
   </table>
 </td></tr>
@@ -228,23 +188,16 @@ function renderText(name, reg) {
   const p = (k) => text(reg, t[k]);
   return `URBANO GAMING
 
-${p("heading")}
-
-${p("lead")}
+${p("sentence")}
 
 ${p("codeLabel").toUpperCase()}: {{ .Token }}
 
-${p("instruction")}
-${t.button ? `\n${s("linkIntro")}\n${p("button")}: {{ .ConfirmationURL }}\n` : ""}
-- ${text(reg, t.expiry ?? SHARED.expiry)}
+- ${s("expiry")}
 - ${s("share")}
 - ${t.note ? `${s("ignore")} ${t.note}` : s("ignore")}
 
 --
-${s("footerBrand")}
-${s("tagline")}
-${s("powered")}
-${s("sentTo")}
+${s("builtBy")}
 `;
 }
 

@@ -96,6 +96,7 @@
   .msg.success { color: var(--good); }
   .how-steps { margin: 0; padding-left: 20px; line-height: 1.7; }
   .empty-state { text-align: center; color: var(--muted); padding: 40px 20px; font-size: 16px; }
+  .empty-state .btn-primary { display: block; max-width: 320px; margin: 16px auto 0; }
   .record-row { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   .record-row:last-child { border-bottom: none; }
   .invite-link-box { width: 100%; font-size: 13px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-card); color: var(--muted); word-break: break-all; user-select: all; }
@@ -157,7 +158,7 @@
 </div>
 <p class="signin-status" id="signin-status"></p>
 
-<a class="back-link" href="/">← Back to URBANO Gaming</a>
+<a class="back-link" href="/">← Back to home</a>
 
 <div class="content" id="content">
   <div class="empty-state">Loading Competitions…</div>
@@ -534,9 +535,50 @@ function buildHubFilters(section) {
       section.setAttribute("data-chosen", filter);
       for (const other of bar.querySelectorAll("[data-filter]")) other.setAttribute("aria-pressed", other === chip ? "true" : "false");
       for (const card of section.querySelectorAll("[data-type]")) card.hidden = filter !== "ALL" && card.getAttribute("data-type") !== filter;
+      showFilterNote(section);
     });
   }
   return bar;
+}
+
+/** A filter that leaves no card says so instead of leaving a blank list. That there is no FIFA one is known only once FIFA's cards have been read. */
+function showFilterNote(section) {
+  const chosen = section.getAttribute("data-chosen");
+  const fifaRead = !!section.querySelector("[data-fifa-open][data-read]");
+  for (const note of section.querySelectorAll("[data-none-of]")) {
+    const type = note.getAttribute("data-none-of");
+    // With nothing of either kind, «There are no tournaments available yet» is already on the screen.
+    note.hidden = type !== chosen || (type === "FIFA" && !fifaRead) || !!section.querySelector(`[data-none], [data-type="${type}"]`);
+  }
+}
+
+/** One soccer tournament of the list; a tap opens it. */
+function buildSoccerRow(c) {
+  const row = el(`<button type="button" class="team-row tournament-card" data-type="SOCCER">
+    <span><span class="competition-name"></span><span class="tournament-kind">Soccer · played in teams</span></span>
+    <span class="status-pill ${c.state === "COMPLETE" ? "good" : ""}">${humanizeState("competition", c.state)}</span>
+  </button>`);
+  row.querySelector(".competition-name").textContent = c.name;
+  if (c.startsAt && c.state !== "COMPLETE" && c.state !== "CANCELLED_WITHOUT_CHAMPION") {
+    const starts = el(`<span class="tournament-kind"></span>`);
+    starts.textContent = say("Starts") + ": " + new Date(c.startsAt).toLocaleString(document.documentElement.lang === "en" ? "en-US" : "es-HN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+    row.querySelector(".competition-name").parentNode.appendChild(starts);
+  }
+  row.addEventListener("click", () => openListedCompetition(c));
+  return row;
+}
+
+/**
+ * The list response already carries both the real id (for the existing, unchanged detail fetch) and this competition's own
+ * public_code (for the URL/any later invitation) — no /resolve round trip is needed for an already-authenticated tap.
+ */
+function openListedCompetition(c) {
+  currentCompetitionId = c.competitionId;
+  currentCompetitionCode = c.publicCode;
+  currentTeamId = null;
+  currentTeamCode = null;
+  setIntentInUrl(c.publicCode, null);
+  renderApp();
 }
 
 async function renderCompetitionList() {
@@ -565,10 +607,30 @@ async function renderCompetitionList() {
   const mine = buildHubSection("mis");
   mine.appendChild(el(`<h2>My competitions</h2>`));
   mine.appendChild(el(`<div data-fifa-mine></div>`));
-  mine.appendChild(el(`<p class="msg">Your soccer tournaments are in My team.</p>`));
-  const toTeam = el(`<button type="button" class="btn-secondary">My team</button>`);
-  toTeam.addEventListener("click", () => openHubView("equipo"));
-  mine.appendChild(toTeam);
+  // Soccer: the list says who organizes each tournament, and the team surface says where this member holds a roster place (`placed`) or leads a team that
+  // entered (`entered`), from its own reads. No read says more than that: the line below says where to open the rest.
+  const soccerMine = el(`<div data-soccer-mine></div>`);
+  mine.appendChild(soccerMine);
+  const viewer = shownFor;
+  const showSoccerMine = (placed, entered) => {
+    soccerMine.replaceChildren();
+    for (const c of competitions) {
+      const note = typeof viewer === "string" && c.organizerGamingMemberId === viewer ? el(`<span class="tournament-kind">You organize it</span>`)
+        : placed.indexOf(c.competitionId) !== -1 ? el(`<span class="tournament-kind">You have a roster place</span>`)
+        : entered.indexOf(c.competitionId) !== -1 ? el(`<span class="tournament-kind">Your team entered it</span>`)
+        // A team joined or proposed inside the tournament itself: the list says so (accepted ones only).
+        : c.myTeamPlace === true ? el(`<span class="tournament-kind">You are on a team</span>`) : null;
+      if (!note) continue;
+      const row = buildSoccerRow(c);
+      row.querySelector(".tournament-kind").after(note);
+      soccerMine.appendChild(row);
+    }
+  };
+  showSoccerMine([], []);
+  mine.appendChild(el(`<p class="msg">If a soccer tournament you play in is not here, find it in Available tournaments.</p>`));
+  const toOpen = el(`<button type="button" class="btn-secondary">Available tournaments</button>`);
+  toOpen.addEventListener("click", () => openHubView("torneos"));
+  mine.appendChild(toOpen);
   wrap.appendChild(mine);
 
   const team = buildHubSection("equipo");
@@ -589,35 +651,17 @@ async function renderCompetitionList() {
   wrap.appendChild(open);
   // Private, invitation-only tournaments are not listed to people who were not invited, so this speaks only of what is available to this member.
   if (competitions.length === 0) open.appendChild(el(`<div class="empty-state" data-none>There are no tournaments available yet.</div>`));
-  for (const c of competitions) {
-    const row = el(`<button type="button" class="team-row tournament-card" data-type="SOCCER">
-      <span><span class="competition-name"></span><span class="tournament-kind">Soccer · played in teams</span></span>
-      <span class="status-pill ${c.state === "COMPLETE" ? "good" : ""}">${humanizeState("competition", c.state)}</span>
-    </button>`);
-    row.querySelector(".competition-name").textContent = c.name;
-    if (c.startsAt && c.state !== "COMPLETE" && c.state !== "CANCELLED_WITHOUT_CHAMPION") {
-      const starts = el(`<span class="tournament-kind"></span>`);
-      starts.textContent = say("Starts") + ": " + new Date(c.startsAt).toLocaleString(document.documentElement.lang === "en" ? "en-US" : "es-HN", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
-      row.querySelector(".competition-name").parentNode.appendChild(starts);
-    }
-    // The list response already carries both the real id (for the
-    // existing, unchanged detail fetch) and this competition's own
-    // public_code (for the URL/any later invitation) — no /resolve round
-    // trip is needed for an already-authenticated click.
-    row.addEventListener("click", () => {
-      currentCompetitionId = c.competitionId;
-      currentCompetitionCode = c.publicCode;
-      currentTeamId = null;
-      currentTeamCode = null;
-      setIntentInUrl(c.publicCode, null);
-      renderApp();
-    });
-    open.appendChild(row);
-  }
+  for (const c of competitions) open.appendChild(buildSoccerRow(c));
   open.appendChild(el(`<div data-fifa-open></div>`));
+  open.appendChild(el(`<div class="empty-state" data-none-of="SOCCER" hidden>There are no soccer tournaments for now.</div>`));
+  open.appendChild(el(`<div class="empty-state" data-none-of="FIFA" hidden>There are no FIFA tournaments for now.</div>`));
+  open.addEventListener("fifa-cards", () => showFilterNote(open)); // competitionsFifa.js, once its cards are in
+  // What the team surface needs from this list: a roster proposal names its tournament and opens it, and the member's own tournaments go to «My competitions».
+  const listed = (id) => competitions.find((c) => c.competitionId === id);
+  const listHooks = { competitionName: (id) => (listed(id) ? listed(id).name : null), onOpenCompetition: (id) => openListedCompetition(listed(id)), onMine: showSoccerMine };
   // A visitor who came by a join link sees the team surface first.
-  if (currentJoinCode) mountTeamEntries(wrap, null, wrap.firstChild);
-  else mountTeamEntries(teamSlot, null);
+  if (currentJoinCode) mountTeamEntries(wrap, null, wrap.firstChild, listHooks);
+  else mountTeamEntries(teamSlot, null, null, listHooks);
   const asked = window.location.hash.slice(1);
   const view = HUB_VIEWS.indexOf(asked) === -1 ? "home" : asked;
   for (const node of wrap.querySelectorAll("[data-view]")) node.hidden = node.getAttribute("data-view") !== view;
@@ -1255,6 +1299,18 @@ let renderGeneration = 0;
 // UG-CR-GATE-CFM-017: the member whose content is on screen. When the session changes hands, what the previous one showed is removed before anything new is read.
 let shownFor;
 
+/** Puts the button that signs in right below a message that asks for it. The window is urbanoAuth.js's; the click stays here, so it is not read as one outside it. */
+function withSignInButton(message) {
+  const button = el(`<button type="button" class="btn-primary">Sign in / Create account</button>`);
+  button.addEventListener("click", (event) => {
+    event.stopPropagation();
+    if (typeof UrbanoAuth.openSignIn === "function" && UrbanoAuth.openSignIn()) return;
+    document.getElementById("btn-signin").click();
+  });
+  message.appendChild(button);
+  return message;
+}
+
 /**
  * The unauthenticated invitation landing: a visitor who opened a
  * `?c=&t=` link before signing in must still see WHAT they were invited
@@ -1346,13 +1402,13 @@ async function renderApp() {
       const preview = await renderInvitationPreview(currentCompetitionCode, currentTeamCode);
       if (myGeneration !== renderGeneration) return;
       content.appendChild(preview);
-      content.appendChild(el(`<div class="empty-state">Sign in with URBANO to continue.</div>`));
+      content.appendChild(withSignInButton(el(`<div class="empty-state">Sign in with URBANO to continue.</div>`)));
     } else {
       if (!currentCompetitionCode) content.appendChild(buildHowItWorks());
       const message = currentCompetitionCode
         ? say("Sign in with URBANO to continue to this competition.")
         : currentJoinCode ? say("Sign in with URBANO to see this team and ask to join it.") : say("Sign in with URBANO to view and join Competitions.");
-      content.appendChild(el(`<div class="empty-state">${message}</div>`));
+      content.appendChild(withSignInButton(el(`<div class="empty-state">${message}</div>`)));
     }
     startIntentAuthPoll();
     return;

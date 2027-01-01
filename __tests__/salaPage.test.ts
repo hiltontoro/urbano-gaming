@@ -832,6 +832,30 @@ describe("the QR codes", () => {
   });
 });
 
+describe("the way back home", () => {
+  it("is offered on the entry screen only, in the chosen language", async () => {
+    const page = open(server());
+    const back = () => page.$("sala-back") as HTMLAnchorElement;
+    // Out of sight until a screen asks for it.
+    expect(new JSDOM(SALA_HTML).window.document.getElementById("sala-back")!.hasAttribute("hidden")).toBe(true);
+    await until(() => page.view() === "entry", "entry");
+    expect([back().hidden, back().textContent, back().getAttribute("href")]).toEqual([false, "← Volver al inicio", "/"]);
+
+    page.click(page.doc.querySelector('[data-lang="en"]')!);
+    expect(back().textContent).toBe("← Back to home");
+
+    page.type("create-name", "Ana");
+    page.submit("form-create");
+    await page.inRoom();
+    expect(back().hidden).toBe(true); // a stray tap inside a room would leave it
+
+    page.click("btn-other");
+    await until(() => page.view() === "entry", "entry again");
+    expect(back().hidden).toBe(false);
+    expect(page.errors).toEqual([]);
+  });
+});
+
 describe("two languages", () => {
   const strings = () => {
     const page = open(server());
@@ -919,7 +943,8 @@ describe("the entry page sends a room code to the Sala", () => {
       accountAccessToken: async () => "account-token", // every Poker seat is the account's (a table module without the seat choice joins with it too)
       gamingAccessToken: null,
     });
-    vm.runInContext(`${source("joinSession")}\nthis.run = joinSession;`, context);
+    const accountCodes = html.match(/const ACCOUNT_ROOM_CODES = [^\n]*/)![0]; // what joinSession reads from the page
+    vm.runInContext(`${accountCodes}\n${source("joinSession")}\nthis.run = joinSession;`, context);
     await (context as any).run();
     return seen;
   }

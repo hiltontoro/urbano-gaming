@@ -59,8 +59,7 @@
     max-width: 620px; margin: 0 auto; padding: 20px 20px 0;
   }
   .brand { display: inline-flex; align-items: center; gap: 10px; }
-  .brand-mark { width: 24px; height: 26px; display: block; }
-  .brand-word { font-size: 17px; font-weight: 700; }
+  .brand-word { font-size: 17px; font-weight: 700; margin: 0; }
   .brand-badge {
     background: rgba(124,58,237,.12); border: 1px solid var(--exp-purple);
     color: var(--exp-purple); font-size: 10px; font-weight: 700; letter-spacing: .1em;
@@ -75,7 +74,6 @@
     padding: 20px;
   }
 
-  h1 { font-size: 22px; margin: 0 0 6px; }
   .sub { color: var(--muted); font-size: 13.5px; margin: 0 0 16px; }
 
   .signin-status { max-width: 620px; margin: 6px auto 0; padding: 0 20px; font-size: 12.5px; color: var(--muted); }
@@ -140,10 +138,10 @@
 <body class="ug-site">
 
 <header class="shell-header">
+  <!-- The page's one title: the shared frame shows it under the header, also while a level is played. -->
   <div class="brand">
-    <svg class="brand-mark" viewBox="0 0 24 26" fill="none"><rect width="24" height="26" rx="5" fill="#0a0a0a"/><text x="12" y="19" font-size="16" font-weight="800" fill="#f5f1e8" text-anchor="middle">U</text></svg>
-    <span class="brand-word">URBANO</span>
-    <span class="brand-badge">Gaming</span>
+    <h1 class="brand-word">URBANO Rutas</h1>
+    <span class="brand-badge">Solo</span>
   </div>
   <div class="header-tools">
     <div class="lang-switch" role="group" aria-label="Idioma">
@@ -157,15 +155,14 @@
   </div>
 </header>
 <p class="signin-status" id="signin-status"></p>
-<a class="back-link" href="/">← Back to URBANO Gaming</a>
+<a class="back-link" href="/">← Back to home</a>
 
 <div class="panel">
   <div class="card juego-corner" id="picker-card">
     <button type="button" class="juego-info icon-btn" data-juego-reglas="rutas" hidden></button>
-    <h1>URBANO Rutas</h1>
     <p class="sub">Slide pieces to their matching exit.</p>
-    <div id="levels"></div>
     <p class="lv-start-error" id="start-error" role="alert" hidden></p>
+    <div id="levels"></div>
   </div>
 
   <div class="card juego-corner" id="game-card" style="display:none; margin-top:16px;">
@@ -274,6 +271,7 @@ let scenario = null;
 let positions = null; // current authoritative positions from server
 let actionHistory = [];
 let startedAt = null;
+let completedAt = null;
 let outcome = "IN_PROGRESS";
 let timerInterval = null;
 let moveCount = 0;
@@ -321,6 +319,7 @@ function applyAttemptSnapshot(attempt) {
   positions = attempt.currentPiecePositions;
   actionHistory = attempt.actionHistory || [];
   startedAt = attempt.startedAt;
+  completedAt = attempt.completedAt;
   outcome = attempt.outcome;
   moveCount = attempt.moveCount;
   document.getElementById("hud-moves").textContent = String(moveCount);
@@ -356,7 +355,8 @@ function updateTimer() {
   const el = document.getElementById("hud-time");
   function tick() {
     if (!startedAt) { el.textContent = "0:00"; return; }
-    const end = outcome === "COMPLETE" ? Date.now() : Date.now(); // display uses wall clock; server elapsed is authoritative on completion
+    // a solved level keeps the time it took, also when it is opened again after a reload
+    const end = outcome === "COMPLETE" && completedAt ? new Date(completedAt).getTime() : Date.now();
     const elapsedMs = end - new Date(startedAt).getTime();
     const s = Math.max(0, Math.floor(elapsedMs / 1000));
     el.textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
@@ -525,6 +525,8 @@ async function startLevel(number) {
     const note = document.getElementById(document.getElementById("game-card").style.display === "none" ? "start-error" : "play-error");
     note.textContent = "Could not start the level. Check your connection and try again.";
     note.hidden = false;
+    // a level far down the list can be the one pressed: the screen goes to the message
+    note.scrollIntoView({ block: "nearest" });
   } finally {
     starting = false;
   }

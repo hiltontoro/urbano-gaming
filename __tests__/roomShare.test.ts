@@ -63,8 +63,8 @@ describe("«Tengo un código»", () => {
 
   it.each([
     ["an unknown code", async () => ({ ok: false, status: 404 }), "No encontramos una partida con ese código."],
-    ["a server error", async () => ({ ok: false, status: 500 }), "No se pudo entrar. Revisa tu conexión e intenta de nuevo."],
-    ["no connection", async () => Promise.reject(new Error("offline")), "No se pudo entrar. Revisa tu conexión e intenta de nuevo."],
+    ["a server error", async () => ({ ok: false, status: 500 }), "No se pudo entrar. Revisá tu conexión e intentá de nuevo."],
+    ["no connection", async () => Promise.reject(new Error("offline")), "No se pudo entrar. Revisá tu conexión e intentá de nuevo."],
   ])("says so for %s, and lets them try again", async (_case, answer, message) => {
     const { root, status, button } = typed("ABC234", answer);
     await settled();
@@ -110,5 +110,108 @@ describe("the room's QR and code", () => {
     at('<link rel="stylesheet" href="/roomShare.css">');
     expect(at('<script src="/triviaScreenQr.js"></script>')).toBeLessThan(at('<script src="/roomShare.js"></script>'));
     expect(at('<script src="/roomShare.js"></script>')).toBeLessThan(at(`<script src="/${page}.js"></script>`));
+  });
+});
+
+describe("the language of the site", () => {
+  const link = "https://gaming.urbanohn.com/cruza/ABC234";
+
+  /** A real window with the site's language module, as the pages that use roomShare.js load it. */
+  function bilingual(lang: "es" | "en", answer: () => Promise<unknown> = async () => ({ ok: false, status: 404 })) {
+    const dom = new JSDOM("<body></body>", { url: "https://gaming.test/", runScripts: "outside-only" });
+    const win = dom.window as any;
+    win.fetch = vi.fn(answer);
+    win.eval(read("public/urbanoI18n.js"));
+    win.UrbanoI18n.setLang(lang);
+    win.eval(read("public/triviaScreenQr.js"));
+    win.eval(read("public/roomShare.js"));
+    const doc: Document = win.document;
+    const form = win.RoomShare.codeEntry() as HTMLFormElement;
+    const invite = win.RoomShare.invite("ABC234", link) as HTMLElement;
+    doc.body.append(form, invite);
+    const enter = (value: string) => {
+      form.querySelector("input")!.value = value;
+      form.dispatchEvent(new win.Event("submit", { cancelable: true }));
+    };
+    const words = () => ({
+      label: form.querySelector("label")!.textContent,
+      button: form.querySelector("button")!.textContent,
+      status: form.querySelector('[role="status"]')!.textContent,
+      help: invite.querySelector(".rs-help")!.textContent,
+      code: invite.querySelector(".rs-label")!.textContent,
+      qr: invite.querySelector("svg.rs-qr")!.getAttribute("aria-label"),
+    });
+    return { win, doc, form, invite, enter, words };
+  }
+
+  const ENGLISH = {
+    label: "Have a code?",
+    button: "Join",
+    status: "",
+    help: "Have them scan this QR with their phone camera.",
+    code: "Code",
+    qr: "QR code to join the game",
+  };
+  const SPANISH = {
+    label: "¿Tenés un código?",
+    button: "Entrar",
+    status: "",
+    help: "Que escanee este QR con la cámara de su teléfono.",
+    code: "Código",
+    qr: "Código QR para entrar a la partida",
+  };
+
+  it("is used for everything that is said or read aloud", () => {
+    expect(bilingual("en").words()).toEqual(ENGLISH);
+    expect(bilingual("es").words()).toEqual(SPANISH);
+  });
+
+  it("rewrites what is on screen when it changes, a message already shown included", async () => {
+    const page = bilingual("es");
+    page.enter("ABC");
+    expect(page.words().status).toBe("El código tiene 6 letras y números.");
+    page.win.UrbanoI18n.setLang("en");
+    expect(page.words()).toEqual({ ...ENGLISH, status: "The code has 6 letters and numbers." });
+
+    page.enter("ABC234");
+    expect(page.words().status).toBe(""); // looking it up: nothing to say yet
+    page.win.UrbanoI18n.setLang("es");
+    await settled();
+    expect(page.words()).toEqual({ ...SPANISH, status: "No encontramos una partida con ese código." });
+    page.win.UrbanoI18n.setLang("en");
+    expect(page.words().status).toBe("We couldn't find a game with that code.");
+  });
+
+  it("follows a language module that loads after it, as on /host.html", () => {
+    const dom = new JSDOM("<body></body>", { url: "https://gaming.test/", runScripts: "outside-only" });
+    const win = dom.window as any;
+    win.eval(read("public/triviaScreenQr.js"));
+    win.eval(read("public/roomShare.js"));
+    win.eval(read("public/urbanoI18n.js"));
+    const invite = win.RoomShare.invite("ABC234", link) as HTMLElement;
+    win.document.body.append(invite);
+    expect(invite.querySelector(".rs-label")!.textContent).toBe("Código");
+    win.UrbanoI18n.setLang("en");
+    expect(invite.querySelector(".rs-label")!.textContent).toBe("Code");
+    const host = read("public/host.html");
+    expect(host.indexOf('<script src="/roomShare.js"></script>')).toBeLessThan(host.indexOf('<script src="/urbanoI18n.js'));
+  });
+
+  it("stays in Spanish beside a language module that cannot tell the language", () => {
+    const dom = new JSDOM("<body></body>", { url: "https://gaming.test/", runScripts: "outside-only" });
+    const win = dom.window as any;
+    win.UrbanoI18n = { setLang: () => {} };
+    win.eval(read("public/triviaScreenQr.js"));
+    win.eval(read("public/roomShare.js"));
+    const invite = win.RoomShare.invite("ABC234", link) as HTMLElement;
+    expect(invite.querySelector(".rs-label")!.textContent).toBe("Código");
+  });
+
+  it("leaves a QR's own label, given by the page that drew it, as it is", () => {
+    const page = bilingual("es");
+    const theirs = page.win.RoomShare.qr(link, "Código QR para entrar al concurso") as SVGElement;
+    page.doc.body.append(theirs);
+    page.win.UrbanoI18n.setLang("en");
+    expect(theirs.getAttribute("aria-label")).toBe("Código QR para entrar al concurso");
   });
 });

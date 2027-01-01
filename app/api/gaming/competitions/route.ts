@@ -23,6 +23,9 @@ export const dynamic = "force-dynamic";
  * capability is never enumerable: it is listed only to its own organizer and
  * to members who hold a role in it (see isListedFor), and the host-binding
  * flags are never part of the response.
+ *
+ * myTeamPlace is set on the ones where the caller holds a place in a team, so
+ * «My competitions» can show them without opening each one.
  */
 export async function GET(request: Request) {
   const unavailable = requireCompetitionsSchemaReady();
@@ -36,12 +39,15 @@ export async function GET(request: Request) {
   if ("errorResponse" in auth) return auth.errorResponse;
 
   const repo = buildCompetitionsRepo(credentials);
-  const allCompetitions = await repo.listCompetitions();
+  const [allCompetitions, teamPlaceIds] = await Promise.all([repo.listCompetitions(), repo.listCompetitionIdsWithTeamMembership(auth.gamingMemberId)]);
+  const teamPlaces = new Set<string>(teamPlaceIds);
   // Private (host-bound) pilots owned by somebody else are listed only to members who hold a role in them; the role lookup
   // is made only when such a pilot exists, so ordinary requests cost nothing extra.
   const needsInvolvement = allCompetitions.some((c) => c.hostBound === true && c.organizerGamingMemberId !== auth.gamingMemberId);
   const involved = needsInvolvement ? new Set(await repo.listCompetitionIdsInvolvingMember(auth.gamingMemberId)) : new Set<string>();
-  const competitions = allCompetitions.filter((c) => isListedFor(c, auth.gamingMemberId, involved)).map((c) => toPublicCompetition(c));
+  const competitions = allCompetitions
+    .filter((c) => isListedFor(c, auth.gamingMemberId, involved))
+    .map((c) => (teamPlaces.has(c.competitionId) ? { ...toPublicCompetition(c), myTeamPlace: true } : toPublicCompetition(c)));
   return NextResponse.json({ competitions });
 }
 

@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var es = {
-    '← Back to URBANO Gaming':'← Volver a URBANO Gaming','Live':'En tiempo real',
+    // The solo games go back «al inicio», as every other page does; the race screen still names the product.
+    '← Back to home':'← Volver al inicio','← Back to URBANO Gaming':'← Volver a URBANO Gaming','Live':'En tiempo real',
     'Slide pieces to their matching exit.':'Deslizá las piezas hasta su salida.',
     'Ruby':'Rubí','Sapphire':'Zafiro','Emerald':'Esmeralda','Amber':'Ámbar','Amethyst':'Amatista','Topaz':'Topacio',
     'Time:':'Tiempo:','Moves:':'Movimientos:','Your moves:':'Tus movimientos:','Time left:':'Tiempo restante:',

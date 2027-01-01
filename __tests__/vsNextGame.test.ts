@@ -82,6 +82,7 @@ function server() {
     }
     if (game === "linea") {
       const e = { ...env, service: services.linea };
+      if (/^rooms\/[^/]+\/seat$/.test(route)) return linea.lineaRoomSeat(e, request, code);
       if (route === "rooms") return linea.createLineaRoom(e, request);
       if (route === "room") return linea.readLineaRoom(e, request);
       if (/^rooms\/[^/]+\/join$/.test(route)) return linea.joinLineaRoom(e, request, code);
@@ -91,6 +92,7 @@ function server() {
     }
     if (game === "radar") {
       const e = { ...env, service: services.radar };
+      if (/^rooms\/[^/]+\/seat$/.test(route)) return radar.radarSeat(e, request, code);
       if (route === "rooms") return radar.createRadarRoom(e, request);
       if (route === "room") return radar.readRadarRoom(e, request);
       if (/^rooms\/[^/]+\/join$/.test(route)) return radar.joinRadarRoom(e, request, code);
@@ -98,6 +100,7 @@ function server() {
     }
     if (game === "chess") {
       const e = { ...env, service: services.chess };
+      if (/^rooms\/[^/]+\/seat$/.test(route)) return chess.chessRoomSeat(e, request, code);
       if (route === "rooms") return chess.createChessRoom(e, request);
       if (route === "room") return chess.readChessRoom(e, request);
       if (/^rooms\/[^/]+\/join$/.test(route)) return chess.joinChessRoom(e, request, code);
@@ -105,6 +108,7 @@ function server() {
     }
     if (game === "cruza") {
       const e = { ...env, service: services.cruza };
+      if (/^rooms\/[^/]+\/seat$/.test(route)) return cruza.cruzaRoomSeat(e, request, code);
       if (route === "rooms") return cruza.createCruzaRoom(e, request);
       if (route === "room") return cruza.readCruzaRoom(e, request);
       if (/^rooms\/[^/]+\/join$/.test(route)) return cruza.joinCruzaRoom(e, request, code);
@@ -277,9 +281,9 @@ function chooses(phone: Phone, game: string) {
 /** On the create screen the picker led to: creates the room. */
 async function creates(phone: Phone) {
   const next = phone.follow();
-  await until(() => expect(next.screen()).toContain("Juegas como"));
+  await until(() => expect(next.screen()).toContain("Jugás como"));
   expect(next.screen()).toContain("le llega la invitación");
-  const submit = () => next.find("Crear duelo") ?? next.button("Crear partida");
+  const submit = () => next.find("Crear Quiz") ?? next.button("Crear partida");
   submit().click();
   await until(() => expect(next.doc.querySelector(".rs-code")).not.toBeNull());
   return next;
@@ -305,7 +309,7 @@ describe("«Cambiar de juego» on two phones", () => {
       "4 en línea",
       "Cruza",
     ]); // every game but the one just played
-    expect(home.screen()).toContain("¿A qué quieres jugar con Luis?");
+    expect(home.screen()).toContain("¿A qué querés jugar con Luis?");
     home.button("Cerrar").click();
 
     const radarHome = await proposes(home, "Radar");
@@ -324,9 +328,9 @@ describe("«Cambiar de juego» on two phones", () => {
     await until(() => expect(away.went).toEqual([`/radar/${radarHome.code()}`]));
 
     const radarAway = away.follow(); // the invite screen takes the seat by itself
-    await until(() => expect(radarAway.screen()).toContain("Esconde tus barcos"));
+    await until(() => expect(radarAway.screen()).toContain("Escondé tus barcos"));
     radarHome.look();
-    await until(() => expect(radarHome.screen()).toContain("Esconde tus barcos"));
+    await until(() => expect(radarHome.screen()).toContain("Escondé tus barcos"));
     expect([...home.errors, ...away.errors, ...radarHome.errors, ...radarAway.errors]).toEqual([]);
   }, 30_000);
 
@@ -373,7 +377,7 @@ describe("«Cambiar de juego» on two phones", () => {
     chessAway.button("Aceptar").click();
     await until(() => expect(chessAway.went).toEqual([`/radar/${radarHome.code()}`]));
     const joined = chessAway.follow();
-    await until(() => expect(joined.screen()).toContain("Esconde tus barcos"));
+    await until(() => expect(joined.screen()).toContain("Escondé tus barcos"));
     expect([...home.errors, ...away.errors, ...radarHome.errors, ...chessAway.errors, ...joined.errors]).toEqual([]);
   }, 30_000);
 
@@ -395,7 +399,7 @@ describe("«Cambiar de juego» on two phones", () => {
       expect(joined.win.localStorage.getItem(`urbano.${SEAT_OF[game] ?? "radar"}.v1:${next.code()}`)).toBeTruthy()
     );
     next.look();
-    await until(() => expect(next.screen()).not.toMatch(/Partida creada|Duelo creado/)); // the match is on for both
+    await until(() => expect(next.screen()).not.toMatch(/Partida creada|Quiz creado/)); // the match is on for both
     expect([...home.errors, ...away.errors, ...next.errors, ...joined.errors]).toEqual([]);
   }, 30_000);
 
@@ -409,7 +413,7 @@ describe("«Cambiar de juego» on two phones", () => {
       local: stored(home.win.localStorage),
       session: stored(home.win.sessionStorage),
     });
-    await until(() => expect(plain.screen()).toContain("Juegas como"));
+    await until(() => expect(plain.screen()).toContain("Jugás como"));
     expect(plain.screen()).not.toContain("invitación");
     plain.button("Crear partida").click();
     await until(() => expect(plain.screen()).toContain("Partida creada"));

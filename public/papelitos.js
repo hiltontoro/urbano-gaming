@@ -83,7 +83,6 @@
       "err.NOT_PLAYING": "La partida ya terminó.",
       "idle.lead": "Describir, actuar y decir una sola palabra. Se juega en persona y en equipos, de 4 a 20 personas.",
       "idle.prepare": "Preparar partida",
-      "idle.wait": "Esperando que preparen la partida.",
       "config.new": "Preparar partida",
       "config.edit": "Cambiar ajustes",
       "config.change": "Cambiar ajustes",
@@ -231,7 +230,6 @@
       "err.NOT_PLAYING": "The game is already over.",
       "idle.lead": "Describe, act it out and say a single word. Played in person, in teams, by 4 to 20 people.",
       "idle.prepare": "Set up a game",
-      "idle.wait": "Waiting for the game to be set up.",
       "config.new": "Set up a game",
       "config.edit": "Change settings",
       "config.change": "Change settings",
@@ -1280,7 +1278,6 @@
       show("game", other !== "SETUP" && other !== "PLAYING");
       show("pp-idle", !match && !st.config);
       show("pp-prepare", hosting);
-      show("pp-wait", !hosting);
       show("pp-config", !!st.config);
       if (st.config) {
         $("pp-config-title").textContent = t(st.config === "new" ? "config.new" : "config.edit");

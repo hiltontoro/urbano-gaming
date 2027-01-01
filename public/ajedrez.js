@@ -2,12 +2,15 @@
 //
 // What this phone keeps: localStorage "urbano.chess.v1:<CODE>" holds the seat token of that room, so reloading or opening the
 // link again comes back to the same seat. The token travels only in the X-Chess-Token header, never in the address or the page.
-// It is removed as soon as the server says it is no longer good.
+// It is removed as soon as the server says it is no longer good. Someone whose account holds a seat that this phone does not
+// (another phone or browser) is offered to move it here; nothing moves without a tap.
 //
 // Names are typed by people: they reach the page only as text (text nodes), never as markup.
 //
 // The server decides everything (which moves are legal, whose clock runs, who won): it sends the moves you may make, and this
 // page only shows them, sends the one you choose and counts down against the server's clock.
+//
+// It speaks the language chosen on the site (urbanoI18n.js), and Spanish on a page that does not load it.
 (function (root) {
   "use strict";
 
@@ -16,17 +19,9 @@
   var TOKEN_HEADER = "x-chess-token";
   var ROOM_CODE = /^[A-Z0-9]{1,12}$/;
   var PATH = "/ajedrez";
-  var NAME = "Ajedrez";
   var TIMES = [5, 10, 15];
   var FILES = "abcdefgh";
-  var PIECE_NAMES = { p: "peón", r: "torre", n: "caballo", b: "alfil", q: "dama", k: "rey" };
   var PROMOTIONS = ["q", "r", "b", "n"];
-  var RULES = [
-    "El ajedrez de siempre: gana quien da jaque mate.",
-    "Cada jugador tiene su reloj; si se te acaba el tiempo, pierdes.",
-    "Los relojes arrancan cuando los dos ya hicieron su primera jugada.",
-    "Toca una pieza y después la casilla a donde va.",
-  ];
   var GRACE_MS = 1000;
   var LOW_MS = 30000;
   var PLAY_POLL_MS = 1200;
@@ -35,22 +30,228 @@
   var TICK_MS = 250;
   var TIMEOUT_MS = 8000;
 
-  var MESSAGES = {
-    INVALID_NAME: "Tu nombre de usuario no se puede usar en este juego. Cámbialo en tu perfil.",
-    NAME_TAKEN: "Con esa cuenta ya estás en la partida. Tu rival tiene que entrar con la suya.",
-    SIGN_IN_REQUIRED: "Inicia sesión para jugar.",
-    PROFILE_INCOMPLETE: "Termina de crear tu cuenta para jugar.",
-    ROOM_FULL: "Esta sala ya está llena.",
-    ROOM_NOT_FOUND: "No existe una partida con ese código.",
-    ROOM_CLOSED: "Esta sala ya se cerró.",
-    INVALID_TOKEN: "Tu lugar en esta partida ya no es válido.",
-    PLAYER_NOT_FOUND: "Tu lugar en esta partida ya no es válido.",
-    ILLEGAL_MOVE: "Esa jugada no se puede.",
-    NOT_YOUR_TURN: "Ya no es tu turno.",
-    OFFLINE: "Sin conexión. Revisa tu internet e inténtalo de nuevo.",
-    NO_STORAGE: "Este navegador no puede guardar tu lugar. No cierres esta pestaña.",
-    UNEXPECTED: "Algo salió mal. Inténtalo de nuevo.",
+  // Every word of this page that a person sees or hears, in the site's two languages (urbanoI18n.js). Usernames are put
+  // into them as they are.
+  var TEXT = {
+    es: {
+      name: "Ajedrez",
+      pageTitle: "Ajedrez — URBANO Gaming",
+      loading: "Cargando…",
+      back: "← Volver al inicio",
+      pieces: { p: "peón", r: "torre", n: "caballo", b: "alfil", q: "dama", k: "rey" },
+      rules: [
+        "El ajedrez de siempre: gana quien da jaque mate.",
+        "Cada jugador tiene su reloj; si se te acaba el tiempo, perdés.",
+        "Los relojes arrancan cuando los dos ya hicieron su primera jugada.",
+        "Tocá una pieza y después la casilla a donde va.",
+      ],
+      timePerPlayer: "Tiempo por jugador",
+      minutesPerPlayer: "Minutos por jugador",
+      create: "Crear partida",
+      accept: "Aceptar el reto",
+      challengedBy: "{rival} te retó en Ajedrez",
+      you: "Vos",
+      minutesEach: "{minutes} minutos por jugador.",
+      another: "Crear otra partida",
+      full: "Esta sala ya está llena",
+      fullHelp: "Pedile a tu amigo un enlace nuevo o creá tu partida.",
+      yourGame: "¿Es tu partida? Entrá con tu cuenta.",
+      seatTitle: "Ya estás en esta partida",
+      seatText: "Tu lugar está en otro teléfono o navegador. Si seguís acá, el otro deja de funcionar.",
+      seatTake: "Seguir en este teléfono",
+      seatLater: "Ahora no",
+      seatStays: "Tu lugar sigue en el otro teléfono",
+      waitingRival: "Esperando rival…",
+      board: "Tablero",
+      yourPiece: "tu {piece}",
+      rivalPiece: "{piece} de {rival}",
+      selected: "elegida",
+      canMove: "podés mover aquí",
+      inCheck: "en jaque",
+      white: "blancas",
+      black: "negras",
+      drawing: "Sorteando colores… ",
+      swapping: "Revancha: cambian los colores. ",
+      playingColor: "Jugás con las {color}.",
+      checkYourTurn: "¡Jaque! Tu turno",
+      yourTurn: "Tu turno",
+      checkTheirTurn: "Jaque. Turno de {rival}",
+      theirTurn: "Turno de {rival}",
+      yourRival: "tu rival",
+      youTag: " (vos)",
+      yourTime: "Tu tiempo",
+      rivalTime: "Tiempo de tu rival",
+      choosePiece: "Elegí la pieza",
+      promotion: "Tu peón llegó. ¿En qué se convierte?",
+      cancel: "Cancelar",
+      drawSent: "Ofreciste tablas. Esperando a {rival}…",
+      drawReceived: "{rival} te ofrece tablas.",
+      drawAccept: "Aceptar tablas",
+      drawDecline: "Seguir jugando",
+      resignAsk: "¿Seguro que te rendís?",
+      resignYes: "Sí, me rindo",
+      resignNo: "No, seguir",
+      offerDraw: "Ofrecer tablas",
+      resign: "Rendirme",
+      clocksWait: "Los relojes arrancan cuando los dos hayan movido.",
+      leaveHelp: "Si tu rival no vuelve, podés salir: esta partida no cuenta.",
+      leave: "Salir de la partida",
+      result: "Resultado",
+      series: "Serie",
+      wantsRematch: "{rival} quiere la revancha.",
+      rematchAsked: "Revancha pedida. Esperando a {rival}…",
+      rematch: "Revancha",
+      // Decided games say it from each side: [the winner's, the loser's].
+      verdicts: {
+        CHECKMATE: ["¡Jaque mate! Ganaste.", "Jaque mate: ganó {rival}."],
+        RESIGN: ["¡Ganaste! {rival} se rindió.", "Te rendiste: ganó {rival}."],
+        TIMEOUT: ["¡Ganaste! A {rival} se le acabó el tiempo.", "Se te acabó el tiempo: ganó {rival}."],
+        STALEMATE: "Tablas: rey ahogado.",
+        REPETITION: "Tablas: la misma posición tres veces.",
+        FIFTY_MOVES: "Tablas: 50 jugadas sin capturas ni mover peones.",
+        MATERIAL: "Tablas: no quedan piezas para dar mate.",
+        AGREEMENT: "Tablas de común acuerdo.",
+        TIMEOUT_MATERIAL: "Tablas: se acabó el tiempo, pero no había piezas para dar mate.",
+      },
+      over: "Partida terminada.",
+      created: "Partida creada",
+      challengeLink: "Te reto en Ajedrez: {link}",
+      whatsapp: "Enviar por WhatsApp",
+      copyLink: "Copiar enlace",
+      copied: "Enlace copiado.",
+      copyFailed: "No se pudo copiar. Mantené presionado el enlace para copiarlo.",
+      waitingHelp: "Cuando tu amigo entre, se sortean los colores. El tiempo no corre hasta que los dos hayan movido.",
+      createdSpoken: "Partida creada. Compartí el enlace con tu amigo.",
+      moved: "{rival} movió de {from} a {to}. ",
+      retryOffline: "Sin conexión. Reintentando…",
+      retryServer: "El servidor no responde. Reintentando…",
+      errors: {
+        INVALID_NAME: "Tu nombre de usuario no se puede usar en este juego. Cambialo en tu perfil.",
+        NAME_TAKEN: "Ya hay alguien con tu nombre en esta partida. Si sos vos, seguí desde ese teléfono; si no, cambiá tu nombre de usuario en tu perfil.",
+        SIGN_IN_REQUIRED: "Iniciá sesión para jugar.",
+        PROFILE_INCOMPLETE: "Terminá de crear tu cuenta para jugar.",
+        ROOM_FULL: "Esta sala ya está llena.",
+        ROOM_NOT_FOUND: "No existe una partida con ese código.",
+        ROOM_CLOSED: "Esta sala ya se cerró.",
+        INVALID_TOKEN: "Tu lugar en esta partida ya no es válido.",
+        PLAYER_NOT_FOUND: "Tu lugar en esta partida ya no es válido.",
+        ILLEGAL_MOVE: "Esa jugada no se puede.",
+        NOT_YOUR_TURN: "Ya no es tu turno.",
+        OFFLINE: "Sin conexión. Revisá tu internet e intentá de nuevo.",
+        NO_STORAGE: "Este navegador no puede guardar tu lugar. No cerrés esta pestaña.",
+        UNEXPECTED: "Algo salió mal. Intentá de nuevo.",
+      },
+    },
+    en: {
+      name: "Chess",
+      pageTitle: "Chess — URBANO Gaming",
+      loading: "Loading…",
+      back: "← Back to home",
+      pieces: { p: "pawn", r: "rook", n: "knight", b: "bishop", q: "queen", k: "king" },
+      rules: [
+        "Classic chess: whoever gives checkmate wins.",
+        "Each player has their own clock; if your time runs out, you lose.",
+        "The clocks start once both players have made their first move.",
+        "Tap a piece, then the square it goes to.",
+      ],
+      timePerPlayer: "Time per player",
+      minutesPerPlayer: "Minutes per player",
+      create: "Create game",
+      accept: "Accept the challenge",
+      challengedBy: "{rival} challenged you to Chess",
+      you: "You",
+      minutesEach: "{minutes} minutes per player.",
+      another: "Create another game",
+      full: "This room is already full",
+      fullHelp: "Ask your friend for a new link or create your own game.",
+      yourGame: "Is this your game? Sign in with your account.",
+      seatTitle: "You are already in this game",
+      seatText: "Your seat is on another phone or browser. If you continue here, the other one stops working.",
+      seatTake: "Continue on this phone",
+      seatLater: "Not now",
+      seatStays: "Your seat stays on the other phone",
+      waitingRival: "Waiting for a rival…",
+      board: "Board",
+      yourPiece: "your {piece}",
+      rivalPiece: "{rival}'s {piece}",
+      selected: "selected",
+      canMove: "you can move here",
+      inCheck: "in check",
+      white: "white",
+      black: "black",
+      drawing: "Drawing colors… ",
+      swapping: "Rematch: colors swap. ",
+      playingColor: "You play {color}.",
+      checkYourTurn: "Check! Your turn",
+      yourTurn: "Your turn",
+      checkTheirTurn: "Check. {rival}'s turn",
+      theirTurn: "{rival}'s turn",
+      yourRival: "your rival",
+      youTag: " (you)",
+      yourTime: "Your time",
+      rivalTime: "Your rival's time",
+      choosePiece: "Choose the piece",
+      promotion: "Your pawn made it across. What does it become?",
+      cancel: "Cancel",
+      drawSent: "You offered a draw. Waiting for {rival}…",
+      drawReceived: "{rival} offers you a draw.",
+      drawAccept: "Accept draw",
+      drawDecline: "Keep playing",
+      resignAsk: "Are you sure you want to resign?",
+      resignYes: "Yes, I resign",
+      resignNo: "No, keep playing",
+      offerDraw: "Offer a draw",
+      resign: "Resign",
+      clocksWait: "The clocks start once you've both moved.",
+      leaveHelp: "If your rival doesn't come back, you can leave: this game doesn't count.",
+      leave: "Leave the game",
+      result: "Result",
+      series: "Series",
+      wantsRematch: "{rival} wants a rematch.",
+      rematchAsked: "Rematch requested. Waiting for {rival}…",
+      rematch: "Rematch",
+      verdicts: {
+        CHECKMATE: ["Checkmate! You win.", "Checkmate: {rival} wins."],
+        RESIGN: ["You win! {rival} resigned.", "You resigned: {rival} wins."],
+        TIMEOUT: ["You win! {rival} ran out of time.", "You ran out of time: {rival} wins."],
+        STALEMATE: "Draw: stalemate.",
+        REPETITION: "Draw: the same position three times.",
+        FIFTY_MOVES: "Draw: 50 moves with no capture or pawn move.",
+        MATERIAL: "Draw: not enough pieces left to checkmate.",
+        AGREEMENT: "Draw by agreement.",
+        TIMEOUT_MATERIAL: "Draw: time ran out, but there weren't enough pieces to checkmate.",
+      },
+      over: "Game over.",
+      created: "Game created",
+      challengeLink: "I challenge you to Chess: {link}",
+      whatsapp: "Send on WhatsApp",
+      copyLink: "Copy link",
+      copied: "Link copied.",
+      copyFailed: "Couldn't copy. Press and hold the link to copy it.",
+      waitingHelp: "When your friend joins, colors are drawn. The time doesn't run until both of you have moved.",
+      createdSpoken: "Game created. Share the link with your friend.",
+      moved: "{rival} moved from {from} to {to}. ",
+      retryOffline: "No connection. Retrying…",
+      retryServer: "The server isn't responding. Retrying…",
+      errors: {
+        INVALID_NAME: "Your username can't be used in this game. Change it in your profile.",
+        NAME_TAKEN: "Someone with your name is already in this game. If that's you, carry on from that phone; if not, change your username in your profile.",
+        SIGN_IN_REQUIRED: "Sign in to play.",
+        PROFILE_INCOMPLETE: "Finish creating your account to play.",
+        ROOM_FULL: "This room is already full.",
+        ROOM_NOT_FOUND: "There is no game with that code.",
+        ROOM_CLOSED: "This room has closed.",
+        INVALID_TOKEN: "Your seat in this game is no longer valid.",
+        PLAYER_NOT_FOUND: "Your seat in this game is no longer valid.",
+        ILLEGAL_MOVE: "That move isn't allowed.",
+        NOT_YOUR_TURN: "It's no longer your turn.",
+        OFFLINE: "No connection. Check your internet and try again.",
+        NO_STORAGE: "This browser can't save your seat. Don't close this tab.",
+        UNEXPECTED: "Something went wrong. Try again.",
+      },
+    },
   };
+
   // The seat or the room is gone: say so and offer to start another game.
   var TERMINAL = { INVALID_TOKEN: true, ROOM_CLOSED: true, ROOM_NOT_FOUND: true, PLAYER_NOT_FOUND: true };
   // The game moved on while the command travelled: reading the room again explains it better than a message.
@@ -111,10 +312,43 @@
     selected: null,
     promotion: null,
     resigning: false,
+    draw: null, // draws the screen that shows while this phone has no seat on the board; again when the language changes
+    asking: false, // that screen is the offer to move a seat here
+    notices: 0, // account notices heard: an answer about the seat that travelled across one is not used
+    who: undefined, // the account the latest notice was about (null: signed out)
+    declined: false, // «Ahora no»: a notice about the same account does not ask again
+    stays: false, // that screen says the seat stays on the other phone: a note for whoever was signed in
+    plain: null, // draws what a room's link shows without that offer
+    plainKind: null, // "challenge", "full" or "gone"
+    seatsTaken: 0, // times this page's seat got another token
+    unsure: null, // when an answer to a command was lost: it may have been taken, so leaving is not offered until a later read
+    noticed: null, // the code of the message in the banner
+    retrying: null, // the code of the line under it
   };
   var memory = {}; // the token, for a browser that refuses to store it
 
   var main = doc.getElementById("screen");
+
+  // ------------------------------------------------------------------ words
+
+  function lang() {
+    return typeof UrbanoI18n !== "undefined" && UrbanoI18n.getLang() === "en" ? "en" : "es";
+  }
+  function fill(text, values) {
+    return text.replace(/\{(\w+)\}/g, function (whole, name) {
+      return values && Object.prototype.hasOwnProperty.call(values, name) ? String(values[name]) : whole;
+    });
+  }
+  function t(key, values) {
+    return fill(TEXT[lang()][key], values);
+  }
+  function errorText(code) {
+    var errors = TEXT[lang()].errors;
+    return errors[code] || errors.UNEXPECTED;
+  }
+  function pieceName(letter) {
+    return TEXT[lang()].pieces[letter.toLowerCase()];
+  }
 
   // ------------------------------------------------------------------ small tools
 
@@ -240,7 +474,8 @@
 
   function notify(code) {
     var banner = doc.getElementById("status-banner");
-    banner.textContent = MESSAGES[code] || MESSAGES.UNEXPECTED;
+    app.noticed = code;
+    banner.textContent = errorText(code);
     banner.hidden = false;
     root.clearTimeout(app.bannerTimer);
     app.bannerTimer = root.setTimeout(function () {
@@ -250,7 +485,8 @@
 
   function setRetrying(code) {
     var line = doc.getElementById("offline");
-    line.textContent = !code ? "" : code === "OFFLINE" ? "Sin conexión. Reintentando…" : "El servidor no responde. Reintentando…";
+    app.retrying = code;
+    line.textContent = !code ? "" : t(code === "OFFLINE" ? "retryOffline" : "retryServer");
     line.hidden = !code;
   }
 
@@ -281,6 +517,10 @@
     main.textContent = "";
     main.appendChild(node);
   }
+  /** The way out of every screen where no game is being played. */
+  function backLink() {
+    return el("a", { class: "ug-back chess-back", href: "/" }, t("back"));
+  }
 
   function player(view, side) {
     for (var i = 0; i < view.players.length; i++) if (view.players[i].side === side) return view.players[i];
@@ -291,7 +531,7 @@
   }
   function rivalName(view) {
     var rival = player(view, rivalSide(view));
-    return rival ? rival.displayName : "tu rival";
+    return rival ? rival.displayName : t("yourRival");
   }
   /** The king of the colour this side plays, or played. */
   function kingOf(view, side) {
@@ -309,7 +549,7 @@
           "data-won": winner === which,
         },
         pieces ? el("span", { class: "piece" }, piece(pieces[which])) : null,
-        el("span", { class: "name" }, name === null ? "Esperando rival…" : name)
+        el("span", { class: "name" }, name === null ? t("waitingRival") : name)
       );
     }
     return el("div", { class: "duel-arena" }, side("HOME", home), el("span", { class: "duel-vs" }, "vs"), side("AWAY", away));
@@ -350,7 +590,7 @@
     var last = match.lastMove ? [match.lastMove.slice(0, 2), match.lastMove.slice(2, 4)] : [];
     var checkedKing = match.check ? (match.fen.split(" ")[1] === "w" ? "K" : "k") : null;
     var mineIsWhite = !flipped;
-    var grid = el("div", { class: "board chess-board", role: "group", "aria-label": "Tablero" });
+    var grid = el("div", { class: "board chess-board", role: "group", "aria-label": t("board") });
     for (var seen = 0; seen < 64; seen++) grid.appendChild(square(flipped ? 63 - seen : seen, seen));
     return grid;
 
@@ -360,21 +600,21 @@
       var classes = [(Math.floor(index / 8) + (index % 8)) % 2 ? "dark" : "light"];
       var label = name;
       if (letter) {
-        var kind = PIECE_NAMES[letter.toLowerCase()];
-        label += (letter === letter.toUpperCase()) === mineIsWhite ? ", tu " + kind : ", " + kind + " de " + rivalName(view);
+        var mine = (letter === letter.toUpperCase()) === mineIsWhite;
+        label += ", " + t(mine ? "yourPiece" : "rivalPiece", { piece: pieceName(letter), rival: rivalName(view) });
       }
       if (last.indexOf(name) >= 0) classes.push("is-last");
       if (onTap && app.selected === name) {
         classes.push("is-selected");
-        label += ", elegida";
+        label += ", " + t("selected");
       }
       if (targets[name]) {
         classes.push(letter ? "is-capture" : "is-target");
-        label += ", puedes mover aquí";
+        label += ", " + t("canMove");
       }
       if (checkedKing && letter === checkedKing) {
         classes.push("in-check");
-        label += ", en jaque";
+        label += ", " + t("inCheck");
       }
       return el(
         "button",
@@ -432,16 +672,14 @@
   }
 
   function colorWord(view) {
-    return view.match.white === view.you ? "blancas" : "negras";
+    return t(view.match.white === view.you ? "white" : "black");
   }
 
   function statusOf(view) {
     var match = view.match;
-    if (!started(view)) {
-      return (match.number === 1 ? "Sorteando colores… " : "Revancha: cambian los colores. ") + "Juegas con las " + colorWord(view) + ".";
-    }
-    if (match.turn === view.you) return match.check ? "¡Jaque! Tu turno" : "Tu turno";
-    return (match.check ? "Jaque. Turno de " : "Turno de ") + rivalName(view);
+    if (!started(view)) return t(match.number === 1 ? "drawing" : "swapping") + t("playingColor", { color: colorWord(view) });
+    if (match.turn === view.you) return t(match.check ? "checkYourTurn" : "yourTurn");
+    return t(match.check ? "checkTheirTurn" : "theirTurn", { rival: rivalName(view) });
   }
 
   function playerBar(view, side) {
@@ -450,8 +688,8 @@
       "div",
       { class: "chess-player" + (view.match.turn === side ? " is-turn" : "") },
       piece(kingOf(view, side)),
-      el("span", { class: "chess-name" }, who.displayName, side === view.you ? " (tú)" : ""),
-      el("span", { class: "chess-clock", "data-side": side, role: "timer", "aria-label": side === view.you ? "Tu tiempo" : "Tiempo de tu rival" })
+      el("span", { class: "chess-name" }, who.displayName, side === view.you ? t("youTag") : ""),
+      el("span", { class: "chess-clock", "data-side": side, role: "timer", "aria-label": t(side === view.you ? "yourTime" : "rivalTime") })
     );
   }
 
@@ -461,8 +699,8 @@
     var white = view.match.white === view.you;
     return el(
       "div",
-      { class: "chess-ask", role: "group", "aria-label": "Elige la pieza" },
-      el("p", {}, "Tu peón llegó. ¿En qué se convierte?"),
+      { class: "chess-ask", role: "group", "aria-label": t("choosePiece") },
+      el("p", {}, t("promotion")),
       el(
         "div",
         { class: "chess-pick" },
@@ -471,11 +709,11 @@
             "button",
             { type: "button", class: "tile", "data-focus": "promote-" + kind, on: { click: function () { move(from, to, kind); } } },
             piece(white ? kind.toUpperCase() : kind),
-            PIECE_NAMES[kind].charAt(0).toUpperCase() + PIECE_NAMES[kind].slice(1)
+            pieceName(kind).charAt(0).toUpperCase() + pieceName(kind).slice(1)
           );
         })
       ),
-      button("Cancelar", "btn-ghost", function () {
+      button(t("cancel"), "btn-ghost", function () {
         app.promotion = null;
         app.selected = null;
         render();
@@ -486,7 +724,7 @@
   function drawOffer(view) {
     var match = view.match;
     if (!match.drawOfferedBy) return null;
-    if (match.drawOfferedBy === view.you) return el("div", { class: "submitted-note", role: "status" }, "Ofreciste tablas. Esperando a " + rivalName(view) + "…");
+    if (match.drawOfferedBy === view.you) return el("div", { class: "submitted-note", role: "status" }, t("drawSent", { rival: rivalName(view) }));
     function answer(action) {
       return function () {
         command("draw", "/api/chess/room/draw", { matchNumber: match.number, action: action });
@@ -495,12 +733,12 @@
     return el(
       "div",
       { class: "chess-ask", role: "status" },
-      el("p", {}, rivalName(view) + " te ofrece tablas."),
+      el("p", {}, t("drawReceived", { rival: rivalName(view) })),
       el(
         "div",
         { class: "chess-actions" },
-        button("Aceptar tablas", "btn-primary", answer("ACCEPT"), { "data-focus": "accept", disabled: !!app.busy }),
-        button("Seguir jugando", "btn-secondary", answer("DECLINE"), { "data-focus": "decline", disabled: !!app.busy })
+        button(t("drawAccept"), "btn-primary", answer("ACCEPT"), { "data-focus": "accept", disabled: !!app.busy }),
+        button(t("drawDecline"), "btn-secondary", answer("DECLINE"), { "data-focus": "decline", disabled: !!app.busy })
       )
     );
   }
@@ -517,12 +755,12 @@
       return el(
         "div",
         { class: "chess-ask" },
-        el("p", {}, "¿Seguro que te rindes?"),
+        el("p", {}, t("resignAsk")),
         el(
           "div",
           { class: "chess-actions" },
           button(
-            "Sí, me rindo",
+            t("resignYes"),
             "btn-danger",
             function () {
               app.resigning = false;
@@ -530,7 +768,7 @@
             },
             { "data-focus": "resign-yes", disabled: !!app.busy }
           ),
-          button("No, seguir", "btn-secondary", ask(false), { "data-focus": "resign-no" })
+          button(t("resignNo"), "btn-secondary", ask(false), { "data-focus": "resign-no" })
         )
       );
     }
@@ -538,15 +776,48 @@
       "div",
       { class: "chess-actions" },
       button(
-        "Ofrecer tablas",
+        t("offerDraw"),
         "btn-secondary",
         function () {
           command("draw", "/api/chess/room/draw", { matchNumber: match.number, action: "OFFER" });
         },
         { "data-focus": "offer", disabled: !!app.busy || !!match.drawOfferedBy }
       ),
-      button("Rendirme", "btn-ghost", ask(true), { "data-focus": "resign" })
+      button(t("resign"), "btn-ghost", ask(true), { "data-focus": "resign" })
     );
+  }
+
+  /**
+   * Whether walking away still costs nothing: no clock runs and this player has not moved. While none runs only White can
+   * have moved, and Black's reply is what starts White's clock.
+   */
+  function canLeave(view) {
+    var match = view.match;
+    return !match.clockRunning && (match.ply === 0 || match.white !== view.you);
+  }
+
+  /** Before any clock runs, a rival who left would be waited for without end: this phone may walk away. */
+  function leaveOffer() {
+    return el(
+      "div",
+      { class: "chess-leave" },
+      hint(t("leaveHelp")),
+      button(t("leave"), "btn-ghost", leaveGame, { "data-focus": "leave", disabled: !!app.busy })
+    );
+  }
+
+  /** Back to the start. The seat stays saved, so the same link brings the game back. */
+  function leaveGame() {
+    root.clearTimeout(app.pollTimer);
+    setRetrying(null);
+    doc.getElementById("status-banner").hidden = true;
+    app.code = app.token = app.view = app.busy = app.signature = app.selected = app.promotion = null;
+    app.resigning = false;
+    app.position = "";
+    root.history.replaceState(null, "", PATH);
+    startCreate();
+    var heading = main.querySelector("[data-heading]");
+    if (heading) heading.focus({ preventScroll: true });
   }
 
   function renderPlay(view) {
@@ -568,10 +839,11 @@
         },
         statusOf(view)
       ),
-      match.clockRunning ? null : hint("Los relojes arrancan cuando los dos hayan movido."),
+      match.clockRunning ? null : hint(t("clocksWait")),
       app.promotion && mine ? promotionPicker(view) : null,
       drawOffer(view),
-      matchActions(view)
+      matchActions(view),
+      canLeave(view) && !app.resigning && app.unsure === null ? leaveOffer() : null
     );
   }
 
@@ -580,19 +852,9 @@
   function verdictOf(view) {
     var match = view.match;
     var won = match.winner === view.you;
-    var rival = rivalName(view);
-    var text = {
-      CHECKMATE: won ? "¡Jaque mate! Ganaste." : "Jaque mate: ganó " + rival + ".",
-      RESIGN: won ? "¡Ganaste! " + rival + " se rindió." : "Te rendiste: ganó " + rival + ".",
-      TIMEOUT: won ? "¡Ganaste! A " + rival + " se le acabó el tiempo." : "Se te acabó el tiempo: ganó " + rival + ".",
-      STALEMATE: "Tablas: rey ahogado.",
-      REPETITION: "Tablas: la misma posición tres veces.",
-      FIFTY_MOVES: "Tablas: 50 jugadas sin capturas ni mover peones.",
-      MATERIAL: "Tablas: no quedan piezas para dar mate.",
-      AGREEMENT: "Tablas de común acuerdo.",
-      TIMEOUT_MATERIAL: "Tablas: se acabó el tiempo, pero no había piezas para dar mate.",
-    }[match.endReason];
-    return { tone: won ? "exp-celebrate" : "tone-neutral", text: text || "Partida terminada." };
+    var text = TEXT[lang()].verdicts[match.endReason] || t("over");
+    if (Array.isArray(text)) text = text[won ? 0 : 1];
+    return { tone: won ? "exp-celebrate" : "tone-neutral", text: fill(text, { rival: rivalName(view) }) };
   }
 
   function renderResult(view) {
@@ -604,16 +866,17 @@
     var away = player(view, "AWAY");
     return card(
       match.winner ? "card-gold ug-win" : "card-glow",
-      el("h2", { class: "sr-only", tabindex: "-1", "data-heading": true, "data-focus": "heading" }, "Resultado"),
+      backLink(),
+      el("h2", { class: "sr-only", tabindex: "-1", "data-heading": true, "data-focus": "heading" }, t("result")),
       roomArena(view, match.winner),
       el("div", { class: "winner-banner top0 " + verdict.tone }, verdict.text),
-      el("div", { class: "meta" }, el("span", {}, "Serie"), el("span", {}, home.displayName + " " + home.seriesWins + " · " + away.displayName + " " + away.seriesWins)),
+      el("div", { class: "meta" }, el("span", {}, t("series")), el("span", {}, home.displayName + " " + home.seriesWins + " · " + away.displayName + " " + away.seriesWins)),
       board(view, null),
-      rival.rematchRequested && !me.rematchRequested ? el("div", { class: "submitted-note", role: "status" }, rival.displayName + " quiere la revancha.") : null,
+      rival.rematchRequested && !me.rematchRequested ? el("div", { class: "submitted-note", role: "status" }, t("wantsRematch", { rival: rival.displayName })) : null,
       me.rematchRequested
-        ? el("div", { class: "submitted-note", role: "status" }, "Revancha pedida. Esperando a " + rival.displayName + "…")
+        ? el("div", { class: "submitted-note", role: "status" }, t("rematchAsked", { rival: rival.displayName }))
         : button(
-            "Revancha",
+            t("rematch"),
             "btn-primary",
             function () {
               command("rematch", "/api/chess/room/rematch", { matchNumber: match.number });
@@ -621,37 +884,66 @@
             { disabled: app.busy === "rematch", "data-focus": "rematch" }
           ),
       root.OtroJuego
-        ? root.OtroJuego.result({ family: "chess", token: app.token, current: "ajedrez", code: app.code, match: match.number, rival: rival.displayName })
+        ? root.OtroJuego.result({
+            family: "chess",
+            token: app.token,
+            current: "ajedrez",
+            code: app.code,
+            // Only tells one panel from another: after a seat moved here, a new panel asks with the new token.
+            match: match.number + (app.seatsTaken ? "." + app.seatsTaken : ""),
+            rival: rival.displayName,
+          })
         : null
     );
   }
 
   // ------------------------------------------------------------------ before the room
 
-  /** Where a seat is taken: who plays (public/playGate.js) and, with an account, the button. */
-  function seatForm(action, submitText, run, extra) {
-    var submit = el("button", { type: "submit", class: "btn-primary wide" }, submitText);
+  /** A screen for a phone with no seat on the board. `draw` runs again when the language changes. */
+  function before(draw) {
+    app.draw = draw;
+    app.asking = app.stays = false;
+    app.screen = "before";
+    draw();
+  }
+
+  /** Keeps what a room's link shows without the offer to move a seat here, to come back to it. */
+  function plain(kind, draw) {
+    app.plainKind = kind;
+    app.plain = draw;
+  }
+
+  function showLoading() {
+    app.draw = function () {
+      show(card("", el("p", { class: "waiting" }, t("loading"))));
+    };
+    app.draw();
+  }
+
+  /** Where a seat is taken: who plays (public/playGate.js) and, with an account, the button, which the screen names. */
+  function seatForm(action, run, extra) {
+    var submit = el("button", { type: "submit", class: "btn-primary wide" });
     var form = el("form", { novalidate: true, "data-form": action }, extra || null, root.PlayGate.block(submit), submit);
     form.addEventListener("submit", function (event) {
       event.preventDefault();
       run(submit);
     });
-    return form;
+    return { form: form, submit: submit };
   }
 
   function rules() {
     return el(
       "ul",
       { class: "rules" },
-      RULES.map(function (line) {
+      TEXT[lang()].rules.map(function (line) {
         return el("li", {}, line);
       })
     );
   }
 
-  /** How long each one has: three choices, marked without redrawing the form. */
+  /** How long each one has: three choices, marked without redrawing the form. The screen writes the words. */
   function timeChoice() {
-    var group = el("div", { class: "chess-times", role: "radiogroup", "aria-label": "Minutos por jugador" });
+    var group = el("div", { class: "chess-times", role: "radiogroup" });
     function choose(index) {
       app.minutes = TIMES[index];
       [].forEach.call(group.children, function (one, i) {
@@ -688,12 +980,21 @@
       choose(next);
       group.children[next].focus();
     });
-    return [el("span", { class: "chess-label" }, "Tiempo por jugador"), group];
+    return { label: el("span", { class: "chess-label" }), group: group };
   }
 
   function startCreate() {
-    show(card("card-glow", title(NAME), root.OtroJuego ? root.OtroJuego.intro("ajedrez") : null, root.RoomShare.codeEntry(), rules(), seatForm("create", "Crear partida", create, timeChoice())));
-    app.screen = "before";
+    // Made once: a change of language keeps the code typed and the time chosen.
+    var entry = root.RoomShare.codeEntry();
+    var times = timeChoice();
+    var seat = seatForm("create", create, [times.label, times.group]);
+    app.plain = null;
+    before(function () {
+      seat.submit.textContent = t("create");
+      times.label.textContent = t("timePerPlayer");
+      times.group.setAttribute("aria-label", t("minutesPerPlayer"));
+      show(card("card-glow", backLink(), title(t("name")), root.OtroJuego ? root.OtroJuego.intro("ajedrez") : null, entry, rules(), seat.form));
+    });
   }
 
   /** Creating and joining carry the account: the server takes the player's name from it. */
@@ -731,12 +1032,23 @@
 
   function join(submit) {
     takeSeat(submit, "/api/chess/rooms/" + encodeURIComponent(app.code) + "/join", {}, function (code) {
-      if (code === "ROOM_FULL") {
-        // Another tab of this browser may have taken the seat.
-        if (savedToken(app.code)) return resume();
-        return renderFull();
-      }
+      // The person asked to get in: whatever they answered before, the question may be asked again.
+      app.declined = false;
+      // Another tab of this browser may have taken the seat.
+      if (code === "ROOM_FULL" && savedToken(app.code)) return resume();
+      if (code === "ROOM_FULL" || code === "NAME_TAKEN") return refused(code);
       if (code === "ROOM_NOT_FOUND" || code === "ROOM_CLOSED") return leave(code);
+      notify(code);
+    });
+  }
+
+  /** The room did not let this account in: perhaps because it is in it already, from another phone. */
+  function refused(code) {
+    askSeat().then(function (seat) {
+      if (app.view || app.token) return;
+      if (code === "ROOM_FULL") plain("full", renderFull);
+      if (seat.side) return offerSeat(seat.side);
+      if (code === "ROOM_FULL") return renderFull(seat.signedOut);
       notify(code);
     });
   }
@@ -745,31 +1057,34 @@
   function enter(body, sentAt) {
     app.code = body.state.code;
     app.token = body.token;
+    app.gone = false; // the page may have said the seat was lost before getting this one
+    app.view = app.signature = null;
+    app.position = "";
     if (!saveToken(app.code, app.token)) notify("NO_STORAGE");
     root.history.replaceState(null, "", PATH + "/" + encodeURIComponent(app.code));
     apply(body.state, sentAt);
     schedulePoll();
   }
 
+  /** A link to a room this phone holds no seat of: the invitation, that it is full, or the seat that can move here. */
   function startChallenge() {
-    api("GET", "/api/chess/rooms/" + encodeURIComponent(app.code)).then(function (result) {
+    var notices = app.notices;
+    Promise.all([api("GET", "/api/chess/rooms/" + encodeURIComponent(app.code)), lookForSeat()]).then(function (answers) {
+      var result = answers[0];
       if (result.status === 200) {
         setRetrying(null);
-        if (!result.body.open) return renderFull();
-        var form = seatForm("join", "Aceptar el reto", join);
-        show(
-          card(
-            "card-glow",
-            title(result.body.challenger + " te retó en " + NAME),
-            arena(result.body.challenger, "Tú", null, null, null),
-            hint(result.body.minutes + " minutos por jugador."),
-            rules(),
-            form
-          )
-        );
-        app.screen = "before";
-        if (root.OtroJuego) root.OtroJuego.join(app.code, form);
-        return;
+        var preview = result.body;
+        if (preview.open) {
+          plain("challenge", function () {
+            renderChallenge(preview);
+          });
+        } else plain("full", renderFull);
+        // Who is signed in may have changed while these travelled: then the seat is asked about again.
+        return Promise.resolve(notices === app.notices ? answers[1] : askSeat()).then(function (seat) {
+          if (app.view || app.token) return;
+          if (seat.side) return offerSeat(seat.side);
+          app.plain(seat.signedOut);
+        });
       }
       var code = errorOf(result);
       if (code === "ROOM_NOT_FOUND" || code === "ROOM_CLOSED") return leave(code);
@@ -778,19 +1093,202 @@
     });
   }
 
+  function renderChallenge(preview) {
+    var seat = seatForm("join", join);
+    before(function () {
+      seat.submit.textContent = t("accept");
+      show(
+        card(
+          "card-glow",
+          backLink(),
+          title(t("challengedBy", { rival: preview.challenger })),
+          arena(preview.challenger, t("you"), null, null, null),
+          hint(t("minutesEach", { minutes: preview.minutes })),
+          rules(),
+          seat.form
+        )
+      );
+    });
+    if (root.OtroJuego) root.OtroJuego.join(app.code, seat.form);
+  }
+
   function newGame() {
-    return el("a", { class: "btn-primary wide", href: PATH }, "Crear otra partida");
+    return el("a", { class: "btn-primary wide", href: PATH }, t("another"));
   }
-  function renderFull() {
-    show(card("", title("Esta sala ya está llena"), hint("Pídele a tu amigo un enlace nuevo o crea tu partida."), newGame()));
+  /** For someone looking for their own game on a phone that is not signed in. */
+  function owner(box) {
+    return el("div", { class: "chess-own" }, hint(t("yourGame")), box);
   }
-  function leave(code) {
+  function renderFull(signedOut) {
+    var box = signedOut ? root.PlayGate.block(null) : null;
+    before(function () {
+      show(card("", backLink(), title(t("full")), hint(t("fullHelp")), newGame(), box ? owner(box) : null));
+    });
+  }
+  /** The room, or this phone's seat of it, is gone: say so and offer another game. */
+  function leave(code, signedOut) {
     app.gone = true;
     root.clearTimeout(app.pollTimer);
     setRetrying(null);
     if (app.code) forgetToken(app.code);
-    app.token = null;
-    show(card("", title(MESSAGES[code] || MESSAGES.UNEXPECTED), newGame()));
+    app.token = app.view = app.busy = null;
+    var box = signedOut ? root.PlayGate.block(null) : null;
+    before(function () {
+      show(card("", backLink(), title(errorText(code)), newGame(), box ? owner(box) : null));
+    });
+  }
+
+  // ------------------------------------------------------------------ the seat on another phone
+
+  function seatPath() {
+    return "/api/chess/rooms/" + encodeURIComponent(app.code) + "/seat";
+  }
+
+  /**
+   * Whether the signed-in account holds a seat in this room. Only reads. {side} when it does; {side: null} when it does
+   * not or the question cannot be answered (then with unknown), with signedOut when there is no account to ask about.
+   */
+  function lookForSeat() {
+    var path = seatPath();
+    return root.PlayGate.token()
+      .then(function (account) {
+        if (!account) return { side: null, signedOut: true };
+        return api("POST", path, {}, account).then(function (result) {
+          var seat = result.status === 200 && result.body.seat;
+          // Not reached, or turned away for now: whether there is a seat is not known.
+          if (result.status === 0 || result.status === 429 || result.status >= 500) return { side: null, unknown: true };
+          return { side: seat ? seat.side : null };
+        });
+      })
+      .catch(function () {
+        return { side: null, unknown: true };
+      });
+  }
+
+  /** lookForSeat, asked again if an account notice arrives while the answer travels: it may be about whoever was there before. */
+  function askSeat() {
+    var notices = app.notices;
+    return lookForSeat().then(function (seat) {
+      return notices === app.notices ? seat : askSeat();
+    });
+  }
+
+  /** The offer to move the account's seat here. Nothing moves without a tap. */
+  function offerSeat(side) {
+    // Turning down one's own invitation must not show it back as somebody else's challenge.
+    var own = side === "HOME" && app.plainKind === "challenge";
+    function later() {
+      app.declined = true;
+      if (own) return renderStays();
+      app.plain(false);
+    }
+    before(function () {
+      show(
+        card(
+          "card-glow",
+          backLink(),
+          title(t("seatTitle")),
+          el("p", { class: "chess-seat" }, t("seatText")),
+          button(t("seatTake"), "btn-primary", takeBack, { "data-focus": "take", disabled: app.busy === "take" }),
+          button(t("seatLater"), "btn-ghost", later, { "data-focus": "later" })
+        )
+      );
+    });
+    app.asking = true;
+    announce(t("seatTitle") + ". " + t("seatText"));
+  }
+
+  function renderStays() {
+    before(function () {
+      show(card("", backLink(), title(t("seatStays")), newGame()));
+    });
+    app.stays = true;
+  }
+
+  /** Moves the account's seat to this phone: the other one stops working. */
+  function takeBack() {
+    if (app.busy) return;
+    app.busy = "take";
+    app.draw();
+    var sentAt = monotonic();
+    asPlayer(seatPath(), { take: true }).then(function (result) {
+      app.busy = null;
+      if (result.status === 200 && result.body.token) {
+        app.seatsTaken += 1;
+        return enter(result.body, sentAt);
+      }
+      // No seat to move any more (the room closed, or somebody else is signed in): read the link again.
+      if (result.status === 404) return startChallenge();
+      notify(errorOf(result));
+      if (app.draw) app.draw();
+    });
+  }
+
+  /** The server will not serve this phone's seat any more. */
+  function ended(code) {
+    if (code === "INVALID_TOKEN" || code === "PLAYER_NOT_FOUND") return seatLost(code);
+    leave(code);
+  }
+
+  /** The seat may have moved to another phone or browser: then this one can ask for it back. */
+  function seatLost(code) {
+    var saved = savedToken(app.code);
+    if (saved && saved !== app.token) {
+      // Another tab of this browser took it meanwhile.
+      app.token = saved;
+      app.busy = null;
+      app.seatsTaken += 1;
+      return schedulePoll(0);
+    }
+    app.gone = true;
+    root.clearTimeout(app.pollTimer);
+    setRetrying(null);
+    forgetToken(app.code);
+    app.token = app.view = app.busy = null;
+    showLoading();
+    plain("gone", function (signedOut) {
+      leave(code, signedOut);
+    });
+    app.declined = false; // a seat was just lost: this is a new question
+    askSeat().then(function (seat) {
+      if (app.view || app.token) return; // taken back meanwhile, from the offer that an account notice put up
+      if (seat.side) return offerSeat(seat.side);
+      app.plain(seat.signedOut);
+    });
+  }
+
+  /** The account a sign-in state is about; null when there is none. */
+  function accountOf(state) {
+    return (state && (state.authUserId || state.displayName)) || null;
+  }
+
+  /**
+   * Somebody signed in, out, or as someone else while a room's link is on screen with no seat of it: the offer follows
+   * whoever is signed in now. A game on the board and the create screen are about no other phone.
+   */
+  function accountChanged(state) {
+    var who = accountOf(state);
+    // «Ahora no» was that account's answer: it does not stand for another one.
+    if (app.who !== undefined && who !== app.who) app.declined = false;
+    app.who = who;
+    app.notices += 1;
+    if (!app.code || app.view || app.token || !app.plain) return;
+    if (!state || state.status !== "authenticated") {
+      if (app.asking || app.stays) app.plain(true);
+      return;
+    }
+    // The same account has already said «Ahora no»: its screen stays.
+    if (app.declined) return;
+    var notices = app.notices;
+    lookForSeat().then(function (seat) {
+      // A later notice has its own question, and «Ahora no» may have been tapped meanwhile.
+      if (notices !== app.notices || app.declined) return;
+      // An answer that could not be had changes nothing: the notice may only be the page learning who was there all along.
+      if (app.view || app.token || app.busy || seat.unknown) return;
+      if (seat.side) {
+        if (!app.asking) offerSeat(seat.side);
+      } else if (app.asking || app.stays || main.querySelector(".chess-own")) app.plain(false);
+    });
   }
 
   // ------------------------------------------------------------------ the room
@@ -801,12 +1299,12 @@
 
   function copy(text, status) {
     function manual() {
-      status.textContent = "No se pudo copiar. Mantén presionado el enlace para copiarlo.";
+      status.textContent = t("copyFailed");
     }
     var clipboard = root.navigator && root.navigator.clipboard;
     if (!clipboard || typeof clipboard.writeText !== "function") return manual();
     clipboard.writeText(text).then(function () {
-      status.textContent = "Enlace copiado.";
+      status.textContent = t("copied");
     }, manual);
   }
 
@@ -815,25 +1313,26 @@
     var status = el("p", { class: "hint", role: "status" });
     return card(
       "card-glow",
-      title("Partida creada"),
+      backLink(),
+      title(t("created")),
       root.OtroJuego ? root.OtroJuego.waiting(app.code) : null,
       roomArena(view),
-      hint(view.minutes + " minutos por jugador."),
+      hint(t("minutesEach", { minutes: view.minutes })),
       root.RoomShare.invite(app.code, link),
       el("div", { class: "link" }, link.replace(/^https?:\/\//, "")),
       el(
         "a",
         {
           class: "btn-primary wide",
-          href: "https://wa.me/?text=" + encodeURIComponent("Te reto en " + NAME + ": " + link),
+          href: "https://wa.me/?text=" + encodeURIComponent(t("challengeLink", { link: link })),
           target: "_blank",
           rel: "noopener noreferrer",
           "data-focus": "whatsapp",
         },
-        "Enviar por WhatsApp"
+        t("whatsapp")
       ),
       button(
-        "Copiar enlace",
+        t("copyLink"),
         "btn-secondary",
         function () {
           copy(link, status);
@@ -841,7 +1340,7 @@
         { "data-focus": "copy" }
       ),
       status,
-      hint("Cuando tu amigo entre, se sortean los colores. El tiempo no corre hasta que los dos hayan movido.")
+      hint(t("waitingHelp"))
     );
   }
 
@@ -854,10 +1353,11 @@
   }
 
   function spoken(view, screen) {
-    if (screen === "waiting") return "Partida creada. Comparte el enlace con tu amigo.";
+    if (screen === "waiting") return t("createdSpoken");
     if (screen === "result") return verdictOf(view).text;
     var last = view.match.lastMove;
-    var theirs = last && view.match.turn === view.you ? rivalName(view) + " movió de " + last.slice(0, 2) + " a " + last.slice(2, 4) + ". " : "";
+    var theirs =
+      last && view.match.turn === view.you ? t("moved", { rival: rivalName(view), from: last.slice(0, 2), to: last.slice(2, 4) }) : "";
     return theirs + statusOf(view);
   }
 
@@ -865,6 +1365,8 @@
   function render() {
     var view = app.view;
     if (app.gone || !view) return;
+    app.draw = app.plain = null; // on the board, or waiting at it: nothing from before the room applies
+    app.asking = false;
     var screen = screenOf(view);
     var position = view.match ? view.match.number + ":" + view.match.ply + ":" + screen : "";
     if (position !== app.position) {
@@ -875,7 +1377,7 @@
     }
     var shown = {};
     for (var field in view) if (field !== "serverNow") shown[field] = view[field];
-    var signature = JSON.stringify([shown, app.busy, app.selected, app.promotion, app.resigning, screen === "play" && started(view)]);
+    var signature = JSON.stringify([lang(), shown, app.busy, app.unsure, app.selected, app.promotion, app.resigning, screen === "play" && started(view)]);
     if (signature !== app.signature) {
       var active = doc.activeElement;
       var focusKey = active && main.contains(active) ? active.getAttribute("data-focus") : null;
@@ -921,6 +1423,8 @@
     // An older answer that arrives late does not undo a newer one.
     if (app.view && view.serverNow < app.view.serverNow) return;
     app.offset = view.serverNow - (sentAt + monotonic()) / 2;
+    // Only a read asked for after the answer was lost says how things stand.
+    if (app.unsure !== null && sentAt >= app.unsure) app.unsure = null;
     app.view = view;
     render();
   }
@@ -950,16 +1454,22 @@
     app.reading = true;
     root.clearTimeout(app.pollTimer);
     var sentAt = monotonic();
+    var token = app.token;
     api("GET", "/api/chess/room").then(function (result) {
       app.reading = false;
       if (app.gone) return;
+      if (token !== app.token) {
+        // The seat was given up or replaced while this travelled.
+        app.readAgain = false;
+        return schedulePoll(0);
+      }
       var delay;
       if (result.status === 200 && result.body.state) {
         setRetrying(null);
         apply(result.body.state, sentAt);
       } else {
         var code = errorOf(result);
-        if (TERMINAL[code]) return leave(code);
+        if (TERMINAL[code]) return ended(code);
         setRetrying(code);
         delay = RETRY_MS;
       }
@@ -976,9 +1486,10 @@
     app.busy = name;
     render();
     var sentAt = monotonic();
+    var token = app.token;
     api("POST", path, body).then(function (result) {
+      if (app.gone || token !== app.token) return;
       app.busy = null;
-      if (app.gone) return;
       if (result.status === 200 && result.body.state) {
         setRetrying(null);
         apply(result.body.state, sentAt);
@@ -987,11 +1498,32 @@
         return;
       }
       var code = errorOf(result);
-      if (TERMINAL[code]) return leave(code);
+      if (TERMINAL[code]) return ended(code);
+      // No answer, or one that says nothing: the command may have been taken all the same.
+      if (result.status === 0 || result.status >= 500 || !result.body.error) app.unsure = monotonic();
       if (!QUIET[code]) notify(code);
       render();
       refresh();
     });
+  }
+
+  // ------------------------------------------------------------------ language
+
+  /** What the page says outside the screen. */
+  function dress() {
+    doc.title = t("pageTitle");
+    var heading = doc.querySelector("h1.sr-only");
+    if (heading) heading.textContent = t("name");
+  }
+
+  /** Says what is on screen again, in the language just chosen. */
+  function relabel() {
+    dress();
+    var banner = doc.getElementById("status-banner");
+    if (!banner.hidden) banner.textContent = errorText(app.noticed);
+    setRetrying(app.retrying);
+    if (app.view && !app.gone) render();
+    else if (app.draw) app.draw();
   }
 
   // ------------------------------------------------------------------ start
@@ -1021,11 +1553,32 @@
   });
   root.setInterval(tick, TICK_MS);
 
+  if (typeof UrbanoI18n !== "undefined") UrbanoI18n.onChange(relabel);
+  else {
+    // Nothing here could change the language, so the switch does not offer to.
+    var switcher = doc.querySelector(".lang-switch");
+    if (switcher) switcher.hidden = true;
+  }
+  if (typeof UrbanoAuth !== "undefined" && typeof UrbanoAuth.onIdentityChange === "function") {
+    // Who is there as the page loads, so that the first notice can be told apart from a change of account.
+    if (typeof UrbanoAuth.getState === "function") {
+      Promise.resolve(UrbanoAuth.getState({ remembered: true })).then(
+        function (state) {
+          if (app.who === undefined) app.who = accountOf(state);
+        },
+        function () {}
+      );
+    }
+    Promise.resolve(UrbanoAuth.onIdentityChange(accountChanged)).catch(function () {});
+  }
+
+  dress();
   var code = codeInAddress();
   if (code === null) startCreate();
   else if (!ROOM_CODE.test(code)) leave("ROOM_NOT_FOUND");
   else {
     app.code = code;
+    showLoading();
     if (savedToken(code)) resume();
     else startChallenge();
   }

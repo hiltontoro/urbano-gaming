@@ -18,6 +18,7 @@ export class InMemoryGamingRepository implements GamingRepository {
     return this.membersByAuthUserId.get(authUserId) ?? null;
   }
 
+  // Any other member with the name counts, so it answers for whoever holds the name's key as well as for a repeat without one.
   async isDisplayNameShared(member: GamingMemberRecord): Promise<boolean> {
     const key = displayNameKey(member.displayName);
     return [...this.membersByAuthUserId.values()].some(

@@ -274,7 +274,7 @@
   </div>
 </header>
 
-<a class="back-link" href="/">← Back to URBANO Gaming</a>
+<a class="back-link" href="/">← Back to home</a>
 
 <section style="padding-top:16px;">
 <p class="portal-eyebrow">Competitions</p>
@@ -282,6 +282,7 @@
 <div class="row">
   <span class="msg" id="auth-status">Not signed in.</span>
 </div>
+<button type="button" id="btn-signin-gate" hidden>Sign in with URBANO</button>
 </section>
 
 <section id="admin-sections" style="display:none;">
@@ -462,6 +463,12 @@ function uiLocale() {
   return i18n ? i18n.locale() : undefined;
 }
 UrbanoAuth.attachSignInButton(document.getElementById("btn-signin"), document.getElementById("auth-status"));
+// Signed out, a button under the message opens the same window. The click stays here, so it is not read as one outside the window.
+document.getElementById("btn-signin-gate").addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (typeof UrbanoAuth.openSignIn === "function" && UrbanoAuth.openSignIn()) return;
+  document.getElementById("btn-signin").click();
+});
 
 let cachedCompetitions = [];
 let currentView = null;
@@ -628,8 +635,10 @@ async function refreshAuthState() {
   } catch (err) {
     statusEl.textContent = say("We couldn't verify your session. Reload the page to try again.");
     sections.style.display = "none";
+    document.getElementById("btn-signin-gate").hidden = true;
     return;
   }
+  document.getElementById("btn-signin-gate").hidden = state.status === "authenticated";
   const member = state.status === "authenticated" ? state.gamingMemberId : null;
   if (adminMember !== undefined && member !== adminMember) {
     if (adminMember && currentView) resumeAfterSignIn = { member: adminMember, competitionId: currentView.competition.competitionId };

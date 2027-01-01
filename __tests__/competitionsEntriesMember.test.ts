@@ -459,6 +459,25 @@ describe("on the list of competitions", () => {
     expect(page.$$(REGION)).toHaveLength(1);
     page.close();
   });
+
+  it("the list counts only the places still waiting for an answer: an accepted one is not a proposal", async () => {
+    const world = newWorld(memberBase());
+    world.claims = [ownClaim({ status: "ACCEPTED" }), ownClaim({ claimId: CLAIM_2, competitionId: OTHER_CID })];
+    const page = await member(world, { search: "" });
+    expect(said(page)).toContain("A team proposed you for a roster. Open the competition it is for to answer.");
+    expect(said(page)).not.toContain("Teams proposed you for");
+    page.close();
+
+    const settled = newWorld(memberBase());
+    settled.teams = [team()];
+    settled.claims = [ownClaim({ status: "ACCEPTED" })];
+    const quiet = await member(settled, { search: "" });
+    await idle(quiet);
+    expect(said(quiet)).toContain("Los Halcones"); // the member's own reads arrived
+    expect(said(quiet)).not.toContain("proposed you");
+    expect(quiet.$$('button[data-action="open-competition"]')).toHaveLength(0);
+    quiet.close();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------
