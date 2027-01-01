@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { Script } from "node:vm";
 import { JSDOM, VirtualConsole } from "jsdom";
 import { describe, expect, it, vi } from "vitest";
 import { SupabaseAuthorityRepository } from "../lib/gaming/authority/db/supabaseAuthorityRepository";
@@ -47,6 +48,34 @@ describe("the administration account on the players' pages", () => {
     expect(page.moved).toEqual([]);
     expect(page.link).toEqual(["← Competencias", "/competitions.html"]);
     page.close();
+  });
+
+  // The script asks who is signed in as soon as it runs, so a page that loads it before /urbanoAuth.js gets no answer and keeps the
+  // players' way back. Each page's own back link, and the scripts that decide it in the page's own order, as opened from the portal.
+  it("gets the way back to the portal on every page that loads the script", async () => {
+    const pages = readdirSync("public").filter((file) => file.endsWith(".html") && readFileSync(`public/${file}`, "utf8").includes('src="/operatorAccount.js"'));
+    expect(pages.sort()).toEqual(["competitions-admin.html", "competitions.html", "fifa-torneo.html"]);
+    for (const file of pages) {
+      const html = readFileSync(`public/${file}`, "utf8");
+      const dom = new JSDOM(html.match(/<a class="back-link"[^>]*>[^<]*<\/a>/)![0], {
+        url: `https://gaming.urbanohn.com/${file}?c=abc`,
+        referrer: "https://gaming.urbanohn.com/admin.html",
+        runScripts: "outside-only",
+        virtualConsole: new VirtualConsole(),
+      });
+      const w = dom.window as any;
+      w.fetch = async () => ({ status: 200, json: async () => ({ operator: true }) });
+      // As script tags behave: the real module is a top-level `const`, seen by later scripts by name and never as a window property.
+      const run = (source: string) => new Script(source).runInContext(dom.getInternalVMContext());
+      for (const [, name] of html.matchAll(/<script src="\/([^"?]+)/g)) {
+        if (name === "urbanoAuth.js") run('const UrbanoAuth = { getAccessToken: async () => "t", onIdentityChange() {} };');
+        if (name === "competitionsBack.js" || name === "operatorAccount.js") run(readFileSync(`public/${name}`, "utf8"));
+      }
+      await settle();
+      const link = w.document.querySelector("a.back-link");
+      expect([file, link.textContent, link.getAttribute("href")]).toEqual([file, "← Portal admin", "/admin.html#tournaments"]);
+      w.close();
+    }
   });
 });
 
