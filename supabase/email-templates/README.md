@@ -1,16 +1,17 @@
 # URBANO Gaming — branded authentication emails (Spanish, voseo)
 
-Status (2026-12-29): the logo is published (`public/email/`). The templates are installed **by hand** in the Supabase dashboard, and
-this repository cannot tell whether they are. Section 3 is the original release plan for the first two; part B applies to all three.
+Status (2026-12-31): three code e-mails in the light design the Founder asked for (section 2), with no link. They are installed **by
+hand** in the Supabase dashboard (section 3), and this repository cannot tell what is installed there today. The logo is published
+(`public/email/`).
 
 | File | What it is |
 | --- | --- |
 | `confirmation.html` / `.txt` | Supabase **Confirm sign up**: a NEW address starting registration |
-| `magic_link.html` / `.txt` | Supabase **Magic Link**: an address that already has an account asking for a code |
-| `recovery.html` / `.txt` | Supabase **Reset Password**: someone asked for a new password. **The code and no link** |
+| `magic_link.html` / `.txt` | Supabase **Magic Link**: an address that already has an account asking for a code, to sign in **or to verify its e-mail** |
+| `recovery.html` / `.txt` | Supabase **Reset Password**: someone asked for a new password |
 | `subjects.json` | The subject lines, keyed by Supabase template name |
 | `build.mjs` | Generates all of the above from one skeleton: `node supabase/email-templates/build.mjs`, `--check`, `--register=tu --out=<dir>` |
-| `assets/urbano-lockup-email.png` | Email-sized PNG of the official lockup (520×133, 20,147 bytes, transparent, SHA-256 `072982b3fd0051557fb87b0e7e0826bd86c5ed1975d8982ac178bf7b7b2d95b5`). Kept here; **not** under `public/` |
+| `assets/urbano-lockup-email.png` | Email-sized PNG of the official lockup (520×133, 20,147 bytes, transparent, SHA-256 `072982b3fd0051557fb87b0e7e0826bd86c5ed1975d8982ac178bf7b7b2d95b5`) |
 
 Do not edit the generated files by hand: `__tests__/authEmailTemplates.test.ts` runs `build.mjs --check` and fails on drift. The same
 test pins the contract in section 2.
@@ -22,49 +23,81 @@ test pins the contract in section 2.
 | **Brandbook v2.0**, file `Constitutional Docs/Brandbook/Brandbook v2.pdf` (its cover reads "Brandbook v2.0") | **Controlling doctrine.** Frozen in the constitutional baseline v1.0 (`9fa0e23`, 2026-08-06) | Palette (carbón `#0A0A0A`, marfil `#F5F1E8`, dorado `#D4AF37`; "la letra nunca es dorada"), Montserrat, the horizontal lockup, the lexicon (no "cupón / oferta / descuento"), "premium, corto, **en voseo**" |
 | `MANUAL-DE-MARCA.pdf` (v1.0, 2026-07-10) | Predecessor, same rules. It names the horizontal lockup as the primary variant for headers, footers and "firma de correo" | Confirms the lockup is the right asset for an email header |
 | `URBANO_Brandbook_v2.0_Constitutional_Library.pdf`, `…v2.1_Constitutional_Library.pdf`, `…v2.1_Editorial_Body.pdf` (2026-08-24) | **Distribution editions**, not new doctrine. The v2.1 build script takes `Brandbook v2.pdf` as its source, the Editorial Body says it "preserves the authority and principles of v2.0", and `Urbano/README.md` says editions "do not supersede source doctrine". The higher filename (v2.1) is not a newer rule set | Not used as a rule source |
-| `Urbano Gaming/Product/Brandbook/URBANO Gaming Brandbook v1.0.pdf` (2026-10-19) | **Product-lane application identity, untracked in git.** It says it is subordinate to Brandbook v2.0 and cites a Founder decision I could not verify; `Product/README.md` says that folder "cannot create an independent URBANO Gaming Brandbook". Treat its authority as **unconfirmed** until Canon ratifies it | Only where it agrees with the live app header: the GAMING context tag colors (`#B57CFF` text, `#7C3AED` border), and the hierarchy (parent dominates, Gaming identifies, "Powered by TecnoMovi" small). Its pixel Gaming lockups are **not** used: the Founder asked for the parent identity with Gaming context |
+| `Urbano Gaming/Product/Brandbook/URBANO Gaming Brandbook v1.0.pdf` (2026-10-19) | **Product-lane application identity, untracked in git.** It says it is subordinate to Brandbook v2.0 and cites a Founder decision I could not verify; `Product/README.md` says that folder "cannot create an independent URBANO Gaming Brandbook". Treat its authority as **unconfirmed** until Canon ratifies it | Only where it agrees with the live app header: the GAMING context tag colors (`#B57CFF` text, `#7C3AED` border), and the hierarchy (parent dominates, Gaming identifies). Its pixel Gaming lockups are **not** used: the Founder asked for the parent identity with Gaming context |
+
+The layout was chosen by the Founder on 2026-12-31: a light page, a white
+card, the product's own logo and colors, and «Built by TecnoMovi» at the foot (the app's screens still say "Powered by TecnoMovi").
 
 Logo: `Logos/urbano-logo.svg` and `urbano-mark.svg` are the **symbol** (U with the gold dot; one transparent, one on black). The horizontal
 lockup master `urbano-lockup-horizontal.svg` that the Brandbook names is **not in the repository**. The header image is the official
 lockup artwork on the Brandbook v2.0 cover, rasterized at 300 dpi and separated from its flat carbón background into a transparent PNG
 (two-color fit, mean residual 0.5%). That is a technical export, not a redraw. The brand owner should replace it with an export from
-the master when one is available.
+the master when one is available. Its letters are **ivory**, so it sits on a carbón band at the top of the white card.
 
-**Voice: voseo, used consistently.** Brandbook v2.0 sets the voice ("premium, corto, en voseo") and the Founder confirmed that the
-earlier example sentence in *tú* was not an override of it. All copy is therefore voseo: *Ingresá, Usá, Preferís, compartás, pedís,
-podés, respondás*; verbs that are the same in both registers (preterite, infinitive) and possessive "tu" are unchanged. The required
-sentence reads "Si no lo solicitaste, **podés** ignorar este correo." A *tú* variant remains available for comparison only
-(`build.mjs --register=tu --out=<dir>`); the contract test fails if any *tú* form reaches the committed files.
+**Voice: voseo, used consistently.** Brandbook v2.0 sets the voice ("premium, corto, en voseo") and the Founder confirmed that an
+earlier example sentence in *tú* was not an override of it. All copy is therefore voseo: *Ingresá, Usá, compartás, pedís, podés*; verbs
+that are the same in both registers and possessive "tu" are unchanged. The required sentence reads "Si no lo solicitaste, **podés**
+ignorar este correo." A *tú* variant remains available for comparison only (`build.mjs --register=tu --out=<dir>`); the contract test
+fails if a *tú* form reaches the committed files.
 
 ## 2. What the messages do
 
-- **Password (`recovery`, added 2026-12-29).** The same layout and security lines with no link: the app asks for the code on its own
-  screen (`verifyOtp` with type `recovery`) and is not built to receive a recovery link. It says the account stays the same, so a
-  message nobody asked for needs no action. Subject `Tu código para la contraseña · URBANO Gaming`. To install it: Authentication →
-  Emails → Templates → **Reset Password**, paste the subject and the whole of `recovery.html`, Save. Save what is there first.
-  The points below were written for the first two.
-
-- **One mechanism, both messages.** `{{ .Token }}` is large, ivory-on-carbón text in a single box (selectable, `user-select:all`, readable
-  at 6 to 10 digits, no length written anywhere; Production issues 8). `{{ .ConfirmationURL }}` is the one alternate action (an outlined
-  button). Same layout, same security lines; the test compares the two skeletons.
-- **Registration** says "Gracias por iniciar tu registro" and "Tu correo **aún no está verificado**: quedará verificado al ingresar el
-  código o usar el enlace". **Login** says "Se solicitó un código para entrar a tu cuenta" and never uses registration or verification
-  wording.
-- **Both messages:** "Si no lo solicitaste, podés ignorar este correo." / "El código y el enlace vencen en 1 hora y solo se pueden usar
-  una vez. Si pedís otro código, el anterior deja de funcionar." / "Nunca compartás este código con nadie. El equipo de URBANO no te lo
-  pedirá." The "1 hora" is Production's `otp_expiry = 3600 s` (read 2026-10-22); if that setting changes, change the sentence. "Si pedís
-  otro código, el anterior deja de funcionar" was checked on the real local Auth.
+- **One layout for the three:** the logo and the GAMING tag on a carbón band, a gold rule, one short sentence, the code large and spaced
+  in a carbón box (selectable, `user-select:all`), the expiry, the never-share line, the ignore sentence, «Built by TecnoMovi». The test
+  compares the three skeletons.
+  - Sign-up: "Gracias por iniciar tu registro. Ingresá este código en URBANO Gaming para verificar tu correo."
+  - Magic Link: "Ingresá este código en URBANO Gaming para confirmar que sos vos." One message serves two moments: signing in by code,
+    and the app's «Verificá tu correo» after registering (quick registration creates the account already confirmed, and the app asks
+    for that code with `mode: "login"`, so Supabase sends Magic Link, not Confirm sign up). The words name neither.
+  - Password: "Ingresá este código en URBANO Gaming para crear tu contraseña nueva." and, after the ignore sentence, "Tu cuenta sigue
+    igual."
+- **Code only, no link.** The app asks for the code on its own screen (`verifyOtp`), is not built to receive a recovery link, and records
+  e-mail ownership only when the code is typed. Mail-security scanners that fetch links can no longer spend the code before the person
+  uses it.
+- **6 digits** (Founder, 2026-12-31) is a setting in Supabase (section 3), not something in these files: no length is written anywhere,
+  and the app accepts 6 to 10.
+- **All messages:** "El código vence en 1 hora y solo se puede usar una vez. Si pedís otro código, el anterior deja de funcionar." /
+  "Nunca compartás este código con nadie. El equipo de URBANO no te lo pedirá." The "1 hora" is Production's `otp_expiry = 3600 s` (read
+  2026-10-22); if that setting changes, change the sentence. "El anterior deja de funcionar" was checked on the real local Auth
+  (2026-10).
 - **Transactional only:** no benefits, points, prizes, discounts or marketing consent; the test rejects those words.
-- **Images blocked:** the logo is the only image; its alt text ("URBANO") is styled to read as a wordmark, and the GAMING tag, headline,
-  code and button are all text.
-- **Subjects:** `Tu código de verificación · URBANO Gaming` (registration), `Tu código de acceso · URBANO Gaming` (login). Neither contains
-  the code.
+- **Images blocked:** the logo is the only image; its alt text ("URBANO") is styled to read as a wordmark, and the GAMING tag, sentence
+  and code are text.
+- **Dark mode:** the page declares `color-scheme: light`. Some mail apps repaint colors and letters anyway, but not images or
+  background images. So the logo's band carries a one-color gradient and stays dark under the ivory letters, while the code box is a
+  flat color: it and its digits are repainted together (in Gmail on iPhone, expect a light box with dark digits). Not tried on a real
+  phone mail app: after installing, open one message with the phone in dark mode.
 - **Plain text:** `.txt` files are provided and tested, but **Supabase's template field takes one HTML body and sends HTML only**
   (confirmed on the local Auth). The text versions are for accessibility review and a future custom sender; they are not delivered.
-- **Fonts and dark mode:** Montserrat first, then Segoe UI / Helvetica / Arial; no web font is loaded. The design is already dark
-  (`color-scheme: dark`) and every text/background pair is tested at 4.5:1 or better.
+- **Fonts:** Montserrat first, then Segoe UI / Helvetica / Arial; no web font is loaded.
 
-## 3. Proposed release package (NOT performed)
+## 3. Installing (by hand, by the account owner)
+
+In the Supabase dashboard, project **URBANO Gaming**:
+
+1. **Save what is installed now** (the subject and the whole body of each of the three templates, and the current "Email OTP
+   Length"), so it can all be put back.
+2. **Authentication → Emails → Templates.** For each row paste the subject and the whole file, then Save.
+
+   | Template | Subject | Body |
+   | --- | --- | --- |
+   | **Confirm sign up** | `Tu código de verificación · URBANO Gaming` | the whole of `confirmation.html` |
+   | **Magic Link** (may be listed as "Magic link or OTP") | `Tu código · URBANO Gaming` | the whole of `magic_link.html` |
+   | **Reset Password** | `Tu código para la contraseña · URBANO Gaming` | the whole of `recovery.html` |
+
+3. **Authentication → Sign In / Providers → Email → "Email OTP Length" = 6**, Save. If the Phone provider is ever switched on, set its
+   own OTP length too. Leave "Email OTP Expiration" at 3600 seconds (the messages say 1 hora).
+4. With an account of your own, ask for a code: the message looks like the preview, the code has 6 digits and is accepted.
+5. The sign-up screen still says «el enlace de ese correo no verifica» (`public/urbanoAuth.js`, `public/urbanoI18n.js`), and the
+   message no longer has a link: remove that parenthesis in a release **after** the templates are installed.
+6. To go back: paste the saved subject and body again, and set the length back to what it was.
+
+Do **not** use `supabase config push`: it sends the whole configuration and could overwrite unrelated Production settings.
+
+## 4. First release plan (2026-10, historical)
+
+Written for the first design (dark, with a link button, 8-digit codes). Part A (the logo) is done. Kept as a record; **do not follow
+it**, use section 3.
 
 One package, two parts that depend on each other. Nothing in it is authorized yet. Part A is a deployment, Part B is a Production Auth
 configuration change; they need separate approvals and must happen in this order, because the templates point at a file Part A creates.
@@ -114,7 +147,7 @@ Prerequisite: Part A deployed and verified, or an explicit decision to test with
    Magic Link message, not Confirm sign up). The address is requested only when this step is reached. Registration creates one confirmed
    `auth.users` row and **no Gaming Member** provided the display-name step is not completed.
 5. For each message record (never the code, never the link): request time and arrival time; **inbox or junk (recorded as an observation, not a
-   pass criterion: see section 5)**; the From shown; the subject;
+   pass criterion: see section 6)**; the From shown; the subject;
    whether the lockup, GAMING tag, code box and button render; the code length (expect 8) and that it is accepted; and once, that the
    button signs the person in and lands on the Home page. Check Resend's log (delivered, no bounce) and Supabase's Auth log (no SMTP
    error).
@@ -149,18 +182,17 @@ and the GAMING tag (they remain usable).
 deployment, (3) Part B installation by the account owner, (4) the registration-test address and any further send. Authorization given so
 far covers one existing-account login send with the templates **currently installed** (done; code acceptance unconfirmed), not this package.
 
-## 4. Local rehearsal (done)
+## 5. Local rehearsal (done, for the first design)
 
 Only the isolated rehearsal was configured: `stack/supabase/config.toml` has both templates and subjects, and was set to Production-like
 email settings (`enable_confirmations = true`, `otp_length = 8`) so the Confirm sign up path is exercised. The logo PNG is served by the
 rehearsal app only. The source checkout's untracked `supabase/templates/` and `supabase/config.toml` were not touched.
 
-## 5. Known limits
+## 6. Known limits
 
 - **Inbox placement is not promised.** The one Production message observed so far (the installed, unbranded login template, 2026-10-22) reached a Hotmail mailbox in the same minute but was filed as **Junk** with SPF, DKIM and DMARC all passing and Microsoft SCL 5; the filtering cause is unknown (`SCORE_PREDICTIONS_PRODUCTION_INSPECTION.md`). These templates change the message, not the sender; they are not evidence of improved placement, and the post-install test records placement as an observation, not a pass criterion.
-- The link opens the **Home** page signed in, not the match or action the person came from (the sign-in screen carries that intent; the
-  emailed link does not). Changing it means passing an `emailRedirectTo` from the shared sign-in code, which this change does not do.
-- Mail-security scanners that fetch links can spend a single-use link before the person does. That is why the code leads and the link is
-  the alternate.
 - Montserrat is used only where installed; most mail clients will show the fallback (Helvetica/Arial).
-- Outlook for Windows ignores rounded corners; the layout stays intact.
+- Classic desktop Outlook for Windows ignores rounded corners and `max-width`, so the card can stretch across the reading pane there.
+  Left as it is: fixing the width would break the layout on phones in apps that drop the style block. In its dark theme the logo's
+  letters may also lose contrast.
+- The design has been looked at in a desktop browser at phone width, not in Gmail, Outlook or Apple Mail.
