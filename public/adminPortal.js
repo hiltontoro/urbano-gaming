@@ -413,9 +413,9 @@
     refreshTournaments.addEventListener("click", () => loadTournaments());
     tournamentsBox.append(
       node("h2", "Torneos", { id: "tournaments-title" }),
-      node("p", "Cuando te pagan por llevar un torneo, lo creas aquí: queda en tu cuenta y tú pones los resultados. Si quieren manejarlo solos, dales permiso en «Organizadores».", { class: "muted" }),
+      node("p", "Cuando te pagan por llevar un torneo, lo creás aquí: queda en tu cuenta y vos ponés los resultados. Si quieren manejarlo solos, dales permiso en «Organizadores».", { class: "muted" }),
       node("a", "Crear torneo", { href: "/competitions-admin.html", class: "open-tool" }),
-      node("h3", "Los que llevas tú"),
+      node("h3", "Los que llevás vos"),
       tournamentsStatus,
       tournamentsList,
       refreshTournaments
