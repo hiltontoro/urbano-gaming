@@ -247,7 +247,6 @@ describe("team and tournament names in Competitions", () => {
 
   it.each([
     ["a tournament made by an admin", () => createCompetitionRoute(post({ name: "Copa Mierda", activityKey: "SOCCER_5V5" })), h.competitions.create],
-    ["a tournament made by a host", () => hostCompetitionRoute(post({ name: "Copa Mierda" })), h.competitions.host],
     ["a proposed team", () => proposeTeamRoute(post({ name: "Los Putos" }), params), h.competitions.propose],
     ["a team written behind a lot of space", () => proposeTeamRoute(post({ name: `${" ".repeat(200)}Los Putos` }), params), h.competitions.propose],
     ["a team added by the organizer", () => addTeamRoute(post({ name: "Los Putos", captainGamingMemberId: "m2" }), params), h.competitions.add],
@@ -255,5 +254,11 @@ describe("team and tournament names in Competitions", () => {
     const response = await run();
     expect([response.status, (await response.json()).code]).toEqual([400, "NAME_NOT_ALLOWED"]);
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it("the old host route saves no tournament, whatever its name", async () => {
+    const response = await hostCompetitionRoute(post({ name: "Copa Mierda" }));
+    expect([response.status, (await response.json()).code]).toEqual([409, "USE_COMPETITIONS"]);
+    expect(h.competitions.host).not.toHaveBeenCalled();
   });
 });

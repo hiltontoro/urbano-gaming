@@ -158,7 +158,7 @@ interface Options {
   matches?: Responder;
   scripts?: Scripts;
   rotateTokens?: boolean; // every read of the session returns a freshly issued token, as a refresh between two reads would
-  rooms?: (call: Call) => Reply;
+  tournaments?: (call: Call) => Reply;
   config?: Promise<Reply>;
   portalSource?: string;
   pageHtml?: string;
@@ -312,7 +312,9 @@ function openPortal(options: Options = {}) {
             const reply = await script(token, () => handled(run), call.url);
             return reply instanceof Response ? reply : respond(reply);
           };
-          if (call.url.startsWith("/api/gaming/my-rooms")) return respond((options.rooms ?? (() => ({ status: 200, body: { available: true, rooms: [] } })))(call));
+          if (call.url === "/api/gaming/fifa/tournaments" || call.url === "/api/gaming/competitions/administration") {
+            return respond((options.tournaments ?? (() => ({ status: 200, body: { organized: [], competitions: [] } })))(call));
+          }
           if (call.url === "/api/gaming/member") return memberDown ? respond("reject") : memberRoute(request());
           if (call.url.startsWith(HOSTS)) {
             const [, , , , , code, operation] = call.url.split("?")[0].split("/");
@@ -1615,26 +1617,15 @@ describe("URBANO Score: winners and handover", () => {
   });
 });
 
-describe("one tab per experience", () => {
-  const TOOLS = [
-    ["poker", "/host.html?experience=poker&from=admin"],
-    ["trivia", "/host.html?experience=trivia&from=admin"],
-    ["quiz", "/host.html?experience=quiz&from=admin"],
-    ["minigames", "/sala.html"],
-    ["voting", "/community-voting-round-operator.html?from=admin"],
-    ["competitions", "/competitions-admin.html"],
-  ];
+describe("one tab per thing URBANO administers", () => {
   const visible = (page: Portal) => Array.from(page.doc.querySelectorAll<HTMLElement>("#portal > :not(nav)")).filter((p) => !p.hidden).map((p) => p.id);
 
-  it("shows one experience at a time, opening on the host applications", async () => {
+  it("shows one section at a time, opening on Score, with no tab for games anyone can host", async () => {
     const page = openPortal({ session: both() });
     await page.until(() => !!page.section() && /partido/.test(page.status()), "the matches");
-    expect(visible(page)).toEqual(["hosts"]);
-    expect(Array.from(page.doc.querySelectorAll("#portal nav button")).map((b) => b.id)).toEqual(
-      ["hosts", "score", ...TOOLS.map(([id]) => id), "rooms"].map((id) => "tab-" + id)
-    );
-    expect(page.doc.querySelector("#tab-canje, a[href*='canje']")).toBeNull();
-    for (const [id] of [["score"], ...TOOLS.filter(([tool]) => tool !== "voting")]) {
+    expect(visible(page)).toEqual(["score"]);
+    expect(Array.from(page.doc.querySelectorAll("#portal nav button")).map((b) => b.id)).toEqual(["tab-score", "tab-organizers", "tab-tournaments", "tab-voting"]);
+    for (const id of ["organizers", "tournaments", "score"]) {
       page.click("#tab-" + id);
       expect(visible(page)).toEqual([id]);
       expect(page.doc.querySelector("#tab-" + id)!.getAttribute("aria-current")).toBe("page");
@@ -1657,16 +1648,13 @@ describe("one tab per experience", () => {
     expect(visible(page)).toEqual(before); // nothing else was opened on the way out
   });
 
-  it("each tab links only to its own tool, which exists, and asks it for nothing", async () => {
+  it("the portal links only to tools that exist, and never to the old setup screen", async () => {
     const page = openPortal({ session: both() });
     await loaded(page);
-    for (const [id, href] of TOOLS) {
-      expect(Array.from(page.doc.querySelectorAll(`#${id} a`)).map((a) => a.getAttribute("href"))).toEqual([href]);
-      expect(() => read("public" + href.split("?")[0])).not.toThrow();
-    }
-    // Score is operated here: the portal no longer sends anyone to the old setup screen
+    const links = Array.from(page.doc.querySelectorAll("#portal a")).map((a) => a.getAttribute("href")!);
+    expect(links).toEqual(expect.arrayContaining(["/competitions-admin.html", "/community-voting-round-operator.html?from=admin"]));
+    for (const href of links) expect(() => read("public" + href.split("?")[0])).not.toThrow();
     expect(page.doc.querySelector("#portal a[href*='predictions-admin']")).toBeNull();
-    expect(page.calls.filter((c) => !/^\/api\/gaming\/(config|auth-methods|member|admin-portal\/|host\/review)/.test(c.url))).toEqual([]);
   });
 
   it("no tab and no link without confirmed access", async () => {
@@ -1726,7 +1714,7 @@ describe("host applications", () => {
   it("lists what is waiting, with its count on the tab, and approves it after asking", async () => {
     await apply("gm-luis", "Luis Pineda");
     const page = await openedHosts();
-    expect(page.text("#tab-hosts")).toBe("Anfitriones (1)");
+    expect(page.text("#tab-organizers")).toBe("Organizadores (1)");
     expect(cards(page)[0].textContent).toMatch(/Luis Pineda.*Canchas La 10 · Tegucigalpa.*Enero 2027/s);
     expect(cards(page)[0].textContent).toMatch(/\+504 9999 9999.*contacto@example\.com.*Colonia Palmira/s); // URBANO can reach the applicant before deciding
 
@@ -1739,7 +1727,7 @@ describe("host applications", () => {
     await page.until(() => /Solicitud aprobada: Luis Pineda/.test(page.text("#hosts-message")), "the approval");
     expect(world.hostRepo.capabilityStateFor("gm-luis")).toBe("AVAILABLE");
     expect(cards(page)).toHaveLength(0);
-    expect(page.text("#tab-hosts")).toBe("Anfitriones");
+    expect(page.text("#tab-organizers")).toBe("Organizadores");
   });
 
   it("rejecting needs a reason, and revoking an active host does too", async () => {
@@ -1895,42 +1883,29 @@ describe("negative controls: removing a protection from a COPY of the portal mak
   });
 });
 
-describe("my open rooms", () => {
-  const room = { kind: "SESSION", id: "0b0e2a4c-1111-2222-3333-444455556666", roomCode: "AB12CD", experience: "TRIVIA", createdAt: "2026-12-14T18:00:00Z" };
-  const rooms = (page: Portal) => Array.from(page.doc.querySelectorAll("#rooms-list li"));
+describe("tournaments URBANO runs for somebody", () => {
+  const rows = (page: Portal) => Array.from(page.doc.querySelectorAll("#tournaments-list li"));
+  const answer = {
+    organized: [{ name: "Copa FIFA", code: "ABC234", status: "REGISTRATION" }, { name: "Cancelado", code: "ZZZ999", status: "CANCELLED" }],
+    competitions: [{ competitionId: "c1", name: "Liga", access: "ORGANIZER" }, { competitionId: "c2", name: "Vieja", access: "ORGANIZER_VIEW_ONLY" }],
+  };
 
-  it("lists what the account opened, closes it after asking and reads the list again", async () => {
-    let open = [room];
-    const page = openPortal({
-      session: both(),
-      rooms: (call) => {
-        if (call.method !== "POST") return { status: 200, body: { available: true, rooms: open } };
-        open = [];
-        return { status: 200, body: { closed: true } };
-      },
-    });
+  it("offers to create one, and lists the ones still being run with the way to their results", async () => {
+    const page = openPortal({ session: both(), tournaments: () => ({ status: 200, body: answer }) });
     await loaded(page);
-    expect(page.calls.filter((c) => c.url.startsWith("/api/gaming/my-rooms"))).toHaveLength(0);
-    page.click("#tab-rooms");
-    await page.until(() => rooms(page).length === 1, "the room");
-    expect(rooms(page)[0].textContent).toContain("Trivia · AB12CD");
-
-    page.setConfirm(false);
-    (rooms(page)[0].querySelector("button") as HTMLButtonElement).click();
-    expect(page.calls.filter((c) => c.method === "POST" && c.url.startsWith("/api/gaming/my-rooms"))).toHaveLength(0);
-
-    page.setConfirm(true);
-    (rooms(page)[0].querySelector("button") as HTMLButtonElement).click();
-    await page.until(() => /cerrada\. No tenés salas abiertas/.test(page.text("#rooms-status")), "the closing");
-    const sent = page.calls.find((c) => c.method === "POST" && c.url === "/api/gaming/my-rooms/close")!;
-    expect(JSON.parse(sent.body as string)).toEqual({ kind: "SESSION", id: room.id });
+    page.click("#tab-tournaments");
+    await page.until(() => rows(page).length === 2, "the tournaments");
+    expect(rows(page).map((li) => [li.querySelector("p")!.textContent, li.querySelector("a")!.getAttribute("href")])).toEqual([
+      ["Copa FIFA · FIFA", "/fifa-torneo.html?codigo=ABC234"],
+      ["Liga · Fútbol", "/competitions-admin.html"],
+    ]);
   });
 
-  it("says so when the server does not keep the record yet", async () => {
-    const page = openPortal({ session: both(), rooms: () => ({ status: 200, body: { available: false, rooms: [] } }) });
+  it("says so when the list cannot be read", async () => {
+    const page = openPortal({ session: both(), tournaments: () => ({ status: 500, body: {} }) });
     await loaded(page);
-    page.click("#tab-rooms");
-    await page.until(() => /todavía no guarda/.test(page.text("#rooms-status")), "the notice");
-    expect(rooms(page)).toHaveLength(0);
+    page.click("#tab-tournaments");
+    await page.until(() => /No se pudo cargar/.test(page.text("#tournaments-status")), "the notice");
+    expect(rows(page)).toHaveLength(0);
   });
 });

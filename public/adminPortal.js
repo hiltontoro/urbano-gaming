@@ -33,61 +33,14 @@
   const WAIT_MS = 10000;
   const STALE = Object.freeze({ kind: "stale" });
 
-  // One tab per experience, host applications first. Those and Score are operated from here; every other tab links to that experience's own tool, which keeps
-  // its own rules: the portal grants nothing and reads nothing from it.
+  // Only what URBANO administers (Founder, 2026-12-31): games anyone hosts from the main page have no tab here. Canjes is added below.
   const TABS = [
-    { id: "hosts", title: "Anfitriones" },
     { id: "score", title: "Score" },
-    {
-      id: "poker",
-      title: "Poker",
-      link: "Abrir pantalla de anfitrión de Poker",
-      href: "/host.html?experience=poker&from=admin",
-      detail: "Crear y conducir una mesa; crearla pide iniciar sesión. El control queda en la pestaña donde se crea; si la pestaña ya tiene una mesa abierta, se muestra esa primero; desde aquí no se listan mesas abiertas.",
-      steps: ["Elegir el stack inicial y las ciegas", "Compartir el código de la mesa", "Repartir las manos y cerrar la mesa"],
-    },
-    {
-      id: "trivia",
-      title: "Trivia",
-      link: "Abrir pantalla de anfitrión de Trivia",
-      href: "/host.html?experience=trivia&from=admin",
-      detail: "Crear y conducir una sala de trivia.",
-      steps: ["Compartir el código de la sala", "Preparar preguntas, una por una o varias a la vez", "Lanzar cada pregunta y revelar la respuesta"],
-    },
-    {
-      id: "quiz",
-      title: "Quiz",
-      link: "Abrir pantalla de anfitrión de Quiz",
-      href: "/host.html?experience=quiz&from=admin",
-      detail: "Crear una sala donde cada quien responde a su ritmo.",
-      steps: ["Compartir el código de la sala", "Preparar las preguntas", "Cerrar el quiz y mostrar los resultados"],
-    },
-    {
-      id: "minigames",
-      title: "Minijuegos",
-      link: "Abrir la sala de Minijuegos",
-      href: "/sala.html",
-      detail: "Juegos de grupo en persona: Papelitos, Impostor, Pizarrazo, Confesiones, Pura Paja y Sumazo.",
-      steps: ["Abrir una sala", "Compartir el código", "Cada quien juega desde su teléfono"],
-    },
-    {
-      id: "voting",
-      title: "Votación",
-      link: "Abrir la conducción del concurso",
-      href: "/community-voting-round-operator.html?from=admin",
-      direct: true, // the tab itself opens the tool, with no card in between
-      detail: "Conducir el concurso de votación.",
-      steps: ["Abrir y cerrar las rondas", "Seguir los votos", "Anunciar los resultados"],
-    },
-    {
-      id: "competitions",
-      title: "Competiciones",
-      link: "Abrir administración de torneos",
-      href: "/competitions-admin.html",
-      detail: "Crear torneos y llevar marcadores.",
-      steps: ["Crear un torneo", "Registrar los marcadores"],
-    },
+    { id: "organizers", title: "Organizadores" },
+    { id: "tournaments", title: "Torneos" },
+    { id: "voting", title: "Votación", direct: true }, // the tab itself opens the tool, with no card in between
   ];
+  const VOTING_TOOL = "/community-voting-round-operator.html?from=admin";
   const WRITE_TIMEOUT_MS = 30000; // saving, finalizing and handing over are given longer than a read
 
   const auth = typeof UrbanoAuth !== "undefined" ? UrbanoAuth : null;
@@ -441,100 +394,64 @@
     nav.appendChild(list);
 
     function open(id) {
-      if (id === "rooms") loadRooms();
+      if (id === "tournaments") loadTournaments();
       panels.forEach((panel, key) => (panel.hidden = key !== id));
       links.forEach((button, key) => (key === id ? button.setAttribute("aria-current", "page") : button.removeAttribute("aria-current")));
     }
 
-    // Every tool tab reads the same way: what it is for, what can be done there, and one button into it.
-    function steps(lines) {
-      const element = node("ul", null, { class: "steps" });
-      element.append(...lines.map((line) => node("li", line)));
-      return element;
+    const votingBox = node("section", null, { id: "voting", class: "card", "aria-labelledby": "voting-title" });
+    votingBox.append(node("h2", "Votación", { id: "voting-title" }), node("a", "Abrir la conducción del concurso", { href: VOTING_TOOL, class: "open-tool" }));
+    panels.set("voting", votingBox);
+
+    // ---- tournaments URBANO runs for somebody ----------------------------------------------------------------------------------
+    // Made under this account, so the organizer's own screens record the results. Read when the tab is opened.
+
+    const tournamentsBox = node("section", null, { id: "tournaments", class: "card", "aria-labelledby": "tournaments-title" });
+    const tournamentsStatus = node("p", "", { id: "tournaments-status", class: "muted", role: "status", "aria-live": "polite" });
+    const tournamentsList = node("ul", null, { id: "tournaments-list", class: "applications" });
+    const refreshTournaments = node("button", "Actualizar", { type: "button", id: "btn-tournaments-refresh" });
+    refreshTournaments.addEventListener("click", () => loadTournaments());
+    tournamentsBox.append(
+      node("h2", "Torneos", { id: "tournaments-title" }),
+      node("p", "Cuando te pagan por llevar un torneo, lo creas aquí: queda en tu cuenta y tú pones los resultados. Si quieren manejarlo solos, dales permiso en «Organizadores».", { class: "muted" }),
+      node("a", "Crear torneo", { href: "/competitions-admin.html", class: "open-tool" }),
+      node("h3", "Los que llevas tú"),
+      tournamentsStatus,
+      tournamentsList,
+      refreshTournaments
+    );
+    panels.set("tournaments", tournamentsBox);
+    let tournamentsSeq = 0;
+
+    async function loadTournaments() {
+      const mySeq = (tournamentsSeq += 1);
+      tournamentsList.replaceChildren();
+      tournamentsStatus.textContent = "Cargando torneos…";
+      const [fifa, soccer] = await Promise.all([
+        requestAs(userId, "/api/gaming/fifa/tournaments", mine),
+        requestAs(userId, "/api/gaming/competitions/administration", mine),
+      ]);
+      if (fifa === STALE || soccer === STALE || mySeq !== tournamentsSeq) return;
+      if (fifa.status === 401 || soccer.status === 401) return rejectSession();
+      const virtual = fifa.status === 200 && isRecord(fifa.body) && Array.isArray(fifa.body.organized) ? fifa.body.organized : null;
+      const played = soccer.status === 200 && isRecord(soccer.body) && Array.isArray(soccer.body.competitions) ? soccer.body.competitions : null;
+      const rows = [
+        ...(virtual || [])
+          .filter((t) => isRecord(t) && /^[A-Z0-9]{4,12}$/.test(String(t.code)) && t.status !== "CANCELLED")
+          .map((t) => tournamentRow(clean(t.name), "FIFA", "/fifa-torneo.html?codigo=" + t.code)),
+        ...(played || [])
+          .filter((c) => isRecord(c) && c.access === "ORGANIZER")
+          .map((c) => tournamentRow(clean(c.name), "Fútbol", "/competitions-admin.html")),
+      ];
+      tournamentsStatus.textContent = !virtual || !played ? "No se pudo cargar toda la lista. Usá «Actualizar»." : rows.length ? "" : "No estás llevando ningún torneo.";
+      tournamentsList.append(...rows);
     }
 
-    // ---- my open rooms -----------------------------------------------------------------------------------------------------------
-    // Only the rooms this account opened. The tab is read when it is opened, and it says so if the server cannot keep the record yet.
-
-    const ROOMS_PATH = "/api/gaming/my-rooms";
-    const ROOM_NAMES = { TRIVIA: "Trivia", QUIZ: "Quiz", DUEL: "Duelos", POKER: "Poker" };
-    const roomsItem = node("li");
-    const roomsTab = node("button", "Mis salas", { type: "button", id: "tab-rooms" });
-    roomsTab.addEventListener("click", () => open("rooms"));
-    roomsItem.appendChild(roomsTab);
-    list.appendChild(roomsItem);
-    links.set("rooms", roomsTab);
-
-    const roomsBox = node("section", null, { id: "rooms", class: "card", "aria-labelledby": "rooms-title" });
-    const roomsStatus = node("p", "", { id: "rooms-status", class: "muted", role: "status", "aria-live": "polite" });
-    const roomsList = node("ul", null, { id: "rooms-list", class: "applications" });
-    const refreshRooms = node("button", "Actualizar", { type: "button", id: "btn-rooms-refresh" });
-    refreshRooms.addEventListener("click", () => loadRooms());
-    roomsBox.append(node("h2", "Mis salas abiertas", { id: "rooms-title" }), roomsStatus, roomsList, refreshRooms);
-    panels.set("rooms", roomsBox);
-    let roomsSeq = 0;
-
-    async function loadRooms(after) {
-      const mySeq = (roomsSeq += 1);
-      roomsList.replaceChildren();
-      roomsStatus.textContent = "Cargando salas…";
-      const answer = await requestAs(userId, ROOMS_PATH, mine);
-      if (answer === STALE || mySeq !== roomsSeq) return;
-      if (answer.status === 401) return rejectSession();
-      const body = answer.status === 200 ? answer.body : null;
-      if (!body || !Array.isArray(body.rooms)) {
-        roomsStatus.textContent = "No se pudieron cargar las salas. Usá «Actualizar».";
-        return;
-      }
-      if (body.available === false) {
-        roomsStatus.textContent = "Este servidor todavía no guarda quién abrió cada sala.";
-        return;
-      }
-      const rooms = body.rooms.filter((r) => r && ROOM_NAMES[r.experience] && RECORD_ID.test(String(r.id)));
-      const count = rooms.length === 0 ? "No tenés salas abiertas." : rooms.length === 1 ? "1 sala abierta." : rooms.length + " salas abiertas.";
-      roomsStatus.textContent = after ? after + " " + count : count;
-      roomsList.append(...rooms.map(roomRow));
-    }
-
-    function roomRow(room) {
+    function tournamentRow(name, kind, href) {
       const item = node("li", null, { class: "application" });
-      const name = ROOM_NAMES[room.experience] + " · " + String(room.roomCode);
-      const when = Number.isNaN(Date.parse(room.createdAt)) ? "" : " · " + new Date(room.createdAt).toLocaleString("es");
-      const closeButton = node("button", "Cerrar", { type: "button", "aria-label": "Cerrar " + name });
-      closeButton.addEventListener("click", () => closeRoom(room, name));
-      item.append(node("p", name + when), closeButton);
+      item.append(node("p", name + " · " + kind), node("a", "Llevar resultados", { href, class: "open-tool" }));
       return item;
     }
-
-    function closeRoom(room, name) {
-      if (writing || !window.confirm("¿Cerrar " + name + "? Quienes estén dentro ya no podrán seguir jugando.")) return;
-      writeOnce(async () => {
-        roomsStatus.textContent = "Cerrando…";
-        const answer = await postAs(userId, ROOMS_PATH + "/close", { kind: room.kind, id: room.id }, mine, () => {
-          sending = "el cierre de " + name;
-          return true;
-        });
-        if (answer === STALE) return;
-        sending = "";
-        if (answer.kind === "unsent") return (roomsStatus.textContent = "No se envió nada. Volvé a intentarlo.");
-        if (answer.status === 401) return rejectSession();
-        if (answer.status === 409) return (roomsStatus.textContent = "Hay una mano en curso: terminala antes de cerrar la mesa.");
-        // Whatever else happened, the list is read again so that what is on screen is what the server holds.
-        await loadRooms(answer.status === 200 ? name + " cerrada." : "No se pudo confirmar el cierre.");
-      });
-    }
-
-    TABS.filter((tab) => tab.href).forEach((tab) => {
-      const panel = node("section", null, { id: tab.id, class: "card", "aria-labelledby": tab.id + "-title" });
-      panel.append(
-        node("h2", tab.title, { id: tab.id + "-title" }),
-        node("p", tab.detail, { class: "muted" }),
-        steps(tab.steps),
-        node("a", tab.link, { href: tab.href, class: "open-tool" }),
-        node("p", "Este portal no concede permisos: cada herramienta aplica sus propias reglas.", { class: "muted" })
-      );
-      panels.set(tab.id, panel);
-    });
 
     // ---- redemptions --------------------------------------------------------------------------------------------------------------
     // Drawn by canjesAdmin.js; who is asking, and whether anything may still be sent, stays decided here. Only for who may save.
@@ -575,7 +492,7 @@
         canjes.load();
       });
       item.appendChild(tabButton);
-      list.insertBefore(item, links.get("poker").parentElement);
+      list.insertBefore(item, links.get("organizers").parentElement);
       links.set("canjes", tabButton);
       panels.set("canjes", canjes.box);
       venuesCard = CanjesAdmin.mountMatch({
@@ -592,11 +509,18 @@
     // Drawn by organizersAdmin.js, with the same rules as redemptions. Only for who may save.
 
     const ORGANIZERS_PATH = "/api/gaming/organizers/admin";
+    const organizersBox = node("div", null, { id: "organizers" });
+    panels.set("organizers", organizersBox);
+    const waitingFor = { early: 0, hosts: 0 };
+    function countWaiting(what, how) {
+      waitingFor[what] = how;
+      const total = waitingFor.early + waitingFor.hosts;
+      links.get("organizers").textContent = total ? "Organizadores (" + total + ")" : "Organizadores";
+    }
     if (canWrite && typeof OrganizersAdmin !== "undefined") {
-      const tabButton = node("button", "Organizadores", { type: "button", id: "tab-organizers" });
       const organizers = OrganizersAdmin.mount({
         onCount: (waiting) => {
-          tabButton.textContent = waiting ? "Organizadores (" + waiting + ")" : "Organizadores";
+          countWaiting("early", waiting);
         },
         read: async () => {
           const answer = await requestAs(userId, ORGANIZERS_PATH, mine);
@@ -622,15 +546,8 @@
           return outcome;
         },
       });
-      const item = node("li");
-      tabButton.addEventListener("click", () => {
-        open("organizers");
-        organizers.load();
-      });
-      item.appendChild(tabButton);
-      list.insertBefore(item, links.get("poker").parentElement);
-      links.set("organizers", tabButton);
-      panels.set("organizers", organizers.box);
+      links.get("organizers").addEventListener("click", () => organizers.load());
+      organizersBox.appendChild(organizers.box);
       organizers.load(); // so the tab says how many are waiting before anyone opens it
     }
 
@@ -1404,7 +1321,7 @@
       hostsMessage,
       hostsList
     );
-    panels.set("hosts", hostsBox);
+    organizersBox.appendChild(hostsBox);
     let hostView = "PENDING";
     let hostSeq = 0;
 
@@ -1435,7 +1352,7 @@
         );
         return false;
       }
-      if (view === "PENDING") links.get("hosts").textContent = found.length ? "Anfitriones (" + found.length + ")" : "Anfitriones";
+      if (view === "PENDING") countWaiting("hosts", found.length);
       say(
         hostsStatus,
         found.length
@@ -1596,7 +1513,7 @@
       if (!writing) loadWinners();
     });
 
-    open("hosts");
+    open("score");
     paint();
     byId("gate").hidden = true;
     byId("portal").replaceChildren(nav, ...panels.values());
