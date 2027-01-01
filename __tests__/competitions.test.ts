@@ -12,6 +12,8 @@ import { describe, expect, it, vi, beforeEach, afterEach, beforeAll, afterAll } 
 // the exact production-availability guard this file's own tests must
 // prove actually runs inside each real route handler, never a re-faked
 // stand-in that would just assume the wiring is correct.
+// The administration-account lookup is covered in operatorAccount.test.ts; these callers are ordinary members.
+vi.mock("@/lib/gaming/organizers/build", async (original) => ({ ...(await original<typeof import("@/lib/gaming/organizers/build")>()), operatorMayNotPlay: async () => false }));
 vi.mock("@/lib/gaming/competitions/httpAuth", async () => {
   const actual = await vi.importActual<typeof import("../lib/gaming/competitions/httpAuth")>("../lib/gaming/competitions/httpAuth");
   return {
