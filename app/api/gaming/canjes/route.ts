@@ -13,7 +13,10 @@ export async function GET(request: Request) {
   const member = await requireGamingMember(request, credentials);
   if ("errorResponse" in member) return member.errorResponse;
   try {
-    return NextResponse.json({ venues: await portalFor(buildCanjeDeps(credentials), member.gamingMemberId) }, { headers: NO_STORE });
+    const deps = buildCanjeDeps(credentials);
+    const venues = await portalFor(deps, member.gamingMemberId);
+    const operator = await deps.canjes.isOperator(member.gamingMemberId);
+    return NextResponse.json({ venues, ...(operator ? { operator: true } : {}) }, { headers: NO_STORE });
   } catch (err) {
     return canjeFailure("CANJE_PORTAL", err);
   }

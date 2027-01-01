@@ -34,6 +34,10 @@ export class InMemoryCanjeRepository implements CanjeRepository {
     return this.staff.find((s) => s.venueId === venueId && s.gamingMemberId === gamingMemberId && s.revokedAt === null);
   }
 
+  async isOperator(gamingMemberId: string) {
+    return this.ledger.isOperator(gamingMemberId);
+  }
+
   async listActiveStaffForMember(gamingMemberId: string) {
     return this.staff.filter((s) => s.gamingMemberId === gamingMemberId && s.revokedAt === null);
   }
@@ -83,7 +87,7 @@ export class InMemoryCanjeRepository implements CanjeRepository {
 
   async redeem(actorId: string, prizeQualificationId: string): Promise<CanjeRedemption> {
     const prize = this.ledger.prize(prizeQualificationId);
-    if (!prize || !this.active(prize.venueId, actorId)) throw refuse("CANJE_NOT_ALLOWED");
+    if (!prize || (!this.ledger.isOperator(actorId) && !this.active(prize.venueId, actorId))) throw refuse("CANJE_NOT_ALLOWED");
     if (prize.raffleEntry) return { outcome: "REFUSED", redeemedAt: null, refusal: "RAFFLE_ENTRY" };
     if (prize.redeemedAt) return { outcome: "ALREADY_REDEEMED", redeemedAt: prize.redeemedAt, refusal: null };
     const refusal = prize.gamingMemberId === actorId ? "OWN_PRIZE" : prize.supersededAt ? "SUPERSEDED" : prize.fulfilled ? "FULFILLED" : prize.held ? "HELD" : null;

@@ -27,6 +27,12 @@ export class SupabaseCanjeRepository implements CanjeRepository {
     });
   }
 
+  async isOperator(gamingMemberId: string) {
+    const { data, error } = await this.client.rpc("canje_is_operator", { p_member: gamingMemberId });
+    if (error) translate(error);
+    return data === true;
+  }
+
   async listActiveStaffForMember(gamingMemberId: string) {
     const { data, error } = await this.client.from("canje_venue_staff").select("*").eq("gaming_member_id", gamingMemberId).is("revoked_at", null);
     if (error) translate(error);

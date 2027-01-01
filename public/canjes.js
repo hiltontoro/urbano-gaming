@@ -75,6 +75,10 @@
       return;
     }
     venues = answer.body.venues;
+    backLink(answer.body.operator === true);
+    // The Admin Portal opens this page on the business it was looking at.
+    const wanted = new URLSearchParams(window.location.search).get("comercio");
+    if (current === null && venues.some((v) => v.venueId === wanted)) current = wanted;
     if (!venues.some((v) => v.venueId === current)) current = venues.length ? venues[0].venueId : null;
     say("status", "");
     draw();
@@ -89,10 +93,16 @@
     }
   }
 
+  function backLink(operator) {
+    byId("back").setAttribute("href", operator ? "/admin.html#canjes" : "/");
+    byId("back").textContent = operator ? "← Portal admin" : "← URBANO Gaming";
+  }
+
   // Nothing of a business stays on screen for someone who may not see it.
   function close(message) {
     venues = [];
     current = null;
+    backLink(false);
     byId("portal").hidden = true;
     ["found", "stats", "prizes", "matches"].forEach((id) => byId(id).replaceChildren());
     byId("venue").replaceChildren();
@@ -271,7 +281,7 @@
     takeScannedCode();
     if (account) load();
   });
-  UrbanoAuth.attachSignInButton(byId("signin"), byId("signin-status"));
+  UrbanoAuth.attachSignInButton(byId("btn-signin"), byId("signin-status"), { accountLink: byId("account-link") });
   UrbanoAuth.onIdentityReset(() => {
     account = "";
     close("");
