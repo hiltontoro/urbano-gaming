@@ -1085,7 +1085,7 @@ describe("Code delivery, resend, change address and failure states (creating an 
     h.close();
   });
 
-  it("accepts a code of any length the project issues (production issues 8 digits) and registration never promises a length", async () => {
+  it("accepts a code of any length the project issues, and registration never promises a length", async () => {
     const h = createHarness();
     await openRegister(h);
     await sendEmail(h, "eight@example.com");

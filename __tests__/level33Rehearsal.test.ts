@@ -173,7 +173,8 @@ describe("the rehearsal's HTTP routes", () => {
   const post = (body: unknown, token?: string, player?: string) =>
     new Request("http://localhost/api/level33/rooms", { method: "POST", body: JSON.stringify(body), headers: { "x-level33-owner": "owner-of-the-test-phone", ...(token ? { "x-level33-token": token } : {}), ...(player ? { authorization: bearer(player) } : {}) } });
   const create = (player: string, now?: number) => handleCreate(post({}, undefined, player), now, testPlayers);
-  const join = (player: string, code: string) => handleJoin(post({}, undefined, player), code, undefined, testPlayers);
+  // At the room's own time: a room expires after 48 hours, and the real clock moves on.
+  const join = (player: string, code: string) => handleJoin(post({}, undefined, player), code, T0, testPlayers);
 
   it("answer 404 to everything unless the rehearsal is switched on", async () => {
     delete process.env.LEVEL33_REHEARSAL;
