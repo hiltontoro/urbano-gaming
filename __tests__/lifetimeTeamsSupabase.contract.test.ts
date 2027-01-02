@@ -404,6 +404,9 @@ describe("[5] disbanding", () => {
     const disband = (actor: { gamingMemberId: string }) => ({ p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: actor.gamingMemberId });
     await refused("disband_lifetime_team_atomically", disband(team.subCaptain!), "LIFETIME_NOT_THE_CAPTAIN");
     await refused("disband_lifetime_team_atomically", disband(team.members[0]), "LIFETIME_NOT_THE_CAPTAIN");
+    // With players still on it, not even the captain can.
+    await refused("disband_lifetime_team_atomically", disband(team.captain), "LIFETIME_TEAM_HAS_MEMBERS");
+    await h.emptyTeam(team.teamId, team.captain);
     const done = await one("disband_lifetime_team_atomically", disband(team.captain));
     expect(done.status).toBe("DISBANDED");
     const [row] = await rawQuery("select status, disbanded_at, disbanded_by_gaming_member_id from lifetime_teams where lifetime_team_id = $1", [team.teamId]);
@@ -476,6 +479,7 @@ describe("[6] history and rules are held by the tables, not only by the operatio
     await refusedBy("update lifetime_team_leaderships set status = 'ENDED', ended_at = now(), end_reason = 'STEPPED_DOWN', started_at = started_at - interval '3 days' where lifetime_team_leadership_id = $1", [seat], GUARD("an ended seat keeps its start"));
     // A disbanded team is history: not its name, not its status.
     const doomed = await h.buildTeam("GuardDisbanded", 2, { subCaptain: false });
+    await h.emptyTeam(doomed.teamId, doomed.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: doomed.teamId, p_actor_gaming_member_id: doomed.captain.gamingMemberId });
     await refusedBy("update lifetime_teams set name = 'Renamed After Disband' where lifetime_team_id = $1", [doomed.teamId], GUARD("a disbanded team is history"));
     await refusedBy("update lifetime_teams set status = 'ACTIVE', disbanded_at = null, disbanded_by_gaming_member_id = null where lifetime_team_id = $1", [doomed.teamId], GUARD("a disbanded team is history"));
@@ -547,12 +551,13 @@ describe("[6] history and rules are held by the tables, not only by the operatio
     // A captain leaves, handing over: the succession is ONE event, then the membership.
     rows = await trail("the captain leaves, succeeded by the sub-captain", () => one("end_lifetime_team_membership_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: c, p_subject_gaming_member_id: c, p_successor_gaming_member_id: mm }), [["CAPTAINCY_SUCCEEDED", c, mm], ["MEMBERSHIP_ENDED", c, c]]);
     expect(rows[0].related_id).not.toBeNull();
-    // The new captain invites the former one back and leaves it unanswered; then the disband: one event per ended membership (in the order the rows were made: the
-    // ordinary member, the new captain's, the unanswered invitation) and per ended seat, and finally the disband itself.
+    // The new captain invites the former one back and leaves it unanswered; then the last ordinary member leaves and the disband follows: one event per ended membership (in the order the rows were
+    // made: the new captain's, the unanswered invitation) and per ended seat, and finally the disband itself.
     await one("propose_lifetime_team_membership_atomically", offer(team.teamId, m, cap));
+    await h.emptyTeam(team.teamId, m);
     rows = await trail("the disband", () => one("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: mm }), [
-      ["MEMBERSHIP_ENDED", mm, oo], ["MEMBERSHIP_ENDED", mm, mm], ["MEMBERSHIP_ENDED", mm, c], ["LEADERSHIP_ENDED", mm, mm], ["TEAM_DISBANDED", mm, null]]);
-    expect(rows.slice(0, 4).every((e) => e.related_id !== null && (e.details as { end_reason?: string }).end_reason === "TEAM_DISBANDED")).toBe(true);
+      ["MEMBERSHIP_ENDED", mm, mm], ["MEMBERSHIP_ENDED", mm, c], ["LEADERSHIP_ENDED", mm, mm], ["TEAM_DISBANDED", mm, null]]);
+    expect(rows.slice(0, 3).every((e) => e.related_id !== null && (e.details as { end_reason?: string }).end_reason === "TEAM_DISBANDED")).toBe(true);
 
     // Whatever ended, an event is about it: no ended membership or seat (other than a handed-over captaincy, which has its own event) is without one.
     const unrecorded = await rawQuery(

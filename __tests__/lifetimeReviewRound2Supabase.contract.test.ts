@@ -194,6 +194,7 @@ describe("[R2-F12] the backfill's mirror takes the team lock", () => {
     const w = await legacyWorld("R2F12");
     await mustRun(w.competition.competitionId);
     const legacyId = await legacyTeamOf(w.competition.competitionId);
+    await h.emptyTeam(legacyId, w.captain);
     await w.give([w.later]); // a V1 approval the next run would mirror — if the team were still active
     const holder = new Client({ connectionString: h.dbUrl, statement_timeout: 60000 });
     await holder.connect();
@@ -246,6 +247,7 @@ describe("[R2-F13] a caller with no identity is nobody", () => {
     const args = (actor: string | null, subject: string | null) => ({ p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: actor, p_subject_gaming_member_id: subject });
     await refused("propose_lifetime_team_membership_atomically", args(null, null), "LIFETIME_NOT_A_LEADER");
     await refused("propose_lifetime_team_membership_atomically", args(null, id(team.members[0])), "LIFETIME_NOT_A_LEADER");
+    await h.emptyTeam(team.teamId, team.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: id(team.captain) });
     await refused("propose_lifetime_team_membership_atomically", args(null, null), "LIFETIME_NOT_A_LEADER");
     // The control: a real person asking for themselves on a disbanded team is told the team is gone (it is their own information).
@@ -377,6 +379,7 @@ describe("[R2-F19] authorization before state, for the callers and states the fi
     const noSub = await h.buildTeam("R2F19NoSub", 3, { subCaptain: false });
     const withSub = await h.buildTeam("R2F19WithSub", 3);
     const gone = await h.buildTeam("R2F19Gone", 2, { subCaptain: false });
+    await h.emptyTeam(gone.teamId, gone.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: gone.teamId, p_actor_gaming_member_id: id(gone.captain) });
     const answers = [];
     for (const team of [noSub, withSub, gone]) answers.push(await answer("end_lifetime_team_leadership_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: id(stranger) }));
@@ -405,6 +408,7 @@ describe("[R2-F19] authorization before state, for the callers and states the fi
     const formerLive = live.captain;
     const formerDoomed = doomed.captain;
     await leave(live.teamId, live.captain, live.captain, live.subCaptain!); // hands over and leaves
+    await h.emptyTeam(doomed.teamId, doomed.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: doomed.teamId, p_actor_gaming_member_id: id(doomed.captain) });
     for (const [team, former, member] of [[live, formerLive, live.members[0]], [doomed, formerDoomed, doomed.members[0]]] as const) {
       const probe = async (actor: Person) => [
@@ -463,13 +467,15 @@ describe("[R2-F20] refusals the migration raises that no test named", () => {
 
 // =============================================================================================================================================
 describe("[R2-F21] what the first round's tests claimed more than they checked", () => {
-  it("a disband ends a pending sub-captain offer: the seat row is ended as TEAM_DISBANDED and the audit trail names it", async () => {
-    const team = await h.buildTeam("R2F21Seat", 3, { subCaptain: false });
+  it("a pending sub-captain offer does not outlive its person: no disband while they are on the team, and the seat is ended when they leave", async () => {
+    const team = await h.buildTeam("R2F21Seat", 2, { subCaptain: false });
     const offer = await offerSeat(team.teamId, team.captain, team.members[0]);
-    await one("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: id(team.captain) });
-    expect((await rawQuery("select status, end_reason from lifetime_team_leaderships where lifetime_team_leadership_id = $1", [offer.lifetime_team_leadership_id]))[0]).toMatchObject({ status: "ENDED", end_reason: "TEAM_DISBANDED" });
+    const args = { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: id(team.captain) };
+    await refused("disband_lifetime_team_atomically", args, "LIFETIME_TEAM_HAS_MEMBERS");
+    await h.emptyTeam(team.teamId, team.captain);
+    expect((await rawQuery("select status from lifetime_team_leaderships where lifetime_team_leadership_id = $1", [offer.lifetime_team_leadership_id]))[0]).toMatchObject({ status: "ENDED" });
+    await one("disband_lifetime_team_atomically", args);
     const events = await eventsOf(team.teamId);
-    expect(events.find((e) => e.event_type === "LEADERSHIP_ENDED" && e.related_id === offer.lifetime_team_leadership_id)).toMatchObject({ details: { role: "SUB_CAPTAIN", end_reason: "TEAM_DISBANDED" } });
     expect(events[events.length - 1].event_type, "the disband event comes last").toBe("TEAM_DISBANDED");
   }, T);
 

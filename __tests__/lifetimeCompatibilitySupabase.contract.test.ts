@@ -418,7 +418,7 @@ describe("[4] no public surface can select or create the lifetime flow", () => {
     const token = await h.tokenFor(organizer);
     const request = (body: unknown) => new Request("http://localhost/api/gaming/competitions", { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) });
     const response = await createRoute(request({ name: `CFM Route ${h.RUN}`, activityKey: "SOCCER_5V5", entryFlow: "LIFETIME", flow: "LIFETIME", lifetimeFlow: true, lifetime: { enabled: true } }));
-    expect(response.status).toBe(201);
+    expect(response.status, await response.clone().text()).toBe(201);
     const body = await response.json();
     h.trackCompetition(body.competition.competitionId);
     expect([...allKeys(body)].filter((k) => LIFETIME_KEY.test(k))).toEqual([]);

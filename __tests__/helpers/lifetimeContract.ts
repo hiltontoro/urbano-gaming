@@ -273,6 +273,12 @@ export function createHarness(tag: string) {
     return { teamId: team.teamId, name: team.name, captain, subCaptain, members: subCaptain ? members.slice(1) : members, everyone: people };
   }
 
+  /** Everyone but the captain leaves, each by their own act: only then can a team be disbanded. */
+  async function emptyTeam(teamId: string, captain: Person): Promise<void> {
+    const others = await rawQuery("select gaming_member_id from lifetime_team_memberships where lifetime_team_id = $1 and status = 'ACTIVE' and gaming_member_id <> $2 order by seq", [teamId, captain.gamingMemberId]);
+    for (const { gaming_member_id: who } of others) await one("end_lifetime_team_membership_atomically", { p_lifetime_team_id: teamId, p_actor_gaming_member_id: who, p_subject_gaming_member_id: who });
+  }
+
   /** A genuine access token for the person (the real sign-in path), for calling the real route handlers. */
   async function tokenFor(person: Person): Promise<string> {
     const link = await service.auth.admin.generateLink({ type: "magiclink", email: person.email });
@@ -490,7 +496,7 @@ export function createHarness(tag: string) {
   return {
     RUN, env, supabaseUrl, serviceKey, anonKey, dbUrl, service, anon, compRepo, gamingRepo,
     rawQuery, rawTransaction, violation, atInstant, withClock, rpc, one, refused, settle,
-    newPerson, newPeople, makeOperator, tokenFor, authenticatedClient, uniqueName, createTeam, addMember, makeSubCaptain, buildTeam, lapseOffer,
+    newPerson, newPeople, makeOperator, tokenFor, authenticatedClient, uniqueName, createTeam, addMember, makeSubCaptain, emptyTeam, buildTeam, lapseOffer,
     setUpCompetition, enableFlow, register, enterTeam, rosterUp, passDeadline, supersedePlan, decideEntry, approveEntries,
     trackTeam: (id: string) => { teamIds.push(id); },
     trackCompetition: (id: string) => { competitionIds.push(id); },
