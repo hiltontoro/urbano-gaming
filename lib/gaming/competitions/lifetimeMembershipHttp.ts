@@ -336,7 +336,7 @@ export async function handleFindTeamByCode(request: Request, teamCode: unknown):
     if ("response" in opened) return opened.response;
     const team = await findLifetimeTeamByJoinCode(repositoryFor(opened.credentials), teamCode);
     if (team === null || !isUuid(team.lifetimeTeamId) || !isText(team.name)) return respond({ error: TEAM_LINK_NOT_FOUND }, 404);
-    return respond({ team: { lifetimeTeamId: team.lifetimeTeamId, name: team.name } }, 200);
+    return respond({ team: { lifetimeTeamId: team.lifetimeTeamId, name: team.name, ...(isText(team.founderName) ? { founderName: team.founderName } : {}) } }, 200);
   } catch (err) {
     // A read has no refusal of its own: whatever went wrong, the lookup is unavailable.
     return unavailable("find-team-by-code", err);

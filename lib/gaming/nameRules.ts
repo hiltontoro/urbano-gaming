@@ -172,6 +172,14 @@ function isReserved(name: string): boolean {
     }));
 }
 
+/**
+ * A permanent team's name follows the same rules as a username about what it says (Founder, 2027-01-02): no bad word, and not one of
+ * URBANO's own words. It is written freely: spaces, accents and ñ are fine.
+ */
+export function isTeamNameRefused(name: string): boolean {
+  return hasBlockedWord(name) || isReserved(name);
+}
+
 export type UsernameProblem = "DISPLAY_NAME_FORMAT" | "NAME_NOT_ALLOWED";
 
 /** What an API says about each problem; the pages show their own words, chosen by the code. */

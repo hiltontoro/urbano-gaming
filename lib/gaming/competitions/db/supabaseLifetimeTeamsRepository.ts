@@ -66,6 +66,12 @@ const MEMBERSHIP_OFFER_ROWS = `lifetime_team_membership_id, seq, created_at, exp
 const SEAT_OFFER_ROWS = `lifetime_team_leadership_id, seq, created_at, expires_at, status, role, lifetime_team_id, gaming_member_id, offered_by_gaming_member_id, ${TEAM_OF_OFFER}`;
 /** The only columns of a member's profile this file ever asks for: never the authentication identity, never contact details. */
 const COUNTERPARTY_ROWS = "gaming_member_id, display_name";
+/** Who founded a team, by username. The team has two references to a member, so the creator's is named. */
+const FOUNDER_OF_TEAM = "founder:gaming_members!lifetime_teams_created_by_gaming_member_id_fkey(display_name)";
+const founderOf = (value: unknown): { founderName?: string } => {
+  const row = (Array.isArray(value) ? value[0] : value) as { display_name?: unknown } | null | undefined;
+  return typeof row?.display_name === "string" && row.display_name !== "" ? { founderName: row.display_name } : {};
+};
 
 /** A seat exactly as a current one is recorded — ACTIVE, started, not ended, a known role, a known holder — or null (pending, ended, malformed or contradictory). */
 function activeSeat(value: unknown): { member: string; role: "CAPTAIN" | "SUB_CAPTAIN" } | null {
@@ -403,7 +409,7 @@ export class SupabaseLifetimeTeamsRepository implements LifetimeTeamsStore {
     // ONE statement: the membership and the team's seats — which decide the member's role — come from the same snapshot.
     const { data, error } = await this.client
       .from("lifetime_team_memberships")
-      .select(`lifetime_team_id, joined_at, is_legacy, team:lifetime_teams(public_code, name, status, ${SEATS_OF_TEAM})`)
+      .select(`lifetime_team_id, joined_at, is_legacy, team:lifetime_teams(public_code, name, status, ${FOUNDER_OF_TEAM}, ${SEATS_OF_TEAM})`)
       .eq("gaming_member_id", id).eq("status", "ACTIVE").order("seq");
     if (error) throw translateLifetimeError(error);
     return ((data ?? []) as unknown as Array<Row & { team: Row | Row[] | null }>).flatMap((m) => {
@@ -411,7 +417,7 @@ export class SupabaseLifetimeTeamsRepository implements LifetimeTeamsStore {
       if (!team) return [];
       return [{
         lifetimeTeamId: str(m.lifetime_team_id), publicCode: str(team.public_code), name: str(team.name), status: team.status === "DISBANDED" ? "DISBANDED" as const : "ACTIVE" as const,
-        joinedAt: str(m.joined_at), isLegacy: m.is_legacy === true, role: deriveTeamRole(id, team.leaders),
+        joinedAt: str(m.joined_at), isLegacy: m.is_legacy === true, role: deriveTeamRole(id, team.leaders), ...founderOf(team.founder),
       }];
     });
   }
@@ -616,11 +622,11 @@ export class SupabaseLifetimeTeamsRepository implements LifetimeTeamsStore {
 
   async findActiveTeamByPublicCode(publicCode: string): Promise<JoinLinkTeam | null> {
     // One exact code, one ACTIVE team, two fields. Nothing about who is on it, and no other way to find it: no pattern, no name.
-    const { data, error } = await this.client.from("lifetime_teams").select("lifetime_team_id, public_code, name, status").eq("public_code", publicCode).eq("status", "ACTIVE").maybeSingle();
+    const { data, error } = await this.client.from("lifetime_teams").select(`lifetime_team_id, public_code, name, status, ${FOUNDER_OF_TEAM}`).eq("public_code", publicCode).eq("status", "ACTIVE").maybeSingle();
     if (error) throw translateLifetimeError(error);
     const row = plainRow(data);
     if (row === null || row.public_code !== publicCode || row.status !== "ACTIVE" || !isUuidText(row.lifetime_team_id) || !isText(row.name)) return null;
-    return { lifetimeTeamId: row.lifetime_team_id, name: row.name };
+    return { lifetimeTeamId: row.lifetime_team_id, name: row.name, ...founderOf(row.founder) };
   }
 
   async listRosterCandidatesForLeader(competitionId: string, competitionTeamId: string, leaderGamingMemberId: string): Promise<RosterCandidate[] | null> {

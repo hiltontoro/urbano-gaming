@@ -32,6 +32,8 @@ async function open(matches: unknown[], mine: unknown = { prediction: null, eval
     runScripts: "dangerously",
     virtualConsole: new VirtualConsole().on("jsdomError", (error: any) => console.log("PAGE", String(error.detail ?? error).slice(0, 300))).on("error", (...args: any[]) => console.log("PAGE", args.map(String).join(" ").slice(0, 300))),
     beforeParse(win: any) {
+      // The announced games are dated: the count below is what the list holds before the first of them, whatever day the test runs.
+      win.Date.now = () => Date.parse("2026-12-30T12:00:00Z");
       win.matchMedia = () => ({ matches: false, addEventListener: () => {}, addListener: () => {} });
       win.UrbanoAuth = {
         getState: async () => ({ status: "authenticated", gamingMemberId: "gm" }),

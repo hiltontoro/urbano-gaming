@@ -984,6 +984,7 @@ window.CompetitionsI18nEs = {
   "Team B ({0}): {1}": "Equipo B ({0}): {1}",
   "Team B score": "Marcador del equipo B",
   "Team B wins shootout": "El equipo B gana la tanda de penales",
+  "Founded by @{0}": "Fundado por @{0}",
   "Team code: {0}": "Código del equipo: {0}",
   "Team created. You are its captain.": "Equipo creado. Sos su capitán.",
   "Competition type": "Tipo de competencia",

@@ -351,7 +351,7 @@ describe("the Supabase repository adapter", () => {
     ]);
     expect(from, "one statement: the membership and the seat that decides the role come from the same snapshot").toHaveBeenCalledTimes(1);
     expect(from).toHaveBeenCalledWith("lifetime_team_memberships");
-    expect(calls.find((c) => c.startsWith("select:"))).toMatch(/team:lifetime_teams\(public_code, name, status, leaders:lifetime_team_leaderships\(gaming_member_id, role, status, started_at, ended_at\)\)/);
+    expect(calls.find((c) => c.startsWith("select:"))).toMatch(/team:lifetime_teams\(public_code, name, status, founder:gaming_members!lifetime_teams_created_by_gaming_member_id_fkey\(display_name\), leaders:lifetime_team_leaderships\(gaming_member_id, role, status, started_at, ended_at\)\)/);
     expect(calls).toEqual(expect.arrayContaining([`eq:gaming_member_id,${U4}`, "eq:status,ACTIVE", "order:seq"]));
     await expect(teamsClient([]).repo.listActiveTeamsOfMember("nope")).rejects.toMatchObject({ code: "INPUT_INVALID" });
   });
@@ -1306,7 +1306,7 @@ describe("UG-CR-GATE-CFM-014 — the entry reads and the binding of an entry or 
       const row = { lifetime_team_id: TEAM, public_code: CODE22, name: "Los Halcones", status: "ACTIVE", created_by_gaming_member_id: LEADER };
       const { repo, statements } = clientOf({ lifetime_teams: row });
       expect(await repo.findActiveTeamByPublicCode(CODE22)).toEqual({ lifetimeTeamId: TEAM, name: "Los Halcones" });
-      expect(statements.map((s) => [s.table, ...s.steps])).toEqual([["lifetime_teams", "select:lifetime_team_id, public_code, name, status", `eq:public_code,${CODE22}`, "eq:status,ACTIVE", "maybeSingle"]]);
+      expect(statements.map((s) => [s.table, ...s.steps])).toEqual([["lifetime_teams", "select:lifetime_team_id, public_code, name, status, founder:gaming_members!lifetime_teams_created_by_gaming_member_id_fkey(display_name)", `eq:public_code,${CODE22}`, "eq:status,ACTIVE", "maybeSingle"]]);
       for (const answer of [null, undefined, [], [row], "x", { ...row, status: "DISBANDED" }, { ...row, public_code: CODE22.toLowerCase() }, { ...row, name: " " }, { ...row, lifetime_team_id: "x" }]) {
         expect(await clientOf({ lifetime_teams: answer as Answer }).repo.findActiveTeamByPublicCode(CODE22), JSON.stringify(answer)).toBeNull();
       }

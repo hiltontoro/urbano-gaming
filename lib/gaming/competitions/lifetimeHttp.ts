@@ -139,12 +139,12 @@ const isRole = (value: unknown): value is "CAPTAIN" | "SUB_CAPTAIN" | "MEMBER" =
  */
 function activeSummaries(rows: unknown) {
   if (!Array.isArray(rows)) throw new LifetimeTeamError("UNAVAILABLE");
-  const teams: Array<{ lifetimeTeamId: string; publicCode: string; name: string; status: "ACTIVE"; joinedAt: string; isLegacy: boolean; role: "CAPTAIN" | "SUB_CAPTAIN" | "MEMBER" }> = [];
+  const teams: Array<{ lifetimeTeamId: string; publicCode: string; name: string; status: "ACTIVE"; joinedAt: string; isLegacy: boolean; role: "CAPTAIN" | "SUB_CAPTAIN" | "MEMBER"; founderName?: string }> = [];
   for (const row of rows) {
     if (typeof row !== "object" || row === null || Array.isArray(row)) continue;
-    const { lifetimeTeamId, publicCode, name, status, joinedAt, isLegacy, role } = row as Record<string, unknown>;
+    const { lifetimeTeamId, publicCode, name, status, joinedAt, isLegacy, role, founderName } = row as Record<string, unknown>;
     if (status !== "ACTIVE" || !isUuid(lifetimeTeamId) || !isText(publicCode) || !isText(name) || !isTimestamp(joinedAt) || typeof isLegacy !== "boolean" || !isRole(role)) continue;
-    teams.push({ lifetimeTeamId, publicCode, name, status: "ACTIVE", joinedAt, isLegacy, role });
+    teams.push({ lifetimeTeamId, publicCode, name, status: "ACTIVE", joinedAt, isLegacy, role, ...(isText(founderName) ? { founderName } : {}) });
   }
   return teams;
 }
