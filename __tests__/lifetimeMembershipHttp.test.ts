@@ -577,7 +577,7 @@ describe("B8, B9 — the refusal table: one centralized, explicit, bounded, fail
   const CONFLICT: LifetimeProblem[] = [
     "TEAM_NOT_ACTIVE", "PERSON_NOT_FOUND", "NOT_A_MEMBER", "ALREADY_MEMBER", "OFFER_NOT_PENDING", "OFFER_EXPIRED", "OFFER_ALREADY_PENDING", "MEMBERSHIP_CAP_REACHED", "REQUEST_NOT_ACCEPTABLE",
     "LEADER_CANNOT_JOIN_OTHER_TEAM", "LEADER_MUST_BELONG_TO_ONE_TEAM", "LEADER_CANNOT_BE_REMOVED", "CAPTAIN_NEEDS_SUCCESSOR", "SUCCESSOR_INVALID", "SEAT_TAKEN", "SEAT_EMPTY", "SEAT_SUBJECT_INVALID",
-    "TEAM_HAS_LIVE_ENTRIES", "INVARIANT_VIOLATION", "CONCURRENT_CHANGE",
+    "TEAM_HAS_LIVE_ENTRIES", "TEAM_HAS_MEMBERS", "INVARIANT_VIOLATION", "CONCURRENT_CHANGE",
   ];
   const expected = (op: Op, code: LifetimeProblem): { status: number; body: { error: string } } => {
     if (UNIFORM_NOT_FOUND.includes(code) || op.extraNotFound.includes(code)) return { status: 404, body: { error: op.notFound } };

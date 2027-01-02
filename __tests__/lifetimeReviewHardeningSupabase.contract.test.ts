@@ -350,11 +350,12 @@ describe("[F6] the audit trail is complete for a disband, and a lapsed offer is 
     const team = await h.buildTeam("F6Disband", 3);
     const [guest] = await h.newPeople(1, "F6Guest");
     await invite(team.teamId, team.captain, guest); // an unanswered invitation is ended by the disband too
+    await h.emptyTeam(team.teamId, team.captain);
     const before = (await eventsOf(team.teamId)).length;
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: id(team.captain) });
     const fresh = (await eventsOf(team.teamId)).slice(before);
-    expect(fresh.filter((e) => e.event_type === "LEADERSHIP_ENDED")).toHaveLength(2);
-    expect(fresh.filter((e) => e.event_type === "MEMBERSHIP_ENDED")).toHaveLength(4); // captain, sub-captain, member and the pending invitation
+    expect(fresh.filter((e) => e.event_type === "LEADERSHIP_ENDED")).toHaveLength(1);
+    expect(fresh.filter((e) => e.event_type === "MEMBERSHIP_ENDED")).toHaveLength(2); // the captain and the pending invitation
     expect(fresh[fresh.length - 1].event_type).toBe("TEAM_DISBANDED");
     for (const e of fresh.filter((x) => x.event_type !== "TEAM_DISBANDED")) {
       expect(e.actor_gaming_member_id).toBe(id(team.captain));
@@ -525,11 +526,13 @@ describe("[F22] a disband settles the claims of a team whose competition was can
     const entry = await h.enterTeam(competition, team);
     await h.rosterUp(entry.entryId, team.captain, competition, team.everyone);
     await rawQuery("update competitions set state = 'CANCELLED_WITHOUT_CHAMPION' where competition_id = $1", [competition.competitionId]);
+    await h.emptyTeam(team.teamId, team.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: id(team.captain) });
     expect((await openClaims(team.teamId))[0].n).toBe(0);
     const rows = await rawQuery("select status, release_reason from competition_lifetime_roster_claims where competition_team_id = $1", [entry.entryId]);
     expect(rows).toHaveLength(5);
-    for (const row of rows) expect(row).toEqual({ status: "REMOVED", release_reason: "TEAM_DISBANDED" });
+    // The four who left released their own places; the captain's is the one the disband settles.
+    expect(rows.map((r) => `${r.status} ${r.release_reason}`).sort()).toEqual(["REMOVED TEAM_DISBANDED", ...Array(4).fill("WITHDRAWN LEFT_TEAM")]);
   }, T);
 
   it("dates the accepted claims after a freeze (departure TEAM_DISBANDED), keeping them as evidence", async () => {
@@ -542,11 +545,13 @@ describe("[F22] a disband settles the claims of a team whose competition was can
     await h.passDeadline(competition.competitionId);
     await one("freeze_lifetime_competition_entries_atomically", { p_competition_id: competition.competitionId, p_organizer_gaming_member_id: id(competition.organizer) });
     await rawQuery("update competitions set state = 'CANCELLED_WITHOUT_CHAMPION' where competition_id = $1", [competition.competitionId]);
+    await h.emptyTeam(teamA.teamId, teamA.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: teamA.teamId, p_actor_gaming_member_id: id(teamA.captain) });
     expect((await openClaims(teamA.teamId))[0].n).toBe(0);
     const rows = await rawQuery("select status, departure_reason, departed_at is not null as dated from competition_lifetime_roster_claims where competition_team_id = $1", [entryA.entryId]);
     expect(rows).toHaveLength(5);
-    for (const row of rows) expect(row).toEqual({ status: "ACCEPTED", departure_reason: "TEAM_DISBANDED", dated: true });
+    expect(rows.every((r) => r.status === "ACCEPTED" && r.dated === true)).toBe(true);
+    expect(rows.map((r) => r.departure_reason).sort()).toEqual([...Array(4).fill("LEFT_TEAM"), "TEAM_DISBANDED"]);
   }, T);
 });
 

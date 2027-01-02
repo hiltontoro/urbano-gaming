@@ -272,6 +272,7 @@ describe("[2] entering a competition: an entry with competition-time snapshots",
     await h.register(competition, team.captain);
     await refused("enter_lifetime_team_into_competition_atomically", enter("00000000-0000-4000-8000-000000000000", team.captain), "LIFETIME_TEAM_NOT_FOUND");
     const gone = await h.buildTeam("Gone", 4);
+    await h.emptyTeam(gone.teamId, gone.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: gone.teamId, p_actor_gaming_member_id: gone.captain.gamingMemberId });
     // A disbanded team has no leaders: its ex-captain is answered exactly like a stranger (authorization comes before any word about the team's state).
     await refused("enter_lifetime_team_into_competition_atomically", enter(gone.teamId, gone.captain), "LIFETIME_NOT_A_LEADER");
@@ -331,10 +332,12 @@ describe("[2] entering a competition: an entry with competition-time snapshots",
     const entry = await h.enterTeam(competition, team);
     await refused("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: team.captain.gamingMemberId }, "LIFETIME_TEAM_HAS_LIVE_ENTRIES");
     await one("withdraw_lifetime_competition_entry_atomically", { p_competition_team_id: entry.entryId, p_actor_gaming_member_id: team.captain.gamingMemberId });
+    await h.emptyTeam(team.teamId, team.captain);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: team.teamId, p_actor_gaming_member_id: team.captain.gamingMemberId });
     const other = await h.setUpCompetition("DisbandCancelled");
     const team2 = await h.buildTeam("DisbandCancelledTeam", 4);
     await h.enterTeam(other, team2);
+    await h.emptyTeam(team2.teamId, team2.captain);
     await rawQuery("update competitions set state = 'CANCELLED_WITHOUT_CHAMPION' where competition_id = $1", [other.competitionId]);
     await one("disband_lifetime_team_atomically", { p_lifetime_team_id: team2.teamId, p_actor_gaming_member_id: team2.captain.gamingMemberId });
   });

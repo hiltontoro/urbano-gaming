@@ -55,7 +55,7 @@ const LIST_URL = "http://localhost/api/gaming/competitions/lifetime-teams";
 const disbandUrl = (id: string) => `${LIST_URL}/${id}/disband`;
 const NO_STORE = "no-store, max-age=0";
 const UNAVAILABLE_503 = "URBANO Gaming Competitions is temporarily unavailable while its database is being prepared.";
-const SUMMARY_KEYS = ["lifetimeTeamId", "publicCode", "name", "status", "joinedAt", "isLegacy", "role"];
+const SUMMARY_KEYS = ["lifetimeTeamId", "publicCode", "name", "status", "joinedAt", "isLegacy", "role", "founderName"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const messageOf = (code: ConstructorParameters<typeof LifetimeTeamError>[0]) => new LifetimeTeamError(code).message;
 const NOT_FOUND_MESSAGE = "That team could not be found.";
@@ -196,7 +196,7 @@ describe("create, list and the database contract", () => {
     expect([...allKeys(mine.json)].sort(), "no member id, leader, roster, offer or entry detail at any depth").toEqual(["teams", ...SUMMARY_KEYS].sort());
     const [membership] = await rawQuery("select joined_at, is_legacy from lifetime_team_memberships where lifetime_team_id = $1 and gaming_member_id = $2", [alices.teamId, alice.gamingMemberId]);
     expect(mine.json.teams[0]).toEqual({
-      lifetimeTeamId: alices.teamId, publicCode: alices.publicCode, name: alices.name, status: "ACTIVE", joinedAt: mine.json.teams[0].joinedAt, isLegacy: false, role: "CAPTAIN",
+      lifetimeTeamId: alices.teamId, publicCode: alices.publicCode, name: alices.name, status: "ACTIVE", joinedAt: mine.json.teams[0].joinedAt, isLegacy: false, role: "CAPTAIN", founderName: expect.any(String),
     });
     expect(Math.abs(Date.parse(mine.json.teams[0].joinedAt) - membership.joined_at.getTime())).toBeLessThanOrEqual(1);
     expect(membership.is_legacy).toBe(false);
@@ -363,6 +363,10 @@ describe("disband", () => {
     const alices = await teamOf(alice, "Lobos");
     await h.addMember(alices.teamId, alice, dave);
     const unknown = await disband(alice.token, randomUUID());
+    const tooSoon = await disband(alice.token, alices.teamId);
+    expect(tooSoon.status, tooSoon.text).toBe(409);
+    expect(tooSoon.json).toEqual({ error: messageOf("TEAM_HAS_MEMBERS") });
+    await h.emptyTeam(alices.teamId, alice);
 
     const answer = await disband(alice.token, alices.teamId, { url: `${disbandUrl(alices.teamId)}?actor=${dave.gamingMemberId}&gamingMemberId=${dave.gamingMemberId}`, headers: { "x-gaming-member-id": dave.gamingMemberId }, body: { gamingMemberId: dave.gamingMemberId, actor: dave.gamingMemberId } });
     expect(answer.status, answer.text).toBe(200);
@@ -377,7 +381,7 @@ describe("disband", () => {
     expect(team.status).toBe("DISBANDED");
     expect(team.disbanded_by_gaming_member_id, "the actor is the verified session, not a member named in the query").toBe(alice.gamingMemberId);
     expect(await rawQuery("select status, end_reason from lifetime_team_memberships where lifetime_team_id = $1 order by seq", [alices.teamId])).toEqual([
-      { status: "ENDED", end_reason: "TEAM_DISBANDED" }, { status: "ENDED", end_reason: "TEAM_DISBANDED" },
+      { status: "ENDED", end_reason: "TEAM_DISBANDED" }, { status: "ENDED", end_reason: "LEFT" },
     ]);
     expect(await rawQuery("select status from lifetime_team_leaderships where lifetime_team_id = $1", [alices.teamId])).toEqual([{ status: "ENDED" }]);
 
@@ -409,6 +413,7 @@ describe("disband", () => {
     expect((await list(captain.token)).json.teams.map((t: any) => t.lifetimeTeamId)).toEqual([team.teamId]);
 
     await h.one("withdraw_lifetime_competition_entry_atomically", { p_competition_team_id: entryId, p_actor_gaming_member_id: team.captain.gamingMemberId });
+    await h.emptyTeam(team.teamId, team.captain);
     const allowed = await disband(captain.token, team.teamId);
     expect(allowed.status, allowed.text).toBe(200);
     expect(allowed.json.team).toEqual({ lifetimeTeamId: team.teamId, status: "DISBANDED", disbandedAt: allowed.json.team.disbandedAt });

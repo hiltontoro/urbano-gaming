@@ -431,7 +431,7 @@ describe("F7–F10 — POST disband: the path team and the session actor, no bod
     expect(lifetime.disband).toHaveBeenCalledWith(TEAM, SESSION);
   });
 
-  it.each(["TEAM_HAS_LIVE_ENTRIES", "TEAM_NOT_ACTIVE", "CONCURRENT_CHANGE", "INVARIANT_VIOLATION"] as const)("F10: %s stays a 409 conflict with its bounded message", async (code) => {
+  it.each(["TEAM_HAS_LIVE_ENTRIES", "TEAM_HAS_MEMBERS", "TEAM_NOT_ACTIVE", "CONCURRENT_CHANGE", "INVARIANT_VIOLATION"] as const)("F10: %s stays a 409 conflict with its bounded message", async (code) => {
     lifetime.disband.mockRejectedValue(new LifetimeTeamError(code));
     const { POST } = await load(DISBAND_ROUTE);
     const res = await send("disband", POST!, req("POST", disbandUrl(TEAM)), { lifetimeTeamId: TEAM });
@@ -465,7 +465,7 @@ describe("error mapping — one centralized table, explicit, bounded, fail-close
     NAME_INVALID: 400, INPUT_INVALID: 400, NAME_NOT_ALLOWED: 400,
     NOT_THE_CAPTAIN: 403, NOT_A_LEADER: 403,
     TEAM_NOT_FOUND: 404,
-    NAME_TAKEN: 409, PERSON_NOT_FOUND: 409, TEAM_NOT_ACTIVE: 409, TEAM_HAS_LIVE_ENTRIES: 409, LEADER_MUST_BELONG_TO_ONE_TEAM: 409, LEADER_CANNOT_JOIN_OTHER_TEAM: 409, MEMBERSHIP_CAP_REACHED: 409,
+    NAME_TAKEN: 409, PERSON_NOT_FOUND: 409, TEAM_NOT_ACTIVE: 409, TEAM_HAS_LIVE_ENTRIES: 409, TEAM_HAS_MEMBERS: 409, LEADER_MUST_BELONG_TO_ONE_TEAM: 409, LEADER_CANNOT_JOIN_OTHER_TEAM: 409, MEMBERSHIP_CAP_REACHED: 409,
     INVARIANT_VIOLATION: 409, CONCURRENT_CHANGE: 409,
     UNAVAILABLE: 500,
   };

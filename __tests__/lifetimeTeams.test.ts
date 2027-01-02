@@ -119,7 +119,8 @@ describe("the database code table", () => {
     expect(DECISIONS_MIGRATION_NAME, "the CFM-004 migration must exist").toBeTruthy();
     const pilotRules = readFileSync(path.join(MIGRATIONS_DIR, "20261209120000_competition_captain_report_recovery.sql"), "utf8");
     const structure = readFileSync(path.join(MIGRATIONS_DIR, "20261210120000_competition_tournament_structure.sql"), "utf8");
-    const raised = [...new Set([CODE, DECISIONS_CODE, pilotRules, structure].flatMap((sql) => [...sql.matchAll(/raise\s+exception\s+'(LIFETIME_[A-Z_]+):/g)].map((m) => m[1])))];
+    const lastOneOut = readFileSync(path.join(MIGRATIONS_DIR, "20261231290000_disband_only_when_captain_is_alone.sql"), "utf8");
+    const raised = [...new Set([CODE, DECISIONS_CODE, pilotRules, structure, lastOneOut].flatMap((sql) => [...sql.matchAll(/raise\s+exception\s+'(LIFETIME_[A-Z_]+):/g)].map((m) => m[1])))];
     expect(raised.length).toBeGreaterThan(50);
     const mapped = new Set(LIFETIME_DATABASE_CODES.map(([code]) => code));
     expect(raised.filter((code) => !mapped.has(code))).toEqual([]);
