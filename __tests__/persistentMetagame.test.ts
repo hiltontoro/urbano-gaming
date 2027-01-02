@@ -1,6 +1,6 @@
 import { readFileSync } from "fs";
 import { randomUUID } from "crypto";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { InMemoryMetagameRepository } from "../lib/gaming/metagame/db/inMemoryMetagameRepository";
 import { recordExperienceSummary } from "../lib/gaming/metagame/recordExperienceSummary";
@@ -31,6 +31,19 @@ import { MatchNotClassifiedError, ActivityClassificationLockedError } from "../l
 const VENUE_LAT = 10.0;
 const VENUE_LON = 10.0;
 const INSIDE = { latitude: 10.0001, longitude: 10.0001, accuracyMeters: 5 };
+
+// A seeded rule takes effect "now", and the groups that call this award XP at fixed instants in 2027, so their date is
+// set before the first of them. Only Date is faked (timers stay real). The other groups keep the real clock: some of
+// their assertions need time to pass between two steps.
+function dateBeforeThe2027Awards(): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-01T12:00:00.000Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
 
 function futureIso(ms = 3600_000): string {
   return new Date(Date.now() + ms).toISOString();
@@ -562,6 +575,7 @@ describe("TRAINING — zero XP, unconditionally", () => {
 // --- GAMING DAY --------------------------------------------------------
 
 describe("Gaming Day — America/Tegucigalpa is authoritative, never device/client timezone", () => {
+  dateBeforeThe2027Awards();
   async function seedPolicyAndRule(repo: InMemoryMetagameRepository, allowance: number) {
     await repo.createCategoryParticipationPolicy({ categoryKey: "SOCCER_PREDICTIONS", dailyParticipationAllowance: allowance });
     await repo.createGamingXpRule({ categoryKey: "SOCCER_PREDICTIONS", consequenceClass: "PARTICIPATION", performanceBandKey: null, points: 5 });
@@ -609,6 +623,7 @@ describe("Gaming Day — America/Tegucigalpa is authoritative, never device/clie
 // --- ALLOWANCE (configurable N) ----------------------------------------
 
 describe("Daily participation allowance — configurable N, never a Product-chosen default", () => {
+  dateBeforeThe2027Awards();
   async function seed(repo: InMemoryMetagameRepository, allowance: number) {
     await repo.createCategoryParticipationPolicy({ categoryKey: "SOCCER_PREDICTIONS", dailyParticipationAllowance: allowance });
     await repo.createGamingXpRule({ categoryKey: "SOCCER_PREDICTIONS", consequenceClass: "PARTICIPATION", performanceBandKey: null, points: 5 });
@@ -700,6 +715,7 @@ describe("Daily participation allowance — configurable N, never a Product-chos
 // infrastructure must never require Product XP numbers to exist.
 
 describe("Missing-policy boundary — absence of configuration is never an error", () => {
+  dateBeforeThe2027Awards();
   it("NO CONFIGURATION: a real Prediction finalize succeeds end-to-end with zero policy/rule rows — Evaluation, Summary, and Prize Qualification all behave normally, zero XP events", async () => {
     const repo = new InMemoryPredictionsRepository();
     repo.authorityRepository.seedAuthority("gm-admin", "CONSEQUENTIAL_FINALIZER");
@@ -847,6 +863,7 @@ describe("Missing-policy boundary — absence of configuration is never an error
 // --- XP RULES: rule-version provenance / reversal restores allowance ---
 
 describe("XP rule versioning and reversal", () => {
+  dateBeforeThe2027Awards();
   it("a later rule-value change does not reinterpret an already-awarded event's historical points", async () => {
     const repo = new InMemoryMetagameRepository();
     await repo.createCategoryParticipationPolicy({ categoryKey: "SOCCER_PREDICTIONS", dailyParticipationAllowance: 10 });
@@ -990,6 +1007,7 @@ describe("Boundary: Predictions reports facts, Metagame selects consequences (so
 // --- GLOBAL GAMING XP LEADERBOARD ---------------------------------
 
 describe("Global Gaming XP Leaderboard", () => {
+  dateBeforeThe2027Awards();
   let ruleCounter = 0;
 
   /** Awards `points` of PERFORMANCE XP to a member via a fresh, isolated rule/band, avoiding cross-test interference. */
