@@ -134,7 +134,7 @@
   /** What a join link's lookup answered: the team it names, that it names none (in the server's own words), or that it could not be read. */
   function readJoin(res) {
     if (res && res.status === 200 && isObject(res.json) && isObject(res.json.team) && isUuid(res.json.team.lifetimeTeamId) && isText(res.json.team.name)) {
-      return { team: { lifetimeTeamId: res.json.team.lifetimeTeamId, name: res.json.team.name } };
+      return { team: { lifetimeTeamId: res.json.team.lifetimeTeamId, name: res.json.team.name, founderName: isText(res.json.team.founderName) ? res.json.team.founderName : "" } };
     }
     if (res && res.status === 404) return { invalid: failureText(res) };
     return { unavailable: true };
@@ -590,6 +590,7 @@
     else {
       const team = join.team;
       put(main, put(make("p", "ce-line"), make("strong", "ce-join-name", team.name)));
+      if (team.founderName) put(main, make("p", "ce-line ce-fine ce-founder", say("Founded by @{0}", team.founderName)));
       const onIt = (model.teams || []).some((t) => same(t.lifetimeTeamId, team.lifetimeTeamId));
       const mine = (model.offers || []).filter((o) => o.kind === "MEMBERSHIP" && same(o.team.lifetimeTeamId, team.lifetimeTeamId));
       if (onIt) put(main, make("p", "ce-line ce-join-state", say("You are on this team.")));
@@ -693,6 +694,7 @@
     const title = make("p", "ce-line");
     put(title, make("strong", "ce-team-name", team.name), document.createTextNode(" "), pill("role", roleWord[team.role]));
     put(main, title);
+    if (isText(team.founderName)) put(main, make("p", "ce-line ce-fine ce-founder", say("Founded by @{0}", team.founderName)));
     const open = region.ui.openTeams.has(team.lifetimeTeamId);
     const details = make("div", "ce-team-details");
     details.hidden = !open;

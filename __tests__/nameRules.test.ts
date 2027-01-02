@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { AROUND_A_HOUSE_WORD, HOUSE_WORDS, hasBlockedWord, isKeptName, isOwnName, usernameProblem } from "@/lib/gaming/nameRules";
+import { AROUND_A_HOUSE_WORD, HOUSE_WORDS, hasBlockedWord, isKeptName, isOwnName, isTeamNameRefused, usernameProblem } from "@/lib/gaming/nameRules";
 
 const h = vi.hoisted(() => ({ auth: vi.fn(), create: vi.fn(), getUser: vi.fn(), rpc: vi.fn() }));
 vi.mock("@/lib/gaming/auth", async (original) => ({ ...(await original<typeof import("@/lib/gaming/auth")>()), resolveGamingAuth: h.auth, SupabaseAuthUserVerifier: class {} }));
@@ -279,5 +279,15 @@ describe("the account's own name (a Poker seat that is coming back)", () => {
     for (const bad of [undefined, null, 5, {}, "", "   "]) expect(isOwnName(bad, "Hilton Toro")).toBe(false);
     for (const bad of [undefined, null]) expect(isOwnName("Hilton Toro", bad)).toBe(false);
     expect(isOwnName("", "")).toBe(false);
+  });
+});
+
+describe("a permanent team's name", () => {
+  it("is refused with a bad word, disguised or not, or when it is made of URBANO's own words", () => {
+    for (const name of ["Los Pendejos", "P u t a FC", "URBANO Oficial", "Admin", "Team Urbano"]) expect(isTeamNameRefused(name), name).toBe(true);
+  });
+
+  it("is otherwise written freely", () => {
+    for (const name of ["Los Tigres", "Peñarol San Pedro", "Atlético Urbano FC", "Vergara United"]) expect(isTeamNameRefused(name), name).toBe(false);
   });
 });

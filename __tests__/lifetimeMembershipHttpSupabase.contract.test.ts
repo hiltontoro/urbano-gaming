@@ -989,7 +989,7 @@ describe("UG-CR-GATE-CFM-016A — a team's join link: the exact code shows a sig
     const found = await byCode(joiner.token, code);
     expect(found.status, found.text).toBe(200);
     expect(found.cache).toBe(NO_STORE);
-    expect(found.json).toEqual({ team: { lifetimeTeamId: team.teamId, name: team.name } });
+    expect(found.json).toEqual({ team: { lifetimeTeamId: team.teamId, name: team.name, founderName: expect.stringContaining("Link Captain") } });
     expect(await rowsOfTeam(team.teamId), "opening the link adds nobody and asks for nothing").toEqual(before);
     expect((await inbox(captain.token)).json.offers).toEqual([]);
 

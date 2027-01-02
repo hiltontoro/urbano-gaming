@@ -97,6 +97,15 @@ describe("the surface exists only after the server has answered, and asks for no
     page.close();
   });
 
+  it("3b. each team says who founded it, by username, as text and never as markup; without one, no line", async () => {
+    const world = newWorld(memberBase());
+    world.teams = [team({ founderName: "<b>el.fundador</b>" }), team({ lifetimeTeamId: TEAM_B, name: "Los Pumas" })];
+    const page = await member(world);
+    expect((page.$$(`${REGION} .ce-founder`) as HTMLElement[]).map((e) => e.textContent)).toEqual(["Founded by @<b>el.fundador</b>"]);
+    expect(page.$(`${REGION} .ce-founder b`)).toBeNull();
+    page.close();
+  });
+
   it("4. no control asks for an identifier and no list of members exists: the only text field is the team name, and no identifier is ever shown", async () => {
     const world = captainWorld({ entryStatus: "ACCEPTED", claims: [ledClaim(), ledClaim({ claimId: CLAIM_2, gamingMemberId: SAM, displayName: "Sam", status: "ACCEPTED" })] });
     world.offers = [offer(), offer({ offerId: OFFER_2, direction: "OUTGOING", counterparty: { gamingMemberId: LEE, displayName: "Lee" } })];

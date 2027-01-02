@@ -11,7 +11,7 @@
  * The database's own words are never passed on: every refusal has a bounded message here.
  */
 
-import { hasBlockedWord, NAME_PROBLEM_MESSAGE } from "../nameRules";
+import { isTeamNameRefused, NAME_PROBLEM_MESSAGE } from "../nameRules";
 
 export const LIFETIME_TEAM_NAME_MIN = 2;
 export const LIFETIME_TEAM_NAME_MAX = 60;
@@ -196,7 +196,7 @@ export function normalizeLifetimeTeamName(raw: unknown): string {
   const name = raw.replace(/\s+/g, " ").trim();
   const length = Array.from(name).length; // not name.length: an emoji is two UTF-16 units but one character
   if (length < LIFETIME_TEAM_NAME_MIN || length > LIFETIME_TEAM_NAME_MAX || /[\u0000-\u001f\u007f-\u009f]/.test(name)) throw new LifetimeTeamError("NAME_INVALID");
-  if (hasBlockedWord(name)) throw new LifetimeTeamError("NAME_NOT_ALLOWED");
+  if (isTeamNameRefused(name)) throw new LifetimeTeamError("NAME_NOT_ALLOWED");
   return name;
 }
 
@@ -305,7 +305,7 @@ export interface LifetimeTeamView {
 /** The member's OWN role on a team (UG-CR-GATE-CFM-012): derived on the server from the member's ACTIVE seat on that team alone — never chosen or claimed by a caller. */
 export type TeamRole = "CAPTAIN" | "SUB_CAPTAIN" | "MEMBER";
 
-export interface MemberTeamSummary { lifetimeTeamId: string; publicCode: string; name: string; status: "ACTIVE" | "DISBANDED"; joinedAt: string; isLegacy: boolean; role: TeamRole }
+export interface MemberTeamSummary { lifetimeTeamId: string; publicCode: string; name: string; status: "ACTIVE" | "DISBANDED"; joinedAt: string; isLegacy: boolean; role: TeamRole; founderName?: string }
 
 export type OfferDirection = "INCOMING" | "OUTGOING";
 
@@ -357,7 +357,7 @@ export interface OwnClaimView {
 }
 
 /** UG-CR-GATE-CFM-016A — what a team's join link may show a signed-in person before they ask to join: the team's identifier (the membership request names it) and its name. */
-export interface JoinLinkTeam { lifetimeTeamId: string; name: string }
+export interface JoinLinkTeam { lifetimeTeamId: string; name: string; founderName?: string }
 
 /** UG-CR-GATE-CFM-016A — one person a leader may propose for an addressed entry: the identifier the proposal names and the display name the leader chooses by. */
 export interface RosterCandidate { gamingMemberId: string; displayName: string }
