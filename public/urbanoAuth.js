@@ -117,7 +117,7 @@ const IDENTITY_FALLBACK_ES = Object.freeze({
   "signup.nameNotAllowed": "Ese nombre de usuario no está permitido. Probá con otro.",
   "signup.nameRule": "Podés usar letras, números, punto (.) y guion bajo (_), de 3 a 30 en total. No se permiten espacios, tildes, ñ, ü ni otros símbolos. El punto no va al inicio, al final ni dos seguidos.",
   "signup.nameRuleInfo": "Reglas del nombre de usuario",
-  "signup.codeNote": "Mandamos un código a {email}. Escribilo acá (el enlace de ese correo no verifica). Puede tardar un minuto; revisá también el correo no deseado.",
+  "signup.codeNote": "Mandamos un código a {email}. Escribilo acá. Puede tardar un minuto; revisá también el correo no deseado.",
   "signup.verified": "¡Correo verificado!",
   "signup.verifiedNote": "Ya está todo listo.",
   "signup.askTitle": "Elegí tu nombre de usuario",
@@ -2483,7 +2483,7 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
     const resend = linkButton(tr("auth.code.resend", "Resend code"), "data-resend");
     show(
       title(tr("auth.code.title", "Enter your code")),
-      note(tr("signup.codeNote", "We sent a code to {email}. Type it here (the link in that email does not verify). It can take a minute; check spam too.", { email: signupEmail })),
+      note(tr("signup.codeNote", "We sent a code to {email}. Type it here. It can take a minute; check spam too.", { email: signupEmail })),
       field(tr("auth.code.placeholder", "Verification code"), "signup-code", input),
       verify,
       node("div", { className: "us-row" }, [resend, linkButton(tr("signup.skip", "Skip for now"), "data-signup-skip")]),
@@ -2618,8 +2618,8 @@ function createSignInPanel(auth, buttonEl, statusEl, registerOpener, options, li
   function renderCode() {
     // Log in shows the same screen whether or not the address has an account,
     // so its wording is conditional and never claims a code was delivered.
-    // The code length is the project's choice (8 digits in production, 6
-    // locally): the screen never states it.
+    // The code length is a setting of the Supabase project: the screen never
+    // states it.
     const isPhone = channel === "phone";
     const intro = mode === "login"
       ? (isPhone
