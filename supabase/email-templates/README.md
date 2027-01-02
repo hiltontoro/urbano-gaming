@@ -1,8 +1,9 @@
 # URBANO Gaming — branded authentication emails (Spanish, voseo)
 
-Status (2026-12-31): three code e-mails in the light design the Founder asked for (section 2), with no link. They are installed **by
-hand** in the Supabase dashboard (section 3), and this repository cannot tell what is installed there today. The logo is published
-(`public/email/`).
+Status (2027-01-02): three code e-mails in the light design the Founder asked for (section 2), with no link. By the Founder's report,
+they were installed **by hand** in the Supabase dashboard on 2027-01-02 (section 3), with the code length at 6 and the expiry at 1 hour;
+this repository cannot read what is installed there. The sign-up screen's remark that the e-mail's link did not verify was removed
+the same day. The logo is published (`public/email/`).
 
 | File | What it is |
 | --- | --- |
@@ -88,9 +89,9 @@ In the Supabase dashboard, project **URBANO Gaming**:
 3. **Authentication → Sign In / Providers → Email → "Email OTP Length" = 6**, Save. If the Phone provider is ever switched on, set its
    own OTP length too. Leave "Email OTP Expiration" at 3600 seconds (the messages say 1 hora).
 4. With an account of your own, ask for a code: the message looks like the preview, the code has 6 digits and is accepted.
-5. The sign-up screen still says «el enlace de ese correo no verifica» (`public/urbanoAuth.js`, `public/urbanoI18n.js`), and the
-   message no longer has a link: remove that parenthesis in a release **after** the templates are installed.
-6. To go back: paste the saved subject and body again, and set the length back to what it was.
+5. To go back: paste the saved subject and body again, and set the length back to what it was. If a restored message carries a
+   link, also put back the sign-up screen's remark that the link does not verify (`signup.codeNote` in `public/urbanoAuth.js` and
+   `public/urbanoI18n.js`).
 
 Do **not** use `supabase config push`: it sends the whole configuration and could overwrite unrelated Production settings.
 
